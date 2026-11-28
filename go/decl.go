@@ -10729,11 +10729,19 @@ func setCurrentReceiverFromIdent(ident *ast.Ident) {
 // is a defined basic type of this package with one of those methods. fmt
 // cannot call a method of a value it reached through an unexported field,
 // so it prints the underlying value (#355). It returns whether the field is
-// a slice or an array, and the underlying float kind, 64, 32 or 0.
+// a slice or an array, and the underlying float kind, 64, 32 or 0; for an
+// unexported field without type information it reports true with kind
+// structDisplayFieldTypeInfoMissing, which prints loudly.
 func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (bool, int, bool) {
-	typeInfo := GetTypeInfo()
-	if name == nil || name.IsExported() || typeInfo == nil || typeInfo.pkg == nil {
+	if name == nil || name.IsExported() {
 		return false, 0, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.GetType(fieldType) == nil {
+		// Whether fmt may call the field's methods is decided from its
+		// type; a missing type is a loader bug, so the field prints
+		// loudly rather than guess.
+		return false, structDisplayFieldTypeInfoMissing, true
 	}
 	typ := types.Unalias(typeInfo.GetType(fieldType))
 	sequence := false
@@ -10764,6 +10772,10 @@ func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (bool, 
 	return sequence, kind, true
 }
 
+// structDisplayFieldTypeInfoMissing is the kind structDisplayFieldHidesMethods
+// gives an unexported field whose type it does not have.
+const structDisplayFieldTypeInfoMissing = -1
+
 // typeHasGoErrorMethod reports whether typ's method set has Error() string.
 func typeHasGoErrorMethod(typ types.Type) bool {
 	selection := types.NewMethodSet(typ).Lookup(nil, "Error")
@@ -10782,6 +10794,12 @@ func typeHasGoErrorMethod(typ types.Type) bool {
 // structDisplayFieldHidesMethods accepts: the value inside the defined
 // type's newtype, or each element's, in brackets, for a slice or an array.
 func writeStructDisplayHiddenMethodsField(out *strings.Builder, field string, sequence bool, kind int) {
+	if kind == structDisplayFieldTypeInfoMissing {
+		out.WriteString("unimplemented!(")
+		out.WriteString(strconv.Quote("type info required to print struct field " + field))
+		out.WriteString(")")
+		return
+	}
 	value := func(newtype string) string {
 		var inner strings.Builder
 		inner.WriteString("{ let __hidden = ")
