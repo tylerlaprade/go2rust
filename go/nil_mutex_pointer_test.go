@@ -49,3 +49,23 @@ func main() {
 		t.Fatalf("a nil *sync.Mutex should not be a nil cell:\n%s", body)
 	}
 }
+
+// A sync imported as s keeps the pointer's cell, as isSyncParam does for
+// s.Mutex, so the GoMutex nil paths stay out of it (#398).
+func TestRenamedSyncImportKeepsTheMutexPointerCell(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import s "sync"
+
+func main() {
+	var p *s.Mutex
+	isNil := p == nil
+	p = nil
+	_ = isNil
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	if strings.Contains(body, "GoMutex::nil()") || strings.Contains(body, "__mutex.is_nil") {
+		t.Fatalf("a renamed sync's mutex pointer is a cell, not a bare GoMutex:\n%s", body)
+	}
+}
