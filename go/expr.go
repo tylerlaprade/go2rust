@@ -7261,6 +7261,63 @@ func writeBareStdlibInterfaceNilComparison(out *strings.Builder, expr ast.Expr, 
 	return true
 }
 
+// bareMutexPointerType reports whether typ is *sync.Mutex held as a bare
+// GoMutex, which has a nil of its own: GoMutex::nil(). A pointer to an
+// alias of sync.Mutex is a cell (#383), and keeps the cell's paths.
+func bareMutexPointerType(typ types.Type) bool {
+	ptr, ok := types.Unalias(typ).(*types.Pointer)
+	if !ok {
+		return false
+	}
+	if _, isAlias := ptr.Elem().(*types.Alias); isAlias {
+		return false
+	}
+	named, ok := ptr.Elem().(*types.Named)
+	return ok && isGoSyncNamedType(named) && !isSourceMappedGoSyncNamedType(named) && named.Obj() != nil && named.Obj().Name() == "Mutex"
+}
+
+// writeBareMutexNilComparison writes mu == nil for a *sync.Mutex held as a
+// bare GoMutex: its is_nil. The cell paths read it as an Option, which a
+// GoMutex is not (#377).
+func writeBareMutexNilComparison(out *strings.Builder, expr ast.Expr, op token.Token) bool {
+	if op != token.EQL && op != token.NEQ {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(expr)) {
+		return false
+	}
+	out.WriteString("{ let __mutex = ")
+	TranspileExpressionContext(out, expr, LValue)
+	out.WriteString(".clone(); ")
+	if op == token.NEQ {
+		out.WriteString("!")
+	}
+	out.WriteString("__mutex.is_nil }")
+	return true
+}
+
+// writeBareMutexPointerEquality writes a == b for two *sync.Mutex held as
+// bare GoMutex values: GoMutex::go_ptr_eq, which tells two nils equal and
+// two mutexes apart by their shared state. The cell paths borrowed them
+// as cells, which a GoMutex is not (#377).
+func writeBareMutexPointerEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(expr.X)) || !bareMutexPointerType(typeInfo.GetType(expr.Y)) {
+		return false
+	}
+	out.WriteString("{ let __left = ")
+	TranspileExpressionContext(out, expr.X, LValue)
+	out.WriteString(".clone(); let __right = ")
+	TranspileExpressionContext(out, expr.Y, LValue)
+	out.WriteString(".clone(); ")
+	if expr.Op == token.NEQ {
+		out.WriteString("!")
+	}
+	out.WriteString("GoMutex::go_ptr_eq(&__left, &__right) }")
+	return true
+}
+
 func writeSelectorNilComparison(out *strings.Builder, expr ast.Expr, op token.Token) bool {
 	if _, ok := expr.(*ast.SelectorExpr); !ok {
 		return false
@@ -7847,6 +7904,9 @@ func writePointerEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
 		return false
 	}
 	if writeSliceElemPtrEquality(out, expr) {
+		return true
+	}
+	if writeBareMutexPointerEquality(out, expr) {
 		return true
 	}
 	trackWrapperImports()
@@ -11553,6 +11613,12 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 
 	if (fieldExpr != nil && isPointerFieldExpr(fieldExpr)) || isPointerFieldType(expectedFieldType) {
 		if ident, ok := value.(*ast.Ident); ok && ident.Name == "nil" {
+			// A *sync.Mutex field is a bare GoMutex, whose Default is a
+			// usable mutex rather than nil (#377).
+			if bareMutexPointerType(expectedFieldType) && (fieldExpr == nil || isSyncParam(fieldExpr)) {
+				out.WriteString("GoMutex::nil()")
+				return
+			}
 			out.WriteString("Default::default()")
 			return
 		}
@@ -16177,6 +16243,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				return
 			}
 			if writeGoPtrNilComparison(out, e.X, e.Op) {
+				return
+			}
+			if writeBareMutexNilComparison(out, e.X, e.Op) {
 				return
 			}
 			if writeSelectorNilComparison(out, e.X, e.Op) {

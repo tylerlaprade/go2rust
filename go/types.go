@@ -1533,6 +1533,9 @@ func zeroValueForTypesType(typ types.Type) string {
 		TrackImport("BTreeMap")
 		return "BTreeMap::new()"
 	case *types.Pointer:
+		if bareMutexPointerType(typ) {
+			return "GoMutex::nil()"
+		}
 		trackWrapperImports()
 		return GetOuterWrapperType() + "::new(" + GetInnerWrapperType() + "::new(None))"
 	default:
