@@ -785,7 +785,7 @@ impl numbers {
     }
 
     pub fn intersect(&self, other: Rc<RefCell<Option<numbers>>>) -> Rc<RefCell<Option<numbers>>> {
-        let mut out = Rc::new(RefCell::new(Some(numbers(Rc::new(RefCell::new(Some(vec![])))))));
+        let mut out = Rc::new(RefCell::new(Some(numbers(Rc::new(RefCell::new(Some(Vec::<i64>::new())))))));
         { let __range_holder = self.0.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for left in __range_values.iter().copied() {
         { let __range_holder = { let __named_slice = (*other.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for right in __range_values.iter().copied() {
         if left == right {

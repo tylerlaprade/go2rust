@@ -3554,7 +3554,7 @@ pub fn __slices__clone___i_ds__int(s: Arc<Mutex<Option<IDs>>>) -> Arc<Mutex<Opti
     if { let __slice_holder = { let __named_slice = s.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(Mutex::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); (*__slice_guard).is_none() } {
         return Arc::new(Mutex::new(None));
     }
-    { let __base = { let __named_slice = IDs(Arc::new(Mutex::new(Some(vec![])))); __named_slice.0.clone() }; let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); let __src = { let __named_slice = (*s.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __src_guard = __src.lock().unwrap(); if let Some(__src_values) = __src_guard.as_ref() { __values.extend(__src_values.iter().cloned()); }; Arc::new(Mutex::new(Some(IDs(Arc::new(Mutex::new(Some(__values))))))) }
+    { let __base = { let __named_slice = IDs(Arc::new(Mutex::new(Some(Vec::<i64>::new())))); __named_slice.0.clone() }; let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); let __src = { let __named_slice = (*s.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __src_guard = __src.lock().unwrap(); if let Some(__src_values) = __src_guard.as_ref() { __values.extend(__src_values.iter().cloned()); }; Arc::new(Mutex::new(Some(IDs(Arc::new(Mutex::new(Some(__values))))))) }
 }
 
 pub fn __cmp__or__int(vals: Arc<Mutex<Option<Vec<i64>>>>) -> i64 {
