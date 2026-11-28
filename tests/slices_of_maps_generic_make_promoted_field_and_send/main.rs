@@ -1150,15 +1150,15 @@ fn main() {
     { let __idx = (1) as usize; let __rhs = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))); (*u.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     println!("{}", format!("{}", ({ let __len = (*{ let __seq = { let __seq_holder = u.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 
-    let mut ch = GoChannel::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>::new_buffered(2 as usize);
+    let mut ch = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(2 as usize);
     let mut s = Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))), Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("b".to_string(), Arc::new(Mutex::new(Some(2i64))))]))))])));
     { let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for v in __range_values.iter() {
-        ch.send({ let __map_value = (*v.lock().unwrap()).clone().unwrap_or_default(); __map_value });
+        ch.send(v.clone());
     } }
-    println!("{} {}", format!("{}", ch.recv().unwrap_or_default().len()), format!("{}", ch.recv().unwrap_or_default().len()));
+    println!("{} {}", format!("{}", ({ let __len = (*ch.recv().unwrap_or_default().lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*ch.recv().unwrap_or_default().lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut mm = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::from([("o".to_string(), Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("i".to_string(), Arc::new(Mutex::new(Some(1i64))))])))))]))));
     for (_, v) in { let __range_holder = mm.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        ch.send({ let __map_value = (*v.lock().unwrap()).clone().unwrap_or_default(); __map_value });
+        ch.send(v.clone());
     }
-    println!("{}", format!("{}", ch.recv().unwrap_or_default().len()));
+    println!("{}", format!("{}", ({ let __len = (*ch.recv().unwrap_or_default().lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }

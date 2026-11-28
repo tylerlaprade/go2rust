@@ -892,6 +892,18 @@ run_xfail_test() {
     run_test "tests/channel_interface_values"
 }
 
+@test "channel_of_map_handles" {
+    run_test "tests/channel_of_map_handles"
+}
+
+@test "channel_of_map_handles_receive_targets" {
+    run_test "tests/channel_of_map_handles_receive_targets"
+}
+
+@test "channel_of_map_handles_receive_uses" {
+    run_test "tests/channel_of_map_handles_receive_uses"
+}
+
 @test "channel_pipeline_call_results" {
     run_test "tests/channel_pipeline_call_results"
 }

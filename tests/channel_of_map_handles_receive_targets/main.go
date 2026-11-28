@@ -1,0 +1,66 @@
+package main
+
+// A map received from a channel of maps goes into a field, a map, an
+// array, an interface or a defined map type as the sent map (#346).
+
+import "fmt"
+
+type Counts map[string]int
+
+type holder struct {
+	m map[string]int
+}
+
+func total(c Counts) int {
+	n := 0
+	for _, v := range c {
+		n += v
+	}
+	return n
+}
+
+func main() {
+	ch := make(chan map[string]int, 2)
+	m := map[string]int{"a": 1, "b": 2}
+
+	ch <- m
+	fmt.Println(total(<-ch))
+
+	ch <- m
+	h := holder{m: <-ch}
+	h.m["c"] = 3
+	fmt.Println(len(m))
+
+	ch <- m
+	mm := map[string]map[string]int{}
+	mm["k"] = <-ch
+	mm["k"]["d"] = 4
+	fmt.Println(len(m))
+
+	ch <- m
+	var x any = <-ch
+	fmt.Println(len(x.(map[string]int)))
+
+	ch <- m
+	fmt.Printf("%v %d\n", <-ch, len(m))
+
+	ch <- nil
+	if got := <-ch; got == nil {
+		fmt.Println("nil map")
+	}
+
+	ch <- m
+	arr := [2]map[string]int{<-ch, nil}
+	arr[0]["e"] = 5
+	fmt.Println(len(m), arr[1] == nil)
+
+	done := make(chan bool)
+	go func() {
+		got := <-ch
+		got["f"] = 6
+		done <- true
+	}()
+	ch <- m
+	<-done
+	fmt.Println(len(m))
+}

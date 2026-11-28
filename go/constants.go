@@ -181,6 +181,15 @@ func writeExpressionForExpectedType(out *strings.Builder, value ast.Expr, expect
 		writeStringTypeDefinitionConstructor(out, RustTypeNameForUse(expectedIdent.Name), value)
 		return true
 	}
+	if isMapHandleChannelReceive(value) {
+		// A defined map type's newtype holds the received map's handle
+		// (#346).
+		out.WriteString(RustTypeNameForUse(expectedIdent.Name))
+		out.WriteString("(")
+		TranspileExpression(out, value)
+		out.WriteString(")")
+		return true
+	}
 	out.WriteString(RustTypeNameForUse(expectedIdent.Name))
 	out.WriteString("(")
 	WriteWrapperPrefix(out)

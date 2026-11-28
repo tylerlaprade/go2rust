@@ -1936,6 +1936,11 @@ func goTypesChannelElemTypeToRust(t types.Type) string {
 	if rustType, ok := funcChannelElemTypeToRust(t); ok {
 		return rustType
 	}
+	// A channel of maps carries the maps' handles, so the receiver gets
+	// the map that was sent and a nil map stays nil (#346).
+	if isUnnamedMapType(t) {
+		return goTypesTypeToRustWrapped(t)
+	}
 	return goTypesTypeToRust(t)
 }
 

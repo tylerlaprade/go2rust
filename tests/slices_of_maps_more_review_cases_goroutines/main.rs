@@ -1160,14 +1160,14 @@ fn __go_init_globals() {
 fn main() {
     go_install_panic_exit();
     __go_init_all();
-    let mut input = GoChannel::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>::new_buffered(1 as usize);
-    let mut output = GoChannel::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>::new_buffered(1 as usize);
-    input.send({ let __sent = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("k".to_string(), Arc::new(Mutex::new(Some(1i64))))])))); let __sent_guard = __sent.lock().unwrap(); __sent_guard.as_ref().cloned().unwrap_or_default() });
+    let mut input = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(1 as usize);
+    let mut output = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(1 as usize);
+    input.send(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("k".to_string(), Arc::new(Mutex::new(Some(1i64))))])))));
     input.close();
     for m in input.clone() {
         output.send(m.clone());
     }
-    println!("{}", format!("{}", output.recv().unwrap_or_default().len()));
+    println!("{}", format!("{}", ({ let __len = (*output.recv().unwrap_or_default().lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 
     let mut values = Arc::new(Mutex::new(Some(vec![Box::new(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("v".to_string(), Arc::new(Mutex::new(Some(2i64))))])))).clone()) as Box<dyn Any + Send + Sync>])));
     let mut ms = Arc::new(Mutex::new(Some(vec![({

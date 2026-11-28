@@ -5246,12 +5246,24 @@ func writeChannelCopyFromIdent(out *strings.Builder, ident *ast.Ident, destinati
 	if _, ok := types.Unalias(typ).Underlying().(*types.Chan); !ok {
 		return false
 	}
-	if destination != nil && !types.Identical(destination, typ) {
+	if destination != nil && !types.Identical(destination, typ) && !isChannelDirectionConversion(destination, typ) {
 		return false
 	}
 	TranspileExpression(out, ident)
 	out.WriteString(".clone()")
 	return true
+}
+
+// isChannelDirectionConversion reports whether a value of type from goes
+// into a channel of type to that differs only in its direction, as
+// var r <-chan int = ch does: both are the same GoChannel.
+func isChannelDirectionConversion(to, from types.Type) bool {
+	toChan, ok := types.Unalias(to).(*types.Chan)
+	if !ok {
+		return false
+	}
+	fromChan, ok := types.Unalias(from).(*types.Chan)
+	return ok && types.Identical(toChan.Elem(), fromChan.Elem())
 }
 
 // localCollectionIdentNeedsClone reports whether ident is a local slice or
@@ -6185,6 +6197,11 @@ func writeMapWrappedValue(out *strings.Builder, expr ast.Expr, valueType types.T
 		}
 	}
 	if _, ok := expr.(*ast.SliceExpr); ok {
+		TranspileExpression(out, expr)
+		return
+	}
+	// m[k] = <-ch stores the received map's handle (#346).
+	if isMapHandleChannelReceive(expr) && (valueType == nil || isUnnamedMapType(valueType)) {
 		TranspileExpression(out, expr)
 		return
 	}
@@ -10625,7 +10642,7 @@ func prepareSelectOperands(out *strings.Builder, clauses []*ast.CommClause) []se
 			name = freshParallelAssignmentTempName(fmt.Sprintf("__go_select_value_%d", i))
 			operands[i].value = name
 			fmt.Fprintf(out, "let mut %s = Some(", name)
-			if !writeInterfaceChannelSendValue(out, channel, value) && !writeFuncChannelSendValue(out, channel, value) {
+			if !writeInterfaceChannelSendValue(out, channel, value) && !writeFuncChannelSendValue(out, channel, value) && !writeMapHandleChannelSendValue(out, channel, value) {
 				transpileChannelValue(out, value)
 			}
 			out.WriteString(");\n    ")
@@ -11959,8 +11976,8 @@ func isPredeclaredBoolConstant(ident *ast.Ident) bool {
 
 // transpileChannelValue writes a value suitable for sending on a channel.
 // Channel values are bare (unwrapped), so we need to unwrap wrapped variables.
-// channelOfBareCollections reports whether ch's elements are unnamed slices
-// or maps, which it holds bare.
+// channelOfBareCollections reports whether ch's elements are unnamed slices,
+// which it holds bare. A channel of maps holds the maps' handles (#346).
 func channelOfBareCollections(ch ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil {
@@ -11970,13 +11987,28 @@ func channelOfBareCollections(ch ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	switch t := types.Unalias(chanType.Elem()).(type) {
-	case *types.Slice:
+	if t, ok := types.Unalias(chanType.Elem()).(*types.Slice); ok {
 		return !isEmptyInterfaceType(t.Elem())
-	case *types.Map:
-		return true
 	}
 	return false
+}
+
+// returnSlotIsUnnamedMap reports whether a result's type is an unnamed map
+// type, whose value is the map's handle.
+func returnSlotIsUnnamedMap(resultType ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	return resultType != nil && typeInfo != nil && isUnnamedMapType(typeInfo.GetType(resultType))
+}
+
+// writeMapHandleChannelSendValue writes the value ch <- m sends on a channel
+// of maps: m's handle, which the receiver then shares, or a nil map's
+// handle for nil (#346).
+func writeMapHandleChannelSendValue(out *strings.Builder, ch ast.Expr, value ast.Expr) bool {
+	if !channelElemIsMapHandle(ch) {
+		return false
+	}
+	chanType := types.Unalias(GetTypeInfo().GetType(ch)).Underlying().(*types.Chan)
+	return writeMapHandleElementValue(out, value, chanType.Elem())
 }
 
 func transpileChannelValue(out *strings.Builder, expr ast.Expr) {
@@ -13196,6 +13228,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			out.WriteString("None")
 		} else if writeInterfaceChannelSendValue(out, s.Chan, s.Value) {
 		} else if writeFuncChannelSendValue(out, s.Chan, s.Value) {
+		} else if writeMapHandleChannelSendValue(out, s.Chan, s.Value) {
 		} else if writeChannelHandleCopy(out, s.Value, nil) {
 		} else if typeInfo != nil && typeInfo.IsChannel(s.Chan) {
 			// The value being sent needs to be unwrapped from its wrapper
@@ -13434,6 +13467,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					// Direct slice-element pointer returns use the narrower slice element representation.
 				} else if writeGoPtrReturnValue(out, result, i) {
 					// GoPtr return slots preserve pointer identity through local variables and fields.
+				} else if isMapHandleChannelReceive(result) && returnSlotIsUnnamedMap(returnResultTypeExpr(fnType, i)) {
+					// return <-ch gives the received map's handle (#346).
+					TranspileExpression(out, result)
 				} else if isNil {
 					writeNilReturnValue(out, returnResultTypeExpr(fnType, i))
 				} else if writeEmptyInterfaceReturnConversion(out, result, returnResultTypeExpr(fnType, i)) {
@@ -14180,6 +14216,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// Handle channel receive with comma-ok: value, ok := <-ch
 				unary := s.Rhs[0].(*ast.UnaryExpr)
 				isErrorChannelRecv := channelElementIsHandleOption(unary.X)
+				// A channel of maps gives the map's handle, and a closed one
+				// a nil map's: Default::default() (#346).
+				isMapHandleRecv := channelElemIsMapHandle(unary.X)
 				if s.Tok == token.DEFINE {
 					// Generate: let (value, ok) = match ch.recv() { ... }
 					out.WriteString("let (")
@@ -14191,6 +14230,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(".recv() { Some(v) => (")
 					if isErrorChannelRecv {
 						writeErrorHandleFromOptionValue(out, "v")
+					} else if isMapHandleRecv {
+						out.WriteString("v")
 					} else {
 						WriteWrapperPrefix(out)
 						out.WriteString("v")
@@ -14203,6 +14244,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString("), None => (")
 					if isErrorChannelRecv {
 						writeEmptyChannelHandle(out, unary.X)
+					} else if isMapHandleRecv {
+						out.WriteString("Default::default()")
 					} else {
 						WriteWrapperPrefix(out)
 						out.WriteString("Default::default()")
@@ -14232,7 +14275,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						out.WriteString("_")
 					}
 					out.WriteString(") => {")
-					if valueTarget {
+					if valueTarget && isMapHandleRecv {
+						// The map variable takes the received handle.
+						out.WriteString(" ")
+						writePointerHandleAssignmentTargetFromValueName(out, s.Lhs[0], "v")
+					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
 							out.WriteString(" = v;")
@@ -14245,7 +14292,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						out.WriteString(" = Some(true);")
 					}
 					out.WriteString(" }, None => {")
-					if valueTarget {
+					if valueTarget && isMapHandleRecv {
+						out.WriteString(" ")
+						writePointerHandleAssignmentTargetFromValueName(out, s.Lhs[0], "Default::default()")
+					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
 							out.WriteString(" = None::<")
@@ -15521,6 +15571,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 												// RHS is a pointer-typed variable (e.g., z := y where y is *int)
 												// Clone the Rc to preserve aliasing instead of copying the inner value
 												writePointerShortDeclRhsValue(out, rhs)
+											} else if isMapHandleChannelReceive(rhs) {
+												// m := <-ch takes the received map's handle (#346).
+												TranspileExpression(out, rhs)
 											} else if writeStringConstWrappedInitializer(out, s.Lhs[i], rhs) {
 												// Untyped string constants default to owned Go strings in local variables.
 											} else if writeNamedIntegerWrappedInitializer(out, rhs) {
@@ -16471,17 +16524,25 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			// A value received from a channel of an interface gets a handle
 			// of its own, like any other interface variable.
 			isInterfaceChannel := channelElementFillsNewHandle(s.X)
+			// A map received from a channel of maps is its handle, which
+			// the loop variable is, as any map variable is (#346).
+			isMapHandleChannel := channelElemIsMapHandle(s.X)
 			// Register value variable as range loop var
 			if s.Key != nil {
 				if ident, ok := s.Key.(*ast.Ident); ok && ident.Name != "_" {
 					valueName = ident.Name
-					if !isInterfaceChannel {
+					if !isInterfaceChannel && !isMapHandleChannel {
 						rangeLoopVars[valueName] = "channel_val"
 					}
 				}
 			}
 			if valueName != "" && isInterfaceChannel {
 				out.WriteString("__iface_value")
+			} else if valueName != "" && isMapHandleChannel {
+				if rangeLoopIdentAssigned(s.Body, valueName) {
+					out.WriteString("mut ")
+				}
+				out.WriteString(RustLocalIdent(valueName))
 			} else if valueName != "" {
 				out.WriteString(RustLocalIdent(valueName))
 			} else {
@@ -17741,6 +17802,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								out.WriteString(" = ")
 								if channelElementIsHandleOption(unary.X) {
 									writeErrorHandleFromOptionValue(out, EscapeRustIdent(ident.Name))
+								} else if channelElemIsMapHandle(unary.X) {
+									// A channel of maps gives the map's handle,
+									// and a closed one a nil map's (#346).
+									out.WriteString(EscapeRustIdent(ident.Name))
 								} else {
 									WriteWrapperPrefix(out)
 									out.WriteString(EscapeRustIdent(ident.Name))

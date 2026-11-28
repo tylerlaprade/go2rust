@@ -1140,7 +1140,7 @@ impl std::fmt::Display for point {
 fn main() {
     go_install_panic_exit();
     let mut cs = GoChannel::<Vec<i64>>::new_buffered(2 as usize);
-    let mut cm = GoChannel::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>::new_buffered(1 as usize);
+    let mut cm = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(1 as usize);
     let mut cp = GoChannel::<point>::new_buffered(1 as usize);
     let mut cq = GoChannel::<Arc<Mutex<Option<point>>>>::new_buffered(1 as usize);
     let mut s = Arc::new(Mutex::new(Some(vec![1i64, 2i64, 3i64])));
@@ -1156,10 +1156,10 @@ fn main() {
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
     }))); let __sent_guard = __sent.lock().unwrap(); __sent_guard.as_ref().cloned().unwrap_or_default() });
-    cm.send({ let __sent = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))); let __sent_guard = __sent.lock().unwrap(); __sent_guard.as_ref().cloned().unwrap_or_default() });
+    cm.send(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))));
     cp.send(point { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(2))), ..Default::default() });
     cq.send(Arc::new(Mutex::new(Some(point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }))));
-    println!("{} {} {} {}", format!("{}", format_slice_values(&cs.recv().unwrap_or_default())), format!("{}", format_map(&Arc::new(Mutex::new(Some(cm.recv().unwrap_or_default()))))), format!("{}", cp.recv().unwrap_or_default()), format!("{}", { let __text = match cq.recv().unwrap_or_default().lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {} {} {}", format!("{}", format_slice_values(&cs.recv().unwrap_or_default())), format!("{}", format_map(&cm.recv().unwrap_or_default())), format!("{}", cp.recv().unwrap_or_default()), format!("{}", { let __text = match cq.recv().unwrap_or_default().lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", cs.recv().unwrap_or_default().len()));
     cs.send(s.lock().unwrap().as_ref().unwrap().clone());
     let mut got = Arc::new(Mutex::new(Some(cs.recv().unwrap_or_default())));

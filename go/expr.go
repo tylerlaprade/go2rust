@@ -1201,20 +1201,36 @@ func isExpressionResultBare(expr ast.Expr) bool {
 	}
 }
 
-// channelElemIsBareCollection reports whether expr has an unnamed slice or
-// map type, which a channel holds as the bare collection.
+// channelElemIsBareCollection reports whether expr has an unnamed slice
+// type, which a channel holds as the bare collection. A map is sent as its
+// handle (#346).
 func channelElemIsBareCollection(expr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil {
 		return false
 	}
-	switch t := types.Unalias(typeInfo.GetType(expr)).(type) {
-	case *types.Slice:
+	if t, ok := types.Unalias(typeInfo.GetType(expr)).(*types.Slice); ok {
 		return !isEmptyInterfaceType(t.Elem())
-	case *types.Map:
-		return true
 	}
 	return false
+}
+
+// channelElemIsMapHandle reports whether ch is a channel of an unnamed map
+// type, which carries the maps' handles (#346).
+func channelElemIsMapHandle(ch ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	chanType, ok := types.Unalias(typeInfo.GetType(ch)).Underlying().(*types.Chan)
+	return ok && isUnnamedMapType(chanType.Elem())
+}
+
+// isMapHandleChannelReceive reports whether expr is <-ch from a channel of
+// maps, which gives the received map's handle (#346).
+func isMapHandleChannelReceive(expr ast.Expr) bool {
+	unary, ok := unwrapParens(expr).(*ast.UnaryExpr)
+	return ok && unary.Op == token.ARROW && channelElemIsMapHandle(unary.X)
 }
 
 func indexExpressionResultKeepsHandle(expr *ast.IndexExpr, typeInfo *TypeInfo) bool {
@@ -4301,6 +4317,11 @@ func writeAlreadyWrappedCallArgument(out *strings.Builder, arg ast.Expr) bool {
 		}
 	}
 	if _, ok := arg.(*ast.SliceExpr); ok {
+		TranspileExpression(out, arg)
+		return true
+	}
+	// f(<-ch) passes the received map's handle (#346).
+	if isMapHandleChannelReceive(arg) {
 		TranspileExpression(out, arg)
 		return true
 	}
@@ -9623,11 +9644,10 @@ func writeMapHandleElementValue(out *strings.Builder, expr ast.Expr, elemType ty
 			return true
 		}
 	}
-	// A channel carries a map bare; the element is a handle around it.
-	if unary, ok := inner.(*ast.UnaryExpr); ok && unary.Op == token.ARROW {
-		WriteWrapperPrefix(out)
-		TranspileExpression(out, unary)
-		WriteWrapperSuffix(out)
+	// A channel of maps carries the maps' handles: the element takes the
+	// received one (#346).
+	if isMapHandleChannelReceive(inner) {
+		TranspileExpression(out, inner)
 		return true
 	}
 	if _, isIdent := inner.(*ast.Ident); isIdent {
@@ -11710,6 +11730,9 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 		}
 	} else if isCompositeLitSelfWrapping(value) {
 		// Slice/map literals already wrap themselves.
+		TranspileExpression(out, value)
+	} else if isMapHandleChannelReceive(value) && isUnnamedMapType(expectedFieldType) {
+		// T{m: <-ch} takes the received map's handle (#346).
 		TranspileExpression(out, value)
 	} else if call, ok := value.(*ast.CallExpr); ok {
 		typeInfo := GetTypeInfo()
@@ -27031,6 +27054,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				WriteWrappedNone(out)
 			} else if unary, isUnary := arg.(*ast.UnaryExpr); isUnary && unary.Op == token.AND {
 				// Address-of (&var) — produces a clone of the Rc, already wrapped
+				TranspileExpression(out, arg)
+			} else if isMapHandleChannelReceive(arg) && (expectedArgType == nil || isUnnamedMapType(expectedArgType)) {
+				// f(<-ch) passes the received map's handle (#346).
 				TranspileExpression(out, arg)
 			} else if isFunctionSignatureDerefExpression(arg) ||
 				(isPointerDerefExpression(arg) && (isFunctionSignatureTypeExpr(paramTypeForArg) || (expectedArgType != nil && isFunctionSignatureType(expectedArgType)))) {
