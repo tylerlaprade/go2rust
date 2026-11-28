@@ -1,0 +1,10 @@
+param recovered: assignment to entry in nil map
+inc recovered: assignment to entry in nil map
+add recovered: assignment to entry in nil map
+field recovered: assignment to entry in nil map
+pointer field recovered: assignment to entry in nil map
+nested recovered: assignment to entry in nil map
+element recovered: assignment to entry in nil map
+closure recovered: assignment to entry in nil map
+slice value recovered: assignment to entry in nil map
+0 0 true

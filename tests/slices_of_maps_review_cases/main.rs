@@ -1060,7 +1060,7 @@ fn main() {
     let mut rows = Rc::new(RefCell::new(Some(vec![row { ..Default::default() }])));
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("k".to_string(), Rc::new(RefCell::new(Some(1i64))))]))));
     { let new_val = m.clone(); (*rows.borrow_mut().as_mut().unwrap())[(0) as usize].m = new_val; };
-    { let __map_key = "k2".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "k2".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", ({ let __len_target = { let __field = (*rows.borrow().as_ref().unwrap())[(0) as usize].clone().m.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })));
     { let new_val = Rc::new(RefCell::new(None::<BTreeMap<String, Rc<RefCell<Option<i64>>>>>)); (*rows.borrow_mut().as_mut().unwrap())[(0) as usize].m = new_val; };
     println!("{} {}", format!("{}", { let __nil_target = (*rows.borrow().as_ref().unwrap())[(0) as usize].clone().m.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));

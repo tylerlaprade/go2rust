@@ -6960,9 +6960,10 @@ func transpileAppend(out *strings.Builder, call *ast.CallExpr) {
 			writeMapHandleClone()
 			out.WriteString("; let __map_guard = __map_holder")
 			WriteBorrowMethod(out, false)
-			out.WriteString("; __map_guard.as_ref().unwrap().get(")
+			// A nil map reads as empty: its value is a nil slice.
+			out.WriteString("; __map_guard.as_ref().and_then(|__map| __map.get(")
 			writeMapLookupKeyWithType(out, indexExpr.Index, keyType)
-			out.WriteString(").cloned().unwrap_or_else(|| ")
+			out.WriteString(").cloned()).unwrap_or_else(|| ")
 			WriteWrappedNone(out)
 			out.WriteString(") }; ")
 			store := writeAppendedValues()

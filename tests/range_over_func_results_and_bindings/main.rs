@@ -1227,7 +1227,7 @@ fn main() {
         dst = __tmp_0;
         *cnt.lock().unwrap() = Some(__tmp_1);
     };
-    { let __map_key = "new".to_string(); let __map_value = Arc::new(Mutex::new(Some(5))); (*src.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "new".to_string(); let __map_value = Arc::new(Mutex::new(Some(5))); (*src.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {} {}", format!("{}", ({ let __len = (*src.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map = { let __map_holder = src.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"new".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*dst.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*cnt.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     {
         let mut seq = Arc::new(Mutex::new(Some(vec![1i64, 2i64])));

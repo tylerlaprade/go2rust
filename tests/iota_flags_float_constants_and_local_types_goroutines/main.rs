@@ -1727,7 +1727,7 @@ pub fn build_registry() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i6
 
 fn __go_init_0() {
     { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "init1".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
-    { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*registry_1.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*registry_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
 fn __go_init_1() {

@@ -122,7 +122,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 pub fn remember(values: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>>>>) {
     let mut tn = go_types::new_type_name(Arc::new(Mutex::new(Some(go_token::position::Pos(Arc::new(Mutex::new(Some(go_token::NO_POS as i64))))))), Arc::new(Mutex::new(None)), Arc::new(Mutex::new(Some("T".to_string()))), Arc::new(Mutex::new(None)));
     let mut tp = go_types::new_type_param(tn.clone(), Arc::new(Mutex::new(None)));
-    { let __map_key = "T".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(go_types::typeparam::TypeParamPtr(tp.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))); (*values.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "T".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(go_types::typeparam::TypeParamPtr(tp.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))); (*values.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
 pub fn literal() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>>>> {

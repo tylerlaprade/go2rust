@@ -1099,7 +1099,7 @@ pub fn b() {
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
         { let __idx = (0) as usize; let __rhs = 6; (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-        { let __map_key = "x".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = "x".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {

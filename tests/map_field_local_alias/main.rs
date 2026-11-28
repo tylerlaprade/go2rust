@@ -298,19 +298,19 @@ fn main() {
 
     let mut st = Arc::new(Mutex::new(Some(Store { data: Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))), tags: Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Vec<String>>>>>::from([])))), ..Default::default() })));
     let mut m = (*st.lock().unwrap().as_ref().unwrap()).data.clone();
-    { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     let mut d = { let __recv = st.clone(); let __recv_ptr: *const Store = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Store }; let __result = unsafe { &*__recv_ptr }.data(); __result };
-    { let __map_key = "c".to_string(); let __map_value = Arc::new(Mutex::new(Some(3))); (*d.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "c".to_string(); let __map_value = Arc::new(Mutex::new(Some(3))); (*d.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     let mut v = (*st.lock().unwrap().as_ref().unwrap()).data.clone();
-    { let __map_key = "d".to_string(); let __map_value = Arc::new(Mutex::new(Some(4))); (*v.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "d".to_string(); let __map_value = Arc::new(Mutex::new(Some(4))); (*v.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __map_handle = m.clone(); let __delete_key = &"a".to_string(); let mut __map_guard = __map_handle.lock().unwrap(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };
     println!("{} {} {} {}", format!("{}", format_slice(&keys({ let __field = (*st.lock().unwrap().as_ref().unwrap()).data.clone(); __field }))), format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*d.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut t = (*st.lock().unwrap().as_ref().unwrap()).tags.clone();
-    { let __map_key = "x".to_string(); let __map_value = { let __slice = { let __map_holder = t.clone(); let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().unwrap().get(&"x".to_string()).cloned().unwrap_or_else(|| Arc::new(Mutex::new(None))) }; let __append_value = "first".to_string(); let mut __appended = (*__slice.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }; (*t.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "x".to_string(); let __map_value = { let __slice = { let __map_holder = t.clone(); let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string()).cloned()).unwrap_or_else(|| Arc::new(Mutex::new(None))) }; let __append_value = "first".to_string(); let mut __appended = (*__slice.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }; (*t.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", format_map_nil(&(*st.lock().unwrap().as_ref().unwrap()).tags, "[]")));
     let mut s2 = Arc::new(Mutex::new(Some(Store { data: Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([])))), ..Default::default() })));
     let mut m2 = (*s2.lock().unwrap().as_ref().unwrap()).data.clone();
-    { let __map_key = "z".to_string(); let __map_value = Arc::new(Mutex::new(Some(1))); (*m2.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "z".to_string(); let __map_value = Arc::new(Mutex::new(Some(1))); (*m2.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", format_slice(&keys({ let __field = (*s2.lock().unwrap().as_ref().unwrap()).data.clone(); __field }))));
     { let new_val = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("new".to_string(), Arc::new(Mutex::new(Some(1i64))))])))); m = new_val; };
     println!("{} {}", format!("{}", format_slice(&keys({ let __field = (*st.lock().unwrap().as_ref().unwrap()).data.clone(); __field }))), format!("{}", format_slice(&keys(m.clone()))));
