@@ -45,3 +45,7 @@ replaced map row [key replace]
 1
 2
 short-circuit key [col key col]
+2
+builtin before call [grow]
+1
+logical before call [raise]

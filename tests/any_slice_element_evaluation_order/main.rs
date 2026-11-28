@@ -1641,6 +1641,10 @@ pub(crate) static byKey: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<i64, Arc<M
 
 pub(crate) static byFlag: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<bool, Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);
 
+pub(crate) static text_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<String>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+pub(crate) static flag_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<bool>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
 
 fn __go_init_globals() {
     *trace.lock().unwrap() = Some(Vec::nil());
@@ -1649,6 +1653,8 @@ fn __go_init_globals() {
     *at_1.lock().unwrap() = Some(0);
     *byKey.lock().unwrap() = Some(BTreeMap::new());
     *byFlag.lock().unwrap() = Some(BTreeMap::new());
+    *text_1.lock().unwrap() = Some(String::new());
+    *flag_1.lock().unwrap() = Some(false);
     {
         let mut __go_slice = Vec::<Vec<Box<dyn Any + Send + Sync>>>::with_capacity(2);
         __go_slice.push(vec![Box::new(1i64) as Box<dyn Any + Send + Sync>, Box::new("a".to_string()) as Box<dyn Any + Send + Sync>]);
@@ -1683,6 +1689,8 @@ fn __go_init_globals() {
         __go_map.insert(__go_map_key_1279, Arc::new(Mutex::new(Some(__go_map_value_1279))));
         *byFlag.lock().unwrap() = Some(__go_map);
     }
+    *text_1.lock().unwrap() = Some("a".to_string());
+    *flag_1.lock().unwrap() = Some(false);
 }
 
 
@@ -1741,6 +1749,21 @@ pub fn replace_key(i: Arc<Mutex<Option<i64>>>) -> i64 {
 /// effect would panic if it ran: false && effect() never calls it.
 pub fn effect() -> bool {
     std::panic::panic_any(Box::new("effect ran".to_string()) as Box<dyn Any + Send + Sync>);
+}
+
+/// grow lengthens text; len(text) before it is read in its place, as gc
+/// orders a builtin with the calls.
+pub fn grow() -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "grow".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
+    { let new_val = "abcd".to_string(); *text_1.lock().unwrap() = Some(new_val); };
+    0
+}
+
+/// raise sets flag; yes && flag before it is evaluated in its place.
+pub fn raise() -> bool {
+    { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "raise".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
+    { let new_val = true; *flag_1.lock().unwrap() = Some(new_val); };
+    true
 }
 
 fn main() {
@@ -1985,6 +2008,29 @@ fn main() {
         any_val.downcast_ref::<i64>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "int")).clone()
     })));
     flush(Arc::new(Mutex::new(Some("short-circuit key".to_string()))));
+
+    println!("{}", format!("{}", ({
+        let __seq_operand_0 = ({ let __len = (*text_1.lock().unwrap().as_ref().unwrap()).len(); __len });
+        let __seq_operand_1 = grow();
+        let __idx = (0) as usize;
+        let __seq_holder = Arc::new(Mutex::new(Some({ let __seq = { let __seq_holder = rows.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __go_lhs_1 = Arc::new(Mutex::new(Some(__seq_operand_0 as i64))); let __go_binary_value = { let __tmp_x = { let __v = (*__go_lhs_1.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = __seq_operand_1; __tmp_x + __tmp_y }; __go_binary_value }) as usize].clone() }.clone())));
+        let __seq_guard = __seq_holder.lock().unwrap();
+        let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
+        any_val.downcast_ref::<i64>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "int")).clone()
+    })));
+    flush(Arc::new(Mutex::new(Some("builtin before call".to_string()))));
+
+    let mut yes = Arc::new(Mutex::new(Some(true)));
+    println!("{}", format!("{}", ({
+        let __seq_operand_0 = { let __v = (*yes.lock().unwrap().as_ref().unwrap()).clone(); __v } && (*flag_1.lock().unwrap().as_ref().unwrap());
+        let __seq_operand_1 = raise();
+        let __idx = (0) as usize;
+        let __seq_holder = { let __map = { let __map_holder = byFlag.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let __go_lhs_2 = Arc::new(Mutex::new(Some((__seq_operand_0)))); let __go_binary_value = { let __tmp_x = { let __v = (*__go_lhs_2.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = __seq_operand_1; __tmp_x == __tmp_y }; __go_binary_value })).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone();
+        let __seq_guard = __seq_holder.lock().unwrap();
+        let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
+        any_val.downcast_ref::<i64>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "int")).clone()
+    })));
+    flush(Arc::new(Mutex::new(Some("logical before call".to_string()))));
 }
 
 pub(crate) fn __go_init_all() {

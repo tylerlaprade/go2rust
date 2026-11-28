@@ -116,13 +116,15 @@ func writeAnyElementOperandBindings(out *strings.Builder, index *ast.IndexExpr, 
 	bind("__seq_holder", holder)
 }
 
-// effectfulOperations returns, in source order, the outermost function and
-// method calls and receives in expr: the operations Go orders left to
-// right. An && or || whose right operand makes one is returned whole, so
-// the operation still runs only when Go runs it. A conversion such as int(i), and a builtin such as len, read their
-// operands but are not calls: a variable they read is read with the other
-// variables, after the calls; a call inside one is still found. The decision
-// comes from go/types; without it, every call counts.
+// effectfulOperations returns, in source order, the outermost operations
+// in expr that gc orders left to right with the calls: function and method
+// calls, receives, builtin calls such as len, and && and ||, as
+// binaryNeedsLeftOperandFirst orders them in a binary expression. A
+// conversion such as int(i) is not one: the variable it converts is read
+// with the other variables, after the calls, and a call inside it is still
+// found. An && or || is returned whole, so its right operand still runs
+// only when Go runs it. The decision comes from go/types; without it, every
+// call counts.
 func effectfulOperations(expr ast.Expr) []ast.Expr {
 	typeInfo := GetTypeInfo()
 	var operations []ast.Expr
@@ -131,10 +133,7 @@ func effectfulOperations(expr ast.Expr) []ast.Expr {
 		case *ast.FuncLit:
 			return false
 		case *ast.BinaryExpr:
-			// The right operand of && or || runs only when the left one
-			// leaves the result open, so a call in it is not bound on its
-			// own: the whole expression is, in its place.
-			if (n.Op == token.LAND || n.Op == token.LOR) && len(effectfulOperations(n.Y)) > 0 {
+			if n.Op == token.LAND || n.Op == token.LOR {
 				operations = append(operations, n)
 				return false
 			}
@@ -144,15 +143,8 @@ func effectfulOperations(expr ast.Expr) []ast.Expr {
 				return false
 			}
 		case *ast.CallExpr:
-			if typeInfo != nil && typeInfo.info != nil {
-				if tv, ok := typeInfo.info.Types[n.Fun]; ok && tv.IsType() {
-					return true
-				}
-				if ident, ok := unwrapParens(n.Fun).(*ast.Ident); ok {
-					if builtin, ok := typeInfo.info.Uses[ident].(*types.Builtin); ok && pureBuiltins[builtin.Name()] {
-						return true
-					}
-				}
+			if typeInfo != nil && typeInfo.IsTypeConversion(n) {
+				return true
 			}
 			operations = append(operations, n)
 			return false
@@ -160,10 +152,4 @@ func effectfulOperations(expr ast.Expr) []ast.Expr {
 		return true
 	})
 	return operations
-}
-
-// pureBuiltins are the builtins whose call reads its operands and nothing
-// else.
-var pureBuiltins = map[string]bool{
-	"len": true, "cap": true, "complex": true, "real": true, "imag": true, "min": true, "max": true,
 }

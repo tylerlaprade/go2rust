@@ -73,6 +73,25 @@ func effect() bool {
 	panic("effect ran")
 }
 
+var text = "a"
+
+// grow lengthens text; len(text) before it is read in its place, as gc
+// orders a builtin with the calls.
+func grow() int {
+	trace = append(trace, "grow")
+	text = "abcd"
+	return 0
+}
+
+var flag = false
+
+// raise sets flag; yes && flag before it is evaluated in its place.
+func raise() bool {
+	trace = append(trace, "raise")
+	flag = true
+	return true
+}
+
 func main() {
 	rows := [][]any{{1, "a"}, {2, "b"}}
 	n := rows[pick("row", 1)][pick("col", 0)].(int)
@@ -167,4 +186,11 @@ func main() {
 	fmt.Println(byFlag[false && effect()][pick("col", 0)].(int))
 	fmt.Println(byFlag[pick("key", 1) == 1 || effect()][pick("col", 0)].(int))
 	flush("short-circuit key")
+
+	fmt.Println(rows[len(text)+grow()][0].(int))
+	flush("builtin before call")
+
+	yes := true
+	fmt.Println(byFlag[(yes && flag) == raise()][0].(int))
+	flush("logical before call")
 }
