@@ -118,7 +118,8 @@ func writeAnyElementOperandBindings(out *strings.Builder, index *ast.IndexExpr, 
 
 // effectfulOperations returns, in source order, the outermost function and
 // method calls and receives in expr: the operations Go orders left to
-// right. A conversion such as int(i), and a builtin such as len, read their
+// right. An && or || whose right operand makes one is returned whole, so
+// the operation still runs only when Go runs it. A conversion such as int(i), and a builtin such as len, read their
 // operands but are not calls: a variable they read is read with the other
 // variables, after the calls; a call inside one is still found. The decision
 // comes from go/types; without it, every call counts.
@@ -129,6 +130,14 @@ func effectfulOperations(expr ast.Expr) []ast.Expr {
 		switch n := node.(type) {
 		case *ast.FuncLit:
 			return false
+		case *ast.BinaryExpr:
+			// The right operand of && or || runs only when the left one
+			// leaves the result open, so a call in it is not bound on its
+			// own: the whole expression is, in its place.
+			if (n.Op == token.LAND || n.Op == token.LOR) && len(effectfulOperations(n.Y)) > 0 {
+				operations = append(operations, n)
+				return false
+			}
 		case *ast.UnaryExpr:
 			if n.Op == token.ARROW {
 				operations = append(operations, n)

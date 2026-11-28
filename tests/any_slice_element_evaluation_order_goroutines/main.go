@@ -66,6 +66,13 @@ func replaceKey(i int) int {
 	return i
 }
 
+var byFlag = map[bool][]any{false: {1}, true: {2}}
+
+// effect would panic if it ran: false && effect() never calls it.
+func effect() bool {
+	panic("effect ran")
+}
+
 func main() {
 	done := make(chan bool)
 	go func() { done <- true }()
@@ -160,4 +167,8 @@ func main() {
 
 	fmt.Println(byKey[pick("key", 0)][replaceKey(0)].(int))
 	flush("replaced map row")
+
+	fmt.Println(byFlag[false && effect()][pick("col", 0)].(int))
+	fmt.Println(byFlag[pick("key", 1) == 1 || effect()][pick("col", 0)].(int))
+	flush("short-circuit key")
 }

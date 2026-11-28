@@ -42,3 +42,6 @@ received row [col]
 call and variable row [row move]
 20
 replaced map row [key replace]
+1
+2
+short-circuit key [col key col]

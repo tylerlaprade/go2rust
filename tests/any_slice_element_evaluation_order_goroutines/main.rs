@@ -1640,6 +1640,8 @@ pub(crate) static at_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Opti
 
 pub(crate) static byKey: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<i64, Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);
 
+pub(crate) static byFlag: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<bool, Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);
+
 
 fn __go_init_globals() {
     *trace.lock().unwrap() = Some(Vec::nil());
@@ -1647,6 +1649,7 @@ fn __go_init_globals() {
     *swapped.lock().unwrap() = Some(Vec::nil());
     *at_1.lock().unwrap() = Some(0);
     *byKey.lock().unwrap() = Some(BTreeMap::new());
+    *byFlag.lock().unwrap() = Some(BTreeMap::new());
     {
         let mut __go_slice = Vec::<Vec<Box<dyn Any + Send + Sync>>>::with_capacity(2);
         __go_slice.push(vec![Box::new(1i64) as Box<dyn Any + Send + Sync>, Box::new("a".to_string()) as Box<dyn Any + Send + Sync>]);
@@ -1668,6 +1671,18 @@ fn __go_init_globals() {
         __go_map_value_1012.push(Box::new(1i64) as Box<dyn Any + Send + Sync>);
         __go_map.insert(__go_map_key_1012, Arc::new(Mutex::new(Some(__go_map_value_1012))));
         *byKey.lock().unwrap() = Some(__go_map);
+    }
+    {
+        let mut __go_map = BTreeMap::<bool, Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>>::new();
+        let __go_map_key_1268 = false;
+        let mut __go_map_value_1268 = Vec::<Box<dyn Any + Send + Sync>>::new();
+        __go_map_value_1268.push(Box::new(1i64) as Box<dyn Any + Send + Sync>);
+        __go_map.insert(__go_map_key_1268, Arc::new(Mutex::new(Some(__go_map_value_1268))));
+        let __go_map_key_1279 = true;
+        let mut __go_map_value_1279 = Vec::<Box<dyn Any + Send + Sync>>::new();
+        __go_map_value_1279.push(Box::new(2i64) as Box<dyn Any + Send + Sync>);
+        __go_map.insert(__go_map_key_1279, Arc::new(Mutex::new(Some(__go_map_value_1279))));
+        *byFlag.lock().unwrap() = Some(__go_map);
     }
 }
 
@@ -1722,6 +1737,11 @@ pub fn replace_key(i: Arc<Mutex<Option<i64>>>) -> i64 {
     { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "replace".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
     { let __map_key = 0; let __map_value = Arc::new(Mutex::new(Some(vec![Box::new(20i64) as Box<dyn Any + Send + Sync>]))); (*byKey.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
     return { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+/// effect would panic if it ran: false && effect() never calls it.
+pub fn effect() -> bool {
+    std::panic::panic_any(Box::new("effect ran".to_string()) as Box<dyn Any + Send + Sync>);
 }
 
 fn main() {
@@ -1960,6 +1980,24 @@ fn main() {
         any_val.downcast_ref::<i64>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "int")).clone()
     })));
     flush(Arc::new(Mutex::new(Some("replaced map row".to_string()))));
+
+    println!("{}", format!("{}", ({
+        let __seq_operand_0 = false && effect();
+        let __idx = (pick(Arc::new(Mutex::new(Some("col".to_string()))), Arc::new(Mutex::new(Some(0))))) as usize;
+        let __seq_holder = { let __map = { let __map_holder = byFlag.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&__seq_operand_0)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone();
+        let __seq_guard = __seq_holder.lock().unwrap();
+        let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
+        any_val.downcast_ref::<i64>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "int")).clone()
+    })));
+    println!("{}", format!("{}", ({
+        let __seq_operand_0 = { let __tmp_x = pick(Arc::new(Mutex::new(Some("key".to_string()))), Arc::new(Mutex::new(Some(1)))); let __tmp_y = 1; __tmp_x == __tmp_y } || effect();
+        let __idx = (pick(Arc::new(Mutex::new(Some("col".to_string()))), Arc::new(Mutex::new(Some(0))))) as usize;
+        let __seq_holder = { let __map = { let __map_holder = byFlag.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&__seq_operand_0)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone();
+        let __seq_guard = __seq_holder.lock().unwrap();
+        let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
+        any_val.downcast_ref::<i64>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "int")).clone()
+    })));
+    flush(Arc::new(Mutex::new(Some("short-circuit key".to_string()))));
 }
 
 pub(crate) fn __go_init_all() {
