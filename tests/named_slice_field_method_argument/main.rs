@@ -773,7 +773,7 @@ impl Default for holder {
 
 impl std::fmt::Display for holder {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_fmt_0 = format!("{}", (*self.terms.borrow().as_ref().unwrap()));
+        let __go_fmt_0 = format!("{}", { let __hidden_handle = (*self.terms.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden_value = __hidden_item.clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
         write!(f, "{{{}}}", __go_fmt_0)
     }
 }

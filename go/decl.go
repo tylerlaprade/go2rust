@@ -10862,15 +10862,32 @@ func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (int, i
 		return named, ok && named.Obj() != nil && named.Obj().Pkg() == typeInfo.pkg && named.TypeArgs().Len() == 0
 	}
 	typ := typeInfo.GetType(fieldType)
+	if alias, isAlias := typ.(*types.Alias); isAlias {
+		// A field of an alias of a defined basic type holds that type's
+		// cell as a field of the type would, so it prints the same; any
+		// other alias keeps the ordinary path.
+		named, ok := localNamed(types.Unalias(alias))
+		if !ok {
+			return hiddenFieldScalar, 0, false
+		}
+		if _, isBasic := named.Underlying().(*types.Basic); !isBasic {
+			return hiddenFieldScalar, 0, false
+		}
+		typ = named
+	}
 	shape := hiddenFieldScalar
 	sequenceMethod := false
 	if named, ok := localNamed(typ); ok {
 		switch named.Underlying().(type) {
 		case *types.Slice, *types.Array:
+			// Only a defined type written as a slice or an array type has
+			// the sequence's cell in its newtype; type copied row holds a
+			// row, and keeps the ordinary path.
+			if definition, ok := LookupTypeDefinition(named.Obj().Name()); !ok || !strings.HasPrefix(definition, "[") {
+				return hiddenFieldScalar, 0, false
+			}
 			shape, sequenceMethod, typ = hiddenFieldDefinedSequence, hasMethod(named), named.Underlying()
 		}
-	} else if _, isAlias := typ.(*types.Alias); isAlias {
-		return hiddenFieldScalar, 0, false
 	}
 	switch seq := typ.(type) {
 	case *types.Slice:
@@ -10884,15 +10901,20 @@ func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (int, i
 		}
 		typ = seq.Elem()
 	}
-	named, ok := localNamed(typ)
-	if !ok {
+	var basic *types.Basic
+	if named, ok := localNamed(typ); ok {
+		basic, ok = named.Underlying().(*types.Basic)
+		if !ok || (!hasMethod(named) && !sequenceMethod) {
+			return hiddenFieldScalar, 0, false
+		}
+	} else if builtin, ok := typ.(*types.Basic); ok && shape == hiddenFieldDefinedSequence && sequenceMethod {
+		// type counts []int with a String method: its elements are bare
+		// values of the builtin type.
+		basic, shape = builtin, hiddenFieldDefinedSequenceOfBuiltins
+	} else {
 		return hiddenFieldScalar, 0, false
 	}
-	basic, ok := named.Underlying().(*types.Basic)
-	if !ok || basic.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) == 0 {
-		return hiddenFieldScalar, 0, false
-	}
-	if !hasMethod(named) && !sequenceMethod {
+	if basic.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) == 0 {
 		return hiddenFieldScalar, 0, false
 	}
 	kind := 0
@@ -10907,11 +10929,13 @@ func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (int, i
 
 // The shapes of a field structDisplayFieldHidesMethods accepts: a defined
 // basic value, a slice or an array of them, or a defined slice or array
-// type of them, whose newtype holds the sequence's cell.
+// type of them, whose newtype holds the sequence's cell, or a defined slice
+// or array type with a method of its own whose elements are builtin values.
 const (
 	hiddenFieldScalar = iota
 	hiddenFieldSequence
 	hiddenFieldDefinedSequence
+	hiddenFieldDefinedSequenceOfBuiltins
 )
 
 // structDisplayFieldTypeInfoMissing is the kind structDisplayFieldHidesMethods
@@ -10943,13 +10967,21 @@ func writeStructDisplayHiddenMethodsField(out *strings.Builder, field string, sh
 		out.WriteString("); __missing }")
 		return
 	}
+	builtinElements := shape == hiddenFieldDefinedSequenceOfBuiltins
 	value := func(newtype string) string {
 		var inner strings.Builder
-		inner.WriteString("{ let __hidden = ")
-		inner.WriteString(newtype)
-		inner.WriteString(".0.clone(); let __hidden_value = (*__hidden")
-		WriteBorrowMethod(&inner, false)
-		inner.WriteString(".as_ref().unwrap()).clone(); ")
+		if builtinElements {
+			// The element is the builtin value itself.
+			inner.WriteString("{ let __hidden_value = ")
+			inner.WriteString(newtype)
+			inner.WriteString(".clone(); ")
+		} else {
+			inner.WriteString("{ let __hidden = ")
+			inner.WriteString(newtype)
+			inner.WriteString(".0.clone(); let __hidden_value = (*__hidden")
+			WriteBorrowMethod(&inner, false)
+			inner.WriteString(".as_ref().unwrap()).clone(); ")
+		}
 		switch kind {
 		case 64:
 			NeedGoFloatString()
@@ -10972,7 +11004,7 @@ func writeStructDisplayHiddenMethodsField(out *strings.Builder, field string, sh
 		return
 	}
 	out.WriteString("{ ")
-	if shape == hiddenFieldDefinedSequence {
+	if shape == hiddenFieldDefinedSequence || shape == hiddenFieldDefinedSequenceOfBuiltins {
 		// The defined type's newtype holds the sequence's cell.
 		out.WriteString("let __hidden_handle = (*self.")
 		out.WriteString(field)

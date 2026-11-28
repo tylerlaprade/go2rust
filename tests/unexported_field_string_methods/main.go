@@ -58,10 +58,21 @@ type grade int
 
 func (g *grade) String() string { return "G" }
 
+// tally is a defined slice of a builtin type with a String of its own; an
+// alias of level is level.
+type tally []int
+
+func (tally) String() string { return "T" }
+
+type sameLevel = level
+
 type report struct {
-	r  ranks
-	g  grade
-	gs [2]grade
+	r     ranks
+	g     grade
+	gs    [2]grade
+	t     tally
+	Tally tally
+	s     sameLevel
 }
 
 // holder's unexported field has an Error method; it prints as its value.
@@ -81,6 +92,6 @@ func main() {
 	w := wrapper{Inside: p, mode: 2}
 	fmt.Println(w.mode, w.Inside.hidden)
 	fmt.Printf("%v\n%+v\n", w, w)
-	fmt.Printf("%v %+v\n", report{ranks{4, 5}, 6, [2]grade{7, 8}}, report{})
+	fmt.Printf("%v %+v\n", report{ranks{4, 5}, 6, [2]grade{7, 8}, tally{1, 2}, tally{3}, 9}, report{})
 	fmt.Printf("%v|%s\n", holder{3, 4}, fmt.Sprint(holder{5, 6}))
 }

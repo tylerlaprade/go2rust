@@ -2723,11 +2723,29 @@ impl Ord for grade {
 }
 
 
+/// tally is a defined slice of a builtin type with a String of its own; an
+/// alias of level is level.
+#[derive(Debug, Clone, Default)]
+pub struct tally(pub Arc<Mutex<Option<Vec<i64>>>>);
+
+impl Display for tally {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+    }
+}
+
+
+pub type sameLevel = Arc<Mutex<Option<level>>>;
+
+
 #[derive(Debug, Clone)]
 pub struct report {
     pub r: Arc<Mutex<Option<ranks>>>,
     pub g: Arc<Mutex<Option<grade>>>,
     pub gs: Arc<Mutex<Option<[grade; 2]>>>,
+    pub t: Arc<Mutex<Option<tally>>>,
+    pub tally: Arc<Mutex<Option<tally>>>,
+    pub s: sameLevel,
 }
 
 impl report {
@@ -2735,10 +2753,16 @@ impl report {
         let __go_clone_0_0 = self.r.clone();
         let __go_clone_1_0 = { let __guard = self.g.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
         let __go_clone_2_0 = { let __guard = self.gs.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_3_0 = self.t.clone();
+        let __go_clone_4_0 = self.tally.clone();
+        let __go_clone_5_0 = { let __guard = self.s.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
         Self {
             r: __go_clone_0_0,
             g: __go_clone_1_0,
             gs: __go_clone_2_0,
+            t: __go_clone_3_0,
+            tally: __go_clone_4_0,
+            s: __go_clone_5_0,
         }
     }
 }
@@ -2749,10 +2773,16 @@ impl Default for report {
         let __go_default_0_0 = Arc::new(Mutex::new(Some(Default::default())));
         let __go_default_1_0 = Arc::new(Mutex::new(Some(grade(Arc::new(Mutex::new(Some(0)))))));
         let __go_default_2_0 = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Arc::new(Mutex::new(Some(0))))))));
+        let __go_default_3_0 = Arc::new(Mutex::new(Some(Default::default())));
+        let __go_default_4_0 = Arc::new(Mutex::new(Some(Default::default())));
+        let __go_default_5_0 = Arc::new(Mutex::new(Some(level(Arc::new(Mutex::new(Some(0)))))));
         Self {
             r: __go_default_0_0,
             g: __go_default_1_0,
             gs: __go_default_2_0,
+            t: __go_default_3_0,
+            tally: __go_default_4_0,
+            s: __go_default_5_0,
         }
     }
 }
@@ -2763,10 +2793,13 @@ impl std::fmt::Display for report {
         let __go_fmt_0 = format!("{}", { let __hidden_handle = (*self.r.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
         let __go_fmt_1 = format!("{}", { let __hidden = (*self.g.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
         let __go_fmt_2 = format!("{}", { let __hidden_guard = self.gs.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        let __go_fmt_3 = format!("{}", { let __hidden_handle = (*self.t.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden_value = __hidden_item.clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        let __go_fmt_4 = if __go_plus { format!("{:#}", (*self.tally.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.tally.lock().unwrap().as_ref().unwrap())) };
+        let __go_fmt_5 = format!("{}", { let __hidden = (*self.s.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
         if __go_plus {
-            return write!(f, "{{r:{} g:{} gs:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2);
+            return write!(f, "{{r:{} g:{} gs:{} t:{} Tally:{} s:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4, __go_fmt_5);
         }
-        write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
+        write!(f, "{{{} {} {} {} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4, __go_fmt_5)
     }
 }
 
@@ -2865,6 +2898,12 @@ impl grade {
     }
 }
 
+impl tally {
+    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
+        Arc::new(Mutex::new(Some("T".to_string())))
+    }
+}
+
 fn main() {
     go_install_panic_exit();
     let mut done = GoChannel::<bool>::new();
@@ -2911,7 +2950,10 @@ fn main() {
     r: Arc::new(Mutex::new(Some(ranks(Arc::new(Mutex::new(Some(vec![level(Arc::new(Mutex::new(Some(4 as i64)))), level(Arc::new(Mutex::new(Some(5 as i64))))]))))))),
     g: Arc::new(Mutex::new(Some(grade(Arc::new(Mutex::new(Some(6 as i64))))))),
     gs: Arc::new(Mutex::new(Some([grade(Arc::new(Mutex::new(Some(7 as i64)))), grade(Arc::new(Mutex::new(Some(8 as i64))))]))),
+    t: Arc::new(Mutex::new(Some(tally(Arc::new(Mutex::new(Some(vec![1i64, 2i64]))))))),
+    tally: Arc::new(Mutex::new(Some(tally(Arc::new(Mutex::new(Some(vec![3i64]))))))),
+    s: Arc::new(Mutex::new(Some(level(Arc::new(Mutex::new(Some(9 as i64))))))),
     ..Default::default()
-}), format!("{:#}", report { r: Arc::new(Mutex::new(Some(Default::default()))), g: Arc::new(Mutex::new(Some(grade(Arc::new(Mutex::new(Some(0))))))), gs: Arc::new(Mutex::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Arc::new(Mutex::new(Some(0)))))))) }));
+}), format!("{:#}", report { r: Arc::new(Mutex::new(Some(Default::default()))), g: Arc::new(Mutex::new(Some(grade(Arc::new(Mutex::new(Some(0))))))), gs: Arc::new(Mutex::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Arc::new(Mutex::new(Some(0)))))))), t: Arc::new(Mutex::new(Some(Default::default()))), tally: Arc::new(Mutex::new(Some(Default::default()))), s: Arc::new(Mutex::new(Some(level(Arc::new(Mutex::new(Some(0))))))) }));
     print!("{}|{}\n", format!("{}", holder { c: Arc::new(Mutex::new(Some(code_(Arc::new(Mutex::new(Some(3 as i64))))))), code: Arc::new(Mutex::new(Some(code_(Arc::new(Mutex::new(Some(4 as i64))))))), ..Default::default() }), format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", format!("{}", holder { c: Arc::new(Mutex::new(Some(code_(Arc::new(Mutex::new(Some(5 as i64))))))), code: Arc::new(Mutex::new(Some(code_(Arc::new(Mutex::new(Some(6 as i64))))))), ..Default::default() }))))).lock().unwrap().as_ref().unwrap())));
 }

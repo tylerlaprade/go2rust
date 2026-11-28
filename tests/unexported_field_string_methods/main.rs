@@ -2491,11 +2491,29 @@ impl Ord for grade {
 }
 
 
+/// tally is a defined slice of a builtin type with a String of its own; an
+/// alias of level is level.
+#[derive(Debug, Clone, Default)]
+pub struct tally(pub Rc<RefCell<Option<Vec<i64>>>>);
+
+impl Display for tally {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
+    }
+}
+
+
+pub type sameLevel = Rc<RefCell<Option<level>>>;
+
+
 #[derive(Debug, Clone)]
 pub struct report {
     pub r: Rc<RefCell<Option<ranks>>>,
     pub g: Rc<RefCell<Option<grade>>>,
     pub gs: Rc<RefCell<Option<[grade; 2]>>>,
+    pub t: Rc<RefCell<Option<tally>>>,
+    pub tally: Rc<RefCell<Option<tally>>>,
+    pub s: sameLevel,
 }
 
 impl report {
@@ -2503,10 +2521,16 @@ impl report {
         let __go_clone_0_0 = self.r.clone();
         let __go_clone_1_0 = { let __guard = self.g.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
         let __go_clone_2_0 = { let __guard = self.gs.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        let __go_clone_3_0 = self.t.clone();
+        let __go_clone_4_0 = self.tally.clone();
+        let __go_clone_5_0 = { let __guard = self.s.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
         Self {
             r: __go_clone_0_0,
             g: __go_clone_1_0,
             gs: __go_clone_2_0,
+            t: __go_clone_3_0,
+            tally: __go_clone_4_0,
+            s: __go_clone_5_0,
         }
     }
 }
@@ -2517,10 +2541,16 @@ impl Default for report {
         let __go_default_0_0 = Rc::new(RefCell::new(Some(Default::default())));
         let __go_default_1_0 = Rc::new(RefCell::new(Some(grade(Rc::new(RefCell::new(Some(0)))))));
         let __go_default_2_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Rc::new(RefCell::new(Some(0))))))));
+        let __go_default_3_0 = Rc::new(RefCell::new(Some(Default::default())));
+        let __go_default_4_0 = Rc::new(RefCell::new(Some(Default::default())));
+        let __go_default_5_0 = Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(0)))))));
         Self {
             r: __go_default_0_0,
             g: __go_default_1_0,
             gs: __go_default_2_0,
+            t: __go_default_3_0,
+            tally: __go_default_4_0,
+            s: __go_default_5_0,
         }
     }
 }
@@ -2531,10 +2561,13 @@ impl std::fmt::Display for report {
         let __go_fmt_0 = format!("{}", { let __hidden_handle = (*self.r.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
         let __go_fmt_1 = format!("{}", { let __hidden = (*self.g.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
         let __go_fmt_2 = format!("{}", { let __hidden_guard = self.gs.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        let __go_fmt_3 = format!("{}", { let __hidden_handle = (*self.t.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden_value = __hidden_item.clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        let __go_fmt_4 = if __go_plus { format!("{:#}", (*self.tally.borrow().as_ref().unwrap())) } else { format!("{}", (*self.tally.borrow().as_ref().unwrap())) };
+        let __go_fmt_5 = format!("{}", { let __hidden = (*self.s.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
         if __go_plus {
-            return write!(f, "{{r:{} g:{} gs:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2);
+            return write!(f, "{{r:{} g:{} gs:{} t:{} Tally:{} s:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4, __go_fmt_5);
         }
-        write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
+        write!(f, "{{{} {} {} {} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4, __go_fmt_5)
     }
 }
 
@@ -2633,6 +2666,12 @@ impl grade {
     }
 }
 
+impl tally {
+    pub fn string(&self) -> Rc<RefCell<Option<String>>> {
+        Rc::new(RefCell::new(Some("T".to_string())))
+    }
+}
+
 fn main() {
     go_install_panic_exit();
     let mut on: Rc<RefCell<Option<toggle>>> = Rc::new(RefCell::new(Some(toggle(Rc::new(RefCell::new(Some(true)))))));
@@ -2645,6 +2684,6 @@ fn main() {
     let mut w = Rc::new(RefCell::new(Some(wrapper { inside: Rc::new(RefCell::new(Some({ let __arg_holder = p.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), mode: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(2 as i64))))))), ..Default::default() })));
     println!("{} {}", format!("{}", (*(*w.borrow().as_ref().unwrap()).mode.borrow().as_ref().unwrap()).clone()), format!("{}", (*(*(*w.borrow().as_ref().unwrap()).inside.borrow().as_ref().unwrap()).hidden.borrow().as_ref().unwrap()).clone()));
     print!("{}\n{:#}\n", (*w.borrow().as_ref().unwrap()), (*w.borrow().as_ref().unwrap()));
-    print!("{} {:#}\n", report { r: Rc::new(RefCell::new(Some(ranks(Rc::new(RefCell::new(Some(vec![level(Rc::new(RefCell::new(Some(4 as i64)))), level(Rc::new(RefCell::new(Some(5 as i64))))]))))))), g: Rc::new(RefCell::new(Some(grade(Rc::new(RefCell::new(Some(6 as i64))))))), gs: Rc::new(RefCell::new(Some([grade(Rc::new(RefCell::new(Some(7 as i64)))), grade(Rc::new(RefCell::new(Some(8 as i64))))]))), ..Default::default() }, report { r: Rc::new(RefCell::new(Some(Default::default()))), g: Rc::new(RefCell::new(Some(grade(Rc::new(RefCell::new(Some(0))))))), gs: Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Rc::new(RefCell::new(Some(0)))))))) });
+    print!("{} {:#}\n", report { r: Rc::new(RefCell::new(Some(ranks(Rc::new(RefCell::new(Some(vec![level(Rc::new(RefCell::new(Some(4 as i64)))), level(Rc::new(RefCell::new(Some(5 as i64))))]))))))), g: Rc::new(RefCell::new(Some(grade(Rc::new(RefCell::new(Some(6 as i64))))))), gs: Rc::new(RefCell::new(Some([grade(Rc::new(RefCell::new(Some(7 as i64)))), grade(Rc::new(RefCell::new(Some(8 as i64))))]))), t: Rc::new(RefCell::new(Some(tally(Rc::new(RefCell::new(Some(vec![1i64, 2i64]))))))), tally: Rc::new(RefCell::new(Some(tally(Rc::new(RefCell::new(Some(vec![3i64]))))))), s: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(9 as i64))))))), ..Default::default() }, report { r: Rc::new(RefCell::new(Some(Default::default()))), g: Rc::new(RefCell::new(Some(grade(Rc::new(RefCell::new(Some(0))))))), gs: Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Rc::new(RefCell::new(Some(0)))))))), t: Rc::new(RefCell::new(Some(Default::default()))), tally: Rc::new(RefCell::new(Some(Default::default()))), s: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(0))))))) });
     print!("{}|{}\n", holder { c: Rc::new(RefCell::new(Some(code_(Rc::new(RefCell::new(Some(3 as i64))))))), code: Rc::new(RefCell::new(Some(code_(Rc::new(RefCell::new(Some(4 as i64))))))), ..Default::default() }, (*Rc::new(RefCell::new(Some(format!("{}", format!("{}", holder { c: Rc::new(RefCell::new(Some(code_(Rc::new(RefCell::new(Some(5 as i64))))))), code: Rc::new(RefCell::new(Some(code_(Rc::new(RefCell::new(Some(6 as i64))))))), ..Default::default() }))))).borrow().as_ref().unwrap()));
 }

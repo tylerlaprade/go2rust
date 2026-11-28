@@ -1673,7 +1673,7 @@ impl Default for Board {
 impl std::fmt::Display for Board {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", (*self.cells.borrow().as_ref().unwrap()));
-        let __go_fmt_1 = format!("{}", (*self.tags.borrow().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", { let __hidden_handle = (*self.tags.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden_value = __hidden_item.clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
