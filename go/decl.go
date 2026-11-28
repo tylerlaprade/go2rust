@@ -130,9 +130,9 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		// one: fmt cannot reach the methods of a value through an
 		// unexported field, so it prints the underlying value (#355).
 		// hiddenKind is the underlying float kind, as floatKind.
-		methodsHidden  bool
-		hiddenSequence bool
-		hiddenKind     int
+		methodsHidden bool
+		hiddenShape   int
+		hiddenKind    int
 	}
 	var fields []fieldEntry
 	for fieldIndex, field := range structType.Fields.List {
@@ -190,10 +190,10 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				_, goPtrField := sliceElemPtrFieldInfoForStructField(nil, structType, structName, name.Name)
 				_, goPtrSliceField := sliceElemPtrSliceFieldInfoForStructField(nil, structType, structName, name.Name)
 				_, goPtrArrayField := goPtrArrayFieldInfoForStructField(nil, structType, structName, name.Name)
-				hiddenSequence, hiddenKind, methodsHidden := structDisplayFieldHidesMethods(name, field.Type)
+				hiddenShape, hiddenKind, methodsHidden := structDisplayFieldHidesMethods(name, field.Type)
 				fields = append(fields, fieldEntry{
 					methodsHidden:             methodsHidden,
-					hiddenSequence:            hiddenSequence,
+					hiddenShape:               hiddenShape,
 					hiddenKind:                hiddenKind,
 					name:                      rustStructFieldName(name, fieldIndex, nameIndex),
 					goName:                    name.Name,
@@ -268,7 +268,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 
 	writeDisplayFieldValue := func(f fieldEntry) {
 		if f.methodsHidden {
-			writeStructDisplayHiddenMethodsField(out, ToSnakeCase(f.name), f.hiddenSequence, f.hiddenKind)
+			writeStructDisplayHiddenMethodsField(out, ToSnakeCase(f.name), f.hiddenShape, f.hiddenKind)
 			return
 		}
 		if f.isInterface {
@@ -10752,42 +10752,72 @@ func setCurrentReceiverFromIdent(ident *ast.Ident) {
 // or float32, not of a named type, and 0 otherwise.
 // structDisplayFieldHidesMethods reports whether fmt prints the field name
 // of type fieldType without calling a String or Error method: name is
-// unexported, and the field's type, or its slice's or array's element type,
-// is a defined basic type of this package with one of those methods. fmt
-// cannot call a method of a value it reached through an unexported field,
-// so it prints the underlying value (#355). It returns whether the field is
-// a slice or an array, and the underlying float kind, 64, 32 or 0; for an
-// unexported field without type information it reports true with kind
-// structDisplayFieldTypeInfoMissing, which prints loudly.
-func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (bool, int, bool) {
+// unexported, and the field's type, or the element type of its slice, its
+// array or its defined slice or array type, is a defined basic type of
+// this package with one of those methods, on the value or the pointer, or
+// the defined sequence type has one. fmt cannot call a method of a value it
+// reached through an unexported field, so it prints the underlying value
+// (#355). It returns the field's shape and the underlying float kind, 64,
+// 32 or 0; for an unexported field without type information it reports
+// true with kind structDisplayFieldTypeInfoMissing, which prints loudly.
+// An alias keeps the ordinary path.
+func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (int, int, bool) {
 	if name == nil || name.IsExported() {
-		return false, 0, false
+		return hiddenFieldScalar, 0, false
 	}
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.GetType(fieldType) == nil {
 		// Whether fmt may call the field's methods is decided from its
 		// type; a missing type is a loader bug, so the field prints
 		// loudly rather than guess.
-		return false, structDisplayFieldTypeInfoMissing, true
+		return hiddenFieldScalar, structDisplayFieldTypeInfoMissing, true
 	}
-	typ := types.Unalias(typeInfo.GetType(fieldType))
-	sequence := false
+	hasMethod := func(named *types.Named) bool {
+		pointer := types.NewPointer(named)
+		return typeHasGoStringMethod(named) || typeHasGoStringMethod(pointer) || typeHasGoErrorMethod(named) || typeHasGoErrorMethod(pointer)
+	}
+	localNamed := func(typ types.Type) (*types.Named, bool) {
+		// An alias is held as its target's Rust type, which the writer
+		// does not read; it keeps the ordinary path.
+		if _, isAlias := typ.(*types.Alias); isAlias {
+			return nil, false
+		}
+		named, ok := typ.(*types.Named)
+		return named, ok && named.Obj() != nil && named.Obj().Pkg() == typeInfo.pkg && named.TypeArgs().Len() == 0
+	}
+	typ := typeInfo.GetType(fieldType)
+	shape := hiddenFieldScalar
+	sequenceMethod := false
+	if named, ok := localNamed(typ); ok {
+		switch named.Underlying().(type) {
+		case *types.Slice, *types.Array:
+			shape, sequenceMethod, typ = hiddenFieldDefinedSequence, hasMethod(named), named.Underlying()
+		}
+	} else if _, isAlias := typ.(*types.Alias); isAlias {
+		return hiddenFieldScalar, 0, false
+	}
 	switch seq := typ.(type) {
 	case *types.Slice:
-		typ, sequence = types.Unalias(seq.Elem()), true
+		if shape == hiddenFieldScalar {
+			shape = hiddenFieldSequence
+		}
+		typ = seq.Elem()
 	case *types.Array:
-		typ, sequence = types.Unalias(seq.Elem()), true
+		if shape == hiddenFieldScalar {
+			shape = hiddenFieldSequence
+		}
+		typ = seq.Elem()
 	}
-	named, ok := typ.(*types.Named)
-	if !ok || named.Obj() == nil || named.Obj().Pkg() != typeInfo.pkg || named.TypeArgs().Len() > 0 {
-		return false, 0, false
+	named, ok := localNamed(typ)
+	if !ok {
+		return hiddenFieldScalar, 0, false
 	}
 	basic, ok := named.Underlying().(*types.Basic)
 	if !ok || basic.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) == 0 {
-		return false, 0, false
+		return hiddenFieldScalar, 0, false
 	}
-	if !typeHasGoStringMethod(named) && !typeHasGoErrorMethod(named) {
-		return false, 0, false
+	if !hasMethod(named) && !sequenceMethod {
+		return hiddenFieldScalar, 0, false
 	}
 	kind := 0
 	switch basic.Kind() {
@@ -10796,8 +10826,17 @@ func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (bool, 
 	case types.Float32:
 		kind = 32
 	}
-	return sequence, kind, true
+	return shape, kind, true
 }
+
+// The shapes of a field structDisplayFieldHidesMethods accepts: a defined
+// basic value, a slice or an array of them, or a defined slice or array
+// type of them, whose newtype holds the sequence's cell.
+const (
+	hiddenFieldScalar = iota
+	hiddenFieldSequence
+	hiddenFieldDefinedSequence
+)
 
 // structDisplayFieldTypeInfoMissing is the kind structDisplayFieldHidesMethods
 // gives an unexported field whose type it does not have.
@@ -10820,11 +10859,12 @@ func typeHasGoErrorMethod(typ types.Type) bool {
 // writeStructDisplayHiddenMethodsField writes the text of a field
 // structDisplayFieldHidesMethods accepts: the value inside the defined
 // type's newtype, or each element's, in brackets, for a slice or an array.
-func writeStructDisplayHiddenMethodsField(out *strings.Builder, field string, sequence bool, kind int) {
+func writeStructDisplayHiddenMethodsField(out *strings.Builder, field string, shape int, kind int) {
 	if kind == structDisplayFieldTypeInfoMissing {
-		out.WriteString("unimplemented!(")
+		// A String, so the field's text has a type on every toolchain.
+		out.WriteString("{ let __missing: String = unimplemented!(")
 		out.WriteString(strconv.Quote("type info required to print struct field " + field))
-		out.WriteString(")")
+		out.WriteString("); __missing }")
 		return
 	}
 	value := func(newtype string) string {
@@ -10846,7 +10886,7 @@ func writeStructDisplayHiddenMethodsField(out *strings.Builder, field string, se
 		}
 		return inner.String()
 	}
-	if !sequence {
+	if shape == hiddenFieldScalar {
 		var cell strings.Builder
 		cell.WriteString("(*self.")
 		cell.WriteString(field)
@@ -10855,8 +10895,17 @@ func writeStructDisplayHiddenMethodsField(out *strings.Builder, field string, se
 		out.WriteString(value(cell.String()))
 		return
 	}
-	out.WriteString("{ let __hidden_guard = self.")
-	out.WriteString(field)
+	out.WriteString("{ ")
+	if shape == hiddenFieldDefinedSequence {
+		// The defined type's newtype holds the sequence's cell.
+		out.WriteString("let __hidden_handle = (*self.")
+		out.WriteString(field)
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle")
+	} else {
+		out.WriteString("let __hidden_guard = self.")
+		out.WriteString(field)
+	}
 	WriteBorrowMethod(out, false)
 	out.WriteString("; let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| ")
 	out.WriteString(value("__hidden_item"))

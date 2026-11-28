@@ -48,6 +48,22 @@ type wrapper struct {
 	mode   level
 }
 
+// ranks is a defined slice of level; its elements print as their values
+// through an unexported field.
+type ranks []level
+
+// grade has its String on the pointer; fmt calls neither through an
+// unexported field.
+type grade int
+
+func (g *grade) String() string { return "G" }
+
+type report struct {
+	r  ranks
+	g  grade
+	gs [2]grade
+}
+
 // holder's unexported field has an Error method; it prints as its value.
 type holder struct {
 	c    code
@@ -68,5 +84,7 @@ func main() {
 	fmt.Println(p.hidden, p.levels, p.grid)
 	w := wrapper{Inside: p, mode: 2}
 	fmt.Println(w.mode, w.Inside.hidden)
+	fmt.Printf("%v\n%+v\n", w, w)
+	fmt.Printf("%v %+v\n", report{ranks{4, 5}, 6, [2]grade{7, 8}}, report{})
 	fmt.Printf("%v|%s\n", holder{3, 4}, fmt.Sprint(holder{5, 6}))
 }

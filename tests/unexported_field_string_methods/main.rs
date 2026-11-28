@@ -2082,6 +2082,463 @@ impl std::fmt::Display for wrapper {
 }
 
 
+/// ranks is a defined slice of level; its elements print as their values
+/// through an unexported field.
+#[derive(Debug, Clone, Default)]
+pub struct ranks(pub Rc<RefCell<Option<Vec<level>>>>);
+
+impl Display for ranks {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
+/// grade has its String on the pointer; fmt calls neither through an
+/// unexported field.
+#[derive(Debug)]
+pub struct grade(pub Rc<RefCell<Option<i64>>>);
+
+impl Clone for grade {
+    fn clone(&self) -> Self {
+        let __value = (*self.0.borrow()).clone();
+        grade(Rc::new(RefCell::new(__value)))
+    }
+}
+
+impl Default for grade {
+    fn default() -> Self {
+        Self(Rc::new(RefCell::new(Some(Default::default()))))
+    }
+}
+
+impl Display for grade {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
+    }
+}
+
+impl PartialEq for grade {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left == __right
+    }
+}
+
+impl PartialEq<i64> for grade {
+    fn eq(&self, other: &i64) -> bool {
+        *self.0.borrow().as_ref().unwrap() == *other
+    }
+}
+
+impl PartialOrd for grade {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left.partial_cmp(&__right)
+    }
+}
+
+impl PartialOrd<i64> for grade {
+    fn partial_cmp(&self, other: &i64) -> Option<std::cmp::Ordering> {
+        self.0.borrow().as_ref().unwrap().partial_cmp(other)
+    }
+}
+
+impl PartialEq<grade> for i64 {
+    fn eq(&self, other: &grade) -> bool {
+        *self == *other.0.borrow().as_ref().unwrap()
+    }
+}
+
+impl PartialOrd<grade> for i64 {
+    fn partial_cmp(&self, other: &grade) -> Option<std::cmp::Ordering> {
+        self.partial_cmp(other.0.borrow().as_ref().unwrap())
+    }
+}
+
+impl std::ops::Add for grade {
+    type Output = grade;
+    fn add(self, other: Self) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Add<i64> for grade {
+    type Output = grade;
+    fn add(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + other))))
+    }
+}
+
+impl std::ops::Add<grade> for i64 {
+    type Output = grade;
+    fn add(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some(self + *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Sub for grade {
+    type Output = grade;
+    fn sub(self, other: Self) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Sub<i64> for grade {
+    type Output = grade;
+    fn sub(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - other))))
+    }
+}
+
+impl std::ops::Sub<grade> for i64 {
+    type Output = grade;
+    fn sub(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some(self - *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Mul for grade {
+    type Output = grade;
+    fn mul(self, other: Self) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Mul<i64> for grade {
+    type Output = grade;
+    fn mul(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * other))))
+    }
+}
+
+impl std::ops::Mul<grade> for i64 {
+    type Output = grade;
+    fn mul(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some(self * *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Div for grade {
+    type Output = grade;
+    fn div(self, other: Self) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Div<i64> for grade {
+    type Output = grade;
+    fn div(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+    }
+}
+
+impl std::ops::Div<grade> for i64 {
+    type Output = grade;
+    fn div(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Neg for grade {
+    type Output = grade;
+    fn neg(self) -> grade {
+        grade(Rc::new(RefCell::new(Some(-*self.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Rem for grade {
+    type Output = grade;
+    fn rem(self, other: Self) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Rem<i64> for grade {
+    type Output = grade;
+    fn rem(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+    }
+}
+
+impl std::ops::Rem<grade> for i64 {
+    type Output = grade;
+    fn rem(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitAnd for grade {
+    type Output = grade;
+    fn bitand(self, other: Self) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitAnd<i64> for grade {
+    type Output = grade;
+    fn bitand(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & other))))
+    }
+}
+
+impl std::ops::BitAnd<grade> for i64 {
+    type Output = grade;
+    fn bitand(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some(self & *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitOr for grade {
+    type Output = grade;
+    fn bitor(self, other: Self) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitOr<i64> for grade {
+    type Output = grade;
+    fn bitor(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | other))))
+    }
+}
+
+impl std::ops::BitOr<grade> for i64 {
+    type Output = grade;
+    fn bitor(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some(self | *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitXor for grade {
+    type Output = grade;
+    fn bitxor(self, other: Self) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitXor<i64> for grade {
+    type Output = grade;
+    fn bitxor(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ other))))
+    }
+}
+
+impl std::ops::BitXor<grade> for i64 {
+    type Output = grade;
+    fn bitxor(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some(self ^ *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Not for grade {
+    type Output = grade;
+    fn not(self) -> grade {
+        grade(Rc::new(RefCell::new(Some(!*self.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Shl for grade {
+    type Output = grade;
+    fn shl(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i32> for grade {
+    type Output = grade;
+    fn shl(self, other: i32) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i8> for grade {
+    type Output = grade;
+    fn shl(self, other: i8) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i16> for grade {
+    type Output = grade;
+    fn shl(self, other: i16) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i64> for grade {
+    type Output = grade;
+    fn shl(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u32> for grade {
+    type Output = grade;
+    fn shl(self, other: u32) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u8> for grade {
+    type Output = grade;
+    fn shl(self, other: u8) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u16> for grade {
+    type Output = grade;
+    fn shl(self, other: u16) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u64> for grade {
+    type Output = grade;
+    fn shl(self, other: u64) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<usize> for grade {
+    type Output = grade;
+    fn shl(self, other: usize) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr for grade {
+    type Output = grade;
+    fn shr(self, other: grade) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i32> for grade {
+    type Output = grade;
+    fn shr(self, other: i32) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i8> for grade {
+    type Output = grade;
+    fn shr(self, other: i8) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i16> for grade {
+    type Output = grade;
+    fn shr(self, other: i16) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i64> for grade {
+    type Output = grade;
+    fn shr(self, other: i64) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u32> for grade {
+    type Output = grade;
+    fn shr(self, other: u32) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u8> for grade {
+    type Output = grade;
+    fn shr(self, other: u8) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u16> for grade {
+    type Output = grade;
+    fn shr(self, other: u16) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u64> for grade {
+    type Output = grade;
+    fn shr(self, other: u64) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<usize> for grade {
+    type Output = grade;
+    fn shr(self, other: usize) -> grade {
+        grade(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl Eq for grade {}
+
+impl Ord for grade {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left.cmp(&__right)
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct report {
+    pub r: Rc<RefCell<Option<ranks>>>,
+    pub g: Rc<RefCell<Option<grade>>>,
+    pub gs: Rc<RefCell<Option<[grade; 2]>>>,
+}
+
+impl report {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.r.clone();
+        let __go_clone_1_0 = { let __guard = self.g.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        let __go_clone_2_0 = { let __guard = self.gs.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            r: __go_clone_0_0,
+            g: __go_clone_1_0,
+            gs: __go_clone_2_0,
+        }
+    }
+}
+
+
+impl Default for report {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(Default::default())));
+        let __go_default_1_0 = Rc::new(RefCell::new(Some(grade(Rc::new(RefCell::new(Some(0)))))));
+        let __go_default_2_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Rc::new(RefCell::new(Some(0))))))));
+        Self {
+            r: __go_default_0_0,
+            g: __go_default_1_0,
+            gs: __go_default_2_0,
+        }
+    }
+}
+
+impl std::fmt::Display for report {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_plus = f.alternate();
+        let __go_fmt_0 = format!("{}", { let __hidden_handle = (*self.r.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        let __go_fmt_1 = format!("{}", { let __hidden = (*self.g.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_2 = format!("{}", { let __hidden_guard = self.gs.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        if __go_plus {
+            return write!(f, "{{r:{} g:{} gs:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2);
+        }
+        write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
+    }
+}
+
+
 /// holder's unexported field has an Error method; it prints as its value.
 #[derive(Debug, Clone)]
 pub struct holder {
@@ -2170,6 +2627,12 @@ impl inner {
     }
 }
 
+impl grade {
+    pub fn string(&self) -> Rc<RefCell<Option<String>>> {
+        Rc::new(RefCell::new(Some("G".to_string())))
+    }
+}
+
 fn main() {
     go_install_panic_exit();
     let mut on: Rc<RefCell<Option<toggle>>> = Rc::new(RefCell::new(Some(toggle(Rc::new(RefCell::new(Some(true)))))));
@@ -2181,5 +2644,7 @@ fn main() {
     println!("{} {} {}", format!("{}", (*(*p.borrow().as_ref().unwrap()).hidden.borrow().as_ref().unwrap()).clone()), format!("{}", format_slice_values(&(*(*p.borrow().as_ref().unwrap()).levels.borrow().as_ref().unwrap()).clone())), format!("{}", format_slice_values(&(*(*p.borrow().as_ref().unwrap()).grid.borrow().as_ref().unwrap()).clone())));
     let mut w = Rc::new(RefCell::new(Some(wrapper { inside: Rc::new(RefCell::new(Some({ let __arg_holder = p.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), mode: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(2 as i64))))))), ..Default::default() })));
     println!("{} {}", format!("{}", (*(*w.borrow().as_ref().unwrap()).mode.borrow().as_ref().unwrap()).clone()), format!("{}", (*(*(*w.borrow().as_ref().unwrap()).inside.borrow().as_ref().unwrap()).hidden.borrow().as_ref().unwrap()).clone()));
+    print!("{}\n{:#}\n", (*w.borrow().as_ref().unwrap()), (*w.borrow().as_ref().unwrap()));
+    print!("{} {:#}\n", report { r: Rc::new(RefCell::new(Some(ranks(Rc::new(RefCell::new(Some(vec![level(Rc::new(RefCell::new(Some(4 as i64)))), level(Rc::new(RefCell::new(Some(5 as i64))))]))))))), g: Rc::new(RefCell::new(Some(grade(Rc::new(RefCell::new(Some(6 as i64))))))), gs: Rc::new(RefCell::new(Some([grade(Rc::new(RefCell::new(Some(7 as i64)))), grade(Rc::new(RefCell::new(Some(8 as i64))))]))), ..Default::default() }, report { r: Rc::new(RefCell::new(Some(Default::default()))), g: Rc::new(RefCell::new(Some(grade(Rc::new(RefCell::new(Some(0))))))), gs: Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Rc::new(RefCell::new(Some(0)))))))) });
     print!("{}|{}\n", holder { c: Rc::new(RefCell::new(Some(code_(Rc::new(RefCell::new(Some(3 as i64))))))), code: Rc::new(RefCell::new(Some(code_(Rc::new(RefCell::new(Some(4 as i64))))))), ..Default::default() }, (*Rc::new(RefCell::new(Some(format!("{}", format!("{}", holder { c: Rc::new(RefCell::new(Some(code_(Rc::new(RefCell::new(Some(5 as i64))))))), code: Rc::new(RefCell::new(Some(code_(Rc::new(RefCell::new(Some(6 as i64))))))), ..Default::default() }))))).borrow().as_ref().unwrap()));
 }
