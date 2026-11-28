@@ -9449,6 +9449,31 @@ func expressionCallsOrReceives(expr ast.Expr) bool {
 // evaluated. A package-level variable is not: it is a static that owns its
 // map, and cloning it copies the map. Without type information there is no
 // telling a package-level variable of another package from a field.
+// writeNestedMapHolderKeyFirst writes the holder of the inner map of
+// mm[k1][k2] = v where k1 makes a call. Go calls k1's functions before it
+// reads mm[k1], so a call that replaces mm[k1] or makes mm non-nil is seen,
+// and a nil mm still calls them. k1 is evaluated first, and the outer map
+// is borrowed only for the lookup, since k1 may change it (#351).
+func writeNestedMapHolderKeyFirst(out *strings.Builder, mapExpr ast.Expr) bool {
+	inner, ok := unwrapParens(mapExpr).(*ast.IndexExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || !typeInfo.IsMap(inner.X) || !containsCallExpr(inner.Index) || !isUnnamedMapType(typeInfo.GetType(inner)) {
+		return false
+	}
+	keyType, _ := typeInfo.GetMapTypes(inner.X)
+	keyRustType, _ := localMapKeyRustType(inner.X)
+	out.WriteString("let __map_outer_key = ")
+	if mapAssignmentKeyRequiresTypeDrivenConversion(keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, inner.Index, keyRustType) {
+		writeMapKeyExpressionWithType(out, inner.Index, keyType)
+	}
+	out.WriteString("; let __map_holder = { let __map_outer = ")
+	writeMapHandleCloneForOp(out, inner.X)
+	out.WriteString("; let __map_outer_guard = __map_outer")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; ")
+	return true
+}
+
 func mapOperandHandleCanBeHeld(mapExpr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
@@ -13999,7 +14024,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// order: index() before value() (#351).
 				holdsMapHandle := (exprHasFuncLit(s.Rhs[0]) || containsCallExpr(indexExpr.X)) && mapOperandHandleCanBeHeld(indexExpr.X)
 				out.WriteString("{ ")
-				if holdsMapHandle {
+				if holdsMapHandle && !writeNestedMapHolderKeyFirst(out, indexExpr.X) {
 					out.WriteString("let __map_holder = ")
 					writeMapHandleCloneForOp(out, indexExpr.X)
 					out.WriteString("; ")

@@ -20,10 +20,11 @@ func main() {
 }
 `)
 	body := rust[strings.Index(rust, "fn main()"):]
-	holder := strings.Index(body, "let __map_holder = ")
+	key := strings.Index(body, "let __map_outer_key = ")
 	call := strings.Index(body, "index()")
+	outer := strings.Index(body, "let __map_outer = ")
 	value := strings.Index(body, "let __map_value = ")
-	if holder < 0 || call < holder || value < call {
-		t.Fatalf("the inner map should be taken, calling index(), before value() runs:\n%s", body)
+	if key < 0 || call < key || outer < call || value < outer {
+		t.Fatalf("index() should run, and then the inner map be taken, before value() runs:\n%s", body)
 	}
 }

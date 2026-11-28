@@ -2,6 +2,8 @@
 assign [index value]
 5 0
 assign with key call [index key value]
+5 0 1
+key call replaces the inner map [replace value]
 5 0
 add-assign [index value]
 1 0

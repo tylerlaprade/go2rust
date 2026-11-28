@@ -15,7 +15,14 @@ func index() string {
 
 func key() string {
 	trace = append(trace, "key")
-	return "k"
+	return "j"
+}
+
+// replace gives m a new inner map at "x", which the assignment then writes.
+func replace(m map[string]map[string]int) string {
+	trace = append(trace, "replace")
+	m["x"] = map[string]int{}
+	return "x"
 }
 
 func value() int {
@@ -43,8 +50,13 @@ func main() {
 	flush("assign")
 
 	mm[index()][key()] = value()
-	fmt.Println(mm["x"]["k"], len(mm["y"]))
+	fmt.Println(mm["x"]["j"], len(mm["y"]))
 	flush("assign with key call")
+
+	old := mm["x"]
+	mm[replace(mm)]["r"] = value()
+	fmt.Println(mm["x"]["r"], old["r"], len(mm["x"]))
+	flush("key call replaces the inner map")
 
 	mm[index()]["n"] += value()
 	fmt.Println(mm["x"]["n"], mm["y"]["n"])
