@@ -540,6 +540,14 @@ run_xfail_test() {
     run_test "tests/any_slice_element_comma_ok_goroutines"
 }
 
+@test "any_slice_element_evaluation_order" {
+    run_test "tests/any_slice_element_evaluation_order"
+}
+
+@test "any_slice_element_evaluation_order_goroutines" {
+    run_test "tests/any_slice_element_evaluation_order_goroutines"
+}
+
 @test "any_slice_element_of_slice_of_any_slices" {
     run_test "tests/any_slice_element_of_slice_of_any_slices"
 }
@@ -3144,6 +3152,14 @@ run_xfail_test() {
     run_test "tests/nested_slice_element_updates_goroutines"
 }
 
+@test "nested_struct_array_print" {
+    run_test "tests/nested_struct_array_print"
+}
+
+@test "nested_struct_array_print_goroutines" {
+    run_test "tests/nested_struct_array_print_goroutines"
+}
+
 @test "nested_structures" {
     run_test "tests/nested_structures"
 }
@@ -5058,6 +5074,14 @@ run_xfail_test() {
 
 @test "struct_named_integer_map_key" {
     run_test "tests/struct_named_integer_map_key"
+}
+
+@test "struct_pointer_field_equality" {
+    run_test "tests/struct_pointer_field_equality"
+}
+
+@test "struct_pointer_field_equality_goroutines" {
+    run_test "tests/struct_pointer_field_equality_goroutines"
 }
 
 @test "struct_pointer_identity" {
