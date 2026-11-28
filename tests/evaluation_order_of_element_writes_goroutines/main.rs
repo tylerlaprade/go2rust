@@ -1127,12 +1127,12 @@ fn main() {
         (__f)(
 
         )
-    }.clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = { let __slice = { let __map_holder = lists.clone(); let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().and_then(|__map| __map.get(&{ let __map_key_holder = {
+    }.clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = { let __slice = { let __map_holder = lists.clone(); let __lookup_key = &{ let __map_key_holder = {
     let __f: Arc<dyn Fn() -> Arc<Mutex<Option<String>>> + Send + Sync> = key.lock().unwrap().as_ref().unwrap().clone();
     (__f)(
 
     )
-}.clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }).cloned()).unwrap_or_else(|| Arc::new(Mutex::new(None))) }; let __append_value = {
+}.clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().and_then(|__map| __map.get(__lookup_key).cloned()).unwrap_or_else(|| Arc::new(Mutex::new(None))) }; let __append_value = {
     let __f: Arc<dyn Fn() -> i64 + Send + Sync> = value.lock().unwrap().as_ref().unwrap().clone();
     (__f)(
 

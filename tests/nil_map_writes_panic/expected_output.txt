@@ -7,4 +7,6 @@ nested recovered: assignment to entry in nil map
 element recovered: assignment to entry in nil map
 closure recovered: assignment to entry in nil map
 slice value recovered: assignment to entry in nil map
+key called
+[1] true
 0 0 true

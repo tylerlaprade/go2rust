@@ -13,6 +13,12 @@ func try(name string, f func()) {
 
 func write(m map[string]int) { m["a"] = 1 }
 
+// key traces its call: Go evaluates it even when the map it indexes is nil.
+func key() string {
+	fmt.Println("key called")
+	return "k"
+}
+
 func bump(m map[string]int) { m["a"]++ }
 
 func add(m map[string]int) { m["a"] += 2 }
@@ -39,6 +45,9 @@ func main() {
 	try("closure", func() { m4["c"] = 3 })
 	var nested map[string][]int
 	try("slice value", func() { nested["k"] = append(nested["k"], 1) })
+	var lists map[string][]int
+	grown := append(lists[key()], 1)
+	fmt.Println(grown, lists == nil)
 	delete(m, "a")
 	fmt.Println(len(m), m["a"], m == nil)
 }

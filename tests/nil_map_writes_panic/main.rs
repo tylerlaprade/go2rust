@@ -718,6 +718,47 @@ where
         "map[]".to_string()
     }
 }
+fn format_slice<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+where
+    C: AsRef<[T]>,
+    T: Display,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
+        format!("[{}]", formatted.join(" "))
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_values<T>(slice: &[T]) -> String
+where
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|v| go_display_value(v)).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
+fn format_slice_wrapped<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+where
+    C: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Display,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| {
+            let inner = v.borrow();
+            match inner.as_ref() {
+                Some(value) => format!("&{}", value),
+                None => "<nil>".to_string(),
+            }
+        }).collect();
+        format!("[{}]", formatted.join(" "))
+    } else {
+        "[]".to_string()
+    }
+}
 
 fn format_any(value: &dyn Any) -> String {
     if let Some(v) = value.downcast_ref::<i32>() {
@@ -1046,6 +1087,12 @@ pub fn write(m: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>)
     { let __map_key = "a".to_string(); let __map_value = Rc::new(RefCell::new(Some(1))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
+/// key traces its call: Go evaluates it even when the map it indexes is nil.
+pub fn key() -> Rc<RefCell<Option<String>>> {
+    println!("{}", format!("{}", "key called".to_string()));
+    Rc::new(RefCell::new(Some("k".to_string())))
+}
+
 pub fn bump(m: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>) {
     { let __map_holder = m.clone(); let __key = "a".to_string(); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
 }
@@ -1089,8 +1136,11 @@ fn main() {
     }) as Rc<dyn Fn() -> ()>))));
     let mut nested: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<Vec<i64>>>>>>>> = Rc::new(RefCell::new(None));
     let nested_closure_clone = nested.clone(); r#try(Rc::new(RefCell::new(Some("slice value".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
-        { let __map_key = "k".to_string(); let __map_value = { let __slice = { let __map_holder = nested_closure_clone.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string()).cloned()).unwrap_or_else(|| Rc::new(RefCell::new(None))) }; let __append_value = 1; let mut __appended = (*__slice.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }; (*nested_closure_clone.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+        { let __map_key = "k".to_string(); let __map_value = { let __slice = { let __map_holder = nested_closure_clone.clone(); let __lookup_key = &"k".to_string(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(__lookup_key).cloned()).unwrap_or_else(|| Rc::new(RefCell::new(None))) }; let __append_value = 1; let mut __appended = (*__slice.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }; (*nested_closure_clone.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }) as Rc<dyn Fn() -> ()>))));
+    let mut lists: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<Vec<i64>>>>>>>> = Rc::new(RefCell::new(None));
+    let mut grown = { let __slice = { let __map_holder = lists.clone(); let __lookup_key = &{ let __map_key_holder = key().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(__lookup_key).cloned()).unwrap_or_else(|| Rc::new(RefCell::new(None))) }; let __append_value = 1; let mut __appended = (*__slice.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) };
+    println!("{} {}", format!("{}", format_slice(&grown)), format!("{}", { let __nil_result = (*lists.borrow()).is_none(); __nil_result }));
     { let __map_handle = m.clone(); let __delete_key = &"a".to_string(); let mut __map_guard = __map_handle.borrow_mut(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };
     println!("{} {} {}", format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __nil_result = (*m.borrow()).is_none(); __nil_result }));
 }
