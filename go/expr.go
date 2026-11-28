@@ -3108,6 +3108,34 @@ func writeNamedMapCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) 
 	return true
 }
 
+// writeAliasCollectionCompositeLiteral writes counts{"n": 1}, with counts
+// an alias of an unnamed map type, as the map literal it names, and
+// pair{"a", "b"}, with pair an alias of an unnamed array type, as the
+// array's handle: the alias's Rust type is the collection's handle. Both
+// were written as struct literals, which did not build and dropped the
+// elements (#389). A slice alias's literal has a writer of its own.
+func writeAliasCollectionCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || lit == nil || lit.Type == nil {
+		return false
+	}
+	typ := typeInfo.GetType(lit)
+	if _, isAlias := typ.(*types.Alias); !isAlias {
+		return false
+	}
+	switch collection := types.Unalias(typ).(type) {
+	case *types.Map:
+		writeTypedMapLiteralHandle(out, collection, lit.Elts)
+		return true
+	case *types.Array:
+		WriteWrapperPrefix(out)
+		writeBareFixedArrayCompositeLiteral(out, lit, typ)
+		WriteWrapperSuffix(out)
+		return true
+	}
+	return false
+}
+
 func writeTypeParamSliceCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || lit == nil {
@@ -3464,6 +3492,16 @@ func isCompositeLitSelfWrapping(expr ast.Expr) bool {
 	switch cl.Type.(type) {
 	case *ast.ArrayType, *ast.MapType:
 		return true
+	}
+	// A literal of an alias of an unnamed map, slice or array type is the
+	// collection's handle (writeAliasCollectionCompositeLiteral, #389).
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if typ, isAlias := typeInfo.GetType(cl).(*types.Alias); isAlias {
+			switch types.Unalias(typ).(type) {
+			case *types.Map, *types.Slice, *types.Array:
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -5644,6 +5682,18 @@ func writeNamedSliceCompositeLiteral(out *strings.Builder, e *ast.CompositeLit, 
 	}
 	WriteWrapperPrefix(out)
 	values := orderedArrayLiteralValues(e.Elts)
+	if len(values) == 0 {
+		// An empty literal names its element type, as []int{} does:
+		// vec![] has none to infer from in len(ints{}).
+		out.WriteString("Vec::<")
+		out.WriteString(goTypesCollectionElemTypeToRust(sliceType.Elem()))
+		out.WriteString(">::new()")
+		WriteWrapperSuffix(out)
+		if newtype != "" {
+			out.WriteString(")")
+		}
+		return
+	}
 	multilineSliceLiteral := sliceLiteralShouldUseMultiline(values)
 	sliceLiteralIndent := ""
 	if multilineSliceLiteral {
@@ -16937,6 +16987,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 
 	case *ast.CompositeLit:
 		if writeNamedMapCompositeLiteral(out, e) {
+			return
+		}
+		if writeAliasCollectionCompositeLiteral(out, e) {
 			return
 		}
 		if writeTypeParamSliceCompositeLiteral(out, e) {
