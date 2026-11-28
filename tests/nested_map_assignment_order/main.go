@@ -1,0 +1,62 @@
+package main
+
+import "fmt"
+
+// The left's index operands are evaluated before the right-hand side, as
+// Go's spec orders an assignment: index() runs before value() (#351).
+var j = 0
+
+var trace []string
+
+func index() string {
+	trace = append(trace, "index")
+	return []string{"x", "y"}[j]
+}
+
+func key() string {
+	trace = append(trace, "key")
+	return "k"
+}
+
+func value() int {
+	trace = append(trace, "value")
+	j = 1
+	return 5
+}
+
+type store struct{ m map[string]int }
+
+var stores = []*store{{m: map[string]int{}}, {m: map[string]int{}}}
+
+func pick() *store { return stores[j] }
+
+func flush(label string) {
+	fmt.Println(label, trace)
+	trace = nil
+	j = 0
+}
+
+func main() {
+	mm := map[string]map[string]int{"x": {}, "y": {}}
+	mm[index()]["k"] = value()
+	fmt.Println(len(mm["x"]), len(mm["y"]))
+	flush("assign")
+
+	mm[index()][key()] = value()
+	fmt.Println(mm["x"]["k"], len(mm["y"]))
+	flush("assign with key call")
+
+	mm[index()]["n"] += value()
+	fmt.Println(mm["x"]["n"], mm["y"]["n"])
+	flush("add-assign")
+
+	s := []map[string]int{{}, {}}
+	pos := func() int { return j }
+	s[pos()]["k"] = value()
+	fmt.Println(len(s[0]), len(s[1]))
+	flush("slice of maps")
+
+	pick().m["k"] = value()
+	fmt.Println(len(stores[0].m), len(stores[1].m))
+	flush("field of a call")
+}

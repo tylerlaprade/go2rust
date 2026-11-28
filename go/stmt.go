@@ -13994,8 +13994,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// A closure on the right ("m.handlers[k] = func() { m.n++ }")
 				// moves the captured clone of m into itself, so the map's
 				// handle is taken first, as Go evaluates the map operand
-				// before the value.
-				holdsMapHandle := exprHasFuncLit(s.Rhs[0]) && mapOperandHandleCanBeHeld(indexExpr.X)
+				// before the value. A map operand that makes a call,
+				// mm[index()]["k"] = value(), is taken first for the same
+				// order: index() before value() (#351).
+				holdsMapHandle := (exprHasFuncLit(s.Rhs[0]) || containsCallExpr(indexExpr.X)) && mapOperandHandleCanBeHeld(indexExpr.X)
 				out.WriteString("{ ")
 				if holdsMapHandle {
 					out.WriteString("let __map_holder = ")

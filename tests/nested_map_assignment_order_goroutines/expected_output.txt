@@ -1,0 +1,10 @@
+1 0
+assign [index value]
+5 0
+assign with key call [index key value]
+5 0
+add-assign [index value]
+1 0
+slice of maps [value]
+1 0
+field of a call [value]
