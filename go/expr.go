@@ -12118,6 +12118,9 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 	if writeNamedFloatValueForExpected(out, value, named) {
 		return true
 	}
+	if writeNamedBoolConstantForExpected(out, value, named) {
+		return true
+	}
 	out.WriteString(goTypesNamedTypeToRust(named))
 	out.WriteString("(")
 	WriteWrapperPrefix(out)
@@ -15096,6 +15099,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 
 		if identName == "nil" {
 			out.WriteString("None")
+			return
+		}
+		if writeNamedBoolConstantValue(out, e) {
 			return
 		}
 		if isCurrentReceiverIdent(e) {
@@ -19534,6 +19540,11 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 
 	if writeNamedPointerNilConversion(out, call) {
 		return
+	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if named, ok := types.Unalias(typeInfo.GetType(call.Fun)).(*types.Named); ok && writeNamedBoolConstantForExpected(out, call.Args[0], named) {
+			return
+		}
 	}
 
 	if target, ok := typedPointerTypeConversionTarget(call); ok {
