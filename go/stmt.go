@@ -12816,8 +12816,9 @@ func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, un
 }
 
 // expressionHasOrderedOperations reports whether e has in it a call, a
-// receive, an && or ||, or a slice expression, which Go evaluates in order
-// with the statement's calls rather than where it reads a variable.
+// receive, an && or ||, a slice expression or a map literal, which Go
+// evaluates in order with the statement's calls rather than where it reads
+// a variable.
 func expressionHasOrderedOperations(e ast.Expr) bool {
 	if expressionCallsOrReceives(e) {
 		return true
@@ -12830,9 +12831,19 @@ func expressionHasOrderedOperations(e ast.Expr) bool {
 		if b, ok := n.(*ast.BinaryExpr); ok && (b.Op == token.LAND || b.Op == token.LOR) {
 			found = true
 		}
-		// s[:] makes its slice where it is, as a call does.
+		// s[:] makes its slice where it is, as a call does, and so does a
+		// map literal make its map.
 		if _, ok := n.(*ast.SliceExpr); ok {
 			found = true
+		}
+		if lit, ok := n.(*ast.CompositeLit); ok {
+			if typeInfo := GetTypeInfo(); typeInfo != nil {
+				if t := typeInfo.GetType(lit); t != nil {
+					if _, isMap := types.Unalias(t).Underlying().(*types.Map); isMap {
+						found = true
+					}
+				}
+			}
 		}
 		return !found
 	})
