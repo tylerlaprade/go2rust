@@ -99,3 +99,39 @@ func main() {
 		t.Fatalf("the chain's base should have its call staged:\n%s", rust)
 	}
 }
+
+// TestNestedMapBinaryKeyStagesOnlyItsCall checks that prefix + blank(), an
+// outer key, has only blank() staged before the value: prefix is read
+// after value() changes it, as gc reads it.
+func TestNestedMapBinaryKeyStagesOnlyItsCall(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+var prefix = "x"
+
+func blank() string { return "" }
+
+func value() int {
+	prefix = "y"
+	return 8
+}
+
+func main() {
+	mm := map[string]map[string]int{"x": {}, "y": {}}
+	mm[prefix+blank()]["k"] = value()
+	fmt.Println(mm)
+}
+`)
+	staged := strings.Index(rust, "let __map_operand = ")
+	if staged < 0 {
+		t.Fatalf("blank() should be staged:\n%s", rust)
+	}
+	line := rust[staged:]
+	if end := strings.Index(line, ";"); end >= 0 {
+		line = line[:end]
+	}
+	if !strings.Contains(line, "blank()") || strings.Contains(line, "prefix") {
+		t.Fatalf("only blank() should be staged, not prefix: %s\n%s", line, rust)
+	}
+}

@@ -142,6 +142,29 @@ func replaceElem(s []string) int {
 	return 7
 }
 
+// prefix and neg are read after the value changes them, in a binary or
+// a unary outer key whose call runs before the value.
+var prefix = "x"
+
+var neg = 1
+
+func blank() string {
+	trace = append(trace, "blank")
+	return ""
+}
+
+func zero() int {
+	trace = append(trace, "zero")
+	return 0
+}
+
+func changePrefix() int {
+	trace = append(trace, "changePrefix")
+	prefix = "y"
+	neg = 2
+	return 8
+}
+
 func flush(label string) {
 	fmt.Println(label, trace)
 	trace = nil
@@ -247,4 +270,15 @@ func main() {
 	byKeys[elems[pos()]]["k"] = replaceElem(elems)
 	fmt.Println(byKeys["x"]["k"], byKeys["y"]["k"])
 	flush("outer key's element read after the value")
+
+	byPrefix := map[string]map[string]int{"x": {}, "y": {}}
+	byPrefix[prefix+blank()]["k"] = changePrefix()
+	fmt.Println(byPrefix["x"]["k"], byPrefix["y"]["k"])
+	flush("binary outer key read after the value")
+
+	prefix = "x"
+	byNeg := map[int]map[string]int{-1: {}, -2: {}}
+	byNeg[-(neg + zero())]["k"] = changePrefix()
+	fmt.Println(byNeg[-1]["k"], byNeg[-2]["k"])
+	flush("unary outer key read after the value")
 }

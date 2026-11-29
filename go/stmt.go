@@ -9595,6 +9595,28 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 			return collect(e.X, func(x ast.Expr) { e.X = x })
 		case *ast.StarExpr:
 			return collect(e.X, func(x ast.Expr) { e.X = x })
+		case *ast.BinaryExpr:
+			// prefix + index(): the call is staged and prefix is read
+			// after the value. && and || run their right operand only
+			// for some left operands, so they are staged whole.
+			if e.Op != token.LAND && e.Op != token.LOR {
+				if !collect(e.X, func(x ast.Expr) { e.X = x }) {
+					return false
+				}
+				return collect(e.Y, func(y ast.Expr) { e.Y = y })
+			}
+		case *ast.UnaryExpr:
+			// -index() is computed from the staged call; <-ch receives,
+			// and &x takes an address, where they are.
+			if e.Op != token.ARROW && e.Op != token.AND {
+				return collect(e.X, func(x ast.Expr) { e.X = x })
+			}
+		case *ast.CallExpr:
+			// A conversion is not a call: string(b) + index() reads b
+			// after the value too.
+			if tv, ok := typeInfo.info.Types[unwrapParens(e.Fun)]; ok && tv.IsType() && len(e.Args) == 1 {
+				return collect(e.Args[0], func(x ast.Expr) { e.Args[0] = x })
+			}
 		}
 		if t := typeInfo.GetType(expr); t == nil {
 			return false
