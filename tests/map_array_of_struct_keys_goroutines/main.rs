@@ -1467,6 +1467,23 @@ fn main() {
 
     let mut grid = Arc::new(Mutex::new(Some(BTreeMap::<[[K; 2]; 2], Arc<Mutex<Option<i64>>>>::from([([[K { x: Arc::new(Mutex::new(Some(1))), ..Default::default() }, K { x: Arc::new(Mutex::new(Some(2))), ..Default::default() }], [K { x: Arc::new(Mutex::new(Some(3))), ..Default::default() }, K { x: Arc::new(Mutex::new(Some(4))), ..Default::default() }]], Arc::new(Mutex::new(Some(9i64))))]))));
     println!("{} {}", format!("{}", { let __map = { let __map_holder = grid.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&[[K { x: Arc::new(Mutex::new(Some(1))), ..Default::default() }, K { x: Arc::new(Mutex::new(Some(2))), ..Default::default() }], [K { x: Arc::new(Mutex::new(Some(3))), ..Default::default() }, K { x: Arc::new(Mutex::new(Some(4))), ..Default::default() }]])).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*grid.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{}", format!("{}", { let __map_holder = grid.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__key, __value)| (__key.clone(), __value.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map_entries) => format!("map[{}]", __map_entries.iter().map(|(__key, __value)| { let __value_copy = { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| go_display_value(__value)).unwrap_or_else(|| "<nil>".to_string()); format!("{}:{}", format!("[{}]", __key.iter().map(|__key_row_0| format_slice_values(&__key_row_0[..])).collect::<Vec<_>>().join(" ")), __value_text) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
+
+        // Nested arrays print each level in brackets, at any depth.
+    let mut cube = Arc::new(Mutex::new(Some(BTreeMap::<[[[i64; 2]; 1]; 2], Arc<Mutex<Option<String>>>>::from([([[[1i64, 2i64]], [[3i64, 4i64]]], Arc::new(Mutex::new(Some("c".to_string())))), ([[[0i64, 9i64]], [[5i64, 6i64]]], Arc::new(Mutex::new(Some("d".to_string()))))]))));
+    println!("{}", format!("{}", { let __map_holder = cube.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__key, __value)| (__key.clone(), __value.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map_entries) => format!("map[{}]", __map_entries.iter().map(|(__key, __value)| { let __value_copy = { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| go_display_value(__value)).unwrap_or_else(|| "<nil>".to_string()); format!("{}:{}", format!("[{}]", __key.iter().map(|__key_row_0| format!("[{}]", __key_row_0.iter().map(|__key_row_1| format_slice_values(&__key_row_1[..])).collect::<Vec<_>>().join(" "))).collect::<Vec<_>>().join(" ")), __value_text) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
+
+        // The stored key is a copy: a later write through the key variable
+        // leaves it as it was.
+    let mut k = Arc::new(Mutex::new(Some([K { x: Arc::new(Mutex::new(Some(1))), ..Default::default() }])));
+    let mut copies = Arc::new(Mutex::new(Some(BTreeMap::<[K; 1], Arc<Mutex<Option<i64>>>>::from([]))));
+    { let __map_key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).each_ref().map(|__go_elem| __go_elem.__go_value_clone()); __v }); let __map_value = Arc::new(Mutex::new(Some({
+        let __tmp_x = (*{ let __seq = { let __seq_holder = k.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.x.lock().unwrap().as_ref().unwrap());
+        let __tmp_y = 10;
+        __tmp_x * __tmp_y
+    }))); (*copies.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let new_val = 2; *{ let __seq = { let __seq_holder = k.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.x.lock().unwrap() = Some(new_val); };
+    println!("{} {} {}", format!("{}", { let __map = { let __map_holder = copies.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&[K { x: Arc::new(Mutex::new(Some(1))), ..Default::default() }])).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*copies.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = copies.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__key, __value)| (__key.clone(), __value.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map_entries) => format!("map[{}]", __map_entries.iter().map(|(__key, __value)| { let __value_copy = { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| go_display_value(__value)).unwrap_or_else(|| "<nil>".to_string()); format!("{}:{}", format_slice_values(&__key[..]), __value_text) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
 
     let mut mu = GoMutex::new();
     let mut wg = WaitGroup::new();
@@ -1483,9 +1500,9 @@ let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
-            let __mutex_guard_source_1209 = mu_thread.clone(); let __mutex_guard_1209 = __mutex_guard_source_1209.guard();;
+            let __mutex_guard_source_1624 = mu_thread.clone(); let __mutex_guard_1624 = __mutex_guard_source_1624.guard();;
             { let __map_holder = seen_thread.clone(); let __key = [K { x: Arc::new(Mutex::new(Some({ let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x % __tmp_y }))), ..Default::default() }, K { x: Arc::new(Mutex::new(Some(0))), ..Default::default() }]; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); };
-            std::mem::drop(__mutex_guard_1209);;
+            std::mem::drop(__mutex_guard_1624);;
             while let Some(f) = __defer_stack.pop() {
                 f();
             }

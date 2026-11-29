@@ -40,6 +40,19 @@ func main() {
 
 	grid := map[[2][2]K]int{{{{1}, {2}}, {{3}, {4}}}: 9}
 	fmt.Println(grid[[2][2]K{{{1}, {2}}, {{3}, {4}}}], len(grid))
+	fmt.Println(grid)
+
+	// Nested arrays print each level in brackets, at any depth.
+	cube := map[[2][1][2]int]string{{{{1, 2}}, {{3, 4}}}: "c", {{{0, 9}}, {{5, 6}}}: "d"}
+	fmt.Println(cube)
+
+	// The stored key is a copy: a later write through the key variable
+	// leaves it as it was.
+	k := [1]K{{1}}
+	copies := map[[1]K]int{}
+	copies[k] = k[0].x * 10
+	k[0].x = 2
+	fmt.Println(copies[[1]K{{1}}], len(copies), copies)
 
 	var mu sync.Mutex
 	var wg sync.WaitGroup
