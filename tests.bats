@@ -1748,6 +1748,14 @@ run_xfail_test() {
     run_test "tests/float_context_int_constants"
 }
 
+@test "float_struct_map_keys" {
+    run_test "tests/float_struct_map_keys"
+}
+
+@test "float_struct_map_keys_goroutines" {
+    run_test "tests/float_struct_map_keys_goroutines"
+}
+
 @test "fmt_errorf_interface_field" {
     run_test "tests/fmt_errorf_interface_field"
 }
