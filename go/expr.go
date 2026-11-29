@@ -7313,13 +7313,8 @@ func writeBareStdlibInterfaceNilComparison(out *strings.Builder, expr ast.Expr, 
 
 // bareMutexPointerType reports whether typ is *sync.Mutex held as a bare
 // GoMutex, which has a nil of its own: GoMutex::nil(). A pointer to an
-// alias of sync.Mutex is a cell (#383), and keeps the cell's paths. So
-// does s.Mutex of a sync imported as s, since isSyncParam, which decides
-// the bare GoMutex, knows sync only by its own name (#398).
+// alias of sync.Mutex is a cell (#383), and keeps the cell's paths.
 func bareMutexPointerType(typ types.Type) bool {
-	if path, ok := goPackageImports["sync"]; !ok || path != "sync" {
-		return false
-	}
 	ptr, ok := types.Unalias(typ).(*types.Pointer)
 	if !ok {
 		return false

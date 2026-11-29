@@ -50,9 +50,9 @@ func main() {
 	}
 }
 
-// A sync imported as s keeps the pointer's cell, as isSyncParam does for
-// s.Mutex, so the GoMutex nil paths stay out of it (#398).
-func TestRenamedSyncImportKeepsTheMutexPointerCell(t *testing.T) {
+// A sync imported as s is sync: s.Mutex is the bare GoMutex, with its
+// own nil (#398).
+func TestRenamedSyncImportGetsTheBareMutex(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
 import s "sync"
@@ -60,12 +60,38 @@ import s "sync"
 func main() {
 	var p *s.Mutex
 	isNil := p == nil
+	p = &s.Mutex{}
 	p = nil
 	_ = isNil
 }
 `)
 	body := rust[strings.Index(rust, "fn main()"):]
-	if strings.Contains(body, "GoMutex::nil()") || strings.Contains(body, "__mutex.is_nil") {
-		t.Fatalf("a renamed sync's mutex pointer is a cell, not a bare GoMutex:\n%s", body)
+	for _, want := range []string{"let mut p: GoMutex = GoMutex::nil();", "__mutex.is_nil", "{ p = GoMutex::nil(); }"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(rust, "s_Mutex") {
+		t.Fatalf("s.Mutex should be sync.Mutex's GoMutex:\n%s", rust)
+	}
+}
+
+// var mu *sync.Mutex is a bare GoMutex: once a mutex is assigned, Lock
+// guards it as it is, not through a cell (#398).
+func TestLocalMutexPointerLocksAsItIs(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "sync"
+
+func main() {
+	var p *sync.Mutex
+	p = &sync.Mutex{}
+	p.Lock()
+	p.Unlock()
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	if strings.Contains(body, "(*p.") || !strings.Contains(body, "= p.clone(); let __mutex_guard_") {
+		t.Fatalf("p should be locked as the GoMutex it is:\n%s", body)
 	}
 }
