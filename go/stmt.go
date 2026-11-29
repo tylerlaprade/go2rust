@@ -16922,10 +16922,18 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 			var prelude strings.Builder
 			prelude.WriteString("        ")
+			tempIdent := ast.NewIdent(tempName)
+			// A map value held as a handle, a map, slice or pointer, is
+			// what the variable holds too: the temporary is typed, so the
+			// assignment takes the handle as an assignment of a variable
+			// of that type does (#367).
+			if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil && isMap && target == s.Value && mapValueGoType != nil && mapValueTypeKeepsHandle(mapValueGoType) {
+				typeInfo.info.Types[tempIdent] = types.TypeAndValue{Type: mapValueGoType}
+			}
 			assign := &ast.AssignStmt{
 				Lhs: []ast.Expr{target},
 				Tok: token.ASSIGN,
-				Rhs: []ast.Expr{ast.NewIdent(tempName)},
+				Rhs: []ast.Expr{tempIdent},
 			}
 			TranspileStatement(&prelude, assign, fnType, fileSet, comments, nil, "        ")
 			if strings.HasSuffix(strings.TrimSpace(prelude.String()), ";") {
@@ -16940,6 +16948,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// for k = range m: the existing k takes Go's copy of the
 				// key, as k := does (#356).
 				rangePrelude += "        let " + keyBindingTemp + " = " + keyBindingTemp + mapKeyCopyCall + ";\n"
+			}
+			if isMap && valueBindingTemp != "" && mapValueGoType != nil && !mapValueTypeKeepsHandle(mapValueGoType) && goValueCopyCallForType(mapValueGoType) == ".clone()" {
+				// for k, v = range m: the iterator binds the entry's cell,
+				// and v takes the value in it, not the cell (#367). A
+				// struct's cell is already copied where it is assigned.
+				var copyValue strings.Builder
+				copyValue.WriteString("        let " + valueBindingTemp + " = { let __range_value_guard = " + valueBindingTemp)
+				WriteBorrowMethod(&copyValue, false)
+				copyValue.WriteString("; (*__range_value_guard.as_ref().unwrap()).clone() };\n")
+				rangePrelude += copyValue.String()
+				registerRangeLoopVar(valueBindingTemp, goTypesTypeToRust(mapValueGoType), mapValueGoType)
 			}
 			appendRangeAssignmentPrelude(s.Key, keyBindingTemp)
 			appendRangeAssignmentPrelude(s.Value, valueBindingTemp)

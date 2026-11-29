@@ -1,0 +1,11 @@
+a 7
+p 99 1
+1one2two 2 two
+pi 3.5
+false
+s 5 2
+m 2
+q 4
+z 2.5
+a 1
+p2 1

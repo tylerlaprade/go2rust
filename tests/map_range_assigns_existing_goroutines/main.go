@@ -1,0 +1,93 @@
+package main
+
+import "fmt"
+
+// for k, v = range m assigns existing variables Go's copy of each entry's
+// key and value (#367). A goroutine ranges the same way.
+type P struct{ X int }
+
+type holder struct {
+	key   string
+	value float64
+}
+
+func main() {
+	m := map[string]int{"a": 7}
+	var k string
+	var v int
+	for k, v = range m {
+	}
+	fmt.Println(k, v)
+
+	structs := map[string]P{"p": {1}}
+	var p P
+	for k, p = range structs {
+		p.X = 99
+	}
+	fmt.Println(k, p.X, structs["p"].X)
+
+	words := map[int]string{1: "one", 2: "two"}
+	var n int
+	var w string
+	total := ""
+	for n, w = range words {
+		total += fmt.Sprint(n) + w
+	}
+	fmt.Println(total, n, w)
+
+	var h holder
+	floats := map[string]float64{"pi": 3.5}
+	for h.key, h.value = range floats {
+	}
+	fmt.Println(h.key, h.value)
+
+	flags := map[bool]bool{true: false}
+	var b bool
+	for _, b = range flags {
+	}
+	fmt.Println(b)
+
+	nested := map[string][]int{"s": {1, 2}}
+	var sl []int
+	for k, sl = range nested {
+	}
+	sl[0] = 5
+	fmt.Println(k, nested["s"][0], len(sl))
+
+	inner := map[string]map[string]int{"m": {"x": 1}}
+	var im map[string]int
+	for k, im = range inner {
+	}
+	im["y"] = 2
+	fmt.Println(k, len(inner["m"]))
+
+	ptrs := map[string]*P{"q": {3}}
+	var pp *P
+	for k, pp = range ptrs {
+	}
+	pp.X = 4
+	fmt.Println(k, ptrs["q"].X)
+
+	anys := map[string]any{"z": 2.5}
+	var a any
+	for k, a = range anys {
+	}
+	fmt.Println(k, a)
+
+	var count int
+	for k = range m {
+		count++
+	}
+	fmt.Println(k, count)
+
+	done := make(chan string)
+	go func() {
+		var gk string
+		var gv P
+		for gk, gv = range structs {
+			gv.X++
+		}
+		done <- fmt.Sprint(gk, gv.X, structs["p"].X)
+	}()
+	fmt.Println(<-done)
+}
