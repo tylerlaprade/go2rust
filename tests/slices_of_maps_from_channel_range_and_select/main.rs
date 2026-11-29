@@ -970,25 +970,25 @@ impl<T> Iterator for GoChannel<T> {
 
 fn main() {
     go_install_panic_exit();
-    let mut ch = GoChannel::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>::new_buffered(2 as usize);
-    ch.send({ let __sent = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))); let __sent_guard = __sent.lock().unwrap(); __sent_guard.as_ref().cloned().unwrap_or_default() });
-    ch.send({ let __sent = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("b".to_string(), Arc::new(Mutex::new(Some(2i64)))), ("c".to_string(), Arc::new(Mutex::new(Some(3i64))))])))); let __sent_guard = __sent.lock().unwrap(); __sent_guard.as_ref().cloned().unwrap_or_default() });
+    let mut ch = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(2 as usize);
+    ch.send(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))));
+    ch.send(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("b".to_string(), Arc::new(Mutex::new(Some(2i64)))), ("c".to_string(), Arc::new(Mutex::new(Some(3i64))))])))));
     ch.close();
     let mut all: Arc<Mutex<Option<Vec<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>>>> = Arc::new(Mutex::new(None));
     for m in ch.clone() {
-        let mut s = Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(m.clone())))])));
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = all.clone(); let __append_value = Arc::new(Mutex::new(Some(m.clone()))); let mut __appended: Vec<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *all.lock().unwrap() = __slice_header; };
+        let mut s = Arc::new(Mutex::new(Some(vec![m.clone()])));
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = all.clone(); let __append_value = m.clone(); let mut __appended: Vec<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *all.lock().unwrap() = __slice_header; };
         println!("{}", format!("{}", ({ let __len = (*{ let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     }
-    let mut other = GoChannel::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>::new_buffered(1 as usize);
-    other.send({ let __sent = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("z".to_string(), Arc::new(Mutex::new(Some(9i64))))])))); let __sent_guard = __sent.lock().unwrap(); __sent_guard.as_ref().cloned().unwrap_or_default() });
+    let mut other = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(1 as usize);
+    other.send(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("z".to_string(), Arc::new(Mutex::new(Some(9i64))))])))));
     {
     let __go_select_channel_0 = other.clone();
     loop {
         if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
             let __select_ok = __select_recv.is_some();
             let v = match __select_recv { Some(__v) => __v, None => Default::default() };
-            let mut v = Arc::new(Mutex::new(Some(v)));
+            let mut v = v;
             let mut arr = Arc::new(Mutex::new(Some([Arc::new(Mutex::new(None::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>))])));
             { let __idx = (0) as usize; let __rhs = v.clone(); (*arr.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
             println!("{}", format!("{}", { let __map = { let __map_holder = { let __seq = { let __seq_holder = arr.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"z".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));

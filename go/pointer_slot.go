@@ -40,7 +40,9 @@ import (
 //
 // &x, &s.f and &a[i] become slots whose functions read and assign x, s.f
 // and a[i]; *pp becomes pp.get(), *pp = q becomes pp.set(q), pp == nil
-// becomes pp.get == nil, and a nil **T becomes the zero slot. A variable a
+// becomes pp.get == nil, and a nil **T becomes the zero slot. A multiple
+// assignment to *pp, as in *pp, ok = <-ch, becomes a block that assigns a
+// variable in place of *pp and then sets the slot with it. A variable a
 // slot's set function assigns is a variable a closure rebinds, which
 // boxCapturedReboundVariables gives a cell.
 //
@@ -85,10 +87,12 @@ func rewritePointerSlots(path string, files []*ast.File, fset *token.FileSet, in
 		slots:   map[string]*pointerSlot{},
 		actions: map[ast.Node]pointerSlotAction{},
 
-		slotVars:      map[*types.Var]bool{},
-		keptAddrVars:  map[*types.Var]bool{},
-		unboxableVars: map[*types.Var]bool{},
-		sourceNames:   map[string]bool{},
+		slotVars:         map[*types.Var]bool{},
+		keptAddrVars:     map[*types.Var]bool{},
+		unboxableVars:    map[*types.Var]bool{},
+		sourceNames:      map[string]bool{},
+		multiAssignSlots: map[*ast.AssignStmt]map[int]*pointerSlot{},
+		commPrefix:       map[*ast.CommClause]ast.Stmt{},
 	}
 	for _, file := range copies {
 		ast.Inspect(file, func(n ast.Node) bool {
@@ -260,6 +264,8 @@ const (
 	slotActionNew
 	// &M{...} of a map literal.
 	slotActionAddrLit
+	// *pp, ok = v, a multiple assignment with *pp among its targets.
+	slotActionMultiAssign
 	// A node a parent action rewrites.
 	slotActionSkip
 )
@@ -298,6 +304,13 @@ type pointerSlotRewriter struct {
 	// sourceNames are the identifiers of the package, which the names of
 	// the rewrite's own variables must not shadow.
 	sourceNames map[string]bool
+	// multiAssignSlots are the slots of the *pp targets of each multiple
+	// assignment slotActionMultiAssign rewrites, by the target's index.
+	multiAssignSlots map[*ast.AssignStmt]map[int]*pointerSlot
+	// commPrefix holds, for a select case whose receive assigns *pp, the
+	// statement that assigns it from the case's temporaries, which goes
+	// first in the case's body.
+	commPrefix map[*ast.CommClause]ast.Stmt
 }
 
 func (r *pointerSlotRewriter) fail(format string, args ...any) {
@@ -345,6 +358,13 @@ func sanitizeSlotName(s string) string {
 // arrays of them.
 func (r *pointerSlotRewriter) typeExpr(t types.Type) (ast.Expr, bool) {
 	switch t := types.Unalias(t).(type) {
+	case *types.Interface:
+		// The empty interface, any; another interface type has methods
+		// the rewrite does not write out.
+		if t.Empty() {
+			return &ast.InterfaceType{Methods: &ast.FieldList{}}, true
+		}
+		return nil, false
 	case *types.Basic:
 		if t.Info()&types.IsUntyped != 0 {
 			return nil, false
@@ -551,8 +571,9 @@ func (r *pointerSlotRewriter) analyzeExpr(e ast.Expr) {
 	}
 	// Where the value goes decides what becomes of it.
 	at, parent := r.valueParent(len(r.stack) - 1)
-	if done, ok := r.actions[parent]; ok && done.kind != slotActionNil {
-		// &*pp, rewritten as a whole.
+	if done, ok := r.actions[parent]; ok && done.kind != slotActionNil && done.kind != slotActionMultiAssign {
+		// &*pp, rewritten as a whole. The other values of a multiple
+		// assignment to *pp are rewritten as values are.
 		return
 	}
 	switch p := parent.(type) {
@@ -560,6 +581,22 @@ func (r *pointerSlotRewriter) analyzeExpr(e ast.Expr) {
 		if r.isAssignTarget(at - 1) {
 			assign := r.stack[at-1].(*ast.AssignStmt)
 			r.actions[assign] = pointerSlotAction{kind: slotActionAssign, slot: slot}
+			r.actions[p] = pointerSlotAction{kind: slotActionSkip}
+		} else if index, ok := r.multiAssignTarget(at - 1); ok {
+			assign := r.stack[at-1].(*ast.AssignStmt)
+			if !r.statementCanBecomeBlock(at - 1) {
+				r.fail("*pp in a multiple assignment that cannot become a block")
+				return
+			}
+			if _, ok := r.typeExpr(slot.held); !ok {
+				r.fail("*pp in a multiple assignment cannot name %s", slot.held)
+				return
+			}
+			if r.multiAssignSlots[assign] == nil {
+				r.multiAssignSlots[assign] = map[int]*pointerSlot{}
+			}
+			r.multiAssignSlots[assign][index] = slot
+			r.actions[assign] = pointerSlotAction{kind: slotActionMultiAssign}
 			r.actions[p] = pointerSlotAction{kind: slotActionSkip}
 		} else {
 			r.actions[p] = pointerSlotAction{kind: slotActionDeref, slot: slot}
@@ -849,16 +886,58 @@ func (r *pointerSlotRewriter) isAssignTarget(i int) bool {
 	}
 	assign, ok := r.stack[i].(*ast.AssignStmt)
 	if !ok || assign.Tok != token.ASSIGN || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
-		if ok && assign.Tok == token.ASSIGN {
-			for _, lhs := range assign.Lhs {
-				if lhs == r.stack[i+1] {
-					r.fail("*pp in a multiple assignment")
-				}
-			}
-		}
 		return false
 	}
 	return assign.Lhs[0] == r.stack[i+1]
+}
+
+// multiAssignTarget returns the index of the node at stack[i+1] among the
+// targets of the multiple assignment at stack[i], as *pp is in
+// *pp, ok = <-ch.
+func (r *pointerSlotRewriter) multiAssignTarget(i int) (int, bool) {
+	if i < 0 {
+		return 0, false
+	}
+	assign, ok := r.stack[i].(*ast.AssignStmt)
+	if !ok || assign.Tok != token.ASSIGN || len(assign.Lhs) < 2 {
+		return 0, false
+	}
+	for index, lhs := range assign.Lhs {
+		if lhs == r.stack[i+1] {
+			return index, true
+		}
+	}
+	return 0, false
+}
+
+// statementCanBecomeBlock reports whether the statement at stack[i] stands
+// in a list of statements, where a block can take its place, rather than
+// as the init or post statement of an if, for or switch, or the
+// communication of a select case.
+func (r *pointerSlotRewriter) statementCanBecomeBlock(i int) bool {
+	if i < 1 {
+		return false
+	}
+	switch parent := r.stack[i-1].(type) {
+	case *ast.BlockStmt, *ast.CaseClause, *ast.LabeledStmt:
+		return true
+	case *ast.CommClause:
+		// A select case's receive, *pp, ok = <-ch, receives into
+		// temporaries, and its body starts with the assignment from them.
+		return parent.Comm != r.stack[i] || commReceiveAssign(r.stack[i])
+	}
+	return false
+}
+
+// commReceiveAssign reports whether n is a select case's receive that
+// assigns, v, ok = <-ch, rather than declaring.
+func commReceiveAssign(n ast.Node) bool {
+	assign, ok := n.(*ast.AssignStmt)
+	if !ok || assign.Tok != token.ASSIGN || len(assign.Rhs) != 1 {
+		return false
+	}
+	recv, ok := ast.Unparen(assign.Rhs[0]).(*ast.UnaryExpr)
+	return ok && recv.Op == token.ARROW
 }
 
 // contextTarget returns the type the value at stack[i] is converted to
@@ -912,6 +991,10 @@ func (r *pointerSlotRewriter) contextTarget(i int) (types.Type, bool) {
 				return r.typeOf(rhs), true
 			}
 			if len(p.Lhs) == len(p.Rhs) {
+				if id, ok := ast.Unparen(p.Lhs[k]).(*ast.Ident); ok && id.Name == "_" {
+					// _ = pp keeps pp's own type.
+					return r.typeOf(rhs), true
+				}
 				return r.typeOf(p.Lhs[k]), true
 			}
 		}
@@ -1033,9 +1116,51 @@ func (r *pointerSlotRewriter) apply(file *ast.File) {
 			return false
 		}
 		n := c.Node()
+		if clause, ok := n.(*ast.CommClause); ok {
+			if first, ok := r.commPrefix[clause]; ok {
+				clause.Body = append([]ast.Stmt{first}, clause.Body...)
+			}
+			return true
+		}
 		action, ok := r.actions[n]
 		if !ok || action.kind == slotActionSkip {
 			return true
+		}
+		if assign, ok := n.(*ast.AssignStmt); ok && (action.kind == slotActionAssign || action.kind == slotActionMultiAssign) {
+			if clause, ok := c.Parent().(*ast.CommClause); ok && clause.Comm == n {
+				// case *pp, ok = <-ch: receive into temporaries, and
+				// assign the targets from them first thing in the body,
+				// as Go assigns them once the case is chosen.
+				names := make([]ast.Expr, len(assign.Lhs))
+				values := make([]ast.Expr, len(assign.Lhs))
+				for i := range assign.Lhs {
+					name := r.tempName("r")
+					names[i] = ast.NewIdent(name)
+					values[i] = ast.NewIdent(name)
+					// The receive's ok is a bool once it is in a
+					// temporary: a target of a defined bool type,
+					// var ok Ready, takes it converted.
+					if i == 1 {
+						if target := r.typeOf(assign.Lhs[1]); target != nil && !isBlankIdentExpr(assign.Lhs[1]) && !types.Identical(target, types.Typ[types.Bool]) {
+							if conversion, ok := r.typeExpr(target); ok {
+								values[i] = &ast.CallExpr{Fun: conversion, Args: []ast.Expr{values[i]}}
+							}
+						}
+					}
+				}
+				fromTemps := &ast.AssignStmt{Lhs: assign.Lhs, Tok: token.ASSIGN, Rhs: values}
+				if slots, ok := r.multiAssignSlots[assign]; ok {
+					r.multiAssignSlots[fromTemps] = slots
+				}
+				first, _ := r.rewriteNode(fromTemps, action).(ast.Stmt)
+				if first == nil {
+					r.fail("a select case's receive into *pp")
+					return false
+				}
+				r.commPrefix[clause] = first
+				c.Replace(&ast.AssignStmt{Lhs: names, Tok: token.DEFINE, Rhs: assign.Rhs})
+				return true
+			}
 		}
 		if replacement := r.rewriteNode(n, action); replacement != nil {
 			c.Replace(replacement)
@@ -1075,13 +1200,21 @@ func (r *pointerSlotRewriter) rewriteNode(n ast.Node, action pointerSlotAction) 
 			Fun:  &ast.SelectorExpr{X: star.X, Sel: ast.NewIdent(pointerSlotSet)},
 			Args: []ast.Expr{assign.Rhs[0]},
 		}}
+	case slotActionMultiAssign:
+		return r.multiAssignBlock(n.(*ast.AssignStmt))
 	case slotActionNilCompare:
 		bin := n.(*ast.BinaryExpr)
 		side := bin.X
 		if action.slotSide == 1 {
 			side = bin.Y
 		}
-		return &ast.BinaryExpr{X: &ast.SelectorExpr{X: side, Sel: ast.NewIdent(pointerSlotGet)}, Op: bin.Op, Y: ast.NewIdent("nil")}
+		compare := &ast.BinaryExpr{X: &ast.SelectorExpr{X: side, Sel: ast.NewIdent(pointerSlotGet)}, Op: bin.Op, Y: ast.NewIdent("nil")}
+		// The comparison keeps its bool type, which a target it is the
+		// key of, byNil[q == nil], is captured with.
+		if tv, ok := r.info.Types[bin]; ok {
+			r.info.Types[compare] = tv
+		}
+		return compare
 	case slotActionAddrVar:
 		x := ast.Unparen(n.(*ast.UnaryExpr).X)
 		return r.slotLiteral(slot, func() ast.Expr { return x }, func() ast.Expr { return x })
@@ -1144,6 +1277,519 @@ func (r *pointerSlotRewriter) rewriteNode(n ast.Node, action pointerSlotAction) 
 		}}
 	}
 	return nil
+}
+
+// multiAssignBlock writes the multiple assignment assign, some of whose
+// targets are *pp, as a block that keeps gc's order. Each target is a
+// variable of its type in the assignment itself, so the values are all
+// evaluated before any target is written. The operands of the targets
+// that call or receive, *g() and a[f()], are read before the values, in
+// order; the plain ones, a slot's pointer pp and the k of m[k], are read
+// after the values, as gc reads a variable after the calls of a statement,
+// and before the first write. The targets are then written from those
+// variables left to right, a slot by its set, so *p, m = a, b with p == &m
+// leaves m holding b, and *tail, tail = n, &n.next sets the old tail:
+//
+//	{
+//		var __slot_v1 M
+//		var __slot_v2 bool
+//		__slot_v1, __slot_v2 = <-ch
+//		__slot_s3 := pp
+//		__slot_s3.set(__slot_v1)
+//		ok = __slot_v2
+//	}
+func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt {
+	slots := r.multiAssignSlots[assign]
+	var before, decls, after, writes []ast.Stmt
+	lhs := make([]ast.Expr, len(assign.Lhs))
+	copy(lhs, assign.Lhs)
+	for index, target := range assign.Lhs {
+		if id, ok := ast.Unparen(target).(*ast.Ident); ok && id.Name == "_" {
+			continue
+		}
+		value := r.tempName("v")
+		slot, isSlot := slots[index]
+		var valueType types.Type
+		if isSlot {
+			star, ok := ast.Unparen(target).(*ast.StarExpr)
+			if !ok {
+				r.fail("*pp, ok = v without *pp")
+				return nil
+			}
+			valueType = slot.held
+			pointer := r.tempName("s")
+			after = append(after, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(pointer)}, Tok: token.DEFINE, Rhs: []ast.Expr{r.stageCalls(star.X, &before)}})
+			writes = append(writes, &ast.ExprStmt{X: &ast.CallExpr{
+				Fun:  &ast.SelectorExpr{X: ast.NewIdent(pointer), Sel: ast.NewIdent(pointerSlotSet)},
+				Args: []ast.Expr{ast.NewIdent(value)},
+			}})
+		} else {
+			valueType = r.typeOf(target)
+			captured, early, late, ok := r.captureAssignTarget(target)
+			if !ok {
+				return nil
+			}
+			before = append(before, early...)
+			after = append(after, late...)
+			writes = append(writes, &ast.AssignStmt{Lhs: []ast.Expr{captured}, Tok: token.ASSIGN, Rhs: []ast.Expr{ast.NewIdent(value)}})
+		}
+		typeExpr, ok := r.typeExpr(valueType)
+		if !ok {
+			r.fail("a target of a multiple assignment with *pp cannot name %s", valueType)
+			return nil
+		}
+		decls = append(decls, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(value)}, Type: typeExpr}}}})
+		lhs[index] = ast.NewIdent(value)
+	}
+	list := append(append(before, decls...), &ast.AssignStmt{Lhs: lhs, Tok: token.ASSIGN, Rhs: assign.Rhs})
+	list = append(append(list, after...), writes...)
+	return &ast.BlockStmt{List: list}
+}
+
+// stageCalls returns e with each call and receive in it replaced, in Go's
+// order, by a variable that a statement added to early reads it into: k +
+// f() becomes k + __c after __c := f(), so k is still read where e is,
+// after f() runs. A conversion is not a call. && and || are staged whole,
+// as gc evaluates them where they are, as are a type assertion gc copies
+// out, v.(int), a slice expression s[:], a composite literal such as
+// map[int][]int{0: s}, and a conversion that makes a value of its own,
+// []byte(s). Of another literal, &T{...} too, only an element it boxes into
+// an interface, k in [1]any{k}, is staged whole, as is the key a map[any]
+// index boxes, k in m[k].
+func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr {
+	if !r.callsOrReceives(e) {
+		return e
+	}
+	stage := func(x ast.Expr) ast.Expr {
+		name := r.tempName("c")
+		// i == 0 && j == 0 is an untyped bool that takes the type of
+		// where it is used, a key of a map[Flag]int: := would make the
+		// temporary a bool, so it is declared with that type.
+		if t := r.typeOf(x); t != nil && untypedBoolExpr(x) && !types.Identical(t, types.Typ[types.Bool]) && !types.Identical(t, types.Typ[types.UntypedBool]) {
+			if typ, ok := r.typeExpr(t); ok {
+				*early = append(*early, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typ, Values: []ast.Expr{x}}}}})
+				return ast.NewIdent(name)
+			}
+		}
+		*early = append(*early, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{x}})
+		return ast.NewIdent(name)
+	}
+	switch t := e.(type) {
+	case *ast.ParenExpr:
+		return &ast.ParenExpr{X: r.stageCalls(t.X, early)}
+	case *ast.BinaryExpr:
+		if t.Op == token.LAND || t.Op == token.LOR {
+			return stage(t)
+		}
+		x := r.stageCalls(t.X, early)
+		return &ast.BinaryExpr{X: x, Op: t.Op, Y: r.stageCalls(t.Y, early)}
+	case *ast.UnaryExpr:
+		// &S{s, f()} is staged as its literal is: gc runs f() first and
+		// reads s where the literal is made.
+		if t.Op == token.ARROW {
+			return stage(t)
+		}
+		return &ast.UnaryExpr{Op: t.Op, X: r.stageCalls(t.X, early)}
+	case *ast.IndexExpr:
+		x := r.stageCalls(t.X, early)
+		if r.mapIndexBoxesKey(t) {
+			// m[k] of a map[any]int: gc boxes k where the index is, as
+			// it does a call, so the lookup finds what k held first.
+			return &ast.IndexExpr{X: x, Index: stage(t.Index)}
+		}
+		return &ast.IndexExpr{X: x, Index: r.stageCalls(t.Index, early)}
+	case *ast.SelectorExpr:
+		if selection := r.info.Selections[t]; selection != nil && selection.Kind() == types.FieldVal {
+			return &ast.SelectorExpr{X: r.stageCalls(t.X, early), Sel: t.Sel}
+		}
+	case *ast.StarExpr:
+		return &ast.StarExpr{X: r.stageCalls(t.X, early)}
+	case *ast.TypeAssertExpr:
+		if !r.assertionCopiedInPlace(t) {
+			return &ast.TypeAssertExpr{X: r.stageCalls(t.X, early), Type: t.Type}
+		}
+	case *ast.CallExpr:
+		if r.isSlotGet(t) {
+			return e
+		}
+		if tv, ok := r.info.Types[ast.Unparen(t.Fun)]; ok && tv.IsType() && len(t.Args) == 1 && !r.conversionCopies(t) {
+			return &ast.CallExpr{Fun: t.Fun, Args: []ast.Expr{r.stageCalls(t.Args[0], early)}}
+		}
+	case *ast.CompositeLit:
+		if !r.isMapLiteral(t) {
+			// [1][]int{s}: gc makes the literal where it is used, from
+			// what s holds then; only its calls run first.
+			elts := make([]ast.Expr, len(t.Elts))
+			for i, elt := range t.Elts {
+				if r.literalElemBoxed(t, i) {
+					// [1]any{k}: gc boxes k where the literal is, as it
+					// does a call, so the box holds what k held first.
+					if kv, ok := elt.(*ast.KeyValueExpr); ok {
+						elts[i] = &ast.KeyValueExpr{Key: kv.Key, Value: stage(kv.Value)}
+					} else {
+						elts[i] = stage(elt)
+					}
+					continue
+				}
+				if kv, ok := elt.(*ast.KeyValueExpr); ok {
+					elts[i] = &ast.KeyValueExpr{Key: kv.Key, Value: r.stageCalls(kv.Value, early)}
+				} else {
+					elts[i] = r.stageCalls(elt, early)
+				}
+			}
+			return &ast.CompositeLit{Type: t.Type, Elts: elts}
+		}
+	}
+	return stage(e)
+}
+
+// untypedBoolExpr reports whether e is a comparison, an && or ||, or a !,
+// whose value is an untyped bool until where it is used gives it a type.
+func untypedBoolExpr(e ast.Expr) bool {
+	switch t := ast.Unparen(e).(type) {
+	case *ast.BinaryExpr:
+		switch t.Op {
+		case token.LAND, token.LOR, token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+			return true
+		}
+	case *ast.UnaryExpr:
+		return t.Op == token.NOT && untypedBoolExpr(t.X)
+	}
+	return false
+}
+
+// isSlotGet reports whether call is p.get(), the read of *p the slot
+// rewrite writes for a pointer slot p: it reads a variable and calls
+// nothing of the program's.
+func (r *pointerSlotRewriter) isSlotGet(call *ast.CallExpr) bool {
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != pointerSlotGet || len(call.Args) != 0 {
+		return false
+	}
+	// A get the rewrite has just written has no type yet.
+	if _, typed := r.info.Types[call]; !typed {
+		return true
+	}
+	if t := r.typeOf(sel.X); t != nil {
+		named, ok := types.Unalias(t).(*types.Named)
+		return ok && strings.HasPrefix(named.Obj().Name(), pointerSlotTypePrefix)
+	}
+	return false
+}
+
+// mapIndexBoxesKey reports whether e, an index into a map with interface
+// keys, boxes a key that is not a constant, nil, an interface or one
+// pointer: gc boxes it where the index is, as it does a call, so m[k]
+// looks up what k held before the statement's calls ran.
+func (r *pointerSlotRewriter) mapIndexBoxesKey(e *ast.IndexExpr) bool {
+	mapType := r.typeOf(e.X)
+	if mapType == nil {
+		return false
+	}
+	m, ok := types.Unalias(mapType).Underlying().(*types.Map)
+	if !ok {
+		return false
+	}
+	if tv, ok := r.info.Types[e.Index]; ok && (tv.Value != nil || tv.IsNil()) {
+		return false
+	}
+	return conversionCopiesValue(m.Key(), r.typeOf(e.Index))
+}
+
+// literalElemBoxed reports whether the non-map literal lit puts its i-th
+// element, a value that is not a constant, nil, an interface or one
+// pointer, into an interface: gc boxes it where the literal is, as it does
+// a call, so [1]any{k} and struct{ K any }{k} hold what k held before the
+// statement's calls ran.
+func (r *pointerSlotRewriter) literalElemBoxed(lit *ast.CompositeLit, i int) bool {
+	litType := r.typeOf(lit)
+	if litType == nil {
+		return false
+	}
+	value := lit.Elts[i]
+	var target types.Type
+	if kv, ok := value.(*ast.KeyValueExpr); ok {
+		value = kv.Value
+		target, _ = r.compositeElemTarget(lit, kv, false)
+	} else {
+		switch u := types.Unalias(litType).Underlying().(type) {
+		case *types.Struct:
+			if i < u.NumFields() {
+				target = u.Field(i).Type()
+			}
+		case *types.Slice:
+			target = u.Elem()
+		case *types.Array:
+			target = u.Elem()
+		}
+	}
+	if target == nil {
+		return false
+	}
+	if tv, ok := r.info.Types[value]; ok && (tv.Value != nil || tv.IsNil()) {
+		return false
+	}
+	return conversionCopiesValue(target, r.typeOf(value))
+}
+
+// isMapLiteral reports whether lit is a map literal, which gc makes where
+// it is, as it does a call.
+func (r *pointerSlotRewriter) isMapLiteral(lit *ast.CompositeLit) bool {
+	t := r.typeOf(lit)
+	if t == nil {
+		return false
+	}
+	_, isMap := types.Unalias(t).Underlying().(*types.Map)
+	return isMap
+}
+
+// hasUntypedShift reports whether e has a shift in it, 1 << n, whose
+// untyped constant operand takes the type of where e is used.
+func hasUntypedShift(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if b, ok := n.(*ast.BinaryExpr); ok && (b.Op == token.SHL || b.Op == token.SHR) {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// callsOrReceives reports whether e has in it something gc evaluates
+// where it is, among the statement's calls, rather than after them as it
+// reads a variable: a call, a receive, an && or a ||, a slice expression,
+// a composite literal, which gc makes where it is, a conversion that makes
+// a value of its own, []byte(s), or a type
+// assertion it copies out, one to a type that is not one pointer. Any other
+// conversion is not a call.
+func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			if r.isSlotGet(n) {
+				return true
+			}
+			if tv, ok := r.info.Types[ast.Unparen(n.Fun)]; !ok || !tv.IsType() || r.conversionCopies(n) {
+				found = true
+			}
+		case *ast.UnaryExpr:
+			if n.Op == token.ARROW {
+				found = true
+			}
+		case *ast.BinaryExpr:
+			if n.Op == token.LAND || n.Op == token.LOR {
+				found = true
+			}
+		case *ast.SliceExpr:
+			found = true
+		case *ast.IndexExpr:
+			if r.mapIndexBoxesKey(n) {
+				found = true
+			}
+		case *ast.CompositeLit:
+			if r.isMapLiteral(n) {
+				found = true
+			}
+			for i := range n.Elts {
+				if !found && r.literalElemBoxed(n, i) {
+					found = true
+				}
+			}
+		case *ast.TypeAssertExpr:
+			if r.assertionCopiedInPlace(n) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// conversionCopies reports whether the conversion call copies its operand
+// into a value of its own, which gc does where the conversion is, as it
+// does a call: []byte(s), string(b), and any(k) of a value that is not one
+// pointer. S(s) between slice types, or int(x), copies nothing.
+func (r *pointerSlotRewriter) conversionCopies(call *ast.CallExpr) bool {
+	if len(call.Args) != 1 {
+		return false
+	}
+	return conversionCopiesValue(r.typeOf(call), r.typeOf(call.Args[0]))
+}
+
+// conversionCopiesValue reports whether converting a value of type from to
+// type to copies it, as conversionCopies says.
+func conversionCopiesValue(to, from types.Type) bool {
+	if to == nil || from == nil {
+		return false
+	}
+	if types.IsInterface(to) {
+		return !types.IsInterface(from) && !pointerShapedType(from)
+	}
+	isString := func(t types.Type) bool {
+		basic, ok := t.Underlying().(*types.Basic)
+		return ok && basic.Info()&types.IsString != 0
+	}
+	_, toSlice := to.Underlying().(*types.Slice)
+	_, fromSlice := from.Underlying().(*types.Slice)
+	return (toSlice && isString(from)) || (fromSlice && isString(to))
+}
+
+// assertionCopiedInPlace reports whether gc evaluates the type assertion e
+// where it is, into a temporary, as it does a call: v.(int) is, while
+// v.(*T), whose value is one pointer, is read where it is used.
+func (r *pointerSlotRewriter) assertionCopiedInPlace(e *ast.TypeAssertExpr) bool {
+	if e.Type == nil {
+		return false
+	}
+	t := r.typeOf(e)
+	return t != nil && !pointerShapedType(t)
+}
+
+// pointerShapedType reports whether a value of t is one pointer, which gc
+// keeps in an interface as it is.
+func pointerShapedType(t types.Type) bool {
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Pointer, *types.Map, *types.Chan, *types.Signature:
+		return true
+	case *types.Basic:
+		return u.Kind() == types.UnsafePointer
+	case *types.Struct:
+		return u.NumFields() == 1 && pointerShapedType(u.Field(0).Type())
+	case *types.Array:
+		return u.Len() == 1 && pointerShapedType(u.Elem())
+	}
+	return false
+}
+
+// captureAssignTarget returns target, an assignment's destination, written
+// through variables that hold its operands, and the statements that read
+// them: early, for the calls and receives in the operands, which run
+// before the assignment's values, and late, for the operands themselves,
+// read after them from the staged calls, so k + f() reads k after the
+// values and f() before. m[k] becomes __o[__i] after __o := m and __i := k, and *q becomes
+// *__o after __o := q. As gc does, an array element or a struct field is
+// kept as a place whose own operands are captured, a[i][j] becomes
+// a[__i][__j] and s.in.f stays s.in.f, so the bounds check of a[i] runs at
+// the write, after the writes to its left, and is not an &a[i] taken
+// before them. A pointer the place goes through is captured, p.in.f
+// becomes __o.in.f after __o := p, and followed at the write too.
+func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []ast.Stmt, []ast.Stmt, bool) {
+	var early, late []ast.Stmt
+	capture := func(e ast.Expr) (ast.Expr, bool) {
+		tv, ok := r.info.Types[e]
+		if !ok || tv.Type == nil {
+			r.fail("a target's operand has no type")
+			return nil, false
+		}
+		name := r.tempName("o")
+		if tv.Value == nil && (tv.IsNil() || hasUntypedShift(e)) {
+			// m[nil] and m[1 << n] take the key's type, which := would
+			// not give them.
+			typeExpr, ok := r.typeExpr(tv.Type)
+			if !ok {
+				r.fail("a target's operand cannot name %s", tv.Type)
+				return nil, false
+			}
+			late = append(late, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{r.stageCalls(e, &early)}}}}})
+			return ast.NewIdent(name), true
+		}
+		if tv.Value == nil {
+			// The operand's own type: name := operand, its calls staged
+			// before the values and the rest read after them.
+			late = append(late, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{r.stageCalls(e, &early)}})
+			return ast.NewIdent(name), true
+		}
+		// A constant takes the type it has where it is used, a map's key
+		// type say, which := would not give it.
+		typeExpr, ok := r.typeExpr(tv.Type)
+		if !ok {
+			r.fail("a target's operand cannot name %s", tv.Type)
+			return nil, false
+		}
+		late = append(late, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{e}}}}})
+		return ast.NewIdent(name), true
+	}
+	var place func(ast.Expr) (ast.Expr, bool)
+	place = func(e ast.Expr) (ast.Expr, bool) {
+		switch t := ast.Unparen(e).(type) {
+		case *ast.Ident:
+			return t, true
+		case *ast.IndexExpr:
+			var owner ast.Expr
+			var ok bool
+			if _, isArray := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Array); isArray {
+				owner, ok = place(t.X)
+			} else {
+				owner, ok = capture(t.X)
+			}
+			if !ok {
+				return nil, false
+			}
+			var index ast.Expr
+			m, isMap := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Map)
+			indexInfo := r.info.Types[t.Index]
+			if isMap && (conversionCopiesValue(m.Key(), indexInfo.Type) || (indexInfo.Value == nil && (indexInfo.IsNil() || hasUntypedShift(t.Index)))) {
+				// The key as the map's key type: m[k] of a map[any]V boxes
+				// k where it is, as any(k) does, and m[nil] and m[1 << n]
+				// take the key's type, read after the values.
+				name := r.tempName("o")
+				keyType, ok := r.typeExpr(m.Key())
+				if !ok {
+					r.fail("a target's map key cannot name %s", m.Key())
+					return nil, false
+				}
+				decl := &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: keyType, Values: []ast.Expr{t.Index}}}}}
+				if conversionCopiesValue(m.Key(), indexInfo.Type) {
+					early = append(early, decl)
+				} else {
+					decl.Decl.(*ast.GenDecl).Specs[0].(*ast.ValueSpec).Values[0] = r.stageCalls(t.Index, &early)
+					late = append(late, decl)
+				}
+				index = ast.NewIdent(name)
+			} else if index, ok = capture(t.Index); !ok {
+				return nil, false
+			}
+			return &ast.IndexExpr{X: owner, Index: index}, true
+		case *ast.SelectorExpr:
+			if selection := r.info.Selections[t]; selection == nil || r.selectionThroughEmbeddedPointer(selection) {
+				// A field promoted through an embedded pointer is reached
+				// through that pointer when it is written, after a slot set.
+				r.fail("a target of a multiple assignment with *pp is a field promoted through an embedded pointer")
+				return nil, false
+			}
+			var owner ast.Expr
+			var ok bool
+			if _, isPointer := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Pointer); isPointer {
+				owner, ok = capture(t.X)
+			} else {
+				owner, ok = place(t.X)
+			}
+			if !ok {
+				return nil, false
+			}
+			return &ast.SelectorExpr{X: owner, Sel: ast.NewIdent(t.Sel.Name)}, true
+		case *ast.StarExpr:
+			pointer, ok := capture(t.X)
+			if !ok {
+				return nil, false
+			}
+			return &ast.StarExpr{X: pointer}, true
+		}
+		r.fail("a target of a multiple assignment with *pp is a %T", e)
+		return nil, false
+	}
+	if id, ok := ast.Unparen(target).(*ast.Ident); ok {
+		return id, nil, nil, true
+	}
+	captured, ok := place(target)
+	if !ok {
+		return nil, nil, nil, false
+	}
+	return captured, early, late, true
 }
 
 // slotLiteral is the slot whose functions read target() and assign it.

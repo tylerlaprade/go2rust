@@ -1,0 +1,11 @@
+[package]
+name = "pointer_slot_multiple_assignment"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pointer_slot_multiple_assignment"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

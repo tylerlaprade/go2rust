@@ -136,6 +136,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Channel struct fields with nil checks, send/receive, `len`, and `cap` | ✅ |
 | └ Package-level channel globals initialized with `make` | ✅ |
 | └ Channels of funcs: send function literals, named functions, method values and nil; receive, range and select callable func values | ✅ |
+| └ Channels of maps carry the map itself: the receiver shares the sent map, and a nil map, or a receive from a closed channel once its buffer is drained, gives a nil map, through receives, comma-ok, `range`, `select` and every target a received map is stored in (#346) | ✅ |
 | **`const` - Constants** | |
 | └ Basic constants | ✅ |
 | └ Const string equality expressions | ✅ |

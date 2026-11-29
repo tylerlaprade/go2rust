@@ -964,6 +964,26 @@ run_xfail_test() {
     run_test "tests/channel_interface_values"
 }
 
+@test "channel_of_map_handles" {
+    run_test "tests/channel_of_map_handles"
+}
+
+@test "channel_of_map_handles_more_targets" {
+    run_test "tests/channel_of_map_handles_more_targets"
+}
+
+@test "channel_of_map_handles_more_targets_goroutines" {
+    run_test "tests/channel_of_map_handles_more_targets_goroutines"
+}
+
+@test "channel_of_map_handles_receive_targets" {
+    run_test "tests/channel_of_map_handles_receive_targets"
+}
+
+@test "channel_of_map_handles_receive_uses" {
+    run_test "tests/channel_of_map_handles_receive_uses"
+}
+
 @test "channel_pipeline_call_results" {
     run_test "tests/channel_pipeline_call_results"
 }
@@ -1082,6 +1102,14 @@ run_xfail_test() {
 
 @test "comma_ok_assert_imported_interface_field" {
     run_test "tests/comma_ok_assert_imported_interface_field"
+}
+
+@test "comma_ok_receive_target_order" {
+    run_test "tests/comma_ok_receive_target_order"
+}
+
+@test "comma_ok_receive_target_order_goroutines" {
+    run_test "tests/comma_ok_receive_target_order_goroutines"
 }
 
 @test "comment_complex" {
@@ -3858,6 +3886,10 @@ run_xfail_test() {
 
 @test "pointer_slice_element_handle_assignment" {
     run_test "tests/pointer_slice_element_handle_assignment"
+}
+
+@test "pointer_slot_multiple_assignment" {
+    run_test "tests/pointer_slot_multiple_assignment"
 }
 
 @test "pointer_string_calls_helper" {
