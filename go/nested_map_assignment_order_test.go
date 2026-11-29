@@ -135,3 +135,51 @@ func main() {
 		t.Fatalf("only blank() should be staged, not prefix: %s\n%s", line, rust)
 	}
 }
+
+// TestNestedMapStagesCallsInsideAddressAndAssertion checks that an outer
+// key &elems[index()] and an operand s[index()].(map[string]int) have only
+// index() staged: the element's address and the assertion come after the
+// value, which may replace elems or s[0], as gc orders them.
+func TestNestedMapStagesCallsInsideAddressAndAssertion(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+var elems = []int{0}
+var s = []any{map[string]int{}}
+
+func index() int { return 0 }
+
+func value() int {
+	elems = []int{0}
+	s[0] = map[string]int{}
+	return 4
+}
+
+func main() {
+	mm := map[*int]map[string]int{}
+	mm[&elems[index()]]["k"] = value()
+	s[index()].(map[string]int)["k"] = value()
+	fmt.Println(len(mm))
+}
+`)
+	staged := 0
+	for rest := rust; ; {
+		at := strings.Index(rest, "let __map_operand")
+		if at < 0 {
+			break
+		}
+		line := rest[at:]
+		if end := strings.Index(line, ";"); end >= 0 {
+			line = line[:end]
+		}
+		if !strings.Contains(line, "index()") || strings.Contains(line, "elems") || strings.Contains(line, "s_1") {
+			t.Fatalf("only index() should be staged: %s\n%s", line, rust)
+		}
+		staged++
+		rest = rest[at+1:]
+	}
+	if staged != 2 {
+		t.Fatalf("index() should be staged once in each assignment, found %d:\n%s", staged, rust)
+	}
+}

@@ -9641,11 +9641,17 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 				return collect(e.Y, func(y ast.Expr) { e.Y = y })
 			}
 		case *ast.UnaryExpr:
-			// -index() is computed from the staged call; <-ch receives,
-			// and &x takes an address, where they are.
-			if e.Op != token.ARROW && e.Op != token.AND {
+			// -index() is computed from the staged call, and &s[index()]
+			// takes the element's address after the value, from the s
+			// the value may have replaced; <-ch receives where it is, and
+			// &T{f()} makes its value where it is.
+			if _, literal := unwrapParens(e.X).(*ast.CompositeLit); e.Op != token.ARROW && !(e.Op == token.AND && literal) {
 				return collect(e.X, func(x ast.Expr) { e.X = x })
 			}
+		case *ast.TypeAssertExpr:
+			// s[index()].(map[string]int) asserts the element after the
+			// value, which may have replaced it.
+			return collect(e.X, func(x ast.Expr) { e.X = x })
 		case *ast.CallExpr:
 			// A conversion is not a call: string(b) + index() reads b
 			// after the value too.
