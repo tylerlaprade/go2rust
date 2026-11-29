@@ -167,6 +167,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ While-style loops | ✅ |
 | └ Infinite loops | ✅ |
 | └ Range loops (slice/map/string/channel, nil slices) | ✅ |
+| └ Map ranges that assign existing variables (`for k, v = range m`), for scalar, struct and handle values (#367) | ✅ |
 | └ Range value field access for pointer slices | ✅ |
 | └ Range string values passed to string parameters, compared, used in string helpers, and appended | ✅ |
 | └ Range string values reused in `[]string` literals | ✅ |
@@ -371,6 +372,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Struct definitions | ✅ |
 | └ Struct literals | ✅ |
 | └ Comparable struct literals in equality expressions | ✅ |
+| └ Fields whose names differ only in case (`n` and `N`), except `main` and `init` beside `Main` and `Init` (#387) | ✅ |
 | └ Channel fields in struct literals | ✅ |
 | └ Selector-qualified struct literals (`pkg.Type{}`) | ✅ |
 | └ Stdlib struct field stubs from selector type information | ✅ |

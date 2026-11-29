@@ -95,6 +95,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Parallel slice-expression field assignment - multi-assignment moves wrapped slice-expression temporaries into wrapped fields and locals (parallel_slice_field_assign promoted, 2026-05-07)
 - ✅ Struct fields with trait-bearing map values - forward struct metadata prevents invalid Debug derives and formats opaque nested map values without requiring `any` contents to implement Display (struct_map_trait_value_display promoted, 2026-05-07)
 - ✅ Rust prelude type-name collisions - Go type definitions such as `String` emit escaped Rust type names consistently across declarations, constructors, impls, and imported package paths (2026-05-08)
+- ✅ Case-colliding field names - an unexported field whose snake case is that of an exported field of the same struct, `n` beside `N` or `in` beside `In`, takes the suffix `__lower` wherever its name is written, so the two stay apart; `main` and `init` keep their names (case_colliding_field_names added, #387)
 
 ### ✅ Phase 5: Core Language Features (90% Complete)
 
@@ -169,6 +170,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Slice bound and indexed compound expression edges - string-literal `len` operands stay bare in slice bounds, and concurrent byte slice element `|=` mutates the underlying Vec element directly (len_string_literal_slice_bounds and concurrent_byte_index_or_assign added, 2026-05-07)
 - ✅ Copy into slice expressions - `copy(dst[lo:hi], src[lo:hi])` and `copy(array[:], string[lo:])` unwrap source slices/strings and mutate the backing destination instead of a cloned slice temporary (copy_from_string expanded, 2026-05-09)
 - ✅ String conversions from fields - `[]byte`/`[]rune` conversions consume already-unwrapped string selector expressions without adding a second wrapper borrow (byte_slice_from_global_array_field added, 2026-05-07)
+- ✅ Map ranges into existing variables - `for k, v = range m` copies each entry's value out of its cell for a scalar, copies a struct as Go does, and rebinds a map, slice, pointer or interface variable to the entry's handle (map_range_assigns_existing added, #367)
 
 ### 📋 Phase 6: Control Flow Extensions
 

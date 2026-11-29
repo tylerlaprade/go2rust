@@ -9194,18 +9194,25 @@ func isFunctionSignatureExpression(expr ast.Expr) bool {
 	return typeInfo != nil && isFunctionSignatureType(typeInfo.GetType(expr))
 }
 
-// writeDefinedArrayCompositeLiteral writes an elided literal of a defined
-// array type, "type Row [3]int", as the newtype over the array's cell that
-// the type's values are. A defined type over another defined array type is
-// left to the other writers.
+// writeDefinedArrayCompositeLiteral writes a literal of a defined array
+// type, "type Row [3]int", elided as in Board{{1, 2, 3}} or written out as
+// in Board{Row{1, 2, 3}}, as the newtype over the array's cell that the
+// type's values are. A defined type over another defined array type is left
+// to the other writers.
 func writeDefinedArrayCompositeLiteral(out *strings.Builder, expr ast.Expr, expected types.Type) bool {
 	lit, ok := expr.(*ast.CompositeLit)
-	if !ok || lit.Type != nil || expected == nil {
+	if !ok || expected == nil {
 		return false
 	}
 	named, ok := types.Unalias(expected).(*types.Named)
 	if !ok {
 		return false
+	}
+	if lit.Type != nil {
+		typeInfo := GetTypeInfo()
+		if typeInfo == nil || !types.Identical(typeInfo.GetType(lit), named) {
+			return false
+		}
 	}
 	if _, isArray := named.Underlying().(*types.Array); !isArray {
 		return false
