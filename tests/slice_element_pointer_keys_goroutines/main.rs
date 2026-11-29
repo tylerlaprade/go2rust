@@ -1567,6 +1567,11 @@ impl<T> GoLocalPtrKey<T> {
         }
     }
 
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { GoLocalPtrKey(GoLocalPtrKeyRepr::Local(value)) }
+
     pub fn value(&self) -> Arc<Mutex<Option<T>>> {
         match &self.0 {
             GoLocalPtrKeyRepr::Nil => Arc::new(Mutex::new(None)),

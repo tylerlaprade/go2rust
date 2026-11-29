@@ -1484,6 +1484,14 @@ run_xfail_test() {
     run_test "tests/defined_collection_types_local_and_elided_goroutines"
 }
 
+@test "defined_map_missing_entry" {
+    run_test "tests/defined_map_missing_entry"
+}
+
+@test "defined_map_missing_entry_goroutines" {
+    run_test "tests/defined_map_missing_entry_goroutines"
+}
+
 @test "defined_type_of_defined_collection" {
     run_test "tests/defined_type_of_defined_collection"
 }
@@ -3334,6 +3342,14 @@ run_xfail_test() {
 
 @test "nil_mutex_pointer_fields_goroutines" {
     run_test "tests/nil_mutex_pointer_fields_goroutines"
+}
+
+@test "nil_pointer_map_key" {
+    run_test "tests/nil_pointer_map_key"
+}
+
+@test "nil_pointer_map_key_goroutines" {
+    run_test "tests/nil_pointer_map_key_goroutines"
 }
 
 @test "nil_receiver_method_in_other_file" {
