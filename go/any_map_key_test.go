@@ -126,3 +126,26 @@ func main() {
 		}
 	}
 }
+
+// A *[]int is the cell a []int's variable is, so the two box as one payload
+// type. A key of that type orders as the pointer, which is a key, rather than
+// panic as unhashable.
+func TestAnyMapKeyOfPointerToSliceIsHashable(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	s := []int{1}
+	var boxed any = s
+	_ = boxed
+	m := map[any]int{}
+	m[&s] = 7
+	_ = m[&s]
+}
+`)
+	if strings.Contains(rust, `panic!("runtime error: hash of unhashable type []int")`) {
+		t.Fatalf("a pointer to a slice must not be rejected as the slice:\n%s", rust)
+	}
+	if !strings.Contains(rust, "struct GoAnyKey(") {
+		t.Fatalf("missing GoAnyKey:\n%s", rust)
+	}
+}

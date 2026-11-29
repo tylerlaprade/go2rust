@@ -228,7 +228,6 @@ impl std::fmt::Debug for GoAnyKey {
 /// Panics as Go does for a key whose dynamic type it cannot hash.
 fn go_any_key_check(value: &(dyn Any + Send + Sync)) {
     if value.is::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>() { panic!("runtime error: hash of unhashable type map[string]int"); }
-    if value.is::<Arc<Mutex<Option<Vec<i64>>>>>() { panic!("runtime error: hash of unhashable type []int"); }
     if value.is::<Bag>() { panic!("runtime error: hash of unhashable type main.Bag"); }
     let _ = value;
 }
@@ -255,6 +254,7 @@ fn go_any_key_cmp(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sync
     if let Some(v) = left.downcast_ref::<f32>() { return v.go_key_cmp(right.downcast_ref::<f32>().unwrap()); }
     if let Some(v) = left.downcast_ref::<GoChannel<i64>>() { return v.go_identity().cmp(&right.downcast_ref::<GoChannel<i64>>().unwrap().go_identity()); }
     if let Some(v) = left.downcast_ref::<AnonymousStruct1>() { let r = right.downcast_ref::<AnonymousStruct1>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
+    if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>() { let r = right.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>().unwrap(); return { let __key = |__p: &Arc<Mutex<Option<Vec<i64>>>>| (Arc::as_ptr(__p) as *const () as usize); __key(v).cmp(&__key(r)) }; }
     if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<i64>>>>() { let r = right.downcast_ref::<Arc<Mutex<Option<i64>>>>().unwrap(); return { let __key = |__p: &Arc<Mutex<Option<i64>>>| if __p.try_lock().map_or(false, |__guard| __guard.is_none()) { 0 } else { (Arc::as_ptr(__p) as *const () as usize) }; __key(v).cmp(&__key(r)) }; }
     if let Some(v) = left.downcast_ref::<Count>() { let r = right.downcast_ref::<Count>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
     if let Some(v) = left.downcast_ref::<P>() { let r = right.downcast_ref::<P>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
@@ -1322,6 +1322,12 @@ fn main() {
         let _ = { let __map = { let __map_holder = unhashable_closure_clone.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let _ = Arc::new(Mutex::new(Some(Box::new(slice_key().clone()) as Box<dyn Any + Send + Sync>))); let __unhashable: GoAnyKey = panic!("runtime error: hash of unhashable type []int"); #[allow(unreachable_code)] __unhashable })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) };
     }) as Arc<dyn Fn() -> () + Send + Sync>))));
     println!("{}", format!("{}", { let __v = (*keyCalls.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let mut sl = Arc::new(Mutex::new(Some(vec![1i64])));
+    let mut boxedSlice: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(sl.clone()) as Box<dyn Any + Send + Sync>)));
+    let _ = &boxedSlice;
+    let mut ptrKeys = Arc::new(Mutex::new(Some(BTreeMap::<GoAnyKey, Arc<Mutex<Option<i64>>>>::from([]))));
+    { let __map_key = GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(sl.clone().clone()) as Box<dyn Any + Send + Sync>)))); let __map_value = Arc::new(Mutex::new(Some(7))); (*ptrKeys.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {}", format!("{}", { let __map = { let __map_holder = ptrKeys.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(sl.clone().clone()) as Box<dyn Any + Send + Sync>)))))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*ptrKeys.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let (mut c, mut d) = (GoChannel::<i64>::new(), GoChannel::<i64>::new());
     let mut nilChan: GoChannel<i64> = <GoChannel<i64>>::default();
     let mut chans = Arc::new(Mutex::new(Some(BTreeMap::<GoAnyKey, Arc<Mutex<Option<i64>>>>::from([(GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(c.clone()) as Box<dyn Any + Send + Sync>)))), Arc::new(Mutex::new(Some(7i64)))), (GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(d.clone()) as Box<dyn Any + Send + Sync>)))), Arc::new(Mutex::new(Some(8i64))))]))));

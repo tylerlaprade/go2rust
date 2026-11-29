@@ -126,6 +126,12 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashabl
 	var unhashableArms strings.Builder
 	unhashableNames := make([]string, 0, len(unhashable))
 	for rustType := range unhashable {
+		if _, comparable := eqTypes[rustType]; comparable {
+			// A *[]int is the cell a []int's variable is, so the two
+			// share a payload type: such a key orders as the pointer,
+			// which is a key, rather than panic for it.
+			continue
+		}
 		unhashableNames = append(unhashableNames, rustType)
 	}
 	slices.Sort(unhashableNames)

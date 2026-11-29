@@ -129,6 +129,13 @@ func main() {
 	// The key is evaluated before its hash panics.
 	try(func() { _ = unhashable[sliceKey()] })
 	fmt.Println(keyCalls)
+	// A pointer to a slice is a key, though the slice it points at isn't.
+	sl := []int{1}
+	var boxedSlice any = sl
+	_ = boxedSlice
+	ptrKeys := map[any]int{}
+	ptrKeys[&sl] = 7
+	fmt.Println(ptrKeys[&sl], len(ptrKeys))
 
 	// A channel is a key by its identity: a copy finds the entry, another
 	// channel doesn't, and every nil channel is one key.
