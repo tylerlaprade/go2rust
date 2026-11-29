@@ -3568,6 +3568,14 @@ run_xfail_test() {
     run_test "tests/package_selector_zero_values"
 }
 
+@test "package_slice_in_literals" {
+    run_test "tests/package_slice_in_literals"
+}
+
+@test "package_slice_in_literals_goroutines" {
+    run_test "tests/package_slice_in_literals_goroutines"
+}
+
 @test "package_stdlib_interface_argument" {
     run_test "tests/package_stdlib_interface_argument"
 }
