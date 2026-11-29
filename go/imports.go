@@ -371,6 +371,12 @@ func (ht *HelperTracker) GenerateHelpers() string {
 			if strings.Contains(arm.expr, "format_any_nested(") {
 				ht.needsFormatAnyNested = true
 			}
+			// A map[string]any another package registered prints through
+			// format_any_map, which copies each value out first.
+			if strings.Contains(arm.expr, "format_any_map(") {
+				ht.needsFormatAnyMap = true
+				ht.needsAnyClone = true
+			}
 		}
 	}
 	if needsFormatAnyPointer {
@@ -972,7 +978,8 @@ func generateGoPtrKeyHelper(out *strings.Builder, name string, includeSliceElemP
 enum ` + name + `Repr<T> {
     Nil,
     Local(Arc<Mutex<Option<T>>>),
-    SliceElem(Arc<Mutex<Option<Vec<T>>>>, usize),
+    // The slice it was taken from, its index, and the element's address.
+    SliceElem(Arc<Mutex<Option<Vec<T>>>>, usize, (usize, usize)),
 }
 
 pub struct ` + name + `<T>(` + name + `Repr<T>);
@@ -982,7 +989,7 @@ impl<T> Clone for ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => ` + name + `(` + name + `Repr::Nil),
             ` + name + `Repr::Local(value) => ` + name + `(` + name + `Repr::Local(value.clone())),
-            ` + name + `Repr::SliceElem(slice, index) => ` + name + `(` + name + `Repr::SliceElem(slice.clone(), *index)),
+            ` + name + `Repr::SliceElem(slice, index, __id) => ` + name + `(` + name + `Repr::SliceElem(slice.clone(), *index, *__id)),
         }
     }
 }
@@ -1000,7 +1007,7 @@ impl<T> ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => Arc::new(Mutex::new(None)),
             ` + name + `Repr::Local(value) => value.clone(),
-            ` + name + `Repr::SliceElem(_, _) => panic!("pointer map key from slice element cannot be converted to a local pointer handle"),
+            ` + name + `Repr::SliceElem(_, _, _) => panic!("pointer map key from slice element cannot be converted to a local pointer handle"),
         }
     }
 
@@ -1008,7 +1015,7 @@ impl<T> ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => (0, 0, 0),
             ` + name + `Repr::Local(value) => (1, Arc::as_ptr(value) as usize, 0),
-            ` + name + `Repr::SliceElem(slice, index) => (2, Arc::as_ptr(slice) as usize, *index),
+            ` + name + `Repr::SliceElem(_, _, __id) => (2, __id.0, __id.1),
         }
     }
 
@@ -1018,7 +1025,7 @@ impl<T> ` + name + `<T> {
 impl<T: Clone> ` + name + `<T> {
     pub fn from_slice_elem(value: Option<GoSliceElemPtr<T>>) -> Self {
         match value {
-            Some(ptr) => ` + name + `(` + name + `Repr::SliceElem(ptr.slice.clone(), ptr.index)),
+            Some(ptr) => { let __id = ptr.identity(); ` + name + `(` + name + `Repr::SliceElem(ptr.slice.clone(), ptr.index, __id)) }
             None => ` + name + `(` + name + `Repr::Nil),
         }
     }
@@ -1081,7 +1088,8 @@ impl<T> std::fmt::Display for ` + name + `<T> {
 enum ` + name + `Repr<T> {
     Nil,
     Local(Rc<RefCell<Option<T>>>),
-    SliceElem(Rc<RefCell<Option<Vec<T>>>>, usize),
+    // The slice it was taken from, its index, and the element's address.
+    SliceElem(Rc<RefCell<Option<Vec<T>>>>, usize, (usize, usize)),
 }
 
 pub struct ` + name + `<T>(` + name + `Repr<T>);
@@ -1091,7 +1099,7 @@ impl<T> Clone for ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => ` + name + `(` + name + `Repr::Nil),
             ` + name + `Repr::Local(value) => ` + name + `(` + name + `Repr::Local(value.clone())),
-            ` + name + `Repr::SliceElem(slice, index) => ` + name + `(` + name + `Repr::SliceElem(slice.clone(), *index)),
+            ` + name + `Repr::SliceElem(slice, index, __id) => ` + name + `(` + name + `Repr::SliceElem(slice.clone(), *index, *__id)),
         }
     }
 }
@@ -1109,7 +1117,7 @@ impl<T> ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => Rc::new(RefCell::new(None)),
             ` + name + `Repr::Local(value) => value.clone(),
-            ` + name + `Repr::SliceElem(_, _) => panic!("pointer map key from slice element cannot be converted to a local pointer handle"),
+            ` + name + `Repr::SliceElem(_, _, _) => panic!("pointer map key from slice element cannot be converted to a local pointer handle"),
         }
     }
 
@@ -1117,7 +1125,7 @@ impl<T> ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => (0, 0, 0),
             ` + name + `Repr::Local(value) => (1, Rc::as_ptr(value) as usize, 0),
-            ` + name + `Repr::SliceElem(slice, index) => (2, Rc::as_ptr(slice) as usize, *index),
+            ` + name + `Repr::SliceElem(_, _, __id) => (2, __id.0, __id.1),
         }
     }
 
@@ -1127,7 +1135,7 @@ impl<T> ` + name + `<T> {
 impl<T: Clone> ` + name + `<T> {
     pub fn from_slice_elem(value: Option<GoSliceElemPtr<T>>) -> Self {
         match value {
-            Some(ptr) => ` + name + `(` + name + `Repr::SliceElem(ptr.slice.clone(), ptr.index)),
+            Some(ptr) => { let __id = ptr.identity(); ` + name + `(` + name + `Repr::SliceElem(ptr.slice.clone(), ptr.index, __id)) }
             None => ` + name + `(` + name + `Repr::Nil),
         }
     }

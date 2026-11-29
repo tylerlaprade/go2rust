@@ -1270,6 +1270,11 @@ func writeArraySliceElementAssignmentValue(out *strings.Builder, rhs ast.Expr, e
 		writeBareAnyBox(out, rhs)
 		return
 	}
+	// e[i] = v and e[i] = d[i] of interface values: the element is a box of
+	// its own holding a copy of v's value (#426).
+	if isEmptyInterfaceType(expected) && writeExistingAnyBoxClone(out, rhs) {
+		return
+	}
 	if writePointerArraySliceElementAssignmentValue(out, rhs, expected) {
 		return
 	}
