@@ -3,4 +3,6 @@ true false 1
 1 2 3 
 3 <nil>
 true empty
+map[second:2]
+map[third:3] t
 map[z:9]

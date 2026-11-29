@@ -56,6 +56,14 @@ func main() {
 	*slot, err = lookup("")
 	fmt.Println(found == nil, err)
 
+	// The targets are written left to right: m ends up the second map.
+	pm := &m
+	*pm, m = map[string]int{"first": 1}, map[string]int{"second": 2}
+	fmt.Println(m)
+	var tag string
+	*pm, tag = map[string]int{"third": 3}, "t"
+	fmt.Println(m, tag)
+
 	counts := map[string]int{"k": 1}
 	pc := &counts
 	*pc, _ = map[string]map[string]int{"o": {"z": 9}}["o"]

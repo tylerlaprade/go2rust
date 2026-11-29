@@ -291,7 +291,8 @@ func main() {
 	}
 	for _, want := range []string{
 		"var __slot_v",
-		", ok = <-ch",
+		"= <-ch",
+		"ok = __slot_v",
 		".set(__slot_v",
 		"__ptrSlot_Node{get: func() *Node {",
 	} {
@@ -299,10 +300,15 @@ func main() {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
-	// tail's slot is read before tail is rebound.
+	// A target after *tail is written after tail's slot is set.
+	if set, after := strings.LastIndex(out, ".set(__slot_v"), strings.Index(out, "tail = __slot_v"); set < 0 || after < 0 || set > after {
+		t.Errorf("the targets should be written left to right:\n%s", out)
+	}
+	// tail's slot is read before the assignment, and tail is rebound
+	// after the slot is set.
 	read := strings.Index(out, ":= tail")
-	assign := strings.Index(out, ", tail = n,")
-	if read < 0 || assign < 0 || read > assign {
-		t.Errorf("tail's slot should be read before the assignment rebinds tail:\n%s", out)
+	rebind := strings.Index(out, "tail = __slot_v")
+	if read < 0 || rebind < 0 || read > rebind {
+		t.Errorf("tail's slot should be read before tail is rebound:\n%s", out)
 	}
 }

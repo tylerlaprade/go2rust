@@ -1205,26 +1205,44 @@ func (r *pointerSlotRewriter) rewriteNode(n ast.Node, action pointerSlotAction) 
 // multiAssignBlock writes the multiple assignment assign, some of whose
 // targets are *pp, as a block. Each slot's pointer is read first, so a
 // target that rebinds it, as tail does in *tail, tail = n, &n.next, leaves
-// the slot the assignment sets as it was. Each *pp target is a variable of
-// the type it holds in the assignment itself, and the slot is set with it
-// after:
+// the slot the assignment sets as it was. Each *pp target, and each target
+// after the first of them, is a variable of its type in the assignment
+// itself; the targets are then written from those variables left to right,
+// a slot by its set, so *p, m = a, b with p == &m leaves m holding b:
 //
 //	{
 //		__slot_s1 := pp
 //		var __slot_v2 M
-//		__slot_v2, ok = <-ch
+//		var __slot_v3 bool
+//		__slot_v2, __slot_v3 = <-ch
 //		__slot_s1.set(__slot_v2)
+//		ok = __slot_v3
 //	}
 func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt {
 	slots := r.multiAssignSlots[assign]
-	var operands, decls, sets []ast.Stmt
+	var operands, decls, writes []ast.Stmt
 	lhs := make([]ast.Expr, len(assign.Lhs))
 	copy(lhs, assign.Lhs)
+	afterSlot := false
 	for index, target := range assign.Lhs {
-		slot, ok := slots[index]
-		if !ok {
+		slot, isSlot := slots[index]
+		if !isSlot {
+			if id, ok := ast.Unparen(target).(*ast.Ident); !afterSlot || (ok && id.Name == "_") {
+				// Written by the assignment, before any slot is set.
+				continue
+			}
+			targetType, ok := r.typeExpr(r.typeOf(target))
+			if !ok {
+				r.fail("a target after *pp in a multiple assignment cannot name %s", r.typeOf(target))
+				return nil
+			}
+			value := r.tempName("v")
+			decls = append(decls, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(value)}, Type: targetType}}}})
+			writes = append(writes, &ast.AssignStmt{Lhs: []ast.Expr{target}, Tok: token.ASSIGN, Rhs: []ast.Expr{ast.NewIdent(value)}})
+			lhs[index] = ast.NewIdent(value)
 			continue
 		}
+		afterSlot = true
 		star, ok := ast.Unparen(target).(*ast.StarExpr)
 		if !ok {
 			r.fail("*pp, ok = v without *pp")
@@ -1239,14 +1257,14 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 		value := r.tempName("v")
 		operands = append(operands, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(pointer)}, Tok: token.DEFINE, Rhs: []ast.Expr{star.X}})
 		decls = append(decls, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(value)}, Type: heldType}}}})
-		sets = append(sets, &ast.ExprStmt{X: &ast.CallExpr{
+		writes = append(writes, &ast.ExprStmt{X: &ast.CallExpr{
 			Fun:  &ast.SelectorExpr{X: ast.NewIdent(pointer), Sel: ast.NewIdent(pointerSlotSet)},
 			Args: []ast.Expr{ast.NewIdent(value)},
 		}})
 		lhs[index] = ast.NewIdent(value)
 	}
 	list := append(append(operands, decls...), &ast.AssignStmt{Lhs: lhs, Tok: token.ASSIGN, Rhs: assign.Rhs})
-	return &ast.BlockStmt{List: append(list, sets...)}
+	return &ast.BlockStmt{List: append(list, writes...)}
 }
 
 // slotLiteral is the slot whose functions read target() and assign it.
