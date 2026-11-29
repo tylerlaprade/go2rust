@@ -4148,6 +4148,11 @@ func rustIdentForUseWithCapture(ident *ast.Ident) string {
 		}
 		return currentReceiverRustName()
 	}
+	if packageGlobalAnyReadsThroughCell(ident) {
+		// A package-level any is used through its cell, the handle a local
+		// any is, as in v.(string) and go_any_handle_copy(&v) (#435).
+		return RustIdentForUse(ident) + ".address()"
+	}
 	return RustIdentForUse(ident)
 }
 
@@ -11025,6 +11030,13 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 		return false
 	}
 	RegisterAnyEqType(typ)
+	if assertion, ok := unwrapParens(expr).(*ast.TypeAssertExpr); ok {
+		if _, isElement := anySliceElementAssertionSource(assertion.X); isElement && writeAnyHandleAssertionHandle(out, assertion) {
+			// s[0].([]int) of a []any boxed again: the handle the
+			// element's box holds, which the new box shares (#429).
+			return true
+		}
+	}
 	if anyBoxedCollectionExprIsBare(expr, typ) {
 		// Not every slice or map expression has a handle to clone. An
 		// element of a [][]int or of a []map[string]int, and the loop
@@ -11084,8 +11096,10 @@ func anyBoxedCollectionExprIsBare(expr ast.Expr, typ types.Type) bool {
 	case *ast.TypeAssertExpr:
 		// "x.([]int)" read for its handle is the handle the interface value
 		// holds (writeAnyHandleAssertionHandle), so boxing it again shares
-		// the slice or map, as Go does. Only an element of a []any, which
-		// that helper leaves alone, is taken out as the bare slice or map.
+		// the slice or map, as Go does. Only an element of a []any is
+		// taken out as the bare slice or map where a value is read, as
+		// string(a[0].([]byte)) reads it; writeAnyHandleBoxInnerValue
+		// boxes its handle instead.
 		if _, _, ok := typeAssertionAnyHandleTarget(e); !ok {
 			return false
 		}
@@ -11224,7 +11238,9 @@ func writeAnyHandleAssertionHandle(out *strings.Builder, expr ast.Expr) bool {
 		return false
 	}
 	if _, isElement := anySliceElementAssertionSource(e.X); isElement {
-		return false
+		// s[0].(map[string]int) of a []any: the element's box holds the
+		// map's handle too, which the assertion takes in place (#429).
+		return writeAnySliceElementPointerHandleAssertionValue(out, e, handleType)
 	}
 	out.WriteString("({ let val = ")
 	if ident, ok := e.X.(*ast.Ident); ok && ident.Name != "nil" {
@@ -11580,6 +11596,18 @@ func writeEmptyInterfaceIdentAssignment(out *strings.Builder, lhs ast.Expr, rhs 
 		out.WriteString(", ")
 		writeEmptyInterfaceHandleClone(out, rhs)
 		out.WriteString(") { ")
+		if ident, ok := lhs.(*ast.Ident); ok && packageGlobalAnyReadsThroughCell(ident) {
+			// A package-level any takes the shared cell into its GoGlobal.
+			out.WriteString(rustPackageGlobalName(ident.Name))
+			out.WriteString(".rebind(__shared); }")
+			return true
+		}
+		if ident, ok := lhs.(*ast.Ident); ok && NeedsConcurrentWrapper() && isPackageGlobalIdent(ident) {
+			// A package-level variable in goroutine mode is a static cell
+			// that can't be replaced: a value with no copy can't go in.
+			out.WriteString("let _ = __shared; panic!(\"go2rust: a package-level interface variable cannot share a value with no copy\"); }")
+			return true
+		}
 		out.WriteString(target.String())
 		out.WriteString(" = __shared; }")
 		return true
@@ -14837,6 +14865,12 @@ func writeIdentExpression(out *strings.Builder, e *ast.Ident, ctx ExprContext, v
 			out.WriteString(".as_ref().unwrap())")
 		case AddressOf, LValue:
 			out.WriteString(rustPackageGlobalName(e.Name))
+			if packageGlobalAnyReadsThroughCell(e) {
+				// A package-level any is read through its cell, the handle
+				// a local any is: go_any_handle_copy(&v) and v.(string)
+				// take it as they take a local's (#435).
+				out.WriteString(".address()")
+			}
 		}
 	} else if ((e.Name == "true" || e.Name == "false") && isPredeclaredBoolConstant(e)) || e.Name == "_" {
 		out.WriteString(e.Name)
@@ -16105,9 +16139,12 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			} else if writeBareIdentAddress(out, e.X) {
 				// Bare locals need a pointer handle when their address is taken.
 			} else if packageGlobalAddressExpr(e.X) {
-				// A package-level variable's address is its own cell.
+				// A package-level variable's address is its own cell,
+				// which a package-level any is already written as.
 				TranspileExpressionContext(out, e.X, AddressOf)
-				out.WriteString(".address()")
+				if ident, ok := unwrapParens(e.X).(*ast.Ident); !ok || !packageGlobalAnyReadsThroughCell(ident) {
+					out.WriteString(".address()")
+				}
 			} else {
 				// Taking address of existing value just clones the Arc
 				TranspileExpressionContext(out, e.X, AddressOf)
