@@ -1231,6 +1231,19 @@ fn main() {
         )
     }.recv() { Some(v) => (v, Arc::new(Mutex::new(Some(true)))), None => (Default::default(), Arc::new(Mutex::new(Some(false)))) }; { let __idx = ({ let __tmp_x = { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = __recv_operand; __tmp_x + __tmp_y }) as usize; let __rhs = __recv_value.clone(); (*wide.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; }; { let new_val = __recv_ok.lock().unwrap().as_ref().unwrap().clone(); *ok.lock().unwrap() = Some(new_val); }; };
     println!("{} {} {}", format!("{}", format_map(&{ let __seq = { let __seq_holder = wide.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(11) as usize].clone() })), format!("{}", { let __nil_result = (*{ let __seq = { let __seq_holder = wide.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(2) as usize].clone() }.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    { let new_val = 0; *k.lock().unwrap() = Some(new_val); };
+    { let mut __recv_operand = {
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    }; let (mut __recv_value, mut __recv_ok) = match {
+        let __f: Arc<dyn Fn() -> GoChannel<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>> + Send + Sync> = g.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    }.recv() { Some(v) => (v, Arc::new(Mutex::new(Some(true)))), None => (Default::default(), Arc::new(Mutex::new(Some(false)))) }; { let __idx = (*Arc::new(Mutex::new(Some((({ let __tmp_x = { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = __recv_operand; __tmp_x + __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()) as usize; let __rhs = __recv_value.clone(); (*wide.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; }; { let new_val = __recv_ok.lock().unwrap().as_ref().unwrap().clone(); *ok.lock().unwrap() = Some(new_val); }; };
+    println!("{} {}", format!("{}", ({ let __len = (*{ let __seq = { let __seq_holder = wide.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(11) as usize].clone() }.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __nil_result = (*{ let __seq = { let __seq_holder = wide.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(2) as usize].clone() }.lock().unwrap()).is_none(); __nil_result }));
 
     ch.send(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("z".to_string(), Arc::new(Mutex::new(Some(6i64))))])))));
     ch.close();

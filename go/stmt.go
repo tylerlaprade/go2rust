@@ -12937,6 +12937,14 @@ func stageOperandCalls(e ast.Expr, stage func(ast.Expr) ast.Expr) ast.Expr {
 		}
 	case *ast.StarExpr:
 		return keep(t, &ast.StarExpr{Star: t.Star, X: stageOperandCalls(t.X, stage)})
+	case *ast.CallExpr:
+		// int(k+f()) is a conversion, not a call: only what is in it that
+		// calls runs early, unless the conversion copies, []byte(s).
+		if tv, ok := info.Types[ast.Unparen(t.Fun)]; ok && tv.IsType() && len(t.Args) == 1 && t.Ellipsis == token.NoPos {
+			if !conversionCopiesValue(info.TypeOf(t), info.TypeOf(t.Args[0])) {
+				return keep(t, &ast.CallExpr{Fun: t.Fun, Lparen: t.Lparen, Args: []ast.Expr{stageOperandCalls(t.Args[0], stage)}, Rparen: t.Rparen})
+			}
+		}
 	}
 	return stage(e)
 }

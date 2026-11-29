@@ -57,6 +57,9 @@ func main() {
 	wide := make([]map[string]int, 12)
 	wide[k+f()], ok = <-g()
 	fmt.Println(wide[11], wide[2] == nil, ok)
+	k = 0
+	wide[int(k+f())], ok = <-g()
+	fmt.Println(len(wide[11]), wide[2] == nil)
 
 	// 6: a parenthesized assignment to a range variable.
 	ch <- map[string]int{"z": 6}
