@@ -1474,17 +1474,21 @@ pub(crate) static calls: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Opt
 
 pub(crate) static keyOf: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<String>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
 
+pub(crate) static num: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<i64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
 
 fn __go_init_globals() {
     *global.lock().unwrap() = Some(BTreeMap::new());
     *calls.lock().unwrap() = Some(Vec::nil());
     *keyOf.lock().unwrap() = Some(String::new());
+    *num.lock().unwrap() = Some(0);
     {
         let mut __go_map = BTreeMap::<String, Arc<Mutex<Option<i64>>>>::new();
         __go_map.insert("a".to_string(), Arc::new(Mutex::new(Some(1))));
         *global.lock().unwrap() = Some(__go_map);
     }
     *keyOf.lock().unwrap() = Some("a".to_string());
+    *num.lock().unwrap() = Some(0);
 }
 
 
@@ -1748,7 +1752,7 @@ pub fn pointer_moved_by_value() {
         return Arc::new(Mutex::new(None));
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<i64>>> + Send + Sync>)));
     {
-        let mut __slot_o29 = key_call();
+        let mut __slot_c30 = key_call();
         let mut __slot_v22: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(None));
         let mut __slot_v24: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
         let mut __slot_v27: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
@@ -1769,6 +1773,7 @@ pub fn pointer_moved_by_value() {
         let mut __slot_o25 = keyed.clone();
         let mut __slot_o26 = { let __owned = keyOf.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };
         let mut __slot_o28 = keyed.clone();
+        let mut __slot_o29 = { let __owned = __slot_c30.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };
         { let __f_holder = (*__slot_s23.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v22.clone()) };
         { let __map_key = ({ let __v = (*__slot_o26.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some((*__slot_v24.lock().unwrap().as_ref().unwrap()).clone()))); (*__slot_o25.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         { let __map_key = ({ let __v = (*__slot_o29.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some((*__slot_v27.lock().unwrap().as_ref().unwrap()).clone()))); (*__slot_o28.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
@@ -1777,10 +1782,53 @@ pub fn pointer_moved_by_value() {
     { let new_val = None; *calls.lock().unwrap() = new_val; };
 }
 
+pub fn bump_num() -> i64 {
+    { let new_val = 1; *num.lock().unwrap() = Some(new_val); };
+    1
+}
+
+pub fn num_mover() -> Arc<Mutex<Option<i64>>> {
+    { let new_val = 10; *num.lock().unwrap() = Some(new_val); };
+    return Arc::new(Mutex::new(None));
+}
+
+pub fn operand_call_before_values() {
+    let mut numbered = Arc::new(Mutex::new(Some(BTreeMap::<i64, Arc<Mutex<Option<i64>>>>::from([]))));
+    let mut q: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(None));
+    let mut __cell_q_6 = Arc::new(Mutex::new(Some(AnonymousStruct1 { v: q.clone() })));
+    let __cell_q_6_closure_clone = __cell_q_6.clone(); let mut pq = Arc::new(Mutex::new(Some(__ptrSlot_int {
+        get: Arc::new(Mutex::new(Some({ let __cell_q_6_closure_clone_closure_clone = __cell_q_6_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<i64>>> {
+        return (*__cell_q_6_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
+    }) as Arc<dyn Fn() -> Arc<Mutex<Option<i64>>> + Send + Sync> }))),
+        set: Arc::new(Mutex::new(Some({ let __cell_q_6_closure_clone_closure_clone = __cell_q_6_closure_clone.clone(); Arc::new(move |__slot_v31: Arc<Mutex<Option<i64>>>| {
+        { let new_val = __slot_v31.clone(); (*__cell_q_6_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> () + Send + Sync> }))),
+        ..Default::default()
+    })));
+    {
+        let mut __slot_c37 = bump_num();
+        let mut __slot_v32: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v34: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
+        {
+            let __tmp_0 = num_mover();
+            let __tmp_1 = 3;
+            __slot_v32 = __tmp_0.clone();
+            *__slot_v34.lock().unwrap() = Some(__tmp_1);
+        };
+        let mut __slot_s33 = { let __owned = pq.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        let mut __slot_o35 = numbered.clone();
+        let mut __slot_o36 = Arc::new(Mutex::new(Some({ let __tmp_x = (*num.lock().unwrap().as_ref().unwrap()); let __tmp_y = __slot_c37; __tmp_x + __tmp_y })));
+        { let __f_holder = (*__slot_s33.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v32.clone()) };
+        { let __map_key = { let __v = (*__slot_o36.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __map_value = Arc::new(Mutex::new(Some((*__slot_v34.lock().unwrap().as_ref().unwrap()).clone()))); (*__slot_o35.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    }
+    println!("{} {}", format!("{}", format_map(&numbered)), format!("{}", { let __nil_target = (*__cell_q_6.lock().unwrap().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }));
+}
+
 fn main() {
     go_install_panic_exit();
     __go_init_all();
     pointer_moved_by_value();
+    operand_call_before_values();
     array_element_after_slot(Arc::new(Mutex::new(Some(0))));
     array_element_after_slot(Arc::new(Mutex::new(Some(2))));
     slice_element_after_slot(Arc::new(Mutex::new(Some(0))));
@@ -1789,13 +1837,13 @@ fn main() {
     field_after_slot(Arc::new(Mutex::new(None)));
     let mut blankX = Arc::new(Mutex::new(Some(4i64)));
     let mut blankP = blankX.clone();
-    let mut __cell_blankP_6 = Arc::new(Mutex::new(Some(AnonymousStruct1 { v: blankP.clone() })));
-    let __cell_blankP_6_closure_clone = __cell_blankP_6.clone(); let mut blankPP = Arc::new(Mutex::new(Some(__ptrSlot_int {
-        get: Arc::new(Mutex::new(Some({ let __cell_blankP_6_closure_clone_closure_clone = __cell_blankP_6_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<i64>>> {
-        return (*__cell_blankP_6_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
+    let mut __cell_blankP_7 = Arc::new(Mutex::new(Some(AnonymousStruct1 { v: blankP.clone() })));
+    let __cell_blankP_7_closure_clone = __cell_blankP_7.clone(); let mut blankPP = Arc::new(Mutex::new(Some(__ptrSlot_int {
+        get: Arc::new(Mutex::new(Some({ let __cell_blankP_7_closure_clone_closure_clone = __cell_blankP_7_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<i64>>> {
+        return (*__cell_blankP_7_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<i64>>> + Send + Sync> }))),
-        set: Arc::new(Mutex::new(Some({ let __cell_blankP_6_closure_clone_closure_clone = __cell_blankP_6_closure_clone.clone(); Arc::new(move |__slot_v30: Arc<Mutex<Option<i64>>>| {
-        { let new_val = __slot_v30.clone(); (*__cell_blankP_6_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+        set: Arc::new(Mutex::new(Some({ let __cell_blankP_7_closure_clone_closure_clone = __cell_blankP_7_closure_clone.clone(); Arc::new(move |__slot_v38: Arc<Mutex<Option<i64>>>| {
+        { let new_val = __slot_v38.clone(); (*__cell_blankP_7_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> () + Send + Sync> }))),
         ..Default::default()
     })));
@@ -1803,51 +1851,51 @@ fn main() {
     println!("{}", format!("{}", { let __v = (*{ let __f_holder = (*blankPP.lock().unwrap().as_ref().unwrap()).get.clone(); let __f: Arc<dyn Fn() -> Arc<Mutex<Option<i64>>> + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
-    let mut __cell_m_7 = Arc::new(Mutex::new(Some(AnonymousStruct2 { v: m.clone() })));
+    let mut __cell_m_8 = Arc::new(Mutex::new(Some(AnonymousStruct2 { v: m.clone() })));
     let mut queued = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(1 as usize);
-    queued.send({ let __map_handle = (*__cell_m_7.lock().unwrap().as_ref().unwrap()).v.clone(); __map_handle });
+    queued.send({ let __map_handle = (*__cell_m_8.lock().unwrap().as_ref().unwrap()).v.clone(); __map_handle });
     let mut closed = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new();
     closed.close();
-    let __cell_m_7_closure_clone = __cell_m_7.clone(); let mut p = Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
-        get: Arc::new(Mutex::new(Some({ let __cell_m_7_closure_clone_closure_clone = __cell_m_7_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
-        return (*__cell_m_7_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
+    let __cell_m_8_closure_clone = __cell_m_8.clone(); let mut p = Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
+        get: Arc::new(Mutex::new(Some({ let __cell_m_8_closure_clone_closure_clone = __cell_m_8_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
+        return (*__cell_m_8_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> + Send + Sync> }))),
-        set: Arc::new(Mutex::new(Some({ let __cell_m_7_closure_clone_closure_clone = __cell_m_7_closure_clone.clone(); Arc::new(move |__slot_v31: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
-        { let new_val = __slot_v31.clone(); (*__cell_m_7_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+        set: Arc::new(Mutex::new(Some({ let __cell_m_8_closure_clone_closure_clone = __cell_m_8_closure_clone.clone(); Arc::new(move |__slot_v39: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
+        { let new_val = __slot_v39.clone(); (*__cell_m_8_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> }))),
         ..Default::default()
     })));
     let mut ok: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
     {
-        let mut __slot_v32: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
-        let mut __slot_v34: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
-        match closed.recv() { Some(v) => { __slot_v32 = v; *__slot_v34.lock().unwrap() = Some(true); }, None => { __slot_v32 = Default::default(); *__slot_v34.lock().unwrap() = Some(false); } };
-        let mut __slot_s33 = { let __owned = p.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-        { let __f_holder = (*__slot_s33.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v32.clone()) };
-        { let new_val = __slot_v34.lock().unwrap().as_ref().unwrap().clone(); *ok.lock().unwrap() = Some(new_val); };
+        let mut __slot_v40: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v42: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
+        match closed.recv() { Some(v) => { __slot_v40 = v; *__slot_v42.lock().unwrap() = Some(true); }, None => { __slot_v40 = Default::default(); *__slot_v42.lock().unwrap() = Some(false); } };
+        let mut __slot_s41 = { let __owned = p.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        { let __f_holder = (*__slot_s41.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v40.clone()) };
+        { let new_val = __slot_v42.lock().unwrap().as_ref().unwrap().clone(); *ok.lock().unwrap() = Some(new_val); };
     }
-    { let __go_print_arg_1 = Arc::new(Mutex::new(Some(({ let __len = (*queued.recv().unwrap_or_default().lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))); let __go_print_value = println!("{} {} {}", format!("{}", { let __nil_target = (*__cell_m_7.lock().unwrap().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    { let __go_print_arg_1 = Arc::new(Mutex::new(Some(({ let __len = (*queued.recv().unwrap_or_default().lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))); let __go_print_value = println!("{} {} {}", format!("{}", { let __nil_target = (*__cell_m_8.lock().unwrap().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
 
     let mut full = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(1 as usize);
     full.send(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("x".to_string(), Arc::new(Mutex::new(Some(1i64)))), ("y".to_string(), Arc::new(Mutex::new(Some(2i64))))])))));
     {
-        let mut __slot_v35: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
-        let mut __slot_v37: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
-        match full.recv() { Some(v) => { __slot_v35 = v; *__slot_v37.lock().unwrap() = Some(true); }, None => { __slot_v35 = Default::default(); *__slot_v37.lock().unwrap() = Some(false); } };
-        let mut __slot_s36 = { let __owned = p.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-        { let __f_holder = (*__slot_s36.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v35.clone()) };
-        { let new_val = __slot_v37.lock().unwrap().as_ref().unwrap().clone(); *ok.lock().unwrap() = Some(new_val); };
+        let mut __slot_v43: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v45: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
+        match full.recv() { Some(v) => { __slot_v43 = v; *__slot_v45.lock().unwrap() = Some(true); }, None => { __slot_v43 = Default::default(); *__slot_v45.lock().unwrap() = Some(false); } };
+        let mut __slot_s44 = { let __owned = p.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        { let __f_holder = (*__slot_s44.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v43.clone()) };
+        { let new_val = __slot_v45.lock().unwrap().as_ref().unwrap().clone(); *ok.lock().unwrap() = Some(new_val); };
     }
-    println!("{} {}", format!("{}", ({ let __len = ({ let __len_target = { let __field = (*__cell_m_7.lock().unwrap().as_ref().unwrap()).v.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    println!("{} {}", format!("{}", ({ let __len = ({ let __len_target = { let __field = (*__cell_m_8.lock().unwrap().as_ref().unwrap()).v.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut head: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));
-    let mut __cell_head_8 = Arc::new(Mutex::new(Some(AnonymousStruct3 { v: head.clone() })));
-    let __cell_head_8_closure_clone = __cell_head_8.clone(); let mut tail = Arc::new(Mutex::new(Some(__ptrSlot_Node {
-        get: Arc::new(Mutex::new(Some({ let __cell_head_8_closure_clone_closure_clone = __cell_head_8_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<Node>>> {
-        return (*__cell_head_8_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
+    let mut __cell_head_9 = Arc::new(Mutex::new(Some(AnonymousStruct3 { v: head.clone() })));
+    let __cell_head_9_closure_clone = __cell_head_9.clone(); let mut tail = Arc::new(Mutex::new(Some(__ptrSlot_Node {
+        get: Arc::new(Mutex::new(Some({ let __cell_head_9_closure_clone_closure_clone = __cell_head_9_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<Node>>> {
+        return (*__cell_head_9_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<Node>>> + Send + Sync> }))),
-        set: Arc::new(Mutex::new(Some({ let __cell_head_8_closure_clone_closure_clone = __cell_head_8_closure_clone.clone(); Arc::new(move |__slot_v38: Arc<Mutex<Option<Node>>>| {
-        { let new_val = __slot_v38.clone(); (*__cell_head_8_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+        set: Arc::new(Mutex::new(Some({ let __cell_head_9_closure_clone_closure_clone = __cell_head_9_closure_clone.clone(); Arc::new(move |__slot_v46: Arc<Mutex<Option<Node>>>| {
+        { let new_val = __slot_v46.clone(); (*__cell_head_9_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> () + Send + Sync> }))),
         ..Default::default()
     })));
@@ -1855,31 +1903,31 @@ fn main() {
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x <= __tmp_y } {
         let mut n = Arc::new(Mutex::new(Some(Node { v: Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() })));
         {
-            let mut __slot_v41: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));
-            let mut __slot_v43: Arc<Mutex<Option<__ptrSlot_Node>>> = Arc::new(Mutex::new(Some(Default::default())));
+            let mut __slot_v49: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));
+            let mut __slot_v51: Arc<Mutex<Option<__ptrSlot_Node>>> = Arc::new(Mutex::new(Some(Default::default())));
             {
                 let __tmp_0 = n.clone();
-                let __tmp_1 = { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move |__slot_o39: Arc<Mutex<Option<Node>>>| -> Arc<Mutex<Option<__ptrSlot_Node>>> {
-        let __slot_o39_closure_clone = __slot_o39.clone(); return Arc::new(Mutex::new(Some(__ptrSlot_Node {
-            get: Arc::new(Mutex::new(Some({ let __slot_o39_closure_clone_closure_clone = __slot_o39_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<Node>>> {
-        (*__slot_o39_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).next.clone()
+                let __tmp_1 = { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move |__slot_o47: Arc<Mutex<Option<Node>>>| -> Arc<Mutex<Option<__ptrSlot_Node>>> {
+        let __slot_o47_closure_clone = __slot_o47.clone(); return Arc::new(Mutex::new(Some(__ptrSlot_Node {
+            get: Arc::new(Mutex::new(Some({ let __slot_o47_closure_clone_closure_clone = __slot_o47_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<Node>>> {
+        (*__slot_o47_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).next.clone()
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<Node>>> + Send + Sync> }))),
-            set: Arc::new(Mutex::new(Some({ let __slot_o39_closure_clone_closure_clone = __slot_o39_closure_clone.clone(); Arc::new(move |__slot_v40: Arc<Mutex<Option<Node>>>| {
-        { let new_val = __slot_v40.clone(); (*__slot_o39_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).next = new_val; };
+            set: Arc::new(Mutex::new(Some({ let __slot_o47_closure_clone_closure_clone = __slot_o47_closure_clone.clone(); Arc::new(move |__slot_v48: Arc<Mutex<Option<Node>>>| {
+        { let new_val = __slot_v48.clone(); (*__slot_o47_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).next = new_val; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> () + Send + Sync> }))),
             ..Default::default()
         })));
     }) as Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> Arc<Mutex<Option<__ptrSlot_Node>>> + Send + Sync>))); let __f: Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> Arc<Mutex<Option<__ptrSlot_Node>>> + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(n.clone()) };
-                __slot_v41 = __tmp_0.clone();
-                *__slot_v43.lock().unwrap() = __tmp_1.lock().unwrap().take();
+                __slot_v49 = __tmp_0.clone();
+                *__slot_v51.lock().unwrap() = __tmp_1.lock().unwrap().take();
             };
-            let mut __slot_s42 = { let __owned = tail.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-            { let __f_holder = (*__slot_s42.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v41.clone()) };
-            { let new_val = __slot_v43.lock().unwrap().as_ref().unwrap().__go_value_clone(); *tail.lock().unwrap() = Some(new_val); };
+            let mut __slot_s50 = { let __owned = tail.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+            { let __f_holder = (*__slot_s50.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v49.clone()) };
+            { let new_val = __slot_v51.lock().unwrap().as_ref().unwrap().__go_value_clone(); *tail.lock().unwrap() = Some(new_val); };
         }
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    let mut n = (*__cell_head_8.lock().unwrap().as_ref().unwrap()).v.clone();
+    let mut n = (*__cell_head_9.lock().unwrap().as_ref().unwrap()).v.clone();
     while { let __nil_result = (*n.lock().unwrap()).is_some(); __nil_result } {
         print!("{}{}", format!("{}", (*{ let __field = (*n.lock().unwrap().as_ref().unwrap()).v.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
         { let new_val = (*n.lock().unwrap().as_ref().unwrap()).next.clone(); n = new_val; };
@@ -1887,110 +1935,110 @@ fn main() {
     println!();
 
     let mut found: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));
-    let mut __cell_found_9 = Arc::new(Mutex::new(Some(AnonymousStruct3 { v: found.clone() })));
-    let __cell_found_9_closure_clone = __cell_found_9.clone(); let mut slot = Arc::new(Mutex::new(Some(__ptrSlot_Node {
-        get: Arc::new(Mutex::new(Some({ let __cell_found_9_closure_clone_closure_clone = __cell_found_9_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<Node>>> {
-        return (*__cell_found_9_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
+    let mut __cell_found_10 = Arc::new(Mutex::new(Some(AnonymousStruct3 { v: found.clone() })));
+    let __cell_found_10_closure_clone = __cell_found_10.clone(); let mut slot = Arc::new(Mutex::new(Some(__ptrSlot_Node {
+        get: Arc::new(Mutex::new(Some({ let __cell_found_10_closure_clone_closure_clone = __cell_found_10_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<Node>>> {
+        return (*__cell_found_10_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<Node>>> + Send + Sync> }))),
-        set: Arc::new(Mutex::new(Some({ let __cell_found_9_closure_clone_closure_clone = __cell_found_9_closure_clone.clone(); Arc::new(move |__slot_v44: Arc<Mutex<Option<Node>>>| {
-        { let new_val = __slot_v44.clone(); (*__cell_found_9_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+        set: Arc::new(Mutex::new(Some({ let __cell_found_10_closure_clone_closure_clone = __cell_found_10_closure_clone.clone(); Arc::new(move |__slot_v52: Arc<Mutex<Option<Node>>>| {
+        { let new_val = __slot_v52.clone(); (*__cell_found_10_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> () + Send + Sync> }))),
         ..Default::default()
     })));
     let mut err: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(Mutex::new(None));
     {
-        let mut __slot_v45: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));
-        let mut __slot_v47: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(Mutex::new(None));
-        { let (__tmp_0, __tmp_1) = lookup(Arc::new(Mutex::new(Some("abc".to_string())))); __slot_v45 = __tmp_0.clone(); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *__slot_v47.lock().unwrap() = __moved_tmp_1; };
-        let mut __slot_s46 = { let __owned = slot.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-        { let __f_holder = (*__slot_s46.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v45.clone()) };
-        { let __rhs_holder = __slot_v47.clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
+        let mut __slot_v53: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v55: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(Mutex::new(None));
+        { let (__tmp_0, __tmp_1) = lookup(Arc::new(Mutex::new(Some("abc".to_string())))); __slot_v53 = __tmp_0.clone(); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *__slot_v55.lock().unwrap() = __moved_tmp_1; };
+        let mut __slot_s54 = { let __owned = slot.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        { let __f_holder = (*__slot_s54.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v53.clone()) };
+        { let __rhs_holder = __slot_v55.clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
     }
-    println!("{} {}", format!("{}", (*(*{ let __base = (*__cell_found_9.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap())), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", format!("{}", (*(*{ let __base = (*__cell_found_10.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap())), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     {
-        let mut __slot_v48: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));
-        let mut __slot_v50: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(Mutex::new(None));
-        { let (__tmp_0, __tmp_1) = lookup(Arc::new(Mutex::new(Some("".to_string())))); __slot_v48 = __tmp_0.clone(); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *__slot_v50.lock().unwrap() = __moved_tmp_1; };
-        let mut __slot_s49 = { let __owned = slot.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-        { let __f_holder = (*__slot_s49.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v48.clone()) };
-        { let __rhs_holder = __slot_v50.clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
+        let mut __slot_v56: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v58: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(Mutex::new(None));
+        { let (__tmp_0, __tmp_1) = lookup(Arc::new(Mutex::new(Some("".to_string())))); __slot_v56 = __tmp_0.clone(); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *__slot_v58.lock().unwrap() = __moved_tmp_1; };
+        let mut __slot_s57 = { let __owned = slot.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        { let __f_holder = (*__slot_s57.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<Node>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v56.clone()) };
+        { let __rhs_holder = __slot_v58.clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
     }
-    println!("{} {}", format!("{}", { let __nil_target = (*__cell_found_9.lock().unwrap().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", format!("{}", { let __nil_target = (*__cell_found_10.lock().unwrap().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 
-    let __cell_m_7_closure_clone = __cell_m_7.clone(); let mut pm = Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
-        get: Arc::new(Mutex::new(Some({ let __cell_m_7_closure_clone_closure_clone = __cell_m_7_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
-        return (*__cell_m_7_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
+    let __cell_m_8_closure_clone = __cell_m_8.clone(); let mut pm = Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
+        get: Arc::new(Mutex::new(Some({ let __cell_m_8_closure_clone_closure_clone = __cell_m_8_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
+        return (*__cell_m_8_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> + Send + Sync> }))),
-        set: Arc::new(Mutex::new(Some({ let __cell_m_7_closure_clone_closure_clone = __cell_m_7_closure_clone.clone(); Arc::new(move |__slot_v51: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
-        { let new_val = __slot_v51.clone(); (*__cell_m_7_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+        set: Arc::new(Mutex::new(Some({ let __cell_m_8_closure_clone_closure_clone = __cell_m_8_closure_clone.clone(); Arc::new(move |__slot_v59: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
+        { let new_val = __slot_v59.clone(); (*__cell_m_8_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> }))),
         ..Default::default()
     })));
     {
-        let mut __slot_v52: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
-        let mut __slot_v54: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v60: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v62: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
         {
             let __tmp_0 = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("first".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
             let __tmp_1 = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("second".to_string(), Arc::new(Mutex::new(Some(2i64))))]))));
-            __slot_v52 = __tmp_0;
-            __slot_v54 = __tmp_1;
+            __slot_v60 = __tmp_0;
+            __slot_v62 = __tmp_1;
         };
-        let mut __slot_s53 = { let __owned = pm.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-        { let __f_holder = (*__slot_s53.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v52.clone()) };
-        { let new_val = __slot_v54.clone(); (*__cell_m_7.lock().unwrap().as_mut().unwrap()).v = new_val; };
+        let mut __slot_s61 = { let __owned = pm.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        { let __f_holder = (*__slot_s61.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v60.clone()) };
+        { let new_val = __slot_v62.clone(); (*__cell_m_8.lock().unwrap().as_mut().unwrap()).v = new_val; };
     }
-    println!("{}", format!("{}", format_map(&(*__cell_m_7.lock().unwrap().as_ref().unwrap()).v)));
+    println!("{}", format!("{}", format_map(&(*__cell_m_8.lock().unwrap().as_ref().unwrap()).v)));
     let mut tag: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
     {
-        let mut __slot_v55: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
-        let mut __slot_v57: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+        let mut __slot_v63: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v65: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
         {
             let __tmp_0 = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("third".to_string(), Arc::new(Mutex::new(Some(3i64))))]))));
             let __tmp_1 = "t".to_string();
-            __slot_v55 = __tmp_0;
-            *__slot_v57.lock().unwrap() = Some(__tmp_1);
+            __slot_v63 = __tmp_0;
+            *__slot_v65.lock().unwrap() = Some(__tmp_1);
         };
-        let mut __slot_s56 = { let __owned = pm.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-        { let __f_holder = (*__slot_s56.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v55.clone()) };
-        { let new_val = __slot_v57.lock().unwrap().as_ref().unwrap().clone(); *tag.lock().unwrap() = Some(new_val); };
+        let mut __slot_s64 = { let __owned = pm.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        { let __f_holder = (*__slot_s64.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v63.clone()) };
+        { let new_val = __slot_v65.lock().unwrap().as_ref().unwrap().clone(); *tag.lock().unwrap() = Some(new_val); };
     }
-    println!("{} {}", format!("{}", format_map(&(*__cell_m_7.lock().unwrap().as_ref().unwrap()).v)), format!("{}", { let __v = (*tag.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    println!("{} {}", format!("{}", format_map(&(*__cell_m_8.lock().unwrap().as_ref().unwrap()).v)), format!("{}", { let __v = (*tag.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut mm = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("old".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
-    let mut __cell_mm_10 = Arc::new(Mutex::new(Some(AnonymousStruct2 { v: mm.clone() })));
-    let __cell_mm_10_closure_clone = __cell_mm_10.clone(); let mut pmm = Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
-        get: Arc::new(Mutex::new(Some({ let __cell_mm_10_closure_clone_closure_clone = __cell_mm_10_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
-        return (*__cell_mm_10_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
+    let mut __cell_mm_11 = Arc::new(Mutex::new(Some(AnonymousStruct2 { v: mm.clone() })));
+    let __cell_mm_11_closure_clone = __cell_mm_11.clone(); let mut pmm = Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
+        get: Arc::new(Mutex::new(Some({ let __cell_mm_11_closure_clone_closure_clone = __cell_mm_11_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
+        return (*__cell_mm_11_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> + Send + Sync> }))),
-        set: Arc::new(Mutex::new(Some({ let __cell_mm_10_closure_clone_closure_clone = __cell_mm_10_closure_clone.clone(); Arc::new(move |__slot_v58: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
-        { let new_val = __slot_v58.clone(); (*__cell_mm_10_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+        set: Arc::new(Mutex::new(Some({ let __cell_mm_11_closure_clone_closure_clone = __cell_mm_11_closure_clone.clone(); Arc::new(move |__slot_v66: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
+        { let new_val = __slot_v66.clone(); (*__cell_mm_11_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> }))),
         ..Default::default()
     })));
     {
-        let mut __slot_v59: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
-        let mut __slot_v61: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
+        let mut __slot_v67: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v69: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
         {
             let __tmp_0 = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("new".to_string(), Arc::new(Mutex::new(Some(2i64))))]))));
             let __tmp_1 = 3;
-            __slot_v59 = __tmp_0;
-            *__slot_v61.lock().unwrap() = Some(__tmp_1);
+            __slot_v67 = __tmp_0;
+            *__slot_v69.lock().unwrap() = Some(__tmp_1);
         };
-        let mut __slot_s60 = { let __owned = pmm.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-        let mut __slot_o62 = (*__cell_mm_10.lock().unwrap().as_ref().unwrap()).v.clone();
-        let mut __slot_o63: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some("x".to_string())));
-        { let __f_holder = (*__slot_s60.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v59.clone()) };
-        { let __map_key = ({ let __v = (*__slot_o63.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some((*__slot_v61.lock().unwrap().as_ref().unwrap()).clone()))); (*__slot_o62.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+        let mut __slot_s68 = { let __owned = pmm.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        let mut __slot_o70 = (*__cell_mm_11.lock().unwrap().as_ref().unwrap()).v.clone();
+        let mut __slot_o71: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some("x".to_string())));
+        { let __f_holder = (*__slot_s68.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v67.clone()) };
+        { let __map_key = ({ let __v = (*__slot_o71.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some((*__slot_v69.lock().unwrap().as_ref().unwrap()).clone()))); (*__slot_o70.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
-    println!("{}", format!("{}", format_map(&(*__cell_mm_10.lock().unwrap().as_ref().unwrap()).v)));
+    println!("{}", format!("{}", format_map(&(*__cell_mm_11.lock().unwrap().as_ref().unwrap()).v)));
     let mut bx: Arc<Mutex<Option<r#box>>> = Arc::new(Mutex::new(Some(Default::default())));
-    let mut pb = { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move |__slot_o64: Arc<Mutex<Option<r#box>>>| -> Arc<Mutex<Option<__ptrSlot_map_string_int>>> {
-        let __slot_o64_closure_clone = __slot_o64.clone(); return Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
-            get: Arc::new(Mutex::new(Some({ let __slot_o64_closure_clone_closure_clone = __slot_o64_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
-        return (*__slot_o64_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).m.clone();
+    let mut pb = { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move |__slot_o72: Arc<Mutex<Option<r#box>>>| -> Arc<Mutex<Option<__ptrSlot_map_string_int>>> {
+        let __slot_o72_closure_clone = __slot_o72.clone(); return Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
+            get: Arc::new(Mutex::new(Some({ let __slot_o72_closure_clone_closure_clone = __slot_o72_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
+        return (*__slot_o72_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).m.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> + Send + Sync> }))),
-            set: Arc::new(Mutex::new(Some({ let __slot_o64_closure_clone_closure_clone = __slot_o64_closure_clone.clone(); Arc::new(move |__slot_v65: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
-        { let new_val = __slot_v65.clone(); (*__slot_o64_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).m = new_val; };
+            set: Arc::new(Mutex::new(Some({ let __slot_o72_closure_clone_closure_clone = __slot_o72_closure_clone.clone(); Arc::new(move |__slot_v73: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
+        { let new_val = __slot_v73.clone(); (*__slot_o72_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).m = new_val; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> }))),
             ..Default::default()
         })));
@@ -1998,63 +2046,65 @@ fn main() {
     { let new_val = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([])))); (*bx.lock().unwrap().as_mut().unwrap()).m = new_val; };
     let mut arr = Arc::new(Mutex::new(Some([0, 0])));
     {
-        let mut __slot_v66: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
-        let mut __slot_v68: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
-        let mut __slot_v70: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
+        let mut __slot_v74: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+        let mut __slot_v76: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
+        let mut __slot_v78: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
         {
             let __tmp_0 = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("z".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
             let __tmp_1 = 9;
             let __tmp_2 = 4;
-            __slot_v66 = __tmp_0;
-            *__slot_v68.lock().unwrap() = Some(__tmp_1);
-            *__slot_v70.lock().unwrap() = Some(__tmp_2);
+            __slot_v74 = __tmp_0;
+            *__slot_v76.lock().unwrap() = Some(__tmp_1);
+            *__slot_v78.lock().unwrap() = Some(__tmp_2);
         };
-        let mut __slot_s67 = { let __owned = pb.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-        let mut __slot_o69: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(1)));
-        let mut __slot_o71 = (*bx.lock().unwrap().as_ref().unwrap()).m.clone();
-        let mut __slot_o72: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some("y".to_string())));
-        { let __f_holder = (*__slot_s67.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v66.clone()) };
-        { let __idx = ({ let __v = (*__slot_o69.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __v = (*__slot_v68.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*arr.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-        { let __map_key = ({ let __v = (*__slot_o72.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some((*__slot_v70.lock().unwrap().as_ref().unwrap()).clone()))); (*__slot_o71.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+        let mut __slot_s75 = { let __owned = pb.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        let mut __slot_o77: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(1)));
+        let mut __slot_o79 = (*bx.lock().unwrap().as_ref().unwrap()).m.clone();
+        let mut __slot_o80: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some("y".to_string())));
+        { let __f_holder = (*__slot_s75.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v74.clone()) };
+        { let __idx = ({ let __v = (*__slot_o77.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __v = (*__slot_v76.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*arr.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+        { let __map_key = ({ let __v = (*__slot_o80.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some((*__slot_v78.lock().unwrap().as_ref().unwrap()).clone()))); (*__slot_o79.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     println!("{} {}", format!("{}", format_map(&(*bx.lock().unwrap().as_ref().unwrap()).m)), format!("{}", format_slice(&arr)));
 
     let mut order = Arc::new(Mutex::new(Some(vec![0i64, 0i64])));
     {
-        let mut __slot_o75 = f();
-        let mut __slot_s77 = g();
-        let mut __slot_v73: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
-        let mut __slot_v76: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+        let mut __slot_c84 = f();
+        let mut __slot_c87 = g();
+        let mut __slot_v81: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
+        let mut __slot_v85: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
         {
             let __tmp_0 = 7;
             let __tmp_1 = Arc::new(Mutex::new(None));
-            *__slot_v73.lock().unwrap() = Some(__tmp_0);
-            __slot_v76 = __tmp_1;
+            *__slot_v81.lock().unwrap() = Some(__tmp_0);
+            __slot_v85 = __tmp_1;
         };
-        let mut __slot_o74 = Arc::new(Mutex::new(order.lock().unwrap().clone()));
-        { let __idx = (__slot_o75) as usize; let __rhs = { let __v = (*__slot_v73.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*__slot_o74.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-        { let __f_holder = (*__slot_s77.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v76.clone()) };
+        let mut __slot_o82 = Arc::new(Mutex::new(order.lock().unwrap().clone()));
+        let mut __slot_o83 = Arc::new(Mutex::new(Some(__slot_c84)));
+        let mut __slot_s86 = { let __owned = __slot_c87.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        { let __idx = ({ let __v = (*__slot_o83.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __v = (*__slot_v81.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*__slot_o82.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+        { let __f_holder = (*__slot_s86.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v85.clone()) };
     }
     println!("{} {} {}", format!("{}", format_slice(&order)), format!("{}", { let __nil_result = (*global.lock().unwrap()).is_none(); __nil_result }), format!("{}", format_slice(&calls.clone())));
 
     let mut counts = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("k".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
-    let mut __cell_counts_11 = Arc::new(Mutex::new(Some(AnonymousStruct2 { v: counts.clone() })));
-    let __cell_counts_11_closure_clone = __cell_counts_11.clone(); let mut pc = Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
-        get: Arc::new(Mutex::new(Some({ let __cell_counts_11_closure_clone_closure_clone = __cell_counts_11_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
-        return (*__cell_counts_11_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
+    let mut __cell_counts_12 = Arc::new(Mutex::new(Some(AnonymousStruct2 { v: counts.clone() })));
+    let __cell_counts_12_closure_clone = __cell_counts_12.clone(); let mut pc = Arc::new(Mutex::new(Some(__ptrSlot_map_string_int {
+        get: Arc::new(Mutex::new(Some({ let __cell_counts_12_closure_clone_closure_clone = __cell_counts_12_closure_clone.clone(); Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
+        return (*__cell_counts_12_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> + Send + Sync> }))),
-        set: Arc::new(Mutex::new(Some({ let __cell_counts_11_closure_clone_closure_clone = __cell_counts_11_closure_clone.clone(); Arc::new(move |__slot_v78: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
-        { let new_val = __slot_v78.clone(); (*__cell_counts_11_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+        set: Arc::new(Mutex::new(Some({ let __cell_counts_12_closure_clone_closure_clone = __cell_counts_12_closure_clone.clone(); Arc::new(move |__slot_v88: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>| {
+        { let new_val = __slot_v88.clone(); (*__cell_counts_12_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> }))),
         ..Default::default()
     })));
     {
-        let mut __slot_v79: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
-        { let (__tmp_0, __tmp_1) = { let __map = { let __map_holder = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::from([("o".to_string(), Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("z".to_string(), Arc::new(Mutex::new(Some(9i64))))])))))])))).clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&"o".to_string())) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } }; __slot_v79 = __tmp_0; };
-        let mut __slot_s80 = { let __owned = pc.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
-        { let __f_holder = (*__slot_s80.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v79.clone()) };
+        let mut __slot_v89: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+        { let (__tmp_0, __tmp_1) = { let __map = { let __map_holder = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::from([("o".to_string(), Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("z".to_string(), Arc::new(Mutex::new(Some(9i64))))])))))])))).clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&"o".to_string())) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } }; __slot_v89 = __tmp_0; };
+        let mut __slot_s90 = { let __owned = pc.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        { let __f_holder = (*__slot_s90.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v89.clone()) };
     }
-    println!("{}", format!("{}", format_map(&(*__cell_counts_11.lock().unwrap().as_ref().unwrap()).v)));
+    println!("{}", format!("{}", format_map(&(*__cell_counts_12.lock().unwrap().as_ref().unwrap()).v)));
 }
 
 #[derive(Debug, Clone, Default)]

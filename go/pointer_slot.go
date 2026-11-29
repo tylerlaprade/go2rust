@@ -1245,12 +1245,7 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 			}
 			valueType = slot.held
 			pointer := r.tempName("s")
-			read := &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(pointer)}, Tok: token.DEFINE, Rhs: []ast.Expr{star.X}}
-			if r.callsOrReceives(star.X) {
-				before = append(before, read)
-			} else {
-				after = append(after, read)
-			}
+			after = append(after, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(pointer)}, Tok: token.DEFINE, Rhs: []ast.Expr{r.stageCalls(star.X, &before)}})
 			writes = append(writes, &ast.ExprStmt{X: &ast.CallExpr{
 				Fun:  &ast.SelectorExpr{X: ast.NewIdent(pointer), Sel: ast.NewIdent(pointerSlotSet)},
 				Args: []ast.Expr{ast.NewIdent(value)},
@@ -1278,6 +1273,54 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 	return &ast.BlockStmt{List: list}
 }
 
+// stageCalls returns e with each call and receive in it replaced, in Go's
+// order, by a variable that a statement added to early reads it into: k +
+// f() becomes k + __c after __c := f(), so k is still read where e is,
+// after f() runs. A conversion is not a call; && and || run their right
+// operand only for some left ones, and &T{...} makes its value where it
+// is, so those are staged whole.
+func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr {
+	if !r.callsOrReceives(e) {
+		return e
+	}
+	stage := func(x ast.Expr) ast.Expr {
+		name := r.tempName("c")
+		*early = append(*early, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{x}})
+		return ast.NewIdent(name)
+	}
+	switch t := e.(type) {
+	case *ast.ParenExpr:
+		return &ast.ParenExpr{X: r.stageCalls(t.X, early)}
+	case *ast.BinaryExpr:
+		if t.Op == token.LAND || t.Op == token.LOR {
+			return stage(t)
+		}
+		x := r.stageCalls(t.X, early)
+		return &ast.BinaryExpr{X: x, Op: t.Op, Y: r.stageCalls(t.Y, early)}
+	case *ast.UnaryExpr:
+		if _, literal := ast.Unparen(t.X).(*ast.CompositeLit); t.Op == token.ARROW || (t.Op == token.AND && literal) {
+			return stage(t)
+		}
+		return &ast.UnaryExpr{Op: t.Op, X: r.stageCalls(t.X, early)}
+	case *ast.IndexExpr:
+		x := r.stageCalls(t.X, early)
+		return &ast.IndexExpr{X: x, Index: r.stageCalls(t.Index, early)}
+	case *ast.SelectorExpr:
+		if selection := r.info.Selections[t]; selection != nil && selection.Kind() == types.FieldVal {
+			return &ast.SelectorExpr{X: r.stageCalls(t.X, early), Sel: t.Sel}
+		}
+	case *ast.StarExpr:
+		return &ast.StarExpr{X: r.stageCalls(t.X, early)}
+	case *ast.TypeAssertExpr:
+		return &ast.TypeAssertExpr{X: r.stageCalls(t.X, early), Type: t.Type}
+	case *ast.CallExpr:
+		if tv, ok := r.info.Types[ast.Unparen(t.Fun)]; ok && tv.IsType() && len(t.Args) == 1 {
+			return &ast.CallExpr{Fun: t.Fun, Args: []ast.Expr{r.stageCalls(t.Args[0], early)}}
+		}
+	}
+	return stage(e)
+}
+
 // callsOrReceives reports whether evaluating e calls a function or
 // receives from a channel. A conversion is not a call.
 func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
@@ -1302,9 +1345,10 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 
 // captureAssignTarget returns target, an assignment's destination, written
 // through variables that hold its operands, and the statements that read
-// them: early, for the operands that call or receive, which are read
-// before the assignment's values, and late, for the plain ones, read after
-// them. m[k] becomes __o[__i] after __o := m and __i := k, and *q becomes
+// them: early, for the calls and receives in the operands, which run
+// before the assignment's values, and late, for the operands themselves,
+// read after them from the staged calls, so k + f() reads k after the
+// values and f() before. m[k] becomes __o[__i] after __o := m and __i := k, and *q becomes
 // *__o after __o := q. As gc does, an array element or a struct field is
 // kept as a place whose own operands are captured, a[i][j] becomes
 // a[__i][__j] and s.in.f stays s.in.f, so the bounds check of a[i] runs at
@@ -1320,25 +1364,20 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 			return nil, false
 		}
 		name := r.tempName("o")
-		var read ast.Stmt
 		if tv.Value == nil {
-			// The operand's own type: name := operand.
-			read = &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{e}}
-		} else {
-			// A constant takes the type it has where it is used, a map's
-			// key type say, which := would not give it.
-			typeExpr, ok := r.typeExpr(tv.Type)
-			if !ok {
-				r.fail("a target's operand cannot name %s", tv.Type)
-				return nil, false
-			}
-			read = &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{e}}}}}
+			// The operand's own type: name := operand, its calls staged
+			// before the values and the rest read after them.
+			late = append(late, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{r.stageCalls(e, &early)}})
+			return ast.NewIdent(name), true
 		}
-		if r.callsOrReceives(e) {
-			early = append(early, read)
-		} else {
-			late = append(late, read)
+		// A constant takes the type it has where it is used, a map's key
+		// type say, which := would not give it.
+		typeExpr, ok := r.typeExpr(tv.Type)
+		if !ok {
+			r.fail("a target's operand cannot name %s", tv.Type)
+			return nil, false
 		}
+		late = append(late, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{e}}}}})
 		return ast.NewIdent(name), true
 	}
 	var place func(ast.Expr) (ast.Expr, bool)

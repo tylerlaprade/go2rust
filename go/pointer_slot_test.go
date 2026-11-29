@@ -297,13 +297,13 @@ func main() {
 		k = "c"
 		return nil
 	}
-	*p, m[k], m[key()] = f(), 1, 2
+	*p, m[k], m[key()], m[k+key()] = f(), 1, 2, 3
 }
 `)
 	if !ok {
 		t.Fatal("the rewrite kept the file")
 	}
-	values := strings.Index(out, "= f(), 1, 2")
+	values := strings.Index(out, "= f(), 1, 2, 3")
 	if values < 0 {
 		t.Fatalf("missing the values' assignment:\n%s", out)
 	}
@@ -314,6 +314,10 @@ func main() {
 	}
 	if at := strings.Index(out, " := key()"); at < 0 || at > values {
 		t.Errorf("key() should be called before the values:\n%s", out)
+	}
+	// k + key(): key() runs before the values, k is read after them.
+	if strings.Count(out[:values], " := key()") != 2 || !strings.Contains(out[values:], " := k + __slot_c") {
+		t.Errorf("k + key() should have only its call staged:\n%s", out)
 	}
 }
 

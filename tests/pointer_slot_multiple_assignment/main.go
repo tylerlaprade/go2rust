@@ -103,8 +103,31 @@ func pointerMovedByValue() {
 	calls = nil
 }
 
+// A target's operand that both reads and calls has only its call run
+// before the values: num + bumpNum() reads num after numMover sets it.
+var num = 0
+
+func bumpNum() int {
+	num = 1
+	return 1
+}
+
+func numMover() *int {
+	num = 10
+	return nil
+}
+
+func operandCallBeforeValues() {
+	numbered := map[int]int{}
+	var q *int
+	pq := &q
+	*pq, numbered[num+bumpNum()] = numMover(), 3
+	fmt.Println(numbered, q == nil)
+}
+
 func main() {
 	pointerMovedByValue()
+	operandCallBeforeValues()
 	arrayElementAfterSlot(0)
 	arrayElementAfterSlot(2)
 	sliceElementAfterSlot(0)
