@@ -4,7 +4,10 @@
 // goroutines count into the map as well.
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 type P struct{ X, Y int }
 
@@ -67,6 +70,20 @@ func main() {
 	fmt.Println(len(nested["o"]), nested["o"][1], nested["o"][3])
 	clear(counts)
 	fmt.Println(len(counts))
+
+	// A struct declared in a function is a key too, and a NaN is equal to
+	// no key, not even itself: each write makes an entry of its own.
+	type K struct{ X int }
+	var lk any = K{1}
+	local := map[any]int{}
+	local[lk] = 1
+	local[K{1}]++
+	nan := math.NaN()
+	local[nan] = 1
+	local[nan] = 2
+	_, found := local[nan]
+	delete(local, nan)
+	fmt.Println(local[lk], len(local), found)
 
 	done := make(chan bool)
 	for i := 0; i < 3; i++ {

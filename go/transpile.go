@@ -1203,15 +1203,15 @@ func markBoxableComparableStructs(result map[string]bool, pkg *types.Package) {
 
 // markBoxableMapKeyStructs marks each comparable struct type of the package
 // as a map key, as markMapKeyStructType marks one: a value of any of them
-// can be a key of a map[any]V.
+// can be a key of a map[any]V. That takes in the struct types declared in
+// functions, which are written as the anonymous struct of their fields.
 func markBoxableMapKeyStructs(result map[string]bool, typeInfo *TypeInfo) {
-	if result == nil || typeInfo == nil || typeInfo.pkg == nil {
+	if result == nil || typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
 		return
 	}
-	scope := typeInfo.pkg.Scope()
-	for _, name := range scope.Names() {
-		typeName, ok := scope.Lookup(name).(*types.TypeName)
-		if !ok || typeName.IsAlias() {
+	for _, def := range typeInfo.info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg {
 			continue
 		}
 		named, ok := typeName.Type().(*types.Named)

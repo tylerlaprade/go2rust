@@ -35,7 +35,7 @@ func main() {
 		"BTreeMap::<GoAnyKey, ",
 		"struct GoAnyKey(",
 		"fn go_any_key_cmp(",
-		"GoAnyKey(None)",
+		"GoAnyKey(None, 0)",
 		"Ord)]\npub struct P {",
 		".value();",
 	} {

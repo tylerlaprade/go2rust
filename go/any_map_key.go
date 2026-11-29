@@ -28,7 +28,7 @@ func NeedGoAnyKey() {
 func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 	NeedGoAnyKey()
 	if isNilIdentExpr(key) {
-		out.WriteString("GoAnyKey(None)")
+		out.WriteString("GoAnyKey(None, 0)")
 		return
 	}
 	out.WriteString("GoAnyKey::new(")
@@ -55,7 +55,7 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string) {
 	valueRef := "&dyn Any"
 	cell := "Rc<RefCell<Option<Box<dyn Any>>>>"
 	newCell := "Rc::new(RefCell::new("
-	unwrap := "Rc::try_unwrap(__cell) {\n            Ok(__owned) => GoAnyKey(__owned.into_inner()),"
+	unwrap := "Rc::try_unwrap(__cell) {\n            Ok(__owned) => __owned.into_inner(),"
 	read := ".borrow()"
 	pointer := "Rc"
 	isNone := ".borrow().is_none()"
@@ -64,7 +64,7 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string) {
 		valueRef = "&(dyn Any + Send + Sync)"
 		cell = "Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>"
 		newCell = "Arc::new(Mutex::new("
-		unwrap = "Arc::try_unwrap(__cell) {\n            Ok(__owned) => GoAnyKey(__owned.into_inner().unwrap()),"
+		unwrap = "Arc::try_unwrap(__cell) {\n            Ok(__owned) => __owned.into_inner().unwrap(),"
 		read = ".lock().unwrap()"
 		pointer = "Arc"
 		// A pointer's cell can be one the comparison holds locked: a cell
@@ -88,15 +88,25 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string) {
 	out.WriteString(replacer.Replace(`
 /// A key of a map[any]V: a copy of the value the interface holds, or None
 /// for the nil interface. Keys compare and order by dynamic type and value.
-%VIS%struct GoAnyKey(pub Option<%BOX%>);
+/// The second field is 0, but for a NaN, which is equal to no key, not even
+/// another NaN: each NaN key gets a number of its own.
+%VIS%struct GoAnyKey(pub Option<%BOX%>, pub u64);
 
 #[allow(dead_code)]
 impl GoAnyKey {
     /// The key of the interface value cell holds.
     %VIS%fn new(__cell: %CELL%) -> Self {
-        match %UNWRAP%
-            Err(__shared) => GoAnyKey(__shared%READ%.as_ref().map(|__value| go_any_clone(__value.as_ref()))),
+        let __value = match %UNWRAP%
+            Err(__shared) => __shared%READ%.as_ref().map(|__value| go_any_clone(__value.as_ref())),
+        };
+        let __nan = __value.as_ref().map_or(false, |__value| {
+            __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan())
+        });
+        if !__nan {
+            return GoAnyKey(__value, 0);
         }
+        static __GO_ANY_KEY_NAN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        GoAnyKey(__value, __GO_ANY_KEY_NAN.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
     /// The interface value the key holds, in a cell of its own, as a
@@ -108,7 +118,7 @@ impl GoAnyKey {
 
 impl Clone for GoAnyKey {
     fn clone(&self) -> Self {
-        GoAnyKey(self.0.as_ref().map(|__value| go_any_clone(__value.as_ref())))
+        GoAnyKey(self.0.as_ref().map(|__value| go_any_clone(__value.as_ref())), self.1)
     }
 }
 
@@ -132,7 +142,7 @@ impl Ord for GoAnyKey {
             (None, None) => std::cmp::Ordering::Equal,
             (None, Some(_)) => std::cmp::Ordering::Less,
             (Some(_), None) => std::cmp::Ordering::Greater,
-            (Some(left), Some(right)) => go_any_key_cmp(left.as_ref(), right.as_ref()),
+            (Some(left), Some(right)) => go_any_key_cmp(left.as_ref(), right.as_ref()).then(self.1.cmp(&other.1)),
         }
     }
 }
@@ -161,7 +171,8 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 		out.WriteString("    if let Some(v) = left.downcast_ref::<" + ordered + ">() { return v.cmp(right.downcast_ref::<" + ordered + ">().unwrap()); }\n")
 	}
 	for _, float := range []string{"f64", "f32"} {
-		// -0 and +0 are one key; a NaN orders after the numbers.
+		// -0 and +0 are one key; a NaN orders after the numbers, and two
+		// NaNs by the numbers GoAnyKey gives them.
 		out.WriteString("    if let Some(v) = left.downcast_ref::<" + float + ">() { let r = right.downcast_ref::<" + float + ">().unwrap(); return v.partial_cmp(r).unwrap_or_else(|| v.total_cmp(r)); }\n")
 	}
 	names := make([]string, 0, len(eqTypes))

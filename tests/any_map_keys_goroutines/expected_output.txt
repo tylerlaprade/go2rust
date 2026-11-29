@@ -10,4 +10,5 @@ string key a 2
 map[1:2 2:1] map[a:false b:true]
 2 2 4
 0
+2 3 false
 2 1 2
