@@ -1952,7 +1952,7 @@ func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[s
 				out.WriteString(";\n\n")
 			}
 		} else {
-			customDefault := externalStubStructNeedsCustomDefault(name)
+			customDefault := externalStubStructNeedsCustomDefault(name) || externalStubFieldsHaveScalarZero(fields, integerTypes)
 			if externalStubFieldsCanDeriveDebug(fields) {
 				if customDefault {
 					out.WriteString("#[derive(Debug, Clone)]\n")
@@ -1983,7 +1983,7 @@ func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[s
 			}
 			out.WriteString("}\n\n")
 			if customDefault {
-				writeExternalStubStructDefault(&out, name, fields)
+				writeExternalStubStructDefault(&out, name, fields, integerTypes)
 			}
 		}
 		out.WriteString("impl std::fmt::Display for ")
@@ -5407,7 +5407,7 @@ func externalStubStructNeedsCustomDefault(name string) bool {
 }
 
 // MACHINERY: Default impl emitter for stub structs.
-func writeExternalStubStructDefault(out *strings.Builder, name string, fields map[string]string) {
+func writeExternalStubStructDefault(out *strings.Builder, name string, fields map[string]string, integerTypes map[string]string) {
 	out.WriteString("impl Default for ")
 	out.WriteString(name)
 	out.WriteString(" {\n")
@@ -5422,7 +5422,7 @@ func writeExternalStubStructDefault(out *strings.Builder, name string, fields ma
 		out.WriteString("            ")
 		out.WriteString(fieldName)
 		out.WriteString(": ")
-		out.WriteString(externalStubStructFieldDefault(name, fieldName))
+		out.WriteString(externalStubStructFieldDefault(name, fieldName, fields[fieldName], integerTypes))
 		out.WriteString(",\n")
 	}
 	out.WriteString("        }\n")
@@ -5430,7 +5430,7 @@ func writeExternalStubStructDefault(out *strings.Builder, name string, fields ma
 	out.WriteString("}\n\n")
 }
 
-func externalStubStructFieldDefault(typeName, fieldName string) string {
+func externalStubStructFieldDefault(typeName, fieldName, fieldType string, integerTypes map[string]string) string {
 	if typeName == "types_Config" {
 		switch fieldName {
 		case "fake_import_c", "ignore_func_bodies":
@@ -5439,7 +5439,60 @@ func externalStubStructFieldDefault(typeName, fieldName string) string {
 			return "Arc::new(Mutex::new(Some(String::new())))"
 		}
 	}
+	if cell, zero, ok := externalStubScalarFieldZero(fieldType, integerTypes); ok {
+		return cell + "::new(" + zero + ")"
+	}
 	return "Default::default()"
+}
+
+// externalStubScalarFieldZero reports, for a stub field of type
+// Rc<RefCell<Option<T>>> or Arc<Mutex<Option<T>>> with T a string, a
+// number, a bool or one of integerTypes, the stub's named integers, the
+// cell constructors and the Go zero value they hold:
+// ast.Ident{}'s Name is "", not a cell that holds nothing (#420).
+func externalStubScalarFieldZero(fieldType string, integerTypes map[string]string) (string, string, bool) {
+	for _, wrapper := range [][3]string{
+		{"Rc<RefCell<Option<", "Rc::new(RefCell", "))"},
+		{"Arc<Mutex<Option<", "Arc::new(Mutex", "))"},
+		{"std::rc::Rc<std::cell::RefCell<Option<", "std::rc::Rc::new(std::cell::RefCell", "))"},
+		{"std::sync::Arc<std::sync::Mutex<Option<", "std::sync::Arc::new(std::sync::Mutex", "))"},
+	} {
+		if !strings.HasPrefix(fieldType, wrapper[0]) || !strings.HasSuffix(fieldType, ">>>") {
+			continue
+		}
+		inner := strings.TrimSuffix(strings.TrimPrefix(fieldType, wrapper[0]), ">>>")
+		var zero string
+		switch inner {
+		case "String":
+			zero = "String::new()"
+		case "bool":
+			zero = "false"
+		case "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize":
+			zero = "0"
+		case "f32", "f64":
+			zero = "0.0"
+		default:
+			// A stub's named integer, token.Pos, is a value too.
+			if integerTypes[inner] == "" {
+				return "", "", false
+			}
+			zero = inner + "::default()"
+		}
+		return wrapper[1], "Some(" + zero + ")" + ")", true
+	}
+	return "", "", false
+}
+
+// externalStubFieldsHaveScalarZero reports whether a stub struct has a field
+// externalStubScalarFieldZero gives a zero value, which a derived Default
+// would leave empty.
+func externalStubFieldsHaveScalarZero(fields map[string]string, integerTypes map[string]string) bool {
+	for _, fieldType := range fields {
+		if _, _, ok := externalStubScalarFieldZero(fieldType, integerTypes); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // MACHINERY: return-type signature emitter.

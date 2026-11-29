@@ -827,9 +827,17 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     __value.to_string()
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ast_Ident {
     pub name: Rc<RefCell<Option<String>>>,
+}
+
+impl Default for ast_Ident {
+    fn default() -> Self {
+        Self {
+            name: Rc::new(RefCell::new(Some(String::new()))),
+        }
+    }
 }
 
 impl std::fmt::Display for ast_Ident {
