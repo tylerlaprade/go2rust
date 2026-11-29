@@ -790,8 +790,8 @@ pub fn accept(err: Rc<RefCell<Option<Rc<dyn StdError>>>>) {
 fn main() {
     go_install_panic_exit();
     let mut errs = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Rc<dyn StdError>>>>>::from([("one".to_string(), Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("one".to_string())))))), ("nil".to_string(), Rc::new(RefCell::new(None::<Rc<dyn StdError>>)))]))));
-    { let __map_key = "two".to_string(); let __map_value = Rc::new(RefCell::new(Some(Rc::new(customError { msg: Rc::new(RefCell::new(Some("two".to_string()))), ..Default::default() }) as Rc<dyn StdError>))); (*errs.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "nil".to_string(); let __map_value = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("three".to_string()))))); (*errs.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "two".to_string(); let __map_value = Rc::new(RefCell::new(Some(Rc::new(customError { msg: Rc::new(RefCell::new(Some("two".to_string()))), ..Default::default() }) as Rc<dyn StdError>))); (*errs.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "nil".to_string(); let __map_value = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("three".to_string()))))); (*errs.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 
     {
         let mut err = { let __map_holder = errs.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"one".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };;

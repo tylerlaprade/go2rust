@@ -740,7 +740,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 pub fn collect(imports: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<String>>>>>>>) -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<bool>>>>>>> {
     let mut seen = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<bool>>>>::new())));
     for (_, path) in { let __range_holder = imports.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __map_key = (*path.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some(true))); (*seen.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = (*path.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some(true))); (*seen.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     return seen.clone();
 }

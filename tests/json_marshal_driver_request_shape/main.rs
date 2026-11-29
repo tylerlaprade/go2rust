@@ -1423,8 +1423,8 @@ impl std::fmt::Display for Request {
 fn main() {
     go_install_panic_exit();
     let mut overlay = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<u8>>>>>::new())));
-    { let __map_key = "b.go".to_string(); let __map_value = Rc::new(RefCell::new(Some(vec![0 as u8, 1 as u8, 255 as u8]))); (*overlay.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "a.go".to_string(); let __map_value = Rc::new(RefCell::new(Some(("tmp-a".to_string()).as_bytes().to_go_slice()))); (*overlay.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "b.go".to_string(); let __map_value = Rc::new(RefCell::new(Some(vec![0 as u8, 1 as u8, 255 as u8]))); (*overlay.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "a.go".to_string(); let __map_value = Rc::new(RefCell::new(Some(("tmp-a".to_string()).as_bytes().to_go_slice()))); (*overlay.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 
     let mut req = Rc::new(RefCell::new(Some(Request { mode: Rc::new(RefCell::new(Some(Mode(Rc::new(RefCell::new(Some(3 as i64))))))), env: Rc::new(RefCell::new(Some(vec!["B=2".to_string(), "A=1".to_string()]))), build_flags: Rc::new(RefCell::new(Some(vec!["-tags".to_string(), "dev".to_string()]))), tests: Rc::new(RefCell::new(Some(true))), overlay: overlay.clone(), ..Default::default() })));
 
