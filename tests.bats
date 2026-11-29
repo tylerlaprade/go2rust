@@ -600,6 +600,14 @@ run_xfail_test() {
     run_test "tests/any_slice_element_values_goroutines"
 }
 
+@test "any_slice_handle_assertions" {
+    run_test "tests/any_slice_handle_assertions"
+}
+
+@test "any_slice_handle_assertions_goroutines" {
+    run_test "tests/any_slice_handle_assertions_goroutines"
+}
+
 @test "any_slice_index_assign_concrete" {
     run_test "tests/any_slice_index_assign_concrete"
 }
