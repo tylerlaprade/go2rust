@@ -528,6 +528,14 @@ run_xfail_test() {
     run_test "tests/any_literal_constants_goroutines"
 }
 
+@test "any_map_in_interface" {
+    run_test "tests/any_map_in_interface"
+}
+
+@test "any_map_in_interface_goroutines" {
+    run_test "tests/any_map_in_interface_goroutines"
+}
+
 @test "any_map_of_slices" {
     run_test "tests/any_map_of_slices"
 }

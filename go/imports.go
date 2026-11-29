@@ -371,6 +371,12 @@ func (ht *HelperTracker) GenerateHelpers() string {
 			if strings.Contains(arm.expr, "format_any_nested(") {
 				ht.needsFormatAnyNested = true
 			}
+			// A map[string]any another package registered prints through
+			// format_any_map, which copies each value out first.
+			if strings.Contains(arm.expr, "format_any_map(") {
+				ht.needsFormatAnyMap = true
+				ht.needsAnyClone = true
+			}
 		}
 	}
 	if needsFormatAnyPointer {
