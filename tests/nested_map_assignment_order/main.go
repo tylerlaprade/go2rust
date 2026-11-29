@@ -77,6 +77,26 @@ func moveAt() string {
 	return "k"
 }
 
+// global is a package-level outer map that replaceGlobal changes.
+var global = map[string]map[string]int{"x": {}}
+
+func replaceGlobal() int {
+	trace = append(trace, "replaceGlobal")
+	global["x"] = map[string]int{}
+	return 7
+}
+
+func replaceMiddle(m map[string]map[string]map[string]int) int {
+	trace = append(trace, "replaceMiddle")
+	m["x"] = map[string]map[string]int{"y": {}}
+	return 8
+}
+
+func consume(ch chan string) int {
+	trace = append(trace, "consume:"+<-ch)
+	return 9
+}
+
 type store struct{ m map[string]int }
 
 var stores = []*store{{m: map[string]int{}}, {m: map[string]int{}}}
@@ -128,6 +148,25 @@ func main() {
 	moved[at][moveAt()] = 7
 	fmt.Println(moved["x"]["k"], moved["y"]["k"])
 	flush("outer key read after the final key call")
+
+	oldGlobal := global["x"]
+	global[index()]["g"] = replaceGlobal()
+	fmt.Println(global["x"]["g"], oldGlobal["g"])
+	flush("value call replaces a package-level map's inner map")
+
+	three := map[string]map[string]map[string]int{"x": {"y": {}}}
+	oldMiddle := three["x"]["y"]
+	three[index()]["y"]["k"] = replaceMiddle(three)
+	fmt.Println(three["x"]["y"]["k"], oldMiddle["k"])
+	flush("value call replaces a middle map")
+
+	keys := make(chan string, 2)
+	keys <- "a"
+	keys <- "b"
+	received := map[string]map[string]int{"x": {}}
+	received[index()][<-keys] = consume(keys)
+	fmt.Println(received["x"])
+	flush("received key before the value's receive")
 
 	mm[index()]["n"] += value()
 	fmt.Println(mm["x"]["n"], mm["y"]["n"])

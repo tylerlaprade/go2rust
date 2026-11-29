@@ -9450,116 +9450,147 @@ func expressionCallsOrReceives(expr ast.Expr) bool {
 	return found
 }
 
-// nestedMapHolder is the inner map of mm[k1][k2] = v, taken into
-// __map_holder. gc calls the functions in mm, k1, k2 and v in order and
-// reads mm[k1] after them, so a call that replaces mm[k1] is seen, and a
-// nil mm still makes every call (#351).
+// nestedMapHolder is the inner map of mm[k1]...[kn][k] = v, taken into
+// __map_holder. gc makes the calls and receives in mm, each key and v in
+// order, and reads the maps of the chain after them, so a call that
+// replaces mm[k1] is seen, and a nil mm still makes every call (#351).
 type nestedMapHolder struct {
-	inner *ast.IndexExpr
-	// outerName holds mm's handle when mm makes a call of its own, which
-	// runs first; otherwise mm is read for the lookup, after the calls.
-	outerName string
-	keyName   string
-	keyType   types.Type
-	keyRust   string
-	// keyFirst stages k1 with the other calls when it makes one; a k1
-	// that only reads, mm[i], is read for the lookup, after the calls.
-	keyFirst bool
-	// innerNamed is an inner map of a defined map type, type Inner
-	// map[string]int, which the outer map holds in a cell of its own.
-	innerNamed bool
-	// lookupBeforeValue reads mm[k1] before v is evaluated: a closure on
-	// the right moves the captured clone of mm into itself.
+	// base is the outermost map, mm; baseName holds its handle when mm
+	// makes a call of its own, which runs first. Otherwise mm is read for
+	// the lookup, after the calls.
+	base     ast.Expr
+	baseName string
+	// levels are the reads mm[k1], mm[k1][k2], ..., outermost first.
+	levels []nestedMapLevel
+	// lookupBeforeValue reads the chain before v is evaluated: a closure
+	// on the right moves the captured clone of mm into itself.
 	lookupBeforeValue bool
 }
 
+type nestedMapLevel struct {
+	index   *ast.IndexExpr
+	keyName string
+	keyType types.Type
+	keyRust string
+	// keyFirst stages the key with the other calls when it makes one or
+	// receives; a key that only reads, mm[i], is read for the lookup.
+	keyFirst bool
+	// named is a map of a defined map type, type Inner map[string]int,
+	// which its outer map holds in a cell of its own.
+	named bool
+}
+
 func nestedMapAssignmentHolder(indexExpr *ast.IndexExpr, rhs ast.Expr) (nestedMapHolder, bool) {
-	inner, ok := unwrapParens(indexExpr.X).(*ast.IndexExpr)
 	typeInfo := GetTypeInfo()
-	if !ok || typeInfo == nil || !typeInfo.IsMap(inner.X) || isExpressionResultBare(inner.X) {
+	if typeInfo == nil {
 		return nestedMapHolder{}, false
 	}
-	innerType := typeInfo.GetType(inner)
-	_, _, innerNamed := namedMapTypeFromType(innerType)
-	if !isUnnamedMapType(innerType) && !innerNamed {
+	var levels []nestedMapLevel
+	expr := unwrapParens(indexExpr.X)
+	for {
+		read, ok := expr.(*ast.IndexExpr)
+		if !ok || !typeInfo.IsMap(read.X) {
+			break
+		}
+		valueType := typeInfo.GetType(read)
+		_, _, named := namedMapTypeFromType(valueType)
+		if !isUnnamedMapType(valueType) && !named {
+			break
+		}
+		level := nestedMapLevel{
+			index:    read,
+			keyName:  freshParallelAssignmentTempName(fmt.Sprintf("__map_outer_key_%d", len(levels))),
+			keyFirst: expressionCallsOrReceives(read.Index),
+			named:    named,
+		}
+		level.keyType, _ = typeInfo.GetMapTypes(read.X)
+		level.keyRust, _ = localMapKeyRustType(read.X)
+		levels = append([]nestedMapLevel{level}, levels...)
+		expr = unwrapParens(read.X)
+	}
+	if len(levels) == 0 || isExpressionResultBare(expr) {
 		return nestedMapHolder{}, false
 	}
-	if !containsCallExpr(inner.X) && !containsCallExpr(inner.Index) && !containsCallExpr(indexExpr.Index) {
+	ordered := expressionCallsOrReceives(expr) || expressionCallsOrReceives(indexExpr.Index)
+	for _, level := range levels {
+		ordered = ordered || level.keyFirst
+	}
+	if !ordered {
 		return nestedMapHolder{}, false
 	}
-	if !mapOperandHandleCanBeHeld(inner.X) {
-		return nestedMapHolder{}, false
-	}
-	holder := nestedMapHolder{
-		inner:             inner,
-		keyName:           freshParallelAssignmentTempName("__map_outer_key"),
-		keyFirst:          containsCallExpr(inner.Index),
-		innerNamed:        innerNamed,
-		lookupBeforeValue: exprHasFuncLit(rhs),
-	}
-	holder.keyType, _ = typeInfo.GetMapTypes(inner.X)
-	holder.keyRust, _ = localMapKeyRustType(inner.X)
-	if containsCallExpr(inner.X) {
-		holder.outerName = freshParallelAssignmentTempName("__map_outer")
+	holder := nestedMapHolder{base: expr, levels: levels, lookupBeforeValue: exprHasFuncLit(rhs)}
+	if expressionCallsOrReceives(expr) {
+		if !mapOperandHandleCanBeHeld(expr) {
+			return nestedMapHolder{}, false
+		}
+		holder.baseName = freshParallelAssignmentTempName("__map_outer")
 	}
 	return holder, true
 }
 
-// writeOperands writes mm's handle, when mm makes a call, and then k1,
-// when k1 makes one.
+// writeOperands writes mm's handle, when mm makes a call, and then each
+// key that makes a call or receives, in order.
 func (h nestedMapHolder) writeOperands(out *strings.Builder) {
-	if h.outerName != "" {
+	if h.baseName != "" {
 		out.WriteString("let ")
-		out.WriteString(h.outerName)
+		out.WriteString(h.baseName)
 		out.WriteString(" = ")
-		writeMapHandleCloneForOp(out, h.inner.X)
+		writeMapHandleCloneForOp(out, h.base)
 		out.WriteString("; ")
 	}
-	if h.keyFirst {
-		h.writeKey(out)
+	for _, level := range h.levels {
+		if level.keyFirst {
+			level.writeKey(out)
+		}
 	}
 }
 
-func (h nestedMapHolder) writeKey(out *strings.Builder) {
+func (l nestedMapLevel) writeKey(out *strings.Builder) {
 	out.WriteString("let ")
-	out.WriteString(h.keyName)
+	out.WriteString(l.keyName)
 	out.WriteString(" = ")
-	if mapAssignmentKeyRequiresTypeDrivenConversion(h.keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, h.inner.Index, h.keyRust) {
-		writeMapKeyExpressionWithType(out, h.inner.Index, h.keyType)
+	if mapAssignmentKeyRequiresTypeDrivenConversion(l.keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, l.index.Index, l.keyRust) {
+		writeMapKeyExpressionWithType(out, l.index.Index, l.keyType)
 	}
 	out.WriteString("; ")
 }
 
-// writeLookup reads mm[k1] into __map_holder, borrowing mm only for the
-// lookup: a nil mm or a missing k1 gives a nil map.
+// writeLookup reads the keys that only read, and then each map of the
+// chain into __map_holder, borrowing each only for its lookup: a nil map
+// or a missing key gives a nil map.
 func (h nestedMapHolder) writeLookup(out *strings.Builder) {
-	if !h.keyFirst {
-		h.writeKey(out)
+	for _, level := range h.levels {
+		if !level.keyFirst {
+			level.writeKey(out)
+		}
 	}
-	out.WriteString("let __map_holder = { let __map_outer_handle = ")
-	if h.outerName != "" {
-		out.WriteString(h.outerName)
+	out.WriteString("let __map_holder = { let __map_level = ")
+	if h.baseName != "" {
+		out.WriteString(h.baseName)
 	} else {
-		writeMapHandleCloneForOp(out, h.inner.X)
+		writeMapHandleCloneForOp(out, h.base)
 	}
 	out.WriteString("; ")
-	if h.innerNamed {
-		// The outer map holds the defined map in a cell: the handle is
-		// the newtype's map.
-		out.WriteString("let __map_inner_cell = { let __map_outer_guard = __map_outer_handle")
+	for _, level := range h.levels {
+		if level.named {
+			// The outer map holds the defined map in a cell: the handle is
+			// the newtype's map.
+			out.WriteString("let __map_level = { let __map_cell = { let __map_guard = __map_level")
+			WriteBorrowMethod(out, false)
+			out.WriteString("; __map_guard.as_ref().and_then(|__map| __map.get(&")
+			out.WriteString(level.keyName)
+			out.WriteString(")).cloned() }; match __map_cell { Some(__map_cell) => { let __map_inner_guard = __map_cell")
+			WriteBorrowMethod(out, false)
+			out.WriteString("; __map_inner_guard.as_ref().map(|__map_inner| __map_inner.0.clone()).unwrap_or_default() } None => Default::default() } }; ")
+			continue
+		}
+		out.WriteString("let __map_level = { let __map_guard = __map_level")
 		WriteBorrowMethod(out, false)
-		out.WriteString("; __map_outer_guard.as_ref().and_then(|__map| __map.get(&")
-		out.WriteString(h.keyName)
-		out.WriteString(")).cloned() }; match __map_inner_cell { Some(__map_inner_cell) => { let __map_inner_guard = __map_inner_cell")
-		WriteBorrowMethod(out, false)
-		out.WriteString("; __map_inner_guard.as_ref().map(|__map_inner| __map_inner.0.clone()).unwrap_or_default() } None => Default::default() } }; ")
-		return
+		out.WriteString("; __map_guard.as_ref().and_then(|__map| __map.get(&")
+		out.WriteString(level.keyName)
+		out.WriteString(")).cloned().unwrap_or_default() }; ")
 	}
-	out.WriteString("let __map_outer_guard = __map_outer_handle")
-	WriteBorrowMethod(out, false)
-	out.WriteString("; __map_outer_guard.as_ref().and_then(|__map| __map.get(&")
-	out.WriteString(h.keyName)
-	out.WriteString(")).cloned().unwrap_or_default() }; ")
+	out.WriteString("__map_level }; ")
 }
 
 // writeBareMutexNilAssignment writes mu = nil, or x.Mu = nil, for a
@@ -14174,7 +14205,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 				// In the nested path a key that only reads, mm[k1][j], is read
 				// after the value's calls, as gc reads it.
-				keyAfterValue := nestedOK && !nested.lookupBeforeValue && !containsCallExpr(indexExpr.Index)
+				keyAfterValue := nestedOK && !nested.lookupBeforeValue && !expressionCallsOrReceives(indexExpr.Index)
 				out.WriteString("{ ")
 				if nestedOK {
 					nested.writeOperands(out)

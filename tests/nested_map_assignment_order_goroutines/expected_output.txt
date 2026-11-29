@@ -14,6 +14,12 @@ outer call before the outer key [outer okey value]
 value call replaces a defined inner map [index replaceInner]
 0 7
 outer key read after the final key call [moveAt]
+7 0
+value call replaces a package-level map's inner map [index replaceGlobal]
+8 0
+value call replaces a middle map [index replaceMiddle]
+map[a:9]
+received key before the value's receive [index consume:b]
 5 0
 add-assign [index value]
 1 0
