@@ -2788,8 +2788,9 @@ func mapValuesAreEmptyInterfaces(mapType types.Type) bool {
 }
 
 // mapKeysAreBasicArrays reports whether mapType is a map whose keys are
-// arrays of numbers, strings or bools, which have no Display for
-// format_map to print.
+// arrays of numbers, strings, bools or structs, which have no Display for
+// format_map to print. Their elements have one, which prints each element
+// as fmt does (#363).
 func mapKeysAreBasicArrays(mapType types.Type) bool {
 	if mapType == nil {
 		return false
@@ -2801,6 +2802,9 @@ func mapKeysAreBasicArrays(mapType types.Type) bool {
 	array, ok := types.Unalias(m.Key()).(*types.Array)
 	if !ok {
 		return false
+	}
+	if _, ok := types.Unalias(array.Elem()).Underlying().(*types.Struct); ok {
+		return true
 	}
 	basic, ok := types.Unalias(array.Elem()).(*types.Basic)
 	return ok && basic.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) != 0
