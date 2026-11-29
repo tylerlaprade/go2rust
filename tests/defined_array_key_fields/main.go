@@ -10,6 +10,28 @@ type Pair [2]Point
 
 type Vec3 [3]int
 
+// KeyPair holds a Pair, Twin is declared through an alias of an array, and
+// Ptrs and PtrGrid hold pointers, which keys compare by identity.
+type KeyPair Pair
+
+type Raw = [1]int
+
+type Twin Raw
+
+type Ptrs [1]*int
+
+type PtrGrid [2][1]*int
+
+type Shapes struct {
+	R KeyPair
+	T Twin
+}
+
+type Refs struct {
+	P Ptrs
+	G PtrGrid
+}
+
 type K struct{ R Pair }
 
 type Cell struct {
@@ -41,4 +63,20 @@ func main() {
 	k := K{Pair{{5}, {6}}}
 	same := k
 	fmt.Println(k == same, k == K{Pair{{5}, {7}}})
+
+	shapes := map[Shapes]string{{T: Twin{1}}: "one", {T: Twin{2}}: "two"}
+	shapes[Shapes{}] = "zero"
+	fmt.Println(len(shapes), shapes[Shapes{T: Twin{2}}], shapes[Shapes{}])
+
+	x, y := 7, 7
+	refs := map[Refs]int{}
+	refs[Refs{P: Ptrs{&x}}] = 1
+	refs[Refs{P: Ptrs{&y}}] = 2
+	refs[Refs{P: Ptrs{&x}}] += 10
+	refs[Refs{G: PtrGrid{{&x}, {&y}}}] = 3
+	refs[Refs{G: PtrGrid{{&y}, {&x}}}] = 4
+	refs[Refs{}] = 5
+	fmt.Println(len(refs), refs[Refs{P: Ptrs{&x}}], refs[Refs{P: Ptrs{&y}}], refs[Refs{G: PtrGrid{{&x}, {&y}}}], refs[Refs{}])
+	var nilPtrs Ptrs
+	fmt.Println(nilPtrs, Refs{} == Refs{}, Refs{P: Ptrs{&x}} == Refs{P: Ptrs{&y}})
 }

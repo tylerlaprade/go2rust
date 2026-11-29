@@ -6817,7 +6817,7 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			if copiesValue {
 				writeScalarTypeDefinitionValueClone(out, rustTypeName)
 			}
-			writeDefinedArrayKeyOrd(out, typeSpec.Name, rustTypeName)
+			writeDefinedArrayKeyOrd(out, typeSpec, rustTypeName)
 			if hasCustomDefault {
 				out.WriteString("\nimpl Default for ")
 				out.WriteString(rustTypeName)
@@ -6917,6 +6917,29 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(" {\n")
 				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
 				out.WriteString("        write!(f, \"{}\", format_map(&self.0))\n")
+				out.WriteString("    }\n")
+				out.WriteString("}\n")
+			} else if depth, ok := typeDefinitionPointerArrayDepth(typeSpec); ok {
+				// type Ptrs [2]*int prints each pointer's address, or
+				// <nil>, as fmt prints a pointer in an array.
+				TrackImport("Display")
+				TrackImport("Formatter")
+				leaf := "{ let __go_some = __go_row"
+				var borrow strings.Builder
+				WriteBorrowMethod(&borrow, false)
+				leaf += borrow.String() + ".is_some(); if __go_some { format!(\"0x{:x}\", " + GetOuterWrapperType() + "::as_ptr(__go_row) as *const () as usize) } else { \"<nil>\".to_string() } }"
+				level := leaf
+				for i := 0; i <= depth; i++ {
+					level = "format!(\"[{}]\", __go_row.iter().map(|__go_row| " + level + ").collect::<Vec<_>>().join(\" \"))"
+				}
+				out.WriteString("\nimpl Display for ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" {\n")
+				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
+				out.WriteString("        let __go_cell = { self.0")
+				WriteBorrowMethod(out, false)
+				out.WriteString(".clone() };\n")
+				out.WriteString("        write!(f, \"{}\", __go_cell.as_ref().map(|__go_row| " + level + ").unwrap_or_default())\n")
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
 			} else if writeDisplayValue, ok := typeDefinitionCompositeMapDisplay(typeSpec); ok {
@@ -7710,27 +7733,44 @@ func writeScalarTypeDefinitionPartialOrd(out *strings.Builder, rustTypeName stri
 
 // writeDefinedArrayKeyOrd writes the equality and order of a defined array
 // type a map key holds, type Pair [2]Point in struct{ R Pair }: its cell's
-// arrays compare element by element. One cell compared with itself is
-// equal without a second lock on it (#344).
-func writeDefinedArrayKeyOrd(out *strings.Builder, typeName *ast.Ident, rustTypeName string) {
+// arrays compare element by element, and pointers by which variable they
+// point to, as Go compares them. One cell compared with itself is equal
+// without a second lock on it (#344).
+func writeDefinedArrayKeyOrd(out *strings.Builder, typeSpec *ast.TypeSpec, rustTypeName string) {
 	typeInfo := GetTypeInfo()
-	if typeName == nil || typeInfo == nil || typeInfo.info == nil {
+	if typeSpec == nil || typeSpec.Name == nil || typeInfo == nil || typeInfo.info == nil {
 		return
 	}
 	// The declaration itself is looked up, so a type of the same name
 	// elsewhere, a struct declared in a function say, is not taken for it.
-	obj, ok := typeInfo.info.Defs[typeName].(*types.TypeName)
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
 	if !ok || !currentMapKeyStructTypes()[mapKeyDefinedArrayKey(obj)] {
 		return
 	}
-	array, isArray := obj.Type().Underlying().(*types.Array)
-	if !isArray {
+	named, ok := obj.Type().(*types.Named)
+	if !ok {
+		return
+	}
+	if _, isArray := named.Underlying().(*types.Array); !isArray {
 		return
 	}
 	ptrEq := GetOuterWrapperType() + "::ptr_eq(&self.0, &other.0)"
-	// An array of numbers, strings or bools has its == already
-	// (writeNamedArrayPartialEq).
-	if !arrayCellIsPrintedBasic(array.Elem()) {
+	// The cell's value, compared as it is, or by the identity of each
+	// pointer in it.
+	compared := func(side string) string { return side }
+	if depth, ok := definedArrayPointerCells(named); ok {
+		var key strings.Builder
+		// The cell's Option, then each array level, down to the pointers.
+		key.WriteString(".iter()")
+		for i := 0; i <= depth; i++ {
+			key.WriteString(".flat_map(|__go_row| __go_row.iter())")
+		}
+		key.WriteString(".map(|__go_ptr| { let __go_some = __go_ptr")
+		WriteBorrowMethod(&key, false)
+		key.WriteString(".is_some(); (__go_some, if __go_some { " + GetOuterWrapperType() + "::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>()")
+		compared = func(side string) string { return side + key.String() }
+	}
+	if !namedArrayWritesPartialEq(typeSpec) {
 		out.WriteString("\nimpl PartialEq for ")
 		out.WriteString(rustTypeName)
 		out.WriteString(" {\n    fn eq(&self, other: &Self) -> bool {\n        if ")
@@ -7739,7 +7779,7 @@ func writeDefinedArrayKeyOrd(out *strings.Builder, typeName *ast.Ident, rustType
 		WriteBorrowMethod(out, false)
 		out.WriteString(".clone() };\n        let __right = { other.0")
 		WriteBorrowMethod(out, false)
-		out.WriteString(".clone() };\n        __left == __right\n    }\n}\n")
+		out.WriteString(".clone() };\n        " + compared("__left") + " == " + compared("__right") + "\n    }\n}\n")
 	}
 	out.WriteString("\nimpl Eq for ")
 	out.WriteString(rustTypeName)
@@ -7755,7 +7795,57 @@ func writeDefinedArrayKeyOrd(out *strings.Builder, typeName *ast.Ident, rustType
 	WriteBorrowMethod(out, false)
 	out.WriteString(".clone() };\n        let __right = { other.0")
 	WriteBorrowMethod(out, false)
-	out.WriteString(".clone() };\n        __left.cmp(&__right)\n    }\n}\n")
+	out.WriteString(".clone() };\n        " + compared("__left") + ".cmp(&" + compared("__right") + ")\n    }\n}\n")
+}
+
+// typeDefinitionPointerArrayDepth is definedArrayPointerCells for the type
+// typeSpec declares.
+func typeDefinitionPointerArrayDepth(typeSpec *ast.TypeSpec) (int, bool) {
+	typeInfo := GetTypeInfo()
+	if typeSpec == nil || typeSpec.Name == nil || typeInfo == nil || typeInfo.info == nil {
+		return 0, false
+	}
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return 0, false
+	}
+	named, ok := obj.Type().(*types.Named)
+	if !ok || named.TypeParams().Len() > 0 {
+		return 0, false
+	}
+	return definedArrayPointerCells(named)
+}
+
+// definedArrayPointerCells reports whether named, a defined array type,
+// holds pointers in its cell, [2]*T or [2][2]*T, which compare by identity,
+// and how many array levels lie inside the outer one. A defined array over
+// another defined array holds that type's newtype, which compares itself.
+func definedArrayPointerCells(named *types.Named) (int, bool) {
+	if _, nested := zeroValueForNamedOverNamedArray(named); nested {
+		return 0, false
+	}
+	if declared, ok := types.Unalias(definedTypeDeclaredTypes[named.Obj()]).(*types.Named); ok && declared != named {
+		return 0, false
+	}
+	array, ok := named.Underlying().(*types.Array)
+	if !ok {
+		return 0, false
+	}
+	elem, depth := array.Elem(), 0
+	for {
+		inner, ok := types.Unalias(elem).(*types.Array)
+		if !ok {
+			break
+		}
+		elem, depth = inner.Elem(), depth+1
+	}
+	if _, ok := types.Unalias(elem).(*types.Pointer); !ok || bareMutexPointerType(elem) {
+		return 0, false
+	}
+	if rust := goTypesTypeToRust(elem); !strings.HasPrefix(rust, GetOuterWrapperType()+"<") {
+		return 0, false
+	}
+	return depth, true
 }
 
 func writeScalarTypeDefinitionOrd(out *strings.Builder, typeName string) {

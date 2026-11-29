@@ -243,6 +243,7 @@ func analyzeTranspileFile(file *ast.File, mapKeyTypeInfo *TypeInfo) *transpileFi
 func analyzeTranspileFiles(files []*ast.File, mapKeyTypeInfo *TypeInfo) *transpileFileAnalysis {
 	analysis := newTranspileFileAnalysis()
 	typeInfo := GetTypeInfo()
+	definedTypeDeclaredTypes = collectDefinedTypeDeclaredTypes(files, mapKeyTypeInfo)
 	for _, file := range files {
 		analysis.inspect(file, typeInfo, mapKeyTypeInfo)
 	}
@@ -1280,8 +1281,41 @@ func markMapKeyDefinedArrayTypes(result map[string]bool, typ types.Type, typeInf
 		if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() == typeInfo.pkg {
 			result[mapKeyDefinedArrayKey(named.Obj())] = true
 		}
+		// type KeyPair Pair holds a Pair in its cell, which then needs
+		// the same equality and order.
+		if declared, ok := types.Unalias(definedTypeDeclaredTypes[named.Obj()]).(*types.Named); ok {
+			typ = declared
+			continue
+		}
 		typ = array.Elem()
 	}
+}
+
+// definedTypeDeclaredTypes are the types each defined type of the package
+// being analyzed is declared as: Pair for type KeyPair Pair, which
+// Underlying passes over to [2]Point.
+var definedTypeDeclaredTypes = map[types.Object]types.Type{}
+
+func collectDefinedTypeDeclaredTypes(files []*ast.File, typeInfo *TypeInfo) map[types.Object]types.Type {
+	declared := map[types.Object]types.Type{}
+	if typeInfo == nil || typeInfo.info == nil {
+		return declared
+	}
+	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			spec, ok := n.(*ast.TypeSpec)
+			if !ok || spec.Assign.IsValid() {
+				return true
+			}
+			if obj := typeInfo.info.Defs[spec.Name]; obj != nil {
+				if declaredType := typeInfo.GetType(spec.Type); declaredType != nil {
+					declared[obj] = declaredType
+				}
+			}
+			return true
+		})
+	}
+	return declared
 }
 
 // mapKeyDefinedArrayKey is the entry markMapKeyDefinedArrayTypes makes for

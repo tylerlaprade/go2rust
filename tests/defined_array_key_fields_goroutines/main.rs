@@ -1323,6 +1323,357 @@ impl Display for Vec3 {
 }
 
 
+/// KeyPair holds a Pair, Twin is declared through an alias of an array, and
+/// Ptrs and PtrGrid hold pointers, which keys compare by identity.
+#[derive(Debug, Clone)]
+pub struct KeyPair(pub Arc<Mutex<Option<Pair>>>);
+
+impl PartialEq for KeyPair {
+    fn eq(&self, other: &Self) -> bool {
+        if Arc::ptr_eq(&self.0, &other.0) { return true; }
+        let __left = { self.0.lock().unwrap().clone() };
+        let __right = { other.0.lock().unwrap().clone() };
+        __left == __right
+    }
+}
+
+impl Eq for KeyPair {}
+
+impl PartialOrd for KeyPair {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for KeyPair {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        if Arc::ptr_eq(&self.0, &other.0) { return std::cmp::Ordering::Equal; }
+        let __left = { self.0.lock().unwrap().clone() };
+        let __right = { other.0.lock().unwrap().clone() };
+        __left.cmp(&__right)
+    }
+}
+
+impl Default for KeyPair {
+    fn default() -> Self {
+        KeyPair(Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default())))))))))
+    }
+}
+
+impl KeyPair {
+    pub fn __go_value_clone(&self) -> Self {
+        KeyPair(Arc::new(Mutex::new(self.0.lock().unwrap().as_ref().map(|__go_array| __go_array.__go_value_clone()))))
+    }
+}
+
+impl Display for KeyPair {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        let __inner_guard = self.0.lock().unwrap();
+        write!(f, "{}", __inner_guard.as_ref().unwrap())
+    }
+}
+
+
+pub type Raw = Arc<Mutex<Option<[i64; 1]>>>;
+
+
+#[derive(Debug, Clone)]
+pub struct Twin(pub Raw);
+
+impl Eq for Twin {}
+
+impl PartialOrd for Twin {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for Twin {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        if Arc::ptr_eq(&self.0, &other.0) { return std::cmp::Ordering::Equal; }
+        let __left = { self.0.lock().unwrap().clone() };
+        let __right = { other.0.lock().unwrap().clone() };
+        __left.cmp(&__right)
+    }
+}
+
+impl Default for Twin {
+    fn default() -> Self {
+        Twin(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))
+    }
+}
+
+impl Twin {
+    pub fn __go_value_clone(&self) -> Self {
+        Twin(Arc::new(Mutex::new(self.0.lock().unwrap().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl PartialEq for Twin {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = self.0.lock().unwrap().clone();
+        let __right = other.0.lock().unwrap().clone();
+        __left == __right
+    }
+}
+
+impl Display for Twin {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct Ptrs(pub Arc<Mutex<Option<[Arc<Mutex<Option<i64>>>; 1]>>>);
+
+impl PartialEq for Ptrs {
+    fn eq(&self, other: &Self) -> bool {
+        if Arc::ptr_eq(&self.0, &other.0) { return true; }
+        let __left = { self.0.lock().unwrap().clone() };
+        let __right = { other.0.lock().unwrap().clone() };
+        __left.iter().flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.lock().unwrap().is_some(); (__go_some, if __go_some { Arc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>() == __right.iter().flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.lock().unwrap().is_some(); (__go_some, if __go_some { Arc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>()
+    }
+}
+
+impl Eq for Ptrs {}
+
+impl PartialOrd for Ptrs {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for Ptrs {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        if Arc::ptr_eq(&self.0, &other.0) { return std::cmp::Ordering::Equal; }
+        let __left = { self.0.lock().unwrap().clone() };
+        let __right = { other.0.lock().unwrap().clone() };
+        __left.iter().flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.lock().unwrap().is_some(); (__go_some, if __go_some { Arc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>().cmp(&__right.iter().flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.lock().unwrap().is_some(); (__go_some, if __go_some { Arc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>())
+    }
+}
+
+impl Default for Ptrs {
+    fn default() -> Self {
+        Ptrs(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Arc::new(Mutex::new(None)))))))
+    }
+}
+
+impl Ptrs {
+    pub fn __go_value_clone(&self) -> Self {
+        Ptrs(Arc::new(Mutex::new(self.0.lock().unwrap().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl Display for Ptrs {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        let __go_cell = { self.0.lock().unwrap().clone() };
+        write!(f, "{}", __go_cell.as_ref().map(|__go_row| format!("[{}]", __go_row.iter().map(|__go_row| { let __go_some = __go_row.lock().unwrap().is_some(); if __go_some { format!("0x{:x}", Arc::as_ptr(__go_row) as *const () as usize) } else { "<nil>".to_string() } }).collect::<Vec<_>>().join(" "))).unwrap_or_default())
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct PtrGrid(pub Arc<Mutex<Option<[[Arc<Mutex<Option<i64>>>; 1]; 2]>>>);
+
+impl PartialEq for PtrGrid {
+    fn eq(&self, other: &Self) -> bool {
+        if Arc::ptr_eq(&self.0, &other.0) { return true; }
+        let __left = { self.0.lock().unwrap().clone() };
+        let __right = { other.0.lock().unwrap().clone() };
+        __left.iter().flat_map(|__go_row| __go_row.iter()).flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.lock().unwrap().is_some(); (__go_some, if __go_some { Arc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>() == __right.iter().flat_map(|__go_row| __go_row.iter()).flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.lock().unwrap().is_some(); (__go_some, if __go_some { Arc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>()
+    }
+}
+
+impl Eq for PtrGrid {}
+
+impl PartialOrd for PtrGrid {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for PtrGrid {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        if Arc::ptr_eq(&self.0, &other.0) { return std::cmp::Ordering::Equal; }
+        let __left = { self.0.lock().unwrap().clone() };
+        let __right = { other.0.lock().unwrap().clone() };
+        __left.iter().flat_map(|__go_row| __go_row.iter()).flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.lock().unwrap().is_some(); (__go_some, if __go_some { Arc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>().cmp(&__right.iter().flat_map(|__go_row| __go_row.iter()).flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.lock().unwrap().is_some(); (__go_some, if __go_some { Arc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>())
+    }
+}
+
+impl Default for PtrGrid {
+    fn default() -> Self {
+        PtrGrid(Arc::new(Mutex::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Arc::new(Mutex::new(None))))))))
+    }
+}
+
+impl PtrGrid {
+    pub fn __go_value_clone(&self) -> Self {
+        PtrGrid(Arc::new(Mutex::new(self.0.lock().unwrap().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl Display for PtrGrid {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        let __go_cell = { self.0.lock().unwrap().clone() };
+        write!(f, "{}", __go_cell.as_ref().map(|__go_row| format!("[{}]", __go_row.iter().map(|__go_row| format!("[{}]", __go_row.iter().map(|__go_row| { let __go_some = __go_row.lock().unwrap().is_some(); if __go_some { format!("0x{:x}", Arc::as_ptr(__go_row) as *const () as usize) } else { "<nil>".to_string() } }).collect::<Vec<_>>().join(" "))).collect::<Vec<_>>().join(" "))).unwrap_or_default())
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct Shapes {
+    pub r: Arc<Mutex<Option<KeyPair>>>,
+    pub t: Arc<Mutex<Option<Twin>>>,
+}
+
+impl Shapes {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.r.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_1_0 = { let __guard = self.t.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        Self {
+            r: __go_clone_0_0,
+            t: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for Shapes {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(Mutex::new(Some(KeyPair(Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default()))))))))))));
+        let __go_default_1_0 = Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0))))))));
+        Self {
+            r: __go_default_0_0,
+            t: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Shapes {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.r.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", (*self.t.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+impl PartialEq for Shapes {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.r.lock().unwrap().as_ref().cloned() }; let __right = { other.r.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left = { self.t.lock().unwrap().as_ref().cloned() }; let __right = { other.t.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
+
+impl Eq for Shapes {}
+
+impl PartialOrd for Shapes {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for Shapes {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        {
+            let __left = { self.r.lock().unwrap().as_ref().cloned() };
+            let __right = { other.r.lock().unwrap().as_ref().cloned() };
+            match __left.cmp(&__right) {
+                std::cmp::Ordering::Equal => {}
+                __ord => return __ord,
+            }
+        }
+        {
+            let __left = { self.t.lock().unwrap().as_ref().cloned() };
+            let __right = { other.t.lock().unwrap().as_ref().cloned() };
+            match __left.cmp(&__right) {
+                std::cmp::Ordering::Equal => {}
+                __ord => return __ord,
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct Refs {
+    pub p: Arc<Mutex<Option<Ptrs>>>,
+    pub g: Arc<Mutex<Option<PtrGrid>>>,
+}
+
+impl Refs {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.p.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_1_0 = { let __guard = self.g.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        Self {
+            p: __go_clone_0_0,
+            g: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for Refs {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Arc::new(Mutex::new(None))))))))));
+        let __go_default_1_0 = Arc::new(Mutex::new(Some(PtrGrid(Arc::new(Mutex::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Arc::new(Mutex::new(None)))))))))));
+        Self {
+            p: __go_default_0_0,
+            g: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Refs {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.p.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", (*self.g.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+impl PartialEq for Refs {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.p.lock().unwrap().as_ref().cloned() }; let __right = { other.p.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left = { self.g.lock().unwrap().as_ref().cloned() }; let __right = { other.g.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
+
+impl Eq for Refs {}
+
+impl PartialOrd for Refs {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for Refs {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        {
+            let __left = { self.p.lock().unwrap().as_ref().cloned() };
+            let __right = { other.p.lock().unwrap().as_ref().cloned() };
+            match __left.cmp(&__right) {
+                std::cmp::Ordering::Equal => {}
+                __ord => return __ord,
+            }
+        }
+        {
+            let __left = { self.g.lock().unwrap().as_ref().cloned() };
+            let __right = { other.g.lock().unwrap().as_ref().cloned() };
+            match __left.cmp(&__right) {
+                std::cmp::Ordering::Equal => {}
+                __ord => return __ord,
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+}
+
+
 #[derive(Debug, Clone)]
 pub struct K {
     pub r: Arc<Mutex<Option<Pair>>>,
@@ -1546,6 +1897,22 @@ fn main() {
     let mut same = { let __owned = k.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
     println!("{} {}", format!("{}", { let __tmp_x = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = ({ let __v = (*same.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); __tmp_x == __tmp_y }), format!("{}", { let __tmp_x = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = K { r: Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some([Point { x: Arc::new(Mutex::new(Some(5))), ..Default::default() }, Point { x: Arc::new(Mutex::new(Some(7))), ..Default::default() }]))))))), ..Default::default() }; __tmp_x == __tmp_y }));
 
+    let mut shapes = Arc::new(Mutex::new(Some(BTreeMap::<Shapes, Arc<Mutex<Option<String>>>>::from([(Shapes { t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some([1i64]))))))), ..Default::default() }, Arc::new(Mutex::new(Some("one".to_string())))), (Shapes { t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some([2i64]))))))), ..Default::default() }, Arc::new(Mutex::new(Some("two".to_string()))))]))));
+    { let __map_key = Shapes { r: Arc::new(Mutex::new(Some(KeyPair(Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default())))))))))))), t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))))) }; let __map_value = Arc::new(Mutex::new(Some("zero".to_string()))); (*shapes.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {} {}", format!("{}", ({ let __len = (*shapes.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map = { let __map_holder = shapes.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Shapes { t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some([2i64]))))))), ..Default::default() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map = { let __map_holder = shapes.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Shapes { r: Arc::new(Mutex::new(Some(KeyPair(Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default())))))))))))), t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))))) })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }));
+
+    let (mut x, mut y) = (Arc::new(Mutex::new(Some(7i64))), Arc::new(Mutex::new(Some(7i64))));
+    let mut refs = Arc::new(Mutex::new(Some(BTreeMap::<Refs, Arc<Mutex<Option<i64>>>>::from([]))));
+    { let __map_key = Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some([x.clone()]))))))), ..Default::default() }; let __map_value = Arc::new(Mutex::new(Some(1))); (*refs.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some([y.clone()]))))))), ..Default::default() }; let __map_value = Arc::new(Mutex::new(Some(2))); (*refs.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_holder = refs.clone(); let __key = Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some([x.clone()]))))))), ..Default::default() }; let __rhs = 10; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
+    { let __map_key = Refs { g: Arc::new(Mutex::new(Some(PtrGrid(Arc::new(Mutex::new(Some([[x.clone()], [y.clone()]]))))))), ..Default::default() }; let __map_value = Arc::new(Mutex::new(Some(3))); (*refs.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = Refs { g: Arc::new(Mutex::new(Some(PtrGrid(Arc::new(Mutex::new(Some([[y.clone()], [x.clone()]]))))))), ..Default::default() }; let __map_value = Arc::new(Mutex::new(Some(4))); (*refs.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Arc::new(Mutex::new(None)))))))))), g: Arc::new(Mutex::new(Some(PtrGrid(Arc::new(Mutex::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Arc::new(Mutex::new(None))))))))))) }; let __map_value = Arc::new(Mutex::new(Some(5))); (*refs.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {} {} {} {}", format!("{}", ({ let __len = (*refs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map = { let __map_holder = refs.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some([x.clone()]))))))), ..Default::default() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = refs.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some([y.clone()]))))))), ..Default::default() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = refs.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Refs { g: Arc::new(Mutex::new(Some(PtrGrid(Arc::new(Mutex::new(Some([[x.clone()], [y.clone()]]))))))), ..Default::default() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = refs.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Arc::new(Mutex::new(None)))))))))), g: Arc::new(Mutex::new(Some(PtrGrid(Arc::new(Mutex::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Arc::new(Mutex::new(None))))))))))) })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    let mut nilPtrs: Arc<Mutex<Option<Ptrs>>> = Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Arc::new(Mutex::new(None))))))))));
+    println!("{} {} {}", format!("{}", { let __v = (*nilPtrs.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __tmp_x = Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Arc::new(Mutex::new(None)))))))))), g: Arc::new(Mutex::new(Some(PtrGrid(Arc::new(Mutex::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Arc::new(Mutex::new(None))))))))))) }; let __tmp_y = Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Arc::new(Mutex::new(None)))))))))), g: Arc::new(Mutex::new(Some(PtrGrid(Arc::new(Mutex::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Arc::new(Mutex::new(None))))))))))) }; __tmp_x == __tmp_y }), format!("{}", { let __tmp_x = Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some([x.clone()]))))))), ..Default::default() }; let __tmp_y = Refs { p: Arc::new(Mutex::new(Some(Ptrs(Arc::new(Mutex::new(Some([y.clone()]))))))), ..Default::default() }; __tmp_x == __tmp_y }));
+
     let mut mu = GoMutex::new();
     let mut wg = WaitGroup::new();
     let mut counts = Arc::new(Mutex::new(Some(BTreeMap::<K, Arc<Mutex<Option<i64>>>>::from([]))));
@@ -1561,9 +1928,9 @@ let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
-            let __mutex_guard_source_1275 = mu_thread.clone(); let __mutex_guard_1275 = __mutex_guard_source_1275.guard();;
+            let __mutex_guard_source_2218 = mu_thread.clone(); let __mutex_guard_2218 = __mutex_guard_source_2218.guard();;
             { let __map_holder = counts_thread.clone(); let __key = K { r: Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some([Point { x: Arc::new(Mutex::new(Some({ let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x % __tmp_y }))), ..Default::default() }, Point { x: Arc::new(Mutex::new(Some(9))), ..Default::default() }]))))))), ..Default::default() }; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); };
-            std::mem::drop(__mutex_guard_1275);;
+            std::mem::drop(__mutex_guard_2218);;
             while let Some(f) = __defer_stack.pop() {
                 f();
             }

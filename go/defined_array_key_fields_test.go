@@ -70,3 +70,50 @@ func main() {
 		t.Fatalf("Pair, a key's field, should be ordered:\n%s", rust)
 	}
 }
+
+// A key's defined array of pointers compares the pointers by identity; one
+// declared through an alias of an array gets its == once; and one declared
+// as another defined array marks that type too (#344).
+func TestDefinedArrayKeyFieldShapes(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Point struct{ X int }
+
+type Pair [2]Point
+
+type KeyPair Pair
+
+type Raw = [1]int
+
+type Twin Raw
+
+type Ptrs [1]*int
+
+type K struct {
+	R KeyPair
+	T Twin
+	P Ptrs
+}
+
+func main() {
+	m := map[K]int{}
+	m[K{}] = 1
+	fmt.Println(len(m))
+}
+`)
+	for _, want := range []string{
+		"impl Ord for Pair ",
+		"impl Ord for KeyPair ",
+		"Rc::as_ptr(__go_ptr) as *const () as usize",
+		"impl Display for Ptrs ",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q:\n%s", want, rust)
+		}
+	}
+	if n := strings.Count(rust, "impl PartialEq for Twin "); n != 1 {
+		t.Errorf("Twin should get one ==, got %d:\n%s", n, rust)
+	}
+}

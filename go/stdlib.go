@@ -2977,7 +2977,11 @@ func writeNamedArrayPrintArg(out *strings.Builder, arg ast.Expr, argType types.T
 		return false
 	}
 	// The newtype's Display prints the cells: "[3]int", or the rows of
-	// "[2][2]int".
+	// "[2][2]int", or the addresses of "[2]*int".
+	if _, pointers := definedArrayPointerCells(named); pointers {
+		TranspileExpression(out, arg)
+		return true
+	}
 	if row, isRow := types.Unalias(array.Elem()).(*types.Array); isRow {
 		if _, deeper := types.Unalias(row.Elem()).(*types.Array); deeper || !arrayCellIsPrintedBasic(row.Elem()) {
 			return false

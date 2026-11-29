@@ -997,6 +997,281 @@ impl Display for Vec3 {
 }
 
 
+/// KeyPair holds a Pair, Twin is declared through an alias of an array, and
+/// Ptrs and PtrGrid hold pointers, which keys compare by identity.
+#[derive(Debug, Clone)]
+pub struct KeyPair(pub Rc<RefCell<Option<Pair>>>);
+
+impl PartialEq for KeyPair {
+    fn eq(&self, other: &Self) -> bool {
+        if Rc::ptr_eq(&self.0, &other.0) { return true; }
+        let __left = { self.0.borrow().clone() };
+        let __right = { other.0.borrow().clone() };
+        __left == __right
+    }
+}
+
+impl Eq for KeyPair {}
+
+impl PartialOrd for KeyPair {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for KeyPair {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        if Rc::ptr_eq(&self.0, &other.0) { return std::cmp::Ordering::Equal; }
+        let __left = { self.0.borrow().clone() };
+        let __right = { other.0.borrow().clone() };
+        __left.cmp(&__right)
+    }
+}
+
+impl Default for KeyPair {
+    fn default() -> Self {
+        KeyPair(Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))))))
+    }
+}
+
+impl KeyPair {
+    pub fn __go_value_clone(&self) -> Self {
+        KeyPair(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.__go_value_clone()))))
+    }
+}
+
+impl Display for KeyPair {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        let __inner_guard = self.0.borrow();
+        write!(f, "{}", __inner_guard.as_ref().unwrap())
+    }
+}
+
+
+pub type Raw = Rc<RefCell<Option<[i64; 1]>>>;
+
+
+#[derive(Debug, Clone)]
+pub struct Twin(pub Raw);
+
+impl Eq for Twin {}
+
+impl PartialOrd for Twin {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for Twin {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        if Rc::ptr_eq(&self.0, &other.0) { return std::cmp::Ordering::Equal; }
+        let __left = { self.0.borrow().clone() };
+        let __right = { other.0.borrow().clone() };
+        __left.cmp(&__right)
+    }
+}
+
+impl Default for Twin {
+    fn default() -> Self {
+        Twin(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))
+    }
+}
+
+impl Twin {
+    pub fn __go_value_clone(&self) -> Self {
+        Twin(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl PartialEq for Twin {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = self.0.borrow().clone();
+        let __right = other.0.borrow().clone();
+        __left == __right
+    }
+}
+
+impl Display for Twin {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct Ptrs(pub Rc<RefCell<Option<[Rc<RefCell<Option<i64>>>; 1]>>>);
+
+impl PartialEq for Ptrs {
+    fn eq(&self, other: &Self) -> bool {
+        if Rc::ptr_eq(&self.0, &other.0) { return true; }
+        let __left = { self.0.borrow().clone() };
+        let __right = { other.0.borrow().clone() };
+        __left.iter().flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.borrow().is_some(); (__go_some, if __go_some { Rc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>() == __right.iter().flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.borrow().is_some(); (__go_some, if __go_some { Rc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>()
+    }
+}
+
+impl Eq for Ptrs {}
+
+impl PartialOrd for Ptrs {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for Ptrs {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        if Rc::ptr_eq(&self.0, &other.0) { return std::cmp::Ordering::Equal; }
+        let __left = { self.0.borrow().clone() };
+        let __right = { other.0.borrow().clone() };
+        __left.iter().flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.borrow().is_some(); (__go_some, if __go_some { Rc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>().cmp(&__right.iter().flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.borrow().is_some(); (__go_some, if __go_some { Rc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>())
+    }
+}
+
+impl Default for Ptrs {
+    fn default() -> Self {
+        Ptrs(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None)))))))
+    }
+}
+
+impl Ptrs {
+    pub fn __go_value_clone(&self) -> Self {
+        Ptrs(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl Display for Ptrs {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        let __go_cell = { self.0.borrow().clone() };
+        write!(f, "{}", __go_cell.as_ref().map(|__go_row| format!("[{}]", __go_row.iter().map(|__go_row| { let __go_some = __go_row.borrow().is_some(); if __go_some { format!("0x{:x}", Rc::as_ptr(__go_row) as *const () as usize) } else { "<nil>".to_string() } }).collect::<Vec<_>>().join(" "))).unwrap_or_default())
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct PtrGrid(pub Rc<RefCell<Option<[[Rc<RefCell<Option<i64>>>; 1]; 2]>>>);
+
+impl PartialEq for PtrGrid {
+    fn eq(&self, other: &Self) -> bool {
+        if Rc::ptr_eq(&self.0, &other.0) { return true; }
+        let __left = { self.0.borrow().clone() };
+        let __right = { other.0.borrow().clone() };
+        __left.iter().flat_map(|__go_row| __go_row.iter()).flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.borrow().is_some(); (__go_some, if __go_some { Rc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>() == __right.iter().flat_map(|__go_row| __go_row.iter()).flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.borrow().is_some(); (__go_some, if __go_some { Rc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>()
+    }
+}
+
+impl Eq for PtrGrid {}
+
+impl PartialOrd for PtrGrid {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for PtrGrid {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        if Rc::ptr_eq(&self.0, &other.0) { return std::cmp::Ordering::Equal; }
+        let __left = { self.0.borrow().clone() };
+        let __right = { other.0.borrow().clone() };
+        __left.iter().flat_map(|__go_row| __go_row.iter()).flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.borrow().is_some(); (__go_some, if __go_some { Rc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>().cmp(&__right.iter().flat_map(|__go_row| __go_row.iter()).flat_map(|__go_row| __go_row.iter()).map(|__go_ptr| { let __go_some = __go_ptr.borrow().is_some(); (__go_some, if __go_some { Rc::as_ptr(__go_ptr) as *const () as usize } else { 0 }) }).collect::<Vec<_>>())
+    }
+}
+
+impl Default for PtrGrid {
+    fn default() -> Self {
+        PtrGrid(Rc::new(RefCell::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None))))))))
+    }
+}
+
+impl PtrGrid {
+    pub fn __go_value_clone(&self) -> Self {
+        PtrGrid(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl Display for PtrGrid {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        let __go_cell = { self.0.borrow().clone() };
+        write!(f, "{}", __go_cell.as_ref().map(|__go_row| format!("[{}]", __go_row.iter().map(|__go_row| format!("[{}]", __go_row.iter().map(|__go_row| { let __go_some = __go_row.borrow().is_some(); if __go_some { format!("0x{:x}", Rc::as_ptr(__go_row) as *const () as usize) } else { "<nil>".to_string() } }).collect::<Vec<_>>().join(" "))).collect::<Vec<_>>().join(" "))).unwrap_or_default())
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Shapes {
+    pub r: Rc<RefCell<Option<KeyPair>>>,
+    pub t: Rc<RefCell<Option<Twin>>>,
+}
+
+impl Shapes {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.r.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_1_0 = { let __guard = self.t.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        Self {
+            r: __go_clone_0_0,
+            t: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for Shapes {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(KeyPair(Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default()))))))))))));
+        let __go_default_1_0 = Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0))))))));
+        Self {
+            r: __go_default_0_0,
+            t: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Shapes {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.r.borrow().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", (*self.t.borrow().as_ref().unwrap()));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Refs {
+    pub p: Rc<RefCell<Option<Ptrs>>>,
+    pub g: Rc<RefCell<Option<PtrGrid>>>,
+}
+
+impl Refs {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.p.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_1_0 = { let __guard = self.g.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        Self {
+            p: __go_clone_0_0,
+            g: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for Refs {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None))))))))));
+        let __go_default_1_0 = Rc::new(RefCell::new(Some(PtrGrid(Rc::new(RefCell::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None)))))))))));
+        Self {
+            p: __go_default_0_0,
+            g: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Refs {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.p.borrow().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", (*self.g.borrow().as_ref().unwrap()));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct K {
     pub r: Rc<RefCell<Option<Pair>>>,
@@ -1123,6 +1398,22 @@ fn main() {
     let mut k = Rc::new(RefCell::new(Some(K { r: Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some([Point { x: Rc::new(RefCell::new(Some(5))), ..Default::default() }, Point { x: Rc::new(RefCell::new(Some(6))), ..Default::default() }]))))))), ..Default::default() })));
     let mut same = { let __owned = k.borrow().as_ref().unwrap().__go_value_clone(); Rc::new(RefCell::new(Some(__owned))) };
     println!("{} {}", format!("{}", (*k.borrow().as_ref().unwrap()) == (*same.borrow().as_ref().unwrap())), format!("{}", (*k.borrow().as_ref().unwrap()) == K { r: Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some([Point { x: Rc::new(RefCell::new(Some(5))), ..Default::default() }, Point { x: Rc::new(RefCell::new(Some(7))), ..Default::default() }]))))))), ..Default::default() }));
+
+    let mut shapes = Rc::new(RefCell::new(Some(BTreeMap::<Shapes, Rc<RefCell<Option<String>>>>::from([(Shapes { t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some([1i64]))))))), ..Default::default() }, Rc::new(RefCell::new(Some("one".to_string())))), (Shapes { t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some([2i64]))))))), ..Default::default() }, Rc::new(RefCell::new(Some("two".to_string()))))]))));
+    { let __map_key = Shapes { r: Rc::new(RefCell::new(Some(KeyPair(Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))))))))), t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))))) }; let __map_value = Rc::new(RefCell::new(Some("zero".to_string()))); (*shapes.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {} {}", format!("{}", ({ let __len = (*shapes.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = shapes.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Shapes { t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some([2i64]))))))), ..Default::default() })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map_holder = shapes.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Shapes { r: Rc::new(RefCell::new(Some(KeyPair(Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))))))))), t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))))) })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }));
+
+    let (mut x, mut y) = (Rc::new(RefCell::new(Some(7i64))), Rc::new(RefCell::new(Some(7i64))));
+    let mut refs = Rc::new(RefCell::new(Some(BTreeMap::<Refs, Rc<RefCell<Option<i64>>>>::from([]))));
+    { let __map_key = Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some([x.clone()]))))))), ..Default::default() }; let __map_value = Rc::new(RefCell::new(Some(1))); (*refs.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some([y.clone()]))))))), ..Default::default() }; let __map_value = Rc::new(RefCell::new(Some(2))); (*refs.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_holder = refs.clone(); let __key = Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some([x.clone()]))))))), ..Default::default() }; let __rhs = 10; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
+    { let __map_key = Refs { g: Rc::new(RefCell::new(Some(PtrGrid(Rc::new(RefCell::new(Some([[x.clone()], [y.clone()]]))))))), ..Default::default() }; let __map_value = Rc::new(RefCell::new(Some(3))); (*refs.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = Refs { g: Rc::new(RefCell::new(Some(PtrGrid(Rc::new(RefCell::new(Some([[y.clone()], [x.clone()]]))))))), ..Default::default() }; let __map_value = Rc::new(RefCell::new(Some(4))); (*refs.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None)))))))))), g: Rc::new(RefCell::new(Some(PtrGrid(Rc::new(RefCell::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None))))))))))) }; let __map_value = Rc::new(RefCell::new(Some(5))); (*refs.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {} {} {} {}", format!("{}", ({ let __len = (*refs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = refs.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some([x.clone()]))))))), ..Default::default() })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = refs.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some([y.clone()]))))))), ..Default::default() })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = refs.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Refs { g: Rc::new(RefCell::new(Some(PtrGrid(Rc::new(RefCell::new(Some([[x.clone()], [y.clone()]]))))))), ..Default::default() })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = refs.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None)))))))))), g: Rc::new(RefCell::new(Some(PtrGrid(Rc::new(RefCell::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None))))))))))) })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    let mut nilPtrs: Rc<RefCell<Option<Ptrs>>> = Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None))))))))));
+    println!("{} {} {}", format!("{}", (*nilPtrs.borrow().as_ref().unwrap())), format!("{}", Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None)))))))))), g: Rc::new(RefCell::new(Some(PtrGrid(Rc::new(RefCell::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None))))))))))) } == Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None)))))))))), g: Rc::new(RefCell::new(Some(PtrGrid(Rc::new(RefCell::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None))))))))))) }), format!("{}", Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some([x.clone()]))))))), ..Default::default() } == Refs { p: Rc::new(RefCell::new(Some(Ptrs(Rc::new(RefCell::new(Some([y.clone()]))))))), ..Default::default() }));
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
