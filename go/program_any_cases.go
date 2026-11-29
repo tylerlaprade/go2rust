@@ -29,6 +29,9 @@ type programAnyCases struct {
 	cloneTypes map[string]bool
 	formatArms map[string]anyFormatArm
 	typeNames  map[string]string
+	// eqTypes are the comparison kinds of the shared payload types, which
+	// go_any_values_eq and a map[any] key's order compare (#440).
+	eqTypes map[string]string
 
 	// currentPackage is the import path of the dependency being translated.
 	// It is empty while the main package is translated.
@@ -63,6 +66,7 @@ func beginProgramAnyCases() {
 		cloneTypes: make(map[string]bool),
 		formatArms: make(map[string]anyFormatArm),
 		typeNames:  make(map[string]string),
+		eqTypes:    make(map[string]string),
 		written:    make(map[string]*programAnyCasesWritten),
 		runtimeOps: true,
 	}
@@ -101,6 +105,34 @@ func recordProgramAnyCase(rustType string, arm anyFormatArm, hasArm bool, goName
 			shared.typeNames[rustType] = goName
 		}
 	}
+}
+
+// recordProgramAnyEqType adds how two boxed values of a shared payload type
+// compare, kind as anyPayloadEqKind gives it, to the program's shared set: a
+// package that only receives such a value from another one compares it too.
+func recordProgramAnyEqType(rustType string, kind string) {
+	shared := currentProgramAnyCases
+	if shared == nil || kind == "" || !shared.takesPart() || !anyPayloadTypeUsesOnlyStandardNames(rustType) {
+		return
+	}
+	shared.eqTypes[rustType] = kind
+}
+
+// eqTypesFor returns the comparison kinds to write into ht's equality and
+// map[any] key helpers: its own, plus the shared ones. It never changes
+// ht's own map.
+func (shared *programAnyCases) eqTypesFor(ht *HelperTracker) map[string]string {
+	if !shared.takesPart() || !(ht.needsAnyEq || ht.needsGoAnyKey) || len(shared.eqTypes) == 0 {
+		return ht.anyEqTypes
+	}
+	eqTypes := make(map[string]string, len(shared.eqTypes)+len(ht.anyEqTypes))
+	for rustType, kind := range shared.eqTypes {
+		eqTypes[rustType] = kind
+	}
+	for rustType, kind := range ht.anyEqTypes {
+		eqTypes[rustType] = kind
+	}
+	return eqTypes
 }
 
 // casesFor returns the cases to write into ht's helpers: its own, plus the

@@ -105,6 +105,9 @@ func main() {
 	shapes[[1]float64{1.5}] = 7
 	shapes[struct{ X int }{1}] = 9
 	fmt.Println(shapes[[1]float64{1.5}], shapes[struct{ X int }{1}], len(shapes))
+	// An array holding a NaN is a key apart from an array of numbers.
+	shapes[[1]float64{math.NaN()}] = 1
+	fmt.Println(shapes[[1]float64{1.5}], len(shapes))
 
 	// A slice, a map or a struct that holds one is no key: the write, the
 	// read and the increment panic, whatever the map holds.

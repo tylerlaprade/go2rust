@@ -86,7 +86,7 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		"impl<'a, T: PartialOrd> GoAnyCmpByPartialOrd for &GoAnyCmpProbe<'a, T>",
+		"impl<'a, T: PartialOrd + std::fmt::Debug> GoAnyCmpByPartialOrd for &GoAnyCmpProbe<'a, T>",
 		"(&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe()",
 		"PartialOrd, Ord)]\npub struct AnonymousStruct",
 	} {

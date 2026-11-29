@@ -447,12 +447,16 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateAnyMapFormatter(&result, needsFormatAnyPointer)
 	}
 
+	eqTypes := ht.anyEqTypes
+	if shared := currentProgramAnyCases; shared != nil {
+		eqTypes = shared.eqTypesFor(ht)
+	}
 	if ht.needsAnyEq {
-		generateAnyEquality(&result, ht.anyEqTypes)
+		generateAnyEquality(&result, eqTypes)
 	}
 
 	if ht.needsGoAnyKey {
-		generateGoAnyKey(&result, ht.anyEqTypes, ht.anyUnhashableTypes, ht.anyChanTypes)
+		generateGoAnyKey(&result, eqTypes, ht.anyUnhashableTypes, ht.anyChanTypes)
 	}
 
 	if ht.needsGoNilAny {

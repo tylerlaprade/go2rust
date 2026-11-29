@@ -540,6 +540,10 @@ run_xfail_test() {
     run_test "tests/any_map_keys"
 }
 
+@test "any_map_keys_across_packages" {
+    run_test "tests/any_map_keys_across_packages"
+}
+
 @test "any_map_keys_goroutines" {
     run_test "tests/any_map_keys_goroutines"
 }

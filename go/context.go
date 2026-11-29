@@ -1098,6 +1098,7 @@ func RegisterAnyCloneType(typ types.Type) {
 				goName = ""
 			}
 			recordProgramAnyCase(rustType, arm, hasArm, goName)
+			recordProgramAnyEqType(rustType, anyPayloadEqKind(typ))
 		}
 	}
 }

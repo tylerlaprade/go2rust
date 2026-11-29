@@ -280,7 +280,9 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 	if usesProbe {
 		out.WriteString(`
 /// Orders two values of a type by its Ord, or by its PartialOrd when it has
-/// none, as an array of floats has, or panics for a type with neither.
+/// none, as an array of floats has, or panics for a type with neither. Two
+/// arrays that PartialOrd can't order, as one holding a NaN, order by their
+/// text.
 /// Method lookup takes the impl on the fewest references first.
 struct GoAnyCmpProbe<'a, T>(&'a T, &'a T);
 
@@ -297,8 +299,12 @@ trait GoAnyCmpByPartialOrd {
     fn go_any_cmp_probe(&self) -> std::cmp::Ordering;
 }
 
-impl<'a, T: PartialOrd> GoAnyCmpByPartialOrd for &GoAnyCmpProbe<'a, T> {
-    fn go_any_cmp_probe(&self) -> std::cmp::Ordering { self.0.partial_cmp(self.1).unwrap_or(std::cmp::Ordering::Equal) }
+impl<'a, T: PartialOrd + std::fmt::Debug> GoAnyCmpByPartialOrd for &GoAnyCmpProbe<'a, T> {
+    fn go_any_cmp_probe(&self) -> std::cmp::Ordering {
+        // An array holding a NaN orders by its text, so it stays apart
+        // from an array of numbers.
+        self.0.partial_cmp(self.1).unwrap_or_else(|| format!("{:?}", self.0).cmp(&format!("{:?}", self.1)))
+    }
 }
 
 #[allow(dead_code)]
