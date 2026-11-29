@@ -1067,6 +1067,9 @@ func RegisterAnyCloneType(typ types.Type) {
 				helpers.anyFormatArms = make(map[string]anyFormatArm)
 			}
 			helpers.anyFormatArms[rustType] = arm
+			if strings.Contains(arm.expr, "format_any_map(") {
+				NeedFormatAnyMap()
+			}
 		}
 		// The same payload type is what %T sees when the value comes back out
 		// of the interface, so record what Go calls it.
