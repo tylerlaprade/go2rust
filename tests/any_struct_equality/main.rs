@@ -764,6 +764,7 @@ fn go_any_values_eq(left: &dyn Any, right: &dyn Any) -> bool {
     if let Some(v) = left.downcast_ref::<Grid>() { return right.downcast_ref::<Grid>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(v) = left.downcast_ref::<Pkg>() { return right.downcast_ref::<Pkg>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(v) = left.downcast_ref::<Point>() { return right.downcast_ref::<Point>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
+    if let Some(v) = left.downcast_ref::<Rc<RefCell<Option<Box<dyn Any>>>>>() { return right.downcast_ref::<Rc<RefCell<Option<Box<dyn Any>>>>>().map_or(false, |r| Rc::ptr_eq(v, r)); }
     if let Some(v) = left.downcast_ref::<Rc<RefCell<Option<Node>>>>() { return right.downcast_ref::<Rc<RefCell<Option<Node>>>>().map_or(false, |r| Rc::ptr_eq(v, r) || (v.borrow().is_none() && r.borrow().is_none())); }
     if let Some(v) = left.downcast_ref::<Segment>() { return right.downcast_ref::<Segment>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     panic!("interface comparison with uncomparable dynamic type")
@@ -815,6 +816,7 @@ fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<Grid>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<Pkg>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<Point>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Box<dyn Any>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Node>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<Segment>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     None
@@ -1413,6 +1415,9 @@ fn main() {
     let mut nilA: Rc<RefCell<Option<Node>>> = Rc::new(RefCell::new(None));let mut nilB: Rc<RefCell<Option<Node>>> = Rc::new(RefCell::new(None));
     let mut b1: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(nilA.clone()) as Box<dyn Any>)));let mut b2: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(nilB.clone()) as Box<dyn Any>)));
     println!("{} {} {}", format!("{}", go_any_eq(&b1, &b2)), format!("{}", { let __nil_result = (*b1.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", go_any_eq(&b1, &a1)));
+    let mut e1: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));let mut e2: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
+    let mut c1: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(e1.clone().clone()) as Box<dyn Any>)));let mut c2: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(e2.clone().clone()) as Box<dyn Any>)));
+    println!("{} {}", format!("{}", go_any_eq(&c1, &c2)), format!("{}", go_any_eq(&c1, &Rc::new(RefCell::new(Some(Box::new(e1.clone().clone()) as Box<dyn Any>))))));
 
     let mut c: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Celsius(Rc::new(RefCell::new(Some(1.5 as f64))))) as Box<dyn Any>)));
     println!("{} {}", format!("{}", go_any_eq(&c, &Rc::new(RefCell::new(Some(Box::new(Celsius(Rc::new(RefCell::new(Some(1.5 as f64))))) as Box<dyn Any>))))), format!("{}", go_any_eq(&c, &Rc::new(RefCell::new(Some(Box::new(1.5) as Box<dyn Any>))))));

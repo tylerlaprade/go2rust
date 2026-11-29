@@ -57,6 +57,9 @@ func main() {
 	var nilA, nilB *Node
 	var b1, b2 any = nilA, nilB
 	fmt.Println(b1 == b2, b1 == nil, b1 == a1)
+	var e1, e2 any
+	var c1, c2 any = &e1, &e2
+	fmt.Println(c1 == c2, c1 == any(&e1))
 
 	var c any = Celsius(1.5)
 	fmt.Println(c == any(Celsius(1.5)), c == any(1.5))

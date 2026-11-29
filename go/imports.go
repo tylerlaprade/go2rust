@@ -2587,9 +2587,12 @@ func writeAnyEqualityTypeArms(out *strings.Builder, eqTypes map[string]string, c
 	for _, rustType := range names {
 		trackImportsForAnyPayloadType(rustType)
 		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { return right.downcast_ref::<" + rustType + ">().map_or(false, |r| ")
-		if eqTypes[rustType] == "pointer" {
+		switch eqTypes[rustType] {
+		case "pointer":
 			out.WriteString(ptrEq + "(v, r) || (v" + isNone + " && r" + isNone + ")")
-		} else {
+		case "pointer-address":
+			out.WriteString(ptrEq + "(v, r)")
+		default:
 			out.WriteString("(&GoAnyEqProbe(v, r)).go_any_eq_probe()")
 			usesProbe = true
 		}

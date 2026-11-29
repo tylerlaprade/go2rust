@@ -1202,13 +1202,20 @@ func registerAnyEqType(helpers *HelperTracker, rustType string, typ types.Type) 
 // interfaces holding them are compared (#423): "pointer" by address, "value"
 // with the type's Go equality, or "" when go_any_values_eq has nothing to add:
 // a basic type it already compares, or a type Go cannot compare, which
-// panics there as it does in Go.
+// panics there as it does in Go. "pointer-address" compares a pointer to a
+// type whose zero value is an empty cell by address alone.
 func anyPayloadEqKind(typ types.Type) string {
 	if typ == nil || typeMentionsTypeParam(typ) {
 		return ""
 	}
 	typ = types.Unalias(typ)
-	if _, ok := typ.(*types.Pointer); ok {
+	if ptr, ok := typ.(*types.Pointer); ok {
+		// A pointer to a nil slice, map, interface or func variable
+		// points to a cell that holds nothing, as a nil pointer does, so
+		// it compares by address alone (#446).
+		if structFieldHasNilZero(ptr.Elem()) {
+			return "pointer-address"
+		}
 		return "pointer"
 	}
 	if _, ok := anyBoxedHandleRustType(typ); ok {

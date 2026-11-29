@@ -760,7 +760,7 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
-    if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>() { return right.downcast_ref::<Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>().map_or(false, |r| Arc::ptr_eq(v, r) || (v.try_lock().map_or(false, |__guard| __guard.is_none()) && r.try_lock().map_or(false, |__guard| __guard.is_none()))); }
+    if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>() { return right.downcast_ref::<Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>().map_or(false, |r| Arc::ptr_eq(v, r)); }
     if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<Node>>>>() { return right.downcast_ref::<Arc<Mutex<Option<Node>>>>().map_or(false, |r| Arc::ptr_eq(v, r) || (v.try_lock().map_or(false, |__guard| __guard.is_none()) && r.try_lock().map_or(false, |__guard| __guard.is_none()))); }
     if let Some(v) = left.downcast_ref::<Celsius>() { return right.downcast_ref::<Celsius>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(v) = left.downcast_ref::<Grid>() { return right.downcast_ref::<Grid>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
@@ -1693,6 +1693,9 @@ fn main() {
     let mut nilA: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));let mut nilB: Arc<Mutex<Option<Node>>> = Arc::new(Mutex::new(None));
     let mut b1: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(nilA.clone()) as Box<dyn Any + Send + Sync>)));let mut b2: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(nilB.clone()) as Box<dyn Any + Send + Sync>)));
     println!("{} {} {}", format!("{}", go_any_eq(&b1, &b2)), format!("{}", { let __nil_result = (*b1.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", go_any_eq(&b1, &a1)));
+    let mut e1: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(None));let mut e2: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(None));
+    let mut c1: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(e1.clone().clone()) as Box<dyn Any + Send + Sync>)));let mut c2: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(e2.clone().clone()) as Box<dyn Any + Send + Sync>)));
+    println!("{} {}", format!("{}", go_any_eq(&c1, &c2)), format!("{}", go_any_eq(&c1, &Arc::new(Mutex::new(Some(Box::new(e1.clone().clone()) as Box<dyn Any + Send + Sync>))))));
 
     let mut c: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(Celsius(Arc::new(Mutex::new(Some(1.5 as f64))))) as Box<dyn Any + Send + Sync>)));
     println!("{} {}", format!("{}", go_any_eq(&c, &Arc::new(Mutex::new(Some(Box::new(Celsius(Arc::new(Mutex::new(Some(1.5 as f64))))) as Box<dyn Any + Send + Sync>))))), format!("{}", go_any_eq(&c, &Arc::new(Mutex::new(Some(Box::new(1.5) as Box<dyn Any + Send + Sync>))))));
