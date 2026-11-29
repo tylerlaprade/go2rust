@@ -26,7 +26,7 @@ pub fn double(w_local: Rc<RefCell<Option<i64>>>) -> i64 {
 fn main() {
     go_install_panic_exit();
     
-    let mut small: Rc<RefCell<Option<w>>> = Rc::new(RefCell::new(Some(w(Rc::new(RefCell::new(Some(2 as i64)))))));
+    let mut small: Rc<RefCell<Option<w_>>> = Rc::new(RefCell::new(Some(w_(Rc::new(RefCell::new(Some(2 as i64)))))));
     println!("{} {}", format!("{}", { let __v = (*small.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", double(Rc::new(RefCell::new(Some({ let __arg_value = (*(*small.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64; __arg_value }))))));
     type Base = Rc<RefCell<Option<i64>>>;
     
@@ -39,28 +39,28 @@ fn main() {
 }
 
 #[derive(Debug)]
-pub struct w(pub Rc<RefCell<Option<i64>>>);
+pub struct w_(pub Rc<RefCell<Option<i64>>>);
 
-impl Clone for w {
+impl Clone for w_ {
     fn clone(&self) -> Self {
         let __value = (*self.0.borrow()).clone();
-        w(Rc::new(RefCell::new(__value)))
+        w_(Rc::new(RefCell::new(__value)))
     }
 }
 
-impl Default for w {
+impl Default for w_ {
     fn default() -> Self {
         Self(Rc::new(RefCell::new(Some(Default::default()))))
     }
 }
 
-impl Display for w {
+impl Display for w_ {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
         write!(f, "{}", self.0.borrow().as_ref().unwrap())
     }
 }
 
-impl PartialEq for w {
+impl PartialEq for w_ {
     fn eq(&self, other: &Self) -> bool {
         let __left = { self.0.borrow().as_ref().cloned() };
         let __right = { other.0.borrow().as_ref().cloned() };
@@ -68,13 +68,13 @@ impl PartialEq for w {
     }
 }
 
-impl PartialEq<i64> for w {
+impl PartialEq<i64> for w_ {
     fn eq(&self, other: &i64) -> bool {
         *self.0.borrow().as_ref().unwrap() == *other
     }
 }
 
-impl PartialOrd for w {
+impl PartialOrd for w_ {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         let __left = { self.0.borrow().as_ref().cloned() };
         let __right = { other.0.borrow().as_ref().cloned() };
@@ -82,349 +82,349 @@ impl PartialOrd for w {
     }
 }
 
-impl PartialOrd<i64> for w {
+impl PartialOrd<i64> for w_ {
     fn partial_cmp(&self, other: &i64) -> Option<std::cmp::Ordering> {
         self.0.borrow().as_ref().unwrap().partial_cmp(other)
     }
 }
 
-impl PartialEq<w> for i64 {
-    fn eq(&self, other: &w) -> bool {
+impl PartialEq<w_> for i64 {
+    fn eq(&self, other: &w_) -> bool {
         *self == *other.0.borrow().as_ref().unwrap()
     }
 }
 
-impl PartialOrd<w> for i64 {
-    fn partial_cmp(&self, other: &w) -> Option<std::cmp::Ordering> {
+impl PartialOrd<w_> for i64 {
+    fn partial_cmp(&self, other: &w_) -> Option<std::cmp::Ordering> {
         self.partial_cmp(other.0.borrow().as_ref().unwrap())
     }
 }
 
-impl std::ops::Add for w {
-    type Output = w;
-    fn add(self, other: Self) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Add for w_ {
+    type Output = w_;
+    fn add(self, other: Self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Add<i64> for w {
-    type Output = w;
-    fn add(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + other))))
+impl std::ops::Add<i64> for w_ {
+    type Output = w_;
+    fn add(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + other))))
     }
 }
 
-impl std::ops::Add<w> for i64 {
-    type Output = w;
-    fn add(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some(self + *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Add<w_> for i64 {
+    type Output = w_;
+    fn add(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some(self + *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Sub for w {
-    type Output = w;
-    fn sub(self, other: Self) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Sub for w_ {
+    type Output = w_;
+    fn sub(self, other: Self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Sub<i64> for w {
-    type Output = w;
-    fn sub(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - other))))
+impl std::ops::Sub<i64> for w_ {
+    type Output = w_;
+    fn sub(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - other))))
     }
 }
 
-impl std::ops::Sub<w> for i64 {
-    type Output = w;
-    fn sub(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some(self - *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Sub<w_> for i64 {
+    type Output = w_;
+    fn sub(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some(self - *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Mul for w {
-    type Output = w;
-    fn mul(self, other: Self) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Mul for w_ {
+    type Output = w_;
+    fn mul(self, other: Self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Mul<i64> for w {
-    type Output = w;
-    fn mul(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * other))))
+impl std::ops::Mul<i64> for w_ {
+    type Output = w_;
+    fn mul(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * other))))
     }
 }
 
-impl std::ops::Mul<w> for i64 {
-    type Output = w;
-    fn mul(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some(self * *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Mul<w_> for i64 {
+    type Output = w_;
+    fn mul(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some(self * *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Div for w {
-    type Output = w;
-    fn div(self, other: Self) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Div for w_ {
+    type Output = w_;
+    fn div(self, other: Self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Div<i64> for w {
-    type Output = w;
-    fn div(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+impl std::ops::Div<i64> for w_ {
+    type Output = w_;
+    fn div(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
     }
 }
 
-impl std::ops::Div<w> for i64 {
-    type Output = w;
-    fn div(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Div<w_> for i64 {
+    type Output = w_;
+    fn div(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Neg for w {
-    type Output = w;
-    fn neg(self) -> w {
-        w(Rc::new(RefCell::new(Some(-*self.0.borrow().as_ref().unwrap()))))
+impl std::ops::Neg for w_ {
+    type Output = w_;
+    fn neg(self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(-*self.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Rem for w {
-    type Output = w;
-    fn rem(self, other: Self) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Rem for w_ {
+    type Output = w_;
+    fn rem(self, other: Self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Rem<i64> for w {
-    type Output = w;
-    fn rem(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+impl std::ops::Rem<i64> for w_ {
+    type Output = w_;
+    fn rem(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
     }
 }
 
-impl std::ops::Rem<w> for i64 {
-    type Output = w;
-    fn rem(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::Rem<w_> for i64 {
+    type Output = w_;
+    fn rem(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::BitAnd for w {
-    type Output = w;
-    fn bitand(self, other: Self) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::BitAnd for w_ {
+    type Output = w_;
+    fn bitand(self, other: Self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::BitAnd<i64> for w {
-    type Output = w;
-    fn bitand(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & other))))
+impl std::ops::BitAnd<i64> for w_ {
+    type Output = w_;
+    fn bitand(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & other))))
     }
 }
 
-impl std::ops::BitAnd<w> for i64 {
-    type Output = w;
-    fn bitand(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some(self & *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::BitAnd<w_> for i64 {
+    type Output = w_;
+    fn bitand(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some(self & *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::BitOr for w {
-    type Output = w;
-    fn bitor(self, other: Self) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::BitOr for w_ {
+    type Output = w_;
+    fn bitor(self, other: Self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::BitOr<i64> for w {
-    type Output = w;
-    fn bitor(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | other))))
+impl std::ops::BitOr<i64> for w_ {
+    type Output = w_;
+    fn bitor(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | other))))
     }
 }
 
-impl std::ops::BitOr<w> for i64 {
-    type Output = w;
-    fn bitor(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some(self | *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::BitOr<w_> for i64 {
+    type Output = w_;
+    fn bitor(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some(self | *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::BitXor for w {
-    type Output = w;
-    fn bitxor(self, other: Self) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::BitXor for w_ {
+    type Output = w_;
+    fn bitxor(self, other: Self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::BitXor<i64> for w {
-    type Output = w;
-    fn bitxor(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ other))))
+impl std::ops::BitXor<i64> for w_ {
+    type Output = w_;
+    fn bitxor(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ other))))
     }
 }
 
-impl std::ops::BitXor<w> for i64 {
-    type Output = w;
-    fn bitxor(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some(self ^ *other.0.borrow().as_ref().unwrap()))))
+impl std::ops::BitXor<w_> for i64 {
+    type Output = w_;
+    fn bitxor(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some(self ^ *other.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Not for w {
-    type Output = w;
-    fn not(self) -> w {
-        w(Rc::new(RefCell::new(Some(!*self.0.borrow().as_ref().unwrap()))))
+impl std::ops::Not for w_ {
+    type Output = w_;
+    fn not(self) -> w_ {
+        w_(Rc::new(RefCell::new(Some(!*self.0.borrow().as_ref().unwrap()))))
     }
 }
 
-impl std::ops::Shl for w {
-    type Output = w;
-    fn shl(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl for w_ {
+    type Output = w_;
+    fn shl(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shl<i32> for w {
-    type Output = w;
-    fn shl(self, other: i32) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl<i32> for w_ {
+    type Output = w_;
+    fn shl(self, other: i32) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shl<i8> for w {
-    type Output = w;
-    fn shl(self, other: i8) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl<i8> for w_ {
+    type Output = w_;
+    fn shl(self, other: i8) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shl<i16> for w {
-    type Output = w;
-    fn shl(self, other: i16) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl<i16> for w_ {
+    type Output = w_;
+    fn shl(self, other: i16) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shl<i64> for w {
-    type Output = w;
-    fn shl(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl<i64> for w_ {
+    type Output = w_;
+    fn shl(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shl<u32> for w {
-    type Output = w;
-    fn shl(self, other: u32) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl<u32> for w_ {
+    type Output = w_;
+    fn shl(self, other: u32) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shl<u8> for w {
-    type Output = w;
-    fn shl(self, other: u8) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl<u8> for w_ {
+    type Output = w_;
+    fn shl(self, other: u8) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shl<u16> for w {
-    type Output = w;
-    fn shl(self, other: u16) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl<u16> for w_ {
+    type Output = w_;
+    fn shl(self, other: u16) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shl<u64> for w {
-    type Output = w;
-    fn shl(self, other: u64) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl<u64> for w_ {
+    type Output = w_;
+    fn shl(self, other: u64) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shl<usize> for w {
-    type Output = w;
-    fn shl(self, other: usize) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+impl std::ops::Shl<usize> for w_ {
+    type Output = w_;
+    fn shl(self, other: usize) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr for w {
-    type Output = w;
-    fn shr(self, other: w) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr for w_ {
+    type Output = w_;
+    fn shr(self, other: w_) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr<i32> for w {
-    type Output = w;
-    fn shr(self, other: i32) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr<i32> for w_ {
+    type Output = w_;
+    fn shr(self, other: i32) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr<i8> for w {
-    type Output = w;
-    fn shr(self, other: i8) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr<i8> for w_ {
+    type Output = w_;
+    fn shr(self, other: i8) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr<i16> for w {
-    type Output = w;
-    fn shr(self, other: i16) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr<i16> for w_ {
+    type Output = w_;
+    fn shr(self, other: i16) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr<i64> for w {
-    type Output = w;
-    fn shr(self, other: i64) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr<i64> for w_ {
+    type Output = w_;
+    fn shr(self, other: i64) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr<u32> for w {
-    type Output = w;
-    fn shr(self, other: u32) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr<u32> for w_ {
+    type Output = w_;
+    fn shr(self, other: u32) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr<u8> for w {
-    type Output = w;
-    fn shr(self, other: u8) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr<u8> for w_ {
+    type Output = w_;
+    fn shr(self, other: u8) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr<u16> for w {
-    type Output = w;
-    fn shr(self, other: u16) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr<u16> for w_ {
+    type Output = w_;
+    fn shr(self, other: u16) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr<u64> for w {
-    type Output = w;
-    fn shr(self, other: u64) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr<u64> for w_ {
+    type Output = w_;
+    fn shr(self, other: u64) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl std::ops::Shr<usize> for w {
-    type Output = w;
-    fn shr(self, other: usize) -> w {
-        w(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+impl std::ops::Shr<usize> for w_ {
+    type Output = w_;
+    fn shr(self, other: usize) -> w_ {
+        w_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
-impl Eq for w {}
+impl Eq for w_ {}
 
-impl Ord for w {
+impl Ord for w_ {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         let __left = { self.0.borrow().as_ref().cloned() };
         let __right = { other.0.borrow().as_ref().cloned() };

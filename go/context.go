@@ -1201,18 +1201,28 @@ func localScalarTypeIsHoisted(obj types.Object) bool {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg != typeName.Pkg() {
+	if typeInfo == nil {
 		return false
 	}
-	counts, ok := localScalarTypeNameCounts[typeInfo.info]
+	return localTypeNameIsUnique(typeName, typeInfo.info, typeInfo.pkg)
+}
+
+// localTypeNameIsUnique reports whether typeName, of package pkg, is the
+// only type of the package with its name, in any scope, by info's
+// definitions.
+func localTypeNameIsUnique(typeName *types.TypeName, info *types.Info, pkg *types.Package) bool {
+	if info == nil || pkg == nil || pkg != typeName.Pkg() {
+		return false
+	}
+	counts, ok := localScalarTypeNameCounts[info]
 	if !ok {
 		counts = map[string]int{}
-		for _, def := range typeInfo.info.Defs {
-			if def, ok := def.(*types.TypeName); ok && def.Pkg() == typeInfo.pkg {
+		for _, def := range info.Defs {
+			if def, ok := def.(*types.TypeName); ok && def.Pkg() == pkg {
 				counts[def.Name()]++
 			}
 		}
-		localScalarTypeNameCounts[typeInfo.info] = counts
+		localScalarTypeNameCounts[info] = counts
 	}
 	return counts[typeName.Name()] == 1
 }

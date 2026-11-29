@@ -8,4 +8,9 @@ func report() {
 	var y any = t
 	z := y
 	fmt.Printf("%.1f %T %v\n", t, y, z)
+	// v is a name the generated helpers bind, so the hoisted type is
+	// renamed.
+	type v int
+	var boxed any = v(7)
+	fmt.Printf("%v %T\n", boxed, boxed)
 }

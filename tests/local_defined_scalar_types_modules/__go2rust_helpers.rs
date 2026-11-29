@@ -712,6 +712,8 @@ fn format_any(value: &dyn Any) -> String {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<crate::other::Celsius>() {
         format!("{}", v)
+    } else if let Some(v) = value.downcast_ref::<crate::other::v_>() {
+        format!("{}", v)
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -742,6 +744,7 @@ fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<Count>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<crate::other::Celsius>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<crate::other::v_>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     None
 }
 
@@ -863,6 +866,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Count>() { return "main.Count" }
     if val.is::<GoNilAny>() { return "<nil>" }
     if val.is::<crate::other::Celsius>() { return "main.Celsius" }
+    if val.is::<crate::other::v_>() { return "main.v" }
     std::any::type_name_of_val(val)
 }
 
@@ -930,6 +934,9 @@ fn go_format_named_basic_value(__value: &dyn Any) -> Option<Box<dyn Any>> {
         return Some(Box::new((*__v.0.borrow().as_ref().unwrap()).clone()));
     }
     if let Some(__v) = __value.downcast_ref::<crate::other::Celsius>() {
+        return Some(Box::new((*__v.0.borrow().as_ref().unwrap()).clone()));
+    }
+    if let Some(__v) = __value.downcast_ref::<crate::other::v_>() {
         return Some(Box::new((*__v.0.borrow().as_ref().unwrap()).clone()));
     }
     None

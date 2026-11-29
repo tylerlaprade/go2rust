@@ -4527,6 +4527,25 @@ func recordHelperBindingTypeRenames(renames map[string]map[string]string, files 
 			}
 		}
 	}
+	// A defined basic type declared in a function whose name is the
+	// package's only one is hoisted to the top level, where the helpers'
+	// bindings meet it as they do a package-level type.
+	for _, def := range info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Parent() == nil || typeName.Pkg() == nil || typeName.Parent() == typeName.Pkg().Scope() {
+			continue
+		}
+		if _, basic := typeName.Type().Underlying().(*types.Basic); !basic || !helperBindingTypeNeedsRename(typeName) {
+			continue
+		}
+		if !localTypeNameIsUnique(typeName, info, typeName.Pkg()) {
+			continue
+		}
+		if used == nil {
+			used = helperBindingRenameUsedNames(info)
+		}
+		recordHelperBindingTypeRename(renames, typeName, used)
+	}
 }
 
 func helperBindingTypeNeedsRename(typeName *types.TypeName) bool {

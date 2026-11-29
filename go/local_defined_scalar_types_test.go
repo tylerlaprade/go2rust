@@ -118,10 +118,37 @@ func main() {
 	fmt.Println(x, f(3))
 }
 `)
-	if !strings.Contains(rust, "\npub struct n(") {
+	// n may also be renamed n_, as a type named like a helper binding is;
+	// either way no binding of f takes the tuple struct's name.
+	switch {
+	case strings.Contains(rust, "\npub struct n("):
+		if strings.Contains(rust, "fn f(n: ") || strings.Contains(rust, "fn f(mut n: ") {
+			t.Fatalf("f's parameter must not shadow the tuple struct n:\n%s", rust)
+		}
+	case strings.Contains(rust, "\npub struct n_("):
+		if strings.Contains(rust, "fn f(n_: ") || strings.Contains(rust, "fn f(mut n_: ") {
+			t.Fatalf("f's parameter must not shadow the tuple struct n_:\n%s", rust)
+		}
+	default:
 		t.Fatalf("the local type is hoisted:\n%s", rust)
 	}
-	if strings.Contains(rust, "fn f(n: ") || strings.Contains(rust, "fn f(mut n: ") {
-		t.Fatalf("f's parameter must not shadow the tuple struct n:\n%s", rust)
+}
+
+// TestHoistedLocalTypeNamedLikeHelperBindingIsRenamed checks that a hoisted
+// local type named like a binding of the generated helpers, v, gets the
+// collision-safe name a package-level one gets.
+func TestHoistedLocalTypeNamedLikeHelperBindingIsRenamed(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	type v int
+	var a any = v(1)
+	fmt.Println(a)
+}
+`)
+	if strings.Contains(rust, "\npub struct v(") || !strings.Contains(rust, "\npub struct v_(") {
+		t.Fatalf("the hoisted v is renamed v_:\n%s", rust)
 	}
 }
