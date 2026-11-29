@@ -1339,7 +1339,7 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 // map[int][]int{0: s}, a conversion that makes a value of its own,
 // []byte(s), and &T{...}, which makes its value where it is. Of another
 // literal, only an element it boxes into an interface, k in [1]any{k}, is
-// staged whole.
+// staged whole, as is the key a map[any] index boxes, k in m[k].
 func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr {
 	if !r.callsOrReceives(e) {
 		return e
@@ -1365,6 +1365,11 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 		return &ast.UnaryExpr{Op: t.Op, X: r.stageCalls(t.X, early)}
 	case *ast.IndexExpr:
 		x := r.stageCalls(t.X, early)
+		if r.mapIndexBoxesKey(t) {
+			// m[k] of a map[any]int: gc boxes k where the index is, as
+			// it does a call, so the lookup finds what k held first.
+			return &ast.IndexExpr{X: x, Index: stage(t.Index)}
+		}
 		return &ast.IndexExpr{X: x, Index: r.stageCalls(t.Index, early)}
 	case *ast.SelectorExpr:
 		if selection := r.info.Selections[t]; selection != nil && selection.Kind() == types.FieldVal {
@@ -1428,6 +1433,25 @@ func (r *pointerSlotRewriter) isSlotGet(call *ast.CallExpr) bool {
 		return ok && strings.HasPrefix(named.Obj().Name(), pointerSlotTypePrefix)
 	}
 	return false
+}
+
+// mapIndexBoxesKey reports whether e, an index into a map with interface
+// keys, boxes a key that is not a constant, nil, an interface or one
+// pointer: gc boxes it where the index is, as it does a call, so m[k]
+// looks up what k held before the statement's calls ran.
+func (r *pointerSlotRewriter) mapIndexBoxesKey(e *ast.IndexExpr) bool {
+	mapType := r.typeOf(e.X)
+	if mapType == nil {
+		return false
+	}
+	m, ok := types.Unalias(mapType).Underlying().(*types.Map)
+	if !ok {
+		return false
+	}
+	if tv, ok := r.info.Types[e.Index]; ok && (tv.Value != nil || tv.IsNil()) {
+		return false
+	}
+	return conversionCopiesValue(m.Key(), r.typeOf(e.Index))
 }
 
 // literalElemBoxed reports whether the non-map literal lit puts its i-th
@@ -1520,6 +1544,10 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 			}
 		case *ast.SliceExpr:
 			found = true
+		case *ast.IndexExpr:
+			if r.mapIndexBoxesKey(n) {
+				found = true
+			}
 		case *ast.CompositeLit:
 			if r.isMapLiteral(n) {
 				found = true

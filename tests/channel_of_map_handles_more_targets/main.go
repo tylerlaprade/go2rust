@@ -42,6 +42,20 @@ func main() {
 	maps[index(ch)], ok = <-ch
 	fmt.Println(maps[1], ok)
 
+	// 5b: f() and g() run in order, and the index reads k at the write,
+	// after both: wide[11] gets the map.
+	k := 0
+	f := func() int { k = 1; return 1 }
+	g := func() chan map[string]int {
+		k = 10
+		ready := make(chan map[string]int, 1)
+		ready <- map[string]int{"k": 11}
+		return ready
+	}
+	wide := make([]map[string]int, 12)
+	wide[k+f()], ok = <-g()
+	fmt.Println(wide[11], wide[2] == nil, ok)
+
 	// 6: a parenthesized assignment to a range variable.
 	ch <- map[string]int{"z": 6}
 	close(ch)

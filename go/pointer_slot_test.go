@@ -580,3 +580,38 @@ func main() {
 		t.Errorf("a constant element should not be read before the values:\n%s", out)
 	}
 }
+
+// TestPointerSlotsBoxMapIndexKeysInPlace checks that the key a map[any]
+// index boxes in a target's operand is read before the values' calls, as
+// gc boxes it where the index is: a[m[k]] looks up what k held before
+// move() ran.
+func TestPointerSlotsBoxMapIndexKeysInPlace(t *testing.T) {
+	out, ok := rewritePointerSlotsSource(t, `package main
+
+func move() *int { return nil }
+
+func main() {
+	x := 0
+	q := &x
+	pq := &q
+	k := 1
+	m := map[any]int{}
+	a := []int{0, 0}
+	*pq, a[m[k]], a[m[2]] = move(), 1, 2
+}
+`)
+	if !ok {
+		t.Fatal("the rewrite kept the file")
+	}
+	values := strings.Index(out, "= move(), 1, 2")
+	if values < 0 {
+		t.Fatalf("missing the values' assignment:\n%s", out)
+	}
+	before := out[:values]
+	if strings.Count(before, " := k\n") != 1 {
+		t.Errorf("m[k] should box k before the values:\n%s", out)
+	}
+	if strings.Contains(before, ":= 2\n") {
+		t.Errorf("a constant key should not be read before the values:\n%s", out)
+	}
+}

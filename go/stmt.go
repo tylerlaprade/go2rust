@@ -12706,14 +12706,15 @@ func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, un
 			targets[i] = &copied
 		}
 		for _, part := range parts {
-			if !expressionCallsOrReceives(*part) {
-				continue
-			}
-			partType := typeInfo.GetType(*part)
-			def, use := newVar((*part).Pos(), freshParallelAssignmentTempName("__recv_operand"), partType)
-			TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: (*part).Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{*part}}, fnType, fileSet)
-			out.WriteString(" ")
-			*part = use()
+			// Each call in the operand runs now, in order; what it only
+			// reads, k in maps[k+f()], is read at the write, after the
+			// receive's calls, as gc reads it.
+			*part = stageOperandCalls(*part, func(call ast.Expr) ast.Expr {
+				def, use := newVar(call.Pos(), freshParallelAssignmentTempName("__recv_operand"), typeInfo.GetType(call))
+				TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: call.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{call}}, fnType, fileSet)
+				out.WriteString(" ")
+				return use()
+			})
 		}
 	}
 	valueDef, valueUse := newVar(unary.Pos(), freshParallelAssignmentTempName("__recv_value"), chanType.Elem())
@@ -12728,6 +12729,48 @@ func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, un
 	}
 	out.WriteString(" }")
 	return true
+}
+
+// stageOperandCalls rebuilds e with each call or receive in it, and each &&
+// or ||, replaced by what stage gives for it, a temporary that holds its
+// value, and leaves the plain reads around them in place. A rebuilt node
+// takes the type of the node it replaces.
+func stageOperandCalls(e ast.Expr, stage func(ast.Expr) ast.Expr) ast.Expr {
+	if !expressionCallsOrReceives(e) {
+		return e
+	}
+	info := GetTypeInfo().info
+	keep := func(old, rebuilt ast.Expr) ast.Expr {
+		if tv, ok := info.Types[old]; ok {
+			info.Types[rebuilt] = tv
+		}
+		return rebuilt
+	}
+	switch t := e.(type) {
+	case *ast.ParenExpr:
+		return keep(t, &ast.ParenExpr{Lparen: t.Lparen, X: stageOperandCalls(t.X, stage), Rparen: t.Rparen})
+	case *ast.BinaryExpr:
+		if t.Op != token.LAND && t.Op != token.LOR {
+			x := stageOperandCalls(t.X, stage)
+			return keep(t, &ast.BinaryExpr{X: x, OpPos: t.OpPos, Op: t.Op, Y: stageOperandCalls(t.Y, stage)})
+		}
+	case *ast.UnaryExpr:
+		if t.Op != token.ARROW && t.Op != token.AND {
+			return keep(t, &ast.UnaryExpr{OpPos: t.OpPos, Op: t.Op, X: stageOperandCalls(t.X, stage)})
+		}
+	case *ast.IndexExpr:
+		x := stageOperandCalls(t.X, stage)
+		return keep(t, &ast.IndexExpr{X: x, Lbrack: t.Lbrack, Index: stageOperandCalls(t.Index, stage), Rbrack: t.Rbrack})
+	case *ast.SelectorExpr:
+		if selection := info.Selections[t]; selection != nil && selection.Kind() == types.FieldVal {
+			rebuilt := &ast.SelectorExpr{X: stageOperandCalls(t.X, stage), Sel: t.Sel}
+			info.Selections[rebuilt] = selection
+			return keep(t, rebuilt)
+		}
+	case *ast.StarExpr:
+		return keep(t, &ast.StarExpr{Star: t.Star, X: stageOperandCalls(t.X, stage)})
+	}
+	return stage(e)
 }
 
 // writeMapHandleChannelSendValue writes the value ch <- m sends on a channel
