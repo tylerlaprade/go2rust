@@ -1540,4 +1540,7 @@ fn main() {
     let mut line: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(Line { inner: Arc::new(Mutex::new(Some(Box::new(Point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
     print!("{} {}\n", format!("{:#}", go_format_plus(true, || { let __text = match line.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{:#}", (*show(go_any_handle_copy(&x)).lock().unwrap().as_ref().unwrap())));
     print!("{:#}\n", "format_any".to_string());
+
+        // Sprint inside a %+v prints its operand as %v does.
+    print!("{} {}\n", format!("{:#}", (*Arc::new(Mutex::new(Some(format!("{}", go_format_plus(false, || format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })))))).lock().unwrap().as_ref().unwrap())), format!("{:#}", go_format_plus(true, || { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })));
 }

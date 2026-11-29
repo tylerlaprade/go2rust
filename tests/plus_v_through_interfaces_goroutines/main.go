@@ -57,4 +57,6 @@ func main() {
 	var line any = Line{inner: Point{3, 4}}
 	fmt.Printf("%+v %+v\n", line, show(x))
 	fmt.Printf("%+v\n", "format_any")
+	// Sprint inside a %+v prints its operand as %v does.
+	fmt.Printf("%+v %+v\n", fmt.Sprint(x), x)
 }

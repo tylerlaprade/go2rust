@@ -574,15 +574,18 @@ func transpileBuiltinPrintMacro(out *strings.Builder, call *ast.CallExpr, macro 
 }
 
 func transpilePrintArgString(out *strings.Builder, arg ast.Expr) {
-	if formatArgSetsPlusFlag(arg) {
-		// Print and Println print as %v does: what a %+v around this call
-		// set stays out of it (#330).
-		writeFormatPlusScope(out, printArgPlusV, func(out *strings.Builder) {
-			transpilePrintArgStringValue(out, arg)
-		})
-		return
-	}
-	transpilePrintArgStringValue(out, arg)
+	// Print, Println and Sprint print each operand as %v does, even when the
+	// call is itself the operand of a %+v: fmt.Printf("%+v", fmt.Sprint(x))
+	// prints x without field names (#330).
+	withPrintArgPlusVVerb(false, 0, func() {
+		if formatArgSetsPlusFlag(arg) {
+			writeFormatPlusScope(out, false, func(out *strings.Builder) {
+				transpilePrintArgStringValue(out, arg)
+			})
+			return
+		}
+		transpilePrintArgStringValue(out, arg)
+	})
 }
 
 func transpilePrintArgStringValue(out *strings.Builder, arg ast.Expr) {

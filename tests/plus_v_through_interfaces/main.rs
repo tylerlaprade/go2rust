@@ -1293,4 +1293,7 @@ fn main() {
     let mut line: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Line { inner: Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() }) as Box<dyn Any>)));
     print!("{:#} {:#}\n", go_format_plus(true, || match line.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), (*show(go_any_handle_copy(&x)).borrow().as_ref().unwrap()));
     print!("{:#}\n", "format_any".to_string());
+
+        // Sprint inside a %+v prints its operand as %v does.
+    print!("{:#} {:#}\n", (*Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || format!("{}", match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })))))).borrow().as_ref().unwrap()), go_format_plus(true, || match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 }

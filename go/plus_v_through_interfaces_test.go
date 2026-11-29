@@ -121,3 +121,26 @@ func TestFormatPlusFlagHelperTracking(t *testing.T) {
 		t.Fatalf("a text arm prints as before, got %q", got)
 	}
 }
+
+// TestPlusVDoesNotReachSprintOperands checks that fmt.Sprint nested in a %+v
+// argument prints its operand as %v does: its operands are lowered outside
+// the enclosing verb.
+func TestPlusVDoesNotReachSprintOperands(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Point struct{ X int }
+
+func main() {
+	var x any = Point{1}
+	fmt.Printf("%+v\n", fmt.Sprint(x))
+}
+`)
+	if strings.Contains(rust, "go_format_plus(true, || ") {
+		t.Fatalf("Sprint's operand must not take the enclosing %%+v:\n%s", rust)
+	}
+	if !strings.Contains(rust, "go_format_plus(false, || ") {
+		t.Fatalf("Sprint's operand should print with the flag off:\n%s", rust)
+	}
+}
