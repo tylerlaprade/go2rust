@@ -901,7 +901,7 @@ pub fn compute() -> bool {
         { let new_val = true; *(*tset_defer_captured.borrow().as_ref().unwrap()).complete.borrow_mut() = Some(new_val); };
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
-        { let __map_key = "x".to_string(); let __map_value = tset.clone(); (*seen.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = "x".to_string(); let __map_value = tset.clone(); (*seen.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         {
         let __return_value = false;
         // Execute deferred functions

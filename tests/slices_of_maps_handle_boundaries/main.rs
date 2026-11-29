@@ -745,9 +745,9 @@ fn main() {
     go_install_panic_exit();
     let mut s = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(1i64))))]))))])));
     let mut m = (*s.borrow().as_ref().unwrap())[(0) as usize].clone();
-    { let __map_key = "y".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "y".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     let mut r = first(s.clone());
-    { let __map_key = "z".to_string(); let __map_value = Rc::new(RefCell::new(Some(3))); (*r.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "z".to_string(); let __map_value = Rc::new(RefCell::new(Some(3))); (*r.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {} {}", format!("{}", ({ let __len = (*(*s.borrow().as_ref().unwrap())[(0) as usize].clone().borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = (*s.borrow().as_ref().unwrap())[(0) as usize].clone().clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"y".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*r.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut n = Rc::new(RefCell::new(Some(vec![vec![Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(1i64))))]))))]])));
     println!("{}", format!("{}", { let __map_holder = (*n.borrow().as_ref().unwrap())[(0) as usize].clone()[(0) as usize].clone().clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));

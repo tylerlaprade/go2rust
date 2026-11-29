@@ -959,9 +959,9 @@ fn main() {
     ::math_bits::__go_init_all();
 
     let mut ages = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::new())));
-    { let __map_key = "Alice".to_string(); let __map_value = Rc::new(RefCell::new(Some(25))); (*ages.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "Bob".to_string(); let __map_value = Rc::new(RefCell::new(Some(30))); (*ages.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "Charlie".to_string(); let __map_value = Rc::new(RefCell::new(Some(35))); (*ages.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "Alice".to_string(); let __map_value = Rc::new(RefCell::new(Some(25))); (*ages.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "Bob".to_string(); let __map_value = Rc::new(RefCell::new(Some(30))); (*ages.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "Charlie".to_string(); let __map_value = Rc::new(RefCell::new(Some(35))); (*ages.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", "Ages map:".to_string()), format!("{}", format_map(&ages)));
     let mut colors = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<String>>>>::from([("red".to_string(), Rc::new(RefCell::new(Some("#FF0000".to_string())))), ("green".to_string(), Rc::new(RefCell::new(Some("#00FF00".to_string())))), ("blue".to_string(), Rc::new(RefCell::new(Some("#0000FF".to_string()))))]))));
     println!("{} {}", format!("{}", "Colors map:".to_string()), format!("{}", format_map(&colors)));

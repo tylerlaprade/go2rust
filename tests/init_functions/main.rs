@@ -870,8 +870,8 @@ fn __go_init_1() {
 
         // Initialize map
     { let new_val = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<String>>>>::new()))).clone(); configData.set(new_val); };
-    { let __map_key = "version".to_string(); let __map_value = Rc::new(RefCell::new(Some("1.0".to_string()))); (*configData.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "author".to_string(); let __map_value = Rc::new(RefCell::new(Some("go2rust".to_string()))); (*configData.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "version".to_string(); let __map_value = Rc::new(RefCell::new(Some("1.0".to_string()))); (*configData.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "author".to_string(); let __map_value = Rc::new(RefCell::new(Some("go2rust".to_string()))); (*configData.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
 /// Third init function
@@ -882,8 +882,8 @@ fn __go_init_2() {
     }
 
         // Add more config
-    { let __map_key = "build".to_string(); let __map_value = Rc::new(RefCell::new(Some("debug".to_string()))); (*configData.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "target".to_string(); let __map_value = Rc::new(RefCell::new(Some("rust".to_string()))); (*configData.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "build".to_string(); let __map_value = Rc::new(RefCell::new(Some("debug".to_string()))); (*configData.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "target".to_string(); let __map_value = Rc::new(RefCell::new(Some("rust".to_string()))); (*configData.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
 pub fn compute_initial_value() -> i64 {

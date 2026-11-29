@@ -801,7 +801,7 @@ impl Table {
 
     pub fn write(&mut self, k: Arc<Mutex<Option<String>>>, v: Arc<Mutex<Option<i64>>>) {
         self.lock();
-        { let __map_key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some((*v.lock().unwrap().as_ref().unwrap()).clone()))); (*self.m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some((*v.lock().unwrap().as_ref().unwrap()).clone()))); (*self.m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         self.unlock();
     }
 
@@ -872,7 +872,7 @@ impl Registry {
     /// Bump locks through Table's mutex from a method of Registry.
     pub fn bump(&mut self, k: Arc<Mutex<Option<String>>>) {
         self.lock();
-        { let __map_holder = (*self.table.lock().unwrap().as_ref().unwrap()).m.clone(); let __key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+        { let __map_holder = (*self.table.lock().unwrap().as_ref().unwrap()).m.clone(); let __key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
         self.unlock();
     }
 
@@ -1125,7 +1125,7 @@ fn main() {
     let mut t = Arc::new(Mutex::new(Some(Table { m: Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))), ..Default::default() })));
     { let __recv = t.clone(); let __recv_ptr: *mut Table = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Table }; let __result = unsafe { &mut *__recv_ptr }.write(Arc::new(Mutex::new(Some("b".to_string()))), Arc::new(Mutex::new(Some(2)))); __result };
     { let __sync_value = (*t.lock().unwrap().as_ref().unwrap()).__go_rw_mutex(); __sync_value }.lock();
-    { let __map_key = "c".to_string(); let __map_value = Arc::new(Mutex::new(Some(3))); (*(*t.lock().unwrap().as_ref().unwrap()).m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "c".to_string(); let __map_value = Arc::new(Mutex::new(Some(3))); (*(*t.lock().unwrap().as_ref().unwrap()).m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __sync_value = (*t.lock().unwrap().as_ref().unwrap()).__go_rw_mutex(); __sync_value }.unlock();
     { let __sync_value = (*t.lock().unwrap().as_ref().unwrap()).__go_rw_mutex(); __sync_value }.r_lock();
     let mut keys = Arc::new(Mutex::new(Some(Vec::<String>::new())));

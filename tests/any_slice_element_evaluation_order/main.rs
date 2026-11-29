@@ -1742,7 +1742,7 @@ pub fn move_at(i: Arc<Mutex<Option<i64>>>) -> i64 {
 /// Go looks the row up after both calls.
 pub fn replace_key(i: Arc<Mutex<Option<i64>>>) -> i64 {
     { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "replace".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
-    { let __map_key = 0; let __map_value = Arc::new(Mutex::new(Some(vec![Box::new(20i64) as Box<dyn Any + Send + Sync>]))); (*byKey.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = 0; let __map_value = Arc::new(Mutex::new(Some(vec![Box::new(20i64) as Box<dyn Any + Send + Sync>]))); (*byKey.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     return { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v };
 }
 

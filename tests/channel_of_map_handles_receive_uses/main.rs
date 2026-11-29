@@ -304,7 +304,7 @@ fn main() {
     let mut p = Arc::new(Mutex::new(Some(pipe { ch: GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(1 as usize), ..Default::default() })));
     { let __channel = (*p.lock().unwrap().as_ref().unwrap()).ch.clone(); __channel }.send(m.clone());
     let mut got = { let __channel = (*p.lock().unwrap().as_ref().unwrap()).ch.clone(); __channel }.recv().unwrap_or_default();
-    { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*got.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*got.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     ch.send(m.clone());
     println!("{}", format!("{}", format_map(&ch.recv().unwrap_or_default())));
@@ -327,7 +327,7 @@ fn main() {
     other.send(m.clone());
     ch.send(other.recv().unwrap_or_default());
     let mut fwd = ch.recv().unwrap_or_default();
-    { let __map_key = "d".to_string(); let __map_value = Arc::new(Mutex::new(Some(4))); (*fwd.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "d".to_string(); let __map_value = Arc::new(Mutex::new(Some(4))); (*fwd.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut recv: GoChannel<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>> = ch.clone();
     ch.send(Arc::new(Mutex::new(None::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>)));
@@ -335,7 +335,7 @@ fn main() {
     let mut cc = GoChannel::<Counts>::new_buffered(1 as usize);
     cc.send(Counts(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("x".to_string(), Arc::new(Mutex::new(Some(1i64))))]))))));
     let mut c = Arc::new(Mutex::new(Some(cc.recv().unwrap_or_default())));
-    { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }));
     let mut sel = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(1 as usize);
     {
@@ -350,7 +350,7 @@ fn main() {
     }
     }
     let mut back = sel.recv().unwrap_or_default();
-    { let __map_key = "e".to_string(); let __map_value = Arc::new(Mutex::new(Some(5))); (*back.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "e".to_string(); let __map_value = Arc::new(Mutex::new(Some(5))); (*back.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut later: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
     ch.send(m.clone());

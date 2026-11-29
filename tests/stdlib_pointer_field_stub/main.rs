@@ -879,7 +879,7 @@ pub fn has_selector_name(sel: Rc<RefCell<Option<ast_SelectorExpr>>>) -> bool {
 
 pub fn selector_name_map(sel: Rc<RefCell<Option<ast_SelectorExpr>>>) -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<String>>>>>>> {
     let mut names = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<String>>>>::new())));
-    { let __map_key = "selector".to_string(); let __map_value = (*{ let __base = (*sel.borrow().as_ref().unwrap()).sel.clone(); __base }.borrow().as_ref().unwrap()).name.clone(); (*names.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "selector".to_string(); let __map_value = (*{ let __base = (*sel.borrow().as_ref().unwrap()).sel.clone(); __base }.borrow().as_ref().unwrap()).name.clone(); (*names.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     return names.clone();
 }
 
