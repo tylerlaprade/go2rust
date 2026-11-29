@@ -215,6 +215,10 @@ type HelperTracker struct {
 	// stub crate provides; GoSlice is one of them.
 	omitGoSlice   bool
 	anyCloneTypes map[string]bool
+	// anyEqTypes maps the payload type of a comparable value boxed into an
+	// interface to how go_any_values_eq compares two of them: "value" with
+	// its Go equality, "pointer" by address (#423).
+	anyEqTypes map[string]string
 	// anyTypeNames maps the Rust payload type of a value boxed into an empty
 	// interface to the name Go's %T prints for it.
 	anyTypeNames map[string]string
@@ -423,7 +427,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsAnyEq {
-		generateAnyEquality(&result)
+		generateAnyEquality(&result, ht.anyEqTypes)
 	}
 
 	if ht.needsGoNilAny {
@@ -2457,7 +2461,7 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
 `, visibility)
 }
 
-func generateAnyEquality(out *strings.Builder) {
+func generateAnyEquality(out *strings.Builder, eqTypes map[string]string) {
 	TrackImport("Any")
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
@@ -2500,9 +2504,14 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
-    panic!("interface comparison with uncomparable dynamic type")
+`)
+		usesProbe := writeAnyEqualityTypeArms(out, eqTypes, true)
+		out.WriteString(`    panic!("interface comparison with uncomparable dynamic type")
 }
 `)
+		if usesProbe {
+			writeAnyEqualityProbe(out)
+		}
 		return
 	}
 	TrackImport("Rc")
@@ -2545,7 +2554,76 @@ fn go_any_values_eq(left: &dyn Any, right: &dyn Any) -> bool {
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
-    panic!("interface comparison with uncomparable dynamic type")
+`)
+	usesProbe := writeAnyEqualityTypeArms(out, eqTypes, false)
+	out.WriteString(`    panic!("interface comparison with uncomparable dynamic type")
+}
+`)
+	if usesProbe {
+		writeAnyEqualityProbe(out)
+	}
+}
+
+// writeAnyEqualityTypeArms writes go_any_values_eq's arms for the program's
+// comparable types boxed into an interface (#423). A value compares with its
+// Go equality, through GoAnyEqProbe, which panics as Go does when the Rust
+// type has no equality to compare with; a pointer compares by address, and
+// two nil pointers of one type are equal. It reports whether an arm uses
+// GoAnyEqProbe.
+func writeAnyEqualityTypeArms(out *strings.Builder, eqTypes map[string]string, concurrent bool) bool {
+	names := make([]string, 0, len(eqTypes))
+	for rustType := range eqTypes {
+		names = append(names, rustType)
+	}
+	slices.Sort(names)
+	usesProbe := false
+	ptrEq, isNone := "Rc::ptr_eq", ".borrow().is_none()"
+	if concurrent {
+		// The cell a pointer points to can be one go_any_eq holds locked,
+		// x's own in x = &x: a cell that is locked is not looked into, and
+		// holds a value, as one being compared does.
+		ptrEq, isNone = "Arc::ptr_eq", ".try_lock().map_or(false, |__guard| __guard.is_none())"
+	}
+	for _, rustType := range names {
+		trackImportsForAnyPayloadType(rustType)
+		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { return right.downcast_ref::<" + rustType + ">().map_or(false, |r| ")
+		switch eqTypes[rustType] {
+		case "pointer":
+			out.WriteString(ptrEq + "(v, r) || (v" + isNone + " && r" + isNone + ")")
+		case "pointer-address":
+			out.WriteString(ptrEq + "(v, r)")
+		default:
+			out.WriteString("(&GoAnyEqProbe(v, r)).go_any_eq_probe()")
+			usesProbe = true
+		}
+		out.WriteString("); }\n")
+	}
+	return usesProbe
+}
+
+// writeAnyEqualityProbe writes GoAnyEqProbe, which compares two values of a
+// type with its PartialEq, the Go equality the type's declaration writes, or
+// panics as Go does for a type with none: method lookup takes the
+// PartialEq impl when there is one, and the impl on a reference otherwise.
+func writeAnyEqualityProbe(out *strings.Builder) {
+	out.WriteString(`
+struct GoAnyEqProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyEqByPartialEq {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T: PartialEq> GoAnyEqByPartialEq for GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { self.0 == self.1 }
+}
+
+#[allow(dead_code)]
+trait GoAnyEqUncomparable {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T> GoAnyEqUncomparable for &GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { panic!("interface comparison with uncomparable dynamic type") }
 }
 `)
 }
