@@ -1,0 +1,11 @@
+[package]
+name = "make_any_slice"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "make_any_slice"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

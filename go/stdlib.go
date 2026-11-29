@@ -7483,6 +7483,13 @@ func transpileMake(out *strings.Builder, call *ast.CallExpr) {
 							WriteWrappedNone(&none)
 							elementType = none.String()
 						}
+						if isEmptyInterfaceSliceElem(sliceType.Elem()) {
+							// A []any element is a Box<dyn Any>, and a new
+							// one is a nil interface value (#422).
+							var nilAny strings.Builder
+							writeNilAnyBox(&nilAny)
+							elementType = nilAny.String()
+						}
 					}
 				}
 			}
@@ -9584,7 +9591,20 @@ func makeElementsNeedOwnValues(sliceTypeExpr ast.Expr) bool {
 	if _, isMap := types.Unalias(sliceType.Elem()).(*types.Map); isMap {
 		return true
 	}
+	// A Box<dyn Any> has no Clone: each []any element is a nil interface
+	// value of its own.
+	if isEmptyInterfaceSliceElem(sliceType.Elem()) {
+		return true
+	}
 	return typeNeedsGoValueClone(sliceType.Elem())
+}
+
+// isEmptyInterfaceSliceElem reports whether elem, a slice's element type,
+// is an empty interface, any or interface{}, which a slice holds as a
+// Box<dyn Any>.
+func isEmptyInterfaceSliceElem(elem types.Type) bool {
+	iface, ok := types.Unalias(elem).(*types.Interface)
+	return ok && iface.Empty()
 }
 
 // isUntypedBasic reports whether typ is an untyped constant's or nil's type.

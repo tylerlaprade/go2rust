@@ -852,7 +852,7 @@ fn main() {
         { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"map ".to_string()); };
         return m_closure_clone.clone();
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>)));
-    { let __map_holder = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>> = pick.borrow().as_ref().unwrap().clone(); (__f)() }.clone(); let __key = { let __map_key_holder = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = key.borrow().as_ref().unwrap().clone(); (__f)() }.clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __rhs = { let __f: Rc<dyn Fn() -> i64> = operand.borrow().as_ref().unwrap().clone(); (__f)() }; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
+    { let __map_operand = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>> = pick.borrow().as_ref().unwrap().clone(); (__f)() }; { let __map_holder = __map_operand.clone(); let __key = { let __map_key_holder = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = key.borrow().as_ref().unwrap().clone(); (__f)() }.clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __rhs = { let __f: Rc<dyn Fn() -> i64> = operand.borrow().as_ref().unwrap().clone(); (__f)() }; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); }; };
     println!("{} {} {}", format!("{}", "compound map assignment:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 
     let mut lists = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<i64>>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(vec![1i64]))))]))));
@@ -902,4 +902,15 @@ fn main() {
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = s.clone(); let __append_values = vec![{ let __f: Rc<dyn Fn() -> i64> = value.borrow().as_ref().unwrap().clone(); (__f)() }, { let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }]; let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); Rc::new(RefCell::new(Some(__appended))) })); *s.borrow_mut() = __slice_header; };
     println!("{} {} {}", format!("{}", "append:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));
+
+        // []byte(word) makes its slice before clear runs, so the write goes
+        // into that slice and word is left empty.
+    let mut word = Rc::new(RefCell::new(Some("a".to_string())));
+    let mut word_closure_clone = word.clone(); let mut clear = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
+        let mut word_closure_clone = word_closure_clone.clone();
+        { let new_val = "".to_string(); *word_closure_clone.borrow_mut() = Some(new_val); };
+        0
+    }) as Rc<dyn Fn() -> i64>)));
+    { let __seq = Rc::new(RefCell::new(Some(((*word.borrow().as_ref().unwrap())).as_bytes().to_go_slice()))).clone(); let __idx = ({ let __f: Rc<dyn Fn() -> i64> = clear.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __rhs = ('b' as u8) as u8; (*__seq.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {}", format!("{}", "element of a converted string:".to_string()), format!("{}", (*word.borrow().as_ref().unwrap()).len()));
 }
