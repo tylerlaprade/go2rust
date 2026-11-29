@@ -151,7 +151,8 @@ func main() {
 	for _, want := range []string{
 		"vec![Rc::new(RefCell::new(None)); (2) as usize]",
 		".inner.borrow_mut().as_mut().unwrap()).m = new_val; }",
-		"(*v.borrow()).clone().unwrap_or_default()",
+		// A channel of maps carries the map's handle (#346).
+		"ch.send(v.clone());",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)
@@ -212,10 +213,10 @@ func main() {
 	}
 }
 
-// A map bound by a channel range or a select receive is bare, as the
-// channel carried it, so as an element it is wrapped once
+// A map bound by a channel range or a select receive is the handle the
+// channel carried, which an element shares
 // (slices_of_maps_from_channel_range_and_select).
-func TestChannelBoundMapIsWrappedAsElement(t *testing.T) {
+func TestChannelBoundMapIsSharedAsElement(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
 func run(ch chan map[string]int) int {
@@ -227,8 +228,10 @@ func run(ch chan map[string]int) int {
 	return n
 }
 `)
-	if !strings.Contains(rust, "vec![Arc::new(Mutex::new(Some(m.clone())))]") && !strings.Contains(rust, "vec![Rc::new(RefCell::new(Some(m.clone())))]") {
-		t.Fatalf("a channel-bound map should be wrapped once as an element:\n%s", rust)
+	// A map received from a channel of maps is its handle, which the
+	// element shares (#346).
+	if !strings.Contains(rust, "vec![m.clone()]") {
+		t.Fatalf("a channel-bound map should be the element's handle:\n%s", rust)
 	}
 }
 

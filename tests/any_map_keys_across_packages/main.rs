@@ -198,17 +198,37 @@ fn go_any_key_cmp(left: &dyn Any, right: &dyn Any) -> std::cmp::Ordering {
     if let Some(v) = left.downcast_ref::<&'static str>() { return v.cmp(right.downcast_ref::<&'static str>().unwrap()); }
     if let Some(v) = left.downcast_ref::<bool>() { return v.cmp(right.downcast_ref::<bool>().unwrap()); }
     if let Some(v) = left.downcast_ref::<char>() { return v.cmp(right.downcast_ref::<char>().unwrap()); }
-    if let Some(v) = left.downcast_ref::<f64>() { let r = right.downcast_ref::<f64>().unwrap(); return v.partial_cmp(r).unwrap_or_else(|| v.total_cmp(r)); }
-    if let Some(v) = left.downcast_ref::<f32>() { let r = right.downcast_ref::<f32>().unwrap(); return v.partial_cmp(r).unwrap_or_else(|| v.total_cmp(r)); }
+    if let Some(v) = left.downcast_ref::<f64>() { return v.go_key_cmp(right.downcast_ref::<f64>().unwrap()); }
+    if let Some(v) = left.downcast_ref::<f32>() { return v.go_key_cmp(right.downcast_ref::<f32>().unwrap()); }
     if let Some(v) = left.downcast_ref::<[String; 2]>() { let r = right.downcast_ref::<[String; 2]>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
     if let Some(v) = left.downcast_ref::<[i64; 1]>() { let r = right.downcast_ref::<[i64; 1]>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
     panic!("runtime error: hash of unhashable type")
 }
 
+/// The order of keys that are floats, or arrays of them. -0 and +0 are one
+/// key; a NaN orders after the numbers, or before them with its sign bit
+/// set, and an array element by element. This is a total order, so a key
+/// holding a NaN is found where the map put it.
+trait GoAnyKeyFloats {
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering;
+    #[allow(dead_code)]
+    fn go_key_has_nan(&self) -> bool;
+}
+
+impl GoAnyKeyFloats for f64 {
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering { self.partial_cmp(other).unwrap_or_else(|| self.total_cmp(other)) }
+    fn go_key_has_nan(&self) -> bool { self.is_nan() }
+}
+
+impl GoAnyKeyFloats for f32 {
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering { self.partial_cmp(other).unwrap_or_else(|| self.total_cmp(other)) }
+    fn go_key_has_nan(&self) -> bool { self.is_nan() }
+}
+
 /// Orders two values of a type by its Ord, or by its PartialOrd when it has
-/// none, as an array of floats has, or panics for a type with neither. Two
-/// arrays that PartialOrd can't order, as one holding a NaN, order by their
-/// text.
+/// none, as a struct with a float field has, or panics for a type with
+/// neither. Two values that PartialOrd can't order, as one holding a NaN,
+/// order by their text.
 /// Method lookup takes the impl on the fewest references first.
 struct GoAnyCmpProbe<'a, T>(&'a T, &'a T);
 
@@ -227,8 +247,8 @@ trait GoAnyCmpByPartialOrd {
 
 impl<'a, T: PartialOrd + std::fmt::Debug> GoAnyCmpByPartialOrd for &GoAnyCmpProbe<'a, T> {
     fn go_any_cmp_probe(&self) -> std::cmp::Ordering {
-        // An array holding a NaN orders by its text, so it stays apart
-        // from an array of numbers.
+        // A value holding a NaN orders by its text, so it stays apart from
+        // one of numbers.
         self.0.partial_cmp(self.1).unwrap_or_else(|| format!("{:?}", self.0).cmp(&format!("{:?}", self.1)))
     }
 }

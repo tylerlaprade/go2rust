@@ -158,7 +158,7 @@ fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Point>() {
-        format!("{}", v)
+        if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
     } else if let Some(v) = value.downcast_ref::<Status>() {
         format!("{}", v)
     } else {
@@ -1190,22 +1190,22 @@ impl Status {
 /// logf is the wrapper most programs have: the format arrives as a value, so
 /// it is only known when the program runs.
 pub fn logf(format: Arc<Mutex<Option<String>>>, args: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
-    print!("{}", go_sprintf_spread(&format!("{}{}", { let __v = (*format.lock().unwrap().as_ref().unwrap()).clone(); __v }, "\n".to_string()), &args, false));
+    print!("{}", go_format_plus(false, || go_sprintf_spread(&format!("{}{}", { let __v = (*format.lock().unwrap().as_ref().unwrap()).clone(); __v }, "\n".to_string()), &args, false)));
 }
 
 pub fn sprintf(format: Arc<Mutex<Option<String>>>, args: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> Arc<Mutex<Option<String>>> {
-    Arc::new(Mutex::new(Some(format!("{}", go_sprintf_spread(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &args, false)))))
+    Arc::new(Mutex::new(Some(format!("{}", go_format_plus(false, || go_sprintf_spread(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &args, false))))))
 }
 
 pub fn errorf(format: Arc<Mutex<Option<String>>>, args: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-    Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", go_sprintf_spread(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &args, true)))))))
+    Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", go_format_plus(false, || go_sprintf_spread(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &args, true))))))))
 }
 
 /// showPair passes its arguments on as a list to a format that is known when
 /// the program is translated: a constant, and one written out in the call.
 pub fn show_pair(args: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
-    print!("{}", go_sprintf_spread(&PAIR_LAYOUT, &args, false));
-    let mut text = Arc::new(Mutex::new(Some(format!("{}", go_sprintf_spread(&"%v|%v".to_string(), &args, false)))));
+    print!("{}", go_format_plus(false, || go_sprintf_spread(&PAIR_LAYOUT, &args, false)));
+    let mut text = Arc::new(Mutex::new(Some(format!("{}", go_format_plus(false, || go_sprintf_spread(&"%v|%v".to_string(), &args, false))))));
     println!("{}", format!("{}", { let __v = (*text.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }
 
@@ -1214,7 +1214,7 @@ pub fn show_pair(args: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
 pub fn later(format: Arc<Mutex<Option<String>>>, args: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
     let mut args = Arc::new(Mutex::new((*args.lock().unwrap()).clone()));
     let args_closure_clone = args.clone(); let format_closure_clone = format.clone(); let mut build = Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some(format!("{}", go_sprintf_spread(&(*format_closure_clone.lock().unwrap().as_ref().unwrap()).clone(), &args_closure_clone, false)))))
+        Arc::new(Mutex::new(Some(format!("{}", go_format_plus(false, || go_sprintf_spread(&(*format_closure_clone.lock().unwrap().as_ref().unwrap()).clone(), &args_closure_clone, false))))))
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<String>>> + Send + Sync>)));
     println!("{}", format!("{}", (*{
         let __f: Arc<dyn Fn() -> Arc<Mutex<Option<String>>> + Send + Sync> = build.lock().unwrap().as_ref().unwrap().clone();
@@ -1254,10 +1254,10 @@ fn main() {
     });
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
     logf(Arc::new(Mutex::new(Some("count %d of %d".to_string()))), Arc::new(Mutex::new(Some(vec![Box::new(1i64) as Box<dyn Any + Send + Sync>, Box::new(2i64) as Box<dyn Any + Send + Sync>]))));
-    { let __go_print_arg_1 = pick(Arc::new(Mutex::new(Some(true)))); let __go_print_value = print!("{}", go_sprintf(&(*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new("x".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(true) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)); __go_print_value };
+    { let __go_print_arg_1 = pick(Arc::new(Mutex::new(Some(true)))); let __go_print_value = print!("{}", go_format_plus(false, || go_sprintf(&(*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new("x".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(true) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))); __go_print_value };
     println!("{}", format!("{}", (*sprintf(Arc::new(Mutex::new(Some("%d-%s".to_string()))), Arc::new(Mutex::new(Some(vec![Box::new(7i64) as Box<dyn Any + Send + Sync>, Box::new("z".to_string()) as Box<dyn Any + Send + Sync>])))).lock().unwrap().as_ref().unwrap())));
     let mut f = Arc::new(Mutex::new(Some("value: %d\n".to_string())));
-    print!("{}", go_sprintf(&(*f.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&(*f.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
     show_pair(Arc::new(Mutex::new(Some(vec![Box::new("k".to_string()) as Box<dyn Any + Send + Sync>, Box::new(1i64) as Box<dyn Any + Send + Sync>]))));
     later(Arc::new(Mutex::new(Some("%d and %s".to_string()))), Arc::new(Mutex::new(Some(vec![Box::new(1i64) as Box<dyn Any + Send + Sync>, Box::new("two".to_string()) as Box<dyn Any + Send + Sync>]))));
     logf(Arc::new(Mutex::new(Some("%5d|%-5d|%05d|%+d|%x|%X|%o|%b|%c|%q|%U".to_string()))), Arc::new(Mutex::new(Some(vec![Box::new(42i64) as Box<dyn Any + Send + Sync>, Box::new(42i64) as Box<dyn Any + Send + Sync>, Box::new(42i64) as Box<dyn Any + Send + Sync>, Box::new(42i64) as Box<dyn Any + Send + Sync>, Box::new(255i64) as Box<dyn Any + Send + Sync>, Box::new(255i64) as Box<dyn Any + Send + Sync>, Box::new(8i64) as Box<dyn Any + Send + Sync>, Box::new(5i64) as Box<dyn Any + Send + Sync>, Box::new(65i64) as Box<dyn Any + Send + Sync>, Box::new(65i64) as Box<dyn Any + Send + Sync>, Box::new(65i64) as Box<dyn Any + Send + Sync>]))));
@@ -1293,10 +1293,10 @@ fn main() {
     println!("{}", format!("{}", { let __text = match errorf(Arc::new(Mutex::new(Some("%w".to_string()))), Arc::new(Mutex::new(Some(vec![Box::new(5i64) as Box<dyn Any + Send + Sync>])))).lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", { let __text = match errorf(Arc::new(Mutex::new(Some("%w and %w".to_string()))), Arc::new(Mutex::new(Some(vec![Box::new("text".to_string()) as Box<dyn Any + Send + Sync>, { let __err_holder = failed.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }])))).lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", { let __text = match errorf(Arc::new(Mutex::new(Some("%w".to_string()))), Arc::new(Mutex::new(Some(vec![Box::new(Arc::new(Mutex::new(Some(vec![65 as u8, 66 as u8]))).clone()) as Box<dyn Any + Send + Sync>])))).lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    print!("{}", go_sprintf(&(*f.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new(43i64) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&(*f.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new(43i64) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
     let mut pair = Arc::new(Mutex::new(Some("%s=%d".to_string())));
     let mut b: Arc<Mutex<Option<strings::builder::Builder>>> = Arc::new(Mutex::new(Some(Default::default())));
-    (*b.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&(*pair.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new("k".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(1i64) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))));
+    (*b.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(format!("{}", go_format_plus(false, || go_sprintf(&(*pair.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new("k".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(1i64) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)))))));
     println!("{}", format!("{}", (*(*b.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())));
     const layout: &'static str = "%s has %d items\n";
 

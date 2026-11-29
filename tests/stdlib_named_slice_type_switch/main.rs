@@ -737,9 +737,17 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct scanner_Error {
     pub msg: Rc<RefCell<Option<String>>>,
+}
+
+impl Default for scanner_Error {
+    fn default() -> Self {
+        Self {
+            msg: Rc::new(RefCell::new(Some(String::new()))),
+        }
+    }
 }
 
 impl std::fmt::Display for scanner_Error {

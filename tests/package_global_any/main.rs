@@ -1133,14 +1133,14 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "string")
         }
     })));
-    println!("{} {} {} {} {}", format!("{}", match v_1.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", (*kind().borrow().as_ref().unwrap())), format!("{}", match (get()).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __nil_result = (*v_1.address().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __nil_result = (*counter.address().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
-    print!("{} {}\n", match v_1.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }, match v_1.address().borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" });
+    println!("{} {} {} {} {}", format!("{}", match v_1.address().borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", (*kind().borrow().as_ref().unwrap())), format!("{}", match (get()).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __nil_result = (*v_1.address().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __nil_result = (*counter.address().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
+    print!("{} {}\n", match v_1.address().borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }, match v_1.address().borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" });
     let mut local = go_any_handle_copy(&v_1.address());
     { let new_val = Box::new(3i64) as Box<dyn Any>; *v_1.address().borrow_mut() = Some(new_val); };
-    { let __go_print_arg_1 = kind(); let __go_print_value = println!("{} {} {}", format!("{}", match local.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match v_1.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    { let __go_print_arg_1 = kind(); let __go_print_value = println!("{} {} {}", format!("{}", match local.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match v_1.address().borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
     if let Some(__shared) = go_any_store(&counter.address(), go_any_handle_copy(&v_1.address())) { counter.rebind(__shared); };
     *v_1.address().borrow_mut() = None;
-    { let __go_print_arg_2 = kind(); let __go_print_value = println!("{} {} {} {}", format!("{}", match counter.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match v_1.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __v = (*__go_print_arg_2.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*v_1.address().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result })); __go_print_value };
+    { let __go_print_arg_2 = kind(); let __go_print_value = println!("{} {} {} {}", format!("{}", match counter.address().borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match v_1.address().borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __v = (*__go_print_arg_2.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*v_1.address().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result })); __go_print_value };
     let mut items = Rc::new(RefCell::new(Some(vec![{ let __any_holder = v_1.address().clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }, { let __any_holder = counter.address().clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }])));
     println!("{} {}", format!("{}", format_any_slice(&items)), format!("{}", ({ let __len = (*items.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn Any>>>>>::from([("c".to_string(), go_any_handle_copy(&counter.address()))]))));
@@ -1148,12 +1148,12 @@ fn main() {
 
     let mut p = v_1.address();
     { let new_val = Some(Box::new("through p".to_string()) as Box<dyn Any>); *p.borrow_mut() = new_val; };
-    println!("{}", format!("{}", match v_1.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
+    println!("{}", format!("{}", match v_1.address().borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     let mut bump = Rc::new(RefCell::new(Some(Rc::new(move || {
         { let new_val = Box::new(10i64) as Box<dyn Any>; *counter.address().borrow_mut() = Some(new_val); };
     }) as Rc<dyn Fn() -> ()>)));
     { let __f: Rc<dyn Fn() -> ()> = bump.borrow().as_ref().unwrap().clone(); (__f)() };
-    println!("{}", format!("{}", match counter.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
+    println!("{}", format!("{}", match counter.address().borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     { let new_val = Box::new(Rc::new(RefCell::new(Some(vec![1i64, 2i64]))).clone()) as Box<dyn Any>; *v_1.address().borrow_mut() = Some(new_val); };
     { let __idx = (0) as usize; let __rhs = 7; (*({ let val = v_1.address().clone(); let guard = val.borrow(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>().expect("type assertion failed").clone() } else { panic!("type assertion on nil interface") } }).borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     {
@@ -1184,7 +1184,7 @@ let mut xs = { let __slice_header = GoSliceHeader::go_slice_header(&xs); Rc::new
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.point")
         }
-    }).y.borrow().as_ref().unwrap())), format!("{}", match v_1.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
+    }).y.borrow().as_ref().unwrap())), format!("{}", match v_1.address().borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 
         // A local any written through a pointer holds the value boxed.
     let mut local2: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(1i64) as Box<dyn Any>)));

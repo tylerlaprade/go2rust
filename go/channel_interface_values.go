@@ -117,6 +117,9 @@ func channelElemTypeExprToRust(elem ast.Expr) string {
 		if rustType, ok := funcChannelElemTypeToRust(typeInfo.GetType(elem)); ok {
 			return rustType
 		}
+		if elemType := typeInfo.GetType(elem); isUnnamedMapType(elemType) {
+			return goTypesChannelElemTypeToRust(elemType)
+		}
 	}
 	return goTypeToRustBase(elem)
 }

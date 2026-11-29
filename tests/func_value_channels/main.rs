@@ -1107,7 +1107,8 @@ fn main() {
         )
     }.lock().unwrap().as_ref().unwrap())));
     ch.close();
-    let (mut k, mut ok) = match ch.recv() { Some(v) => (Arc::new(Mutex::new(v)), Arc::new(Mutex::new(Some(true)))), None => (Arc::new(Mutex::new(None::<Arc<dyn Fn() -> Arc<Mutex<Option<String>>> + Send + Sync>>)), Arc::new(Mutex::new(Some(false)))) };
+    let (mut __recv_value, mut __recv_ok) = match ch.recv() { Some(v) => (Arc::new(Mutex::new(v)), Arc::new(Mutex::new(Some(true)))), None => (Arc::new(Mutex::new(None::<Arc<dyn Fn() -> Arc<Mutex<Option<String>>> + Send + Sync>>)), Arc::new(Mutex::new(Some(false)))) };
+let mut __recv_value = Arc::new(Mutex::new(GoFuncValue::go_func_value(&__recv_value))); let mut k = Arc::new(Mutex::new({ let __func_value = (*__recv_value.lock().unwrap()).clone(); __func_value })); { let new_val = __recv_ok.lock().unwrap().as_ref().unwrap().clone(); *ok.lock().unwrap() = Some(new_val); };;
     let mut k = Arc::new(Mutex::new(GoFuncValue::go_func_value(&k)));
     println!("{} {}", format!("{}", { let __nil_result = (*k.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 

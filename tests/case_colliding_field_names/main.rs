@@ -786,6 +786,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -926,8 +951,8 @@ impl std::fmt::Display for io {
         let __go_plus = f.alternate();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.in__lower.borrow().as_ref().unwrap())) } else { format!("{}", (*self.in__lower.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.r#in.borrow().as_ref().unwrap())) } else { format!("{}", (*self.r#in.borrow().as_ref().unwrap())) };
-        let __go_fmt_2 = format!("{}", format_slice(&self.out__lower));
-        let __go_fmt_3 = format!("{}", format_slice(&self.out));
+        let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.out__lower)));
+        let __go_fmt_3 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.out)));
         if __go_plus {
             return write!(f, "{{in:{} In:{} out:{} Out:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3);
         }

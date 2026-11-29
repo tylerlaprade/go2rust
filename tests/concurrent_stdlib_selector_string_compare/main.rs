@@ -968,9 +968,17 @@ impl<T> Iterator for GoChannel<T> {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ast_Ident {
     pub name: Arc<Mutex<Option<String>>>,
+}
+
+impl Default for ast_Ident {
+    fn default() -> Self {
+        Self {
+            name: Arc::new(Mutex::new(Some(String::new()))),
+        }
+    }
 }
 
 impl std::fmt::Display for ast_Ident {

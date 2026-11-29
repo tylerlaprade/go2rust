@@ -894,6 +894,31 @@ fn go_any_type_metadata(value: &(dyn Any + Send + Sync)) -> Option<GoAnyTypeMeta
         .or_else(|| go_any_type_metadata_registry().lock().unwrap().get(&value.type_id()).copied())
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 struct GoChannel<T> {
     tx: std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::SyncSender<T>>>>,
     rx: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<T>>>,
@@ -1986,11 +2011,11 @@ fn main() {
     let mut format = Arc::new(Mutex::new(Some("dynamic %v\n".to_string())));
     errc.send({ let __err_handle = Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("late".to_string()))))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value });
     errc.send(None);
-    print!("{}", go_sprintf(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = { let __err_guard = errc.recv().unwrap_or_default(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }; __go_format_arg }], false));
-    print!("{}", format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = { let __err_guard = errc.recv().unwrap_or_default(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap())));
+    print!("{}", go_format_plus(false, || go_sprintf(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = { let __err_guard = errc.recv().unwrap_or_default(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }; __go_format_arg }], false)));
+    print!("{}", format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", go_format_plus(false, || go_sprintf(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = { let __err_guard = errc.recv().unwrap_or_default(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }; __go_format_arg }], false)))))).lock().unwrap().as_ref().unwrap())));
     errc.send(None);
     let mut plus = Arc::new(Mutex::new(Some("%+v|%s|\n".to_string())));
-    print!("{}", go_sprintf(&(*plus.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = { let __err_guard = errc.recv().unwrap_or_default(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }; __go_format_arg }, Box::new(GoFormatNil) as Box<dyn Any + Send + Sync>], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&(*plus.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = { let __err_guard = errc.recv().unwrap_or_default(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }; __go_format_arg }, Box::new(GoFormatNil) as Box<dyn Any + Send + Sync>], false)));
     errc.close();
     let (mut e, mut ok) = match errc.recv() { Some(v) => (Arc::new(Mutex::new(v)), Arc::new(Mutex::new(Some(true)))), None => (Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), Arc::new(Mutex::new(Some(false)))) };
     println!("{} {}", format!("{}", { let __text = match e.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
