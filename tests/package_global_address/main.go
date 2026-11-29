@@ -26,6 +26,16 @@ func swap(a, b *int) { *a, *b = *b, *a }
 
 var other = 7
 
+// items is passed by value: f gets a copy of its header, so setting items
+// to nil leaves x as it was, while x[0] still writes into items' array.
+var items = []int{1, 2}
+
+func resetAndLen(x []int) int {
+	x[0] = 5
+	items = nil
+	return len(x)
+}
+
 func main() {
 	p := &count
 	*p = 5
@@ -67,4 +77,7 @@ func main() {
 	copied := count
 	copied++
 	fmt.Println(copied, count)
+
+	kept := items
+	fmt.Println(resetAndLen(items), items == nil, kept)
 }

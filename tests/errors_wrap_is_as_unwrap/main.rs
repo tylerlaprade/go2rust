@@ -2212,7 +2212,10 @@ impl<T> GoGlobal<T> {
     pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {
         unsafe { &mut *self.handle().as_ptr() }
     }
-    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
+    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {
+        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))
+    }
+    pub(crate) fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
         self.handle().clone()
     }
 }

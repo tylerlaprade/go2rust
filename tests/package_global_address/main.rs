@@ -927,7 +927,10 @@ impl<T> GoGlobal<T> {
     pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {
         unsafe { &mut *self.handle().as_ptr() }
     }
-    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
+    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {
+        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))
+    }
+    pub(crate) fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
         self.handle().clone()
     }
 }
@@ -944,6 +947,8 @@ pub(crate) static current_1: GoGlobal<Rc<RefCell<Option<i64>>>> = GoGlobal::new(
 
 pub(crate) static other_1: GoGlobal<i64> = GoGlobal::new();
 
+pub(crate) static items_1: GoGlobal<Vec<i64>> = GoGlobal::new();
+
 
 fn __go_init_globals() {
     *count_1.borrow_mut() = Some(0);
@@ -952,9 +957,17 @@ fn __go_init_globals() {
     *limits.borrow_mut() = Some(std::array::from_fn::<_, 2, _>(|_| 0));
     *current_1.borrow_mut() = Some(Rc::new(RefCell::new(None)));
     *other_1.borrow_mut() = Some(0);
+    *items_1.borrow_mut() = Some(Vec::nil());
     *label_1.borrow_mut() = Some("start".to_string());
-    *current_1.borrow_mut() = Some(count_1.clone());
+    *current_1.borrow_mut() = Some(count_1.address());
     *other_1.borrow_mut() = Some(7);
+    {
+        let mut __go_slice = Vec::<i64>::with_capacity(2);
+        __go_slice.push(1i64);
+        __go_slice.push(2i64);
+        let __go_slice = Vec::from(__go_slice.into_boxed_slice().into_vec());
+        *items_1.borrow_mut() = Some(__go_slice);
+    }
 }
 
 
@@ -981,40 +994,46 @@ pub fn swap(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) {
     };
 }
 
+pub fn reset_and_len(x: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
+    { let __idx = (0) as usize; let __rhs = 5; (*x.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    { let new_val = None; *items_1.borrow_mut() = new_val; };
+    ({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64
+}
+
 fn main() {
     go_install_panic_exit();
     __go_init_all();
-    let mut p = count_1.clone();
+    let mut p = count_1.address();
     let mut __cell_p_1 = Rc::new(RefCell::new(Some(AnonymousStruct1 { v: p.clone() })));
     { let new_val = 5; let __deref_target = (*__cell_p_1.borrow().as_ref().unwrap()).v.clone(); *__deref_target.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*(*__cell_p_1.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap()).clone(); __v }));
     { let new_val = 6; *count_1.borrow_mut() = Some(new_val); };
     println!("{}", format!("{}", { let __v = (*(*__cell_p_1.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap()).clone(); __v }));
 
-    set(count_1.clone(), Rc::new(RefCell::new(Some(8))));
-    rename(label_1.clone());
+    set(count_1.address(), Rc::new(RefCell::new(Some(8))));
+    rename(label_1.address());
     println!("{} {}", format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*label_1.borrow().as_ref().unwrap()).clone(); __v }));
 
-    let mut t = total.clone();
+    let mut t = total.address();
     { let new_val = 2; *(*t.borrow().as_ref().unwrap()).n.borrow_mut() = Some(new_val); };
     (*t.borrow_mut().as_mut().unwrap()).inc();
     (*total.borrow_mut().as_mut().unwrap()).inc();
     println!("{} {}", format!("{}", (*total.borrow().as_ref().unwrap())), format!("{}", { let __v = (*t.borrow().as_ref().unwrap()).__go_value_clone(); __v }));
 
-    let mut l = limits.clone();
+    let mut l = limits.address();
     { let __idx = (1) as usize; let __rhs = 9; (*l.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{}", format!("{}", format_slice(&limits.clone())));
 
-    let mut h = Rc::new(RefCell::new(Some(holder { p: other_1.clone().clone(), ..Default::default() })));
+    let mut h = Rc::new(RefCell::new(Some(holder { p: other_1.address().clone(), ..Default::default() })));
     { let new_val = 11; let __deref_target = (*h.borrow().as_ref().unwrap()).p.clone(); *__deref_target.borrow_mut() = Some(new_val); };
     println!("{}", format!("{}", { let __v = (*other_1.borrow().as_ref().unwrap()).clone(); __v }));
 
-    swap(count_1.clone(), other_1.clone());
+    swap(count_1.address(), other_1.address());
     println!("{} {}", format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*other_1.borrow().as_ref().unwrap()).clone(); __v }));
 
     { let new_val = 20; *(*current_1.borrow().as_ref().unwrap()).clone().borrow_mut() = Some(new_val); };
     println!("{}", format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }));
-    { let new_val = other_1.clone().clone(); *current_1.borrow_mut() = Some(new_val); };
+    { let new_val = other_1.address().clone(); *current_1.borrow_mut() = Some(new_val); };
     { let new_val = 30; *(*current_1.borrow().as_ref().unwrap()).clone().borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*other_1.borrow().as_ref().unwrap()).clone(); __v }));
 
@@ -1029,6 +1048,9 @@ fn main() {
     let mut copied = { let __owned = count_1.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
     { let mut guard = copied.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     println!("{} {}", format!("{}", { let __v = (*copied.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }));
+
+    let mut kept = Rc::new(RefCell::new(Some((*items_1.borrow().as_ref().unwrap()).clone())));
+    println!("{} {} {}", format!("{}", reset_and_len(items_1.clone())), format!("{}", { let __nil_result = (*items_1.borrow()).is_none(); __nil_result }), format!("{}", format_slice(&kept)));
 }
 
 #[derive(Debug, Clone, Default)]

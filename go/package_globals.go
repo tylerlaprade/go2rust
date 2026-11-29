@@ -812,9 +812,11 @@ func TranspilePackageGlobals(out *strings.Builder, globalVars []*ast.GenDecl) {
 		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.pkg != nil && typeInfo.pkg.Name() != "main" {
 			vis = "pub "
 		}
-		// The variable is a cell like a local's, made on first use, so
-		// clone is its handle: &g, and a copy of the handle taken to read
-		// the variable, reach the variable itself (#421).
+		// The variable is a cell like a local's, made on first use, and
+		// address is its handle, which &g is, so a pointer to the
+		// variable reaches it (#421). clone is a cell of its own holding
+		// a copy, as a value argument takes: f(s) gets a copy of a slice
+		// variable's header, which a later s = nil leaves as it was.
 		out.WriteString(vis + "struct GoGlobal<T> {\n")
 		out.WriteString("    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,\n")
 		out.WriteString("}\n")
@@ -832,7 +834,10 @@ func TranspilePackageGlobals(out *strings.Builder, globalVars []*ast.GenDecl) {
 		out.WriteString("    " + vis + "fn borrow_mut(&'static self) -> &'static mut Option<T> {\n")
 		out.WriteString("        unsafe { &mut *self.handle().as_ptr() }\n")
 		out.WriteString("    }\n")
-		out.WriteString("    " + vis + "fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {\n")
+		out.WriteString("    " + vis + "fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {\n")
+		out.WriteString("        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))\n")
+		out.WriteString("    }\n")
+		out.WriteString("    " + vis + "fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {\n")
 		out.WriteString("        self.handle().clone()\n")
 		out.WriteString("    }\n")
 		out.WriteString("}\n\n")
@@ -877,6 +882,47 @@ func TranspilePackageGlobals(out *strings.Builder, globalVars []*ast.GenDecl) {
 	}
 	out.WriteString("\n\n")
 	transpilePackageGlobalInit(out, globals)
+}
+
+// packageGlobalAddressExpr reports whether expr, the operand of &, names a
+// package-level variable that a program without goroutines keeps in a
+// GoGlobal, whose address method is the variable's own cell (#421). A map
+// variable's clone is its map's handle already, which &m is (#321).
+func packageGlobalAddressExpr(expr ast.Expr) bool {
+	if NeedsConcurrentWrapper() {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	var ident *ast.Ident
+	switch e := unwrapParens(expr).(type) {
+	case *ast.Ident:
+		ident = e
+	case *ast.SelectorExpr:
+		pkgIdent, ok := e.X.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		if _, isPackage := typeInfo.info.Uses[pkgIdent].(*types.PkgName); !isPackage {
+			return false
+		}
+		ident = e.Sel
+	default:
+		return false
+	}
+	v, ok := typeInfo.info.Uses[ident].(*types.Var)
+	if !ok || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() {
+		return false
+	}
+	if _, isMap := types.Unalias(v.Type()).(*types.Map); isMap {
+		return false
+	}
+	if ident == expr || ident == unwrapParens(expr) {
+		return isPackageGlobalIdent(ident)
+	}
+	return true
 }
 
 // packageGlobalIsMapHandle reports whether global, a package-level variable
