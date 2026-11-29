@@ -1278,10 +1278,18 @@ func markMapKeyDefinedArrayTypes(result map[string]bool, typ types.Type, typeInf
 			return
 		}
 		if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() == typeInfo.pkg {
-			result[named.Obj().Name()] = true
+			result[mapKeyDefinedArrayKey(named.Obj())] = true
 		}
 		typ = array.Elem()
 	}
+}
+
+// mapKeyDefinedArrayKey is the entry markMapKeyDefinedArrayTypes makes for
+// the defined array type obj declares. It names the declaration, not only
+// the type's name, so a struct of the same name declared in a function,
+// which a key marks by its name, does not mark the array too.
+func mapKeyDefinedArrayKey(obj types.Object) string {
+	return "defined array " + obj.Name() + " at " + strconv.Itoa(int(obj.Pos()))
 }
 
 // keyFieldElementType is the type a comparison of a field of type typ

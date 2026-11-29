@@ -6817,7 +6817,7 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			if copiesValue {
 				writeScalarTypeDefinitionValueClone(out, rustTypeName)
 			}
-			writeDefinedArrayKeyOrd(out, typeSpec.Name.Name, rustTypeName)
+			writeDefinedArrayKeyOrd(out, typeSpec.Name, rustTypeName)
 			if hasCustomDefault {
 				out.WriteString("\nimpl Default for ")
 				out.WriteString(rustTypeName)
@@ -7712,13 +7712,15 @@ func writeScalarTypeDefinitionPartialOrd(out *strings.Builder, rustTypeName stri
 // type a map key holds, type Pair [2]Point in struct{ R Pair }: its cell's
 // arrays compare element by element. One cell compared with itself is
 // equal without a second lock on it (#344).
-func writeDefinedArrayKeyOrd(out *strings.Builder, typeName string, rustTypeName string) {
+func writeDefinedArrayKeyOrd(out *strings.Builder, typeName *ast.Ident, rustTypeName string) {
 	typeInfo := GetTypeInfo()
-	if !currentMapKeyStructTypes()[typeName] || typeInfo == nil || typeInfo.pkg == nil {
+	if typeName == nil || typeInfo == nil || typeInfo.info == nil {
 		return
 	}
-	obj, ok := typeInfo.pkg.Scope().Lookup(typeName).(*types.TypeName)
-	if !ok {
+	// The declaration itself is looked up, so a type of the same name
+	// elsewhere, a struct declared in a function say, is not taken for it.
+	obj, ok := typeInfo.info.Defs[typeName].(*types.TypeName)
+	if !ok || !currentMapKeyStructTypes()[mapKeyDefinedArrayKey(obj)] {
 		return
 	}
 	array, isArray := obj.Type().Underlying().(*types.Array)
