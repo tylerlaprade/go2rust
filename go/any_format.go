@@ -246,9 +246,9 @@ func anyFormatTypeIsLocalNamedBasic(typ types.Type) bool {
 	if pkg := named.Obj().Pkg(); pkg != typeInfo.pkg && isStubBackedStdlibPackagePath(pkg.Path()) {
 		return false
 	}
-	// One declared in a function is a newtype as well, declared as at
-	// package level.
-	return true
+	// One declared in a function is a newtype as well when it is hoisted
+	// to the top level.
+	return named.Obj().Parent() == named.Obj().Pkg().Scope() || localScalarTypeIsHoisted(named.Obj())
 }
 
 func anyFormatElemImplementsDisplay(typ types.Type) bool {

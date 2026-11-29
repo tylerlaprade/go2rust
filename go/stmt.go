@@ -16762,13 +16762,16 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The rest of the translation treats a defined
 							// array, slice or map type as its newtype, as at
 							// package level, so it is declared the same way.
-							if _, isIdent := typeSpec.Type.(*ast.Ident); isIdent {
+							if localScalarTypeIsHoisted(GetTypeInfo().info.Defs[typeSpec.Name]) {
 								// A defined basic type is looked up as a
 								// package-level one is, len(n) of a Name,
 								// and declared at the top level, where the
 								// interface helpers can name it.
-								registerTypeDefinitionForTypeExpr(typeSpec.Name.Name, typeSpec.Type)
-								hoistLocalTypeDecl(typeSpec, genDecl)
+								// type N (int) is declared as type N int.
+								hoisted := *typeSpec
+								hoisted.Type = ast.Unparen(typeSpec.Type)
+								registerTypeDefinitionForTypeExpr(hoisted.Name.Name, hoisted.Type)
+								hoistLocalTypeDecl(&hoisted, genDecl)
 								continue
 							}
 							TranspileTypeDecl(out, typeSpec, genDecl)
@@ -20281,14 +20284,13 @@ func localNamedCollectionTypeNeedsNewtype(typeSpec *ast.TypeSpec) bool {
 		return false
 	}
 	underlying := types.Unalias(obj.Type()).Underlying()
-	switch u := underlying.(type) {
+	switch underlying.(type) {
 	case *types.Array, *types.Slice, *types.Map:
 	case *types.Basic:
 		// type MyInt int in a function is a newtype too, as the rest of
-		// the translation writes its literals, conversions and reads.
-		if u.Kind() == types.UnsafePointer || u.Info()&types.IsUntyped != 0 {
-			return false
-		}
+		// the translation writes its literals, conversions and reads,
+		// when its name is the package's only one.
+		return localScalarTypeIsHoisted(obj)
 	default:
 		return false
 	}

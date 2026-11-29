@@ -39,3 +39,40 @@ func main() {
 		t.Fatalf("the local type is hoisted out of main to the top level:\n%s", rust)
 	}
 }
+
+// TestLocalDefinedTypesHoistOnlyUniqueScalarNames checks that a local
+// defined basic type whose name another type of the package has stays in
+// its function, so one top-level name never stands for two declarations,
+// and that the interface helpers name no local collection type, which is
+// declared inside its function.
+func TestLocalDefinedTypesHoistOnlyUniqueScalarNames(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func f() {
+	type T int
+	type Only int
+	var a T = 3
+	var o any = Only(1)
+	fmt.Println(a, o)
+}
+
+func g() {
+	type T string
+	type L []int
+	var s T = "x"
+	var l any = L{1}
+	fmt.Println(s, l)
+}
+`)
+	if strings.Contains(rust, "pub struct T(") {
+		t.Fatalf("a local type whose name the package has twice is not hoisted:\n%s", rust)
+	}
+	if !strings.Contains(rust, "\npub struct Only(") {
+		t.Fatalf("a uniquely named local scalar type is hoisted:\n%s", rust)
+	}
+	if strings.Contains(rust, "downcast_ref::<L>") {
+		t.Fatalf("the helpers must not name a collection type declared in a function:\n%s", rust)
+	}
+}

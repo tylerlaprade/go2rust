@@ -5073,8 +5073,9 @@ var hoistedLocalTypeDecls []string
 var hoistedLocalTypeNames = map[string]bool{}
 
 // hoistLocalTypeDecl declares the function-local defined type of typeSpec
-// at the top level, as a package-level one is declared. A second local
-// type of the same name is the first one's.
+// at the top level, as a package-level one is declared, once however many
+// times the function's body is written. localScalarTypeIsHoisted lets only
+// a name the package has once through.
 func hoistLocalTypeDecl(typeSpec *ast.TypeSpec, genDecl *ast.GenDecl) {
 	name := typeSpec.Name.Name
 	if hoistedLocalTypeNames[name] {

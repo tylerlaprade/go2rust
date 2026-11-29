@@ -1164,14 +1164,10 @@ func functionLocalStructRustType(named *types.Named) (string, bool) {
 	if args := named.TypeArgs(); args != nil && args.Len() > 0 {
 		return "", true
 	}
-	switch named.Underlying().(type) {
-	case *types.Basic, *types.Array, *types.Slice, *types.Map:
-		// A defined basic, array, slice or map type declared in a
-		// function is a newtype declared at the top level, as at package
-		// level, which the helpers name as they do one of the package's.
-		if typeMentionsTypeParam(named.Underlying()) {
-			return "", true
-		}
+	if localScalarTypeIsHoisted(named.Obj()) {
+		// A defined basic type declared in a function is a newtype
+		// declared at the top level, which the helpers name as they do
+		// one of the package's.
 		return goTypesTypeToRust(named), true
 	}
 	st, ok := named.Underlying().(*types.Struct)
@@ -1183,6 +1179,44 @@ func functionLocalStructRustType(named *types.Named) (string, bool) {
 		return "", true
 	}
 	return anonymous, true
+}
+
+var localScalarTypeNameCounts = map[*types.Info]map[string]int{}
+
+// localScalarTypeIsHoisted reports whether obj is a defined basic type
+// declared in a function that is written at the top level as a newtype,
+// as a package-level one is: type Count int in main. Only a name no other
+// type of the package has, in any scope, is hoisted, so the one top-level
+// name stands for one go/types declaration; another stays an alias in its
+// function.
+func localScalarTypeIsHoisted(obj types.Object) bool {
+	typeName, ok := obj.(*types.TypeName)
+	if !ok || typeName.IsAlias() || typeName.Pkg() == nil || typeName.Parent() == nil || typeName.Parent() == typeName.Pkg().Scope() {
+		return false
+	}
+	named, ok := typeName.Type().(*types.Named)
+	if !ok || named.TypeParams().Len() > 0 {
+		return false
+	}
+	basic, ok := named.Underlying().(*types.Basic)
+	if !ok || basic.Kind() == types.UnsafePointer || basic.Info()&types.IsUntyped != 0 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg != typeName.Pkg() {
+		return false
+	}
+	counts, ok := localScalarTypeNameCounts[typeInfo.info]
+	if !ok {
+		counts = map[string]int{}
+		for _, def := range typeInfo.info.Defs {
+			if def, ok := def.(*types.TypeName); ok && def.Pkg() == typeInfo.pkg {
+				counts[def.Name()]++
+			}
+		}
+		localScalarTypeNameCounts[typeInfo.info] = counts
+	}
+	return counts[typeName.Name()] == 1
 }
 
 // RegisterAnyEqType records that the program boxes a value of Go type typ
