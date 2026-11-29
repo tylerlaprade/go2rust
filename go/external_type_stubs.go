@@ -1327,6 +1327,14 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 			dst.anyCloneTypes[rustType] = true
 		}
 	}
+	if len(src.anyEqTypes) > 0 {
+		if dst.anyEqTypes == nil {
+			dst.anyEqTypes = make(map[string]string)
+		}
+		for rustType, kind := range src.anyEqTypes {
+			dst.anyEqTypes[rustType] = kind
+		}
+	}
 	if len(src.anyFormatArms) > 0 {
 		if dst.anyFormatArms == nil {
 			dst.anyFormatArms = make(map[string]anyFormatArm)

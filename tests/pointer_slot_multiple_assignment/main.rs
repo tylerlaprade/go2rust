@@ -1422,6 +1422,14 @@ impl std::fmt::Display for Node {
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
+impl PartialEq for Node {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.v.lock().unwrap().as_ref().cloned() }; let __right = { other.v.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left_some = self.next.lock().unwrap().is_some(); let __right_some = other.next.lock().unwrap().is_some(); (!__left_some && !__right_some) || (__left_some && __right_some && Arc::ptr_eq(&self.next, &other.next)) }
+        )
+    }
+}
 
 
 #[derive(Debug, Clone)]
@@ -1452,6 +1460,13 @@ impl std::fmt::Display for inner {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", (*self.x.lock().unwrap().as_ref().unwrap()));
         write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+impl PartialEq for inner {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.x.lock().unwrap().as_ref().cloned() }; let __right = { other.x.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
     }
 }
 
@@ -1486,6 +1501,13 @@ impl std::fmt::Display for outer {
         write!(f, "{{{}}}", __go_fmt_0)
     }
 }
+impl PartialEq for outer {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.r#in.lock().unwrap().as_ref().cloned() }; let __right = { other.r#in.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
 
 
 #[derive(Clone, Default)]
@@ -1506,6 +1528,13 @@ impl std::fmt::Display for anyBox {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", match self.v.lock().unwrap().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() });
         write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+impl PartialEq for anyBox {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            go_any_eq(&self.v, &other.v)
+        )
     }
 }
 

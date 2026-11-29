@@ -3164,10 +3164,12 @@ func Callee(info *types.Info, call *ast.CallExpr) types.Object {
 		"go/ast":   "go_ast",
 		"go/types": "go_types",
 	})
-	if strings.Contains(rust, ".get(&GoLocalPtrKey::new(") {
+	// The key's cell, a call, is taken in a let of its own before the
+	// helper's new looks into it.
+	if strings.Contains(rust, ".get(&GoLocalPtrKey::new(") || strings.Contains(rust, "; GoLocalPtrKey::new(__key_cell)") {
 		t.Fatalf("source-mapped map field lookup should not use the current crate pointer-key helper:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".get(&go_types::GoLocalPtrKey::new(used_ident(") {
+	if !strings.Contains(rust, ".get(&{ let __key_cell = used_ident(") || !strings.Contains(rust, "; go_types::GoLocalPtrKey::new(__key_cell) }") {
 		t.Fatalf("source-mapped map field lookup should use the owning package pointer-key helper:\n%s", rust)
 	}
 }

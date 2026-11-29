@@ -1161,6 +1161,9 @@ func writeNamedScalarConstChannelValue(out *strings.Builder, expr ast.Expr) bool
 }
 
 func writeAnyBoxInnerValue(out *strings.Builder, expr ast.Expr) {
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		RegisterAnyEqType(typeInfo.GetType(expr))
+	}
 	// A constant goes into the interface as a value of its type.
 	if writeNamedIntegerConstNewtypeValue(out, expr) || writeIntegerConstForAnyBox(out, expr) {
 		return
@@ -6331,11 +6334,16 @@ func writeMapKeyExpressionWithType(out *strings.Builder, expr ast.Expr, keyType 
 	if writeSliceElemPtrMapKeyExpression(out, expr) {
 		return
 	}
+	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && ident.Name == "nil" && keyType != nil {
+		if _, isPointer := types.Unalias(keyType).Underlying().(*types.Pointer); isPointer {
+			// m[nil]: the nil pointer's key, made from a cell that holds
+			// nothing (#441).
+			writePointerKeyFromCell(out, goPtrKeyHelperNameForType(keyType), expr)
+			return
+		}
+	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsPointer(expr) {
-		out.WriteString(goPtrKeyHelperNameForType(typeInfo.GetType(expr)))
-		out.WriteString("::new(")
-		TranspileExpressionContext(out, expr, LValue)
-		out.WriteString(".clone())")
+		writePointerKeyFromCell(out, goPtrKeyHelperNameForType(typeInfo.GetType(expr)), expr)
 		return
 	}
 	if keyType != nil {
@@ -6383,10 +6391,7 @@ func writeMapAssignmentKeyExpressionWithRustType(out *strings.Builder, key ast.E
 	if keyHelper == "GoLocalPtrKey" && writeSliceElemPtrMapKeyExpression(out, key) {
 		return true
 	}
-	out.WriteString(keyHelper)
-	out.WriteString("::new(")
-	TranspileExpressionContext(out, key, LValue)
-	out.WriteString(".clone())")
+	writePointerKeyFromCell(out, keyHelper, key)
 	return true
 }
 
@@ -6413,6 +6418,15 @@ func mapAssignmentKeyNeedsClone(ident *ast.Ident, keyType types.Type, rhs ast.Ex
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.IsPointer(ident) {
 		return false
+	}
+	// A constant key, true in byDone[true] = append(byDone[true], ...),
+	// is written as its value, not cloned as a variable.
+	if typeInfo.info != nil {
+		if obj, ok := typeInfo.info.Uses[ident]; ok {
+			if _, isVar := obj.(*types.Var); !isVar {
+				return false
+			}
+		}
 	}
 	if keyType != nil && stdlibInterfaceArgumentConversionExists(ident, keyType) {
 		return false

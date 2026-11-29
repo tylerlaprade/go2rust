@@ -927,21 +927,27 @@ impl std::fmt::Display for Holder {
 
 
 pub(crate) struct GoGlobal<T> {
-    value: std::cell::UnsafeCell<Option<T>>,
+    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,
 }
 unsafe impl<T> Sync for GoGlobal<T> {}
 impl<T> GoGlobal<T> {
     pub(crate) const fn new() -> Self {
         Self { value: std::cell::UnsafeCell::new(None) }
     }
+    fn handle(&'static self) -> &'static std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        unsafe { (*self.value.get()).get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(None))) }
+    }
     pub(crate) fn borrow(&'static self) -> &'static Option<T> {
-        unsafe { &*self.value.get() }
+        unsafe { &*self.handle().as_ptr() }
     }
     pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {
-        unsafe { &mut *self.value.get() }
+        unsafe { &mut *self.handle().as_ptr() }
     }
     pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {
         std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))
+    }
+    pub(crate) fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        self.handle().clone()
     }
 }
 
@@ -1020,7 +1026,7 @@ fn main() {
     let mut idx: Rc<RefCell<Option<Index>>> = Rc::new(RefCell::new(Some(Index(Rc::new(RefCell::new(None))))));
     { let (__tmp_0, __tmp_1) = { let __map_holder = indexes.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())) { /* MAP_COMMA_OK */ Some(v) => ({ let __held = v.borrow().clone(); Rc::new(RefCell::new(__held)) }, true), None => (Default::default(), false) } }; let __moved_tmp_0 = { let mut __guard = __tmp_0.borrow_mut(); __guard.take() }; *idx.borrow_mut() = __moved_tmp_0; *ok.borrow_mut() = Some(__tmp_1); };
     { let __map_key = "x".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*{ let __named_map = (*idx.borrow().as_ref().unwrap()).0.clone(); __named_map }.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    println!("{} {} {} {}", format!("{}", "named map".to_string()), format!("{}", { let __v = (*ok.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __map_holder = { let __named_map = (*{ let __map_holder = indexes.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = { let __named_map = (*idx.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    println!("{} {} {} {}", format!("{}", "named map".to_string()), format!("{}", { let __v = (*ok.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __map_holder = { let __named_map = { let __map_holder = indexes.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = { let __named_map = (*idx.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 }
 
 pub(crate) fn __go_init_all() {

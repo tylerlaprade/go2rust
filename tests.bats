@@ -632,6 +632,14 @@ run_xfail_test() {
     run_test "tests/any_struct_empty_literal"
 }
 
+@test "any_struct_equality" {
+    run_test "tests/any_struct_equality"
+}
+
+@test "any_struct_equality_goroutines" {
+    run_test "tests/any_struct_equality_goroutines"
+}
+
 @test "any_struct_field_from_any" {
     run_test "tests/any_struct_field_from_any"
 }
@@ -1472,6 +1480,14 @@ run_xfail_test() {
     run_test "tests/defined_bool_constants_goroutines"
 }
 
+@test "defined_bool_map_keys" {
+    run_test "tests/defined_bool_map_keys"
+}
+
+@test "defined_bool_map_keys_goroutines" {
+    run_test "tests/defined_bool_map_keys_goroutines"
+}
+
 @test "defined_byte_slice_conversions" {
     run_test "tests/defined_byte_slice_conversions"
 }
@@ -1494,6 +1510,14 @@ run_xfail_test() {
 
 @test "defined_collection_types_local_and_elided_goroutines" {
     run_test "tests/defined_collection_types_local_and_elided_goroutines"
+}
+
+@test "defined_map_missing_entry" {
+    run_test "tests/defined_map_missing_entry"
+}
+
+@test "defined_map_missing_entry_goroutines" {
+    run_test "tests/defined_map_missing_entry_goroutines"
 }
 
 @test "defined_type_of_defined_collection" {
@@ -3348,6 +3372,14 @@ run_xfail_test() {
     run_test "tests/nil_mutex_pointer_fields_goroutines"
 }
 
+@test "nil_pointer_map_key" {
+    run_test "tests/nil_pointer_map_key"
+}
+
+@test "nil_pointer_map_key_goroutines" {
+    run_test "tests/nil_pointer_map_key_goroutines"
+}
+
 @test "nil_receiver_method_in_other_file" {
     run_test "tests/nil_receiver_method_in_other_file"
 }
@@ -3516,6 +3548,14 @@ run_xfail_test() {
     run_test "tests/package_generic_scalar_results_goroutines"
 }
 
+@test "package_global_address" {
+    run_test "tests/package_global_address"
+}
+
+@test "package_global_address_goroutines" {
+    run_test "tests/package_global_address_goroutines"
+}
+
 @test "package_global_anonymous_struct_array" {
     run_test "tests/package_global_anonymous_struct_array"
 }
@@ -3618,6 +3658,14 @@ run_xfail_test() {
 
 @test "package_selector_zero_values" {
     run_test "tests/package_selector_zero_values"
+}
+
+@test "package_slice_in_literals" {
+    run_test "tests/package_slice_in_literals"
+}
+
+@test "package_slice_in_literals_goroutines" {
+    run_test "tests/package_slice_in_literals_goroutines"
 }
 
 @test "package_stdlib_interface_argument" {

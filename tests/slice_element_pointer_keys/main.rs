@@ -1328,6 +1328,11 @@ impl<T> GoLocalPtrKey<T> {
         }
     }
 
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Rc<RefCell<Option<T>>>) -> Self { GoLocalPtrKey(GoLocalPtrKeyRepr::Local(value)) }
+
     pub fn value(&self) -> Rc<RefCell<Option<T>>> {
         match &self.0 {
             GoLocalPtrKeyRepr::Nil => Rc::new(RefCell::new(None)),
