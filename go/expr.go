@@ -14116,10 +14116,7 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 			if typeInfoIsPointerExpr(index) && !isPointerKeyRangeVarType(varType) {
 				out.WriteString("&")
 				typeInfo := GetTypeInfo()
-				out.WriteString(mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(typeInfo.GetType(index)), mapExpr, keyType))
-				out.WriteString("::new(")
-				TranspileExpressionContext(out, index, LValue)
-				out.WriteString(".clone())")
+				writePointerKeyFromCell(out, mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(typeInfo.GetType(index)), mapExpr, keyType), index)
 				return
 			}
 			if isWrappedRangeVarType(varType) {

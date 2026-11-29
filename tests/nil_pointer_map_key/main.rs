@@ -836,6 +836,10 @@ fn main() {
     { let __map_key = GoLocalPtrKey::of_cell(b.clone().clone()); let __map_value = Rc::new(RefCell::new(Some(2))); (*sk.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some(vec![1i64]))))); *a.borrow_mut() = __slice_header; };
     println!("{} {} {}", format!("{}", { let __map_holder = sk.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::of_cell(a.clone().clone()))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = sk.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::of_cell(b.clone().clone()))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*sk.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    for ap in &vec![a.clone(), b.clone()] {
+        { let __map_handle = sk.clone(); let __delete_key = &GoLocalPtrKey::of_cell(ap.clone()); let mut __map_guard = __map_handle.borrow_mut(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };
+    }
+    println!("{}", format!("{}", ({ let __len = (*sk.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut ia: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));let mut ib: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
     let mut ik = Rc::new(RefCell::new(Some(BTreeMap::<GoLocalPtrKey<Box<dyn Any>>, Rc<RefCell<Option<i64>>>>::from([]))));
     { let __map_key = GoLocalPtrKey::of_cell(ia.clone().clone()); let __map_value = Rc::new(RefCell::new(Some(1))); (*ik.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };

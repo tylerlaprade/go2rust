@@ -35,6 +35,10 @@ func main() {
 	sk[&b] = 2
 	a = []int{1}
 	fmt.Println(sk[&a], sk[&b], len(sk))
+	for _, ap := range []*[]int{&a, &b} {
+		delete(sk, ap)
+	}
+	fmt.Println(len(sk))
 	var ia, ib any
 	ik := map[*any]int{}
 	ik[&ia] = 1
