@@ -1460,6 +1460,14 @@ run_xfail_test() {
     run_test "tests/defined_collection_types_local_and_elided_goroutines"
 }
 
+@test "defined_map_missing_entry" {
+    run_test "tests/defined_map_missing_entry"
+}
+
+@test "defined_map_missing_entry_goroutines" {
+    run_test "tests/defined_map_missing_entry_goroutines"
+}
+
 @test "defined_type_of_defined_collection" {
     run_test "tests/defined_type_of_defined_collection"
 }

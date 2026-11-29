@@ -1,0 +1,3 @@
+recovered: assignment to entry in nil map
+recovered: <nil>
+map[y:map[k:1]] 0 true 0

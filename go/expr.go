@@ -3218,6 +3218,20 @@ func writeNamedMapInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 			return true
 		}
 	}
+	if index, ok := inner.(*ast.IndexExpr); ok {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsMap(index.X) {
+			// A missing entry m[k] is a nil map of the defined type, whose
+			// handle holds no map, so a write into it reports the nil map
+			// rather than dereferencing nothing (#434).
+			out.WriteString("{ let __named_map = ")
+			TranspileExpressionContext(out, expr, LValue)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| ")
+			WriteWrappedNone(out)
+			out.WriteString("); __named_map }")
+			return true
+		}
+	}
 	out.WriteString("{ let __named_map = (*")
 	TranspileExpressionContext(out, expr, LValue)
 	WriteBorrowMethod(out, false)
