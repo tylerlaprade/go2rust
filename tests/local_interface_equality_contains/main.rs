@@ -803,6 +803,13 @@ impl std::fmt::Display for Label {
         write!(f, "{{{}}}", __go_fmt_0)
     }
 }
+impl PartialEq for Label {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.key.borrow().clone() }; let __right = { other.key.borrow().clone() }; match (__left.as_ref(), __right.as_ref()) { (Some(__left), Some(__right)) => __left.as_ref().__go_eq_key(__right.as_ref()), (None, None) => true, _ => false } }
+        )
+    }
+}
 
 
 impl namedKey {

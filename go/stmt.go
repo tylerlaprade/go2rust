@@ -1161,6 +1161,9 @@ func writeNamedScalarConstChannelValue(out *strings.Builder, expr ast.Expr) bool
 }
 
 func writeAnyBoxInnerValue(out *strings.Builder, expr ast.Expr) {
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		RegisterAnyEqType(typeInfo.GetType(expr))
+	}
 	// A constant goes into the interface as a value of its type.
 	if writeNamedIntegerConstNewtypeValue(out, expr) || writeIntegerConstForAnyBox(out, expr) {
 		return
@@ -6392,6 +6395,15 @@ func mapAssignmentKeyNeedsClone(ident *ast.Ident, keyType types.Type, rhs ast.Ex
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.IsPointer(ident) {
 		return false
+	}
+	// A constant key, true in byDone[true] = append(byDone[true], ...),
+	// is written as its value, not cloned as a variable.
+	if typeInfo.info != nil {
+		if obj, ok := typeInfo.info.Uses[ident]; ok {
+			if _, isVar := obj.(*types.Var); !isVar {
+				return false
+			}
+		}
 	}
 	if keyType != nil && stdlibInterfaceArgumentConversionExists(ident, keyType) {
 		return false

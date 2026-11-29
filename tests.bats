@@ -632,6 +632,14 @@ run_xfail_test() {
     run_test "tests/any_struct_empty_literal"
 }
 
+@test "any_struct_equality" {
+    run_test "tests/any_struct_equality"
+}
+
+@test "any_struct_equality_goroutines" {
+    run_test "tests/any_struct_equality_goroutines"
+}
+
 @test "any_struct_field_from_any" {
     run_test "tests/any_struct_field_from_any"
 }
@@ -1450,6 +1458,14 @@ run_xfail_test() {
 
 @test "defined_bool_constants_goroutines" {
     run_test "tests/defined_bool_constants_goroutines"
+}
+
+@test "defined_bool_map_keys" {
+    run_test "tests/defined_bool_map_keys"
+}
+
+@test "defined_bool_map_keys_goroutines" {
+    run_test "tests/defined_bool_map_keys_goroutines"
 }
 
 @test "defined_byte_slice_conversions" {

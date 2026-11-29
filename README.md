@@ -267,6 +267,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Concurrent `any` and local-interface fields/globals use `Send + Sync` trait objects | ✅ |
 | └ Local interface values clone, store, return, compare, and work with `slices.Contains` via generated trait-object helpers | ✅ |
 | └ Interface comparisons against concrete package-global pointers | ✅ |
+| └ Interface values holding structs, arrays, defined types or pointers compare their dynamic values | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |
 | └ Interface implementations | ✅ |

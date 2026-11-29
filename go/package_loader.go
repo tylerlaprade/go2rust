@@ -993,16 +993,31 @@ func (pl *PackageLoader) collectComparableStructTypesByPackage() map[string]map[
 			info: pkg.TypesInfo,
 			pkg:  pkg.Types,
 		}
+		comparesInterfaces := false
 		for _, file := range pkg.Syntax {
 			ast.Inspect(file, func(n ast.Node) bool {
+				if sw, ok := n.(*ast.SwitchStmt); ok && sw.Tag != nil && switchComparesInterfaceValues(pkg.TypesInfo, sw) {
+					comparesInterfaces = true
+				}
 				expr, ok := n.(*ast.BinaryExpr)
 				if !ok || expr.Op != token.EQL && expr.Op != token.NEQ {
 					return true
 				}
 				markComparableStructTypeByPackage(result, typeInfo.GetType(expr.X))
 				markComparableStructTypeByPackage(result, typeInfo.GetType(expr.Y))
+				if comparesInterfaceValues(pkg.TypesInfo, expr.X, expr.Y) {
+					comparesInterfaces = true
+				}
 				return true
 			})
+		}
+		if comparesInterfaces {
+			// The package compares interface values: each comparable struct
+			// it declares can be what they hold (#423).
+			if result[pkgPath] == nil {
+				result[pkgPath] = make(map[string]bool)
+			}
+			markBoxableComparableStructs(result[pkgPath], pkg.Types)
 		}
 	}
 	return result

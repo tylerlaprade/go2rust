@@ -296,6 +296,10 @@ func (analysis *transpileFileAnalysis) inspect(file *ast.File, typeInfo *TypeInf
 		switch n := node.(type) {
 		case *ast.BinaryExpr:
 			analysis.inspectBinaryExpr(n, typeInfo)
+		case *ast.SwitchStmt:
+			if n.Tag != nil && typeInfo != nil && typeInfo.info != nil && switchComparesInterfaceValues(typeInfo.info, n) {
+				markBoxableComparableStructs(analysis.comparableStructTypes, typeInfo.pkg)
+			}
 		case *ast.MapType:
 			analysis.inspectMapType(n, typeInfo, mapKeyTypeInfo)
 		case *ast.CallExpr:
@@ -396,6 +400,9 @@ func (analysis *transpileFileAnalysis) inspectPackageGenDecl(genDecl *ast.GenDec
 func (analysis *transpileFileAnalysis) inspectBinaryExpr(expr *ast.BinaryExpr, typeInfo *TypeInfo) {
 	if typeInfo == nil || expr.Op != token.EQL && expr.Op != token.NEQ {
 		return
+	}
+	if typeInfo.info != nil && comparesInterfaceValues(typeInfo.info, expr.X, expr.Y) {
+		markBoxableComparableStructs(analysis.comparableStructTypes, typeInfo.pkg)
 	}
 	markComparableStructType(analysis.comparableStructTypes, typeInfo.GetType(expr.X))
 	markComparableStructType(analysis.comparableStructTypes, typeInfo.GetType(expr.Y))
@@ -1119,6 +1126,72 @@ func anonymousStructIsCompared(structType *ast.StructType) bool {
 		}
 	}
 	return false
+}
+
+// comparesInterfaceValues reports whether comparing x with y compares two
+// interface values' dynamic values: an operand is an interface, error
+// aside, and neither is nil. A struct the package boxes then needs its Go
+// equality for go_any_values_eq to compare it with (#423).
+func comparesInterfaceValues(info *types.Info, x, y ast.Expr) bool {
+	operands := []ast.Expr{x, y}
+	for _, operand := range operands {
+		if tv, ok := info.Types[operand]; !ok || tv.IsNil() {
+			return false
+		}
+	}
+	for _, operand := range operands {
+		t := info.Types[operand].Type
+		if t == nil {
+			continue
+		}
+		if _, isTypeParam := types.Unalias(t).(*types.TypeParam); isTypeParam {
+			continue
+		}
+		if types.IsInterface(t) && !isErrorInterfaceType(t) {
+			return true
+		}
+	}
+	return false
+}
+
+// switchComparesInterfaceValues reports whether a case of the expression
+// switch sw compares its tag as comparesInterfaceValues does.
+func switchComparesInterfaceValues(info *types.Info, sw *ast.SwitchStmt) bool {
+	for _, stmt := range sw.Body.List {
+		clause, ok := stmt.(*ast.CaseClause)
+		if !ok {
+			continue
+		}
+		for _, value := range clause.List {
+			if comparesInterfaceValues(info, sw.Tag, value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// markBoxableComparableStructs marks every comparable struct declared at the
+// package level of pkg, with the structs its fields hold, as compared: any of
+// them can be the dynamic value of the interfaces a package compares.
+func markBoxableComparableStructs(result map[string]bool, pkg *types.Package) {
+	if pkg == nil || result == nil {
+		return
+	}
+	scope := pkg.Scope()
+	for _, name := range scope.Names() {
+		typeName, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || typeName.IsAlias() {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
+			markComparableStructWithFields(result, named, pkg)
+		}
+	}
 }
 
 func markComparableStructType(result map[string]bool, typ types.Type) {

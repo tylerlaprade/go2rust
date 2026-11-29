@@ -7001,6 +7001,9 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				if isBitwiseDefinedUnderlying(ident.Name) {
 					writeScalarTypeDefinitionOrd(out, typeSpec.Name.Name)
 				}
+				if ident.Name == "bool" {
+					writeScalarTypeDefinitionBoolOrder(out, typeSpec.Name.Name)
+				}
 				if ident.Name == "string" {
 					writeScalarTypeDefinitionStringOps(out, typeSpec.Name.Name)
 				}
@@ -7885,6 +7888,18 @@ func definedArrayPointerCells(named *types.Named) (int, bool) {
 		return 0, false
 	}
 	return depth, true
+}
+
+// writeScalarTypeDefinitionBoolOrder gives a defined bool type the order a
+// map key needs, false before true, as fmt prints a map's bool keys (#449).
+func writeScalarTypeDefinitionBoolOrder(out *strings.Builder, typeName string) {
+	rustTypeName := RustTypeNameForUse(typeName)
+	out.WriteString("\nimpl PartialOrd for " + rustTypeName + " {\n")
+	out.WriteString("    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {\n")
+	out.WriteString("        Some(std::cmp::Ord::cmp(self, other))\n")
+	out.WriteString("    }\n")
+	out.WriteString("}\n")
+	writeScalarTypeDefinitionOrd(out, typeName)
 }
 
 func writeScalarTypeDefinitionOrd(out *strings.Builder, typeName string) {
