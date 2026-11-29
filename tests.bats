@@ -2712,6 +2712,14 @@ run_xfail_test() {
     run_test "tests/map_printers_release_the_lock_goroutines"
 }
 
+@test "map_range_assigns_existing" {
+    run_test "tests/map_range_assigns_existing"
+}
+
+@test "map_range_assigns_existing_goroutines" {
+    run_test "tests/map_range_assigns_existing_goroutines"
+}
+
 @test "map_range_key_comma_ok" {
     run_test "tests/map_range_key_comma_ok"
 }
