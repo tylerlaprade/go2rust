@@ -12829,39 +12829,18 @@ func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, un
 	return true
 }
 
-// expressionHasOrderedOperations reports whether e has in it a call, a
-// receive, an && or ||, a slice expression or a map literal, which Go
+// expressionHasOrderedOperations reports whether e has in it something Go
 // evaluates in order with the statement's calls rather than where it reads
-// a variable.
+// a variable: a call or a receive, an && or ||, a slice expression, a map
+// literal, a conversion or a type assertion that copies its value, and a
+// value boxed into an interface by a literal or a map[any] index. It is the
+// pointer-slot rewrite's classification.
 func expressionHasOrderedOperations(e ast.Expr) bool {
-	if expressionCallsOrReceives(e) {
-		return true
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return expressionCallsOrReceives(e)
 	}
-	found := false
-	ast.Inspect(e, func(n ast.Node) bool {
-		if _, ok := n.(*ast.FuncLit); ok {
-			return false
-		}
-		if b, ok := n.(*ast.BinaryExpr); ok && (b.Op == token.LAND || b.Op == token.LOR) {
-			found = true
-		}
-		// s[:] makes its slice where it is, as a call does, and so does a
-		// map literal make its map.
-		if _, ok := n.(*ast.SliceExpr); ok {
-			found = true
-		}
-		if lit, ok := n.(*ast.CompositeLit); ok {
-			if typeInfo := GetTypeInfo(); typeInfo != nil {
-				if t := typeInfo.GetType(lit); t != nil {
-					if _, isMap := types.Unalias(t).Underlying().(*types.Map); isMap {
-						found = true
-					}
-				}
-			}
-		}
-		return !found
-	})
-	return found
+	return (&pointerSlotRewriter{info: typeInfo.info}).callsOrReceives(e)
 }
 
 // targetHasOperands reports whether the assignment target lhs has operands
@@ -12928,15 +12907,20 @@ func captureTargetOperands(lhs ast.Expr, capture func(ast.Expr) ast.Expr) ast.Ex
 	return lhs
 }
 
-// stageOperandCalls rebuilds e with each call or receive in it, and each &&
-// or ||, replaced by what stage gives for it, a temporary that holds its
-// value, and leaves the plain reads around them in place. A rebuilt node
-// takes the type of the node it replaces.
+// stageOperandCalls rebuilds e with each operation in it that Go evaluates
+// in order, as expressionHasOrderedOperations finds them, replaced by what
+// stage gives for it, a temporary that holds its value, and leaves the plain
+// reads around them in place, as the pointer-slot rewrite's stageCalls
+// does: k + f() keeps k, v.(int) is staged whole, and of a literal that is
+// not a map's only its calls and the elements it boxes run first, so
+// [1][]int{s, f()} reads s at the write. A rebuilt node takes the type of
+// the node it replaces.
 func stageOperandCalls(e ast.Expr, stage func(ast.Expr) ast.Expr) ast.Expr {
 	if !expressionHasOrderedOperations(e) {
 		return e
 	}
 	info := GetTypeInfo().info
+	r := &pointerSlotRewriter{info: info}
 	keep := func(old, rebuilt ast.Expr) ast.Expr {
 		if tv, ok := info.Types[old]; ok {
 			info.Types[rebuilt] = tv
@@ -12952,12 +12936,20 @@ func stageOperandCalls(e ast.Expr, stage func(ast.Expr) ast.Expr) ast.Expr {
 			return keep(t, &ast.BinaryExpr{X: x, OpPos: t.OpPos, Op: t.Op, Y: stageOperandCalls(t.Y, stage)})
 		}
 	case *ast.UnaryExpr:
-		if t.Op != token.ARROW && t.Op != token.AND {
+		// &T{...} makes its value where it is, as a call does.
+		if _, literal := ast.Unparen(t.X).(*ast.CompositeLit); t.Op != token.ARROW && !(t.Op == token.AND && literal) {
 			return keep(t, &ast.UnaryExpr{OpPos: t.OpPos, Op: t.Op, X: stageOperandCalls(t.X, stage)})
 		}
 	case *ast.IndexExpr:
 		x := stageOperandCalls(t.X, stage)
-		return keep(t, &ast.IndexExpr{X: x, Lbrack: t.Lbrack, Index: stageOperandCalls(t.Index, stage), Rbrack: t.Rbrack})
+		index := t.Index
+		if r.mapIndexBoxesKey(t) {
+			// m[k] of a map[any]int boxes k where the index is.
+			index = stage(index)
+		} else {
+			index = stageOperandCalls(index, stage)
+		}
+		return keep(t, &ast.IndexExpr{X: x, Lbrack: t.Lbrack, Index: index, Rbrack: t.Rbrack})
 	case *ast.SelectorExpr:
 		if selection := info.Selections[t]; selection != nil && selection.Kind() == types.FieldVal {
 			rebuilt := &ast.SelectorExpr{X: stageOperandCalls(t.X, stage), Sel: t.Sel}
@@ -12966,6 +12958,11 @@ func stageOperandCalls(e ast.Expr, stage func(ast.Expr) ast.Expr) ast.Expr {
 		}
 	case *ast.StarExpr:
 		return keep(t, &ast.StarExpr{Star: t.Star, X: stageOperandCalls(t.X, stage)})
+	case *ast.TypeAssertExpr:
+		// v.(*T) is read where it is used; v.(int) is copied out first.
+		if !r.assertionCopiedInPlace(t) {
+			return keep(t, &ast.TypeAssertExpr{X: stageOperandCalls(t.X, stage), Lparen: t.Lparen, Type: t.Type, Rparen: t.Rparen})
+		}
 	case *ast.CallExpr:
 		// int(k+f()) is a conversion, not a call: only what is in it that
 		// calls runs early, unless the conversion copies, []byte(s).
@@ -12973,6 +12970,29 @@ func stageOperandCalls(e ast.Expr, stage func(ast.Expr) ast.Expr) ast.Expr {
 			if !conversionCopiesValue(info.TypeOf(t), info.TypeOf(t.Args[0])) {
 				return keep(t, &ast.CallExpr{Fun: t.Fun, Lparen: t.Lparen, Args: []ast.Expr{stageOperandCalls(t.Args[0], stage)}, Rparen: t.Rparen})
 			}
+		}
+	case *ast.CompositeLit:
+		if !r.isMapLiteral(t) {
+			elts := make([]ast.Expr, len(t.Elts))
+			for i, elt := range t.Elts {
+				value := elt
+				kv, isKeyValue := elt.(*ast.KeyValueExpr)
+				if isKeyValue {
+					value = kv.Value
+				}
+				if r.literalElemBoxed(t, i) {
+					// [1]any{k} boxes k where the literal is.
+					value = stage(value)
+				} else {
+					value = stageOperandCalls(value, stage)
+				}
+				if isKeyValue {
+					elts[i] = &ast.KeyValueExpr{Key: kv.Key, Colon: kv.Colon, Value: value}
+				} else {
+					elts[i] = value
+				}
+			}
+			return keep(t, &ast.CompositeLit{Type: t.Type, Lbrace: t.Lbrace, Elts: elts, Rbrace: t.Rbrace, Incomplete: t.Incomplete})
 		}
 	}
 	return stage(e)

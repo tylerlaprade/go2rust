@@ -1096,6 +1096,14 @@ run_xfail_test() {
     run_test "tests/comma_ok_assert_imported_interface_field"
 }
 
+@test "comma_ok_receive_target_order" {
+    run_test "tests/comma_ok_receive_target_order"
+}
+
+@test "comma_ok_receive_target_order_goroutines" {
+    run_test "tests/comma_ok_receive_target_order_goroutines"
+}
+
 @test "comment_complex" {
     run_test "tests/comment_complex"
 }

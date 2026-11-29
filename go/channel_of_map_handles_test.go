@@ -171,3 +171,42 @@ func main() {
 		t.Fatalf("each slot should take the received map through a temporary:\n%s", body)
 	}
 }
+
+// TestCommaOkReceiveTargetOperandsKeepGoOrder checks that a comma-ok receive
+// stages a type assertion in its target, which copies its value, before the
+// receive's call, and that of a literal in its target only the call runs
+// first: the literal reads s after the receive, as Go does.
+func TestCommaOkReceiveTargetOperandsKeepGoOrder(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+var v any = 0
+
+func at() int { return 0 }
+
+func g() chan map[string]int { return make(chan map[string]int, 1) }
+
+var s []map[string]int
+
+func other() []map[string]int { return nil }
+
+func main() {
+	maps := make([]map[string]int, 2)
+	var ok bool
+	maps[v.(int)+at()], ok = <-g()
+	[2][]map[string]int{s, other()}[at()][0], ok = <-g()
+	_ = ok
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	assertion := strings.Index(body, "downcast_ref::<i64>")
+	firstReceive := strings.Index(body, "g().recv()")
+	if assertion < 0 || firstReceive < 0 || assertion > firstReceive {
+		t.Fatalf("v.(int) should be staged before the receive:\n%s", body)
+	}
+	second := body[firstReceive+len("g().recv()"):]
+	secondReceive := strings.Index(second, "g().recv()")
+	literal := strings.Index(second, "Some([")
+	if !strings.Contains(second[:max(secondReceive, 0)], "= other();") || literal < secondReceive {
+		t.Fatalf("only other() should run before the receive; the literal is built after it:\n%s", second)
+	}
+}
