@@ -718,7 +718,7 @@ impl Bus {
         let __mutex_guard_source_3 = self.mu.clone(); let __mutex_guard_3 = __mutex_guard_source_3.guard();
         // mu.Unlock() handled by RAII guard
         let mut ch = GoChannel::<Option<Box<dyn Event + Send + Sync>>>::new_buffered(4 as usize);
-        { let __map_key = ({ let __v = (*topic.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = { let __slice = { let __map_holder = self.handlers.clone(); let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().unwrap().get(&({ let __v = (*topic.lock().unwrap().as_ref().unwrap()).clone(); __v })).cloned().unwrap_or_else(|| Arc::new(Mutex::new(None))) }; let __append_value = ch.clone(); let mut __appended = (*__slice.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }; (*self.handlers.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = ({ let __v = (*topic.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = { let __slice = { let __map_holder = self.handlers.clone(); let __lookup_key = &({ let __v = (*topic.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().and_then(|__map| __map.get(__lookup_key).cloned()).unwrap_or_else(|| Arc::new(Mutex::new(None))) }; let __append_value = ch.clone(); let mut __appended = (*__slice.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }; (*self.handlers.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         ch.clone()
     }
 

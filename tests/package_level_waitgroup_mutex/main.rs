@@ -620,7 +620,7 @@ pub fn record(name: Arc<Mutex<Option<String>>>, n: Arc<Mutex<Option<i64>>>) {
         { let __rhs = (*n.lock().unwrap().as_ref().unwrap()); let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         std::mem::drop(__mutex_guard_20);
         { let __sync_value = (*rw.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.lock();
-        { let __key = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __rhs = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let mut __map_guard = seen.lock().unwrap(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
+        { let __key = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __rhs = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let mut __map_guard = seen.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
         { let __sync_value = (*rw.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.unlock();
 
         // Execute deferred functions

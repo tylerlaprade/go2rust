@@ -1370,7 +1370,7 @@ fn main() {
             let __select_ok = __select_recv.is_some();
             let __go_recv_value_6 = match __select_recv { Some(__v) => __v, None => Default::default() };
             let mut __go_recv_value_6 = Arc::new(Mutex::new(Some(__go_recv_value_6)));
-            { let __map_key = "k".to_string(); let __map_value = Arc::new(Mutex::new(Some((*__go_recv_value_6.lock().unwrap().as_ref().unwrap()).clone()))); (*m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+            { let __map_key = "k".to_string(); let __map_value = Arc::new(Mutex::new(Some((*__go_recv_value_6.lock().unwrap().as_ref().unwrap()).clone()))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(1));

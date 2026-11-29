@@ -752,7 +752,7 @@ fn main() {
     }
         let (mut name, mut ok) = { let __map_holder = src.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&pkgPath)) { /* MAP_COMMA_OK */ Some(v) => (Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone()))), true), None => (Rc::new(RefCell::new(Some(String::new()))), false) } };
         if ok {
-        { let __map_key = (*name.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some(pkgPath.clone()))); (*seen.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = (*name.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some(pkgPath.clone()))); (*seen.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     }
     println!("{}", format!("{}", ({ let __len = (*paths.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));

@@ -1011,7 +1011,7 @@ pub fn lookup(m: Arc<Mutex<Option<BTreeMap<GoLocalPtrKey<scope>, Arc<Mutex<Optio
     let mut objs = { let __slice_header = GoSliceHeader::go_slice_header(&objs); Arc::new(Mutex::new(__slice_header)) };
     if !ok {
         { let __slice_header = GoSliceHeader::go_slice_header(&(Arc::new(Mutex::new(Some(vec![Default::default(); (1) as usize]))))); *objs.lock().unwrap() = __slice_header; };
-        { let __map_key = GoLocalPtrKey::new(s.clone()); let __map_value = { let __slice_header = GoSliceHeader::go_slice_header(&objs); Arc::new(Mutex::new(__slice_header)) }; (*m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = GoLocalPtrKey::new(s.clone()); let __map_value = { let __slice_header = GoSliceHeader::go_slice_header(&objs); Arc::new(Mutex::new(__slice_header)) }; (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     return objs.clone();
 }

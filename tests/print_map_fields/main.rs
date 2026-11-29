@@ -1029,7 +1029,7 @@ impl Inventory {
     pub fn add(&mut self, name: Rc<RefCell<Option<String>>>, n: Rc<RefCell<Option<i64>>>) {
         let __mutex_guard_source_380 = self.mu.clone(); let __mutex_guard_380 = __mutex_guard_source_380.guard();
         // mu.Unlock() handled by RAII guard
-        { let __map_holder = self.items.clone(); let __key = (*name.borrow().as_ref().unwrap()).clone(); let __rhs = (*n.borrow().as_ref().unwrap()); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
+        { let __map_holder = self.items.clone(); let __key = (*name.borrow().as_ref().unwrap()).clone(); let __rhs = (*n.borrow().as_ref().unwrap()); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
     }
 }
 

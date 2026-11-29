@@ -1556,9 +1556,9 @@ fn main() {
     go_install_panic_exit();
     let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>::from([("b".to_string(), Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(vec![1i64, 2i64]))).clone()) as Box<dyn Any + Send + Sync>)))), ("a".to_string(), Arc::new(Mutex::new(Some(Box::new(true) as Box<dyn Any + Send + Sync>)))), ("c".to_string(), Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("k".to_string(), Arc::new(Mutex::new(Some(1i64))))])))).clone()) as Box<dyn Any + Send + Sync>)))), ("d".to_string(), Arc::new(Mutex::new(Some(Box::new(Point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }) as Box<dyn Any + Send + Sync>)))), ("e".to_string(), Arc::new(Mutex::new(Some(Box::new({ let __slice_holder = Arc::new(Mutex::new(Some(vec![Box::new("x".to_string()) as Box<dyn Any + Send + Sync>, Box::new(2i64) as Box<dyn Any + Send + Sync>]))).clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any + Send + Sync>)))), ("f".to_string(), Arc::new(Mutex::new(None)))]))));
     println!("{} {}", format!("{}", format_any_map(&m)), format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
-    { let __map_key = "g".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(2.5) as Box<dyn Any + Send + Sync>))); (*m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "h".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new("text".to_string()) as Box<dyn Any + Send + Sync>))); (*m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "i".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(vec!["p".to_string(), "q".to_string()]))).clone()) as Box<dyn Any + Send + Sync>))); (*m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "g".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(2.5) as Box<dyn Any + Send + Sync>))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "h".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new("text".to_string()) as Box<dyn Any + Send + Sync>))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "i".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(vec!["p".to_string(), "q".to_string()]))).clone()) as Box<dyn Any + Send + Sync>))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     let mut mu = GoMutex::new();
     let mut wg = WaitGroup::new();
     let m_closure_clone = m.clone(); let mu_closure_clone = mu.clone(); let wg_closure_clone = wg.clone(); let mut set = Arc::new(Mutex::new(Some(Arc::new(move |k: Arc<Mutex<Option<String>>>, v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>| {
@@ -1569,7 +1569,7 @@ fn main() {
         wg_defer_captured.done();
     }));
         let __mutex_guard_source_1266 = mu_closure_clone.clone(); let __mutex_guard_1266 = __mutex_guard_source_1266.guard();
-        { let __map_key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = go_any_handle_copy(&v); (*m_closure_clone.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = go_any_handle_copy(&v); (*m_closure_clone.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         std::mem::drop(__mutex_guard_1266);
         while let Some(f) = __defer_stack.pop() {
             f();
@@ -1661,7 +1661,7 @@ let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
-        { let __map_key = "t".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(true) as Box<dyn Any + Send + Sync>))); (*(*r_thread.lock().unwrap().as_ref().unwrap()).fields.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };;
+        { let __map_key = "t".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(true) as Box<dyn Any + Send + Sync>))); (*(*r_thread.lock().unwrap().as_ref().unwrap()).fields.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };;
         while let Some(f) = __defer_stack.pop() {
             f();
         }

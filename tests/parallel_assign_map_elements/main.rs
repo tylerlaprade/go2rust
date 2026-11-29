@@ -294,8 +294,8 @@ fn main() {
         let __go_lhs_key_1 = "b".to_string();
         let __tmp_0 = { let __map = { let __map_holder = mm.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
         let __tmp_1 = { let __map = { let __map_holder = mm.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
-        (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_0, __tmp_0);
-        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_1, __tmp_1);
+        (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_0, __tmp_0);
+        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_1, __tmp_1);
     };
     println!("{}", format!("{}", format_map_nil(&mm, "[]")));
     { let __idx = (0) as usize; let __rhs = 7; (*{ let __map = { let __map_holder = mm.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
@@ -308,8 +308,8 @@ fn main() {
         let __go_lhs_key_1 = "b".to_string();
         let __tmp_0 = Arc::new(Mutex::new(Some({ let __map = { let __map_holder = ms.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) })));
         let __tmp_1 = Arc::new(Mutex::new(Some({ let __map = { let __map_holder = ms.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) })));
-        (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_0, __tmp_0);
-        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_1, __tmp_1);
+        (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_0, __tmp_0);
+        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_1, __tmp_1);
     };
     println!("{}", format!("{}", format_map(&ms)));
     let mut mp = Arc::new(Mutex::new(Some(BTreeMap::<i64, Arc<Mutex<Option<i64>>>>::from([]))));
@@ -321,8 +321,8 @@ fn main() {
         let __go_lhs_key_1 = 2;
         let __tmp_0 = one.clone();
         let __tmp_1 = two.clone();
-        (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_0, __tmp_0);
-        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_1, __tmp_1);
+        (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_0, __tmp_0);
+        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_1, __tmp_1);
     };
     {
         let __go_lhs_map_0 = mp.clone();
@@ -331,8 +331,8 @@ fn main() {
         let __go_lhs_key_1 = 2;
         let __tmp_0 = { let __map = { let __map_holder = mp.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&2)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
         let __tmp_1 = { let __map = { let __map_holder = mp.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&1)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
-        (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_0, __tmp_0);
-        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_1, __tmp_1);
+        (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_0, __tmp_0);
+        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_1, __tmp_1);
     };
     { let new_val = 20; let __deref_target = { let __map = { let __map_holder = mp.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&1)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); *__deref_target.lock().unwrap() = Some(new_val); };
     println!("{} {} {} {}", format!("{}", { let __v = (*{ let __map = { let __map_holder = mp.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&1)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*{ let __map = { let __map_holder = mp.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&2)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*one.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*two.lock().unwrap().as_ref().unwrap()).clone(); __v }));
@@ -344,7 +344,7 @@ fn main() {
             let __go_lhs_key_0 = w.clone();
             let __tmp_0 = Arc::new(Mutex::new(Some({ let __tmp_x = { let __map = { let __map_holder = counts.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(w)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }; let __tmp_y = 1; __tmp_x + __tmp_y })));
             let __tmp_1 = { let __tmp_x = { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y };
-            (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_0, __tmp_0);
+            (*__go_lhs_map_0.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_0, __tmp_0);
             *total.lock().unwrap() = Some(__tmp_1);
         };
     }
@@ -357,7 +357,7 @@ fn main() {
         let __tmp_0 = "q".to_string();
         let __tmp_1 = Arc::new(Mutex::new(Some(5)));
         *k.lock().unwrap() = Some(__tmp_0);
-        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_1, __tmp_1);
+        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_1, __tmp_1);
     };
     println!("{} {}", format!("{}", { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_map(&m)));
     let mut old = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("apple".to_string(), Arc::new(Mutex::new(Some(3i64))))]))));
@@ -368,7 +368,7 @@ fn main() {
         let __tmp_0 = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([]))));
         let __tmp_1 = Arc::new(Mutex::new(Some(9)));
         (*inv.lock().unwrap().as_mut().unwrap()).stock = __tmp_0;
-        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap()).insert(__go_lhs_key_1, __tmp_1);
+        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_1, __tmp_1);
     };
     println!("{} {} {}", format!("{}", format_slice(&keys(old.clone()))), format!("{}", format_slice(&keys({ let __field = (*inv.lock().unwrap().as_ref().unwrap()).stock.clone(); __field }))), format!("{}", { let __map = { let __map_holder = old.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"pear".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     let mut a = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
@@ -379,7 +379,7 @@ fn main() {
         a = __tmp_0;
         b = __tmp_1;
     };
-    { let __map_key = "a2".to_string(); let __map_value = Arc::new(Mutex::new(Some(1))); (*a.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "a2".to_string(); let __map_value = Arc::new(Mutex::new(Some(1))); (*a.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", format_slice(&keys(a.clone()))), format!("{}", format_slice(&keys(b.clone()))));
     {
         let __tmp_0 = a.clone();
