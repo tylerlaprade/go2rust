@@ -1097,22 +1097,22 @@ fn main() {
         { (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&"map ".to_string()); };
         return m_closure_clone.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> + Send + Sync>)));
-    { let __map_holder = {
-        let __f: Arc<dyn Fn() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> + Send + Sync> = pick.lock().unwrap().as_ref().unwrap().clone();
-        (__f)(
+    { let __map_operand = {
+    let __f: Arc<dyn Fn() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> + Send + Sync> = pick.lock().unwrap().as_ref().unwrap().clone();
+    (__f)(
 
-        )
-    }.clone(); let __key = { let __map_key_holder = {
-        let __f: Arc<dyn Fn() -> Arc<Mutex<Option<String>>> + Send + Sync> = key.lock().unwrap().as_ref().unwrap().clone();
-        (__f)(
+    )
+}; { let __map_holder = __map_operand.clone(); let __key = { let __map_key_holder = {
+    let __f: Arc<dyn Fn() -> Arc<Mutex<Option<String>>> + Send + Sync> = key.lock().unwrap().as_ref().unwrap().clone();
+    (__f)(
 
-        )
-    }.clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __rhs = {
-        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = operand.lock().unwrap().as_ref().unwrap().clone();
-        (__f)(
+    )
+}.clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __rhs = {
+    let __f: Arc<dyn Fn() -> i64 + Send + Sync> = operand.lock().unwrap().as_ref().unwrap().clone();
+    (__f)(
 
-        )
-    }; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
+    )
+}; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); }; };
     println!("{} {} {}", format!("{}", "compound map assignment:".to_string()), format!("{}", { let __v = (*order.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 
     let mut lists = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Vec<i64>>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(vec![1i64]))))]))));
@@ -1250,4 +1250,20 @@ fn main() {
         },
     ]; let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend(__append_values); Arc::new(Mutex::new(Some(__appended))) })); *s.lock().unwrap() = __slice_header; };
     println!("{} {} {}", format!("{}", "append:".to_string()), format!("{}", { let __v = (*order.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));
+
+        // []byte(word) makes its slice before clear runs, so the write goes
+        // into that slice and word is left empty.
+    let mut word = Arc::new(Mutex::new(Some("a".to_string())));
+    let mut word_closure_clone = word.clone(); let mut clear = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
+        let mut word_closure_clone = word_closure_clone.clone();
+        { let new_val = "".to_string(); *word_closure_clone.lock().unwrap() = Some(new_val); };
+        0
+    }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
+    { let __seq = Arc::new(Mutex::new(Some(({ let __v = (*word.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))).clone(); let __idx = ({
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = clear.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    }) as usize; let __rhs = ('b' as u8) as u8; (*__seq.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {}", format!("{}", "element of a converted string:".to_string()), format!("{}", ({ let __len = (*word.lock().unwrap().as_ref().unwrap()).len(); __len })));
 }
