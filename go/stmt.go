@@ -9479,6 +9479,10 @@ func expressionCallsOrReceives(expr ast.Expr) bool {
 					return true
 				}
 			}
+			// p.get() of a pointer slot reads *p, a variable.
+			if isPointerSlotGetCall(n) {
+				return true
+			}
 			found = true
 		case *ast.UnaryExpr:
 			if n.Op == token.ARROW {
@@ -9653,8 +9657,11 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 			}
 		case *ast.TypeAssertExpr:
 			// s[index()].(map[string]int) asserts the element after the
-			// value, which may have replaced it.
-			return collect(e.X, func(x ast.Expr) { e.X = x })
+			// value, which may have replaced it, but v.(int) is copied out
+			// where it is, as gc does.
+			if !assertionIsCopiedInPlace(e) {
+				return collect(e.X, func(x ast.Expr) { e.X = x })
+			}
 		case *ast.CallExpr:
 			// A conversion is not a call: string(b) + index() reads b
 			// after the value too.
@@ -9813,8 +9820,10 @@ func writeBareMutexNilAssignment(out *strings.Builder, s *ast.AssignStmt) bool {
 	return false
 }
 
-// containsShortCircuit reports whether expr has an && or a || in it,
-// outside a function literal.
+// containsShortCircuit reports whether expr has in it, outside a function
+// literal, an && or a ||, or a type assertion that gc copies out where it
+// is, one to a type that is not pointer-shaped: both are evaluated in
+// their place among the statement's calls.
 func containsShortCircuit(expr ast.Expr) bool {
 	found := false
 	ast.Inspect(expr, func(node ast.Node) bool {
@@ -9825,10 +9834,58 @@ func containsShortCircuit(expr ast.Expr) bool {
 			if n.Op == token.LAND || n.Op == token.LOR {
 				found = true
 			}
+		case *ast.TypeAssertExpr:
+			if assertionIsCopiedInPlace(n) {
+				found = true
+			}
 		}
 		return !found
 	})
 	return found
+}
+
+// assertionIsCopiedInPlace reports whether gc evaluates the type assertion
+// e where it is, into a temporary, as it does a call: e.(int) is, while
+// e.(map[string]int), whose value is one pointer, is read where it is used.
+func assertionIsCopiedInPlace(e *ast.TypeAssertExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || e.Type == nil {
+		return false
+	}
+	t := typeInfo.GetType(e)
+	return t != nil && !goTypeIsPointerShaped(t)
+}
+
+// goTypeIsPointerShaped reports whether a value of t is one pointer, as
+// gc stores it directly in an interface.
+func goTypeIsPointerShaped(t types.Type) bool {
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Pointer, *types.Map, *types.Chan, *types.Signature:
+		return true
+	case *types.Basic:
+		return u.Kind() == types.UnsafePointer
+	case *types.Struct:
+		return u.NumFields() == 1 && goTypeIsPointerShaped(u.Field(0).Type())
+	case *types.Array:
+		return u.Len() == 1 && goTypeIsPointerShaped(u.Elem())
+	}
+	return false
+}
+
+// isPointerSlotGetCall reports whether call is p.get() of a pointer slot,
+// the read of *p the slot rewrite writes for a **T, a *map or a *chan. It
+// reads a variable and calls none of the program's functions.
+func isPointerSlotGetCall(call *ast.CallExpr) bool {
+	sel, ok := unwrapParens(call.Fun).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != pointerSlotGet || len(call.Args) != 0 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	named, ok := types.Unalias(typeInfo.GetType(sel.X)).(*types.Named)
+	return ok && strings.HasPrefix(named.Obj().Name(), pointerSlotTypePrefix)
 }
 
 // mapOperandHandleCanBeHeld reports whether the map operand of "m[k] op= v"

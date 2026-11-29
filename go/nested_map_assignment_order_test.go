@@ -237,3 +237,45 @@ func main() {
 		t.Fatalf("flag && on should be staged before flip():\n%s", body)
 	}
 }
+
+// TestMapReadThroughPointerSlotIsNotStaged checks that (*p)["k"] = v, with
+// p a *map the slot rewrite reads as p.get(), reads the map after v, as
+// gc reads *p, and that v.(string), an outer key gc copies out where it
+// is, is staged before a later call.
+func TestMapReadThroughPointerSlotIsNotStaged(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func replace(p *map[string]int) int {
+	*p = map[string]int{}
+	return 7
+}
+
+type box struct{ v any }
+
+var boxed = &box{v: "x"}
+
+func flip() string {
+	boxed.v = "y"
+	return "k"
+}
+
+func main() {
+	m := map[string]int{}
+	p := &m
+	(*p)["k"] = replace(p)
+	mm := map[string]map[string]int{"x": {}}
+	mm[boxed.v.(string)][flip()] = 1
+	fmt.Println(m, mm)
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	if n := strings.Count(body, "let __map_operand = "); n != 1 {
+		t.Fatalf("only the asserted key should be staged, found %d:\n%s", n, body)
+	}
+	staged := strings.Index(body, "let __map_operand = ")
+	if call := strings.Index(body[staged:], "flip()"); call < 0 {
+		t.Fatalf("the asserted key should be staged before flip():\n%s", body)
+	}
+}

@@ -42,3 +42,7 @@ binary outer key read after the value [blank changePrefix]
 unary outer key read after the value [zero changePrefix]
 9 0
 short-circuit outer key before a later call [flip]
+6 0
+map read through a pointer after the value [replaceThrough]
+1 0
+asserted outer key before a later call [flipBox]

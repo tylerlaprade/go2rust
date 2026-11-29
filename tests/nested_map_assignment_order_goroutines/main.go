@@ -176,6 +176,25 @@ func flip() string {
 	return "k"
 }
 
+// A pointer to a map is read where it is used, after a value that
+// replaces the map through it; a type assertion to a string is copied out
+// where it is, before flipBox changes what the box holds.
+func replaceThrough(p *map[string]int) int {
+	trace = append(trace, "replaceThrough")
+	*p = map[string]int{}
+	return 6
+}
+
+type box struct{ v any }
+
+var boxed = &box{v: "x"}
+
+func flipBox() string {
+	trace = append(trace, "flipBox")
+	boxed.v = "y"
+	return "k"
+}
+
 func flush(label string) {
 	fmt.Println(label, trace)
 	trace = nil
@@ -301,4 +320,16 @@ func main() {
 	byFlag[flag && enabled][flip()] = 9
 	fmt.Println(byFlag[false]["k"], byFlag[true]["k"])
 	flush("short-circuit outer key before a later call")
+
+	through := map[string]int{}
+	oldThrough := through
+	pt := &through
+	(*pt)["k"] = replaceThrough(pt)
+	fmt.Println(through["k"], oldThrough["k"])
+	flush("map read through a pointer after the value")
+
+	byBox := map[string]map[string]int{"x": {}, "y": {}}
+	byBox[boxed.v.(string)][flipBox()] = 1
+	fmt.Println(byBox["x"]["k"], byBox["y"]["k"])
+	flush("asserted outer key before a later call")
 }
