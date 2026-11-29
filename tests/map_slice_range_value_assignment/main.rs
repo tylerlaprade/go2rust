@@ -740,7 +740,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 fn main() {
     go_install_panic_exit();
     let mut overlay = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<u8>>>>>::new())));
-    { let __map_key = "file.go".to_string(); let __map_value = Rc::new(RefCell::new(Some(("go".to_string()).as_bytes().to_go_slice()))); (*overlay.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "file.go".to_string(); let __map_value = Rc::new(RefCell::new(Some(("go".to_string()).as_bytes().to_go_slice()))); (*overlay.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 
     let mut src: Rc<RefCell<Option<Vec<u8>>>> = Rc::new(RefCell::new(None));
     for (filename, contents) in { let __range_holder = overlay.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {

@@ -949,10 +949,10 @@ impl std::fmt::Display for AnonymousStruct2 {
 fn main() {
     go_install_panic_exit();
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<AnonymousStruct1, Rc<RefCell<Option<bool>>>>::from([]))));
-    { let __map_key = AnonymousStruct1 { p: Rc::new(RefCell::new(Some([Point { x: Rc::new(RefCell::new(Some(1))), ..Default::default() }]))) }; let __map_value = Rc::new(RefCell::new(Some(true))); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = AnonymousStruct1 { p: Rc::new(RefCell::new(Some([Point { x: Rc::new(RefCell::new(Some(1))), ..Default::default() }]))) }; let __map_value = Rc::new(RefCell::new(Some(true))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&AnonymousStruct1 { p: Rc::new(RefCell::new(Some([Point { x: Rc::new(RefCell::new(Some(1))), ..Default::default() }]))) })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| false) }));
     let mut n = Rc::new(RefCell::new(Some(BTreeMap::<AnonymousStruct2, Rc<RefCell<Option<i64>>>>::from([]))));
-    { let __map_holder = n.clone(); let __key = AnonymousStruct2 { ..AnonymousStruct2::default() }; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+    { let __map_holder = n.clone(); let __key = AnonymousStruct2 { ..AnonymousStruct2::default() }; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
     println!("{} {}", format!("{}", ({ let __len = (*n.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = n.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&AnonymousStruct2 { ..AnonymousStruct2::default() })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 }
 

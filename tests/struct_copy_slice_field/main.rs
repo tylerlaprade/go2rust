@@ -962,7 +962,7 @@ fn main() {
 
     let mut d = { let __owned = a.borrow().as_ref().unwrap().__go_value_clone(); Rc::new(RefCell::new(Some(__owned))) };
     { let __idx = (0) as usize; let __rhs = "shared".to_string(); (*(*d.borrow().as_ref().unwrap()).items.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-    { let __map_key = "n".to_string(); let __map_value = Rc::new(RefCell::new(Some(5))); (*(*d.borrow().as_ref().unwrap()).meta.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "n".to_string(); let __map_value = Rc::new(RefCell::new(Some(5))); (*(*d.borrow().as_ref().unwrap()).meta.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", (*(*a.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap())[(0) as usize].clone()), format!("{}", { let __map_holder = (*a.borrow().as_ref().unwrap()).meta.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"n".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 
     let mut big = Rc::new(RefCell::new(Some(Order { items: Rc::new(RefCell::new(Some({ let mut v: Vec<String> = (0..(4) as usize).map(|_| "".to_string()).collect(); v.truncate((1) as usize); v }))), ..Default::default() })));

@@ -886,7 +886,7 @@ impl cache {
         let (mut off, mut ok) = { let __map_holder = self.index.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&(*s.borrow().as_ref().unwrap()).clone())) { /* MAP_COMMA_OK */ Some(v) => (Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone()))), true), None => (Rc::new(RefCell::new(Some(0))), false) } };
         if !ok {
         { let new_val = Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap()).len() as u64))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *off.borrow_mut() = __moved_val; };
-        { let __map_key = (*s.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some((*off.borrow().as_ref().unwrap()).clone()))); (*self.index.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = (*s.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some((*off.borrow().as_ref().unwrap()).clone()))); (*self.index.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
         return (*off.borrow().as_ref().unwrap());
     }

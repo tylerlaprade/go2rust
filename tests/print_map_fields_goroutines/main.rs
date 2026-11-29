@@ -1261,7 +1261,7 @@ impl Inventory {
     pub fn add(&mut self, name: Arc<Mutex<Option<String>>>, n: Arc<Mutex<Option<i64>>>) {
         let __mutex_guard_source_339 = self.mu.clone(); let __mutex_guard_339 = __mutex_guard_source_339.guard();
         // mu.Unlock() handled by RAII guard
-        { let __map_holder = self.items.clone(); let __key = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __rhs = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
+        { let __map_holder = self.items.clone(); let __key = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __rhs = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
     }
 }
 

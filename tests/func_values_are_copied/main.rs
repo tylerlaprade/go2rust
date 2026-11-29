@@ -1054,7 +1054,7 @@ fn main() {
     { let new_val = Rc::new(move |x: Rc<RefCell<Option<i64>>>| -> i64 {
         7
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>; *inc.borrow_mut() = Some(new_val); };
-    { let __map_key = "b".to_string(); let __map_value = Rc::new(RefCell::new({ let __func_value = (*inc.borrow()).clone(); __func_value })); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "b".to_string(); let __map_value = Rc::new(RefCell::new({ let __func_value = (*inc.borrow()).clone(); __func_value })); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {}", format!("{}", "map:".to_string()), format!("{}", { let __f_holder = { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(1)))) }), format!("{}", { let __f_holder = { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(1)))) }));
 
         // A closure that calls a variable sees the variable's later value.

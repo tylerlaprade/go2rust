@@ -133,7 +133,7 @@ func main() {
 `)
 	for what, want := range map[string]string{
 		"the map is held before its key":           "{ let __map_holder = m.clone(); let __key = ",
-		"the held map is locked last":              "let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap();",
+		"the held map is locked last":              "let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"));",
 		"a package-level map is written in place":  "let mut __map_guard = totals.borrow_mut();",
 		"an element is indexed before the value":   "{ let __append_idx = (0) as usize; let __append_value = ",
 		"the index of the target is evaluated too": "{ let __idx = ({ let __f:",

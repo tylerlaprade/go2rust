@@ -303,7 +303,7 @@ impl Pair__string__int {
 impl Set__string {
     pub fn add(&self, v: Arc<Mutex<Option<String>>>) {
         let mut __self = self.clone();
-        { let __map_key = ({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some(AnonymousStruct1 {  }))); (*__self.0.clone().lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = ({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some(AnonymousStruct1 {  }))); (*__self.0.clone().lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
 
     pub fn has(&self, v: Arc<Mutex<Option<String>>>) -> bool {

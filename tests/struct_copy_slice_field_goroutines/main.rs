@@ -1172,7 +1172,7 @@ fn main() {
 
     let mut d = { let __owned = a.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
     { let __idx = (0) as usize; let __rhs = "shared".to_string(); (*(*d.lock().unwrap().as_ref().unwrap()).items.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    { let __map_key = "n".to_string(); let __map_value = Arc::new(Mutex::new(Some(5))); (*(*d.lock().unwrap().as_ref().unwrap()).meta.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "n".to_string(); let __map_value = Arc::new(Mutex::new(Some(5))); (*(*d.lock().unwrap().as_ref().unwrap()).meta.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", { let __seq = { let __seq_holder = (*a.lock().unwrap().as_ref().unwrap()).items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", { let __map = { let __map_holder = (*a.lock().unwrap().as_ref().unwrap()).meta.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"n".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 
     let mut big = Arc::new(Mutex::new(Some(Order { items: Arc::new(Mutex::new(Some({ let mut v: Vec<String> = (0..(4) as usize).map(|_| "".to_string()).collect(); v.truncate((1) as usize); v }))), ..Default::default() })));

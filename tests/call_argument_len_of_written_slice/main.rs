@@ -879,7 +879,7 @@ pub fn shift(s: Rc<RefCell<Option<Vec<i64>>>>, r: Rc<RefCell<Option<i64>>>) {
 }
 
 pub fn count(m: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>, n: Rc<RefCell<Option<i64>>>) {
-    { let __map_key = "n".to_string(); let __map_value = Rc::new(RefCell::new(Some((*n.borrow().as_ref().unwrap()).clone()))); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "n".to_string(); let __map_value = Rc::new(RefCell::new(Some((*n.borrow().as_ref().unwrap()).clone()))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
 fn main() {

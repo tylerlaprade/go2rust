@@ -984,9 +984,9 @@ fn main() {
     let mut c = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<[i64; 2]>>>>::from([("a".to_string(), mk_a())]))));
     let mut d = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Row>>>>::from([("r".to_string(), mk_r())]))));
     let mut e = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<i64>>>>>::from([("s".to_string(), mk_s())]))));
-    { let __map_key = "b".to_string(); let __map_value = mk_a(); (*c.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "q".to_string(); let __map_value = mk_r(); (*d.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "p2".to_string(); let __map_value = Rc::new(RefCell::new(Some(P { x: Rc::new(RefCell::new(Some(2))), ..Default::default() }))); (*a.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "b".to_string(); let __map_value = mk_a(); (*c.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "q".to_string(); let __map_value = mk_r(); (*d.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "p2".to_string(); let __map_value = Rc::new(RefCell::new(Some(P { x: Rc::new(RefCell::new(Some(2))), ..Default::default() }))); (*a.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {} {} {} {} {}", format!("{}", format_map(&a)), format!("{}", format_map(&b)), format!("{}", format_map(&d)), format!("{}", format_map_nil(&e, "[]")), format!("{}", ({ let __len = (*c.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", format_slice_values(&{ let __map_holder = c.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| std::array::from_fn::<_, 2, _>(|_| 0)) })), format!("{}", format_slice_values(&{ let __map_holder = c.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| std::array::from_fn::<_, 2, _>(|_| 0)) })));
 
     let mut s = Rc::new(RefCell::new(Some(vec!["a".to_string(), "b".to_string()])));

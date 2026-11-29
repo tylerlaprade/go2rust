@@ -208,7 +208,7 @@ pub fn fib(n: Arc<Mutex<Option<i64>>>) -> i64 {
         }
     }
     let mut v = Arc::new(Mutex::new(Some({ let __tmp_x = fib(Arc::new(Mutex::new(Some({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x - __tmp_y })))); let __tmp_y = fib(Arc::new(Mutex::new(Some({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x - __tmp_y })))); __tmp_x + __tmp_y })));
-    { let __map_key = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __map_value = Arc::new(Mutex::new(Some((*v.lock().unwrap().as_ref().unwrap()).clone()))); (*memo.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __map_value = Arc::new(Mutex::new(Some((*v.lock().unwrap().as_ref().unwrap()).clone()))); (*memo.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     return { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v };
 }
 
