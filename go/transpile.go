@@ -1198,6 +1198,9 @@ func markMapKeyStructTypeOnce(result map[string]bool, typ types.Type, typeInfo *
 	if typ == nil {
 		return
 	}
+	// An array key, map[[2]K]string, orders by its elements, so a struct
+	// element needs the Ord a key does (#363).
+	typ = keyFieldElementType(typ)
 	// An unnamed struct type, as in map[struct{ x, y int }]bool, is written
 	// as the anonymous struct of its fields (#326).
 	if st, ok := types.Unalias(typ).(*types.Struct); ok {
@@ -1288,7 +1291,13 @@ func registerMapKeyAnonymousStructs(file *ast.File) {
 	typeInfo := GetTypeInfo()
 	visit := func(node ast.Node) bool {
 		if mapType, ok := node.(*ast.MapType); ok {
-			if st, ok := unwrapParens(mapType.Key).(*ast.StructType); ok {
+			// The struct elements of an array key, map[[2]struct{ a int }]T,
+			// are named the same way (#363).
+			key := unwrapParens(mapType.Key)
+			for array, ok := key.(*ast.ArrayType); ok && array.Len != nil; array, ok = key.(*ast.ArrayType) {
+				key = unwrapParens(array.Elt)
+			}
+			if st, ok := key.(*ast.StructType); ok {
 				// Only a key go/types knows as a struct type is named.
 				if typeInfo == nil {
 					return true
