@@ -1209,7 +1209,7 @@ func localScalarTypeIsHoisted(obj types.Object) bool {
 
 // localTypeNameIsUnique reports whether typeName, of package pkg, is the
 // only type of the package with its name, in any scope, by info's
-// definitions.
+// definitions, and no package-level function, variable or constant has it.
 func localTypeNameIsUnique(typeName *types.TypeName, info *types.Info, pkg *types.Package) bool {
 	if info == nil || pkg == nil || pkg != typeName.Pkg() {
 		return false
@@ -1220,6 +1220,23 @@ func localTypeNameIsUnique(typeName *types.TypeName, info *types.Info, pkg *type
 		for _, def := range info.Defs {
 			if def, ok := def.(*types.TypeName); ok && def.Pkg() == pkg {
 				counts[def.Name()]++
+			}
+		}
+		// A package-level function, variable or constant shares the
+		// top-level namespace a hoisted tuple struct is written into, in
+		// its Go spelling and a function's Rust one: such a name is the
+		// package's twice.
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			obj := scope.Lookup(name)
+			if _, isType := obj.(*types.TypeName); isType {
+				continue
+			}
+			counts[name]++
+			if _, isFunc := obj.(*types.Func); isFunc {
+				if rustName := RustFunctionName(name); rustName != name {
+					counts[rustName]++
+				}
 			}
 		}
 		localScalarTypeNameCounts[info] = counts

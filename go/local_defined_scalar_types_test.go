@@ -152,3 +152,40 @@ func main() {
 		t.Fatalf("the hoisted v is renamed v_:\n%s", rust)
 	}
 }
+
+// TestLocalTypeNamedLikePackageValueIsNotHoisted checks that a local scalar
+// type sharing its name with a package-level function or variable, in Go or
+// in a function's Rust spelling, is not hoisted next to it.
+func TestLocalTypeNamedLikePackageValueIsNotHoisted(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func measure() int { return 4 }
+
+var _ = measure()
+
+func readValue() int { return 5 }
+
+var total = 3
+
+func main() {
+	type measure int
+	type read_value int
+	type total int
+	type unique int
+	var a measure = 1
+	var b read_value = 2
+	var c total = 3
+	var d unique = 4
+	_, _, _, _ = a, b, c, d
+	_ = readValue()
+}
+`)
+	for _, name := range []string{"measure", "read_value", "total"} {
+		if strings.Contains(rust, "\npub struct "+name+"(") {
+			t.Fatalf("%s shares a package-level name and must not be hoisted:\n%s", name, rust)
+		}
+	}
+	if !strings.Contains(rust, "\npub struct unique(") {
+		t.Fatalf("a name nothing else has is hoisted:\n%s", rust)
+	}
+}
