@@ -9462,6 +9462,12 @@ type nestedMapHolder struct {
 	keyName   string
 	keyType   types.Type
 	keyRust   string
+	// keyFirst stages k1 with the other calls when it makes one; a k1
+	// that only reads, mm[i], is read for the lookup, after the calls.
+	keyFirst bool
+	// innerNamed is an inner map of a defined map type, type Inner
+	// map[string]int, which the outer map holds in a cell of its own.
+	innerNamed bool
 	// lookupBeforeValue reads mm[k1] before v is evaluated: a closure on
 	// the right moves the captured clone of mm into itself.
 	lookupBeforeValue bool
@@ -9470,7 +9476,12 @@ type nestedMapHolder struct {
 func nestedMapAssignmentHolder(indexExpr *ast.IndexExpr, rhs ast.Expr) (nestedMapHolder, bool) {
 	inner, ok := unwrapParens(indexExpr.X).(*ast.IndexExpr)
 	typeInfo := GetTypeInfo()
-	if !ok || typeInfo == nil || !typeInfo.IsMap(inner.X) || !isUnnamedMapType(typeInfo.GetType(inner)) || isExpressionResultBare(inner.X) {
+	if !ok || typeInfo == nil || !typeInfo.IsMap(inner.X) || isExpressionResultBare(inner.X) {
+		return nestedMapHolder{}, false
+	}
+	innerType := typeInfo.GetType(inner)
+	_, _, innerNamed := namedMapTypeFromType(innerType)
+	if !isUnnamedMapType(innerType) && !innerNamed {
 		return nestedMapHolder{}, false
 	}
 	if !containsCallExpr(inner.X) && !containsCallExpr(inner.Index) && !containsCallExpr(indexExpr.Index) {
@@ -9482,6 +9493,8 @@ func nestedMapAssignmentHolder(indexExpr *ast.IndexExpr, rhs ast.Expr) (nestedMa
 	holder := nestedMapHolder{
 		inner:             inner,
 		keyName:           freshParallelAssignmentTempName("__map_outer_key"),
+		keyFirst:          containsCallExpr(inner.Index),
+		innerNamed:        innerNamed,
 		lookupBeforeValue: exprHasFuncLit(rhs),
 	}
 	holder.keyType, _ = typeInfo.GetMapTypes(inner.X)
@@ -9492,7 +9505,8 @@ func nestedMapAssignmentHolder(indexExpr *ast.IndexExpr, rhs ast.Expr) (nestedMa
 	return holder, true
 }
 
-// writeOperands writes mm's handle, when mm makes a call, and then k1.
+// writeOperands writes mm's handle, when mm makes a call, and then k1,
+// when k1 makes one.
 func (h nestedMapHolder) writeOperands(out *strings.Builder) {
 	if h.outerName != "" {
 		out.WriteString("let ")
@@ -9501,6 +9515,12 @@ func (h nestedMapHolder) writeOperands(out *strings.Builder) {
 		writeMapHandleCloneForOp(out, h.inner.X)
 		out.WriteString("; ")
 	}
+	if h.keyFirst {
+		h.writeKey(out)
+	}
+}
+
+func (h nestedMapHolder) writeKey(out *strings.Builder) {
 	out.WriteString("let ")
 	out.WriteString(h.keyName)
 	out.WriteString(" = ")
@@ -9513,13 +9533,29 @@ func (h nestedMapHolder) writeOperands(out *strings.Builder) {
 // writeLookup reads mm[k1] into __map_holder, borrowing mm only for the
 // lookup: a nil mm or a missing k1 gives a nil map.
 func (h nestedMapHolder) writeLookup(out *strings.Builder) {
+	if !h.keyFirst {
+		h.writeKey(out)
+	}
 	out.WriteString("let __map_holder = { let __map_outer_handle = ")
 	if h.outerName != "" {
 		out.WriteString(h.outerName)
 	} else {
 		writeMapHandleCloneForOp(out, h.inner.X)
 	}
-	out.WriteString("; let __map_outer_guard = __map_outer_handle")
+	out.WriteString("; ")
+	if h.innerNamed {
+		// The outer map holds the defined map in a cell: the handle is
+		// the newtype's map.
+		out.WriteString("let __map_inner_cell = { let __map_outer_guard = __map_outer_handle")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __map_outer_guard.as_ref().and_then(|__map| __map.get(&")
+		out.WriteString(h.keyName)
+		out.WriteString(")).cloned() }; match __map_inner_cell { Some(__map_inner_cell) => { let __map_inner_guard = __map_inner_cell")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __map_inner_guard.as_ref().map(|__map_inner| __map_inner.0.clone()).unwrap_or_default() } None => Default::default() } }; ")
+		return
+	}
+	out.WriteString("let __map_outer_guard = __map_outer_handle")
 	WriteBorrowMethod(out, false)
 	out.WriteString("; __map_outer_guard.as_ref().and_then(|__map| __map.get(&")
 	out.WriteString(h.keyName)
@@ -14129,6 +14165,16 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// mm[k1][k2] = v with a call in mm, k1 or k2 reads mm[k1]
 				// after every call, as gc does (#351).
 				nested, nestedOK := nestedMapAssignmentHolder(indexExpr, s.Rhs[0])
+				writeKey := func() {
+					out.WriteString("let __map_key = ")
+					if mapAssignmentKeyRequiresTypeDrivenConversion(keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, indexExpr.Index, keyRustType) {
+						writeMapAssignmentKeyExpression(out, indexExpr.Index, keyType, s.Rhs[0])
+					}
+					out.WriteString("; ")
+				}
+				// In the nested path a key that only reads, mm[k1][j], is read
+				// after the value's calls, as gc reads it.
+				keyAfterValue := nestedOK && !nested.lookupBeforeValue && !containsCallExpr(indexExpr.Index)
 				out.WriteString("{ ")
 				if nestedOK {
 					nested.writeOperands(out)
@@ -14137,11 +14183,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeMapHandleCloneForOp(out, indexExpr.X)
 					out.WriteString("; ")
 				}
-				out.WriteString("let __map_key = ")
-				if mapAssignmentKeyRequiresTypeDrivenConversion(keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, indexExpr.Index, keyRustType) {
-					writeMapAssignmentKeyExpression(out, indexExpr.Index, keyType, s.Rhs[0])
+				if !keyAfterValue {
+					writeKey()
 				}
-				out.WriteString("; ")
 				if nestedOK && nested.lookupBeforeValue {
 					nested.writeLookup(out)
 				}
@@ -14150,6 +14194,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeMapWrappedValue(out, s.Rhs[0], valueType)
 				}
 				out.WriteString("; ")
+				if keyAfterValue {
+					writeKey()
+				}
 				if nestedOK && !nested.lookupBeforeValue {
 					nested.writeLookup(out)
 				}

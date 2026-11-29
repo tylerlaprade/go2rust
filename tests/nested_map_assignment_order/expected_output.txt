@@ -10,6 +10,10 @@ final key call replaces the inner map [replaceKey value]
 value call replaces the inner map [index replaceValue]
 5 0
 outer call before the outer key [outer okey value]
+9 0
+value call replaces a defined inner map [index replaceInner]
+0 7
+outer key read after the final key call [moveAt]
 5 0
 add-assign [index value]
 1 0

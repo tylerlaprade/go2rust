@@ -59,6 +59,24 @@ func okey() string {
 	return "x"
 }
 
+// Inner is a defined map type an outer map holds.
+type Inner map[string]int
+
+func replaceInner(m map[string]Inner) int {
+	trace = append(trace, "replaceInner")
+	m["x"] = Inner{}
+	return 9
+}
+
+// at is a key variable that moveAt changes from the final key.
+var at = "x"
+
+func moveAt() string {
+	trace = append(trace, "moveAt")
+	at = "y"
+	return "k"
+}
+
 type store struct{ m map[string]int }
 
 var stores = []*store{{m: map[string]int{}}, {m: map[string]int{}}}
@@ -99,6 +117,17 @@ func main() {
 	outer()[okey()]["o"] = value()
 	fmt.Println(outers[0]["x"]["o"], outers[1]["x"]["o"])
 	flush("outer call before the outer key")
+
+	defined := map[string]Inner{"x": {}}
+	oldInner := defined["x"]
+	defined[index()]["d"] = replaceInner(defined)
+	fmt.Println(defined["x"]["d"], oldInner["d"])
+	flush("value call replaces a defined inner map")
+
+	moved := map[string]map[string]int{"x": {}, "y": {}}
+	moved[at][moveAt()] = 7
+	fmt.Println(moved["x"]["k"], moved["y"]["k"])
+	flush("outer key read after the final key call")
 
 	mm[index()]["n"] += value()
 	fmt.Println(mm["x"]["n"], mm["y"]["n"])

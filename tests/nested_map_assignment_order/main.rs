@@ -868,6 +868,17 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     __value.to_string()
 }
 
+/// Inner is a defined map type an outer map holds.
+#[derive(Debug, Clone, Default)]
+pub struct Inner(pub Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>);
+
+impl Display for Inner {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_map(&self.0))
+    }
+}
+
+
 #[derive(Debug, Clone, Default)]
 pub struct store {
     pub m: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>,
@@ -915,6 +926,8 @@ pub(crate) static trace: GoGlobal<Vec<String>> = GoGlobal::new();
 
 pub(crate) static outers: GoGlobal<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>>> = GoGlobal::new();
 
+pub(crate) static at_1: GoGlobal<String> = GoGlobal::new();
+
 pub(crate) static stores: GoGlobal<Vec<Rc<RefCell<Option<store>>>>> = GoGlobal::new();
 
 
@@ -922,6 +935,7 @@ fn __go_init_globals() {
     *j_1.borrow_mut() = Some(0);
     *trace.borrow_mut() = Some(Vec::nil());
     *outers.borrow_mut() = Some(Vec::nil());
+    *at_1.borrow_mut() = Some(String::new());
     *stores.borrow_mut() = Some(Vec::nil());
     *j_1.borrow_mut() = Some(0);
     {
@@ -931,6 +945,7 @@ fn __go_init_globals() {
         let __go_slice = Vec::from(__go_slice.into_boxed_slice().into_vec());
         *outers.borrow_mut() = Some(__go_slice);
     }
+    *at_1.borrow_mut() = Some("x".to_string());
     {
         let mut __go_slice = Vec::<Rc<RefCell<Option<store>>>>::with_capacity(2);
         __go_slice.push(Rc::new(RefCell::new(Some(store { m: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([])))), ..Default::default() }))));
@@ -990,6 +1005,18 @@ pub fn okey() -> Rc<RefCell<Option<String>>> {
     Rc::new(RefCell::new(Some("x".to_string())))
 }
 
+pub fn replace_inner(m: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<Inner>>>>>>>) -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "replaceInner".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *trace.borrow_mut() = new_val; };
+    { let __map_key = "x".to_string(); let __map_value = Rc::new(RefCell::new(Some(Inner(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([])))))))); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    9
+}
+
+pub fn move_at() -> Rc<RefCell<Option<String>>> {
+    { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "moveAt".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *trace.borrow_mut() = new_val; };
+    { let new_val = "y".to_string(); *at_1.borrow_mut() = Some(new_val); };
+    Rc::new(RefCell::new(Some("k".to_string())))
+}
+
 pub fn pick() -> Rc<RefCell<Option<store>>> {
     (*stores.borrow().as_ref().unwrap())[((*j_1.borrow().as_ref().unwrap())) as usize].clone()
 }
@@ -1004,7 +1031,7 @@ fn main() {
     go_install_panic_exit();
     __go_init_all();
     let mut mm = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([]))))), ("y".to_string(), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([])))))]))));
-    { let __map_outer_key = { let __map_key_holder = index().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_key = "k".to_string(); let __map_value = Rc::new(RefCell::new(Some(value()))); let __map_holder = { let __map_outer_handle = mm.clone(); let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_outer_key = { let __map_key_holder = index().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Rc::new(RefCell::new(Some(value()))); let __map_key = "k".to_string(); let __map_holder = { let __map_outer_handle = mm.clone(); let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", ({ let __len = (*{ let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*{ let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"y".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     flush(Rc::new(RefCell::new(Some("assign".to_string()))));
 
@@ -1013,23 +1040,34 @@ fn main() {
     flush(Rc::new(RefCell::new(Some("assign with key call".to_string()))));
 
     let mut old = { let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
-    { let __map_outer_key = { let __map_key_holder = replace(mm.clone()).clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_key = "r".to_string(); let __map_value = Rc::new(RefCell::new(Some(value()))); let __map_holder = { let __map_outer_handle = mm.clone(); let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_outer_key = { let __map_key_holder = replace(mm.clone()).clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Rc::new(RefCell::new(Some(value()))); let __map_key = "r".to_string(); let __map_holder = { let __map_outer_handle = mm.clone(); let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
     println!("{} {} {}", format!("{}", { let __map_holder = { let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"r".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = old.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"r".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*{ let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     flush(Rc::new(RefCell::new(Some("key call replaces the inner map".to_string()))));
 
     { let new_val = { let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; old = new_val; };
-    { let __map_outer_key = "x".to_string(); let __map_key = { let __map_key_holder = replace_key(mm.clone()).clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Rc::new(RefCell::new(Some(value()))); let __map_holder = { let __map_outer_handle = mm.clone(); let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = { let __map_key_holder = replace_key(mm.clone()).clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Rc::new(RefCell::new(Some(value()))); let __map_outer_key = "x".to_string(); let __map_holder = { let __map_outer_handle = mm.clone(); let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", { let __map_holder = { let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"q".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = old.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"q".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     flush(Rc::new(RefCell::new(Some("final key call replaces the inner map".to_string()))));
 
     { let new_val = { let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; old = new_val; };
-    { let __map_outer_key = { let __map_key_holder = index().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_key = "w".to_string(); let __map_value = Rc::new(RefCell::new(Some(replace_value(mm.clone())))); let __map_holder = { let __map_outer_handle = mm.clone(); let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_outer_key = { let __map_key_holder = index().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Rc::new(RefCell::new(Some(replace_value(mm.clone())))); let __map_key = "w".to_string(); let __map_holder = { let __map_outer_handle = mm.clone(); let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", { let __map_holder = { let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"w".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = old.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"w".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     flush(Rc::new(RefCell::new(Some("value call replaces the inner map".to_string()))));
 
-    { let __map_outer = outer().clone(); let __map_outer_key = { let __map_key_holder = okey().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_key = "o".to_string(); let __map_value = Rc::new(RefCell::new(Some(value()))); let __map_holder = { let __map_outer_handle = __map_outer; let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_outer = outer().clone(); let __map_outer_key = { let __map_key_holder = okey().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Rc::new(RefCell::new(Some(value()))); let __map_key = "o".to_string(); let __map_holder = { let __map_outer_handle = __map_outer; let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", { let __map_holder = { let __map_holder = (*outers.borrow().as_ref().unwrap())[(0) as usize].clone().clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"o".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = { let __map_holder = (*outers.borrow().as_ref().unwrap())[(1) as usize].clone().clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"o".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     flush(Rc::new(RefCell::new(Some("outer call before the outer key".to_string()))));
+
+    let mut defined = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Inner>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(Inner(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([])))))))))]))));
+    let mut oldInner = { let __map_holder = defined.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
+    { let __map_outer_key = { let __map_key_holder = index().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Rc::new(RefCell::new(Some(replace_inner(defined.clone())))); let __map_key = "d".to_string(); let __map_holder = { let __map_outer_handle = defined.clone(); let __map_inner_cell = { let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned() }; match __map_inner_cell { Some(__map_inner_cell) => { let __map_inner_guard = __map_inner_cell.borrow(); __map_inner_guard.as_ref().map(|__map_inner| __map_inner.0.clone()).unwrap_or_default() } None => Default::default() } }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    println!("{} {}", format!("{}", { let __map_holder = { let __named_map = (*{ let __map_holder = defined.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"d".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = { let __named_map = (*oldInner.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"d".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    flush(Rc::new(RefCell::new(Some("value call replaces a defined inner map".to_string()))));
+
+    let mut moved = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([]))))), ("y".to_string(), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([])))))]))));
+    { let __map_key = { let __map_key_holder = move_at().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Rc::new(RefCell::new(Some(7))); let __map_outer_key = (*at_1.borrow().as_ref().unwrap()).clone(); let __map_holder = { let __map_outer_handle = moved.clone(); let __map_outer_guard = __map_outer_handle.borrow(); __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    println!("{} {}", format!("{}", { let __map_holder = { let __map_holder = moved.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = { let __map_holder = moved.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"y".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    flush(Rc::new(RefCell::new(Some("outer key read after the final key call".to_string()))));
 
     { let __map_holder = { let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&{ let __map_key_holder = index().clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned })).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __key = "n".to_string(); let __rhs = value(); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
     println!("{} {}", format!("{}", { let __map_holder = { let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"n".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = { let __map_holder = mm.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"y".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"n".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
