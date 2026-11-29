@@ -49,3 +49,29 @@ func main() {
 		t.Fatalf("func main should stay main:\n%s", rust)
 	}
 }
+
+// An import alias that is also a field colliding by case keeps its module
+// name: only the field takes the suffix.
+func TestCaseCollidingFieldNamesKeepImportModule(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"fmt"
+	runner "os/exec"
+)
+
+type pair struct{ runner, Runner int }
+
+func main() {
+	p := pair{1, 2}
+	_, err := runner.LookPath("x")
+	fmt.Println(p.runner, err != nil)
+}
+`)
+	if strings.Contains(rust, "mod runner__lower") || !strings.Contains(rust, "runner::look_path(") {
+		t.Fatalf("the import should stay the module runner:\n%s", rust)
+	}
+	if !strings.Contains(rust, "runner__lower") {
+		t.Fatalf("the field runner should take the suffix:\n%s", rust)
+	}
+}

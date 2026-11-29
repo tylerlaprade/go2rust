@@ -868,6 +868,10 @@ run_xfail_test() {
     run_test "tests/cap_struct_slice_field"
 }
 
+@test "case_colliding_field_import_alias" {
+    run_test "tests/case_colliding_field_import_alias"
+}
+
 @test "case_colliding_field_names" {
     run_test "tests/case_colliding_field_names"
 }

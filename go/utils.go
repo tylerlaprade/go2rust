@@ -230,6 +230,21 @@ func ToSnakeCase(s string) string {
 	return resultStr
 }
 
+// snakeCaseModuleName is ToSnakeCase for the module of a package an import
+// names, which never takes the suffix of a field that collides by case: an
+// import runner "os/exec" beside a field runner is still the module runner,
+// which every selector through it names.
+func snakeCaseModuleName(s string) string {
+	resultStr := snakeCaseWords(s)
+	if isRustPathKeyword(resultStr) {
+		return resultStr + "_"
+	}
+	if isRustKeyword(resultStr) {
+		return "r#" + resultStr
+	}
+	return resultStr
+}
+
 // snakeCaseWords is s in snake case, before any keyword escape.
 func snakeCaseWords(s string) string {
 	var result []byte
