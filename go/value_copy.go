@@ -82,7 +82,7 @@ func writeNamedArrayPartialEq(out *strings.Builder, typeSpec *ast.TypeSpec, rust
 	if !ok {
 		return
 	}
-	if !arrayCellIsPrintedBasic(array.Elem()) {
+	if !namedArrayCellsCompare(array.Elem()) {
 		return
 	}
 	out.WriteString("\nimpl PartialEq for ")
@@ -98,6 +98,29 @@ func writeNamedArrayPartialEq(out *strings.Builder, typeSpec *ast.TypeSpec, rust
 	out.WriteString("        __left == __right\n")
 	out.WriteString("    }\n")
 	out.WriteString("}\n")
+}
+
+// namedArrayCellsCompare reports whether the cells elem of a named array
+// compare with ==, so the array gets writeNamedArrayPartialEq's ==: bools,
+// numbers and strings, or a defined array of this package whose own cells
+// compare, as Row's do in "type Board [2]Row" (#402).
+func namedArrayCellsCompare(elem types.Type) bool {
+	if arrayCellIsPrintedBasic(elem) {
+		return true
+	}
+	named, ok := types.Unalias(elem).(*types.Named)
+	typeInfo := GetTypeInfo()
+	if !ok || named.Obj() == nil || typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg || named.TypeArgs().Len() > 0 {
+		return false
+	}
+	array, ok := named.Underlying().(*types.Array)
+	if !ok {
+		return false
+	}
+	if _, nested := zeroValueForNamedOverNamedArray(named); nested {
+		return false
+	}
+	return namedArrayCellsCompare(array.Elem())
 }
 
 // arrayCellIsPrintedBasic reports whether elem is a bool, number or string,

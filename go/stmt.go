@@ -2427,6 +2427,11 @@ func rangeElementUsesCopied(typ types.Type) bool {
 		info := underlying.Info()
 		return info&types.IsNumeric != 0 || info&types.IsBoolean != 0
 	case *types.Array:
+		// A defined array, "type Row [3]int", is the newtype over its
+		// array's cell, which is not Copy (#402).
+		if _, _, named := namedArrayTypeFromType(typ); named {
+			return false
+		}
 		return rangeElementUsesCopied(underlying.Elem())
 	default:
 		return false
