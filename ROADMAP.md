@@ -228,6 +228,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Method receiver goroutine captures - moved receiver closures clone receivers, keep channel args bare, unwrap receiver fields for sends, and maintain local defer stacks (method_receiver_goroutine_capture promoted, 2026-05-07)
 - ✅ Function-typed goroutine captures - function parameters captured by goroutines clone the wrapped function handle instead of cloning the boxed callable (goroutine_function_param_capture promoted, 2026-05-07)
 - 🚧 Remaining: concurrency_patterns, stateful_goroutines
+- ✅ Channels of maps - a `chan map[K]V` carries the map's handle, so a receiver shares the sent map and a nil map, or a receive from a closed channel, is a nil map; a received map goes into short and `var` declarations, assignments, comma-ok targets (package-level maps, map pointers, slice, array and map slots), returns, call arguments, struct fields, map values, slice and array elements, and a defined map type's newtype as that handle (channel_of_map_handles added, #346)
 
 ### 📋 Phase 8: Package System
 
