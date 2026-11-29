@@ -998,6 +998,25 @@ func writeGoSliceHeaderAssignment(out *strings.Builder, s *ast.AssignStmt) bool 
 	return true
 }
 
+// goSlicePackageVariable reports whether expr names a package-level
+// variable of an unnamed slice type, of this package.
+func goSlicePackageVariable(expr ast.Expr) bool {
+	ident, ok := unwrapParens(expr).(*ast.Ident)
+	if !ok || !isPackageGlobalIdent(ident) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil {
+		return false
+	}
+	obj, ok := typeInfo.info.Uses[ident].(*types.Var)
+	if !ok || obj.Parent() != typeInfo.pkg.Scope() {
+		return false
+	}
+	_, isSlice := types.Unalias(obj.Type()).(*types.Slice)
+	return isSlice
+}
+
 // writeGoSliceFreshCellFromVariable writes a new cell holding a copy of the
 // header of the slice variable expr, and reports whether expr is one. A
 // slice stored in a struct field, a map or a result is a header of its own:
@@ -1015,6 +1034,14 @@ func writeGoSliceFreshCellFromVariable(out *strings.Builder, expr ast.Expr) bool
 		out.WriteString("{ let __slice_header = GoSliceHeader::go_slice_header(&(")
 		TranspileExpressionContext(out, expr, LValue)
 		out.WriteString(")); ")
+	} else if goSlicePackageVariable(expr) {
+		// A package-level slice owns its header: a copy of it. The
+		// variable holds a nil slice as a nil header, which a cell of its
+		// own holds as None, as a nil local does (#438).
+		out.WriteString("{ let __slice_header = GoSliceHeader::go_slice_header(&(*")
+		TranspileExpressionContext(out, expr, LValue)
+		WriteBorrowMethod(out, false)
+		out.WriteString(")).filter(|__header| !__header.is_nil()); ")
 	} else {
 		return false
 	}
