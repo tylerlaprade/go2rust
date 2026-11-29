@@ -1210,7 +1210,7 @@ fn main() {
     pass.send({ let __func_cell = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
         5
     }) as Arc<dyn Fn() -> i64 + Send + Sync>))); let __func_value = __func_cell.lock().unwrap().take(); __func_value });
-    { let __map_key = "five".to_string(); let __map_value = Arc::new(Mutex::new(pass.recv().unwrap_or_default())); (*table.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "five".to_string(); let __map_value = Arc::new(Mutex::new(pass.recv().unwrap_or_default())); (*table.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", { let __f_holder = { let __map = { let __map_holder = table.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"five".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __f: Arc<dyn Fn() -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }));
 
     let mut results = GoChannel::<Option<Arc<dyn Fn(Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> + Send + Sync>>>::new();

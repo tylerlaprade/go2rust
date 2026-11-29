@@ -890,7 +890,7 @@ fn main() {
         if id.clone() == "C".to_string() {
         continue
     }
-        { let __map_key = id.clone(); let __map_value = Rc::new(RefCell::new(Some(Package { i_d: Rc::new(RefCell::new(Some(id.clone()))), ..Default::default() }))); (*(*pkg.borrow().as_ref().unwrap()).imports.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = id.clone(); let __map_value = Rc::new(RefCell::new(Some(Package { i_d: Rc::new(RefCell::new(Some(id.clone()))), ..Default::default() }))); (*(*pkg.borrow().as_ref().unwrap()).imports.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
 
     println!("{}", format!("{}", ({ let __len_target = { let __field = (*pkg.borrow().as_ref().unwrap()).imports.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })));

@@ -666,7 +666,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     let mut keyed = Arc::new(Mutex::new(Some(BTreeMap::<K, Arc<Mutex<Option<K>>>>::from([]))));
     for (__range_key, _) in { let __range_holder = m.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let k = __range_key.__go_value_clone();
-        { let __map_key = k.__go_value_clone(); let __map_value = Arc::new(Mutex::new(Some(k.clone()))); (*keyed.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = k.__go_value_clone(); let __map_value = Arc::new(Mutex::new(Some(k.clone()))); (*keyed.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     for (__range_key, p) in { let __range_holder = keyed.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let k = __range_key.__go_value_clone();

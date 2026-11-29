@@ -2442,7 +2442,7 @@ let mut __go_print_arg_1 = { let __slice_header = GoSliceHeader::go_slice_header
     }));
     let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
     let m_closure_clone = m.clone(); let mut grow = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
-        { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*m_closure_clone.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*m_closure_clone.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         return ({ let __len = (*m_closure_clone.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;
     }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
     { let __go_print_arg_10 = {
@@ -2499,7 +2499,7 @@ pub fn shapes() {
 }; let __go_print_value = println!("{} {} {}", format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", __go_print_arg_15)); __go_print_value };
     let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
     let m_closure_clone = m.clone(); let mut k = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
-        { let __map_key = "a".to_string(); let __map_value = Arc::new(Mutex::new(Some(3))); (*m_closure_clone.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = "a".to_string(); let __map_value = Arc::new(Mutex::new(Some(3))); (*m_closure_clone.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         0
     }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
     { let __go_print_arg_16 = {

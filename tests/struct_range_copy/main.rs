@@ -866,7 +866,7 @@ fn main() {
     let mut byX = Rc::new(RefCell::new(Some(BTreeMap::<i64, Rc<RefCell<Option<Point>>>>::from([]))));
     { let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for e in __range_values.iter() {
         let e = &e.__go_value_clone();
-        { let __map_key = (*e.x.borrow().as_ref().unwrap()); let __map_value = Rc::new(RefCell::new(Some((*e).clone()))); (*byX.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = (*e.x.borrow().as_ref().unwrap()); let __map_value = Rc::new(RefCell::new(Some((*e).clone()))); (*byX.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     } }
     let mut got = Rc::new(RefCell::new(Some({ let __map_holder = byX.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&1)).map(|__v| __v.borrow().as_ref().unwrap().__go_value_clone()).unwrap_or_else(|| Default::default()) })));
     { let new_val = 70; *(*got.borrow().as_ref().unwrap()).x.borrow_mut() = Some(new_val); };

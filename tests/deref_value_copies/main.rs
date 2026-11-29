@@ -1666,7 +1666,7 @@ fn main() {
     println!("{} {}", format!("{}", (*(*a.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())), format!("{}", (*(*list.borrow().as_ref().unwrap())[(0) as usize].clone().n.borrow().as_ref().unwrap())));
 
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<P>>>>::from([]))));
-    { let __map_key = "k".to_string(); let __map_value = Rc::new(RefCell::new(Some({ let __v = (*a.borrow().as_ref().unwrap()).__go_value_clone(); __v }))); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "k".to_string(); let __map_value = Rc::new(RefCell::new(Some({ let __v = (*a.borrow().as_ref().unwrap()).__go_value_clone(); __v }))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     let mut e = Rc::new(RefCell::new(Some({ let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().__go_value_clone()).unwrap_or_else(|| Default::default()) })));
     { let new_val = 50; *(*e.borrow().as_ref().unwrap()).n.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", (*(*a.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())), format!("{}", (*{ let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().__go_value_clone()).unwrap_or_else(|| Default::default()) }.n.borrow().as_ref().unwrap())));

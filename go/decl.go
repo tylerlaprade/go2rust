@@ -1008,7 +1008,7 @@ func writeStructDerive(out *strings.Builder, structName string, structType *ast.
 	needsCustomDefault := structNeedsCustomDefault(structType)
 	needsPartialEq := structName != "" && comparableStructTypes[structName]
 	derivePartialEq := needsPartialEq && !hasTraitField && !structNeedsCustomPartialEq(structName, structType)
-	deriveOrd := derivePartialEq && structNeedsOrd(structName)
+	deriveOrd := derivePartialEq && structNeedsOrd(structName) && !structNeedsCustomOrd(structName, structType)
 
 	var traits []string
 	if canDeriveDebug {
@@ -1069,7 +1069,21 @@ func structNeedsCustomPartialEq(structName string, structType *ast.StructType) b
 
 func structNeedsCustomOrd(structName string, structType *ast.StructType) bool {
 	return structName != "" && structType != nil && structNeedsOrd(structName) &&
-		(NeedsConcurrentWrapper() || structHasPointerField(structType))
+		(NeedsConcurrentWrapper() || structHasPointerField(structType) || structHasFloatField(structType))
+}
+
+// structHasFloatField reports whether a field of structType is a float. A
+// float has no Eq or Ord to derive, so a struct map key with one orders its
+// fields by hand (#349).
+func structHasFloatField(structType *ast.StructType) bool {
+	for _, field := range structComparableFields(structType) {
+		if typ, ok := structComparableFieldType(field); ok {
+			if basic, ok := types.Unalias(typ).Underlying().(*types.Basic); ok && basic.Info()&types.IsFloat != 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // structHasPointerField reports whether a field of structType is a pointer.
@@ -1393,9 +1407,24 @@ func writeStructComparableFieldOrd(out *strings.Builder, structName string, fiel
 	out.WriteString("            let __right = { other.")
 	out.WriteString(field.name)
 	out.WriteString(structComparableBorrow() + ".as_ref().cloned() };\n")
+	if basic, ok := types.Unalias(typ).(*types.Basic); ok && basic.Info()&types.IsFloat != 0 {
+		// A float has no total order. Go keys a map by ==, so -0 and +0
+		// are one key: the zeros are made one before total_cmp orders the
+		// values, which keeps NaN apart from every number (#349).
+		out.WriteString("            let __ord = match (__left, __right) {\n")
+		out.WriteString("                (Some(__left), Some(__right)) => (if __left == 0.0 { 0.0 } else { __left }).total_cmp(&(if __right == 0.0 { 0.0 } else { __right })),\n")
+		out.WriteString("                (__left, __right) => __left.is_some().cmp(&__right.is_some()),\n")
+		out.WriteString("            };\n")
+		out.WriteString("            match __ord {\n")
+		out.WriteString("                std::cmp::Ordering::Equal => {}\n")
+		out.WriteString("                __ord => return __ord,\n")
+		out.WriteString("            }\n")
+		out.WriteString("        }\n")
+		return
+	}
 	if basic, ok := types.Unalias(typ).Underlying().(*types.Basic); ok && basic.Info()&types.IsFloat != 0 {
-		// A float has no total order; Go keys a map by == alone, so
-		// values that do not compare, NaN, order as equal.
+		// A defined float type orders by its PartialOrd, and values that
+		// do not compare, NaN, order as equal.
 		out.WriteString("            match __left.partial_cmp(&__right) {\n")
 		out.WriteString("                Some(std::cmp::Ordering::Equal) | None => {}\n")
 		out.WriteString("                Some(__ord) => return __ord,\n")

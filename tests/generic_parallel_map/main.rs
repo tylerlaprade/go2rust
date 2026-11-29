@@ -1205,7 +1205,7 @@ impl SafeCounter__string {
     pub fn inc(&mut self, k: Arc<Mutex<Option<String>>>) {
         let __mutex_guard_source_285 = self.mu.clone(); let __mutex_guard_285 = __mutex_guard_source_285.guard();
         // mu.Unlock() handled by RAII guard
-        { let __map_holder = self.m.clone(); let __key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+        { let __map_holder = self.m.clone(); let __key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
     }
 
     pub fn value(&self, k: Arc<Mutex<Option<String>>>) -> i64 {
