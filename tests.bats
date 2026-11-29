@@ -528,6 +528,14 @@ run_xfail_test() {
     run_test "tests/any_literal_constants_goroutines"
 }
 
+@test "any_map_in_interface" {
+    run_test "tests/any_map_in_interface"
+}
+
+@test "any_map_in_interface_goroutines" {
+    run_test "tests/any_map_in_interface_goroutines"
+}
+
 @test "any_map_of_slices" {
     run_test "tests/any_map_of_slices"
 }
@@ -562,6 +570,14 @@ run_xfail_test() {
 
 @test "any_slice_element_comma_ok_goroutines" {
     run_test "tests/any_slice_element_comma_ok_goroutines"
+}
+
+@test "any_slice_element_copy" {
+    run_test "tests/any_slice_element_copy"
+}
+
+@test "any_slice_element_copy_goroutines" {
+    run_test "tests/any_slice_element_copy_goroutines"
 }
 
 @test "any_slice_element_evaluation_order" {
@@ -4618,6 +4634,14 @@ run_xfail_test() {
 
 @test "slice_element_pointer_identity_goroutines" {
     run_test "tests/slice_element_pointer_identity_goroutines"
+}
+
+@test "slice_element_pointer_keys" {
+    run_test "tests/slice_element_pointer_keys"
+}
+
+@test "slice_element_pointer_keys_goroutines" {
+    run_test "tests/slice_element_pointer_keys_goroutines"
 }
 
 @test "slice_element_pointer_methods" {
