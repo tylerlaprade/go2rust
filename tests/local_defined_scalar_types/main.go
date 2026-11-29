@@ -1,8 +1,12 @@
 // A defined type over a basic type, declared in a function, converts,
-// computes, compares and prints as one declared at package level does.
+// computes, compares and prints as one declared at package level does. One
+// may be named as a Rust trait the program imports is, Display, as a
+// package's Formatter is.
 package main
 
 import "fmt"
+
+type Formatter struct{ Width int }
 
 func main() {
 	type Celsius float64
@@ -35,4 +39,9 @@ func main() {
 	fmt.Println(counts[n], counts[upper], len(counts))
 	list := []Celsius{c, warmer}
 	fmt.Println(list, len(list))
+
+	type Display int
+	var shown Display = 7
+	fmt.Println(shown+1, Formatter{Width: int(shown)})
+	fmt.Printf("%v %T %+v\n", shown, shown, Formatter{3})
 }

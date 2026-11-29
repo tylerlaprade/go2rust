@@ -411,9 +411,52 @@ func EscapeRustIdent(s string) string {
 	return s
 }
 
-func RustTypeNameForUse(s string) string {
+// rustTypeNameIsTaken reports whether the Go type named s in the package at
+// pkgPath has a name the Rust code has already: a prelude type, or one it
+// imports, as use std::fmt::{Display, Formatter} does. The type takes
+// another name. An interface's trait keeps its name where it is implemented,
+// so only the prelude's names move one.
+func rustTypeNameIsTaken(pkgPath, s string) bool {
 	switch s {
 	case "Box", "Option", "Result", "String", "Vec":
+		return true
+	case "Any", "Arc", "BTreeMap", "Complex", "Debug", "Display", "Duration", "Formatter", "Ord", "Rc", "RefCell":
+		return !packageTypeIsInterface(pkgPath, s)
+	}
+	return false
+}
+
+// packageTypeIsInterface reports whether the package at pkgPath declares an
+// interface type named s.
+func packageTypeIsInterface(pkgPath, s string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	pkg := typeInfo.pkg
+	if pkgPath != "" && pkg.Path() != pkgPath {
+		pkg = nil
+		for _, imported := range typeInfo.pkg.Imports() {
+			if imported.Path() == pkgPath {
+				pkg = imported
+				break
+			}
+		}
+		if pkg == nil {
+			return false
+		}
+	}
+	typeName, ok := pkg.Scope().Lookup(s).(*types.TypeName)
+	if !ok {
+		return false
+	}
+	_, isInterface := typeName.Type().Underlying().(*types.Interface)
+	return isInterface
+}
+
+func RustTypeNameForUse(s string) string {
+	switch {
+	case rustTypeNameIsTaken("", s):
 		return s + "_"
 	default:
 		// A tuple struct named like a binding in a generated helper, such as
@@ -435,8 +478,7 @@ func RustTypeNameForPackageUse(pkgPath, s string) string {
 	if renamed, ok := helperBindingTypeRename(pkgPath, s); ok {
 		return renamed
 	}
-	switch s {
-	case "Box", "Option", "Result", "String", "Vec":
+	if rustTypeNameIsTaken(pkgPath, s) {
 		return s + "_"
 	}
 	return EscapeRustIdent(s)
