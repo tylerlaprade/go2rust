@@ -79,7 +79,32 @@ func fieldAfterSlot(o *outer) {
 	fmt.Println("written", *p, o.in.X)
 }
 
+// A value that moves the slot's pointer, or changes a plain key, moves
+// the write with it: gc reads p and k after the values, and key() before.
+var keyOf = "a"
+
+func keyCall() string {
+	calls = append(calls, "keyCall")
+	return "b"
+}
+
+func pointerMovedByValue() {
+	a, b := 1, 2
+	x, y := &a, &b
+	p := &x
+	keyed := map[string]int{}
+	move := func() *int {
+		p = &y
+		keyOf = "c"
+		return nil
+	}
+	*p, keyed[keyOf], keyed[keyCall()] = move(), 1, 2
+	fmt.Println(x == nil, y == nil, keyed)
+	calls = nil
+}
+
 func main() {
+	pointerMovedByValue()
 	arrayElementAfterSlot(0)
 	arrayElementAfterSlot(2)
 	sliceElementAfterSlot(0)

@@ -1207,100 +1207,112 @@ func (r *pointerSlotRewriter) rewriteNode(n ast.Node, action pointerSlotAction) 
 }
 
 // multiAssignBlock writes the multiple assignment assign, some of whose
-// targets are *pp, as a block. Each slot's pointer is read first, so a
-// target that rebinds it, as tail does in *tail, tail = n, &n.next, leaves
-// the slot the assignment sets as it was. Each *pp target, and each target
-// after the first of them, is a variable of its type in the assignment
-// itself; the targets are then written from those variables left to right,
-// a slot by its set, so *p, m = a, b with p == &m leaves m holding b:
+// targets are *pp, as a block that keeps gc's order. Each target is a
+// variable of its type in the assignment itself, so the values are all
+// evaluated before any target is written. The operands of the targets
+// that call or receive, *g() and a[f()], are read before the values, in
+// order; the plain ones, a slot's pointer pp and the k of m[k], are read
+// after the values, as gc reads a variable after the calls of a statement,
+// and before the first write. The targets are then written from those
+// variables left to right, a slot by its set, so *p, m = a, b with p == &m
+// leaves m holding b, and *tail, tail = n, &n.next sets the old tail:
 //
 //	{
-//		__slot_s1 := pp
-//		var __slot_v2 M
-//		var __slot_v3 bool
-//		__slot_v2, __slot_v3 = <-ch
-//		__slot_s1.set(__slot_v2)
-//		ok = __slot_v3
+//		var __slot_v1 M
+//		var __slot_v2 bool
+//		__slot_v1, __slot_v2 = <-ch
+//		__slot_s3 := pp
+//		__slot_s3.set(__slot_v1)
+//		ok = __slot_v2
 //	}
 func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt {
 	slots := r.multiAssignSlots[assign]
-	var operands, decls, writes []ast.Stmt
+	var before, decls, after, writes []ast.Stmt
 	lhs := make([]ast.Expr, len(assign.Lhs))
 	copy(lhs, assign.Lhs)
-	afterSlot := false
 	for index, target := range assign.Lhs {
-		slot, isSlot := slots[index]
-		if !isSlot {
-			if id, ok := ast.Unparen(target).(*ast.Ident); ok && id.Name == "_" {
-				continue
-			}
-			if !afterSlot {
-				// Written by the assignment, before any slot is set; its
-				// operands are still read in their place, before the
-				// slots' pointers that follow it, a[f()] before *g().
-				captured, captures, ok := r.captureAssignTarget(target)
-				if !ok {
-					return nil
-				}
-				operands = append(operands, captures...)
-				lhs[index] = captured
-				continue
-			}
-			targetType, ok := r.typeExpr(r.typeOf(target))
-			if !ok {
-				r.fail("a target after *pp in a multiple assignment cannot name %s", r.typeOf(target))
-				return nil
-			}
-			// The target's operands are read first too, so a slot set
-			// before it, *p, m["x"] = v, w with p == &m, leaves the map
-			// m["x"] writes into as it was.
-			captured, captures, ok := r.captureAssignTarget(target)
-			if !ok {
-				return nil
-			}
-			operands = append(operands, captures...)
-			value := r.tempName("v")
-			decls = append(decls, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(value)}, Type: targetType}}}})
-			writes = append(writes, &ast.AssignStmt{Lhs: []ast.Expr{captured}, Tok: token.ASSIGN, Rhs: []ast.Expr{ast.NewIdent(value)}})
-			lhs[index] = ast.NewIdent(value)
+		if id, ok := ast.Unparen(target).(*ast.Ident); ok && id.Name == "_" {
 			continue
 		}
-		afterSlot = true
-		star, ok := ast.Unparen(target).(*ast.StarExpr)
-		if !ok {
-			r.fail("*pp, ok = v without *pp")
-			return nil
-		}
-		heldType, ok := r.typeExpr(slot.held)
-		if !ok {
-			r.fail("*pp in a multiple assignment cannot name %s", slot.held)
-			return nil
-		}
-		pointer := r.tempName("s")
 		value := r.tempName("v")
-		operands = append(operands, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(pointer)}, Tok: token.DEFINE, Rhs: []ast.Expr{star.X}})
-		decls = append(decls, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(value)}, Type: heldType}}}})
-		writes = append(writes, &ast.ExprStmt{X: &ast.CallExpr{
-			Fun:  &ast.SelectorExpr{X: ast.NewIdent(pointer), Sel: ast.NewIdent(pointerSlotSet)},
-			Args: []ast.Expr{ast.NewIdent(value)},
-		}})
+		slot, isSlot := slots[index]
+		var valueType types.Type
+		if isSlot {
+			star, ok := ast.Unparen(target).(*ast.StarExpr)
+			if !ok {
+				r.fail("*pp, ok = v without *pp")
+				return nil
+			}
+			valueType = slot.held
+			pointer := r.tempName("s")
+			read := &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(pointer)}, Tok: token.DEFINE, Rhs: []ast.Expr{star.X}}
+			if r.callsOrReceives(star.X) {
+				before = append(before, read)
+			} else {
+				after = append(after, read)
+			}
+			writes = append(writes, &ast.ExprStmt{X: &ast.CallExpr{
+				Fun:  &ast.SelectorExpr{X: ast.NewIdent(pointer), Sel: ast.NewIdent(pointerSlotSet)},
+				Args: []ast.Expr{ast.NewIdent(value)},
+			}})
+		} else {
+			valueType = r.typeOf(target)
+			captured, early, late, ok := r.captureAssignTarget(target)
+			if !ok {
+				return nil
+			}
+			before = append(before, early...)
+			after = append(after, late...)
+			writes = append(writes, &ast.AssignStmt{Lhs: []ast.Expr{captured}, Tok: token.ASSIGN, Rhs: []ast.Expr{ast.NewIdent(value)}})
+		}
+		typeExpr, ok := r.typeExpr(valueType)
+		if !ok {
+			r.fail("a target of a multiple assignment with *pp cannot name %s", valueType)
+			return nil
+		}
+		decls = append(decls, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(value)}, Type: typeExpr}}}})
 		lhs[index] = ast.NewIdent(value)
 	}
-	list := append(append(operands, decls...), &ast.AssignStmt{Lhs: lhs, Tok: token.ASSIGN, Rhs: assign.Rhs})
-	return &ast.BlockStmt{List: append(list, writes...)}
+	list := append(append(before, decls...), &ast.AssignStmt{Lhs: lhs, Tok: token.ASSIGN, Rhs: assign.Rhs})
+	list = append(append(list, after...), writes...)
+	return &ast.BlockStmt{List: list}
+}
+
+// callsOrReceives reports whether evaluating e calls a function or
+// receives from a channel. A conversion is not a call.
+func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			if tv, ok := r.info.Types[ast.Unparen(n.Fun)]; !ok || !tv.IsType() {
+				found = true
+			}
+		case *ast.UnaryExpr:
+			if n.Op == token.ARROW {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // captureAssignTarget returns target, an assignment's destination, written
 // through variables that hold its operands, and the statements that read
-// them: m[k] becomes __o[__i] after __o := m and __i := k, and *q becomes
+// them: early, for the operands that call or receive, which are read
+// before the assignment's values, and late, for the plain ones, read after
+// them. m[k] becomes __o[__i] after __o := m and __i := k, and *q becomes
 // *__o after __o := q. As gc does, an array element or a struct field is
 // kept as a place whose own operands are captured, a[i][j] becomes
 // a[__i][__j] and s.in.f stays s.in.f, so the bounds check of a[i] runs at
 // the write, after the writes to its left, and is not an &a[i] taken
 // before them. A pointer the place goes through is captured, p.in.f
 // becomes __o.in.f after __o := p, and followed at the write too.
-func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []ast.Stmt, bool) {
-	var captures []ast.Stmt
+func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []ast.Stmt, []ast.Stmt, bool) {
+	var early, late []ast.Stmt
 	capture := func(e ast.Expr) (ast.Expr, bool) {
 		tv, ok := r.info.Types[e]
 		if !ok || tv.Type == nil {
@@ -1308,19 +1320,25 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 			return nil, false
 		}
 		name := r.tempName("o")
+		var read ast.Stmt
 		if tv.Value == nil {
 			// The operand's own type: name := operand.
-			captures = append(captures, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{e}})
-			return ast.NewIdent(name), true
+			read = &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{e}}
+		} else {
+			// A constant takes the type it has where it is used, a map's
+			// key type say, which := would not give it.
+			typeExpr, ok := r.typeExpr(tv.Type)
+			if !ok {
+				r.fail("a target's operand cannot name %s", tv.Type)
+				return nil, false
+			}
+			read = &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{e}}}}}
 		}
-		// A constant takes the type it has where it is used, a map's key
-		// type say, which := would not give it.
-		typeExpr, ok := r.typeExpr(tv.Type)
-		if !ok {
-			r.fail("a target's operand cannot name %s", tv.Type)
-			return nil, false
+		if r.callsOrReceives(e) {
+			early = append(early, read)
+		} else {
+			late = append(late, read)
 		}
-		captures = append(captures, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{e}}}}})
 		return ast.NewIdent(name), true
 	}
 	var place func(ast.Expr) (ast.Expr, bool)
@@ -1348,7 +1366,7 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 			if selection := r.info.Selections[t]; selection == nil || r.selectionThroughEmbeddedPointer(selection) {
 				// A field promoted through an embedded pointer is reached
 				// through that pointer when it is written, after a slot set.
-				r.fail("a target after *pp is a field promoted through an embedded pointer")
+				r.fail("a target of a multiple assignment with *pp is a field promoted through an embedded pointer")
 				return nil, false
 			}
 			var owner ast.Expr
@@ -1369,17 +1387,17 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 			}
 			return &ast.StarExpr{X: pointer}, true
 		}
-		r.fail("a target after *pp in a multiple assignment is a %T", e)
+		r.fail("a target of a multiple assignment with *pp is a %T", e)
 		return nil, false
 	}
 	if id, ok := ast.Unparen(target).(*ast.Ident); ok {
-		return id, nil, true
+		return id, nil, nil, true
 	}
 	captured, ok := place(target)
 	if !ok {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
-	return captured, captures, true
+	return captured, early, late, true
 }
 
 // slotLiteral is the slot whose functions read target() and assign it.

@@ -1,3 +1,4 @@
+false true map[b:2 c:1]
 written 2 [[1]]
 array element: false 2
 array element: true 2

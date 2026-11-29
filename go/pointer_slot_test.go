@@ -276,6 +276,47 @@ func main() {
 // pointer first, assigns a variable in place of *pp and sets the slot with
 // it, so the map *p, ok = <-ch receives replaces m's handle rather than
 // clearing the map m shares with a value already sent (#346).
+// TestPointerSlotsReadPlainOperandsAfterTheValues checks that a slot's
+// pointer and a target's plain operands are read after the assignment's
+// values, as gc reads them: a value that moves p, or changes k, moves the
+// write with it. A target's operand that calls is still read first.
+func TestPointerSlotsReadPlainOperandsAfterTheValues(t *testing.T) {
+	out, ok := rewritePointerSlotsSource(t, `package main
+
+var k = "a"
+
+func key() string { return "b" }
+
+func main() {
+	a, b := 1, 2
+	x, y := &a, &b
+	p := &x
+	m := map[string]int{}
+	f := func() *int {
+		p = &y
+		k = "c"
+		return nil
+	}
+	*p, m[k], m[key()] = f(), 1, 2
+}
+`)
+	if !ok {
+		t.Fatal("the rewrite kept the file")
+	}
+	values := strings.Index(out, "= f(), 1, 2")
+	if values < 0 {
+		t.Fatalf("missing the values' assignment:\n%s", out)
+	}
+	for _, plain := range []string{" := p\n", " := k\n", " := m\n"} {
+		if at := strings.Index(out, plain); at < values {
+			t.Errorf("%q should be read after the values:\n%s", strings.TrimSpace(plain), out)
+		}
+	}
+	if at := strings.Index(out, " := key()"); at < 0 || at > values {
+		t.Errorf("key() should be called before the values:\n%s", out)
+	}
+}
+
 // TestPointerSlotsKeepTargetPlacesAfterASlot checks that a target written
 // after a slot set keeps an array element or a field as a place, as gc
 // does: a[i][0] is not &a[i] taken before the writes to its left, so its
