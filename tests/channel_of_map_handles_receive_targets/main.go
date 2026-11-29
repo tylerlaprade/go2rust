@@ -1,7 +1,8 @@
 package main
 
 // A map received from a channel of maps goes into a field, a map, an
-// array, an interface or a defined map type as the sent map (#346).
+// array, an interface, a defined map type or a var declaration as the sent
+// map (#346).
 
 import "fmt"
 
@@ -63,4 +64,22 @@ func main() {
 	ch <- m
 	<-done
 	fmt.Println(len(m))
+
+	ch <- m
+	ch <- m
+	var typed map[string]int = <-ch
+	typed["g"] = 7
+	var inferred = <-ch
+	inferred["h"] = 8
+	ch <- nil
+	var none map[string]int = <-ch
+	fmt.Println(len(m), none == nil)
+
+	ch <- m
+	var counts Counts = <-ch
+	counts["i"] = 9
+	ch <- m
+	var pair, y = <-ch, 1
+	pair["j"] = 10
+	fmt.Println(len(m), y)
 }

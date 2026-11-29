@@ -12049,6 +12049,27 @@ func returnSlotIsUnnamedMap(resultType ast.Expr) bool {
 	return resultType != nil && typeInfo != nil && isUnnamedMapType(typeInfo.GetType(resultType))
 }
 
+// writeDefinedMapVarFromReceive writes var c Counts = <-ch for a map type
+// the package defines: the variable's cell holds the newtype around the
+// received map's handle (#346).
+func writeDefinedMapVarFromReceive(out *strings.Builder, declType ast.Expr, value ast.Expr) bool {
+	typeIdent, ok := declType.(*ast.Ident)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil {
+		return false
+	}
+	if _, _, isNamedMap := namedMapTypeFromType(typeInfo.GetType(declType)); !isNamedMap {
+		return false
+	}
+	WriteWrapperPrefix(out)
+	out.WriteString(RustTypeNameForUse(typeIdent.Name))
+	out.WriteString("(")
+	TranspileExpression(out, value)
+	out.WriteString(")")
+	WriteWrapperSuffix(out)
+	return true
+}
+
 // writeMapHandleChannelSendValue writes the value ch <- m sends on a channel
 // of maps: m's handle, which the receiver then shares, or a nil map's
 // handle for nil (#346).
@@ -16048,6 +16069,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 										WriteWrapperSuffix(out)
 									} else if varSpecHasTypeOfValue(valueSpec, i) && writeAnyHandleAssertionHandle(out, valueSpec.Values[i]) {
 										// A slice or map taken out of an interface value shares its data with it.
+									} else if isMapHandleChannelReceive(valueSpec.Values[i]) && (valueSpec.Type == nil || returnSlotIsUnnamedMap(valueSpec.Type)) {
+										// var m = <-ch takes the received map's handle (#346).
+										TranspileExpression(out, valueSpec.Values[i])
+									} else if isMapHandleChannelReceive(valueSpec.Values[i]) && writeDefinedMapVarFromReceive(out, valueSpec.Type, valueSpec.Values[i]) {
+										// var c Counts = <-ch puts the received handle in the newtype.
 									} else if valueSpec.Type != nil {
 										if typeIdent, ok := valueSpec.Type.(*ast.Ident); ok {
 											if writeNamedScalarVarSpecValue(out, valueSpec, i) {

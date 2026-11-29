@@ -6,3 +6,5 @@ map[a:1 b:2 c:3 d:4] 4
 nil map
 5 true
 6
+8 true
+10 1

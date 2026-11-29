@@ -1160,4 +1160,22 @@ fn main() {
     ch.send(m.clone());
     done.recv().unwrap_or_default();
     println!("{}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+
+    ch.send(m.clone());
+    ch.send(m.clone());
+    let mut typed: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = ch.recv().unwrap_or_default();
+    { let __map_key = "g".to_string(); let __map_value = Arc::new(Mutex::new(Some(7))); (*typed.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    let mut inferred = ch.recv().unwrap_or_default();
+    { let __map_key = "h".to_string(); let __map_value = Arc::new(Mutex::new(Some(8))); (*inferred.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    ch.send(Arc::new(Mutex::new(None::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>)));
+    let mut none: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = ch.recv().unwrap_or_default();
+    println!("{} {}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __nil_result = (*none.lock().unwrap()).is_none(); __nil_result }));
+
+    ch.send(m.clone());
+    let mut counts: Arc<Mutex<Option<Counts>>> = Arc::new(Mutex::new(Some(Counts(ch.recv().unwrap_or_default()))));
+    { let __map_key = "i".to_string(); let __map_value = Arc::new(Mutex::new(Some(9))); (*{ let __named_map = (*counts.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    ch.send(m.clone());
+    let mut pair = ch.recv().unwrap_or_default();let mut y = Arc::new(Mutex::new(Some(1i64)));
+    { let __map_key = "j".to_string(); let __map_value = Arc::new(Mutex::new(Some(10))); (*pair.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    println!("{} {}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*y.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }
