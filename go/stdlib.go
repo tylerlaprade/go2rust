@@ -942,7 +942,7 @@ func writeMapDisplayForType(out *strings.Builder, mapType types.Type, writeHandl
 		NoteMapValueType(m.Elem())
 	}
 	if formatter, ok := mapArrayValueFormatter(mapType); ok {
-		writeMapOfArraysDisplayWithKeys(out, formatter, writeHandle, mapKeysAreBasicArrays(mapType))
+		writeMapOfArraysDisplayWithKeys(out, formatter, writeHandle, mapArrayKeyFormat(mapType, "__k"))
 		return
 	}
 	if mapValuesAreBasicMaps(mapType) {
@@ -954,11 +954,11 @@ func writeMapDisplayForType(out *strings.Builder, mapType types.Type, writeHandl
 		return
 	}
 	if mapValuesAreAnySlices(mapType) {
-		writeMapOfAnySlicesDisplay(out, writeHandle, mapKeysAreBasicArrays(mapType))
+		writeMapOfAnySlicesDisplay(out, writeHandle, mapArrayKeyFormat(mapType, "__k"))
 		return
 	}
 	if mapKeysAreBasicArrays(mapType) {
-		writeMapWithArrayKeysDisplayOf(out, writeHandle, mapValuesAreEmptyInterfaces(mapType))
+		writeMapWithArrayKeysDisplayOf(out, mapType, writeHandle, mapValuesAreEmptyInterfaces(mapType))
 		return
 	}
 	if nilText, ok := mapValuesAreSlicesOfMaps(mapType); ok {
@@ -2788,8 +2788,9 @@ func mapValuesAreEmptyInterfaces(mapType types.Type) bool {
 }
 
 // mapKeysAreBasicArrays reports whether mapType is a map whose keys are
-// arrays of numbers, strings or bools, which have no Display for
-// format_map to print.
+// arrays of numbers, strings, bools or structs, or arrays of such arrays at
+// any depth, which have no Display for format_map to print. Their innermost
+// elements have one, which prints each element as fmt does (#363).
 func mapKeysAreBasicArrays(mapType types.Type) bool {
 	if mapType == nil {
 		return false
@@ -2802,21 +2803,65 @@ func mapKeysAreBasicArrays(mapType types.Type) bool {
 	if !ok {
 		return false
 	}
-	basic, ok := types.Unalias(array.Elem()).(*types.Basic)
+	elem := array.Elem()
+	for {
+		inner, ok := types.Unalias(elem).(*types.Array)
+		if !ok {
+			break
+		}
+		elem = inner.Elem()
+	}
+	if _, ok := types.Unalias(elem).Underlying().(*types.Struct); ok {
+		return true
+	}
+	basic, ok := types.Unalias(elem).(*types.Basic)
 	return ok && basic.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) != 0
+}
+
+// mapArrayKeyText is the expression that prints the array key keyVar of the
+// map type mapType, which mapKeysAreBasicArrays accepts, as fmt prints it:
+// each array level prints in brackets, [[{1} {2}] [{3} {4}]] for a
+// [2][2]K key, and each innermost element prints through its Display.
+func mapArrayKeyText(mapType types.Type, keyVar string) string {
+	m, ok := types.Unalias(mapType).Underlying().(*types.Map)
+	if !ok {
+		return "format_slice_values(&" + keyVar + "[..])"
+	}
+	return arrayKeyText(m.Key(), keyVar, 0)
+}
+
+// mapArrayKeyFormat is mapArrayKeyText for a map whose keys
+// mapKeysAreBasicArrays accepts, and empty for any other map.
+func mapArrayKeyFormat(mapType types.Type, keyVar string) string {
+	if !mapKeysAreBasicArrays(mapType) {
+		return ""
+	}
+	return mapArrayKeyText(mapType, keyVar)
+}
+
+func arrayKeyText(keyType types.Type, keyVar string, depth int) string {
+	array, ok := types.Unalias(keyType).(*types.Array)
+	if !ok {
+		return "format_slice_values(&" + keyVar + "[..])"
+	}
+	if _, nested := types.Unalias(array.Elem()).(*types.Array); !nested {
+		return "format_slice_values(&" + keyVar + "[..])"
+	}
+	elemVar := "__key_row_" + strconv.Itoa(depth)
+	return "format!(\"[{}]\", " + keyVar + ".iter().map(|" + elemVar + "| " + arrayKeyText(array.Elem(), elemVar, depth+1) + ").collect::<Vec<_>>().join(\" \"))"
 }
 
 // writeMapWithArrayKeysDisplay prints a map whose keys are arrays: each key
 // prints as its elements, in key order, which is the order fmt sorts array
 // keys in.
-func writeMapWithArrayKeysDisplay(out *strings.Builder, writeHandle func()) {
-	writeMapWithArrayKeysDisplayOf(out, writeHandle, false)
+func writeMapWithArrayKeysDisplay(out *strings.Builder, mapType types.Type, writeHandle func()) {
+	writeMapWithArrayKeysDisplayOf(out, mapType, writeHandle, false)
 }
 
 // writeMapWithArrayKeysDisplayOf is writeMapWithArrayKeysDisplay for a map
 // whose values are interface{} values when anyValues: each value prints as
 // fmt prints the value it holds.
-func writeMapWithArrayKeysDisplayOf(out *strings.Builder, writeHandle func(), anyValues bool) {
+func writeMapWithArrayKeysDisplayOf(out *strings.Builder, mapType types.Type, writeHandle func(), anyValues bool) {
 	NeedFormatMap()
 	NeedFormatSlice()
 	TrackImport("Display")
@@ -2847,7 +2892,7 @@ func writeMapWithArrayKeysDisplayOf(out *strings.Builder, writeHandle func(), an
 		WriteBorrowMethod(out, false)
 		out.WriteString("; __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| go_display_value(__value)).unwrap_or_else(|| \"<nil>\".to_string()); ")
 	}
-	out.WriteString("format!(\"{}:{}\", format_slice_values(&__key[..]), __value_text) }).collect::<Vec<_>>().join(\" \")), None => \"map[]\".to_string() } }")
+	out.WriteString("format!(\"{}:{}\", " + mapArrayKeyText(mapType, "__key") + ", __value_text) }).collect::<Vec<_>>().join(\" \")), None => \"map[]\".to_string() } }")
 }
 
 // mapValuesAreBasicMaps reports whether mapType is a map whose values are
@@ -2936,20 +2981,21 @@ func mapValuesAreMapsOfSlicesOrStructs(mapType types.Type) (bool, bool) {
 // map[k:[1 2] ...] in key order, through formatter for each value.
 // writeHandle writes the map's handle.
 func writeMapOfArraysDisplay(out *strings.Builder, formatter string, writeHandle func()) {
-	writeMapOfArraysDisplayWithKeys(out, formatter, writeHandle, false)
+	writeMapOfArraysDisplayWithKeys(out, formatter, writeHandle, "")
 }
 
 // writeMapOfArraysDisplayWithKeys is writeMapOfArraysDisplay for a map whose
-// keys are arrays too when arrayKeys: each key prints as its elements.
-func writeMapOfArraysDisplayWithKeys(out *strings.Builder, formatter string, writeHandle func(), arrayKeys bool) {
+// keys are arrays too when arrayKeyText, the expression that prints the key
+// __k, is not empty: each key prints as its elements.
+func writeMapOfArraysDisplayWithKeys(out *strings.Builder, formatter string, writeHandle func(), arrayKeyText string) {
 	NeedFormatSlice()
 	if formatter == "format_nested_slice_values" {
 		NeedFormatNestedSlice()
 	}
 	TrackImport("Display")
 	keyFormat := "go_display_value(__k)"
-	if arrayKeys {
-		keyFormat = "format_slice_values(&__k[..])"
+	if arrayKeyText != "" {
+		keyFormat = arrayKeyText
 	} else {
 		NeedGoDisplayValue()
 	}
@@ -3601,14 +3647,15 @@ func mapValuesAreAnySlices(mapType types.Type) bool {
 // writeMapOfAnySlicesDisplay prints a map of []any as fmt does,
 // map[k:[1 x]], in key order: each value is the handle of its []any, which
 // format_any_slice takes (#343).
-func writeMapOfAnySlicesDisplay(out *strings.Builder, writeHandle func(), arrayKeys bool) {
+func writeMapOfAnySlicesDisplay(out *strings.Builder, writeHandle func(), arrayKeyText string) {
 	NeedGoDisplayValue()
 	NeedFormatMap()
-	// An array key, map[[1]int][]any, prints as the array does.
+	// An array key, map[[1]int][]any, prints as the array does: arrayKeyText
+	// is the expression that prints the key __k when it is not empty.
 	keyText := "go_display_value(__k)"
-	if arrayKeys {
+	if arrayKeyText != "" {
 		NeedFormatSlice()
-		keyText = "format_slice_values(&__k[..])"
+		keyText = arrayKeyText
 	}
 	NeedFormatAnySlice()
 	TrackImport("Any")
