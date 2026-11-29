@@ -529,6 +529,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Dynamic-format `panic(fmt.Errorf(...))` | ✅ |
 | └ `%+v` debug and `%#x` alternate hex formatting | ✅ |
 | └ `%x`/`%X` byte formatting | ✅ |
+| └ Nil slice fields and nil `[]byte` values under every verb | ✅ |
 | **`strings` package** | |
 | └ `strings.ToUpper` | ✅ |
 | └ `strings.ToLower` | ✅ |

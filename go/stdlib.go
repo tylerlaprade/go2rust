@@ -1176,6 +1176,9 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 			writeMapDisplayForType(out, argType, writeHandle)
 			return
 		} else if typeInfo.IsSlice(arg) || typeInfo.IsArray(arg) {
+			if writeNilSliceFieldPrintArg(out, arg) {
+				return
+			}
 			if writeNamedSlicePrintArg(out, arg, argType) {
 				return
 			}
@@ -1978,6 +1981,22 @@ func transpileFormatPointerArg(out *strings.Builder, arg ast.Expr) {
 	}
 }
 
+// hexArgIsByteSliceVariable reports whether arg, printed with %x, is a []byte
+// variable or field, which may be nil.
+func hexArgIsByteSliceVariable(typeInfo *TypeInfo, arg ast.Expr) bool {
+	switch unwrapParens(arg).(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+	default:
+		return false
+	}
+	typ := typeInfo.GetType(arg)
+	if typ == nil || isNamedSliceExpression(arg) {
+		return false
+	}
+	slice, ok := types.Unalias(typ).(*types.Slice)
+	return ok && isByteType(slice.Elem())
+}
+
 func transpilePrintHexArg(out *strings.Builder, arg ast.Expr, formatSpec string) {
 	upper := strings.Contains(formatSpec, "X")
 	typeInfo := GetTypeInfo()
@@ -1997,6 +2016,18 @@ func transpilePrintHexArg(out *strings.Builder, arg ast.Expr, formatSpec string)
 			}
 			return
 		}
+	}
+	if typeInfo != nil && hexArgIsByteSliceVariable(typeInfo, arg) {
+		// A nil slice is no bytes, and a field is read through its cell.
+		NeedHexFormat()
+		out.WriteString("go_format_hex_bytes(&")
+		writeUnwrappedSliceCloneOrEmpty(out, arg)
+		if upper {
+			out.WriteString(", true)")
+		} else {
+			out.WriteString(", false)")
+		}
+		return
 	}
 	if typeInfo != nil && typeInfo.IsByteSliceOrArray(arg) {
 		NeedHexFormat()
@@ -2298,7 +2329,7 @@ func writeByteSliceFormatTextArg(out *strings.Builder, arg ast.Expr) bool {
 		WriteBorrowMethod(out, false)
 		out.WriteString("; let __bytes_value = __bytes_guard.as_ref().cloned().unwrap_or_default(); __bytes_value }")
 	} else {
-		writeUnwrappedSliceClone(out, arg)
+		writeUnwrappedSliceCloneOrEmpty(out, arg)
 	}
 	out.WriteString(stringFromUTF8Close())
 	return true
@@ -2714,6 +2745,79 @@ func fmtFprintfTargetIsBareReceiver(expr ast.Expr) bool {
 	return isCurrentReceiverIdent(ident)
 }
 
+// printArgSliceFieldChecked is set while the print argument of a slice field
+// is written where its cell is known to hold a slice.
+var printArgSliceFieldChecked bool
+
+// writeNilSliceFieldPrintArg writes a struct's slice field, t.Tags, as a
+// print argument. A nil slice field is a cell that holds nothing, which
+// prints as []: the slice printers read the slice out of the field, which
+// would panic, so they print only a field that holds one. The field is
+// read twice, so its operand must read the same both times.
+func writeNilSliceFieldPrintArg(out *strings.Builder, arg ast.Expr) bool {
+	if printArgSliceFieldChecked {
+		return false
+	}
+	sel, ok := unwrapParens(arg).(*ast.SelectorExpr)
+	if !ok || selectorRValueReturnsWrappedHandle(sel) || !printOperandIsRepeatable(sel.X) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	selection := typeInfo.info.Selections[sel]
+	if selection == nil || selection.Kind() != types.FieldVal || len(selection.Index()) != 1 {
+		// A field promoted from an embedded struct is reached through
+		// mutable borrows, which an operand printed before it may hold.
+		return false
+	}
+	if _, isSlice := types.Unalias(selection.Type()).(*types.Slice); !isSlice {
+		return false
+	}
+	out.WriteString("{ let __slice_field = ")
+	TranspileExpressionContext(out, sel, LValue)
+	out.WriteString(".clone(); if __slice_field")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".is_none() { \"[]\".to_string() } else { format!(\"{}\", ")
+	printArgSliceFieldChecked = true
+	defer func() { printArgSliceFieldChecked = false }()
+	transpilePrintArg(out, arg)
+	out.WriteString(") } }")
+	return true
+}
+
+// printOperandIsRepeatable reports whether reading expr twice reads the same
+// value and does nothing else: a variable, a field or element of one, or what
+// a pointer variable points at.
+func printOperandIsRepeatable(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return e.Name != "_"
+	case *ast.ParenExpr:
+		return printOperandIsRepeatable(e.X)
+	case *ast.SelectorExpr:
+		return printOperandIsRepeatable(e.X)
+	case *ast.StarExpr:
+		return printOperandIsRepeatable(e.X)
+	case *ast.IndexExpr:
+		typeInfo := GetTypeInfo()
+		if typeInfo == nil {
+			return false
+		}
+		typ := typeInfo.GetType(e.X)
+		if typ == nil {
+			return false
+		}
+		if _, isMap := typ.Underlying().(*types.Map); isMap {
+			return false
+		}
+		return printOperandIsRepeatable(e.X) && shiftIndexIsPure(e.Index)
+	default:
+		return false
+	}
+}
+
 func formatSliceArgumentIsBareValue(arg ast.Expr) bool {
 	if isExpressionResultBare(arg) {
 		return true
@@ -2724,7 +2828,11 @@ func formatSliceArgumentIsBareValue(arg ast.Expr) bool {
 			return true
 		}
 	}
-	if _, ok := arg.(*ast.SelectorExpr); ok {
+	if sel, ok := arg.(*ast.SelectorExpr); ok {
+		if ident, ok := unwrapParens(sel.X).(*ast.Ident); ok && (isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name)) {
+			// p.Tags for p := &tasks[i] reads the field's handle.
+			return false
+		}
 		return !selectorRValueReturnsWrappedHandle(arg)
 	}
 	return false
