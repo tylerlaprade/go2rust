@@ -11004,6 +11004,13 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 	if typ == nil || !anyBoxedConcreteValueKeepsHandle(typ) {
 		return false
 	}
+	if assertion, ok := unwrapParens(expr).(*ast.TypeAssertExpr); ok {
+		if _, isElement := anySliceElementAssertionSource(assertion.X); isElement && writeAnyHandleAssertionHandle(out, assertion) {
+			// s[0].([]int) of a []any boxed again: the handle the
+			// element's box holds, which the new box shares (#429).
+			return true
+		}
+	}
 	if anyBoxedCollectionExprIsBare(expr, typ) {
 		// Not every slice or map expression has a handle to clone. An
 		// element of a [][]int or of a []map[string]int, and the loop
@@ -11063,9 +11070,15 @@ func anyBoxedCollectionExprIsBare(expr ast.Expr, typ types.Type) bool {
 	case *ast.TypeAssertExpr:
 		// "x.([]int)" read for its handle is the handle the interface value
 		// holds (writeAnyHandleAssertionHandle), so boxing it again shares
-		// the slice or map, as Go does. An element of a []any gives the
-		// handle its box holds the same way (#429).
-		return false
+		// the slice or map, as Go does. Only an element of a []any is
+		// taken out as the bare slice or map where a value is read, as
+		// string(a[0].([]byte)) reads it; writeAnyHandleBoxInnerValue
+		// boxes its handle instead.
+		if _, _, ok := typeAssertionAnyHandleTarget(e); !ok {
+			return false
+		}
+		_, isElement := anySliceElementAssertionSource(e.X)
+		return isElement
 	}
 	return false
 }

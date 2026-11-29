@@ -127,6 +127,8 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         format_map(v)
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>() {
         format_slice(v)
+    } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
+        format_slice(v)
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -182,6 +184,7 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     None
 }
 
@@ -323,6 +326,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>>>>>() { return "map[string]interface {}" }
     if val.is::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>() { return "map[string]int" }
     if val.is::<Arc<Mutex<Option<Vec<i64>>>>>() { return "[]int" }
+    if val.is::<Arc<Mutex<Option<Vec<u8>>>>>() { return "[]uint8" }
     std::any::type_name_of_val(val)
 }
 
@@ -491,13 +495,13 @@ fn main() {
         let __seq_guard = __seq_holder.lock().unwrap();
         let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
         any_val.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "[]int")).clone()
-    }).clone()) as Box<dyn Any + Send + Sync>, Box::new(({
+    })) as Box<dyn Any + Send + Sync>, Box::new(({
         let __idx = (0) as usize;
         let __seq_holder = items.clone();
         let __seq_guard = __seq_holder.lock().unwrap();
         let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
         any_val.downcast_ref::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "map[string]int")).clone()
-    }).clone()) as Box<dyn Any + Send + Sync>])));
+    })) as Box<dyn Any + Send + Sync>])));
     let (mut back, mut ok) = ({
         let __idx = (0) as usize;
         let __seq_holder = reboxed.clone();
@@ -522,8 +526,22 @@ fn main() {
         let __seq_guard = __seq_holder.lock().unwrap();
         let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
         any_val.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "[]int")).clone()
-    }).clone()) as Box<dyn Any + Send + Sync>)));
+    })) as Box<dyn Any + Send + Sync>)));
     println!("{}", format!("{}", { let __seq = { let __seq_holder = ({ let val = single.clone(); let guard = val.lock().unwrap(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>().expect("type assertion failed").clone() } else { panic!("type assertion on nil interface") } }).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
+    let mut raw = Arc::new(Mutex::new(Some(vec![Box::new(Arc::new(Mutex::new(Some(("hi".to_string()).as_bytes().to_go_slice()))).clone()) as Box<dyn Any + Send + Sync>])));
+    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((({
+        let __idx = (0) as usize;
+        let __seq_holder = raw.clone();
+        let __seq_guard = __seq_holder.lock().unwrap();
+        let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
+        { let __handle = any_val.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "[]byte")).clone(); let __value = (*__handle.lock().unwrap()).clone().unwrap_or_default(); __value }
+    })).clone())).unwrap()))).lock().unwrap().as_ref().unwrap())), format!("{}", ({ let __len = (*({
+        let __idx = (0) as usize;
+        let __seq_holder = raw.clone();
+        let __seq_guard = __seq_holder.lock().unwrap();
+        let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
+        any_val.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "[]byte")).clone()
+    }).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut done = GoChannel::<bool>::new();
     let done_thread = done.clone(); let items_thread = items.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {

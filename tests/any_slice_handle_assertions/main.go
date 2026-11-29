@@ -47,4 +47,6 @@ func main() {
 	fmt.Println(back, ok, items[1], len(reboxed[1].(map[string]int)))
 	var single any = items[1].([]int)
 	fmt.Println(single.([]int)[1])
+	raw := []any{[]byte("hi")}
+	fmt.Println(string(raw[0].([]byte)), len(raw[0].([]byte)))
 }
