@@ -5,6 +5,8 @@ use crate::{
     GoSliceAppendBoxed,
     GoSliceFromSlice,
     GoSliceHeader,
+    GoTypeParamFieldClone,
+    GoValueClone,
     Vec,
     __go_type_name,
     format_any,
@@ -593,5 +595,28 @@ impl Ord for v_ {
         let __left = { self.0.borrow().as_ref().cloned() };
         let __right = { other.0.borrow().as_ref().cloned() };
         __left.cmp(&__right)
+    }
+}
+
+
+impl GoValueClone for Celsius {
+    fn go_value_clone(&self) -> Self { self.clone() }
+}
+
+impl GoTypeParamFieldClone for Celsius {
+    const GO_COPY_KEEPS_HANDLE: bool = false;
+    fn go_type_param_field_clone(field: &Rc<RefCell<Option<Self>>>) -> Rc<RefCell<Option<Self>>> {
+        let __guard = field.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
+    }
+}
+
+impl GoValueClone for v_ {
+    fn go_value_clone(&self) -> Self { self.clone() }
+}
+
+impl GoTypeParamFieldClone for v_ {
+    const GO_COPY_KEEPS_HANDLE: bool = false;
+    fn go_type_param_field_clone(field: &Rc<RefCell<Option<Self>>>) -> Rc<RefCell<Option<Self>>> {
+        let __guard = field.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
     }
 }

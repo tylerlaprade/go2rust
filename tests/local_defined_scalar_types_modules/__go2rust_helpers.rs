@@ -844,6 +844,90 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+pub trait GoValueClone {
+    fn go_value_clone(&self) -> Self;
+}
+
+macro_rules! impl_go_value_clone_copy {
+    ($($t:ty),* $(,)?) => {
+        $(impl GoValueClone for $t {
+            fn go_value_clone(&self) -> Self { *self }
+        })*
+    };
+}
+
+impl_go_value_clone_copy!(bool, char, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, &'static str);
+
+impl GoValueClone for String {
+    fn go_value_clone(&self) -> Self { self.clone() }
+}
+
+impl GoValueClone for Box<dyn Any> {
+    fn go_value_clone(&self) -> Self { go_any_clone(self.as_ref()) }
+}
+
+pub trait GoTypeParamFieldClone: Sized {
+    const GO_COPY_KEEPS_HANDLE: bool;
+    fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>>;
+}
+
+macro_rules! impl_go_type_param_field_clone_value {
+    ($($t:ty),* $(,)?) => {
+        $(impl GoTypeParamFieldClone for $t {
+            const GO_COPY_KEEPS_HANDLE: bool = false;
+            fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>> {
+                let guard = field.borrow();
+                std::rc::Rc::new(std::cell::RefCell::new(guard.as_ref().map(|value| value.go_value_clone())))
+            }
+        })*
+    };
+}
+
+impl_go_type_param_field_clone_value!(bool, char, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, &'static str, String, Box<dyn Any>);
+
+impl<T: GoTypeParamFieldClone + GoValueClone, const N: usize> GoValueClone for [T; N] {
+    fn go_value_clone(&self) -> Self { self.each_ref().map(|value| value.go_value_clone()) }
+}
+impl<T: GoTypeParamFieldClone + GoValueClone, const N: usize> GoTypeParamFieldClone for [T; N] {
+    const GO_COPY_KEEPS_HANDLE: bool = T::GO_COPY_KEEPS_HANDLE;
+    fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>> {
+        if Self::GO_COPY_KEEPS_HANDLE { field.clone() } else {
+            let guard = field.borrow();
+            std::rc::Rc::new(std::cell::RefCell::new(guard.as_ref().map(|value| value.go_value_clone())))
+        }
+    }
+}
+
+impl<T: Clone> GoValueClone for GoSlice<T> { fn go_value_clone(&self) -> Self { self.clone() } }
+impl<T: Clone> GoTypeParamFieldClone for GoSlice<T> {
+    const GO_COPY_KEEPS_HANDLE: bool = true;
+    fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>> { field.clone() }
+}
+
+impl<K: Clone + Ord, V: Clone> GoValueClone for std::collections::BTreeMap<K, V> { fn go_value_clone(&self) -> Self { self.clone() } }
+impl<K: Clone + Ord, V: Clone> GoTypeParamFieldClone for std::collections::BTreeMap<K, V> {
+    const GO_COPY_KEEPS_HANDLE: bool = true;
+    fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>> { field.clone() }
+}
+
+impl<T> GoValueClone for std::rc::Rc<std::cell::RefCell<Option<T>>> { fn go_value_clone(&self) -> Self { self.clone() } }
+impl<T> GoTypeParamFieldClone for std::rc::Rc<std::cell::RefCell<Option<T>>> {
+    const GO_COPY_KEEPS_HANDLE: bool = true;
+    fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>> { field.clone() }
+}
+
+// A func value is a shared closure: a copy of the field is a new cell
+// around the same closure.
+macro_rules! impl_go_type_param_field_clone_fn {
+    ($(($($arg:ident),*)),* $(,)?) => { $(impl<R: 'static, $($arg: 'static),*> GoTypeParamFieldClone for std::rc::Rc<dyn Fn($($arg),*) -> R> {
+        const GO_COPY_KEEPS_HANDLE: bool = false;
+        fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>> {
+            std::rc::Rc::new(std::cell::RefCell::new(field.borrow().clone()))
+        }
+    })* };
+}
+impl_go_type_param_field_clone_fn!((), (A0), (A0, A1), (A0, A1, A2), (A0, A1, A2, A3), (A0, A1, A2, A3, A4), (A0, A1, A2, A3, A4, A5), (A0, A1, A2, A3, A4, A5, A6), (A0, A1, A2, A3, A4, A5, A6, A7));
+
 fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }

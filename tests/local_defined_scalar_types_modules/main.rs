@@ -17,6 +17,37 @@ macro_rules! print {
         std::io::Write::flush(&mut std::io::stdout()).ok();
     }};
 }
+/// Holder instantiated with a hoisted local type copies its field.
+#[derive(Default)]
+pub struct Holder<T: Any + 'static> {
+    pub v: Rc<RefCell<Option<T>>>,
+}
+
+impl<T: Any + GoTypeParamFieldClone + 'static> Holder<T> {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = <T as GoTypeParamFieldClone>::go_type_param_field_clone(&self.v);
+        Self {
+            v: __go_clone_0_0,
+        }
+    }
+}
+
+impl<T: Any + 'static> Clone for Holder<T> {
+    fn clone(&self) -> Self {
+        Self {
+            v: self.v.clone(),
+        }
+    }
+}
+
+impl<T: Any + 'static> std::fmt::Display for Holder<T> where T: std::fmt::Display {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.v.borrow().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
 /// double's parameter shares its name with a type main declares, which is
 /// hoisted: the binding is renamed so it doesn't shadow the tuple struct.
 pub fn double(w_local: Rc<RefCell<Option<i64>>>) -> i64 {
@@ -35,6 +66,10 @@ fn main() {
     let mut n: Rc<RefCell<Option<Name>>> = Rc::new(RefCell::new(Some(Name(Rc::new(RefCell::new(Some("ann".to_string())))))));
     let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>)));
     print!("{} {} {} {} {}\n", Count(Rc::new(RefCell::new(Some(((*(*c.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1))))), match x.borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }, { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }, "main.Name", ((*(*n.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()).clone()).len());
+    let mut h = Rc::new(RefCell::new(Some(Holder::<Count> { v: Rc::new(RefCell::new(Some({ let __arg_holder = c.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() })));
+    let mut h2 = { let __owned = h.borrow().as_ref().unwrap().__go_value_clone(); Rc::new(RefCell::new(Some(__owned))) };
+    { let new_val = Count(Rc::new(RefCell::new(Some(9 as i64)))); *(*h2.borrow().as_ref().unwrap()).v.borrow_mut() = Some(new_val); };
+    println!("{} {}", format!("{}", (*(*h.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap()).clone()), format!("{}", (*(*h2.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap()).clone()));
     report();
 }
 
@@ -907,5 +942,53 @@ impl std::ops::Add<&str> for Name {
     fn add(self, other: &str) -> Name {
         let __joined = format!("{}{}", self.0.borrow().as_ref().unwrap(), other);
         Name(Rc::new(RefCell::new(Some(__joined))))
+    }
+}
+
+
+impl<T: Any + GoTypeParamFieldClone + 'static> GoValueClone for Holder<T> {
+    fn go_value_clone(&self) -> Self {
+        self.__go_value_clone()
+    }
+}
+
+impl<T: Any + GoTypeParamFieldClone + 'static> GoTypeParamFieldClone for Holder<T> {
+    const GO_COPY_KEEPS_HANDLE: bool = false;
+    fn go_type_param_field_clone(field: &Rc<RefCell<Option<Self>>>) -> Rc<RefCell<Option<Self>>> {
+        let __guard = field.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
+    }
+}
+
+
+impl GoValueClone for w_ {
+    fn go_value_clone(&self) -> Self { self.clone() }
+}
+
+impl GoTypeParamFieldClone for w_ {
+    const GO_COPY_KEEPS_HANDLE: bool = false;
+    fn go_type_param_field_clone(field: &Rc<RefCell<Option<Self>>>) -> Rc<RefCell<Option<Self>>> {
+        let __guard = field.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
+    }
+}
+
+impl GoValueClone for Count {
+    fn go_value_clone(&self) -> Self { self.clone() }
+}
+
+impl GoTypeParamFieldClone for Count {
+    const GO_COPY_KEEPS_HANDLE: bool = false;
+    fn go_type_param_field_clone(field: &Rc<RefCell<Option<Self>>>) -> Rc<RefCell<Option<Self>>> {
+        let __guard = field.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
+    }
+}
+
+impl GoValueClone for Name {
+    fn go_value_clone(&self) -> Self { self.clone() }
+}
+
+impl GoTypeParamFieldClone for Name {
+    const GO_COPY_KEEPS_HANDLE: bool = false;
+    fn go_type_param_field_clone(field: &Rc<RefCell<Option<Self>>>) -> Rc<RefCell<Option<Self>>> {
+        let __guard = field.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
     }
 }

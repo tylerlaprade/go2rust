@@ -189,3 +189,26 @@ func main() {
 		t.Fatalf("a name nothing else has is hoisted:\n%s", rust)
 	}
 }
+
+// TestHoistedLocalTypeGetsGenericCopyTraits checks that a hoisted local type
+// that instantiates a generic struct, Holder[Count], gets the copy traits
+// the struct's field clone asks of it.
+func TestHoistedLocalTypeGetsGenericCopyTraits(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Holder[T any] struct{ V T }
+
+func main() {
+	type Count int
+	h := Holder[Count]{V: 3}
+	c := h
+	c.V = 4
+	fmt.Println(h.V, c.V)
+}
+`)
+	if !strings.Contains(rust, "for Count") || !strings.Contains(rust, "GoTypeParamFieldClone for Count") {
+		t.Fatalf("Count should get the generic field copy trait:\n%s", rust)
+	}
+}
