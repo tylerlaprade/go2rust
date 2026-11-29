@@ -3240,6 +3240,14 @@ run_xfail_test() {
     run_test "tests/nested_embedding"
 }
 
+@test "nested_map_assignment_order" {
+    run_test "tests/nested_map_assignment_order"
+}
+
+@test "nested_map_assignment_order_goroutines" {
+    run_test "tests/nested_map_assignment_order_goroutines"
+}
+
 @test "nested_pointer_slice_field_display" {
     run_test "tests/nested_pointer_slice_field_display"
 }

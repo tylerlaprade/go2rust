@@ -9492,10 +9492,23 @@ func blankAssignmentOnlyNamesAVariable(expr ast.Expr) bool {
 // or receives from a channel, so that evaluating it one more time, or one
 // time less, changes what the program does.
 func expressionCallsOrReceives(expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
 	found := false
 	ast.Inspect(expr, func(node ast.Node) bool {
 		switch n := node.(type) {
 		case *ast.CallExpr:
+			// A conversion, string(k), calls nothing; its operand may.
+			// One that makes a value of its own, []byte(s), is evaluated
+			// where it is, as a call is.
+			if typeInfo != nil && typeInfo.info != nil {
+				if tv, ok := typeInfo.info.Types[unwrapParens(n.Fun)]; ok && tv.IsType() && !conversionAllocates(n) {
+					return true
+				}
+			}
+			// p.get() of a pointer slot reads *p, a variable.
+			if isPointerSlotGetCall(n) {
+				return true
+			}
 			found = true
 		case *ast.UnaryExpr:
 			if n.Op == token.ARROW {
@@ -9509,11 +9522,299 @@ func expressionCallsOrReceives(expr ast.Expr) bool {
 	return found
 }
 
-// mapOperandHandleCanBeHeld reports whether the map operand of "m[k] op= v"
-// is a handle that can be cloned and held while the key and the operand are
-// evaluated. A package-level variable is not: it is a static that owns its
-// map, and cloning it copies the map. Without type information there is no
-// telling a package-level variable of another package from a field.
+// nestedMapHolder is the inner map of mm[k1]...[kn][k] = v, taken into
+// __map_holder. gc makes the calls and receives in mm, each key and v in
+// order, and reads the maps of the chain after them, so a call that
+// replaces mm[k1] is seen, and a nil mm still makes every call (#351).
+type nestedMapHolder struct {
+	// base is the outermost map, mm; baseName holds its handle when mm
+	// makes a call of its own, which runs first. Otherwise mm is read for
+	// the lookup, after the calls.
+	base     ast.Expr
+	baseName string
+	// levels are the reads mm[k1], mm[k1][k2], ..., outermost first.
+	levels []nestedMapLevel
+	// lookupBeforeValue reads the chain before v is evaluated: a closure
+	// on the right moves the captured clone of mm into itself.
+	lookupBeforeValue bool
+}
+
+type nestedMapLevel struct {
+	index   *ast.IndexExpr
+	keyName string
+	keyType types.Type
+	keyRust string
+	// keyFirst stages the key with the other calls when it makes one or
+	// receives; a key that only reads, mm[i], is read for the lookup.
+	keyFirst bool
+	// named is a map of a defined map type, type Inner map[string]int,
+	// which its outer map holds in a cell of its own.
+	named bool
+}
+
+func nestedMapAssignmentHolder(indexExpr *ast.IndexExpr, rhs ast.Expr) (nestedMapHolder, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return nestedMapHolder{}, false
+	}
+	var levels []nestedMapLevel
+	expr := unwrapParens(indexExpr.X)
+	for {
+		read, ok := expr.(*ast.IndexExpr)
+		if !ok || !typeInfo.IsMap(read.X) {
+			break
+		}
+		valueType := typeInfo.GetType(read)
+		_, _, named := namedMapTypeFromType(valueType)
+		if !isUnnamedMapType(valueType) && !named {
+			break
+		}
+		level := nestedMapLevel{
+			index:    read,
+			keyName:  freshParallelAssignmentTempName(fmt.Sprintf("__map_outer_key_%d", len(levels))),
+			keyFirst: expressionCallsOrReceives(read.Index),
+			named:    named,
+		}
+		level.keyType, _ = typeInfo.GetMapTypes(read.X)
+		level.keyRust, _ = localMapKeyRustType(read.X)
+		levels = append([]nestedMapLevel{level}, levels...)
+		expr = unwrapParens(read.X)
+	}
+	if len(levels) == 0 || isExpressionResultBare(expr) {
+		return nestedMapHolder{}, false
+	}
+	ordered := expressionCallsOrReceives(expr) || expressionCallsOrReceives(indexExpr.Index)
+	for _, level := range levels {
+		ordered = ordered || level.keyFirst
+	}
+	if !ordered {
+		return nestedMapHolder{}, false
+	}
+	holder := nestedMapHolder{base: expr, levels: levels, lookupBeforeValue: rhs != nil && exprHasFuncLit(rhs)}
+	if expressionCallsOrReceives(expr) {
+		if !mapOperandHandleCanBeHeld(expr) {
+			return nestedMapHolder{}, false
+		}
+		holder.baseName = freshParallelAssignmentTempName("__map_outer")
+	}
+	return holder, true
+}
+
+// writeMapAssignmentWithStagedOperand writes m[k] = v for a map operand that
+// makes a call or receives and is not a chain of maps, s[index()]["k"] =
+// replace(s) or pick().m["k"] = replace(), in gc's order: each call of the
+// operand goes into a temporary first, as name := call would, then the key
+// and v are evaluated, and the map is read through the temporaries after
+// them. So a v that replaces s[0], or the field's map, is written into,
+// and index() still runs before replace() (#351).
+func writeMapAssignmentWithStagedOperand(out *strings.Builder, stmt ast.Stmt, indexExpr *ast.IndexExpr, fnType *ast.FuncType, fileSet *token.FileSet) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil {
+		return false
+	}
+	// m[k] = v and m[k] op= v have one value, m[k]++ none.
+	var rhs ast.Expr
+	switch st := stmt.(type) {
+	case *ast.AssignStmt:
+		if len(st.Lhs) != 1 || len(st.Rhs) != 1 {
+			return false
+		}
+		rhs = st.Rhs[0]
+	case *ast.IncDecStmt:
+	default:
+		return false
+	}
+	if !(expressionCallsOrReceives(indexExpr.X) || containsShortCircuit(indexExpr.X)) || (rhs != nil && exprHasFuncLit(rhs)) {
+		return false
+	}
+	// The operands whose calls are staged, in Go's order: the map itself;
+	// or, for a chain of maps, s[index()]["x"]["k"] = v, its base and then
+	// each key, mm[s[index()]] included, whose reads of s, like the chain's
+	// maps, then come after the value (#351).
+	type operandPart struct {
+		expr ast.Expr
+		set  func(ast.Expr)
+	}
+	parts := []operandPart{{indexExpr.X, func(x ast.Expr) { indexExpr.X = x }}}
+	if nested, ok := nestedMapAssignmentHolder(indexExpr, rhs); ok {
+		outer := nested.levels[0].index
+		parts = []operandPart{{outer.X, func(x ast.Expr) { outer.X = x }}}
+		for _, level := range nested.levels {
+			level := level
+			parts = append(parts, operandPart{level.index.Index, func(x ast.Expr) { level.index.Index = x }})
+		}
+		parts = append(parts, operandPart{indexExpr.Index, func(x ast.Expr) { indexExpr.Index = x }})
+	}
+	type stagedOperand struct {
+		expr ast.Expr
+		set  func(ast.Expr)
+	}
+	var staged []stagedOperand
+	// The operands of the indexes, selectors and indirections that lead to
+	// the map are evaluated innermost first, as Go evaluates them.
+	var collect func(expr ast.Expr, set func(ast.Expr)) bool
+	collect = func(expr ast.Expr, set func(ast.Expr)) bool {
+		// gc evaluates && and || where they are, as it does a call, even
+		// with no call in them: mm[flag && on][flip()] = v keys on flag as
+		// it was before flip() ran.
+		if !expressionCallsOrReceives(expr) && !containsShortCircuit(expr) {
+			return true
+		}
+		switch e := expr.(type) {
+		case *ast.ParenExpr:
+			return collect(e.X, func(x ast.Expr) { e.X = x })
+		case *ast.IndexExpr:
+			if !collect(e.X, func(x ast.Expr) { e.X = x }) {
+				return false
+			}
+			return collect(e.Index, func(x ast.Expr) { e.Index = x })
+		case *ast.SelectorExpr:
+			if selection := typeInfo.info.Selections[e]; selection == nil || selection.Kind() != types.FieldVal {
+				return false
+			}
+			return collect(e.X, func(x ast.Expr) { e.X = x })
+		case *ast.StarExpr:
+			return collect(e.X, func(x ast.Expr) { e.X = x })
+		case *ast.BinaryExpr:
+			// prefix + index(): the call is staged and prefix is read
+			// after the value. && and || run their right operand only
+			// for some left operands, so they are staged whole.
+			if e.Op != token.LAND && e.Op != token.LOR {
+				if !collect(e.X, func(x ast.Expr) { e.X = x }) {
+					return false
+				}
+				return collect(e.Y, func(y ast.Expr) { e.Y = y })
+			}
+		case *ast.UnaryExpr:
+			// -index() is computed from the staged call, and &s[index()]
+			// takes the element's address after the value, from the s
+			// the value may have replaced; <-ch receives where it is, and
+			// &T{f()} makes its value where it is.
+			if _, literal := unwrapParens(e.X).(*ast.CompositeLit); e.Op != token.ARROW && !(e.Op == token.AND && literal) {
+				return collect(e.X, func(x ast.Expr) { e.X = x })
+			}
+		case *ast.TypeAssertExpr:
+			// s[index()].(map[string]int) asserts the element after the
+			// value, which may have replaced it, but v.(int) is copied out
+			// where it is, as gc does.
+			if !assertionIsCopiedInPlace(e) {
+				return collect(e.X, func(x ast.Expr) { e.X = x })
+			}
+		case *ast.CallExpr:
+			// A conversion is not a call: string(b) + index() reads b
+			// after the value too.
+			if tv, ok := typeInfo.info.Types[unwrapParens(e.Fun)]; ok && tv.IsType() && len(e.Args) == 1 && !conversionAllocates(e) {
+				return collect(e.Args[0], func(x ast.Expr) { e.Args[0] = x })
+			}
+		}
+		if t := typeInfo.GetType(expr); t == nil {
+			return false
+		} else if _, isTuple := t.(*types.Tuple); isTuple {
+			return false
+		}
+		staged = append(staged, stagedOperand{expr: expr, set: set})
+		return true
+	}
+	for _, part := range parts {
+		if !collect(part.expr, part.set) {
+			return false
+		}
+	}
+	if len(staged) == 0 {
+		return false
+	}
+	if vt := GetVarTable(); vt != nil {
+		vt.PushScope()
+		defer vt.PopScope()
+	}
+	out.WriteString("{ ")
+	for _, operand := range staged {
+		defer operand.set(operand.expr)
+		operandType := typeInfo.GetType(operand.expr)
+		name := freshParallelAssignmentTempName("__map_operand")
+		def := &ast.Ident{NamePos: operand.expr.Pos(), Name: name}
+		obj := types.NewVar(operand.expr.Pos(), typeInfo.pkg, name, operandType)
+		typeInfo.info.Defs[def] = obj
+		typeInfo.info.Types[def] = types.TypeAndValue{Type: operandType}
+		var decl strings.Builder
+		TranspileStatementSimple(&decl, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: operand.expr.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{operand.expr}}, fnType, fileSet)
+		out.WriteString(strings.Replace(decl.String(), "let mut "+name+" ", "let "+name+" ", 1))
+		out.WriteString(" ")
+		use := &ast.Ident{NamePos: operand.expr.Pos(), Name: name}
+		typeInfo.info.Uses[use] = obj
+		typeInfo.info.Types[use] = types.TypeAndValue{Type: operandType}
+		operand.set(use)
+	}
+	TranspileStatementSimple(out, stmt, fnType, fileSet)
+	out.WriteString(" }")
+	return true
+}
+
+// writeOperands writes mm's handle, when mm makes a call, and then each
+// key that makes a call or receives, in order.
+func (h nestedMapHolder) writeOperands(out *strings.Builder) {
+	if h.baseName != "" {
+		out.WriteString("let ")
+		out.WriteString(h.baseName)
+		out.WriteString(" = ")
+		writeMapHandleCloneForOp(out, h.base)
+		out.WriteString("; ")
+	}
+	for _, level := range h.levels {
+		if level.keyFirst {
+			level.writeKey(out)
+		}
+	}
+}
+
+func (l nestedMapLevel) writeKey(out *strings.Builder) {
+	out.WriteString("let ")
+	out.WriteString(l.keyName)
+	out.WriteString(" = ")
+	if mapAssignmentKeyRequiresTypeDrivenConversion(l.keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, l.index.Index, l.keyRust) {
+		writeMapKeyExpressionWithType(out, l.index.Index, l.keyType)
+	}
+	out.WriteString("; ")
+}
+
+// writeLookup reads the keys that only read, and then each map of the
+// chain into __map_holder, borrowing each only for its lookup: a nil map
+// or a missing key gives a nil map.
+func (h nestedMapHolder) writeLookup(out *strings.Builder) {
+	for _, level := range h.levels {
+		if !level.keyFirst {
+			level.writeKey(out)
+		}
+	}
+	out.WriteString("let __map_holder = { let __map_level = ")
+	if h.baseName != "" {
+		out.WriteString(h.baseName)
+	} else {
+		writeMapHandleCloneForOp(out, h.base)
+	}
+	out.WriteString("; ")
+	for _, level := range h.levels {
+		if level.named {
+			// The outer map holds the defined map in a cell: the handle is
+			// the newtype's map.
+			out.WriteString("let __map_level = { let __map_cell = { let __map_guard = __map_level")
+			WriteBorrowMethod(out, false)
+			out.WriteString("; __map_guard.as_ref().and_then(|__map| __map.get(&")
+			out.WriteString(level.keyName)
+			out.WriteString(")).cloned() }; match __map_cell { Some(__map_cell) => { let __map_inner_guard = __map_cell")
+			WriteBorrowMethod(out, false)
+			out.WriteString("; __map_inner_guard.as_ref().map(|__map_inner| __map_inner.0.clone()).unwrap_or_default() } None => Default::default() } }; ")
+			continue
+		}
+		out.WriteString("let __map_level = { let __map_guard = __map_level")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __map_guard.as_ref().and_then(|__map| __map.get(&")
+		out.WriteString(level.keyName)
+		out.WriteString(")).cloned().unwrap_or_default() }; ")
+	}
+	out.WriteString("__map_level }; ")
+}
+
 // writeBareMutexNilAssignment writes mu = nil, or x.Mu = nil, for a
 // *sync.Mutex held as a bare GoMutex: GoMutex::nil(), a nil GoMutex, in
 // place of the value. The pointer paths wrote a nil cell, which a GoMutex
@@ -9557,6 +9858,97 @@ func writeBareMutexNilAssignment(out *strings.Builder, s *ast.AssignStmt) bool {
 	return false
 }
 
+// containsShortCircuit reports whether expr has in it, outside a function
+// literal, an && or a ||, or a type assertion that gc copies out where it
+// is, one to a type that is not pointer-shaped: both are evaluated in
+// their place among the statement's calls.
+func containsShortCircuit(expr ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.BinaryExpr:
+			if n.Op == token.LAND || n.Op == token.LOR {
+				found = true
+			}
+		case *ast.TypeAssertExpr:
+			if assertionIsCopiedInPlace(n) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// assertionIsCopiedInPlace reports whether gc evaluates the type assertion
+// e where it is, into a temporary, as it does a call: e.(int) is, while
+// e.(map[string]int), whose value is one pointer, is read where it is used.
+func assertionIsCopiedInPlace(e *ast.TypeAssertExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || e.Type == nil {
+		return false
+	}
+	t := typeInfo.GetType(e)
+	return t != nil && !goTypeIsPointerShaped(t)
+}
+
+// goTypeIsPointerShaped reports whether a value of t is one pointer, as
+// gc stores it directly in an interface.
+func goTypeIsPointerShaped(t types.Type) bool {
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Pointer, *types.Map, *types.Chan, *types.Signature:
+		return true
+	case *types.Basic:
+		return u.Kind() == types.UnsafePointer
+	case *types.Struct:
+		return u.NumFields() == 1 && goTypeIsPointerShaped(u.Field(0).Type())
+	case *types.Array:
+		return u.Len() == 1 && goTypeIsPointerShaped(u.Elem())
+	}
+	return false
+}
+
+// conversionAllocates reports whether the conversion call makes a new
+// value of its own, []byte(s) or string(b), which gc evaluates where it
+// is, as it does a call.
+func conversionAllocates(call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || len(call.Args) != 1 {
+		return false
+	}
+	to, from := typeInfo.GetType(call), typeInfo.GetType(call.Args[0])
+	if to == nil || from == nil {
+		return false
+	}
+	_, toSlice := to.Underlying().(*types.Slice)
+	_, fromSlice := from.Underlying().(*types.Slice)
+	toString, ok := to.Underlying().(*types.Basic)
+	return toSlice || (fromSlice && ok && toString.Info()&types.IsString != 0)
+}
+
+// isPointerSlotGetCall reports whether call is p.get() of a pointer slot,
+// the read of *p the slot rewrite writes for a **T, a *map or a *chan. It
+// reads a variable and calls none of the program's functions.
+func isPointerSlotGetCall(call *ast.CallExpr) bool {
+	sel, ok := unwrapParens(call.Fun).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != pointerSlotGet || len(call.Args) != 0 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	named, ok := types.Unalias(typeInfo.GetType(sel.X)).(*types.Named)
+	return ok && strings.HasPrefix(named.Obj().Name(), pointerSlotTypePrefix)
+}
+
+// mapOperandHandleCanBeHeld reports whether the map operand of "m[k] op= v"
+// is a handle that can be cloned and held while the key and the operand are
+// evaluated. A package-level variable is not: it is a static that owns its
+// map, and cloning it copies the map. Without type information there is no
+// telling a package-level variable of another package from a field.
 func mapOperandHandleCanBeHeld(mapExpr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
@@ -14099,7 +14491,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 		if isMapIndexAssign {
 			// Handle map[key] = value as map.insert(key, value)
-			if indexExpr, ok := s.Lhs[0].(*ast.IndexExpr); ok {
+			if indexExpr, ok := s.Lhs[0].(*ast.IndexExpr); ok && writeMapAssignmentWithStagedOperand(out, s, indexExpr, fnType, fileSet) {
+				// The map operand's calls went into temporaries first.
+			} else if indexExpr, ok := s.Lhs[0].(*ast.IndexExpr); ok {
 				var keyType types.Type
 				var valueType types.Type
 				var keyRustType string
@@ -14112,23 +14506,52 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// A closure on the right ("m.handlers[k] = func() { m.n++ }")
 				// moves the captured clone of m into itself, so the map's
 				// handle is taken first, as Go evaluates the map operand
-				// before the value.
-				holdsMapHandle := exprHasFuncLit(s.Rhs[0]) && mapOperandHandleCanBeHeld(indexExpr.X)
+				// before the value. A map operand that makes a call,
+				// mm[index()]["k"] = value(), is taken first for the same
+				// order: index() before value() (#351).
+				holdsMapHandle := (exprHasFuncLit(s.Rhs[0]) || expressionCallsOrReceives(indexExpr.X)) && mapOperandHandleCanBeHeld(indexExpr.X)
+				// mm[k1][k2] = v with a call in mm, k1 or k2 reads mm[k1]
+				// after every call, as gc does (#351).
+				nested, nestedOK := nestedMapAssignmentHolder(indexExpr, s.Rhs[0])
+				writeKey := func() {
+					out.WriteString("let __map_key = ")
+					if mapAssignmentKeyRequiresTypeDrivenConversion(keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, indexExpr.Index, keyRustType) {
+						writeMapAssignmentKeyExpression(out, indexExpr.Index, keyType, s.Rhs[0])
+					}
+					out.WriteString("; ")
+				}
+				// In the nested path a key that only reads, mm[k1][j], is read
+				// after the value's calls, as gc reads it.
+				keyAfterValue := nestedOK && !nested.lookupBeforeValue && !expressionCallsOrReceives(indexExpr.Index)
 				out.WriteString("{ ")
-				if holdsMapHandle {
+				if nestedOK {
+					nested.writeOperands(out)
+				} else if holdsMapHandle {
 					out.WriteString("let __map_holder = ")
 					writeMapHandleCloneForOp(out, indexExpr.X)
 					out.WriteString("; ")
 				}
-				out.WriteString("let __map_key = ")
-				if mapAssignmentKeyRequiresTypeDrivenConversion(keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, indexExpr.Index, keyRustType) {
-					writeMapAssignmentKeyExpression(out, indexExpr.Index, keyType, s.Rhs[0])
+				if !keyAfterValue {
+					writeKey()
 				}
-				out.WriteString("; let __map_value = ")
+				if nestedOK && nested.lookupBeforeValue {
+					nested.writeLookup(out)
+				}
+				out.WriteString("let __map_value = ")
 				if !writeSliceElemPtrMapValue(out, indexExpr.X, s.Rhs[0]) {
 					writeMapWrappedValue(out, s.Rhs[0], valueType)
 				}
-				out.WriteString("; (*")
+				out.WriteString("; ")
+				if keyAfterValue {
+					writeKey()
+				}
+				if nestedOK && !nested.lookupBeforeValue {
+					nested.writeLookup(out)
+				}
+				if nestedOK {
+					holdsMapHandle = true
+				}
+				out.WriteString("(*")
 				// For map access, we need the raw identifier, not the unwrapped value
 				if holdsMapHandle {
 					out.WriteString("__map_holder")
@@ -14155,7 +14578,12 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			s.Tok == token.SHL_ASSIGN || s.Tok == token.SHR_ASSIGN {
 			// Compound assignment operators
 			if indexExpr, isMapIndex := isMapIndexExpression(s.Lhs[0]); isMapIndex {
-				writeMapElementUpdate(out, indexExpr, s.Tok, s.Rhs[0])
+				// mm[replace(mm)]["r"] += v: the operand's calls run first,
+				// before the map is borrowed to read and write the entry
+				// (#433).
+				if !writeMapAssignmentWithStagedOperand(out, s, indexExpr, fnType, fileSet) {
+					writeMapElementUpdate(out, indexExpr, s.Tok, s.Rhs[0])
+				}
 			} else if indexExpr, ok := s.Lhs[0].(*ast.IndexExpr); ok && writeIndexedCompoundAssign(out, indexExpr, s.Tok, s.Rhs[0]) {
 				// array/slice element compound assignment mutates the underlying sequence directly.
 			} else if writeBareExternalIntegerCompoundAssign(out, s.Lhs[0], s.Tok, s.Rhs[0]) {
@@ -16471,7 +16899,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 	case *ast.IncDecStmt:
 		if indexExpr, isMapIndex := isMapIndexExpression(s.X); isMapIndex {
-			writeMapElementUpdate(out, indexExpr, s.Tok, nil)
+			if !writeMapAssignmentWithStagedOperand(out, s, indexExpr, fnType, fileSet) {
+				writeMapElementUpdate(out, indexExpr, s.Tok, nil)
+			}
 		} else if indexExpr, ok := s.X.(*ast.IndexExpr); ok && writeIndexedIncDec(out, indexExpr, s.Tok) {
 			// array/slice element inc/dec mutates the underlying sequence directly.
 		} else if writeIntegerTypeParamIncDec(out, s.X, s.Tok) {

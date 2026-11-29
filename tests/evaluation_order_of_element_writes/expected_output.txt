@@ -5,3 +5,4 @@ element assignment: index value  [2 2]
 element of what a function returned: slice index value  [2 2]
 element of a slice of slices that a function returned: table index index value  2
 append: value index  [2 2 2 0]
+element of a converted string: 0
