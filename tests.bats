@@ -2552,6 +2552,14 @@ run_xfail_test() {
     run_test "tests/local_const_string_slice"
 }
 
+@test "local_defined_scalar_types" {
+    run_test "tests/local_defined_scalar_types"
+}
+
+@test "local_defined_scalar_types_goroutines" {
+    run_test "tests/local_defined_scalar_types_goroutines"
+}
+
 @test "local_interface_concrete_return" {
     run_test "tests/local_interface_concrete_return"
 }
@@ -5520,6 +5528,10 @@ run_xfail_test() {
     run_test "tests/type_assertions"
 }
 
+@test "type_conversions" {
+    run_test "tests/type_conversions"
+}
+
 @test "type_embedding" {
     run_test "tests/type_embedding"
 }
@@ -5818,10 +5830,6 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_os_open_path_error" {
     run_xfail_test "tests/XFAIL/source_stdlib_os_open_path_error"
-}
-
-@test "XFAIL: type_conversions" {
-    run_xfail_test "tests/XFAIL/type_conversions"
 }
 
 @test "XFAIL: unsafe_pointer_ops" {

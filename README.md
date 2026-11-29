@@ -400,6 +400,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Go type names that collide with Rust prelude types are escaped in generated Rust | ✅ |
 | └ Named scalar newtypes usable across generated modules | ✅ |
 | └ Named scalar equality comparisons | ✅ |
+| └ Scalar type definitions declared in a function | ✅ |
 | └ Instantiated generic function type aliases | ✅ |
 | └ Generic functions and types, written once per instantiation | ✅ |
 | └ Numeric conversions from literals and expressions | ✅ |

@@ -16762,6 +16762,15 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The rest of the translation treats a defined
 							// array, slice or map type as its newtype, as at
 							// package level, so it is declared the same way.
+							if _, isIdent := typeSpec.Type.(*ast.Ident); isIdent {
+								// A defined basic type is looked up as a
+								// package-level one is, len(n) of a Name,
+								// and declared at the top level, where the
+								// interface helpers can name it.
+								registerTypeDefinitionForTypeExpr(typeSpec.Name.Name, typeSpec.Type)
+								hoistLocalTypeDecl(typeSpec, genDecl)
+								continue
+							}
 							TranspileTypeDecl(out, typeSpec, genDecl)
 							continue
 						}
@@ -20272,8 +20281,14 @@ func localNamedCollectionTypeNeedsNewtype(typeSpec *ast.TypeSpec) bool {
 		return false
 	}
 	underlying := types.Unalias(obj.Type()).Underlying()
-	switch underlying.(type) {
+	switch u := underlying.(type) {
 	case *types.Array, *types.Slice, *types.Map:
+	case *types.Basic:
+		// type MyInt int in a function is a newtype too, as the rest of
+		// the translation writes its literals, conversions and reads.
+		if u.Kind() == types.UnsafePointer || u.Info()&types.IsUntyped != 0 {
+			return false
+		}
 	default:
 		return false
 	}

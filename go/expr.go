@@ -12387,8 +12387,10 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 		return false
 	}
 	// A non-constant value already of the same named type evaluates to the
-	// named Rust type — emit it directly without wrapping or casting.
-	if !isConstantExpression(value) {
+	// named Rust type — emit it directly without wrapping or casting. A
+	// comparison is a bare bool in Rust whatever bool type Go gives it, so
+	// var on Flag = total > 10 wraps one.
+	if !isConstantExpression(value) && !(namedTypeIsBool(named) && boolOperationExpr(value)) {
 		if typeInfo := GetTypeInfo(); typeInfo != nil {
 			if valueNamed, ok := types.Unalias(typeInfo.GetType(value)).(*types.Named); ok && sameNamedTypeDefinition(valueNamed, named) {
 				if !writeNamedIntegerValueForExpected(out, value, named) {
@@ -12472,6 +12474,25 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 	WriteWrapperSuffix(out)
 	out.WriteString(")")
 	return true
+}
+
+// namedTypeIsBool reports whether named is a defined bool type.
+func namedTypeIsBool(named *types.Named) bool {
+	basic, ok := named.Underlying().(*types.Basic)
+	return ok && basic.Info()&types.IsBoolean != 0
+}
+
+// boolOperationExpr reports whether e is a comparison, which Rust evaluates
+// to a bare bool. An && or || and a ! of a defined bool give the defined
+// type already.
+func boolOperationExpr(e ast.Expr) bool {
+	if t, ok := unwrapParens(e).(*ast.BinaryExpr); ok {
+		switch t.Op {
+		case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+			return true
+		}
+	}
+	return false
 }
 
 func arrayLiteralIndex(expr ast.Expr) (int64, bool) {
@@ -13623,7 +13644,7 @@ func writeWrappedMapValue(out *strings.Builder, value ast.Expr, valueExpr ast.Ex
 }
 
 // mapLiteralValueIsDefinedCollectionVariable reports whether value is a
-// variable or field of a defined map or slice type, whose Rust value is read
+// variable or field of a defined map, slice or scalar type, whose Rust value is read
 // out of its cell and must be cloned for the map to hold one of its own.
 func mapLiteralValueIsDefinedCollectionVariable(value ast.Expr, valueType types.Type) bool {
 	switch unwrapParens(value).(type) {
@@ -13637,8 +13658,15 @@ func mapLiteralValueIsDefinedCollectionVariable(value ast.Expr, valueType types.
 	if _, isNamed := valueType.(*types.Named); !isNamed {
 		return false
 	}
-	switch valueType.Underlying().(type) {
+	switch underlying := valueType.Underlying().(type) {
 	case *types.Map, *types.Slice:
+	case *types.Basic:
+		// A defined scalar is a newtype over its own cell, so reading the
+		// variable gives the newtype by place and the map needs a copy. A
+		// constant is a fresh value already.
+		if underlying.Kind() == types.UnsafePointer || underlying.Info()&types.IsUntyped != 0 || isConstantExpression(value) {
+			return false
+		}
 	default:
 		return false
 	}

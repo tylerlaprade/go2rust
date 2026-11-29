@@ -1164,6 +1164,16 @@ func functionLocalStructRustType(named *types.Named) (string, bool) {
 	if args := named.TypeArgs(); args != nil && args.Len() > 0 {
 		return "", true
 	}
+	switch named.Underlying().(type) {
+	case *types.Basic, *types.Array, *types.Slice, *types.Map:
+		// A defined basic, array, slice or map type declared in a
+		// function is a newtype declared at the top level, as at package
+		// level, which the helpers name as they do one of the package's.
+		if typeMentionsTypeParam(named.Underlying()) {
+			return "", true
+		}
+		return goTypesTypeToRust(named), true
+	}
 	st, ok := named.Underlying().(*types.Struct)
 	if !ok {
 		return "", true

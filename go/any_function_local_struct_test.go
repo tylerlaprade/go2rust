@@ -29,7 +29,12 @@ func main() {
 	if !strings.Contains(clone, "downcast_ref::<AnonymousStruct") {
 		t.Fatalf("go_any_try_clone should copy T as its anonymous struct:\n%s", clone)
 	}
-	if strings.Contains(clone, "downcast_ref::<T>") || strings.Contains(clone, "downcast_ref::<L>") {
-		t.Fatalf("go_any_try_clone names a function-local type:\n%s", clone)
+	if strings.Contains(clone, "downcast_ref::<T>") {
+		t.Fatalf("go_any_try_clone names a function-local struct:\n%s", clone)
+	}
+	// A function-local scalar type is hoisted to the top level as the
+	// newtype a package-level one is, so the helper names it.
+	if !strings.Contains(clone, "downcast_ref::<L>") || !strings.Contains(rust, "\npub struct L(") {
+		t.Fatalf("go_any_try_clone should copy L as its hoisted newtype:\n%s", clone)
 	}
 }
