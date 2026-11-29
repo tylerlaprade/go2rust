@@ -840,6 +840,14 @@ func TranspilePackageGlobals(out *strings.Builder, globalVars []*ast.GenDecl) {
 		out.WriteString("    " + vis + "fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {\n")
 		out.WriteString("        self.handle().clone()\n")
 		out.WriteString("    }\n")
+		if packageGlobalsHaveAny(globals) {
+			// An interface value with no copy shares its source's cell,
+			// which a package-level any then holds (#435).
+			out.WriteString("    #[allow(dead_code)]\n")
+			out.WriteString("    " + vis + "fn rebind(&'static self, handle: std::rc::Rc<std::cell::RefCell<Option<T>>>) {\n")
+			out.WriteString("        unsafe { *self.value.get() = Some(handle); }\n")
+			out.WriteString("    }\n")
+		}
 		out.WriteString("}\n\n")
 		if packageGlobalsHaveMapHandle(globals) {
 			writeGoGlobalMapType(out, vis)
@@ -888,6 +896,24 @@ func TranspilePackageGlobals(out *strings.Builder, globalVars []*ast.GenDecl) {
 // package-level variable that a program without goroutines keeps in a
 // GoGlobal, whose address method is the variable's own cell (#421). A map
 // variable's clone is its map's handle already, which &m is (#321).
+// packageGlobalAnyReadsThroughCell reports whether ident is a package-level
+// variable of an empty interface type in a program without goroutines,
+// whose GoGlobal holds a cell of the type a local any variable is.
+func packageGlobalAnyReadsThroughCell(ident *ast.Ident) bool {
+	if NeedsConcurrentWrapper() {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	v, ok := typeInfo.info.Uses[ident].(*types.Var)
+	if !ok || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() {
+		return false
+	}
+	return isEmptyInterfaceType(v.Type())
+}
+
 func packageGlobalAddressExpr(expr ast.Expr) bool {
 	if NeedsConcurrentWrapper() {
 		return false
@@ -935,6 +961,17 @@ func packageGlobalIsMapHandle(global packageGlobal) bool {
 	}
 	_, ok := types.Unalias(global.typ).(*types.Map)
 	return ok
+}
+
+// packageGlobalsHaveAny reports whether one of globals is of an empty
+// interface type.
+func packageGlobalsHaveAny(globals []packageGlobal) bool {
+	for _, global := range globals {
+		if global.typ != nil && !global.goPtrStorage && isEmptyInterfaceType(global.typ) {
+			return true
+		}
+	}
+	return false
 }
 
 func packageGlobalsHaveMapHandle(globals []packageGlobal) bool {

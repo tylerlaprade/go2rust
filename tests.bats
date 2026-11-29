@@ -3524,6 +3524,14 @@ run_xfail_test() {
     run_test "tests/package_global_anonymous_struct_array"
 }
 
+@test "package_global_any" {
+    run_test "tests/package_global_any"
+}
+
+@test "package_global_any_goroutines" {
+    run_test "tests/package_global_any_goroutines"
+}
+
 @test "package_global_channel_make" {
     run_test "tests/package_global_channel_make"
 }
