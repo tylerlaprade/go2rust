@@ -125,8 +125,34 @@ func operandCallBeforeValues() {
 	fmt.Println(numbered, q == nil)
 }
 
+// v.(int) is copied out where it is, before moveBox changes the box, and
+// flag && on is evaluated where it is too.
+type anyBox struct{ v any }
+
+var held = &anyBox{v: 10}
+
+var flagged = false
+
+func zeroInt() int { return 0 }
+
+func moveBox() *int {
+	held.v = 20
+	flagged = true
+	return nil
+}
+
+func assertedOperandBeforeValues() {
+	byInt := map[int]int{}
+	byFlag := map[bool]int{}
+	var q *int
+	pq := &q
+	*pq, byInt[held.v.(int)+zeroInt()], byFlag[flagged && true] = moveBox(), 9, 1
+	fmt.Println(byInt, byFlag)
+}
+
 func main() {
 	pointerMovedByValue()
+	assertedOperandBeforeValues()
 	operandCallBeforeValues()
 	arrayElementAfterSlot(0)
 	arrayElementAfterSlot(2)

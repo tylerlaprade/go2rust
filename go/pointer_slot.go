@@ -1276,9 +1276,9 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 // stageCalls returns e with each call and receive in it replaced, in Go's
 // order, by a variable that a statement added to early reads it into: k +
 // f() becomes k + __c after __c := f(), so k is still read where e is,
-// after f() runs. A conversion is not a call; && and || run their right
-// operand only for some left ones, and &T{...} makes its value where it
-// is, so those are staged whole.
+// after f() runs. A conversion is not a call. && and || are staged whole,
+// as gc evaluates them where they are, as is a type assertion gc copies
+// out, v.(int), and &T{...}, which makes its value where it is.
 func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr {
 	if !r.callsOrReceives(e) {
 		return e
@@ -1312,7 +1312,9 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 	case *ast.StarExpr:
 		return &ast.StarExpr{X: r.stageCalls(t.X, early)}
 	case *ast.TypeAssertExpr:
-		return &ast.TypeAssertExpr{X: r.stageCalls(t.X, early), Type: t.Type}
+		if !r.assertionCopiedInPlace(t) {
+			return &ast.TypeAssertExpr{X: r.stageCalls(t.X, early), Type: t.Type}
+		}
 	case *ast.CallExpr:
 		if tv, ok := r.info.Types[ast.Unparen(t.Fun)]; ok && tv.IsType() && len(t.Args) == 1 {
 			return &ast.CallExpr{Fun: t.Fun, Args: []ast.Expr{r.stageCalls(t.Args[0], early)}}
@@ -1321,8 +1323,11 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 	return stage(e)
 }
 
-// callsOrReceives reports whether evaluating e calls a function or
-// receives from a channel. A conversion is not a call.
+// callsOrReceives reports whether e has in it something gc evaluates
+// where it is, among the statement's calls, rather than after them as it
+// reads a variable: a call, a receive, an && or a ||, or a type assertion
+// it copies out, one to a type that is not one pointer. A conversion is
+// not a call.
 func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
@@ -1337,10 +1342,45 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 			if n.Op == token.ARROW {
 				found = true
 			}
+		case *ast.BinaryExpr:
+			if n.Op == token.LAND || n.Op == token.LOR {
+				found = true
+			}
+		case *ast.TypeAssertExpr:
+			if r.assertionCopiedInPlace(n) {
+				found = true
+			}
 		}
 		return !found
 	})
 	return found
+}
+
+// assertionCopiedInPlace reports whether gc evaluates the type assertion e
+// where it is, into a temporary, as it does a call: v.(int) is, while
+// v.(*T), whose value is one pointer, is read where it is used.
+func (r *pointerSlotRewriter) assertionCopiedInPlace(e *ast.TypeAssertExpr) bool {
+	if e.Type == nil {
+		return false
+	}
+	t := r.typeOf(e)
+	return t != nil && !pointerShapedType(t)
+}
+
+// pointerShapedType reports whether a value of t is one pointer, which gc
+// keeps in an interface as it is.
+func pointerShapedType(t types.Type) bool {
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Pointer, *types.Map, *types.Chan, *types.Signature:
+		return true
+	case *types.Basic:
+		return u.Kind() == types.UnsafePointer
+	case *types.Struct:
+		return u.NumFields() == 1 && pointerShapedType(u.Field(0).Type())
+	case *types.Array:
+		return u.Len() == 1 && pointerShapedType(u.Elem())
+	}
+	return false
 }
 
 // captureAssignTarget returns target, an assignment's destination, written

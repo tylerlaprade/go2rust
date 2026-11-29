@@ -321,6 +321,46 @@ func main() {
 	}
 }
 
+// TestPointerSlotsStageAssertionsAndShortCircuits checks that v.(int) and
+// on && ok, in a target's operand, are evaluated before the values, as gc
+// evaluates them where they are, while v.(*int), one pointer, is read after.
+func TestPointerSlotsStageAssertionsAndShortCircuits(t *testing.T) {
+	out, ok := rewritePointerSlotsSource(t, `package main
+
+type box struct{ v, w any }
+
+var b = &box{v: 1, w: new(int)}
+
+var on = true
+
+func move() *int { return nil }
+
+func main() {
+	x := 0
+	p := &x
+	pp := &p
+	m := map[int]int{}
+	n := map[bool]int{}
+	ptrs := map[*int]int{}
+	*pp, m[b.v.(int)], n[on && true], ptrs[b.w.(*int)] = move(), 1, 2, 3
+}
+`)
+	if !ok {
+		t.Fatal("the rewrite kept the file")
+	}
+	values := strings.Index(out, "= move(), 1, 2, 3")
+	if values < 0 {
+		t.Fatalf("missing the values' assignment:\n%s", out)
+	}
+	before, after := out[:values], out[values:]
+	if !strings.Contains(before, ":= b.v.(int)") || !strings.Contains(before, ":= on && true") {
+		t.Errorf("b.v.(int) and on && true should be evaluated before the values:\n%s", out)
+	}
+	if !strings.Contains(after, ":= b.w.(*int)") {
+		t.Errorf("b.w.(*int) should be read after the values:\n%s", out)
+	}
+}
+
 // TestPointerSlotsKeepTargetPlacesAfterASlot checks that a target written
 // after a slot set keeps an array element or a field as a place, as gc
 // does: a[i][0] is not &a[i] taken before the writes to its left, so its
