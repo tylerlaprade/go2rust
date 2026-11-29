@@ -167,6 +167,17 @@ func slicedOperandBeforeValues() {
 	pq := &q
 	*pq, sliced[:][0], []byte(label)[1] = rebind(), 3, 'x'
 	fmt.Println(sliced, other2, len(label))
+
+	// A map literal is made where it is too, holding the slice row held
+	// before swap replaced it.
+	row := []int{0}
+	first := row
+	swap := func() *int {
+		row = []int{0}
+		return nil
+	}
+	*pq, map[int][]int{0: row}[0][0] = swap(), 5
+	fmt.Println(first, row)
 }
 
 func main() {

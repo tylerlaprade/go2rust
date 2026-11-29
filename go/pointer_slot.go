@@ -1278,8 +1278,9 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 // f() becomes k + __c after __c := f(), so k is still read where e is,
 // after f() runs. A conversion is not a call. && and || are staged whole,
 // as gc evaluates them where they are, as are a type assertion gc copies
-// out, v.(int), a slice expression s[:], a conversion that makes a value
-// of its own, []byte(s), and &T{...}, which makes its value where it is.
+// out, v.(int), a slice expression s[:], a composite literal such as
+// map[int][]int{0: s}, a conversion that makes a value of its own,
+// []byte(s), and &T{...}, which makes its value where it is.
 func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr {
 	if !r.callsOrReceives(e) {
 		return e
@@ -1327,7 +1328,8 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 // callsOrReceives reports whether e has in it something gc evaluates
 // where it is, among the statement's calls, rather than after them as it
 // reads a variable: a call, a receive, an && or a ||, a slice expression,
-// a conversion that makes a value of its own, []byte(s), or a type
+// a composite literal, which gc makes where it is, a conversion that makes
+// a value of its own, []byte(s), or a type
 // assertion it copies out, one to a type that is not one pointer. Any other
 // conversion is not a call.
 func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
@@ -1348,8 +1350,9 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 			if n.Op == token.LAND || n.Op == token.LOR {
 				found = true
 			}
-		case *ast.SliceExpr:
+		case *ast.SliceExpr, *ast.CompositeLit:
 			found = true
+			return false
 		case *ast.TypeAssertExpr:
 			if r.assertionCopiedInPlace(n) {
 				found = true

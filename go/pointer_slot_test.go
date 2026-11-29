@@ -344,17 +344,20 @@ func main() {
 	ptrs := map[*int]int{}
 	s := []int{0}
 	label := "ab"
-	*pp, m[b.v.(int)], n[on && true], ptrs[b.w.(*int)], s[:][0], []byte(label)[0] = move(), 1, 2, 3, 4, 'x'
+	*pp, m[b.v.(int)], n[on && true], ptrs[b.w.(*int)], s[:][0], []byte(label)[0], map[int][]int{0: s}[0][0] = move(), 1, 2, 3, 4, 'x', 5
 }
 `)
 	if !ok {
 		t.Fatal("the rewrite kept the file")
 	}
-	values := strings.Index(out, "= move(), 1, 2, 3, 4, 'x'")
+	values := strings.Index(out, "= move(), 1, 2, 3, 4, 'x', 5")
 	if values < 0 {
 		t.Fatalf("missing the values' assignment:\n%s", out)
 	}
 	before, after := out[:values], out[values:]
+	if !strings.Contains(before, ":= map[int][]int{0: s}") {
+		t.Errorf("the map literal should be made before the values:\n%s", out)
+	}
 	if !strings.Contains(before, ":= s[:]") || !strings.Contains(before, ":= []byte(label)") {
 		t.Errorf("s[:] and []byte(label) should be evaluated before the values:\n%s", out)
 	}
