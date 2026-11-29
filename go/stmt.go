@@ -6292,7 +6292,14 @@ func writeMapKeyExpressionWithType(out *strings.Builder, expr ast.Expr, keyType 
 func writeMapAssignmentKeyExpression(out *strings.Builder, key ast.Expr, keyType types.Type, rhs ast.Expr) {
 	if ident, ok := key.(*ast.Ident); ok && mapAssignmentKeyNeedsClone(ident, keyType, rhs) {
 		out.WriteString(rustIdentForUseWithCapture(ident))
-		out.WriteString(".clone()")
+		// The stored key is a copy as Go makes it: an array of structs
+		// copies each struct's fields, so a later write through the
+		// variable does not reach the key.
+		copyCall, known := goValueCopyCallForExpr(ident)
+		if !known {
+			copyCall = ".clone()"
+		}
+		out.WriteString(copyCall)
 		return
 	}
 	writeMapKeyExpressionWithType(out, key, keyType)
