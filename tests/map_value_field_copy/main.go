@@ -64,6 +64,11 @@ func main() {
 	o.p = &K{2}
 	fmt.Println(inners, arrs, names, nested, slices, ptrs["p"].x)
 
+	parens := map[string]Inner{}
+	parens["p"] = (o.in)
+	o.in.n = 11
+	fmt.Println(parens["p"].n)
+
 	ks := map[int]K{}
 	holder := struct{ k K }{K{1}}
 	ks[0] = holder.k

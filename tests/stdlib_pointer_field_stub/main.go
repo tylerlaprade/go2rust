@@ -30,5 +30,8 @@ func main() {
 		fmt.Println(hasSelectorName(&ast.SelectorExpr{}))
 		fmt.Println(selectorNameMap(&ast.SelectorExpr{}))
 	}
+	// A field read through a non-nil pointer goes into the map as its
+	// cell holds it, the zero Ident's empty name too.
+	fmt.Println(len(selectorNameMap(&ast.SelectorExpr{Sel: &ast.Ident{}})))
 	fmt.Println("ok")
 }

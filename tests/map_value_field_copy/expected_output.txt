@@ -1,3 +1,4 @@
 map[a:1 b:1 c:4 d:6 e:7]
 map[i:{1}] map[a:[1 2]] map[id:b1 id2:b1 n:n1] map[n:9] map[s:[1]] 1
+10
 map[0:{1}]

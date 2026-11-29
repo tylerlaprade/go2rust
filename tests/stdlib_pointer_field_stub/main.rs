@@ -879,7 +879,7 @@ pub fn has_selector_name(sel: Rc<RefCell<Option<ast_SelectorExpr>>>) -> bool {
 
 pub fn selector_name_map(sel: Rc<RefCell<Option<ast_SelectorExpr>>>) -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<String>>>>>>> {
     let mut names = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<String>>>>::new())));
-    { let __map_key = "selector".to_string(); let __map_value = Rc::new(RefCell::new(Some((*(*{ let __base = (*sel.borrow().as_ref().unwrap()).sel.clone(); __base }.borrow().as_ref().unwrap()).name.borrow().as_ref().unwrap()).clone()))); (*names.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "selector".to_string(); let __map_value = Rc::new(RefCell::new((*{ let __base = (*sel.borrow().as_ref().unwrap()).sel.clone(); __base }.borrow().as_ref().unwrap()).name.borrow().as_ref().map(|__go_field| __go_field.clone()))); (*names.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     return names.clone();
 }
 
@@ -891,5 +891,9 @@ fn main() {
         println!("{}", format!("{}", has_selector_name(Rc::new(RefCell::new(Some(ast_SelectorExpr { ..Default::default() }))))));
         println!("{}", format!("{}", format_map(&selector_name_map(Rc::new(RefCell::new(Some(ast_SelectorExpr { ..Default::default() })))))));
     }
+
+        // A field read through a non-nil pointer goes into the map as its
+        // cell holds it, the zero Ident's empty name too.
+    println!("{}", format!("{}", ({ let __len = (*selector_name_map(Rc::new(RefCell::new(Some(ast_SelectorExpr { sel: Rc::new(RefCell::new(Some(ast_Ident { ..Default::default() }))).clone(), ..Default::default() })))).borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     println!("{}", format!("{}", "ok".to_string()));
 }
