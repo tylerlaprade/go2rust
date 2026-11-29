@@ -1277,8 +1277,9 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 // order, by a variable that a statement added to early reads it into: k +
 // f() becomes k + __c after __c := f(), so k is still read where e is,
 // after f() runs. A conversion is not a call. && and || are staged whole,
-// as gc evaluates them where they are, as is a type assertion gc copies
-// out, v.(int), and &T{...}, which makes its value where it is.
+// as gc evaluates them where they are, as are a type assertion gc copies
+// out, v.(int), a slice expression s[:], a conversion that makes a value
+// of its own, []byte(s), and &T{...}, which makes its value where it is.
 func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr {
 	if !r.callsOrReceives(e) {
 		return e
@@ -1316,7 +1317,7 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 			return &ast.TypeAssertExpr{X: r.stageCalls(t.X, early), Type: t.Type}
 		}
 	case *ast.CallExpr:
-		if tv, ok := r.info.Types[ast.Unparen(t.Fun)]; ok && tv.IsType() && len(t.Args) == 1 {
+		if tv, ok := r.info.Types[ast.Unparen(t.Fun)]; ok && tv.IsType() && len(t.Args) == 1 && !r.conversionAllocates(t) {
 			return &ast.CallExpr{Fun: t.Fun, Args: []ast.Expr{r.stageCalls(t.Args[0], early)}}
 		}
 	}
@@ -1325,9 +1326,10 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 
 // callsOrReceives reports whether e has in it something gc evaluates
 // where it is, among the statement's calls, rather than after them as it
-// reads a variable: a call, a receive, an && or a ||, or a type assertion
-// it copies out, one to a type that is not one pointer. A conversion is
-// not a call.
+// reads a variable: a call, a receive, an && or a ||, a slice expression,
+// a conversion that makes a value of its own, []byte(s), or a type
+// assertion it copies out, one to a type that is not one pointer. Any other
+// conversion is not a call.
 func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
@@ -1335,7 +1337,7 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 		case *ast.FuncLit:
 			return false
 		case *ast.CallExpr:
-			if tv, ok := r.info.Types[ast.Unparen(n.Fun)]; !ok || !tv.IsType() {
+			if tv, ok := r.info.Types[ast.Unparen(n.Fun)]; !ok || !tv.IsType() || r.conversionAllocates(n) {
 				found = true
 			}
 		case *ast.UnaryExpr:
@@ -1346,6 +1348,8 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 			if n.Op == token.LAND || n.Op == token.LOR {
 				found = true
 			}
+		case *ast.SliceExpr:
+			found = true
 		case *ast.TypeAssertExpr:
 			if r.assertionCopiedInPlace(n) {
 				found = true
@@ -1354,6 +1358,23 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 		return !found
 	})
 	return found
+}
+
+// conversionAllocates reports whether the conversion call makes a new
+// value of its own, []byte(s) or string(b), which gc evaluates where it is,
+// as it does a call, rather than where the converted operand is read.
+func (r *pointerSlotRewriter) conversionAllocates(call *ast.CallExpr) bool {
+	if len(call.Args) != 1 {
+		return false
+	}
+	to, from := r.typeOf(call), r.typeOf(call.Args[0])
+	if to == nil || from == nil {
+		return false
+	}
+	_, toSlice := to.Underlying().(*types.Slice)
+	_, fromSlice := from.Underlying().(*types.Slice)
+	toString, ok := to.Underlying().(*types.Basic)
+	return toSlice || (fromSlice && ok && toString.Info()&types.IsString != 0)
 }
 
 // assertionCopiedInPlace reports whether gc evaluates the type assertion e

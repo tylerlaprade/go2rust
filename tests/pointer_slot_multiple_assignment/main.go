@@ -150,8 +150,28 @@ func assertedOperandBeforeValues() {
 	fmt.Println(byInt, byFlag)
 }
 
+// A slice expression and a conversion that makes a slice of its own are
+// evaluated where they are, before rebind replaces s and label.
+var sliced = []int{0}
+var other2 = []int{0}
+var label = "ab"
+
+func rebind() *int {
+	sliced = other2
+	label = ""
+	return nil
+}
+
+func slicedOperandBeforeValues() {
+	var q *int
+	pq := &q
+	*pq, sliced[:][0], []byte(label)[1] = rebind(), 3, 'x'
+	fmt.Println(sliced, other2, len(label))
+}
+
 func main() {
 	pointerMovedByValue()
+	slicedOperandBeforeValues()
 	assertedOperandBeforeValues()
 	operandCallBeforeValues()
 	arrayElementAfterSlot(0)

@@ -342,17 +342,22 @@ func main() {
 	m := map[int]int{}
 	n := map[bool]int{}
 	ptrs := map[*int]int{}
-	*pp, m[b.v.(int)], n[on && true], ptrs[b.w.(*int)] = move(), 1, 2, 3
+	s := []int{0}
+	label := "ab"
+	*pp, m[b.v.(int)], n[on && true], ptrs[b.w.(*int)], s[:][0], []byte(label)[0] = move(), 1, 2, 3, 4, 'x'
 }
 `)
 	if !ok {
 		t.Fatal("the rewrite kept the file")
 	}
-	values := strings.Index(out, "= move(), 1, 2, 3")
+	values := strings.Index(out, "= move(), 1, 2, 3, 4, 'x'")
 	if values < 0 {
 		t.Fatalf("missing the values' assignment:\n%s", out)
 	}
 	before, after := out[:values], out[values:]
+	if !strings.Contains(before, ":= s[:]") || !strings.Contains(before, ":= []byte(label)") {
+		t.Errorf("s[:] and []byte(label) should be evaluated before the values:\n%s", out)
+	}
 	if !strings.Contains(before, ":= b.v.(int)") || !strings.Contains(before, ":= on && true") {
 		t.Errorf("b.v.(int) and on && true should be evaluated before the values:\n%s", out)
 	}
