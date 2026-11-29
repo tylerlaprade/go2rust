@@ -919,7 +919,9 @@ func writeBareAnyPayloadRef(out *strings.Builder, arg ast.Expr) bool {
 	} else if info := lookupVarInfo(ident.Name); info != nil && info.WrapLevel == WrapNone {
 		rustType = strings.TrimPrefix(info.RustType, "&")
 	}
-	if strings.Contains(rustType, "Box<dyn Any") {
+	// A range variable can also hold the interface's cell, as a map[any]
+	// key does, which reads through it below.
+	if strings.HasPrefix(rustType, "Box<dyn Any") {
 		out.WriteString(RustIdentForUse(ident))
 		out.WriteString(".as_ref()")
 		return true

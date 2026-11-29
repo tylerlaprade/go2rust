@@ -152,19 +152,21 @@ type HelperTracker struct {
 	needsFormatAnyMap                    bool
 	needsFormatAnyNested                 bool
 	needsAnyEq                           bool
-	needsAnyClone                        bool
-	needsAnyHandleCopy                   bool
-	needsPanicRecover                    bool
-	needsPanicExit                       bool
-	needsGoPointerError                  bool
-	needsGoWriteBack                     bool
-	needsReceiverHandles                 bool
-	needsGoValueClone                    bool
-	needsGoTypeParamFieldClone           bool
-	needsGoComparable                    bool
-	needsGoConstStrEq                    bool
-	needsGoAnyTypeMetadata               bool
-	needsGoAnyRuntimeOps                 bool
+	// needsGoAnyKey asks for GoAnyKey, the key of a map[any]V (#440).
+	needsGoAnyKey              bool
+	needsAnyClone              bool
+	needsAnyHandleCopy         bool
+	needsPanicRecover          bool
+	needsPanicExit             bool
+	needsGoPointerError        bool
+	needsGoWriteBack           bool
+	needsReceiverHandles       bool
+	needsGoValueClone          bool
+	needsGoTypeParamFieldClone bool
+	needsGoComparable          bool
+	needsGoConstStrEq          bool
+	needsGoAnyTypeMetadata     bool
+	needsGoAnyRuntimeOps       bool
 	// needsAnyPointerFormatter says a run-time registration of a pointer
 	// type formats it with go_format_any_pointer.
 	needsAnyPointerFormatter   bool
@@ -430,6 +432,10 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateAnyEquality(&result, ht.anyEqTypes)
 	}
 
+	if ht.needsGoAnyKey {
+		generateGoAnyKey(&result, ht.anyEqTypes)
+	}
+
 	if ht.needsGoNilAny {
 		generateGoNilAny(&result)
 	}
@@ -648,6 +654,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsFormatAnySlice ||
 		ht.needsFormatAnyMap ||
 		ht.needsAnyEq ||
+		ht.needsGoAnyKey ||
 		ht.needsAnyClone ||
 		ht.needsAnyHandleCopy ||
 		ht.needsPanicRecover ||
@@ -804,6 +811,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsFormatAnyNested {
 		add("format_any_nested")
+	}
+	if ht.needsGoAnyKey {
+		add("GoAnyKey")
 	}
 	if ht.needsAnyEq {
 		add("go_any_eq")

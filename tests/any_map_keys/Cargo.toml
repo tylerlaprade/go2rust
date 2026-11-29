@@ -1,0 +1,11 @@
+[package]
+name = "any_map_keys"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "any_map_keys"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

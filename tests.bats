@@ -536,6 +536,14 @@ run_xfail_test() {
     run_test "tests/any_map_in_interface_goroutines"
 }
 
+@test "any_map_keys" {
+    run_test "tests/any_map_keys"
+}
+
+@test "any_map_keys_goroutines" {
+    run_test "tests/any_map_keys_goroutines"
+}
+
 @test "any_map_of_slices" {
     run_test "tests/any_map_of_slices"
 }

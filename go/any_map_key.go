@@ -1,0 +1,214 @@
+package main
+
+import (
+	"go/ast"
+	"slices"
+	"strings"
+)
+
+// A map keyed by an interface with no methods, map[any]V, keys its entries
+// by the value the interface holds: m[1] and m[k] with k an any holding 1
+// are one entry, as Go hashes the dynamic type and value (#440). GoAnyKey
+// holds a copy of that value, or nothing for the nil interface, and orders
+// keys first by their dynamic type and then by value, which a BTreeMap needs.
+
+// NeedGoAnyKey marks that the program has a map keyed by any.
+func NeedGoAnyKey() {
+	NeedAnyClone()
+	NeedFormatAny()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoAnyKey = true
+	}
+}
+
+// writeAnyMapKey writes the GoAnyKey for key, an operand of a map[any]V
+// index, insert, delete or literal: the nil interface's key for nil, and
+// otherwise the key of the interface value key converts to, which takes a
+// copy of the value an interface variable holds.
+func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
+	NeedGoAnyKey()
+	if isNilIdentExpr(key) {
+		out.WriteString("GoAnyKey(None)")
+		return
+	}
+	out.WriteString("GoAnyKey::new(")
+	if !writeEmptyInterfaceHandleClone(out, key) {
+		WriteWrapperPrefix(out)
+		writeInterfaceBoxedValue(out, key)
+		WriteWrapperSuffix(out)
+	}
+	out.WriteString(")")
+}
+
+// generateGoAnyKey writes GoAnyKey and go_any_key_cmp, whose arms order
+// the basic types and each type eqTypes records the program boxes: a
+// pointer by address, with every nil pointer of a type one key, and a
+// comparable value with its Ord, as a map key of its type has. A value of
+// a type with no order panics, as Go's hash of an unhashable type does.
+func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string) {
+	TrackImport("Any")
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	traitObject := "Box<dyn Any>"
+	valueRef := "&dyn Any"
+	cell := "Rc<RefCell<Option<Box<dyn Any>>>>"
+	newCell := "Rc::new(RefCell::new("
+	unwrap := "Rc::try_unwrap(__cell) {\n            Ok(__owned) => GoAnyKey(__owned.into_inner()),"
+	read := ".borrow()"
+	pointer := "Rc"
+	isNone := ".borrow().is_none()"
+	if NeedsConcurrentWrapper() {
+		traitObject = "Box<dyn Any + Send + Sync>"
+		valueRef = "&(dyn Any + Send + Sync)"
+		cell = "Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>"
+		newCell = "Arc::new(Mutex::new("
+		unwrap = "Arc::try_unwrap(__cell) {\n            Ok(__owned) => GoAnyKey(__owned.into_inner().unwrap()),"
+		read = ".lock().unwrap()"
+		pointer = "Arc"
+		// A pointer's cell can be one the comparison holds locked: a cell
+		// that is locked holds a value, as one being compared does.
+		isNone = ".try_lock().map_or(false, |__guard| __guard.is_none())"
+		TrackImport("Arc")
+		TrackImport("Mutex")
+	} else {
+		TrackImport("Rc")
+		TrackImport("RefCell")
+	}
+	replacer := strings.NewReplacer(
+		"%VIS%", visibility,
+		"%BOX%", traitObject,
+		"%REF%", valueRef,
+		"%CELL%", cell,
+		"%NEWCELL%", newCell,
+		"%UNWRAP%", unwrap,
+		"%READ%", read,
+	)
+	out.WriteString(replacer.Replace(`
+/// A key of a map[any]V: a copy of the value the interface holds, or None
+/// for the nil interface. Keys compare and order by dynamic type and value.
+%VIS%struct GoAnyKey(pub Option<%BOX%>);
+
+#[allow(dead_code)]
+impl GoAnyKey {
+    /// The key of the interface value cell holds.
+    %VIS%fn new(__cell: %CELL%) -> Self {
+        match %UNWRAP%
+            Err(__shared) => GoAnyKey(__shared%READ%.as_ref().map(|__value| go_any_clone(__value.as_ref()))),
+        }
+    }
+
+    /// The interface value the key holds, in a cell of its own, as a
+    /// range over the map gives it.
+    %VIS%fn value(&self) -> %CELL% {
+        %NEWCELL%self.0.as_ref().map(|__value| go_any_clone(__value.as_ref()))))
+    }
+}
+
+impl Clone for GoAnyKey {
+    fn clone(&self) -> Self {
+        GoAnyKey(self.0.as_ref().map(|__value| go_any_clone(__value.as_ref())))
+    }
+}
+
+impl PartialEq for GoAnyKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == std::cmp::Ordering::Equal
+    }
+}
+
+impl Eq for GoAnyKey {}
+
+impl PartialOrd for GoAnyKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for GoAnyKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (&self.0, &other.0) {
+            (None, None) => std::cmp::Ordering::Equal,
+            (None, Some(_)) => std::cmp::Ordering::Less,
+            (Some(_), None) => std::cmp::Ordering::Greater,
+            (Some(left), Some(right)) => go_any_key_cmp(left.as_ref(), right.as_ref()),
+        }
+    }
+}
+
+impl std::fmt::Display for GoAnyKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            None => write!(f, "<nil>"),
+            Some(__value) => write!(f, "{}", format_any(__value.as_ref())),
+        }
+    }
+}
+
+impl std::fmt::Debug for GoAnyKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
+    if left.type_id() != right.type_id() {
+        return left.type_id().cmp(&right.type_id());
+    }
+`))
+	for _, ordered := range []string{"i32", "i64", "i8", "i16", "u32", "u64", "u8", "u16", "usize", "isize", "String", "&'static str", "bool", "char"} {
+		out.WriteString("    if let Some(v) = left.downcast_ref::<" + ordered + ">() { return v.cmp(right.downcast_ref::<" + ordered + ">().unwrap()); }\n")
+	}
+	for _, float := range []string{"f64", "f32"} {
+		// -0 and +0 are one key; a NaN orders after the numbers.
+		out.WriteString("    if let Some(v) = left.downcast_ref::<" + float + ">() { let r = right.downcast_ref::<" + float + ">().unwrap(); return v.partial_cmp(r).unwrap_or_else(|| v.total_cmp(r)); }\n")
+	}
+	names := make([]string, 0, len(eqTypes))
+	for rustType := range eqTypes {
+		names = append(names, rustType)
+	}
+	slices.Sort(names)
+	usesProbe := false
+	for _, rustType := range names {
+		trackImportsForAnyPayloadType(rustType)
+		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { let r = right.downcast_ref::<" + rustType + ">().unwrap(); return ")
+		address := "(" + pointer + "::as_ptr(__p) as *const () as usize)"
+		switch eqTypes[rustType] {
+		case "pointer":
+			// Every nil pointer of a type is one key.
+			out.WriteString("{ let __key = |__p: &" + rustType + "| if __p" + isNone + " { 0 } else { " + address + " }; __key(v).cmp(&__key(r)) }")
+		case "pointer-address":
+			out.WriteString("{ let __key = |__p: &" + rustType + "| " + address + "; __key(v).cmp(&__key(r)) }")
+		default:
+			out.WriteString("(&GoAnyCmpProbe(v, r)).go_any_cmp_probe()")
+			usesProbe = true
+		}
+		out.WriteString("; }\n")
+	}
+	out.WriteString(`    panic!("runtime error: hash of unhashable type")
+}
+`)
+	if usesProbe {
+		out.WriteString(`
+struct GoAnyCmpProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyCmpByOrd {
+    fn go_any_cmp_probe(&self) -> std::cmp::Ordering;
+}
+
+impl<'a, T: Ord> GoAnyCmpByOrd for GoAnyCmpProbe<'a, T> {
+    fn go_any_cmp_probe(&self) -> std::cmp::Ordering { self.0.cmp(self.1) }
+}
+
+#[allow(dead_code)]
+trait GoAnyCmpUnordered {
+    fn go_any_cmp_probe(&self) -> std::cmp::Ordering;
+}
+
+impl<'a, T> GoAnyCmpUnordered for &GoAnyCmpProbe<'a, T> {
+    fn go_any_cmp_probe(&self) -> std::cmp::Ordering { panic!("runtime error: hash of unhashable type") }
+}
+`)
+	}
+}

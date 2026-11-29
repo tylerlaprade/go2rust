@@ -312,6 +312,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Struct keys with float fields, where `-0` and `+0` are one key (#349) | ✅ |
 | └ Array-of-struct keys (`map[[2]K]string`), including unnamed struct elements and arrays of arrays, printed element by element (#363) | ✅ |
 | └ Pointer keys and values in `make(map)`, address-of literal map writes, and slice-range pointer key lookups | ✅ |
+| └ Interface keys (`map[any]V`), keyed by the value the interface holds: plain values, structs, arrays, pointers and nil, in literals, lookups, writes, deletes and ranges | ✅ |
 | └ Pointer map values assigned from selector fields preserve handle aliasing | ✅ |
 | └ Concrete values in named-interface map literals box into interface value slots | ✅ |
 | └ Named integer values in map literals, writes, lookups, and comma-ok zero values | ✅ |

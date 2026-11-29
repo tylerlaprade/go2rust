@@ -1309,6 +1309,7 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsFormatAnyMap = dst.needsFormatAnyMap || src.needsFormatAnyMap
 	dst.needsFormatAnyNested = dst.needsFormatAnyNested || src.needsFormatAnyNested
 	dst.needsAnyEq = dst.needsAnyEq || src.needsAnyEq
+	dst.needsGoAnyKey = dst.needsGoAnyKey || src.needsGoAnyKey
 	dst.needsAnyClone = dst.needsAnyClone || src.needsAnyClone
 	dst.needsAnyHandleCopy = dst.needsAnyHandleCopy || src.needsAnyHandleCopy
 	dst.needsGoValueClone = dst.needsGoValueClone || src.needsGoValueClone

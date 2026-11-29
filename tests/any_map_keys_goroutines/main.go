@@ -1,0 +1,82 @@
+// A map keyed by an interface keys its entries by the value the interface
+// holds: m[1] and m[k] with k an any holding 1 are one entry, and a struct,
+// a defined type, an array, a pointer and nil are keys too (#440). Here
+// goroutines count into the map as well.
+package main
+
+import "fmt"
+
+type P struct{ X, Y int }
+
+type Count int
+
+func lookup(m map[interface{}]string, k any) (string, bool) {
+	v, ok := m[k]
+	return v, ok
+}
+
+func main() {
+	ma := map[any]int{}
+	ma[1] = 2
+	ma["s"] = 4
+	var key any = "s"
+	ma[key]++
+	fmt.Println(ma[1], ma["s"], len(ma))
+
+	m := map[interface{}]string{}
+	var k any = P{1, 2}
+	m[k] = "p"
+	m[P{1, 2}] += "!"
+	m[nil] = "nil"
+	m[Count(3)] = "count"
+	m[3] = "int"
+	m[[2]int{1, 2}] = "array"
+	x := 5
+	px := &x
+	m[px] = "ptr"
+	fmt.Println(len(m), m[P{1, 2}], m[nil], m[Count(3)], m[3], m[[2]int{1, 2}], m[px], m[&x])
+	v, ok := lookup(m, "missing")
+	fmt.Println(v == "", ok)
+	v, ok = lookup(m, 3)
+	fmt.Println(v, ok)
+	delete(m, nil)
+	delete(m, k)
+	_, ok = m[nil]
+	fmt.Println(len(m), ok)
+
+	counts := map[any]int{}
+	for _, w := range []any{"a", 1, "a", 2.5, 1, true} {
+		counts[w]++
+	}
+	fmt.Println(counts["a"], counts[1], counts[2.5], counts[true], len(counts))
+	sum := 0
+	for key, n := range counts {
+		if s, isString := key.(string); isString {
+			fmt.Println("string key", s, n)
+		}
+		sum += n
+	}
+	fmt.Println(sum)
+
+	lit := map[any]string{1: "one", "two": "2", 3.5: "f"}
+	fmt.Println(len(lit), lit[3.5], lit[1], lit["two"])
+	fmt.Println(map[any]int{2: 1, 1: 2}, map[any]bool{"b": true, "a": false})
+
+	nested := map[any]map[any]int{"o": {1: 2}}
+	nested["o"][3] = 4
+	fmt.Println(len(nested["o"]), nested["o"][1], nested["o"][3])
+	clear(counts)
+	fmt.Println(len(counts))
+
+	done := make(chan bool)
+	for i := 0; i < 3; i++ {
+		go func(n int) {
+			done <- n%2 == 0
+		}(i)
+	}
+	seen := map[any]int{}
+	for i := 0; i < 3; i++ {
+		seen[<-done]++
+	}
+	fmt.Println(seen[true], seen[false], len(seen))
+}

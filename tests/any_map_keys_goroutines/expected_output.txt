@@ -1,0 +1,13 @@
+2 5 2
+6 p! nil count int array ptr ptr
+true false
+int true
+4 false
+2 2 1 1 4
+string key a 2
+6
+3 f one 2
+map[1:2 2:1] map[a:false b:true]
+2 2 4
+0
+2 1 2
