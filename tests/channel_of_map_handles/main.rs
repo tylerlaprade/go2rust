@@ -1172,7 +1172,7 @@ fn main() {
     let mut shared = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([]))));
     results.send(shared.clone());
     results.send(shared.clone());
-    { let __map_key = "x".to_string(); let __map_value = Arc::new(Mutex::new(Some(1))); (*(results.recv().unwrap_or_default()).lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_operand = results.recv().unwrap_or_default(); { let __map_key = "x".to_string(); let __map_value = Arc::new(Mutex::new(Some(1))); (*(__map_operand).lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
     let mut v = results.recv().unwrap_or_default();
     { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*v.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", ({ let __len = (*shared.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
