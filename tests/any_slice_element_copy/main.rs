@@ -776,7 +776,27 @@ fn go_any_values_eq(left: &dyn Any, right: &dyn Any) -> bool {
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
+    if let Some(v) = left.downcast_ref::<point>() { return right.downcast_ref::<point>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     panic!("interface comparison with uncomparable dynamic type")
+}
+
+struct GoAnyEqProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyEqByPartialEq {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T: PartialEq> GoAnyEqByPartialEq for GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { self.0 == self.1 }
+}
+
+#[allow(dead_code)]
+trait GoAnyEqUncomparable {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T> GoAnyEqUncomparable for &GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { panic!("interface comparison with uncomparable dynamic type") }
 }
 
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
@@ -918,7 +938,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     __value.to_string()
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct point {
     pub x: Rc<RefCell<Option<i64>>>,
     pub y: Rc<RefCell<Option<i64>>>,

@@ -6469,11 +6469,24 @@ func writeEmptyInterfaceEquality(out *strings.Builder, expr *ast.BinaryExpr) boo
 		out.WriteString("!")
 	}
 	out.WriteString("go_any_eq(&")
-	TranspileExpressionContext(out, expr.X, LValue)
+	writeAnyEqualityOperand(out, expr.X)
 	out.WriteString(", &")
-	TranspileExpressionContext(out, expr.Y, LValue)
+	writeAnyEqualityOperand(out, expr.Y)
 	out.WriteString(")")
 	return true
+}
+
+// writeAnyEqualityOperand writes an interface operand of go_any_eq as the
+// cell go_any_eq takes. A range value over a []any is the element's box
+// itself, so it compares through a cell holding a copy of it.
+func writeAnyEqualityOperand(out *strings.Builder, expr ast.Expr) {
+	if isBareAnyReferenceExpr(expr) {
+		WriteWrapperPrefix(out)
+		writeBareAnyReferenceBoxClone(out, expr)
+		WriteWrapperSuffix(out)
+		return
+	}
+	TranspileExpressionContext(out, expr, LValue)
 }
 
 func writeEmptyInterfaceConcreteEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
@@ -6497,14 +6510,14 @@ func writeEmptyInterfaceConcreteEquality(out *strings.Builder, expr *ast.BinaryE
 		out.WriteString("{ let __right_holder = ")
 		writeEmptyInterfaceCallArgumentValue(out, expr.Y)
 		out.WriteString("; go_any_eq(&")
-		TranspileExpressionContext(out, expr.X, LValue)
+		writeAnyEqualityOperand(out, expr.X)
 		out.WriteString(", &__right_holder) }")
 		return true
 	}
 	out.WriteString("{ let __left_holder = ")
 	writeEmptyInterfaceCallArgumentValue(out, expr.X)
 	out.WriteString("; go_any_eq(&__left_holder, &")
-	TranspileExpressionContext(out, expr.Y, LValue)
+	writeAnyEqualityOperand(out, expr.Y)
 	out.WriteString(") }")
 	return true
 }
@@ -10990,6 +11003,7 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 	if typ == nil || !anyBoxedConcreteValueKeepsHandle(typ) {
 		return false
 	}
+	RegisterAnyEqType(typ)
 	if anyBoxedCollectionExprIsBare(expr, typ) {
 		// Not every slice or map expression has a handle to clone. An
 		// element of a [][]int or of a []map[string]int, and the loop

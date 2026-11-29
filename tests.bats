@@ -632,6 +632,14 @@ run_xfail_test() {
     run_test "tests/any_struct_empty_literal"
 }
 
+@test "any_struct_equality" {
+    run_test "tests/any_struct_equality"
+}
+
+@test "any_struct_equality_goroutines" {
+    run_test "tests/any_struct_equality_goroutines"
+}
+
 @test "any_struct_field_from_any" {
     run_test "tests/any_struct_field_from_any"
 }

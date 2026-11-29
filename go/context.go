@@ -1061,6 +1061,7 @@ func RegisterAnyCloneType(typ types.Type) {
 			helpers.anyCloneTypes = make(map[string]bool)
 		}
 		helpers.anyCloneTypes[rustType] = true
+		registerAnyEqType(helpers, rustType, typ)
 		arm, hasArm := anyFormatArmForType(typ)
 		if hasArm {
 			if helpers.anyFormatArms == nil {
@@ -1172,6 +1173,54 @@ func functionLocalStructRustType(named *types.Named) (string, bool) {
 		return "", true
 	}
 	return anonymous, true
+}
+
+// RegisterAnyEqType records that the program boxes a value of Go type typ
+// into an interface, so go_any_values_eq can compare two of them (#423).
+func RegisterAnyEqType(typ types.Type) {
+	helpers := activeHelperTracker()
+	if helpers == nil {
+		return
+	}
+	if rustType, ok := anyCloneRustType(typ); ok {
+		registerAnyEqType(helpers, rustType, typ)
+	}
+}
+
+func registerAnyEqType(helpers *HelperTracker, rustType string, typ types.Type) {
+	kind := anyPayloadEqKind(typ)
+	if kind == "" {
+		return
+	}
+	if helpers.anyEqTypes == nil {
+		helpers.anyEqTypes = make(map[string]string)
+	}
+	helpers.anyEqTypes[rustType] = kind
+}
+
+// anyPayloadEqKind says how two boxed values of Go type typ compare when the
+// interfaces holding them are compared (#423): "pointer" by address, "value"
+// with the type's Go equality, or "" when go_any_values_eq has nothing to add:
+// a basic type it already compares, or a type Go cannot compare, which
+// panics there as it does in Go.
+func anyPayloadEqKind(typ types.Type) string {
+	if typ == nil || typeMentionsTypeParam(typ) {
+		return ""
+	}
+	typ = types.Unalias(typ)
+	if _, ok := typ.(*types.Pointer); ok {
+		return "pointer"
+	}
+	if _, ok := anyBoxedHandleRustType(typ); ok {
+		return ""
+	}
+	switch typ.(type) {
+	case *types.Named, *types.Array, *types.Struct:
+		if types.Comparable(typ) && !types.IsInterface(typ) {
+			return "value"
+		}
+	}
+	return ""
 }
 
 func anyCloneRustType(typ types.Type) (string, bool) {

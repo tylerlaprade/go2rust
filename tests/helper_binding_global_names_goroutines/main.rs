@@ -237,7 +237,28 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
+    if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<point>>>>() { return right.downcast_ref::<Arc<Mutex<Option<point>>>>().map_or(false, |r| Arc::ptr_eq(v, r) || (v.lock().unwrap().is_none() && r.lock().unwrap().is_none())); }
+    if let Some(v) = left.downcast_ref::<point>() { return right.downcast_ref::<point>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     panic!("interface comparison with uncomparable dynamic type")
+}
+
+struct GoAnyEqProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyEqByPartialEq {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T: PartialEq> GoAnyEqByPartialEq for GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { self.0 == self.1 }
+}
+
+#[allow(dead_code)]
+trait GoAnyEqUncomparable {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T> GoAnyEqUncomparable for &GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { panic!("interface comparison with uncomparable dynamic type") }
 }
 
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
@@ -1506,6 +1527,14 @@ impl std::fmt::Display for point {
             return write!(f, "{{X:{} Y:{}}}", __go_fmt_0, __go_fmt_1);
         }
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+impl PartialEq for point {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.x.lock().unwrap().as_ref().cloned() }; let __right = { other.x.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left = { self.y.lock().unwrap().as_ref().cloned() }; let __right = { other.y.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
     }
 }
 
