@@ -2580,6 +2580,14 @@ run_xfail_test() {
     run_test "tests/logical_short_circuit_return"
 }
 
+@test "make_any_slice" {
+    run_test "tests/make_any_slice"
+}
+
+@test "make_any_slice_goroutines" {
+    run_test "tests/make_any_slice_goroutines"
+}
+
 @test "make_byte_slice_read" {
     run_test "tests/make_byte_slice_read"
 }
