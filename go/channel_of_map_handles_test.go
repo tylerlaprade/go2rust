@@ -100,3 +100,23 @@ func main() {
 		}
 	}
 }
+
+// *p, ok = <-ch for p a *map[K]V gives the map p points to the received
+// map, and a closed channel makes it nil, rather than rebinding p (#346).
+func TestCommaOkMapReceiveThroughMapPointer(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	ch := make(chan map[string]int, 1)
+	var m map[string]int
+	p := &m
+	var ok bool
+	*p, ok = <-ch
+	_ = ok
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	if strings.Contains(body, "{ p = v;") || !strings.Contains(body, "let __cloned_val = { let __guard = v") {
+		t.Fatalf("the map p points to should take the received map:\n%s", body)
+	}
+}

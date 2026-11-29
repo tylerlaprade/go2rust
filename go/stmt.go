@@ -12054,6 +12054,9 @@ func returnSlotIsUnnamedMap(resultType ast.Expr) bool {
 // it through its set, a variable of a defined map type in its newtype, and
 // any other map variable or field takes the handle (#346).
 func writeReceivedMapHandleTarget(out *strings.Builder, lhs ast.Expr, valueName string) {
+	if star, ok := unwrapParens(lhs).(*ast.StarExpr); ok && writePointerDerefMapFromReceivedHandle(out, star, valueName) {
+		return
+	}
 	if ident, ok := unwrapParens(lhs).(*ast.Ident); ok && packageGlobalIdentIsMapHandle(ident) {
 		out.WriteString("{ let new_val = ")
 		out.WriteString(valueName)
@@ -12076,6 +12079,40 @@ func writeReceivedMapHandleTarget(out *strings.Builder, lhs ast.Expr, valueName 
 		}
 	}
 	writePointerHandleAssignmentTargetFromValueName(out, lhs, valueName)
+}
+
+// writePointerDerefMapFromReceivedHandle writes *p = <value> for p a
+// *map[K]V and a map handle received from a channel, as *p, ok = <-ch
+// does: the map p points to takes the received map, or becomes nil for
+// a closed channel, as writePointerDerefMapHandleAssignment writes *p = m.
+func writePointerDerefMapFromReceivedHandle(out *strings.Builder, star *ast.StarExpr, valueName string) bool {
+	target, ok := pointerToUnnamedMapDerefTarget(star)
+	if !ok {
+		return false
+	}
+	writeTarget := func() { TranspileExpressionContext(out, target, LValue) }
+	out.WriteString("{ ")
+	if mapPointerIsPackageGlobal(target) {
+		out.WriteString("let __map_target = ")
+		writeMapPointerHandle(out, target)
+		out.WriteString("; ")
+		writeTarget = func() { out.WriteString("__map_target") }
+	}
+	if valueName == "Default::default()" {
+		out.WriteString("*")
+		writeTarget()
+		WriteBorrowMethod(out, true)
+		out.WriteString(" = None; }")
+		return true
+	}
+	out.WriteString("let __cloned_val = { let __guard = ")
+	out.WriteString(valueName)
+	WriteBorrowMethod(out, false)
+	out.WriteString("; (*__guard).clone() }; *")
+	writeTarget()
+	WriteBorrowMethod(out, true)
+	out.WriteString(" = __cloned_val; }")
+	return true
 }
 
 // writeDefinedMapVarFromReceive writes var c Counts = <-ch for a map type

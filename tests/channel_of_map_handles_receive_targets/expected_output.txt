@@ -10,3 +10,5 @@ nil map
 10 1
 13 true
 true true true false
+true 13 13 true
+true false false true

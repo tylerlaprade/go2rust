@@ -1143,6 +1143,13 @@ fn __go_init_globals() {
 }
 
 
+/// fill receives into the map p points to.
+pub fn fill(p: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>, ch: GoChannel<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>) -> bool {
+    let mut ok: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
+    match ch.recv() { Some(v) => { { let __cloned_val = { let __guard = v.lock().unwrap(); (*__guard).clone() }; *p.lock().unwrap() = __cloned_val; } *ok.lock().unwrap() = Some(true); }, None => { { *p.lock().unwrap() = None; } *ok.lock().unwrap() = Some(false); } };
+    return { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
 pub fn total(c: Arc<Mutex<Option<Counts>>>) -> i64 {
     let mut n = Arc::new(Mutex::new(Some(0i64)));
     for (_, v) in { let __range_holder = { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(Mutex::new(None))); std::mem::drop(__named_map_guard); __map_holder }; let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
@@ -1243,6 +1250,18 @@ fn main() {
     match ch.recv() { Some(v) => { *into.lock().unwrap() = Some(Counts(v)); }, None => { *into.lock().unwrap() = Some(Counts(Default::default())); } };
     match ch.recv() { Some(v) => { (*h2.lock().unwrap().as_mut().unwrap()).m = v; }, None => { (*h2.lock().unwrap().as_mut().unwrap()).m = Default::default(); } };
     println!("{} {} {} {}", format!("{}", { let __nil_result = (*global.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __map_holder = { let __named_map = (*into.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }; let __map_guard = __map_holder.lock().unwrap(); (*__map_guard).is_none() }), format!("{}", { let __nil_target = (*h2.lock().unwrap().as_ref().unwrap()).m.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+
+    let mut viaPtr = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(2 as usize);
+    let mut pointed: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+    let mut ptr = pointed.clone();
+    viaPtr.send(m.clone());
+    match viaPtr.recv() { Some(v) => { { let __cloned_val = { let __guard = v.lock().unwrap(); (*__guard).clone() }; *ptr.lock().unwrap() = __cloned_val; } *ok.lock().unwrap() = Some(true); }, None => { { *ptr.lock().unwrap() = None; } *ok.lock().unwrap() = Some(false); } };
+    let mut filled: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
+    viaPtr.send(m.clone());
+    println!("{} {} {} {}", format!("{}", fill(filled.clone(), viaPtr.clone())), format!("{}", ({ let __len = (*filled.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*pointed.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    viaPtr.close();
+    match viaPtr.recv() { Some(v) => { { let __cloned_val = { let __guard = v.lock().unwrap(); (*__guard).clone() }; *ptr.lock().unwrap() = __cloned_val; } *ok.lock().unwrap() = Some(true); }, None => { { *ptr.lock().unwrap() = None; } *ok.lock().unwrap() = Some(false); } };
+    { let __go_print_arg_1 = fill(filled.clone(), viaPtr.clone()); let __go_print_value = println!("{} {} {} {}", format!("{}", { let __nil_result = (*pointed.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", __go_print_arg_1), format!("{}", { let __nil_result = (*filled.lock().unwrap()).is_none(); __nil_result })); __go_print_value };
 }
 
 pub(crate) fn __go_init_all() {

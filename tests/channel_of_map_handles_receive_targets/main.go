@@ -14,6 +14,13 @@ type holder struct {
 
 var global map[string]int
 
+// fill receives into the map p points to.
+func fill(p *map[string]int, ch chan map[string]int) bool {
+	var ok bool
+	*p, ok = <-ch
+	return ok
+}
+
 func total(c Counts) int {
 	n := 0
 	for _, v := range c {
@@ -103,4 +110,16 @@ func main() {
 	into, _ = <-ch
 	h2.m, _ = <-ch
 	fmt.Println(global == nil, into == nil, h2.m == nil, ok)
+
+	viaPtr := make(chan map[string]int, 2)
+	var pointed map[string]int
+	ptr := &pointed
+	viaPtr <- m
+	*ptr, ok = <-viaPtr
+	var filled map[string]int
+	viaPtr <- m
+	fmt.Println(fill(&filled, viaPtr), len(filled), len(pointed), ok)
+	close(viaPtr)
+	*ptr, ok = <-viaPtr
+	fmt.Println(pointed == nil, ok, fill(&filled, viaPtr), filled == nil)
 }
