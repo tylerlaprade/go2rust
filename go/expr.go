@@ -11063,13 +11063,9 @@ func anyBoxedCollectionExprIsBare(expr ast.Expr, typ types.Type) bool {
 	case *ast.TypeAssertExpr:
 		// "x.([]int)" read for its handle is the handle the interface value
 		// holds (writeAnyHandleAssertionHandle), so boxing it again shares
-		// the slice or map, as Go does. Only an element of a []any, which
-		// that helper leaves alone, is taken out as the bare slice or map.
-		if _, _, ok := typeAssertionAnyHandleTarget(e); !ok {
-			return false
-		}
-		_, isElement := anySliceElementAssertionSource(e.X)
-		return isElement
+		// the slice or map, as Go does. An element of a []any gives the
+		// handle its box holds the same way (#429).
+		return false
 	}
 	return false
 }

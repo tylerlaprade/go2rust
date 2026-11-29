@@ -39,4 +39,12 @@ func main() {
 	i := 0
 	items[i].(map[string]int)["d"] = 4
 	fmt.Println(m["d"])
+
+	// An asserted slice boxed again is the slice, which asserts back.
+	reboxed := []any{items[1].([]int), items[0].(map[string]int)}
+	back, ok := reboxed[0].([]int)
+	back[1] = 8
+	fmt.Println(back, ok, items[1], len(reboxed[1].(map[string]int)))
+	var single any = items[1].([]int)
+	fmt.Println(single.([]int)[1])
 }
