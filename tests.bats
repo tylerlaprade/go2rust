@@ -4620,6 +4620,14 @@ run_xfail_test() {
     run_test "tests/slice_element_pointer_identity_goroutines"
 }
 
+@test "slice_element_pointer_keys" {
+    run_test "tests/slice_element_pointer_keys"
+}
+
+@test "slice_element_pointer_keys_goroutines" {
+    run_test "tests/slice_element_pointer_keys_goroutines"
+}
+
 @test "slice_element_pointer_methods" {
     run_test "tests/slice_element_pointer_methods"
 }
