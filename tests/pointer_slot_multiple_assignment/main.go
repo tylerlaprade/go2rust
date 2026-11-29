@@ -162,6 +162,31 @@ func rebind() *int {
 	return nil
 }
 
+type itemsBox struct {
+	items []int
+	n     int
+}
+
+var addressed []int
+
+func one() int { return 1 }
+
+func rebindAddressed() *int {
+	addressed = []int{0}
+	return new(int)
+}
+
+// &itemsBox{addressed, one()} runs one() with the values, but reads
+// addressed where the literal is made, after rebindAddressed().
+func addressedLiteralAfterSlot() {
+	a := []int{0}
+	addressed = a
+	q := new(int)
+	pp := &q
+	*pp, (&itemsBox{addressed, one()}).items[0] = rebindAddressed(), 9
+	fmt.Println(a[0], addressed[0])
+}
+
 func slicedOperandBeforeValues() {
 	var q *int
 	pq := &q
@@ -237,6 +262,7 @@ func slotNilCompareKey() {
 }
 
 func main() {
+	addressedLiteralAfterSlot()
 	pointerMovedByValue()
 	literalOperandsAfterValues()
 	boxedLiteralElementsBeforeValues()

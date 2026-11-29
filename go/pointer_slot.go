@@ -1352,10 +1352,10 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 // after f() runs. A conversion is not a call. && and || are staged whole,
 // as gc evaluates them where they are, as are a type assertion gc copies
 // out, v.(int), a slice expression s[:], a composite literal such as
-// map[int][]int{0: s}, a conversion that makes a value of its own,
-// []byte(s), and &T{...}, which makes its value where it is. Of another
-// literal, only an element it boxes into an interface, k in [1]any{k}, is
-// staged whole, as is the key a map[any] index boxes, k in m[k].
+// map[int][]int{0: s}, and a conversion that makes a value of its own,
+// []byte(s). Of another literal, &T{...} too, only an element it boxes into
+// an interface, k in [1]any{k}, is staged whole, as is the key a map[any]
+// index boxes, k in m[k].
 func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr {
 	if !r.callsOrReceives(e) {
 		return e
@@ -1384,7 +1384,9 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 		x := r.stageCalls(t.X, early)
 		return &ast.BinaryExpr{X: x, Op: t.Op, Y: r.stageCalls(t.Y, early)}
 	case *ast.UnaryExpr:
-		if _, literal := ast.Unparen(t.X).(*ast.CompositeLit); t.Op == token.ARROW || (t.Op == token.AND && literal) {
+		// &S{s, f()} is staged as its literal is: gc runs f() first and
+		// reads s where the literal is made.
+		if t.Op == token.ARROW {
 			return stage(t)
 		}
 		return &ast.UnaryExpr{Op: t.Op, X: r.stageCalls(t.X, early)}

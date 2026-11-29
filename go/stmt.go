@@ -12936,8 +12936,8 @@ func stageOperandCalls(e ast.Expr, stage func(ast.Expr) ast.Expr) ast.Expr {
 			return keep(t, &ast.BinaryExpr{X: x, OpPos: t.OpPos, Op: t.Op, Y: stageOperandCalls(t.Y, stage)})
 		}
 	case *ast.UnaryExpr:
-		// &T{...} makes its value where it is, as a call does.
-		if _, literal := ast.Unparen(t.X).(*ast.CompositeLit); t.Op != token.ARROW && !(t.Op == token.AND && literal) {
+		// &T{...} is staged as its literal is.
+		if t.Op != token.ARROW {
 			return keep(t, &ast.UnaryExpr{OpPos: t.OpPos, Op: t.Op, X: stageOperandCalls(t.X, stage)})
 		}
 	case *ast.IndexExpr:
