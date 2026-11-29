@@ -27,6 +27,7 @@ type ProjectGenerator struct {
 	packageMapping           map[string]string   // Go import path -> Rust crate name
 	packageTypeModules       map[string]map[string]string
 	helperBindingTypeRenames map[string]map[string]string
+	programFormatsWithPlusV  bool
 	goPtrParamFuncNames      map[string]map[int]string
 	goPtrSlotParamFuncNames  map[string]map[int]string
 	goPtrReturnFuncNames     map[string]map[int]goPtrResultInfo
@@ -232,6 +233,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 		pg.packageMapping = loader.GetPackageMapping()
 		pg.packageTypeModules = loader.GetPackageTypeModuleNames()
 		pg.helperBindingTypeRenames = loader.GetHelperBindingTypeRenames()
+		pg.programFormatsWithPlusV = loader.ProgramFormatsWithPlusV()
 		pg.goPtrParamFuncNames = loader.GetGoPtrParamFuncNames()
 		pg.goPtrSlotParamFuncNames = loader.GetGoPtrSlotParamFuncNames()
 		pg.goPtrReturnFuncNames = loader.GetGoPtrReturnFuncNames()
@@ -389,6 +391,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 	if pg.helperBindingTypeRenames != nil {
 		session.HelperBindingTypeRenames = pg.helperBindingTypeRenames
 	}
+	session.ProgramFormatsWithPlusV = pg.programFormatsWithPlusV
 	session.GoPtrParamFuncNames = pg.goPtrParamFuncNames
 	session.GoPtrSlotParamFuncNames = pg.goPtrSlotParamFuncNames
 	session.GoPtrReturnFuncNames = pg.goPtrReturnFuncNames

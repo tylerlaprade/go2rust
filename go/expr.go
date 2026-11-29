@@ -10226,7 +10226,14 @@ func writeRuntimeAnyTypeRegistration(out *strings.Builder, typ types.Type) bool 
 	out.WriteString(", |__value| { let __typed = __value.downcast_ref::<")
 	out.WriteString(rustType)
 	out.WriteString(">().expect(\"registered interface formatter type mismatch\"); ")
-	formatExpr := replaceRustIdent(formatArm.expr, "v", "__typed")
+	formatExpr := formatArm.expr
+	if packageFormatsWithPlusV() {
+		// format_any hands a struct it has no arm for to this callback,
+		// which reads %+v's flag as the arm would (#330).
+		NeedFormatPlusFlag()
+		formatExpr = anyFormatArmExprUnderPlusFlag(formatArm)
+	}
+	formatExpr = replaceRustIdent(formatExpr, "v", "__typed")
 	formatExpr = replaceRustIdent(formatExpr, "nested", "false")
 	out.WriteString(formatExpr)
 	out.WriteString(" }, |__value| { let __typed = __value.downcast_ref::<")
@@ -11759,6 +11766,12 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 	}
 
 	if (fieldExpr != nil && isEmptyInterfaceExpr(fieldExpr)) || isEmptyInterfaceType(expectedFieldType) {
+		if isNilIdentExpr(value) {
+			// R{nil}: a nil interface field is a cell that holds nothing.
+			// go/types says which nil: a variable that shadows it is a value.
+			WriteWrappedNone(out)
+			return
+		}
 		if writeEmptyInterfaceHandleClone(out, value) {
 			return
 		}

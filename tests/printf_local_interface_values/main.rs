@@ -745,6 +745,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
@@ -1086,7 +1111,7 @@ impl Named for RobotPtr {
 }
 
 pub fn describe(n: Rc<RefCell<Option<Box<dyn Named>>>>) -> Rc<RefCell<Option<String>>> {
-    Rc::new(RefCell::new(Some(format!("{} ({}) is {}", match n.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }, { let __type_name = match n.borrow().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }, (*(*n.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap())))))
+    Rc::new(RefCell::new(Some(format!("{} ({}) is {}", go_format_plus(false, || match n.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), { let __type_name = match n.borrow().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }, (*(*n.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap())))))
 }
 
 fn main() {
@@ -1096,9 +1121,9 @@ fn main() {
         println!("{}", format!("{}", (*describe(n.clone()).borrow().as_ref().unwrap())));
     } }
     let mut none: Rc<RefCell<Option<Box<dyn Named>>>> = Rc::new(RefCell::new(None));
-    print!("{} {}\n", match none.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }, { let __type_name = match none.borrow().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name });
+    print!("{} {}\n", go_format_plus(false, || match none.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), { let __type_name = match none.borrow().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name });
     let mut first = { let __iface_value = (*all.borrow().as_ref().unwrap())[(0) as usize].clone().borrow().clone(); Rc::new(RefCell::new(__iface_value)) };
-    print!("{:#}|{}\n", match first.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(true), None => "<nil>".to_string() }, (*((*all.borrow().as_ref().unwrap())[(2) as usize].clone()).borrow().as_ref().unwrap()).__go_print(false));
-    let mut err = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("bad {}", (*((*all.borrow().as_ref().unwrap())[(1) as usize].clone()).borrow().as_ref().unwrap()).__go_print(false)))))));
+    print!("{:#}|{}\n", go_format_plus(true, || match first.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(true), None => "<nil>".to_string() }), go_format_plus(false, || (*((*all.borrow().as_ref().unwrap())[(2) as usize].clone()).borrow().as_ref().unwrap()).__go_print(false)));
+    let mut err = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("bad {}", go_format_plus(false, || (*((*all.borrow().as_ref().unwrap())[(1) as usize].clone()).borrow().as_ref().unwrap()).__go_print(false))))))));
     println!("{}", format!("{}", { let __text = match err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 }
