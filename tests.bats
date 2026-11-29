@@ -2752,6 +2752,14 @@ run_xfail_test() {
     run_test "tests/map_value_copy_semantics"
 }
 
+@test "map_value_field_copy" {
+    run_test "tests/map_value_field_copy"
+}
+
+@test "map_value_field_copy_goroutines" {
+    run_test "tests/map_value_field_copy_goroutines"
+}
+
 @test "map_value_handle_return" {
     run_test "tests/map_value_handle_return"
 }

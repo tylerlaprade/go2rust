@@ -6197,6 +6197,21 @@ func writeMapWrappedValue(out *strings.Builder, expr ast.Expr, valueType types.T
 	if sel, ok := expr.(*ast.SelectorExpr); ok {
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.ReturnsWrappedValue(sel) {
+			// m[k] = s.x stores a copy of the field's value, in a cell of
+			// its own, so a later write to the field does not reach the
+			// entry (#409).
+			if valueType != nil && !mapValueTypeKeepsHandle(valueType) {
+				if copyCall, known := goValueCopyCallForExpr(sel); known {
+					WriteWrapperPrefix(out)
+					out.WriteString("(*")
+					TranspileExpressionContext(out, expr, LValue)
+					WriteBorrowMethod(out, false)
+					out.WriteString(".as_ref().unwrap())")
+					out.WriteString(copyCall)
+					WriteWrapperSuffix(out)
+					return
+				}
+			}
 			TranspileExpressionContext(out, expr, LValue)
 			out.WriteString(".clone()")
 			return
