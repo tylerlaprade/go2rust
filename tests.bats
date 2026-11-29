@@ -1372,6 +1372,14 @@ run_xfail_test() {
     run_test "tests/defer_statements"
 }
 
+@test "defined_array_key_fields" {
+    run_test "tests/defined_array_key_fields"
+}
+
+@test "defined_array_key_fields_goroutines" {
+    run_test "tests/defined_array_key_fields_goroutines"
+}
+
 @test "defined_array_rows" {
     run_test "tests/defined_array_rows"
 }

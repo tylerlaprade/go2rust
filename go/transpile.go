@@ -1245,6 +1245,7 @@ func markMapKeyStructTypeOnce(result map[string]bool, typ types.Type, typeInfo *
 // array fields too: the key's Ord needs Ord on each of them.
 func markNestedMapKeyStructFields(result map[string]bool, st *types.Struct, typeInfo *TypeInfo, visited map[types.Type]bool) {
 	for i := 0; i < st.NumFields(); i++ {
+		markMapKeyDefinedArrayTypes(result, st.Field(i).Type(), typeInfo)
 		fieldType := keyFieldElementType(st.Field(i).Type())
 		switch field := fieldType.(type) {
 		case *types.Struct:
@@ -1254,6 +1255,32 @@ func markNestedMapKeyStructFields(result map[string]bool, st *types.Struct, type
 				markMapKeyStructTypeOnce(result, field, typeInfo, visited)
 			}
 		}
+	}
+}
+
+// markMapKeyDefinedArrayTypes marks the defined array types of this package
+// that a key's field of type typ holds, type Pair [2]Point and any defined
+// array inside it: the newtype needs the equality and order a key's field
+// does (#344).
+func markMapKeyDefinedArrayTypes(result map[string]bool, typ types.Type, typeInfo *TypeInfo) {
+	for {
+		typ = types.Unalias(typ)
+		if array, ok := typ.(*types.Array); ok {
+			typ = array.Elem()
+			continue
+		}
+		named, ok := typ.(*types.Named)
+		if !ok || named.Obj() == nil {
+			return
+		}
+		array, ok := named.Underlying().(*types.Array)
+		if !ok {
+			return
+		}
+		if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() == typeInfo.pkg {
+			result[named.Obj().Name()] = true
+		}
+		typ = array.Elem()
 	}
 }
 

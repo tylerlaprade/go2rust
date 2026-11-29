@@ -6788,6 +6788,7 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			if copiesValue {
 				writeScalarTypeDefinitionValueClone(out, rustTypeName)
 			}
+			writeDefinedArrayKeyOrd(out, typeSpec.Name.Name, rustTypeName)
 			if hasCustomDefault {
 				out.WriteString("\nimpl Default for ")
 				out.WriteString(rustTypeName)
@@ -7676,6 +7677,54 @@ func writeScalarTypeDefinitionPartialOrd(out *strings.Builder, rustTypeName stri
 	out.WriteString(".as_ref().unwrap())\n")
 	out.WriteString("    }\n")
 	out.WriteString("}\n")
+}
+
+// writeDefinedArrayKeyOrd writes the equality and order of a defined array
+// type a map key holds, type Pair [2]Point in struct{ R Pair }: its cell's
+// arrays compare element by element. One cell compared with itself is
+// equal without a second lock on it (#344).
+func writeDefinedArrayKeyOrd(out *strings.Builder, typeName string, rustTypeName string) {
+	typeInfo := GetTypeInfo()
+	if !currentMapKeyStructTypes()[typeName] || typeInfo == nil || typeInfo.pkg == nil {
+		return
+	}
+	obj, ok := typeInfo.pkg.Scope().Lookup(typeName).(*types.TypeName)
+	if !ok {
+		return
+	}
+	array, isArray := obj.Type().Underlying().(*types.Array)
+	if !isArray {
+		return
+	}
+	ptrEq := GetOuterWrapperType() + "::ptr_eq(&self.0, &other.0)"
+	// An array of numbers, strings or bools has its == already
+	// (writeNamedArrayPartialEq).
+	if !arrayCellIsPrintedBasic(array.Elem()) {
+		out.WriteString("\nimpl PartialEq for ")
+		out.WriteString(rustTypeName)
+		out.WriteString(" {\n    fn eq(&self, other: &Self) -> bool {\n        if ")
+		out.WriteString(ptrEq)
+		out.WriteString(" { return true; }\n        let __left = { self.0")
+		WriteBorrowMethod(out, false)
+		out.WriteString(".clone() };\n        let __right = { other.0")
+		WriteBorrowMethod(out, false)
+		out.WriteString(".clone() };\n        __left == __right\n    }\n}\n")
+	}
+	out.WriteString("\nimpl Eq for ")
+	out.WriteString(rustTypeName)
+	out.WriteString(" {}\n")
+	out.WriteString("\nimpl PartialOrd for ")
+	out.WriteString(rustTypeName)
+	out.WriteString(" {\n    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {\n        Some(std::cmp::Ord::cmp(self, other))\n    }\n}\n")
+	out.WriteString("\nimpl Ord for ")
+	out.WriteString(rustTypeName)
+	out.WriteString(" {\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {\n        if ")
+	out.WriteString(ptrEq)
+	out.WriteString(" { return std::cmp::Ordering::Equal; }\n        let __left = { self.0")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".clone() };\n        let __right = { other.0")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".clone() };\n        __left.cmp(&__right)\n    }\n}\n")
 }
 
 func writeScalarTypeDefinitionOrd(out *strings.Builder, typeName string) {
