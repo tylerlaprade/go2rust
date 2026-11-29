@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"syscall"
 )
 
 func main() {
@@ -20,6 +21,10 @@ func main() {
 	fmt.Println(lit.Value, len(lit.Value))
 	idents := []*ast.Ident{{}, {Name: "y"}}
 	fmt.Println(idents[0].Name == "", idents[1].Name)
+	// A pointer field starts nil: PidFD is a *int, whose Rust field is the
+	// same cell an int field is.
+	attr := &syscall.SysProcAttr{}
+	fmt.Println(attr.PidFD == nil, attr.Setpgid)
 
 	done := make(chan bool)
 	go func() { done <- (&ast.Ident{}).Name == "" }()

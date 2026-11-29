@@ -1024,6 +1024,35 @@ impl ast_Ident {
 }
 
 
+#[derive(Debug, Clone)]
+pub struct syscall_SysProcAttr {
+    pub pid_f_d: Arc<Mutex<Option<i64>>>,
+    pub setpgid: Arc<Mutex<Option<bool>>>,
+}
+
+impl Default for syscall_SysProcAttr {
+    fn default() -> Self {
+        Self {
+            pid_f_d: Default::default(),
+            setpgid: Arc::new(Mutex::new(Some(false))),
+        }
+    }
+}
+
+impl std::fmt::Display for syscall_SysProcAttr {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "<syscall_SysProcAttr>")
+    }
+}
+
+
+impl syscall_SysProcAttr {
+    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
+        None
+    }
+}
+
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct token_Pos(pub i64);
 
@@ -1136,6 +1165,11 @@ fn main() {
         let __tmp_y = "".to_string();
         __tmp_x == __tmp_y
     }), format!("{}", (*(*{ let __seq = { let __seq_holder = idents.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()));
+
+        // A pointer field starts nil: PidFD is a *int, whose Rust field is the
+        // same cell an int field is.
+    let mut attr = Arc::new(Mutex::new(Some(syscall_SysProcAttr { ..Default::default() })));
+    println!("{} {}", format!("{}", { let __nil_target = (*attr.lock().unwrap().as_ref().unwrap()).pid_f_d.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*{ let __field = (*attr.lock().unwrap().as_ref().unwrap()).setpgid.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 
     let mut done = GoChannel::<bool>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {

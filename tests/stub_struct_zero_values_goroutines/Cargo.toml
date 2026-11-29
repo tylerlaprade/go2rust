@@ -1,10 +1,10 @@
 [package]
-name = "stub_struct_zero_values_goroutines"
+name = "transpiled"
 version = "0.1.0"
 edition = "2021"
 
 [[bin]]
-name = "stub_struct_zero_values_goroutines"
+name = "transpiled"
 path = "main.rs"
 
 [profile.dev]

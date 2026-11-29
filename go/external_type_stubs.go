@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -236,6 +237,31 @@ func RegisterExternalTypeStubField(typeName string, fieldName string, fieldType 
 		fields[typeName] = make(map[string]string)
 	}
 	fields[typeName][fieldName] = fieldTypeRust
+	if _, scalar := types.Unalias(fieldType).Underlying().(*types.Basic); scalar {
+		markExternalStubScalarField(typeName, fieldName)
+	}
+}
+
+// externalStubScalarFields records, from go/types, the stub struct fields
+// whose Go type is a string, number or bool, or a defined type over one.
+// The Rust field type does not say: an int field and a *int field are both
+// a cell that holds an i64, and only the first starts at 0. The fact is
+// about the Go type, so one record serves every package that registers it.
+var externalStubScalarFields = struct {
+	sync.Mutex
+	fields map[string]bool
+}{fields: map[string]bool{}}
+
+func markExternalStubScalarField(typeName, fieldName string) {
+	externalStubScalarFields.Lock()
+	defer externalStubScalarFields.Unlock()
+	externalStubScalarFields.fields[typeName+"."+fieldName] = true
+}
+
+func externalStubFieldIsScalar(typeName, fieldName string) bool {
+	externalStubScalarFields.Lock()
+	defer externalStubScalarFields.Unlock()
+	return externalStubScalarFields.fields[typeName+"."+fieldName]
 }
 
 func goTypesFieldTypeToRust(t types.Type) string {
@@ -754,6 +780,16 @@ func RegisterExternalPackageStubFunction(pkgName string, importPath string, func
 	}
 	pkg := ensureExternalPackageStub(pkgName)
 	pkg.Functions[funcName] = fn
+}
+
+// RegisterExternalTypeStubScalarField registers a stub field of the basic
+// Go type basic, such as reflect.StringHeader's Data, which starts at its
+// zero value.
+func RegisterExternalTypeStubScalarField(typeName string, fieldName string, basic *types.Basic) {
+	RegisterExternalTypeStubFieldByRustType(typeName, fieldName, goTypesTypeToRustWrapped(basic))
+	if canDefineExternalTypeStub(typeName) && fieldName != "" {
+		markExternalStubScalarField(typeName, fieldName)
+	}
 }
 
 func RegisterExternalTypeStubFieldByRustType(typeName string, fieldName string, fieldTypeRust string) {
@@ -1952,7 +1988,7 @@ func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[s
 				out.WriteString(";\n\n")
 			}
 		} else {
-			customDefault := externalStubStructNeedsCustomDefault(name) || externalStubFieldsHaveScalarZero(fields, integerTypes)
+			customDefault := externalStubStructNeedsCustomDefault(name) || externalStubFieldsHaveScalarZero(name, fields, integerTypes)
 			if externalStubFieldsCanDeriveDebug(fields) {
 				if customDefault {
 					out.WriteString("#[derive(Debug, Clone)]\n")
@@ -5439,6 +5475,9 @@ func externalStubStructFieldDefault(typeName, fieldName, fieldType string, integ
 			return "Arc::new(Mutex::new(Some(String::new())))"
 		}
 	}
+	if !externalStubFieldIsScalar(typeName, fieldName) {
+		return "Default::default()"
+	}
 	if cell, zero, ok := externalStubScalarFieldZero(fieldType, integerTypes); ok {
 		return cell + "::new(" + zero + ")"
 	}
@@ -5483,11 +5522,14 @@ func externalStubScalarFieldZero(fieldType string, integerTypes map[string]strin
 	return "", "", false
 }
 
-// externalStubFieldsHaveScalarZero reports whether a stub struct has a field
-// externalStubScalarFieldZero gives a zero value, which a derived Default
-// would leave empty.
-func externalStubFieldsHaveScalarZero(fields map[string]string, integerTypes map[string]string) bool {
-	for _, fieldType := range fields {
+// externalStubFieldsHaveScalarZero reports whether a stub struct has a
+// scalar field, by go/types, that externalStubScalarFieldZero gives a zero
+// value, which a derived Default would leave empty.
+func externalStubFieldsHaveScalarZero(typeName string, fields map[string]string, integerTypes map[string]string) bool {
+	for fieldName, fieldType := range fields {
+		if !externalStubFieldIsScalar(typeName, fieldName) {
+			continue
+		}
 		if _, _, ok := externalStubScalarFieldZero(fieldType, integerTypes); ok {
 			return true
 		}

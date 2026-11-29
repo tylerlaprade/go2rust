@@ -1953,20 +1953,26 @@ func TestExternalStubScalarFieldsDefaultToGoZeroValues(t *testing.T) {
 		{"Rc<RefCell<Option<Vec<i64>>>>", "Default::default()"},
 		{"Rc<RefCell<Option<ast_Object>>>", "Default::default()"},
 	}
+	// go/types says name is a scalar field; a *int field has the same Rust
+	// type as an int one, and stays nil.
+	markExternalStubScalarField("test_ScalarZero", "name")
 	for _, tc := range cases {
-		if got := externalStubStructFieldDefault("ast_Ident", "name", tc.fieldType, integerTypes); got != tc.want {
+		if got := externalStubStructFieldDefault("test_ScalarZero", "name", tc.fieldType, integerTypes); got != tc.want {
 			t.Errorf("field %s: got %q, want %q", tc.fieldType, got, tc.want)
 		}
 	}
+	if got := externalStubStructFieldDefault("test_ScalarZero", "pid_fd", "Rc<RefCell<Option<i64>>>", integerTypes); got != "Default::default()" {
+		t.Errorf("a pointer field stays nil, got %q", got)
+	}
 	fields := map[string]string{"name": "Rc<RefCell<Option<String>>>"}
-	if !externalStubFieldsHaveScalarZero(fields, integerTypes) {
+	if !externalStubFieldsHaveScalarZero("test_ScalarZero", fields, integerTypes) {
 		t.Fatalf("a string field should need the zero-value Default impl")
 	}
-	if externalStubFieldsHaveScalarZero(map[string]string{"obj": "Rc<RefCell<Option<ast_Object>>>"}, integerTypes) {
-		t.Fatalf("a struct field should keep the derived Default")
+	if externalStubFieldsHaveScalarZero("test_ScalarZero", map[string]string{"pid_fd": "Rc<RefCell<Option<i64>>>", "obj": "Rc<RefCell<Option<ast_Object>>>"}, integerTypes) {
+		t.Fatalf("pointer and struct fields should keep the derived Default")
 	}
 	var out strings.Builder
-	writeExternalStubStructDefault(&out, "ast_Ident", fields, integerTypes)
+	writeExternalStubStructDefault(&out, "test_ScalarZero", fields, integerTypes)
 	if !strings.Contains(out.String(), "name: Rc::new(RefCell::new(Some(String::new())))") {
 		t.Fatalf("Default impl should hold the empty string:\n%s", out.String())
 	}

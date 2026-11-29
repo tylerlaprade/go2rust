@@ -21404,8 +21404,8 @@ func writeReflectStringHeaderPointerConversion(out *strings.Builder, call *ast.C
 		return false
 	}
 	targetType := goTypeToRustBase(target)
-	RegisterExternalTypeStubFieldByRustType(targetType, "data", goTypesTypeToRustWrapped(types.Typ[types.Uintptr]))
-	RegisterExternalTypeStubFieldByRustType(targetType, "len", goTypesTypeToRustWrapped(types.Typ[types.Int]))
+	RegisterExternalTypeStubScalarField(targetType, "data", types.Typ[types.Uintptr])
+	RegisterExternalTypeStubScalarField(targetType, "len", types.Typ[types.Int])
 	WriteWrapperPrefix(out)
 	out.WriteString(targetType)
 	out.WriteString(" { data: ")
