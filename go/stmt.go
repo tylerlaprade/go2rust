@@ -12049,6 +12049,39 @@ func returnSlotIsUnnamedMap(resultType ast.Expr) bool {
 	return resultType != nil && typeInfo != nil && isUnnamedMapType(typeInfo.GetType(resultType))
 }
 
+// writeReceivedMapIndexedTarget writes s[i] = <value>, or m[k] = <value>,
+// for a map received from a channel of maps, as s[i], ok = <-ch does: the
+// value is bound to a typed temporary, and the element is assigned as
+// s[i] = m is, storing the handle in the collection's slot (#346).
+func writeReceivedMapIndexedTarget(out *strings.Builder, lhs ast.Expr, valueName string, fnType *ast.FuncType, fileSet *token.FileSet) bool {
+	if _, ok := unwrapParens(lhs).(*ast.IndexExpr); !ok {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	lhsType := typeInfo.GetType(lhs)
+	if lhsType == nil {
+		return false
+	}
+	tempName := freshParallelAssignmentTempName("__recv_map")
+	temp := ast.NewIdent(tempName)
+	typeInfo.info.Types[temp] = types.TypeAndValue{Type: lhsType}
+	out.WriteString("{ let ")
+	out.WriteString(tempName)
+	out.WriteString(" = ")
+	if valueName == "Default::default()" {
+		writeTypedWrappedNone(out, goTypesTypeToRust(lhsType))
+	} else {
+		out.WriteString(valueName)
+	}
+	out.WriteString("; ")
+	TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{lhs}, Tok: token.ASSIGN, Rhs: []ast.Expr{temp}}, fnType, fileSet)
+	out.WriteString(" }")
+	return true
+}
+
 // writeReceivedMapHandleTarget writes m = <value> for a map handle received
 // from a channel of maps, as m, ok = <-ch does: a package-level map takes
 // it through its set, a variable of a defined map type in its newtype, and
@@ -14417,7 +14450,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					if valueTarget && isMapHandleRecv {
 						// The map variable takes the received handle.
 						out.WriteString(" ")
-						writeReceivedMapHandleTarget(out, s.Lhs[0], "v")
+						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "v", fnType, fileSet) {
+							writeReceivedMapHandleTarget(out, s.Lhs[0], "v")
+						}
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
@@ -14433,7 +14468,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(" }, None => {")
 					if valueTarget && isMapHandleRecv {
 						out.WriteString(" ")
-						writeReceivedMapHandleTarget(out, s.Lhs[0], "Default::default()")
+						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "Default::default()", fnType, fileSet) {
+							writeReceivedMapHandleTarget(out, s.Lhs[0], "Default::default()")
+						}
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {

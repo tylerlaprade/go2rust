@@ -137,4 +137,25 @@ func main() {
 	close(viaPtr)
 	*ptr, ok = <-viaPtr
 	fmt.Println(pointed == nil, ok, fill(&filled, viaPtr), filled == nil)
+
+	slots := make(chan map[string]int, 4)
+	src := map[string]int{"a": 1}
+	maps := []map[string]int{nil, nil}
+	fixed := [2]map[string]int{}
+	nested := map[string]map[string]int{}
+	slots <- src
+	maps[0], ok = <-slots
+	maps[0]["b"] = 2
+	slots <- src
+	fixed[1], ok = <-slots
+	fixed[1]["c"] = 3
+	slots <- src
+	nested["k"], ok = <-slots
+	nested["k"]["d"] = 4
+	fmt.Println(len(src), ok)
+	close(slots)
+	maps[0], ok = <-slots
+	fixed[1], _ = <-slots
+	nested["k"], _ = <-slots
+	fmt.Println(maps[0] == nil, fixed[1] == nil, nested["k"] == nil, len(nested), ok)
 }

@@ -150,3 +150,24 @@ func main() {
 		}
 	}
 }
+
+// s[i], ok = <-ch and m[k], ok = <-ch store the received map's handle in
+// the collection's slot, through a typed temporary (#346).
+func TestCommaOkMapReceiveIntoIndexedSlots(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	ch := make(chan map[string]int, 2)
+	maps := []map[string]int{nil}
+	mm := map[string]map[string]int{}
+	var ok bool
+	maps[0], ok = <-ch
+	mm["k"], ok = <-ch
+	_ = ok
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	if strings.Contains(body, "].clone() = v") || strings.Count(body, "let __recv_map = v;") != 2 {
+		t.Fatalf("each slot should take the received map through a temporary:\n%s", body)
+	}
+}
