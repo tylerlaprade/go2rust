@@ -440,6 +440,14 @@ run_xfail_test() {
     run_test "tests/advanced_control_flow"
 }
 
+@test "alias_collection_literals" {
+    run_test "tests/alias_collection_literals"
+}
+
+@test "alias_collection_literals_goroutines" {
+    run_test "tests/alias_collection_literals_goroutines"
+}
+
 @test "aliasing_mutation" {
     run_test "tests/aliasing_mutation"
 }
@@ -3198,6 +3206,14 @@ run_xfail_test() {
 
 @test "nil_empty_interface_argument_goroutines" {
     run_test "tests/nil_empty_interface_argument_goroutines"
+}
+
+@test "nil_mutex_pointer_fields" {
+    run_test "tests/nil_mutex_pointer_fields"
+}
+
+@test "nil_mutex_pointer_fields_goroutines" {
+    run_test "tests/nil_mutex_pointer_fields_goroutines"
 }
 
 @test "nil_receiver_method_in_other_file" {

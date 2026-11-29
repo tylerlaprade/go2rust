@@ -3108,6 +3108,34 @@ func writeNamedMapCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) 
 	return true
 }
 
+// writeAliasCollectionCompositeLiteral writes counts{"n": 1}, with counts
+// an alias of an unnamed map type, as the map literal it names, and
+// pair{"a", "b"}, with pair an alias of an unnamed array type, as the
+// array's handle: the alias's Rust type is the collection's handle. Both
+// were written as struct literals, which did not build and dropped the
+// elements (#389). A slice alias's literal has a writer of its own.
+func writeAliasCollectionCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || lit == nil || lit.Type == nil {
+		return false
+	}
+	typ := typeInfo.GetType(lit)
+	if _, isAlias := typ.(*types.Alias); !isAlias {
+		return false
+	}
+	switch collection := types.Unalias(typ).(type) {
+	case *types.Map:
+		writeTypedMapLiteralHandle(out, collection, lit.Elts)
+		return true
+	case *types.Array:
+		WriteWrapperPrefix(out)
+		writeBareFixedArrayCompositeLiteral(out, lit, typ)
+		WriteWrapperSuffix(out)
+		return true
+	}
+	return false
+}
+
 func writeTypeParamSliceCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || lit == nil {
@@ -3464,6 +3492,16 @@ func isCompositeLitSelfWrapping(expr ast.Expr) bool {
 	switch cl.Type.(type) {
 	case *ast.ArrayType, *ast.MapType:
 		return true
+	}
+	// A literal of an alias of an unnamed map, slice or array type is the
+	// collection's handle (writeAliasCollectionCompositeLiteral, #389).
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if typ, isAlias := typeInfo.GetType(cl).(*types.Alias); isAlias {
+			switch types.Unalias(typ).(type) {
+			case *types.Map, *types.Slice, *types.Array:
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -5644,6 +5682,18 @@ func writeNamedSliceCompositeLiteral(out *strings.Builder, e *ast.CompositeLit, 
 	}
 	WriteWrapperPrefix(out)
 	values := orderedArrayLiteralValues(e.Elts)
+	if len(values) == 0 {
+		// An empty literal names its element type, as []int{} does:
+		// vec![] has none to infer from in len(ints{}).
+		out.WriteString("Vec::<")
+		out.WriteString(goTypesCollectionElemTypeToRust(sliceType.Elem()))
+		out.WriteString(">::new()")
+		WriteWrapperSuffix(out)
+		if newtype != "" {
+			out.WriteString(")")
+		}
+		return
+	}
 	multilineSliceLiteral := sliceLiteralShouldUseMultiline(values)
 	sliceLiteralIndent := ""
 	if multilineSliceLiteral {
@@ -7261,6 +7311,68 @@ func writeBareStdlibInterfaceNilComparison(out *strings.Builder, expr ast.Expr, 
 	return true
 }
 
+// bareMutexPointerType reports whether typ is *sync.Mutex held as a bare
+// GoMutex, which has a nil of its own: GoMutex::nil(). A pointer to an
+// alias of sync.Mutex is a cell (#383), and keeps the cell's paths. So
+// does s.Mutex of a sync imported as s, since isSyncParam, which decides
+// the bare GoMutex, knows sync only by its own name (#398).
+func bareMutexPointerType(typ types.Type) bool {
+	if path, ok := goPackageImports["sync"]; !ok || path != "sync" {
+		return false
+	}
+	ptr, ok := types.Unalias(typ).(*types.Pointer)
+	if !ok {
+		return false
+	}
+	if _, isAlias := ptr.Elem().(*types.Alias); isAlias {
+		return false
+	}
+	named, ok := ptr.Elem().(*types.Named)
+	return ok && isGoSyncNamedType(named) && !isSourceMappedGoSyncNamedType(named) && named.Obj() != nil && named.Obj().Name() == "Mutex"
+}
+
+// writeBareMutexNilComparison writes mu == nil for a *sync.Mutex held as a
+// bare GoMutex: its is_nil. The cell paths read it as an Option, which a
+// GoMutex is not (#377).
+func writeBareMutexNilComparison(out *strings.Builder, expr ast.Expr, op token.Token) bool {
+	if op != token.EQL && op != token.NEQ {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(expr)) {
+		return false
+	}
+	out.WriteString("{ let __mutex = ")
+	TranspileExpressionContext(out, expr, LValue)
+	out.WriteString(".clone(); ")
+	if op == token.NEQ {
+		out.WriteString("!")
+	}
+	out.WriteString("__mutex.is_nil }")
+	return true
+}
+
+// writeBareMutexPointerEquality writes a == b for two *sync.Mutex held as
+// bare GoMutex values: GoMutex::go_ptr_eq, which tells two nils equal and
+// two mutexes apart by their shared state. The cell paths borrowed them
+// as cells, which a GoMutex is not (#377).
+func writeBareMutexPointerEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(expr.X)) || !bareMutexPointerType(typeInfo.GetType(expr.Y)) {
+		return false
+	}
+	out.WriteString("{ let __left = ")
+	TranspileExpressionContext(out, expr.X, LValue)
+	out.WriteString(".clone(); let __right = ")
+	TranspileExpressionContext(out, expr.Y, LValue)
+	out.WriteString(".clone(); ")
+	if expr.Op == token.NEQ {
+		out.WriteString("!")
+	}
+	out.WriteString("GoMutex::go_ptr_eq(&__left, &__right) }")
+	return true
+}
+
 func writeSelectorNilComparison(out *strings.Builder, expr ast.Expr, op token.Token) bool {
 	if _, ok := expr.(*ast.SelectorExpr); !ok {
 		return false
@@ -7847,6 +7959,9 @@ func writePointerEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
 		return false
 	}
 	if writeSliceElemPtrEquality(out, expr) {
+		return true
+	}
+	if writeBareMutexPointerEquality(out, expr) {
 		return true
 	}
 	trackWrapperImports()
@@ -11553,6 +11668,12 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 
 	if (fieldExpr != nil && isPointerFieldExpr(fieldExpr)) || isPointerFieldType(expectedFieldType) {
 		if ident, ok := value.(*ast.Ident); ok && ident.Name == "nil" {
+			// A *sync.Mutex field is a bare GoMutex, whose Default is a
+			// usable mutex rather than nil (#377).
+			if bareMutexPointerType(expectedFieldType) && (fieldExpr == nil || isSyncParam(fieldExpr)) {
+				out.WriteString("GoMutex::nil()")
+				return
+			}
 			out.WriteString("Default::default()")
 			return
 		}
@@ -16179,6 +16300,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			if writeGoPtrNilComparison(out, e.X, e.Op) {
 				return
 			}
+			if writeBareMutexNilComparison(out, e.X, e.Op) {
+				return
+			}
 			if writeSelectorNilComparison(out, e.X, e.Op) {
 				return
 			}
@@ -16943,6 +17067,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 
 	case *ast.CompositeLit:
 		if writeNamedMapCompositeLiteral(out, e) {
+			return
+		}
+		if writeAliasCollectionCompositeLiteral(out, e) {
 			return
 		}
 		if writeTypeParamSliceCompositeLiteral(out, e) {
