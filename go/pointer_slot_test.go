@@ -172,19 +172,6 @@ func main() {
 	*p, o.X = &Inner{X: 2}, 3
 }
 `,
-		"a target after *pp reached through a pointer": `package main
-
-type Inner struct{ X int }
-
-type Outer struct{ Inner Inner }
-
-func main() {
-	m := map[string]int{}
-	p := &m
-	var s *Outer
-	*p, s.Inner.X = nil, 1
-}
-`,
 		"only an address converted to an interface": `package main
 
 import "fmt"
@@ -289,6 +276,51 @@ func main() {
 // pointer first, assigns a variable in place of *pp and sets the slot with
 // it, so the map *p, ok = <-ch receives replaces m's handle rather than
 // clearing the map m shares with a value already sent (#346).
+// TestPointerSlotsKeepTargetPlacesAfterASlot checks that a target written
+// after a slot set keeps an array element or a field as a place, as gc
+// does: a[i][0] is not &a[i] taken before the writes to its left, so its
+// bounds check runs at its write, and s.Inner.X follows s at its write.
+func TestPointerSlotsKeepTargetPlacesAfterASlot(t *testing.T) {
+	out, ok := rewritePointerSlotsSource(t, `package main
+
+type Inner struct{ X int }
+
+type Outer struct{ Inner Inner }
+
+func main() {
+	m := map[string]int{}
+	p := &m
+	var s *Outer
+	i := 2
+	var a [1][1]int
+	*p, a[i][0], s.Inner.X = nil, 1, 2
+	x := 0
+	q := &x
+	qq := &q
+	_ = qq
+}
+`)
+	if !ok {
+		t.Fatal("the rewrite kept the file")
+	}
+	if strings.Contains(out, "&a") || strings.Contains(out, "&s") {
+		t.Errorf("an array element or a field should stay a place, not an address:\n%s", out)
+	}
+	for _, want := range []string{" := i", " := s", "a[__slot_o", ".Inner.X = __slot_v"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	set := strings.Index(out, ".set(__slot_v")
+	write := strings.Index(out, "a[__slot_o")
+	if set < 0 || write < 0 {
+		t.Fatalf("missing the slot set or the element write:\n%s", out)
+	}
+	if !strings.Contains(out[set:], "a[__slot_o") {
+		t.Errorf("a[i][0] should be written after the slot is set:\n%s", out)
+	}
+}
+
 func TestPointerSlotsCoverMultipleAssignments(t *testing.T) {
 	out, ok := rewritePointerSlotsSource(t, `package main
 

@@ -1,3 +1,13 @@
+written 2 [[1]]
+array element: false 2
+array element: true 2
+written 2 [[1]]
+slice element: false 2
+slice element: true 2
+written 2 3
+field: false 2
+field: true 2
+4
 true false 1
 2 true
 1 2 3 

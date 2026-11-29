@@ -966,6 +966,10 @@ func (r *pointerSlotRewriter) contextTarget(i int) (types.Type, bool) {
 				return r.typeOf(rhs), true
 			}
 			if len(p.Lhs) == len(p.Rhs) {
+				if id, ok := ast.Unparen(p.Lhs[k]).(*ast.Ident); ok && id.Name == "_" {
+					// _ = pp keeps pp's own type.
+					return r.typeOf(rhs), true
+				}
 				return r.typeOf(p.Lhs[k]), true
 			}
 		}
@@ -1288,28 +1292,23 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 
 // captureAssignTarget returns target, an assignment's destination, written
 // through variables that hold its operands, and the statements that read
-// them: m[k] becomes __o[__i] after __o := m and __i := k, a.f of a struct
-// value a becomes __o.f after __o := &a, and *q becomes *__o after __o := q.
-// A plain variable is written as it is.
+// them: m[k] becomes __o[__i] after __o := m and __i := k, and *q becomes
+// *__o after __o := q. As gc does, an array element or a struct field is
+// kept as a place whose own operands are captured, a[i][j] becomes
+// a[__i][__j] and s.in.f stays s.in.f, so the bounds check of a[i] runs at
+// the write, after the writes to its left, and is not an &a[i] taken
+// before them. A pointer the place goes through is captured, p.in.f
+// becomes __o.in.f after __o := p, and followed at the write too.
 func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []ast.Stmt, bool) {
 	var captures []ast.Stmt
-	capture := func(e ast.Expr, address bool) (ast.Expr, bool) {
+	capture := func(e ast.Expr) (ast.Expr, bool) {
 		tv, ok := r.info.Types[e]
 		if !ok || tv.Type == nil {
 			r.fail("a target's operand has no type")
 			return nil, false
 		}
-		if address && r.readsThroughPointer(e) {
-			// &s.Inner with s a pointer reads s now, so a nil s would
-			// panic before the writes to its left were made.
-			r.fail("a target's operand is reached through a pointer")
-			return nil, false
-		}
 		name := r.tempName("o")
-		if address {
-			e = &ast.UnaryExpr{Op: token.AND, X: e}
-		}
-		if tv.Value == nil || address {
+		if tv.Value == nil {
 			// The operand's own type: name := operand.
 			captures = append(captures, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{e}})
 			return ast.NewIdent(name), true
@@ -1324,67 +1323,63 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 		captures = append(captures, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{e}}}}})
 		return ast.NewIdent(name), true
 	}
-	switch t := ast.Unparen(target).(type) {
-	case *ast.Ident:
-		return target, nil, true
-	case *ast.IndexExpr:
-		_, isArray := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Array)
-		owner, ok := capture(t.X, isArray)
-		if !ok {
-			return nil, nil, false
+	var place func(ast.Expr) (ast.Expr, bool)
+	place = func(e ast.Expr) (ast.Expr, bool) {
+		switch t := ast.Unparen(e).(type) {
+		case *ast.Ident:
+			return t, true
+		case *ast.IndexExpr:
+			var owner ast.Expr
+			var ok bool
+			if _, isArray := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Array); isArray {
+				owner, ok = place(t.X)
+			} else {
+				owner, ok = capture(t.X)
+			}
+			if !ok {
+				return nil, false
+			}
+			index, ok := capture(t.Index)
+			if !ok {
+				return nil, false
+			}
+			return &ast.IndexExpr{X: owner, Index: index}, true
+		case *ast.SelectorExpr:
+			if selection := r.info.Selections[t]; selection == nil || r.selectionThroughEmbeddedPointer(selection) {
+				// A field promoted through an embedded pointer is reached
+				// through that pointer when it is written, after a slot set.
+				r.fail("a target after *pp is a field promoted through an embedded pointer")
+				return nil, false
+			}
+			var owner ast.Expr
+			var ok bool
+			if _, isPointer := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Pointer); isPointer {
+				owner, ok = capture(t.X)
+			} else {
+				owner, ok = place(t.X)
+			}
+			if !ok {
+				return nil, false
+			}
+			return &ast.SelectorExpr{X: owner, Sel: ast.NewIdent(t.Sel.Name)}, true
+		case *ast.StarExpr:
+			pointer, ok := capture(t.X)
+			if !ok {
+				return nil, false
+			}
+			return &ast.StarExpr{X: pointer}, true
 		}
-		index, ok := capture(t.Index, false)
-		if !ok {
-			return nil, nil, false
-		}
-		return &ast.IndexExpr{X: owner, Index: index}, captures, true
-	case *ast.SelectorExpr:
-		if selection := r.info.Selections[t]; selection == nil || r.selectionThroughEmbeddedPointer(selection) {
-			// A field promoted through an embedded pointer is reached
-			// through that pointer when it is written, after a slot set.
-			r.fail("a target after *pp is a field promoted through an embedded pointer")
-			return nil, nil, false
-		}
-		_, isPointer := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Pointer)
-		owner, ok := capture(t.X, !isPointer)
-		if !ok {
-			return nil, nil, false
-		}
-		return &ast.SelectorExpr{X: owner, Sel: ast.NewIdent(t.Sel.Name)}, captures, true
-	case *ast.StarExpr:
-		pointer, ok := capture(t.X, false)
-		if !ok {
-			return nil, nil, false
-		}
-		return &ast.StarExpr{X: pointer}, captures, true
+		r.fail("a target after *pp in a multiple assignment is a %T", e)
+		return nil, false
 	}
-	r.fail("a target after *pp in a multiple assignment is a %T", target)
-	return nil, nil, false
-}
-
-// readsThroughPointer reports whether evaluating e, a variable, a field or
-// an element, follows a pointer: s.Inner with s a *Outer, (*p).f, or a[i]
-// with a a pointer to an array.
-func (r *pointerSlotRewriter) readsThroughPointer(e ast.Expr) bool {
-	switch t := ast.Unparen(e).(type) {
-	case *ast.Ident:
-		return false
-	case *ast.SelectorExpr:
-		if _, isPointer := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Pointer); isPointer {
-			return true
-		}
-		if selection := r.info.Selections[t]; selection == nil || r.selectionThroughEmbeddedPointer(selection) {
-			return true
-		}
-		return r.readsThroughPointer(t.X)
-	case *ast.IndexExpr:
-		switch types.Unalias(r.typeOf(t.X)).Underlying().(type) {
-		case *types.Array:
-			return r.readsThroughPointer(t.X)
-		}
-		return true
+	if id, ok := ast.Unparen(target).(*ast.Ident); ok {
+		return id, nil, true
 	}
-	return true
+	captured, ok := place(target)
+	if !ok {
+		return nil, nil, false
+	}
+	return captured, captures, true
 }
 
 // slotLiteral is the slot whose functions read target() and assign it.

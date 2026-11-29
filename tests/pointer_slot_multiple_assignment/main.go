@@ -37,7 +37,61 @@ func lookup(k string) (*Node, error) {
 	return &Node{v: len(k)}, nil
 }
 
+type inner struct{ X int }
+
+type outer struct{ in inner }
+
+// A target after *pp that is an array element or a field is written where
+// it is, after *pp is set: a bounds check of a[i], or the nil o of
+// o.in.X, panics only then, with p already moved to y.
+func arrayElementAfterSlot(i int) {
+	x, y := 1, 2
+	p := &x
+	pp := &p
+	defer func() {
+		fmt.Println("array element:", recover() != nil, *p)
+	}()
+	var a [1][1]int
+	*pp, a[i][0] = &y, 1
+	fmt.Println("written", *p, a)
+}
+
+func sliceElementAfterSlot(i int) {
+	x, y := 1, 2
+	p := &x
+	pp := &p
+	defer func() {
+		fmt.Println("slice element:", recover() != nil, *p)
+	}()
+	s := make([][1]int, 1)
+	*pp, s[i][0] = &y, 1
+	fmt.Println("written", *p, s)
+}
+
+func fieldAfterSlot(o *outer) {
+	x, y := 1, 2
+	p := &x
+	pp := &p
+	defer func() {
+		fmt.Println("field:", recover() != nil, *p)
+	}()
+	*pp, o.in.X = &y, 3
+	fmt.Println("written", *p, o.in.X)
+}
+
 func main() {
+	arrayElementAfterSlot(0)
+	arrayElementAfterSlot(2)
+	sliceElementAfterSlot(0)
+	sliceElementAfterSlot(2)
+	fieldAfterSlot(&outer{})
+	fieldAfterSlot(nil)
+	blankX := 4
+	blankP := &blankX
+	blankPP := &blankP
+	_ = blankPP
+	fmt.Println(**blankPP)
+
 	m := map[string]int{"a": 1}
 	queued := make(chan map[string]int, 1)
 	queued <- m
