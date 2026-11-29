@@ -172,6 +172,19 @@ func main() {
 	*p, o.X = &Inner{X: 2}, 3
 }
 `,
+		"a target after *pp reached through a pointer": `package main
+
+type Inner struct{ X int }
+
+type Outer struct{ Inner Inner }
+
+func main() {
+	m := map[string]int{}
+	p := &m
+	var s *Outer
+	*p, s.Inner.X = nil, 1
+}
+`,
 		"only an address converted to an interface": `package main
 
 import "fmt"

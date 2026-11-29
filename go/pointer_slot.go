@@ -1299,6 +1299,12 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 			r.fail("a target's operand has no type")
 			return nil, false
 		}
+		if address && r.readsThroughPointer(e) {
+			// &s.Inner with s a pointer reads s now, so a nil s would
+			// panic before the writes to its left were made.
+			r.fail("a target's operand is reached through a pointer")
+			return nil, false
+		}
 		name := r.tempName("o")
 		if address {
 			e = &ast.UnaryExpr{Op: token.AND, X: e}
@@ -1354,6 +1360,31 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 	}
 	r.fail("a target after *pp in a multiple assignment is a %T", target)
 	return nil, nil, false
+}
+
+// readsThroughPointer reports whether evaluating e, a variable, a field or
+// an element, follows a pointer: s.Inner with s a *Outer, (*p).f, or a[i]
+// with a a pointer to an array.
+func (r *pointerSlotRewriter) readsThroughPointer(e ast.Expr) bool {
+	switch t := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		return false
+	case *ast.SelectorExpr:
+		if _, isPointer := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Pointer); isPointer {
+			return true
+		}
+		if selection := r.info.Selections[t]; selection == nil || r.selectionThroughEmbeddedPointer(selection) {
+			return true
+		}
+		return r.readsThroughPointer(t.X)
+	case *ast.IndexExpr:
+		switch types.Unalias(r.typeOf(t.X)).Underlying().(type) {
+		case *types.Array:
+			return r.readsThroughPointer(t.X)
+		}
+		return true
+	}
+	return true
 }
 
 // slotLiteral is the slot whose functions read target() and assign it.
