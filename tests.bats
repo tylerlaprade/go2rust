@@ -5356,6 +5356,14 @@ run_xfail_test() {
     run_test "tests/structs_positional"
 }
 
+@test "stub_struct_zero_values" {
+    run_test "tests/stub_struct_zero_values"
+}
+
+@test "stub_struct_zero_values_goroutines" {
+    run_test "tests/stub_struct_zero_values_goroutines"
+}
+
 @test "switch_basic" {
     run_test "tests/switch_basic"
 }
