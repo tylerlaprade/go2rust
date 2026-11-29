@@ -35,3 +35,31 @@ func main() {
 		}
 	}
 }
+
+// A nil slice entry, and a nil slice field, assign a nil slice: the header
+// is read out of the cell, which holds None, not unwrapped (#367).
+func TestMapRangeAssignsNilSliceEntry(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	m := map[string][]int{"n": nil}
+	var k string
+	var sl []int
+	for k, sl = range m {
+	}
+	var field struct{ xs []int }
+	sl = field.xs
+	fmt.Println(k, sl == nil)
+}
+`)
+	for _, want := range []string{
+		"GoSliceHeader::go_slice_header(&__range_sl)",
+		"GoSliceHeader::go_slice_header(&((*field.borrow().as_ref().unwrap()).xs))",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q:\n%s", want, rust)
+		}
+	}
+}

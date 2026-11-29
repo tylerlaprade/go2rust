@@ -681,6 +681,47 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
+fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+where
+    C: AsRef<[T]>,
+    T: Display,
+{
+    let guard = slice.lock().unwrap();
+    if let Some(ref s) = *guard {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
+        format!("[{}]", formatted.join(" "))
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_values<T>(slice: &[T]) -> String
+where
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|v| go_display_value(v)).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
+fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+where
+    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    T: Display,
+{
+    let guard = slice.lock().unwrap();
+    if let Some(ref s) = *guard {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| {
+            let inner = v.lock().unwrap();
+            match inner.as_ref() {
+                Some(value) => format!("&{}", value),
+                None => "<nil>".to_string(),
+            }
+        }).collect();
+        format!("[{}]", formatted.join(" "))
+    } else {
+        "[]".to_string()
+    }
+}
 
 fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     if let Some(v) = value.downcast_ref::<i32>() {
@@ -1250,10 +1291,22 @@ fn main() {
     let mut sl: Arc<Mutex<Option<Vec<i64>>>> = Arc::new(Mutex::new(None));
     for (__range_k, __range_sl) in { let __range_holder = nested.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         { let new_val = __range_k.clone(); *k.lock().unwrap() = Some(new_val); };
-        { let __slice_header = GoSliceHeader::go_slice_header(&((*__range_sl.lock().unwrap().as_mut().unwrap()))); *sl.lock().unwrap() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&__range_sl); *sl.lock().unwrap() = __slice_header; };
     }
     { let __idx = (0) as usize; let __rhs = 5; (*sl.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {} {}", format!("{}", { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __seq = { let __seq_holder = { let __map = { let __map_holder = nested.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"s".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", ({ let __len = (*sl.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+
+        // A nil slice entry makes sl nil, and so does a nil slice field.
+    let mut nils = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Vec<i64>>>>>::from([("n".to_string(), Arc::new(Mutex::new(None)))]))));
+    for (__range_k, __range_sl) in { let __range_holder = nils.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        { let new_val = __range_k.clone(); *k.lock().unwrap() = Some(new_val); };
+        { let __slice_header = GoSliceHeader::go_slice_header(&__range_sl); *sl.lock().unwrap() = __slice_header; };
+    }
+    println!("{} {} {}", format!("{}", { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*sl.lock().unwrap()).is_none(); __nil_result }), format!("{}", ({ let __len = (*sl.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    let mut field: Arc<Mutex<Option<AnonymousStruct1>>> = Arc::new(Mutex::new(Some(Default::default())));
+    { let __slice_header = GoSliceHeader::go_slice_header(&(Arc::new(Mutex::new(Some(vec![1i64]))))); *sl.lock().unwrap() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&((*field.lock().unwrap().as_ref().unwrap()).xs)); *sl.lock().unwrap() = __slice_header; };
+    println!("{}", format!("{}", { let __nil_result = (*sl.lock().unwrap()).is_none(); __nil_result }));
 
     let mut inner = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::from([("m".to_string(), Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("x".to_string(), Arc::new(Mutex::new(Some(1i64))))])))))]))));
     let mut im: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
@@ -1306,4 +1359,25 @@ fn main() {
     }
     });
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AnonymousStruct1 {
+    pub xs: Arc<Mutex<Option<Vec<i64>>>>,
+}
+impl AnonymousStruct1 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.xs.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        Self {
+            xs: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl std::fmt::Display for AnonymousStruct1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", format_slice(&self.xs));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
 }

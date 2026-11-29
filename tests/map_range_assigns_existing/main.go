@@ -56,6 +56,16 @@ func main() {
 	sl[0] = 5
 	fmt.Println(k, nested["s"][0], len(sl))
 
+	// A nil slice entry makes sl nil, and so does a nil slice field.
+	nils := map[string][]int{"n": nil}
+	for k, sl = range nils {
+	}
+	fmt.Println(k, sl == nil, len(sl))
+	var field struct{ xs []int }
+	sl = []int{1}
+	sl = field.xs
+	fmt.Println(sl == nil)
+
 	inner := map[string]map[string]int{"m": {"x": 1}}
 	var im map[string]int
 	for k, im = range inner {

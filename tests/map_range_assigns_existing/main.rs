@@ -681,6 +681,47 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
+fn format_slice<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+where
+    C: AsRef<[T]>,
+    T: Display,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
+        format!("[{}]", formatted.join(" "))
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_values<T>(slice: &[T]) -> String
+where
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|v| go_display_value(v)).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
+fn format_slice_wrapped<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+where
+    C: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Display,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| {
+            let inner = v.borrow();
+            match inner.as_ref() {
+                Some(value) => format!("&{}", value),
+                None => "<nil>".to_string(),
+            }
+        }).collect();
+        format!("[{}]", formatted.join(" "))
+    } else {
+        "[]".to_string()
+    }
+}
 
 fn format_any(value: &dyn Any) -> String {
     if let Some(v) = value.downcast_ref::<i32>() {
@@ -1015,10 +1056,22 @@ fn main() {
     let mut sl: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(None));
     for (__range_k, __range_sl) in { let __range_holder = nested.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         { let new_val = __range_k.clone(); *k.borrow_mut() = Some(new_val); };
-        { let __slice_header = GoSliceHeader::go_slice_header(&((*__range_sl.borrow_mut().as_mut().unwrap()))); *sl.borrow_mut() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&__range_sl); *sl.borrow_mut() = __slice_header; };
     }
     { let __idx = (0) as usize; let __rhs = 5; (*sl.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {} {}", format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*{ let __map_holder = nested.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"s".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap())[(0) as usize].clone()), format!("{}", ({ let __len = (*sl.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+
+        // A nil slice entry makes sl nil, and so does a nil slice field.
+    let mut nils = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<i64>>>>>::from([("n".to_string(), Rc::new(RefCell::new(None)))]))));
+    for (__range_k, __range_sl) in { let __range_holder = nils.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        { let new_val = __range_k.clone(); *k.borrow_mut() = Some(new_val); };
+        { let __slice_header = GoSliceHeader::go_slice_header(&__range_sl); *sl.borrow_mut() = __slice_header; };
+    }
+    println!("{} {} {}", format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*sl.borrow()).is_none(); __nil_result }), format!("{}", ({ let __len = (*sl.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    let mut field: Rc<RefCell<Option<AnonymousStruct1>>> = Rc::new(RefCell::new(Some(Default::default())));
+    { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some(vec![1i64]))))); *sl.borrow_mut() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&((*field.borrow().as_ref().unwrap()).xs)); *sl.borrow_mut() = __slice_header; };
+    println!("{}", format!("{}", { let __nil_result = (*sl.borrow()).is_none(); __nil_result }));
 
     let mut inner = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>::from([("m".to_string(), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(1i64))))])))))]))));
     let mut im: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> = Rc::new(RefCell::new(None));
@@ -1052,4 +1105,25 @@ fn main() {
         { let mut guard = count.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{} {}", format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count.borrow().as_ref().unwrap()).clone(); __v }));
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AnonymousStruct1 {
+    pub xs: Rc<RefCell<Option<Vec<i64>>>>,
+}
+impl AnonymousStruct1 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.xs.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            xs: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl std::fmt::Display for AnonymousStruct1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", format_slice(&self.xs));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
 }

@@ -16928,7 +16928,16 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				Tok: token.ASSIGN,
 				Rhs: []ast.Expr{tempIdent},
 			}
+			// A slice entry's cell holds None for a nil slice: the
+			// assignment reads the header out of the cell.
+			sliceCell := isMap && target == s.Value && mapValueGoType != nil && isUnnamedSliceType(mapValueGoType)
+			if sliceCell {
+				goSliceCellTemps[tempName] = true
+			}
 			TranspileStatement(&prelude, assign, fnType, fileSet, comments, nil, "        ")
+			if sliceCell {
+				delete(goSliceCellTemps, tempName)
+			}
 			if strings.HasSuffix(strings.TrimSpace(prelude.String()), ";") {
 				prelude.WriteString("\n")
 			} else {

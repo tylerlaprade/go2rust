@@ -941,6 +941,11 @@ func goSliceLocalVariable(expr ast.Expr) (*ast.Ident, bool) {
 	return ident, true
 }
 
+// goSliceCellTemps are the names of temporaries that hold a slice's cell,
+// as a map range binds an entry's cell, which an assignment from them reads
+// the header out of.
+var goSliceCellTemps = map[string]bool{}
+
 // writeGoSliceHeaderAssignment writes `xs = v` for a slice variable as a
 // store of v's header into xs's own cell, and reports whether it did. The
 // cell is never replaced by another one: a closure that captured xs holds
@@ -962,6 +967,17 @@ func writeGoSliceHeaderAssignment(out *strings.Builder, s *ast.AssignStmt) bool 
 		out.WriteString("GoSliceHeader::go_slice_header(&")
 		TranspileExpressionContext(out, rhs, LValue)
 		out.WriteString(")")
+	} else if ident, ok := rhs.(*ast.Ident); ok && goSliceCellTemps[ident.Name] {
+		// A map entry's cell that a range binds, which holds None for a
+		// nil slice (#367).
+		out.WriteString("GoSliceHeader::go_slice_header(&")
+		out.WriteString(ident.Name)
+		out.WriteString(")")
+	} else if goSliceStructField(rhs) {
+		// The field's cell, so that a nil slice is read as nil.
+		out.WriteString("GoSliceHeader::go_slice_header(&(")
+		TranspileExpressionContext(out, rhs, LValue)
+		out.WriteString("))")
 	} else {
 		// The value is a cell, a header, or an Option of one, depending
 		// on the expression; the trait reads the header from any of them.

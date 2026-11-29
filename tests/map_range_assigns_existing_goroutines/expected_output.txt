@@ -4,6 +4,8 @@ p 99 1
 pi 3.5
 false
 s 5 2
+n true 0
+true
 m 2
 q 4
 z 2.5
