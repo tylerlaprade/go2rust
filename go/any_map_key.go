@@ -2,7 +2,9 @@ package main
 
 import (
 	"go/ast"
+	"go/types"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -31,6 +33,15 @@ func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 		out.WriteString("GoAnyKey(None, 0)")
 		return
 	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if typ := typeInfo.GetType(key); typ != nil && !types.IsInterface(typ) && !types.Comparable(typ) {
+			// m[[]int{1}] panics as Go's hash of the slice does, whether
+			// or not the map has a key it would be compared with.
+			name := types.TypeString(typ, func(pkg *types.Package) string { return pkg.Name() })
+			out.WriteString("{ let __unhashable: GoAnyKey = panic!(" + strconv.Quote("runtime error: hash of unhashable type "+name) + "); #[allow(unreachable_code)] __unhashable }")
+			return
+		}
+	}
 	out.WriteString("GoAnyKey::new(")
 	if !writeEmptyInterfaceHandleClone(out, key) {
 		WriteWrapperPrefix(out)
@@ -45,7 +56,7 @@ func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 // pointer by address, with every nil pointer of a type one key, and a
 // comparable value with its Ord, as a map key of its type has. A value of
 // a type with no order panics, as Go's hash of an unhashable type does.
-func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string) {
+func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashable map[string]string) {
 	TrackImport("Any")
 	visibility := ""
 	if generatingPublicHelpers {
@@ -76,7 +87,18 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string) {
 		TrackImport("Rc")
 		TrackImport("RefCell")
 	}
+	var unhashableArms strings.Builder
+	unhashableNames := make([]string, 0, len(unhashable))
+	for rustType := range unhashable {
+		unhashableNames = append(unhashableNames, rustType)
+	}
+	slices.Sort(unhashableNames)
+	for _, rustType := range unhashableNames {
+		trackImportsForAnyPayloadType(rustType)
+		unhashableArms.WriteString("    if value.is::<" + rustType + ">() { panic!(" + strconv.Quote("runtime error: hash of unhashable type "+unhashable[rustType]) + "); }\n")
+	}
 	replacer := strings.NewReplacer(
+		"%UNHASHABLE%", unhashableArms.String(),
 		"%VIS%", visibility,
 		"%BOX%", traitObject,
 		"%REF%", valueRef,
@@ -99,6 +121,9 @@ impl GoAnyKey {
         let __value = match %UNWRAP%
             Err(__shared) => __shared%READ%.as_ref().map(|__value| go_any_clone(__value.as_ref())),
         };
+        if let Some(__value) = __value.as_ref() {
+            go_any_key_check(__value.as_ref());
+        }
         let __nan = __value.as_ref().map_or(false, |__value| {
             __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan())
         });
@@ -160,6 +185,11 @@ impl std::fmt::Debug for GoAnyKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self, f)
     }
+}
+
+/// Panics as Go does for a key whose dynamic type it cannot hash.
+fn go_any_key_check(value: %REF%) {
+%UNHASHABLE%    let _ = value;
 }
 
 fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {

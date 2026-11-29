@@ -217,6 +217,10 @@ type HelperTracker struct {
 	// stub crate provides; GoSlice is one of them.
 	omitGoSlice   bool
 	anyCloneTypes map[string]bool
+	// anyUnhashableTypes maps the payload type of a value the program
+	// boxes that Go cannot hash, a slice, map, func or a struct holding
+	// one, to its Go name, which a map[any] key of it panics with.
+	anyUnhashableTypes map[string]string
 	// anyEqTypes maps the payload type of a comparable value boxed into an
 	// interface to how go_any_values_eq compares two of them: "value" with
 	// its Go equality, "pointer" by address (#423).
@@ -433,7 +437,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsGoAnyKey {
-		generateGoAnyKey(&result, ht.anyEqTypes)
+		generateGoAnyKey(&result, ht.anyEqTypes, ht.anyUnhashableTypes)
 	}
 
 	if ht.needsGoNilAny {

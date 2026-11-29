@@ -1075,6 +1075,13 @@ func RegisterAnyCloneType(typ types.Type) {
 		// The same payload type is what %T sees when the value comes back out
 		// of the interface, so record what Go calls it.
 		goName, hasName := goDynamicTypeName(typ)
+		if hasName && !types.Comparable(typ) {
+			// A map[any] key of it panics with its name (#440).
+			if helpers.anyUnhashableTypes == nil {
+				helpers.anyUnhashableTypes = make(map[string]string)
+			}
+			helpers.anyUnhashableTypes[rustType] = goName
+		}
 		if hasName {
 			if helpers.anyTypeNames == nil {
 				helpers.anyTypeNames = make(map[string]string)

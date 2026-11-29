@@ -12,6 +12,14 @@ type P struct{ X, Y int }
 
 type Count int
 
+type Bag struct{ Items []int }
+
+// try reports the panic of a key Go cannot hash.
+func try(f func()) {
+	defer func() { fmt.Println("recovered:", recover()) }()
+	f()
+}
+
 func lookup(m map[interface{}]string, k any) (string, bool) {
 	v, ok := m[k]
 	return v, ok
@@ -83,4 +91,14 @@ func main() {
 	_, found := local[nan]
 	delete(local, nan)
 	fmt.Println(local[lk], len(local), found)
+
+	// A slice, a map or a struct that holds one is no key: the write, the
+	// read and the increment panic, whatever the map holds.
+	unhashable := map[any]int{}
+	try(func() { unhashable[[]int{1}] = 7 })
+	var mk any = map[string]int{}
+	try(func() { _ = unhashable[mk] })
+	var bag any = Bag{}
+	try(func() { unhashable[bag]++ })
+	fmt.Println(len(unhashable))
 }

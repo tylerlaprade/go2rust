@@ -47,3 +47,27 @@ func main() {
 		t.Fatalf("an any key is not keyed by a cell's address:\n%s", rust)
 	}
 }
+
+// TestAnyMapKeyOfUnhashableValuePanics checks that a map[any] key Go cannot
+// hash panics when the key is made, before the map is looked at: a slice
+// operand at once, and a boxed one by its dynamic type.
+func TestAnyMapKeyOfUnhashableValuePanics(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	m := map[any]int{}
+	m[[]int{1}] = 7
+	var k any = map[string]int{}
+	_ = m[k]
+}
+`)
+	for _, want := range []string{
+		`panic!("runtime error: hash of unhashable type []int")`,
+		`panic!("runtime error: hash of unhashable type map[string]int")`,
+		"go_any_key_check(",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}
