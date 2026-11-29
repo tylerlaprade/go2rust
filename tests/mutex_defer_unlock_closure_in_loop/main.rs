@@ -964,7 +964,7 @@ fn main() {
         let s_closure_clone = s.clone(); let w_closure_clone = w.clone(); { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || {
         let __mutex_guard_source_338 = (*s_closure_clone.borrow().as_ref().unwrap()).mu.clone(); let __mutex_guard_338 = __mutex_guard_source_338.guard();
         // mu.Unlock() handled by RAII guard
-        { let __map_holder = (*s_closure_clone.borrow().as_ref().unwrap()).data.clone(); let __key = w_closure_clone.clone(); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+        { let __map_holder = (*s_closure_clone.borrow().as_ref().unwrap()).data.clone(); let __key = w_closure_clone.clone(); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     } }
     let mut mu = GoMutex::new();

@@ -710,7 +710,7 @@ fn main() {
 
             )
         };
-        { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*(*__cell_m_5.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*(*__cell_m_5.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         println!("{} {}", format!("{}", format_map(&(*__cell_m_5.lock().unwrap().as_ref().unwrap()).v)), format!("{}", ({ let __len = ({ let __len_target = { let __field = (*__cell_m_5.lock().unwrap().as_ref().unwrap()).v.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })));
         let mut p: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(None));
         let mut __cell_p_6 = Arc::new(Mutex::new(Some(AnonymousStruct3 { v: p.clone() })));

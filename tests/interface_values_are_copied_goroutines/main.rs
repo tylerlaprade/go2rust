@@ -1229,7 +1229,7 @@ fn main() {
     }) as f64, false); __text }, { let __text = go_float_string(((*x.lock().unwrap().as_ref().unwrap()).area()) as f64, false); __text });
 
     let mut m = Arc::new(Mutex::new(Some(BTreeMap::<i64, Arc<Mutex<Option<Box<dyn Shape + Send + Sync>>>>>::from([]))));
-    { let __map_key = 1; let __map_value = { let __iface_value = x.lock().unwrap().clone(); Arc::new(Mutex::new(__iface_value)) }; (*m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = 1; let __map_value = { let __iface_value = x.lock().unwrap().clone(); Arc::new(Mutex::new(__iface_value)) }; (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __iface_handle = Arc::new(Mutex::new(Some(Box::new(Rect { w: Arc::new(Mutex::new(Some(9.0))), h: Arc::new(Mutex::new(Some(9.0))), ..Default::default() }) as Box<dyn Shape + Send + Sync>))); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *x.lock().unwrap() = __iface_value; };
     println!("{} {}", { let __text = go_float_string(({ let __recv = { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&1)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __result = (*__recv.lock().unwrap().as_ref().unwrap()).area(); __result }) as f64, false); __text }, { let __text = go_float_string(((*x.lock().unwrap().as_ref().unwrap()).area()) as f64, false); __text });
 

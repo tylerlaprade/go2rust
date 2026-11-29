@@ -6956,13 +6956,16 @@ func transpileAppend(out *strings.Builder, call *ast.CallExpr) {
 			// Go's order: the map and the key of the target, then the
 			// appended values. The lookup lets go of the map before the
 			// values are evaluated, and __slice is locked only after them.
+			// The key is evaluated before the map is read, as Go does even
+			// when the map is nil, and a nil map reads as empty: its value
+			// is a nil slice.
 			out.WriteString("{ let __slice = { let __map_holder = ")
 			writeMapHandleClone()
+			out.WriteString("; let __lookup_key = ")
+			writeMapLookupKeyWithType(out, indexExpr.Index, keyType)
 			out.WriteString("; let __map_guard = __map_holder")
 			WriteBorrowMethod(out, false)
-			out.WriteString("; __map_guard.as_ref().unwrap().get(")
-			writeMapLookupKeyWithType(out, indexExpr.Index, keyType)
-			out.WriteString(").cloned().unwrap_or_else(|| ")
+			out.WriteString("; __map_guard.as_ref().and_then(|__map| __map.get(__lookup_key).cloned()).unwrap_or_else(|| ")
 			WriteWrappedNone(out)
 			out.WriteString(") }; ")
 			store := writeAppendedValues()

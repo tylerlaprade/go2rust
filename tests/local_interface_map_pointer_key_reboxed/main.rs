@@ -927,7 +927,7 @@ impl Object for VarPtr {
 }
 
 pub fn declare(objMap: Rc<RefCell<Option<BTreeMap<GoObjectInterfaceKey, Rc<RefCell<Option<declInfo>>>>>>>, obj: Rc<RefCell<Option<Box<dyn Object>>>>) {
-    { let __map_key = GoObjectInterfaceKey::new(obj.clone()); let __map_value = Rc::new(RefCell::new(Some(declInfo { seen: Rc::new(RefCell::new(Some(true))), ..Default::default() }))); (*objMap.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = GoObjectInterfaceKey::new(obj.clone()); let __map_value = Rc::new(RefCell::new(Some(declInfo { seen: Rc::new(RefCell::new(Some(true))), ..Default::default() }))); (*objMap.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
 pub fn lookup(objMap: Rc<RefCell<Option<BTreeMap<GoObjectInterfaceKey, Rc<RefCell<Option<declInfo>>>>>>>, obj: Rc<RefCell<Option<Box<dyn Object>>>>) -> bool {
