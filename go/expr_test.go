@@ -10412,3 +10412,31 @@ func main() {
 		t.Fatalf("the write should read parent in a block of its own:\n%s", rust)
 	}
 }
+
+// TestJsonMarshalOfUnsupportedValueBuilds checks that json.Marshal of a value
+// the lowering cannot encode yet is a ([]byte, error) whose bytes panic, so
+// out, err := json.Marshal(xs) builds instead of failing on an untyped
+// unimplemented!().
+func TestJsonMarshalOfUnsupportedValueBuilds(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+type R struct {
+	ID int `+"`json:\"id\"`"+`
+}
+
+func main() {
+	out, err := json.Marshal([]R{{1}})
+	fmt.Println(string(out), err)
+}`)
+	if strings.Contains(rust, `unimplemented!("type info required for json.Marshal")`) {
+		t.Fatalf("a typed json.Marshal must not fall back to the untyped unimplemented!:\n%s", rust)
+	}
+	if !strings.Contains(rust, `let __unsupported: std::vec::Vec<u8> = panic!("go2rust: json.Marshal of a value that is not a struct is not supported yet")`) {
+		t.Fatalf("json.Marshal of a slice should panic with a message, typed as its bytes:\n%s", rust)
+	}
+}
