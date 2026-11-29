@@ -7569,6 +7569,23 @@ func varDeclConvertsToOtherType(declType ast.Expr, value ast.Expr) bool {
 // element of an array or slice of an unnamed map type, which is the map's
 // handle (#318). A declaration, assignment or return takes the handle as it
 // is.
+// writeMapReadEmptyInterfaceCopy writes m[k] for a map of interface{}
+// values as a copy of the entry's value in a cell of its own, as w := m[k]
+// takes it: the entry's own cell stays the map's, so w = 3 leaves the map
+// alone (#412).
+func writeMapReadEmptyInterfaceCopy(out *strings.Builder, expr ast.Expr) bool {
+	indexExpr, ok := unwrapParens(expr).(*ast.IndexExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || !typeInfo.IsMap(indexExpr.X) || !isEmptyInterfaceType(typeInfo.GetType(indexExpr)) {
+		return false
+	}
+	NeedAnyHandleCopy()
+	out.WriteString("go_any_handle_copy(&")
+	TranspileExpression(out, expr)
+	out.WriteString(")")
+	return true
+}
+
 func mapIndexExpressionKeepsHandle(expr ast.Expr) bool {
 	indexExpr, ok := unwrapParens(expr).(*ast.IndexExpr)
 	if !ok {
@@ -10514,13 +10531,20 @@ func writeMapCommaOkFoundValue(out *strings.Builder, indexExpr *ast.IndexExpr, s
 		out.WriteString(" }")
 		return
 	}
-	if syntaxKeepsHandle {
-		out.WriteString("v.clone()")
-		return
-	}
 	var valueType types.Type
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		valueType = typeInfo.GetMapValueType(indexExpr.X)
+	}
+	if valueType != nil && isEmptyInterfaceType(valueType) {
+		// v, ok := m[k] for interface{} values: a copy in a cell of the
+		// variable's own, not the entry's cell (#412).
+		NeedAnyHandleCopy()
+		out.WriteString("go_any_handle_copy(&v)")
+		return
+	}
+	if syntaxKeepsHandle {
+		out.WriteString("v.clone()")
+		return
 	}
 	if valueType == nil {
 		out.WriteString(goValueCopyNeedsTypeInfo)
@@ -15549,6 +15573,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 												// An interface value read out of a map is copied
 												// into the variable's own handle.
 												writeInterfaceHandleCopy(out, func() { TranspileExpression(out, rhs) })
+											} else if writeMapReadEmptyInterfaceCopy(out, rhs) {
+												// An interface{} value read out of a map, copied into
+												// the variable's own cell (#412).
 											} else if mapIndexExpressionKeepsHandle(rhs) {
 												// Map values that are maps/slices/pointers/etc. already return cloneable handles.
 												// An element of a []map can be a nil map (#318).
@@ -15667,6 +15694,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								}
 							} else if writeTypeParamHandleInitializer(out, rhs) {
 								// Type-parameter values are represented by handles; clone the handle into the new local.
+							} else if writeMapReadEmptyInterfaceCopy(out, rhs) {
+								// An interface{} value read out of a map, copied into the
+								// variable's own cell (#412).
 							} else if mapIndexExpressionKeepsHandle(rhs) {
 								// Map values that are maps/slices/pointers/etc. already return cloneable handles.
 								TranspileExpression(out, rhs)

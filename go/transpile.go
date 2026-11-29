@@ -243,6 +243,7 @@ func analyzeTranspileFile(file *ast.File, mapKeyTypeInfo *TypeInfo) *transpileFi
 func analyzeTranspileFiles(files []*ast.File, mapKeyTypeInfo *TypeInfo) *transpileFileAnalysis {
 	analysis := newTranspileFileAnalysis()
 	typeInfo := GetTypeInfo()
+	definedTypeDeclaredTypes = collectDefinedTypeDeclaredTypes(files, mapKeyTypeInfo)
 	for _, file := range files {
 		analysis.inspect(file, typeInfo, mapKeyTypeInfo)
 	}
@@ -1248,6 +1249,7 @@ func markMapKeyStructTypeOnce(result map[string]bool, typ types.Type, typeInfo *
 // array fields too: the key's Ord needs Ord on each of them.
 func markNestedMapKeyStructFields(result map[string]bool, st *types.Struct, typeInfo *TypeInfo, visited map[types.Type]bool) {
 	for i := 0; i < st.NumFields(); i++ {
+		markMapKeyDefinedArrayTypes(result, st.Field(i).Type(), typeInfo)
 		fieldType := keyFieldElementType(st.Field(i).Type())
 		switch field := fieldType.(type) {
 		case *types.Struct:
@@ -1258,6 +1260,73 @@ func markNestedMapKeyStructFields(result map[string]bool, st *types.Struct, type
 			}
 		}
 	}
+}
+
+// markMapKeyDefinedArrayTypes marks the defined array types of this package
+// that a key's field of type typ holds, type Pair [2]Point and any defined
+// array inside it: the newtype needs the equality and order a key's field
+// does (#344).
+func markMapKeyDefinedArrayTypes(result map[string]bool, typ types.Type, typeInfo *TypeInfo) {
+	for {
+		typ = types.Unalias(typ)
+		if array, ok := typ.(*types.Array); ok {
+			typ = array.Elem()
+			continue
+		}
+		named, ok := typ.(*types.Named)
+		if !ok || named.Obj() == nil {
+			return
+		}
+		array, ok := named.Underlying().(*types.Array)
+		if !ok {
+			return
+		}
+		if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() == typeInfo.pkg {
+			result[mapKeyDefinedArrayKey(named.Obj())] = true
+		}
+		// type KeyPair Pair holds a Pair in its cell, which then needs
+		// the same equality and order.
+		if declared, ok := types.Unalias(definedTypeDeclaredTypes[named.Obj()]).(*types.Named); ok {
+			typ = declared
+			continue
+		}
+		typ = array.Elem()
+	}
+}
+
+// definedTypeDeclaredTypes are the types each defined type of the package
+// being analyzed is declared as: Pair for type KeyPair Pair, which
+// Underlying passes over to [2]Point.
+var definedTypeDeclaredTypes = map[types.Object]types.Type{}
+
+func collectDefinedTypeDeclaredTypes(files []*ast.File, typeInfo *TypeInfo) map[types.Object]types.Type {
+	declared := map[types.Object]types.Type{}
+	if typeInfo == nil || typeInfo.info == nil {
+		return declared
+	}
+	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			spec, ok := n.(*ast.TypeSpec)
+			if !ok || spec.Assign.IsValid() {
+				return true
+			}
+			if obj := typeInfo.info.Defs[spec.Name]; obj != nil {
+				if declaredType := typeInfo.GetType(spec.Type); declaredType != nil {
+					declared[obj] = declaredType
+				}
+			}
+			return true
+		})
+	}
+	return declared
+}
+
+// mapKeyDefinedArrayKey is the entry markMapKeyDefinedArrayTypes makes for
+// the defined array type obj declares. It names the declaration, not only
+// the type's name, so a struct of the same name declared in a function,
+// which a key marks by its name, does not mark the array too.
+func mapKeyDefinedArrayKey(obj types.Object) string {
+	return "defined array " + obj.Name() + " at " + strconv.Itoa(int(obj.Pos()))
 }
 
 // keyFieldElementType is the type a comparison of a field of type typ

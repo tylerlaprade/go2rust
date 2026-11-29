@@ -63,26 +63,7 @@ func namedArrayHasGoValueClone(named *types.Named) bool {
 // the elements. Each side is read under its own borrow or lock, one after
 // the other, as the struct equality does.
 func writeNamedArrayPartialEq(out *strings.Builder, typeSpec *ast.TypeSpec, rustTypeName string) {
-	arrayAST, ok := typeSpec.Type.(*ast.ArrayType)
-	if !ok || arrayAST.Len == nil {
-		return
-	}
-	if typeSpec.TypeParams != nil && len(typeSpec.TypeParams.List) > 0 {
-		return
-	}
-	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.info == nil {
-		return
-	}
-	obj := typeInfo.info.Defs[typeSpec.Name]
-	if obj == nil {
-		return
-	}
-	array, ok := obj.Type().Underlying().(*types.Array)
-	if !ok {
-		return
-	}
-	if !namedArrayCellsCompare(array.Elem()) {
+	if !namedArrayWritesPartialEq(typeSpec) {
 		return
 	}
 	out.WriteString("\nimpl PartialEq for ")
@@ -98,6 +79,56 @@ func writeNamedArrayPartialEq(out *strings.Builder, typeSpec *ast.TypeSpec, rust
 	out.WriteString("        __left == __right\n")
 	out.WriteString("    }\n")
 	out.WriteString("}\n")
+}
+
+// namedArrayWritesPartialEq reports whether writeNamedArrayPartialEq gives
+// the type typeSpec declares its ==: "type d [3]rune", declared as an array
+// whose cells compare (namedArrayCellsCompare).
+func namedArrayWritesPartialEq(typeSpec *ast.TypeSpec) bool {
+	declared, array, ok := definedArrayDeclaration(typeSpec)
+	if !ok {
+		return false
+	}
+	_, direct := declared.(*types.Array)
+	return direct && namedArrayCellsCompare(array.Elem())
+}
+
+// definedArrayDeclaration returns the type that typeSpec, the declaration
+// of a defined array type without type parameters, declares it as, and its
+// array. The type is an array for "type d [3]rune" and for "type A Raw"
+// with Raw an alias of an array, whose cell holds the array; it is another
+// defined array type for "type KeyPair Pair", whose cell holds a Pair.
+func definedArrayDeclaration(typeSpec *ast.TypeSpec) (types.Type, *types.Array, bool) {
+	if typeSpec == nil || typeSpec.Name == nil || typeSpec.Assign.IsValid() {
+		return nil, nil, false
+	}
+	if typeSpec.TypeParams != nil && len(typeSpec.TypeParams.List) > 0 {
+		return nil, nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil, nil, false
+	}
+	obj := typeInfo.info.Defs[typeSpec.Name]
+	if obj == nil {
+		return nil, nil, false
+	}
+	array, ok := obj.Type().Underlying().(*types.Array)
+	if !ok {
+		return nil, nil, false
+	}
+	declared := types.Unalias(typeInfo.GetType(typeSpec.Type))
+	switch d := declared.(type) {
+	case *types.Array:
+		return d, array, true
+	case *types.Named:
+		if _, overArray := d.Underlying().(*types.Array); overArray {
+			if _, nested := zeroValueForNamedOverNamedArray(obj.Type().(*types.Named)); nested {
+				return d, array, true
+			}
+		}
+	}
+	return nil, nil, false
 }
 
 // namedArrayCellsCompare reports whether the cells elem of a named array
@@ -140,20 +171,14 @@ func arrayCellIsPrintedBasic(elem types.Type) bool {
 }
 
 func writeNamedArrayValueClone(out *strings.Builder, typeSpec *ast.TypeSpec, rustTypeName string) {
-	arrayAST, ok := typeSpec.Type.(*ast.ArrayType)
-	if !ok || arrayAST.Len == nil {
+	declared, array, ok := definedArrayDeclaration(typeSpec)
+	if !ok {
 		return
 	}
-	if typeSpec.TypeParams != nil && len(typeSpec.TypeParams.List) > 0 {
-		return
-	}
-	elementsCopy := ""
-	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil {
-		if obj := typeInfo.info.Defs[typeSpec.Name]; obj != nil {
-			if array, ok := obj.Type().Underlying().(*types.Array); ok {
-				elementsCopy = goValueCopyCallForType(array)
-			}
-		}
+	// type KeyPair Pair holds a Pair in its cell, which copies itself.
+	elementsCopy := ".__go_value_clone()"
+	if _, isArray := declared.(*types.Array); isArray {
+		elementsCopy = goValueCopyCallForType(array)
 	}
 	out.WriteString("\nimpl ")
 	out.WriteString(rustTypeName)
