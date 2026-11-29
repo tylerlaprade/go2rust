@@ -1905,7 +1905,7 @@ pub fn lower(s: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
         { let __idx = (i) as usize; let __rhs = { let __tmp_x = { let __tmp_x = c; let __tmp_y = ('a' as u8) as u8; __tmp_x + __tmp_y }; let __tmp_y = ('A' as u8) as u8; __tmp_x - __tmp_y }; (*b.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     } }
-    return Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*b.lock().unwrap().as_ref().unwrap()).clone())).unwrap())));
+    return Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((b.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
 }
 
 fn main() {

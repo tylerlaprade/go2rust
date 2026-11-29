@@ -1195,7 +1195,7 @@ pub fn fprint() {
     println!("{}", format!("{}", (*(*sb.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())));
     let mut u = Arc::new(Mutex::new(Some(upper { data: Default::default() })));
     { let __s = format!("{}{}", format!("{}", "hi ".to_string()), format!("{}", 7)); (*u.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
-    println!("{}", format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from({ let __slice_holder = (*u.lock().unwrap().as_ref().unwrap()).data.clone(); let __slice_guard = __slice_holder.lock().unwrap(); (*__slice_guard.as_ref().unwrap()).clone() })).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from({ let __slice_holder = (*u.lock().unwrap().as_ref().unwrap()).data.clone(); let __slice_guard = __slice_holder.lock().unwrap(); (__slice_guard.as_ref().cloned().unwrap_or_default()) })).unwrap()))).lock().unwrap().as_ref().unwrap())));
 }
 
 fn main() {

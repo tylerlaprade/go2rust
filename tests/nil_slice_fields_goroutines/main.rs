@@ -934,6 +934,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 struct WaitGroup {
     count: std::sync::Arc<(std::sync::Mutex<i64>, std::sync::Condvar)>,
 }
@@ -1736,7 +1761,7 @@ impl std::fmt::Display for Task {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.i_d.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.i_d.lock().unwrap().as_ref().unwrap())) };
-        let __go_fmt_1 = format!("{}", format_slice(&self.tags));
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.tags)));
         if __go_plus {
             return write!(f, "{{ID:{} Tags:{}}}", __go_fmt_0, __go_fmt_1);
         }
@@ -1809,5 +1834,5 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     } }
     let mut p: Option<GoSliceElemPtr<Task>> = Some(GoSliceElemPtr::new(tasks.clone(), (1) as usize));
     *(*p.as_ref().unwrap().borrow().as_ref().unwrap()).tags.lock().unwrap() = None;
-    println!("{} {}", format!("{}", { let __slice_field = (*p.as_ref().unwrap().borrow().as_ref().unwrap()).tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*p.as_ref().unwrap().borrow().as_ref().unwrap()).tags.clone())) } }), format!("{}", { let __slice_field = { let __seq = { let __seq_holder = tasks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __seq = { let __seq_holder = tasks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.tags.lock().unwrap().as_ref().unwrap()).clone())) } }));
+    println!("{} {}", format!("{}", { let __slice_field = (*p.as_ref().unwrap().borrow().as_ref().unwrap()).tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice(&(*p.as_ref().unwrap().borrow().as_ref().unwrap()).tags.clone())) } }), format!("{}", { let __slice_field = { let __seq = { let __seq_holder = tasks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __seq = { let __seq_holder = tasks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.tags.lock().unwrap().as_ref().unwrap()).clone())) } }));
 }

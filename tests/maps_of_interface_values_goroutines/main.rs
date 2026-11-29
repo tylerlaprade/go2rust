@@ -808,7 +808,7 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Point>() {
-        format!("{}", v)
+        if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
     } else if let Some(v) = value.downcast_ref::<Vec<Box<dyn Any + Send + Sync>>>() {
         format!("[{}]", v.iter().map(|__e| format_any_nested(__e.as_ref())).collect::<Vec<_>>().join(" "))
     } else {
@@ -1148,6 +1148,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 struct WaitGroup {
     count: std::sync::Arc<(std::sync::Mutex<i64>, std::sync::Condvar)>,
 }
@@ -1465,10 +1490,10 @@ impl std::fmt::Display for Record {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.i_d.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.i_d.lock().unwrap().as_ref().unwrap())) };
-        let __go_fmt_1 = format!("{}", format_any_map(&self.fields));
-        let __go_fmt_2 = format!("{}", format_map_nil(&self.lists, "[]"));
-        let __go_fmt_3 = format!("{}", { let __map_holder = self.nested.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map) => format!("map[{}]", __map.iter().map(|(__k, __v)| format!("{}:{}", go_display_value(__k), format_map(__v))).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } });
-        let __go_fmt_4 = format!("{}", { let __map_holder = self.pairs.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__key, __value)| (__key.clone(), __value.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map_entries) => format!("map[{}]", __map_entries.iter().map(|(__key, __value)| { let __value_copy = { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| go_display_value(__value)).unwrap_or_else(|| "<nil>".to_string()); format!("{}:{}", format_slice_values(&__key[..]), __value_text) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } });
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_any_map(&self.fields)));
+        let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_map_nil(&self.lists, "[]")));
+        let __go_fmt_3 = go_format_plus(__go_plus, || format!("{}", { let __map_holder = self.nested.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map) => format!("map[{}]", __map.iter().map(|(__k, __v)| format!("{}:{}", go_display_value(__k), format_map(__v))).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
+        let __go_fmt_4 = go_format_plus(__go_plus, || format!("{}", { let __map_holder = self.pairs.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__key, __value)| (__key.clone(), __value.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map_entries) => format!("map[{}]", __map_entries.iter().map(|(__key, __value)| { let __value_copy = { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| go_display_value(__value)).unwrap_or_else(|| "<nil>".to_string()); format!("{}:{}", format_slice_values(&__key[..]), __value_text) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
         if __go_plus {
             return write!(f, "{{ID:{} Fields:{} Lists:{} Nested:{} Pairs:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4);
         }
@@ -1499,8 +1524,8 @@ impl Grid {
 impl std::fmt::Display for Grid {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", { let __map_holder = self.cells.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map) => format!("map[{}]", __map.iter().map(|(__k, __v)| format!("{}:{}", format_slice_values(&__k[..]), format_slice_values(&__v.lock().unwrap().as_ref().unwrap()[..]))).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } });
-        let __go_fmt_1 = format!("{}", { let __map_holder = self.tags.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__key, __value)| (__key.clone(), __value.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map_entries) => format!("map[{}]", __map_entries.iter().map(|(__key, __value)| { let __value_copy = { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().map(|__value| go_any_try_clone(__value.as_ref())) }; let __value_text = match __value_copy { Some(Some(__value)) => format_any_nested(__value.as_ref()), Some(None) => { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().map(|__value| format_any_nested(__value.as_ref())).unwrap_or_else(|| "<nil>".to_string()) } None => "<nil>".to_string() }; format!("{}:{}", format_slice_values(&__key[..]), __value_text) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __map_holder = self.cells.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map) => format!("map[{}]", __map.iter().map(|(__k, __v)| format!("{}:{}", format_slice_values(&__k[..]), format_slice_values(&__v.lock().unwrap().as_ref().unwrap()[..]))).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { let __map_holder = self.tags.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__key, __value)| (__key.clone(), __value.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map_entries) => format!("map[{}]", __map_entries.iter().map(|(__key, __value)| { let __value_copy = { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().map(|__value| go_any_try_clone(__value.as_ref())) }; let __value_text = match __value_copy { Some(Some(__value)) => format_any_nested(__value.as_ref()), Some(None) => { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().map(|__value| format_any_nested(__value.as_ref())).unwrap_or_else(|| "<nil>".to_string()) } None => "<nil>".to_string() }; format!("{}:{}", format_slice_values(&__key[..]), __value_text) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
         if __go_plus {
             return write!(f, "{{Cells:{} Tags:{}}}", __go_fmt_0, __go_fmt_1);
         }
@@ -1546,7 +1571,7 @@ pub fn describe(v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex<
     } else {
         let x = _ts_subject.clone();
         std::mem::drop(_ts_guard);
-        return Arc::new(Mutex::new(Some(format!("{} {}", format!("{}", { let __type_name = match x.lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }), format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })))));;
+        return Arc::new(Mutex::new(Some(format!("{} {}", format!("{}", { let __type_name = match x.lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }), format!("{}", go_format_plus(false, || { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))));;
     }
     }
     unreachable!()
@@ -1555,7 +1580,7 @@ pub fn describe(v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex<
 fn main() {
     go_install_panic_exit();
     let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>::from([("b".to_string(), Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(vec![1i64, 2i64]))).clone()) as Box<dyn Any + Send + Sync>)))), ("a".to_string(), Arc::new(Mutex::new(Some(Box::new(true) as Box<dyn Any + Send + Sync>)))), ("c".to_string(), Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("k".to_string(), Arc::new(Mutex::new(Some(1i64))))])))).clone()) as Box<dyn Any + Send + Sync>)))), ("d".to_string(), Arc::new(Mutex::new(Some(Box::new(Point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }) as Box<dyn Any + Send + Sync>)))), ("e".to_string(), Arc::new(Mutex::new(Some(Box::new({ let __slice_holder = Arc::new(Mutex::new(Some(vec![Box::new("x".to_string()) as Box<dyn Any + Send + Sync>, Box::new(2i64) as Box<dyn Any + Send + Sync>]))).clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any + Send + Sync>)))), ("f".to_string(), Arc::new(Mutex::new(None)))]))));
-    println!("{} {}", format!("{}", format_any_map(&m)), format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {}", go_format_plus(false, || format!("{}", format_any_map(&m))), format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     { let __map_key = "g".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(2.5) as Box<dyn Any + Send + Sync>))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __map_key = "h".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new("text".to_string()) as Box<dyn Any + Send + Sync>))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __map_key = "i".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(vec!["p".to_string(), "q".to_string()]))).clone()) as Box<dyn Any + Send + Sync>))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
@@ -1635,14 +1660,14 @@ let mut xs = { let __slice_header = GoSliceHeader::go_slice_header(&xs); Arc::ne
             println!("{} {}", format!("{}", "b[1] =".to_string()), format!("{}", { let __seq = { let __seq_holder = xs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));;
         }
     }
-    print!("{}\n{} {}\n", format!("{}", format_any_map(&m)), format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __type_name = match ({ let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"e".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }));
+    print!("{}\n{} {}\n", format!("{}", go_format_plus(false, || format_any_map(&m))), format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __type_name = match ({ let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"e".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }));
 
     let mut x: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new({ let __slice_holder = Arc::new(Mutex::new(Some(vec![Box::new(1i64) as Box<dyn Any + Send + Sync>, Box::new("two".to_string()) as Box<dyn Any + Send + Sync>, Box::new({ let __slice_holder = Arc::new(Mutex::new(Some(vec![Box::new(3i64) as Box<dyn Any + Send + Sync>]))).clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any + Send + Sync>]))).clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any + Send + Sync>)));
     let mut y = go_any_handle_copy(&x);
-    println!("{} {}", format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match y.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", go_format_plus(false, || format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", { let __text = match y.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })));
 
     let mut empty: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>>>> = Arc::new(Mutex::new(None));
-    println!("{} {} {}", format!("{}", format_any_map(&empty)), format!("{}", ({ let __len = (*empty.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __nil_result = (*{ let __map = { let __map_holder = empty.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"missing".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
+    println!("{} {} {}", go_format_plus(false, || format!("{}", format_any_map(&empty))), format!("{}", ({ let __len = (*empty.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __nil_result = (*{ let __map = { let __map_holder = empty.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"missing".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
 
     let mut r = Arc::new(Mutex::new(Some(Record {
         i_d: Arc::new(Mutex::new(Some(1))),
@@ -1712,8 +1737,8 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     let mut inner = Arc::new(Mutex::new(Some(vec![Box::new(1i64) as Box<dyn Any + Send + Sync>])));
     let mut outer = Arc::new(Mutex::new(Some(vec![Box::new({ let __slice_holder = inner.clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any + Send + Sync>])));
     { let __idx = (0) as usize; let __rhs = Box::new(3i64) as Box<dyn Any + Send + Sync>; (*inner.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    println!("{} {} {}", format!("{}", { let __text = match a.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match b.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", format_any_slice(&outer)));
+    println!("{} {} {}", go_format_plus(false, || format!("{}", { let __text = match a.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", { let __text = match b.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", format_any_slice(&outer))));
 
     let mut g = Arc::new(Mutex::new(Some(Grid { cells: Arc::new(Mutex::new(Some(BTreeMap::<[i64; 2], Arc<Mutex<Option<[i64; 2]>>>>::from([([1i64, 2i64], Arc::new(Mutex::new(Some([3i64, 4i64]))))])))), tags: Arc::new(Mutex::new(Some(BTreeMap::<[i64; 2], Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>::from([([1i64, 2i64], Arc::new(Mutex::new(Some(Box::new(7i64) as Box<dyn Any + Send + Sync>))))])))), ..Default::default() })));
-    println!("{} {} {}", format!("{}", { let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __map_holder = (*g.lock().unwrap().as_ref().unwrap()).cells.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map) => format!("map[{}]", __map.iter().map(|(__k, __v)| format!("{}:{}", format_slice_values(&__k[..]), format_slice_values(&__v.lock().unwrap().as_ref().unwrap()[..]))).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }), format!("{}", { let __map_holder = (*g.lock().unwrap().as_ref().unwrap()).tags.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__key, __value)| (__key.clone(), __value.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map_entries) => format!("map[{}]", __map_entries.iter().map(|(__key, __value)| { let __value_copy = { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().map(|__value| go_any_try_clone(__value.as_ref())) }; let __value_text = match __value_copy { Some(Some(__value)) => format_any_nested(__value.as_ref()), Some(None) => { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().map(|__value| format_any_nested(__value.as_ref())).unwrap_or_else(|| "<nil>".to_string()) } None => "<nil>".to_string() }; format!("{}:{}", format_slice_values(&__key[..]), __value_text) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
+    println!("{} {} {}", format!("{}", { let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __map_holder = (*g.lock().unwrap().as_ref().unwrap()).cells.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map) => format!("map[{}]", __map.iter().map(|(__k, __v)| format!("{}:{}", format_slice_values(&__k[..]), format_slice_values(&__v.lock().unwrap().as_ref().unwrap()[..]))).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }), go_format_plus(false, || format!("{}", { let __map_holder = (*g.lock().unwrap().as_ref().unwrap()).tags.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__key, __value)| (__key.clone(), __value.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map_entries) => format!("map[{}]", __map_entries.iter().map(|(__key, __value)| { let __value_copy = { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().map(|__value| go_any_try_clone(__value.as_ref())) }; let __value_text = match __value_copy { Some(Some(__value)) => format_any_nested(__value.as_ref()), Some(None) => { let __value_guard = __value.lock().unwrap(); __value_guard.as_ref().map(|__value| format_any_nested(__value.as_ref())).unwrap_or_else(|| "<nil>".to_string()) } None => "<nil>".to_string() }; format!("{}:{}", format_slice_values(&__key[..]), __value_text) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } })));
 }

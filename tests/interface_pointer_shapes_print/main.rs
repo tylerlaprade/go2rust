@@ -744,6 +744,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -1106,12 +1131,12 @@ fn main() {
     go_install_panic_exit();
     let mut shapes = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Box::new(SquarePtr(Rc::new(RefCell::new(Some(Square { side: Rc::new(RefCell::new(Some(2.0))), ..Default::default() }))).clone())) as Box<dyn Shape>))), Rc::new(RefCell::new(Some(Box::new(RectPtr(Rc::new(RefCell::new(Some(Rect { w: Rc::new(RefCell::new(Some(5.0))), h: Rc::new(RefCell::new(Some(6.0))), ..Default::default() }))).clone())) as Box<dyn Shape>))), Rc::new(RefCell::new(Some(Box::new(Circle { r: Rc::new(RefCell::new(Some(1.0))), ..Default::default() }) as Box<dyn Shape>))), Rc::new(RefCell::new(Some(Box::new(CirclePtr(Rc::new(RefCell::new(Some(Circle { r: Rc::new(RefCell::new(Some(2.0))), ..Default::default() }))).clone())) as Box<dyn Shape>)))])));
     { let __range_holder = shapes.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for s in __range_values.iter() {
-        println!("{} {}", format!("{}", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), { let __text = go_float_string(((*s.borrow().as_ref().unwrap()).area()) as f64, false); __text });
-        print!("{} {}|\n", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }, (*Rc::new(RefCell::new(Some(format!("{}", format!("{}", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }))))).borrow().as_ref().unwrap()));
+        println!("{} {}", go_format_plus(false, || format!("{}", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() })), { let __text = go_float_string(((*s.borrow().as_ref().unwrap()).area()) as f64, false); __text });
+        print!("{} {}|\n", go_format_plus(false, || match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), (*Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || format!("{}", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() })))))).borrow().as_ref().unwrap()));
     } }
     let mut s: Rc<RefCell<Option<Box<dyn Shape>>>> = Rc::new(RefCell::new(Some(Box::new(RectPtr(Rc::new(RefCell::new(Some(Rect { w: Rc::new(RefCell::new(Some(1.0))), h: Rc::new(RefCell::new(Some(2.0))), ..Default::default() }))).clone())) as Box<dyn Shape>)));
-    println!("{}", format!("{}", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }));
-    print!("{:#}\n", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(true), None => "<nil>".to_string() });
+    println!("{}", go_format_plus(false, || format!("{}", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() })));
+    print!("{:#}\n", go_format_plus(true, || match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(true), None => "<nil>".to_string() }));
     let mut none: Rc<RefCell<Option<Box<dyn Shape>>>> = Rc::new(RefCell::new(None));
-    println!("{}", format!("{}", match none.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }));
+    println!("{}", go_format_plus(false, || format!("{}", match none.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() })));
 }

@@ -798,6 +798,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 struct GoChannel<T> {
     tx: std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::SyncSender<T>>>>,
     rx: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<T>>>,
@@ -1340,7 +1365,7 @@ impl Named for RobotPtr {
 }
 
 pub fn describe(n: Arc<Mutex<Option<Box<dyn Named + Send + Sync>>>>) -> Arc<Mutex<Option<String>>> {
-    Arc::new(Mutex::new(Some(format!("{} ({}) is {}", format!("{}", match n.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), format!("{}", { let __type_name = match n.lock().unwrap().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }), format!("{}", (*(*n.lock().unwrap().as_ref().unwrap()).name().lock().unwrap().as_ref().unwrap()))))))
+    Arc::new(Mutex::new(Some(format!("{} ({}) is {}", format!("{}", go_format_plus(false, || match n.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() })), format!("{}", { let __type_name = match n.lock().unwrap().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }), format!("{}", (*(*n.lock().unwrap().as_ref().unwrap()).name().lock().unwrap().as_ref().unwrap()))))))
 }
 
 fn main() {
@@ -1350,10 +1375,10 @@ fn main() {
         println!("{}", format!("{}", (*describe(n.clone()).lock().unwrap().as_ref().unwrap())));
     } }
     let mut none: Arc<Mutex<Option<Box<dyn Named + Send + Sync>>>> = Arc::new(Mutex::new(None));
-    print!("{} {}\n", format!("{}", match none.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), format!("{}", { let __type_name = match none.lock().unwrap().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }));
+    print!("{} {}\n", format!("{}", go_format_plus(false, || match none.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() })), format!("{}", { let __type_name = match none.lock().unwrap().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }));
     let mut first = { let __iface_value = { let __seq = { let __seq_holder = all.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().clone(); Arc::new(Mutex::new(__iface_value)) };
-    print!("{}|{}\n", format!("{:#}", match first.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(true), None => "<nil>".to_string() }), format!("{}", (*({ let __seq = { let __seq_holder = all.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(2) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(false)));
-    let mut err = Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("bad {}", (*({ let __seq = { let __seq_holder = all.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(false)))))));
+    print!("{}|{}\n", format!("{:#}", go_format_plus(true, || match first.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(true), None => "<nil>".to_string() })), format!("{}", go_format_plus(false, || (*({ let __seq = { let __seq_holder = all.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(2) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(false))));
+    let mut err = Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("bad {}", go_format_plus(false, || (*({ let __seq = { let __seq_holder = all.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(false))))))));
     println!("{}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut done = GoChannel::<String>::new();
     let all_thread = all.clone(); let done_thread = done.clone(); std::thread::spawn(move || {

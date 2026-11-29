@@ -1142,7 +1142,7 @@ fn main() {
         { let __outer_idx = (r) as usize; let __idx = (c) as usize; let __rhs = 10; let __seq_holder = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); let mut __seq_guard = __seq_holder.lock().unwrap(); let __seq = &mut __seq_guard.as_mut().unwrap()[__outer_idx]; __seq[__idx] = __seq[__idx] * __rhs; };
     }
     }
-    println!("{}", format!("{}", { let __formatted = format_nested_slice_values(&(*{ let __field = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()); __formatted }));
+    println!("{}", format!("{}", { let __slice_field = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", { let __formatted = format_nested_slice_values(&(*{ let __field = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()); __formatted }) } }));
 
     let mut n = Arc::new(Mutex::new(Some(3i64)));
     let mut total = Arc::new(Mutex::new(Some(0i64)));

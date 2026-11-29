@@ -1294,7 +1294,7 @@ pub fn e() {
         let mut t = Arc::new(Mutex::new(Some(T { xs: Arc::new(Mutex::new(Some(vec!["p".to_string()]))), ..Default::default() })));
         let t_defer_captured = t.clone(); __defer_stack.push(Box::new(move || {
         { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
-        println!("{} {}", format!("{}", "e".to_string()), format!("{}", format_slice_values(&(*{ let __field = (*t_defer_captured.lock().unwrap().as_ref().unwrap()).xs.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
+        println!("{} {}", format!("{}", "e".to_string()), format!("{}", { let __slice_field = (*t_defer_captured.lock().unwrap().as_ref().unwrap()).xs.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*t_defer_captured.lock().unwrap().as_ref().unwrap()).xs.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }));
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*t.lock().unwrap().as_ref().unwrap()).xs.clone(); let __append_value = "q".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *(*t.lock().unwrap().as_ref().unwrap()).xs.lock().unwrap() = __slice_header; };

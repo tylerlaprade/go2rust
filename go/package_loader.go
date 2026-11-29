@@ -16,15 +16,18 @@ import (
 
 // PackageLoader loads Go packages with full type information
 type PackageLoader struct {
-	workDir                     string
-	mainPkg                     *packages.Package
-	allPackages                 map[string]*packages.Package // import path -> package
-	packageMapping              map[string]string            // Go import -> Rust crate name
-	sourceStdlibPackages        map[string]bool              // stdlib packages selected for source transpilation
-	sourceStdlibDepsExpanded    map[string]bool              // selected stdlib packages whose imports were traversed as source deps
-	sourceStdlibReachable       map[types.Object]bool        // reachable source-stdlib objects computed for pruning
-	packageTypeModules          map[string]map[string]string // import path -> Go type name -> Rust module name
-	helperBindingTypeRenames    map[string]map[string]string // import path -> Go type name -> Rust type name (#335)
+	workDir                  string
+	mainPkg                  *packages.Package
+	allPackages              map[string]*packages.Package // import path -> package
+	packageMapping           map[string]string            // Go import -> Rust crate name
+	sourceStdlibPackages     map[string]bool              // stdlib packages selected for source transpilation
+	sourceStdlibDepsExpanded map[string]bool              // selected stdlib packages whose imports were traversed as source deps
+	sourceStdlibReachable    map[types.Object]bool        // reachable source-stdlib objects computed for pruning
+	packageTypeModules       map[string]map[string]string // import path -> Go type name -> Rust module name
+	helperBindingTypeRenames map[string]map[string]string // import path -> Go type name -> Rust type name (#335)
+	// programFormatsWithPlusV says a package of the program formats with
+	// %+v, so every package's structs learn the field-name form (#330).
+	programFormatsWithPlusV     bool
 	packageStates               map[string]*PackageState
 	sliceElemPtrReturnFuncNames map[string]sliceElemPtrReturnInfo
 	goPtrParamFuncNames         map[string]map[int]string
@@ -1191,7 +1194,18 @@ func (pl *PackageLoader) collectHelperBindingTypeRenames() {
 			continue
 		}
 		recordHelperBindingTypeRenames(pl.helperBindingTypeRenames, pkg.Syntax, pkg.TypesInfo)
+		// A struct of one package can be printed with %+v by another, so
+		// one %+v anywhere gives every package's structs the field names.
+		if infoFormatsWithPlusV(pkg.TypesInfo) {
+			pl.programFormatsWithPlusV = true
+		}
 	}
+}
+
+// ProgramFormatsWithPlusV reports whether a package of the program formats
+// with %+v.
+func (pl *PackageLoader) ProgramFormatsWithPlusV() bool {
+	return pl.programFormatsWithPlusV
 }
 
 func (pl *PackageLoader) collectSliceElemPtrFacts() {
@@ -1219,6 +1233,7 @@ func (pl *PackageLoader) withEachPackageTypeContext(fn func(*packages.Package)) 
 		session := NewTranspileSession(pkgTypeInfo, pl.packageMapping)
 		session.PackageTypeModuleNames = pl.packageTypeModules
 		session.HelperBindingTypeRenames = pl.helperBindingTypeRenames
+		session.ProgramFormatsWithPlusV = pl.programFormatsWithPlusV
 		session.SliceElemPtrReturnFuncNames = pl.sliceElemPtrReturnFuncNames
 		session.GoPtrParamFuncNames = pl.goPtrParamFuncNames
 		session.GoPtrSlotParamFuncNames = pl.goPtrSlotParamFuncNames
@@ -1292,6 +1307,7 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 	session := NewTranspileSession(pkgTypeInfo, pl.packageMapping)
 	session.PackageTypeModuleNames = pl.packageTypeModules
 	session.HelperBindingTypeRenames = pl.helperBindingTypeRenames
+	session.ProgramFormatsWithPlusV = pl.programFormatsWithPlusV
 	session.SliceElemPtrReturnFuncNames = pl.sliceElemPtrReturnFuncNames
 	session.GoPtrParamFuncNames = pl.goPtrParamFuncNames
 	session.GoPtrSlotParamFuncNames = pl.goPtrSlotParamFuncNames

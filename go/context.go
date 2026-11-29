@@ -26,6 +26,10 @@ type TranspileSession struct {
 	// The package loader shares one map across the program's packages, so a
 	// dependent writes a dependency's type under the dependency's name.
 	HelperBindingTypeRenames map[string]map[string]string
+	// ProgramFormatsWithPlusV says a package of the program formats with
+	// %+v, so a struct of any package prints with its field names under
+	// it, wherever the %+v is (#330).
+	ProgramFormatsWithPlusV bool
 }
 
 // PackageState holds package-scoped registries that should be shared across files.
@@ -858,9 +862,25 @@ func NeedFormatAny() {
 		// Also track the Any import that the helper will need
 		TrackImport("Any")
 	}
+	if packageFormatsWithPlusV() {
+		// format_any prints a struct with its field names under %+v.
+		NeedFormatPlusFlag()
+	}
 	if programAnyRuntimeOpsEnabled() {
 		NeedGoAnyRuntimeOps()
 	}
+}
+
+// NeedFormatPlusFlag marks that the program sets or reads go_format_plus,
+// the flag %+v sets while it prints what an interface holds (#330). The
+// flag is one for every crate: with a shared stub crate it lives there.
+func NeedFormatPlusFlag() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsFormatPlusFlag = true
+	}
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsFormatPlusFlag = true
+	})
 }
 
 // NeedFormatAnyNested marks that a value held inside another one is printed,

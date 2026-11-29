@@ -1601,7 +1601,7 @@ pub fn byte_string(mut p: Arc<Mutex<Option<Vec<u8>>>>) -> Arc<Mutex<Option<Strin
     }
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    return Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*p.lock().unwrap().as_ref().unwrap()).clone())).unwrap())));
+    return Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((p.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
 }
 
 pub fn open(name: Arc<Mutex<Option<String>>>) -> (usize, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {

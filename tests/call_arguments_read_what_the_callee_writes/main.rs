@@ -934,5 +934,5 @@ fn main() {
     println!("{}", format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }));
     let mut g = Rc::new(RefCell::new(Some(Grid { cells: Rc::new(RefCell::new(Some(vec![5i64, 6i64]))), ..Default::default() })));
     { let __method_args = (Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some((*(*g.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(1) as usize].clone() + 1))),); (*g.borrow_mut().as_mut().unwrap()).put(__method_args.0, __method_args.1) };
-    println!("{}", format!("{}", format_slice_values(&(*(*g.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap()).clone())));
+    println!("{}", format!("{}", { let __slice_field = (*g.borrow().as_ref().unwrap()).cells.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*g.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap()).clone())) } }));
 }

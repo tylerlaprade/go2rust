@@ -100,7 +100,7 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Rect>() {
-        format!("{}", v)
+        if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -1268,7 +1268,7 @@ impl Default for Dog {
 impl std::fmt::Display for Dog {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", { let __guard = self.animal.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __guard = self.animal.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } }));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.breed.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.breed.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{Animal:{} Breed:{}}}", __go_fmt_0, __go_fmt_1);
@@ -1534,7 +1534,7 @@ pub fn classify(v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex<
     if _ts_val.and_then(|__v| __v.downcast_ref::<i64>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<i64>()).is_some() {
         let x = _ts_subject.clone();
         std::mem::drop(_ts_guard);
-        return Arc::new(Mutex::new(Some(format!("integer {}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))));;
+        return Arc::new(Mutex::new(Some(format!("integer {}", go_format_plus(false, || { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })))));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
         let x = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
@@ -1605,7 +1605,7 @@ fn main() {
     let mut total = Arc::new(Mutex::new(Some(0.0)));
     { let __range_holder = shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for s in __range_values.iter() {
         { let __rhs = (*s.lock().unwrap().as_ref().unwrap()).area(); let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-        print!("{}", go_sprintf(&"%-8T %8.3f %v\n".to_string(), &[{ let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*s.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __iface_holder = s.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface: Box<dyn Shape + Send + Sync> = __iface_guard.as_ref().unwrap().__go_clone_box_shape(); __iface as Box<dyn Any + Send + Sync> } }; __go_format_arg }, { let __go_format_arg = Box::new((*s.lock().unwrap().as_ref().unwrap()).perimeter()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*s.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __iface_holder = s.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface: Box<dyn Shape + Send + Sync> = __iface_guard.as_ref().unwrap().__go_clone_box_shape(); __iface as Box<dyn Any + Send + Sync> } }; __go_format_arg }], false));
+        print!("{}", go_format_plus(false, || go_sprintf(&"%-8T %8.3f %v\n".to_string(), &[{ let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*s.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __iface_holder = s.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface: Box<dyn Shape + Send + Sync> = __iface_guard.as_ref().unwrap().__go_clone_box_shape(); __iface as Box<dyn Any + Send + Sync> } }; __go_format_arg }, { let __go_format_arg = Box::new((*s.lock().unwrap().as_ref().unwrap()).perimeter()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*s.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __iface_holder = s.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface: Box<dyn Shape + Send + Sync> = __iface_guard.as_ref().unwrap().__go_clone_box_shape(); __iface as Box<dyn Any + Send + Sync> } }; __go_format_arg }], false)));
     } }
     print!("total={:.2}\n", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v });
     let mut d = Arc::new(Mutex::new(Some(Dog {
@@ -1642,7 +1642,7 @@ fn main() {
     println!();
     let mut parts = strings::split(Arc::new(Mutex::new(Some("a,b,,c".to_string()))), Arc::new(Mutex::new(Some(",".to_string()))));
     let mut parts = { let __slice_header = GoSliceHeader::go_slice_header(&parts); Arc::new(Mutex::new(__slice_header)) };
-    print!("{}", go_sprintf(&"%q %d\n".to_string(), &[{ let __go_format_arg = Box::new(parts.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(({ let __len = (*parts.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%q %d\n".to_string(), &[{ let __go_format_arg = Box::new(parts.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(({ let __len = (*parts.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
     println!("{} {} {}", format!("{}", (*strings::join(parts.clone(), Arc::new(Mutex::new(Some("|".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::repeat(Arc::new(Mutex::new(Some("ab".to_string()))), Arc::new(Mutex::new(Some(3)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::to_upper(Arc::new(Mutex::new(Some("h\u{e9}llo".to_string())))).lock().unwrap().as_ref().unwrap())));
     let (mut n, mut err) = strconv::atoi(Arc::new(Mutex::new(Some("12x".to_string()))));
     println!("{} {}", format!("{}", n), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
@@ -1677,7 +1677,7 @@ fn main() {
     eprintln!("{}", format!("{}", "to stderr".to_string()));
     let mut b = Arc::new(Mutex::new(Some(("hello".to_string()).as_bytes().to_go_slice())));
     { let __idx = (0) as usize; let __rhs = ('H' as u8) as u8; (*b.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*b.lock().unwrap().as_ref().unwrap()).clone())).unwrap()))).lock().unwrap().as_ref().unwrap())), format!("{}", format_slice(&Arc::new(Mutex::new(Some({
+    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((b.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())), format!("{}", format_slice(&Arc::new(Mutex::new(Some({
         let __seq_holder = b.clone();
         let __seq_guard = __seq_holder.lock().unwrap();
         let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -1692,7 +1692,7 @@ fn main() {
         print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), format!("{}", (*Arc::new(Mutex::new(Some(char::from_u32(((r as i32)) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
     }
     println!();
-    print!("{}", go_sprintf(&"%5d|%-5d|%05d|%x|%X|%o|%b|%e|%g|%8.2f|%+v\n".to_string(), &[{ let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(255i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(255i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(8i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(5i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(1234.5678) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(0.000012) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(3.14159) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(Rect { w: Arc::new(Mutex::new(Some(1.0))), h: Arc::new(Mutex::new(Some(2.0))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%5d|%-5d|%05d|%x|%X|%o|%b|%e|%g|%8.2f|%+v\n".to_string(), &[{ let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(255i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(255i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(8i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(5i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(1234.5678) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(0.000012) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(3.14159) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(Rect { w: Arc::new(Mutex::new(Some(1.0))), h: Arc::new(Mutex::new(Some(2.0))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
 }
 
 impl GoValueClone for Rect {

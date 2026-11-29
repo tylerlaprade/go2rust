@@ -839,6 +839,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 struct GoChannel<T> {
     tx: std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::SyncSender<T>>>>,
     rx: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<T>>>,
@@ -2255,17 +2280,17 @@ impl Default for pair {
 impl std::fmt::Display for pair {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", { let __hidden = (*self.hidden.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.hidden.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.shown.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.shown.lock().unwrap().as_ref().unwrap())) };
-        let __go_fmt_2 = format!("{}", { let __hidden = (*self.n.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.n.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_3 = if __go_plus { format!("{:#}", (*self.label.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.label.lock().unwrap().as_ref().unwrap())) };
-        let __go_fmt_4 = format!("{}", { let __hidden = (*self.r.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) });
-        let __go_fmt_5 = format!("{}", { let __hidden = (*self.f.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
-        let __go_fmt_6 = format!("{}", { let __hidden = (*self.c.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_4 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.r.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) }));
+        let __go_fmt_5 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.f.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
+        let __go_fmt_6 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.c.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_7 = if __go_plus { format!("{:#}", (*self.out.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.out.lock().unwrap().as_ref().unwrap())) };
-        let __go_fmt_8 = format!("{}", { let __hidden_guard = self.levels.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
-        let __go_fmt_9 = format!("{}", format_slice(&self.ranks));
-        let __go_fmt_10 = format!("{}", { let __hidden_guard = self.grid.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        let __go_fmt_8 = go_format_plus(__go_plus, || format!("{}", { let __hidden_guard = self.levels.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
+        let __go_fmt_9 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.ranks)));
+        let __go_fmt_10 = go_format_plus(__go_plus, || format!("{}", { let __hidden_guard = self.grid.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
         if __go_plus {
             return write!(f, "{{hidden:{} Shown:{} n:{} Label:{} r:{} f:{} c:{} Out:{} levels:{} Ranks:{} grid:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4, __go_fmt_5, __go_fmt_6, __go_fmt_7, __go_fmt_8, __go_fmt_9, __go_fmt_10);
         }
@@ -2321,7 +2346,7 @@ impl std::fmt::Display for wrapper {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.inside.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.inside.lock().unwrap().as_ref().unwrap())) };
-        let __go_fmt_1 = format!("{}", { let __hidden = (*self.mode.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.mode.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         if __go_plus {
             return write!(f, "{{Inside:{} mode:{}}}", __go_fmt_0, __go_fmt_1);
         }
@@ -2806,12 +2831,12 @@ impl Default for report {
 impl std::fmt::Display for report {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", { let __hidden_handle = (*self.r.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
-        let __go_fmt_1 = format!("{}", { let __hidden = (*self.g.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
-        let __go_fmt_2 = format!("{}", { let __hidden_guard = self.gs.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
-        let __go_fmt_3 = format!("{}", { let __hidden_handle = (*self.t.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden_value = __hidden_item.clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden_handle = (*self.r.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.g.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
+        let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", { let __hidden_guard = self.gs.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
+        let __go_fmt_3 = go_format_plus(__go_plus, || format!("{}", { let __hidden_handle = (*self.t.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden_value = __hidden_item.clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
         let __go_fmt_4 = if __go_plus { format!("{:#}", (*self.tally.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.tally.lock().unwrap().as_ref().unwrap())) };
-        let __go_fmt_5 = format!("{}", { let __hidden = (*self.s.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_5 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.s.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         if __go_plus {
             return write!(f, "{{r:{} g:{} gs:{} t:{} Tally:{} s:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4, __go_fmt_5);
         }
@@ -2853,7 +2878,7 @@ impl Default for holder {
 impl std::fmt::Display for holder {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", { let __hidden = (*self.c.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.c.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.code.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.code.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{c:{} Code:{}}}", __go_fmt_0, __go_fmt_1);
@@ -2958,7 +2983,7 @@ fn main() {
     })));
     println!("{}", format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
     print!("{:#}\n", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
-    println!("{} {} {}", format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).hidden.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).levels.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).grid.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
+    println!("{} {} {}", format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).hidden.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __slice_field = (*p.lock().unwrap().as_ref().unwrap()).levels.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).levels.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).grid.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
     let mut w = Arc::new(Mutex::new(Some(wrapper { inside: Arc::new(Mutex::new(Some({ let __arg_holder = p.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), mode: Arc::new(Mutex::new(Some(level(Arc::new(Mutex::new(Some(2 as i64))))))), ..Default::default() })));
     println!("{} {}", format!("{}", (*{ let __field = (*w.lock().unwrap().as_ref().unwrap()).mode.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*(*w.lock().unwrap().as_ref().unwrap()).inside.lock().unwrap().as_ref().unwrap()).hidden.lock().unwrap().as_ref().unwrap()).clone()));
     print!("{}\n{}\n", format!("{}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{:#}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));

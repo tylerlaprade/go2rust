@@ -2098,5 +2098,5 @@ fn main() {
         { let __method_args = (Arc::new(Mutex::new(Some({ let __tmp_x = (*st.lock().unwrap().as_ref().unwrap()).len(); let __tmp_y = 10; __tmp_x * __tmp_y }))),); (*st.lock().unwrap().as_mut().unwrap()).push(__method_args.0) };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    println!("{}", format!("{}", format_slice_values(&(*{ let __field = (*st.lock().unwrap().as_ref().unwrap()).items.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
+    println!("{}", format!("{}", { let __slice_field = (*st.lock().unwrap().as_ref().unwrap()).items.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*st.lock().unwrap().as_ref().unwrap()).items.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }));
 }

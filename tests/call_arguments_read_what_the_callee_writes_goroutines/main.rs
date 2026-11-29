@@ -1217,7 +1217,7 @@ fn main() {
         let __tmp_y = 1;
         __tmp_x + __tmp_y
     }))),); { let __recv = g.clone(); let __recv_ptr: *mut Grid = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Grid }; let __result = unsafe { &mut *__recv_ptr }.put(__method_args.0, __method_args.1); __result } };
-    println!("{}", format!("{}", format_slice_values(&(*{ let __field = (*g.lock().unwrap().as_ref().unwrap()).cells.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
+    println!("{}", format!("{}", { let __slice_field = (*g.lock().unwrap().as_ref().unwrap()).cells.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*g.lock().unwrap().as_ref().unwrap()).cells.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }));
     let mut done = GoChannel::<Vec<i64>>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
