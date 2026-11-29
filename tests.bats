@@ -536,6 +536,14 @@ run_xfail_test() {
     run_test "tests/any_map_of_slices_goroutines"
 }
 
+@test "any_map_read_copy" {
+    run_test "tests/any_map_read_copy"
+}
+
+@test "any_map_read_copy_goroutines" {
+    run_test "tests/any_map_read_copy_goroutines"
+}
+
 @test "any_named_return_zero" {
     run_test "tests/any_named_return_zero"
 }
@@ -1394,6 +1402,14 @@ run_xfail_test() {
 
 @test "defer_statements" {
     run_test "tests/defer_statements"
+}
+
+@test "defined_array_key_fields" {
+    run_test "tests/defined_array_key_fields"
+}
+
+@test "defined_array_key_fields_goroutines" {
+    run_test "tests/defined_array_key_fields_goroutines"
 }
 
 @test "defined_array_of_defined_arrays" {
