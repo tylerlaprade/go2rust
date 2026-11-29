@@ -15686,7 +15686,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// Check if this is a sync type - bare, not wrapped
 							isSyncType := false
 							if sel, ok := valueSpec.Type.(*ast.SelectorExpr); ok {
-								if pkgIdent, ok := sel.X.(*ast.Ident); ok && isSyncPackageName(pkgIdent.Name) {
+								if pkgIdent, ok := sel.X.(*ast.Ident); ok && isSyncPackageIdent(pkgIdent) {
 									if isBareSyncTypeName(sel.Sel.Name) {
 										isSyncType = true
 										rustType := ""
@@ -16128,7 +16128,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									case *ast.SelectorExpr:
 										// Package-qualified types like sync.WaitGroup, strings.Builder
 										if pkgIdent, ok := t.X.(*ast.Ident); ok {
-											if isSyncPackageName(pkgIdent.Name) {
+											if isSyncPackageIdent(pkgIdent) {
 												switch t.Sel.Name {
 												case "WaitGroup":
 													NeedWaitGroup()
