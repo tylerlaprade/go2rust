@@ -46,6 +46,10 @@ type PackageState struct {
 	TypeDefinitionUnderlyingTypes map[string]types.Type
 	TypeAliases                   map[string]bool
 	TypeModuleNames               map[string]string
+	// LocalTypeModuleNames maps the name of a type declared in a function
+	// body to the module of the function's file, for the function-local
+	// defined basic types hoisted to that module's top level.
+	LocalTypeModuleNames          map[string]string
 	MethodDeclModuleNames         map[*ast.FuncDecl]string
 	FunctionTypeAliases           map[string]bool
 	FunctionTypeAliasBoxTypes     map[string]string
@@ -1164,12 +1168,6 @@ func functionLocalStructRustType(named *types.Named) (string, bool) {
 	if args := named.TypeArgs(); args != nil && args.Len() > 0 {
 		return "", true
 	}
-	if localScalarTypeIsHoisted(named.Obj()) {
-		// A defined basic type declared in a function is a newtype
-		// declared at the top level, which the helpers name as they do
-		// one of the package's.
-		return goTypesTypeToRust(named), true
-	}
 	st, ok := named.Underlying().(*types.Struct)
 	if !ok {
 		return "", true
@@ -1307,6 +1305,18 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 	}
 	if _, ok := named.Underlying().(*types.Interface); ok {
 		return "", false
+	}
+	if localScalarTypeIsHoisted(named.Obj()) {
+		// A defined basic type declared in a function is hoisted to the
+		// top level of its file's module, by whose path the package
+		// helpers name it.
+		rustType := goTypesTypeToRust(named)
+		if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && ctx.UsePackageHelpers {
+			if moduleName := ctx.Package.LocalTypeModuleNames[named.Obj().Name()]; moduleName != "" {
+				return "crate::" + moduleName + "::" + rustType, true
+			}
+		}
+		return rustType, true
 	}
 	if anonymous, local := functionLocalStructRustType(named); local {
 		// A struct type declared in a function is the anonymous struct of

@@ -2560,6 +2560,10 @@ run_xfail_test() {
     run_test "tests/local_defined_scalar_types_goroutines"
 }
 
+@test "local_defined_scalar_types_modules" {
+    run_test "tests/local_defined_scalar_types_modules"
+}
+
 @test "local_interface_concrete_return" {
     run_test "tests/local_interface_concrete_return"
 }

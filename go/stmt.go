@@ -12220,6 +12220,35 @@ func goStmtCapturedNameIsEmptyInterface(call *ast.CallExpr, name string) bool {
 // range is a variable that holds the String itself, not a cell: a range
 // variable over a []string ("for _, line := range lines { for _, ch :=
 // range line }") or a bare local.
+// hoistedLocalScalarTypeExpr returns the type expression a hoisted local
+// defined basic type is declared with at the top level: its basic type's
+// own name, typed by go/types, when it is spelled with a name, which can
+// be a local alias or type the top level cannot see, and the expression
+// itself otherwise, time.Duration.
+func hoistedLocalScalarTypeExpr(typeSpec *ast.TypeSpec) ast.Expr {
+	expr := ast.Unparen(typeSpec.Type)
+	if _, isIdent := expr.(*ast.Ident); !isIdent {
+		return expr
+	}
+	typeInfo := GetTypeInfo()
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return expr
+	}
+	basic, ok := obj.Type().Underlying().(*types.Basic)
+	if !ok {
+		return expr
+	}
+	predeclared, ok := types.Universe.Lookup(basic.Name()).(*types.TypeName)
+	if !ok {
+		return expr
+	}
+	ident := &ast.Ident{NamePos: expr.Pos(), Name: basic.Name()}
+	typeInfo.info.Uses[ident] = predeclared
+	typeInfo.info.Types[ident] = types.TypeAndValue{Type: predeclared.Type()}
+	return ident
+}
+
 func stringRangeSourceIsBareVariable(source ast.Expr) bool {
 	ident, ok := unwrapParens(source).(*ast.Ident)
 	if !ok {
@@ -16767,9 +16796,12 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								// package-level one is, len(n) of a Name,
 								// and declared at the top level, where the
 								// interface helpers can name it.
-								// type N (int) is declared as type N int.
+								// type N (int) is declared as type N int,
+								// and type Count Base with Base a local
+								// alias, which stays in the function, as
+								// type Count int.
 								hoisted := *typeSpec
-								hoisted.Type = ast.Unparen(typeSpec.Type)
+								hoisted.Type = hoistedLocalScalarTypeExpr(typeSpec)
 								registerTypeDefinitionForTypeExpr(hoisted.Name.Name, hoisted.Type)
 								hoistLocalTypeDecl(&hoisted, genDecl)
 								continue

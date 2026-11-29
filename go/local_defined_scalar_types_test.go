@@ -76,3 +76,28 @@ func g() {
 		t.Fatalf("the helpers must not name a collection type declared in a function:\n%s", rust)
 	}
 }
+
+// TestHoistedLocalScalarTypeUsesItsBasicType checks that a hoisted local type
+// spelled with a local alias, which stays in its function, or in
+// parentheses is declared with its basic type at the top level.
+func TestHoistedLocalScalarTypeUsesItsBasicType(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	type Base = int
+	type Count Base
+	type Name (string)
+	var c Count = 3
+	var n Name = "x"
+	fmt.Println(c, n)
+}
+`)
+	if strings.Contains(rust, "pub struct Count(pub Base)") || strings.Contains(rust, "Option<Base>") {
+		t.Fatalf("the hoisted type must not name the function's alias:\n%s", rust)
+	}
+	if !strings.Contains(rust, "\npub struct Count(") || !strings.Contains(rust, "\npub struct Name(") {
+		t.Fatalf("both local types are hoisted:\n%s", rust)
+	}
+}
