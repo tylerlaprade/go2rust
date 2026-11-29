@@ -28,3 +28,39 @@ func main() {
 		t.Fatalf("index() should run before value(), and the inner map be read after both:\n%s", body)
 	}
 }
+
+// A map operand that makes a call and is not a chain of maps, a slice
+// element or a field of a call's result, has its call staged first and
+// its map read after the value, as gc reads it (#351).
+func TestMapOperandCallsAreStagedBeforeTheValue(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type store struct{ m map[string]int }
+
+var stores = []*store{{m: map[string]int{}}}
+
+func index() int { return 0 }
+
+func pick() *store { return stores[0] }
+
+func replace(s []map[string]int) int {
+	s[0] = map[string]int{}
+	return 7
+}
+
+func main() {
+	s := []map[string]int{{}}
+	s[index()]["k"] = replace(s)
+	pick().m["k"] = replace(s)
+	fmt.Println(s, stores[0].m)
+}
+`)
+	if n := strings.Count(rust, "let __map_operand = "); n != 2 {
+		t.Fatalf("each operand's call should be staged, got %d:\n%s", n, rust)
+	}
+	if strings.Contains(rust, "let __map_holder = { let __seq_holder") {
+		t.Fatalf("the slice's map should be read after the value:\n%s", rust)
+	}
+}

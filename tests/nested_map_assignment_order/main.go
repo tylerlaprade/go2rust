@@ -103,6 +103,20 @@ var stores = []*store{{m: map[string]int{}}, {m: map[string]int{}}}
 
 func pick() *store { return stores[j] }
 
+// replaceRow gives s a new map at 0, and replaceField gives stores[0] a
+// new map, which the assignment then writes.
+func replaceRow(s []map[string]int) int {
+	trace = append(trace, "replaceRow")
+	s[0] = map[string]int{}
+	return 7
+}
+
+func replaceField() int {
+	trace = append(trace, "replaceField")
+	stores[0].m = map[string]int{}
+	return 8
+}
+
 func flush(label string) {
 	fmt.Println(label, trace)
 	trace = nil
@@ -181,4 +195,14 @@ func main() {
 	pick().m["k"] = value()
 	fmt.Println(len(stores[0].m), len(stores[1].m))
 	flush("field of a call")
+
+	oldRow := s[0]
+	s[pos()]["r"] = replaceRow(s)
+	fmt.Println(s[0]["r"], oldRow["r"])
+	flush("value call replaces the slice's map")
+
+	oldField := stores[0].m
+	pick().m["r"] = replaceField()
+	fmt.Println(stores[0].m["r"], oldField["r"])
+	flush("value call replaces the field's map")
 }

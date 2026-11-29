@@ -26,3 +26,7 @@ add-assign [index value]
 slice of maps [value]
 1 0
 field of a call [value]
+7 0
+value call replaces the slice's map [replaceRow]
+8 0
+value call replaces the field's map [replaceField]

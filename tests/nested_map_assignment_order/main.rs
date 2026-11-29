@@ -1298,6 +1298,20 @@ pub fn pick() -> Arc<Mutex<Option<store>>> {
     }
 }
 
+/// replaceRow gives s a new map at 0, and replaceField gives stores[0] a
+/// new map, which the assignment then writes.
+pub fn replace_row(s: Arc<Mutex<Option<Vec<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>>>>) -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "replaceRow".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
+    { let __idx = (0) as usize; let __rhs = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([])))); (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    7
+}
+
+pub fn replace_field() -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "replaceField".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
+    { let new_val = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([])))); (*(*stores.lock().unwrap().as_mut().unwrap())[(0) as usize].lock().unwrap().as_mut().unwrap()).m = new_val; };
+    8
+}
+
 pub fn flush(label: Arc<Mutex<Option<String>>>) {
     println!("{} {}", format!("{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&trace.clone())));
     { let new_val = None; *trace.lock().unwrap() = new_val; };
@@ -1373,18 +1387,33 @@ fn main() {
     let mut pos = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
         (*j_1.lock().unwrap().as_ref().unwrap())
     }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
-    { let __map_holder = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({
-        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = pos.lock().unwrap().as_ref().unwrap().clone();
-        (__f)(
+    { let __map_operand = {
+    let __f: Arc<dyn Fn() -> i64 + Send + Sync> = pos.lock().unwrap().as_ref().unwrap().clone();
+    (__f)(
 
-        )
-    }) as usize].clone() }.clone(); let __map_key = "k".to_string(); let __map_value = Arc::new(Mutex::new(Some(value()))); (*__map_holder.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    )
+}; { let __map_key = "k".to_string(); let __map_value = Arc::new(Mutex::new(Some(value()))); (*{ let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__map_operand) as usize].clone() }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
     println!("{} {}", format!("{}", ({ let __len = (*{ let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*{ let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     flush(Arc::new(Mutex::new(Some("slice of maps".to_string()))));
 
-    { let __map_holder = (*pick().lock().unwrap().as_ref().unwrap()).m.clone(); let __map_key = "k".to_string(); let __map_value = Arc::new(Mutex::new(Some(value()))); (*__map_holder.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_operand = pick(); { let __map_key = "k".to_string(); let __map_value = Arc::new(Mutex::new(Some(value()))); (*(*__map_operand.lock().unwrap().as_ref().unwrap()).m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
     println!("{} {}", format!("{}", ({ let __len = ({ let __len_target = { let __field = (*{ let __seq = { let __seq_holder = stores.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().as_ref().unwrap()).m.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })), format!("{}", ({ let __len = ({ let __len_target = { let __field = (*{ let __seq = { let __seq_holder = stores.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.lock().unwrap().as_ref().unwrap()).m.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })));
     flush(Arc::new(Mutex::new(Some("field of a call".to_string()))));
+
+    let mut oldRow = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() };
+    { let __map_operand = {
+    let __f: Arc<dyn Fn() -> i64 + Send + Sync> = pos.lock().unwrap().as_ref().unwrap().clone();
+    (__f)(
+
+    )
+}; { let __map_key = "r".to_string(); let __map_value = Arc::new(Mutex::new(Some(replace_row(s.clone())))); (*{ let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__map_operand) as usize].clone() }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
+    println!("{} {}", format!("{}", { let __map = { let __map_holder = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"r".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = oldRow.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"r".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    flush(Arc::new(Mutex::new(Some("value call replaces the slice's map".to_string()))));
+
+    let mut oldField = (*{ let __seq = { let __seq_holder = stores.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().as_ref().unwrap()).m.clone();
+    { let __map_operand = pick(); { let __map_key = "r".to_string(); let __map_value = Arc::new(Mutex::new(Some(replace_field()))); (*(*__map_operand.lock().unwrap().as_ref().unwrap()).m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
+    println!("{} {}", format!("{}", { let __map = { let __map_holder = (*{ let __seq = { let __seq_holder = stores.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().as_ref().unwrap()).m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"r".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = oldField.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"r".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    flush(Arc::new(Mutex::new(Some("value call replaces the field's map".to_string()))));
 }
 
 pub(crate) fn __go_init_all() {

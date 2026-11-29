@@ -9521,6 +9521,90 @@ func nestedMapAssignmentHolder(indexExpr *ast.IndexExpr, rhs ast.Expr) (nestedMa
 	return holder, true
 }
 
+// writeMapAssignmentWithStagedOperand writes m[k] = v for a map operand that
+// makes a call or receives and is not a chain of maps, s[index()]["k"] =
+// replace(s) or pick().m["k"] = replace(), in gc's order: each call of the
+// operand goes into a temporary first, as name := call would, then the key
+// and v are evaluated, and the map is read through the temporaries after
+// them. So a v that replaces s[0], or the field's map, is written into,
+// and index() still runs before replace() (#351).
+func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt, indexExpr *ast.IndexExpr, fnType *ast.FuncType, fileSet *token.FileSet) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil || len(s.Rhs) != 1 {
+		return false
+	}
+	if !expressionCallsOrReceives(indexExpr.X) || exprHasFuncLit(s.Rhs[0]) {
+		return false
+	}
+	if _, nested := nestedMapAssignmentHolder(indexExpr, s.Rhs[0]); nested {
+		return false
+	}
+	type stagedOperand struct {
+		expr ast.Expr
+		set  func(ast.Expr)
+	}
+	var staged []stagedOperand
+	// The operands of the indexes, selectors and indirections that lead to
+	// the map are evaluated innermost first, as Go evaluates them.
+	var collect func(expr ast.Expr, set func(ast.Expr)) bool
+	collect = func(expr ast.Expr, set func(ast.Expr)) bool {
+		if !expressionCallsOrReceives(expr) {
+			return true
+		}
+		switch e := expr.(type) {
+		case *ast.ParenExpr:
+			return collect(e.X, func(x ast.Expr) { e.X = x })
+		case *ast.IndexExpr:
+			if !collect(e.X, func(x ast.Expr) { e.X = x }) {
+				return false
+			}
+			return collect(e.Index, func(x ast.Expr) { e.Index = x })
+		case *ast.SelectorExpr:
+			if selection := typeInfo.info.Selections[e]; selection == nil || selection.Kind() != types.FieldVal {
+				return false
+			}
+			return collect(e.X, func(x ast.Expr) { e.X = x })
+		case *ast.StarExpr:
+			return collect(e.X, func(x ast.Expr) { e.X = x })
+		}
+		if t := typeInfo.GetType(expr); t == nil {
+			return false
+		} else if _, isTuple := t.(*types.Tuple); isTuple {
+			return false
+		}
+		staged = append(staged, stagedOperand{expr: expr, set: set})
+		return true
+	}
+	if !collect(indexExpr.X, func(x ast.Expr) { indexExpr.X = x }) || len(staged) == 0 {
+		return false
+	}
+	if vt := GetVarTable(); vt != nil {
+		vt.PushScope()
+		defer vt.PopScope()
+	}
+	out.WriteString("{ ")
+	for _, operand := range staged {
+		defer operand.set(operand.expr)
+		operandType := typeInfo.GetType(operand.expr)
+		name := freshParallelAssignmentTempName("__map_operand")
+		def := &ast.Ident{NamePos: operand.expr.Pos(), Name: name}
+		obj := types.NewVar(operand.expr.Pos(), typeInfo.pkg, name, operandType)
+		typeInfo.info.Defs[def] = obj
+		typeInfo.info.Types[def] = types.TypeAndValue{Type: operandType}
+		var decl strings.Builder
+		TranspileStatementSimple(&decl, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: operand.expr.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{operand.expr}}, fnType, fileSet)
+		out.WriteString(strings.Replace(decl.String(), "let mut "+name+" ", "let "+name+" ", 1))
+		out.WriteString(" ")
+		use := &ast.Ident{NamePos: operand.expr.Pos(), Name: name}
+		typeInfo.info.Uses[use] = obj
+		typeInfo.info.Types[use] = types.TypeAndValue{Type: operandType}
+		operand.set(use)
+	}
+	TranspileStatementSimple(out, s, fnType, fileSet)
+	out.WriteString(" }")
+	return true
+}
+
 // writeOperands writes mm's handle, when mm makes a call, and then each
 // key that makes a call or receives, in order.
 func (h nestedMapHolder) writeOperands(out *strings.Builder) {
@@ -14169,7 +14253,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 		if isMapIndexAssign {
 			// Handle map[key] = value as map.insert(key, value)
-			if indexExpr, ok := s.Lhs[0].(*ast.IndexExpr); ok {
+			if indexExpr, ok := s.Lhs[0].(*ast.IndexExpr); ok && writeMapAssignmentWithStagedOperand(out, s, indexExpr, fnType, fileSet) {
+				// The map operand's calls went into temporaries first.
+			} else if indexExpr, ok := s.Lhs[0].(*ast.IndexExpr); ok {
 				var keyType types.Type
 				var valueType types.Type
 				var keyRustType string
