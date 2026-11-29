@@ -8,6 +8,8 @@ import "fmt"
 
 type Counts map[string]int
 
+type Ready bool
+
 func take(ch <-chan map[string]int) Counts { return <-ch }
 
 func main() {
@@ -88,4 +90,61 @@ func main() {
 	}()
 	<-done
 	fmt.Println(len(shared))
+
+	// 8: every target's operands are read before either is written:
+	// maps2[0]["ok"] is set in the map maps2[0] held before the receive,
+	// and flags[mi["i"]+zero()] reads the map mi held before.
+	old := map[string]bool{}
+	maps2 := []map[string]bool{old}
+	first := func() int { return 0 }
+	bch := make(chan map[string]bool, 1)
+	bch <- map[string]bool{"new": true}
+	maps2[first()], maps2[0]["ok"] = <-bch
+	fmt.Println(old, maps2[0])
+	mi := map[string]int{"i": 0}
+	flags := []bool{false, false}
+	zero := func() int { return 0 }
+	ich := make(chan map[string]int, 1)
+	ich <- map[string]int{"i": 1}
+	mi, flags[mi["i"]+zero()] = <-ich
+	fmt.Println(mi, flags)
+
+	// 9: an && in a target runs before the receive's call.
+	flag, enabled := true, true
+	byOK := map[bool]map[string]int{}
+	ready := func() chan map[string]int {
+		flag = false
+		c := make(chan map[string]int, 1)
+		c <- map[string]int{"r": 1}
+		return c
+	}
+	byOK[flag && enabled], ok = <-ready()
+	fmt.Println(byOK[true], byOK[false] == nil, ok)
+
+	// 10: v, ok := <-ch with v already a Counts assigns it.
+	var counts Counts
+	cch := make(chan map[string]int, 1)
+	cch <- map[string]int{"z": 1}
+	counts, okd := <-cch
+	counts["x"] = 1
+	fmt.Println(len(counts), okd)
+
+	// 11: m, n := <-ch, 0 takes the received map.
+	nch := make(chan map[string]int, 1)
+	shared2 := map[string]int{"q": 1}
+	nch <- shared2
+	mm, n := <-nch, 0
+	mm["r"] = 2
+	fmt.Println(len(shared2), n)
+
+	// 12: a select receive into a slot with a defined bool ok.
+	var into map[string]int
+	pi := &into
+	sch := make(chan map[string]int, 1)
+	sch <- map[string]int{"a": 1}
+	var got2 Ready
+	select {
+	case *pi, got2 = <-sch:
+	}
+	fmt.Println(len(into), got2)
 }

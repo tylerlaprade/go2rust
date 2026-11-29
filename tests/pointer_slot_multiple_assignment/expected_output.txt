@@ -5,6 +5,8 @@ false true map[b:2 c:1]
 [11] [12]
 map[8:8]
 map[false:8 true:9] 5
+true 7 1
+true 8
 [0] [0] 0
 [5] [0]
 map[10:9] map[false:1]

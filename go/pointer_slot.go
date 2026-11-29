@@ -1137,6 +1137,16 @@ func (r *pointerSlotRewriter) apply(file *ast.File) {
 					name := r.tempName("r")
 					names[i] = ast.NewIdent(name)
 					values[i] = ast.NewIdent(name)
+					// The receive's ok is a bool once it is in a
+					// temporary: a target of a defined bool type,
+					// var ok Ready, takes it converted.
+					if i == 1 {
+						if target := r.typeOf(assign.Lhs[1]); target != nil && !isBlankIdentExpr(assign.Lhs[1]) && !types.Identical(target, types.Typ[types.Bool]) {
+							if conversion, ok := r.typeExpr(target); ok {
+								values[i] = &ast.CallExpr{Fun: conversion, Args: []ast.Expr{values[i]}}
+							}
+						}
+					}
 				}
 				fromTemps := &ast.AssignStmt{Lhs: assign.Lhs, Tok: token.ASSIGN, Rhs: values}
 				if slots, ok := r.multiAssignSlots[assign]; ok {
@@ -1198,7 +1208,13 @@ func (r *pointerSlotRewriter) rewriteNode(n ast.Node, action pointerSlotAction) 
 		if action.slotSide == 1 {
 			side = bin.Y
 		}
-		return &ast.BinaryExpr{X: &ast.SelectorExpr{X: side, Sel: ast.NewIdent(pointerSlotGet)}, Op: bin.Op, Y: ast.NewIdent("nil")}
+		compare := &ast.BinaryExpr{X: &ast.SelectorExpr{X: side, Sel: ast.NewIdent(pointerSlotGet)}, Op: bin.Op, Y: ast.NewIdent("nil")}
+		// The comparison keeps its bool type, which a target it is the
+		// key of, byNil[q == nil], is captured with.
+		if tv, ok := r.info.Types[bin]; ok {
+			r.info.Types[compare] = tv
+		}
+		return compare
 	case slotActionAddrVar:
 		x := ast.Unparen(n.(*ast.UnaryExpr).X)
 		return r.slotLiteral(slot, func() ast.Expr { return x }, func() ast.Expr { return x })
@@ -1346,6 +1362,15 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 	}
 	stage := func(x ast.Expr) ast.Expr {
 		name := r.tempName("c")
+		// i == 0 && j == 0 is an untyped bool that takes the type of
+		// where it is used, a key of a map[Flag]int: := would make the
+		// temporary a bool, so it is declared with that type.
+		if t := r.typeOf(x); t != nil && untypedBoolExpr(x) && !types.Identical(t, types.Typ[types.Bool]) && !types.Identical(t, types.Typ[types.UntypedBool]) {
+			if typ, ok := r.typeExpr(t); ok {
+				*early = append(*early, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typ, Values: []ast.Expr{x}}}}})
+				return ast.NewIdent(name)
+			}
+		}
 		*early = append(*early, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{x}})
 		return ast.NewIdent(name)
 	}
@@ -1414,6 +1439,21 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 		}
 	}
 	return stage(e)
+}
+
+// untypedBoolExpr reports whether e is a comparison, an && or ||, or a !,
+// whose value is an untyped bool until where it is used gives it a type.
+func untypedBoolExpr(e ast.Expr) bool {
+	switch t := ast.Unparen(e).(type) {
+	case *ast.BinaryExpr:
+		switch t.Op {
+		case token.LAND, token.LOR, token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+			return true
+		}
+	case *ast.UnaryExpr:
+		return t.Op == token.NOT && untypedBoolExpr(t.X)
+	}
+	return false
 }
 
 // isSlotGet reports whether call is p.get(), the read of *p the slot

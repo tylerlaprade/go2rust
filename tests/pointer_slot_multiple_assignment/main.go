@@ -222,10 +222,25 @@ func boxedLiteralElementsBeforeValues() {
 	fmt.Println(byOK, k)
 }
 
+// A slot compared with nil in a target's key keeps its type: byNil[q ==
+// nil] is a bool key.
+func slotNilCompareKey() {
+	x, y := 1, 2
+	px, py := &x, &y
+	p, q := &px, &py
+	byNil := map[bool]int{}
+	*p, byNil[q == nil] = nil, 7
+	fmt.Println(px == nil, byNil[false], len(byNil))
+	var r **int
+	*q, byNil[r == nil] = px, 8
+	fmt.Println(py == nil, byNil[true])
+}
+
 func main() {
 	pointerMovedByValue()
 	literalOperandsAfterValues()
 	boxedLiteralElementsBeforeValues()
+	slotNilCompareKey()
 	slicedOperandBeforeValues()
 	assertedOperandBeforeValues()
 	operandCallBeforeValues()

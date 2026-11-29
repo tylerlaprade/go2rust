@@ -1811,6 +1811,12 @@ func writeMultiRhsShortDeclInitializer(out *strings.Builder, lhs ast.Expr, rhs a
 		}
 		return
 	}
+	if unary, ok := unwrapParens(rhs).(*ast.UnaryExpr); ok && newBinding && unary.Op == token.ARROW && channelElemIsMapHandle(unary.X) {
+		// m, n := <-ch, 0 takes the received map's handle, as m := <-ch
+		// does (#346).
+		TranspileExpression(out, rhs)
+		return
+	}
 	if ident, ok := lhs.(*ast.Ident); ok && newBinding {
 		// m, n := make(map[int]*T), 0 where m holds slice element pointers:
 		// the initializer gives the map its GoPtr values, as a single
@@ -12624,6 +12630,73 @@ func writeDefinedMapVarFromReceive(out *strings.Builder, declType ast.Expr, valu
 	return writeReceivedMapInDefinedMapCell(out, value, typeInfo.GetType(declType))
 }
 
+// newTypedTempVar declares a temporary of type typ for the statements a
+// lowering writes in Go: it returns the declaring identifier and a function
+// that makes a use of it, both known to go/types.
+func newTypedTempVar(typeInfo *TypeInfo, pos token.Pos, name string, typ types.Type) (*ast.Ident, func() *ast.Ident) {
+	def := &ast.Ident{NamePos: pos, Name: name}
+	obj := types.NewVar(pos, typeInfo.pkg, name, typ)
+	typeInfo.info.Defs[def] = obj
+	typeInfo.info.Types[def] = types.TypeAndValue{Type: typ}
+	return def, func() *ast.Ident {
+		use := &ast.Ident{NamePos: pos, Name: name}
+		typeInfo.info.Uses[use] = obj
+		typeInfo.info.Types[use] = types.TypeAndValue{Type: typ}
+		return use
+	}
+}
+
+// writeCommaOkReceiveRedeclaration writes v, ok := <-ch where v or ok is
+// already declared in its scope, so := assigns it rather than declaring a
+// new one, and reports whether it did. The receive goes into temporaries;
+// a new name is then declared from its temporary and an existing one is
+// assigned, keeping its type, as a var c Counts does.
+func writeCommaOkReceiveRedeclaration(out *strings.Builder, s *ast.AssignStmt, unary *ast.UnaryExpr, fnType *ast.FuncType, fileSet *token.FileSet) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil || s.Tok != token.DEFINE || len(s.Lhs) != 2 {
+		return false
+	}
+	chanType, ok := types.Unalias(typeInfo.GetType(unary.X)).Underlying().(*types.Chan)
+	if !ok {
+		return false
+	}
+	redeclares := false
+	for _, lhs := range s.Lhs {
+		ident, ok := lhs.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		if ident.Name != "_" && typeInfo.info.Defs[ident] == nil {
+			redeclares = true
+		}
+	}
+	if !redeclares {
+		return false
+	}
+	valueDef, valueUse := newTypedTempVar(typeInfo, unary.Pos(), freshParallelAssignmentTempName("__recv_value"), chanType.Elem())
+	okDef, okUse := newTypedTempVar(typeInfo, unary.Pos(), freshParallelAssignmentTempName("__recv_ok"), types.Typ[types.Bool])
+	TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{valueDef, okDef}, TokPos: s.TokPos, Tok: token.DEFINE, Rhs: []ast.Expr{unary}}, fnType, fileSet)
+	for i, value := range []func() *ast.Ident{valueUse, okUse} {
+		ident := s.Lhs[i].(*ast.Ident)
+		if ident.Name == "_" {
+			continue
+		}
+		tok := token.ASSIGN
+		if typeInfo.info.Defs[ident] != nil {
+			tok = token.DEFINE
+		}
+		out.WriteString(" ")
+		if i == 0 && tok == token.ASSIGN && channelElemIsMapHandle(unary.X) {
+			// An existing map variable takes the received handle, into
+			// the newtype of a defined map type.
+			writeReceivedMapHandleTarget(out, ident, valueDef.Name)
+			continue
+		}
+		TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{ident}, TokPos: s.TokPos, Tok: tok, Rhs: []ast.Expr{value()}}, fnType, fileSet)
+	}
+	return true
+}
+
 // writeCommaOkReceiveThroughTemps writes v, ok = <-ch, for a channel of
 // maps, through temporaries when a target needs them, and reports whether
 // it did: a target whose operands call, maps[index(ch)], has them run
@@ -12641,18 +12714,30 @@ func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, un
 	}
 	targetCalls := false
 	for _, lhs := range s.Lhs {
-		if !isBlankIdentExpr(lhs) && expressionCallsOrReceives(lhs) {
+		if !isBlankIdentExpr(lhs) && expressionHasOrderedOperations(lhs) {
 			targetCalls = true
 		}
 	}
 	valueToInterface := !isBlankIdentExpr(s.Lhs[0]) && types.IsInterface(typeInfo.GetType(s.Lhs[0]))
-	if !targetCalls && !valueToInterface {
+	// The ok target's operands are read before the value target is
+	// written, as Go evaluates every target's operands before it assigns
+	// any: maps[0]["ok"] in maps[i], maps[0]["ok"] = <-ch sets the map
+	// maps[0] held before maps[i] was set.
+	captureOkTarget := !isBlankIdentExpr(s.Lhs[0]) && !isBlankIdentExpr(s.Lhs[1]) && targetHasOperands(s.Lhs[1])
+	if !targetCalls && !valueToInterface && !captureOkTarget {
 		return false
+	}
+	if captureOkTarget {
+		switch unwrapParens(s.Lhs[1]).(type) {
+		case *ast.IndexExpr, *ast.SelectorExpr, *ast.StarExpr:
+		default:
+			return false
+		}
 	}
 	// Only a target whose calls sit in an index, a selector or an
 	// indirection can have them run first.
 	for _, lhs := range s.Lhs {
-		if isBlankIdentExpr(lhs) || !expressionCallsOrReceives(lhs) {
+		if isBlankIdentExpr(lhs) || !expressionHasOrderedOperations(lhs) {
 			continue
 		}
 		switch t := unwrapParens(lhs).(type) {
@@ -12670,16 +12755,7 @@ func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, un
 		defer vt.PopScope()
 	}
 	newVar := func(pos token.Pos, name string, typ types.Type) (*ast.Ident, func() *ast.Ident) {
-		def := &ast.Ident{NamePos: pos, Name: name}
-		obj := types.NewVar(pos, typeInfo.pkg, name, typ)
-		typeInfo.info.Defs[def] = obj
-		typeInfo.info.Types[def] = types.TypeAndValue{Type: typ}
-		return def, func() *ast.Ident {
-			use := &ast.Ident{NamePos: pos, Name: name}
-			typeInfo.info.Uses[use] = obj
-			typeInfo.info.Types[use] = types.TypeAndValue{Type: typ}
-			return use
-		}
+		return newTypedTempVar(typeInfo, pos, name, typ)
 	}
 	out.WriteString("{ ")
 	// The targets' calls first, in order: the index of maps[index(ch)] and
@@ -12687,7 +12763,7 @@ func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, un
 	targets := make([]ast.Expr, len(s.Lhs))
 	for i, lhs := range s.Lhs {
 		targets[i] = lhs
-		if isBlankIdentExpr(lhs) || !expressionCallsOrReceives(lhs) {
+		if isBlankIdentExpr(lhs) || !expressionHasOrderedOperations(lhs) {
 			continue
 		}
 		var parts []*ast.Expr
@@ -12720,6 +12796,14 @@ func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, un
 	valueDef, valueUse := newVar(unary.Pos(), freshParallelAssignmentTempName("__recv_value"), chanType.Elem())
 	okDef, okUse := newVar(unary.Pos(), freshParallelAssignmentTempName("__recv_ok"), types.Typ[types.Bool])
 	TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{valueDef, okDef}, TokPos: s.TokPos, Tok: token.DEFINE, Rhs: []ast.Expr{unary}}, fnType, fileSet)
+	if captureOkTarget {
+		targets[1] = captureTargetOperands(targets[1], func(operand ast.Expr) ast.Expr {
+			def, use := newVar(operand.Pos(), freshParallelAssignmentTempName("__recv_target"), typeInfo.GetType(operand))
+			out.WriteString(" ")
+			TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: operand.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{operand}}, fnType, fileSet)
+			return use()
+		})
+	}
 	for i, value := range []func() *ast.Ident{valueUse, okUse} {
 		if isBlankIdentExpr(s.Lhs[i]) {
 			continue
@@ -12731,12 +12815,96 @@ func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, un
 	return true
 }
 
+// expressionHasOrderedOperations reports whether e has in it a call, a
+// receive, or an && or ||, which Go evaluates in order with the
+// statement's calls rather than where it reads a variable.
+func expressionHasOrderedOperations(e ast.Expr) bool {
+	if expressionCallsOrReceives(e) {
+		return true
+	}
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			return false
+		}
+		if b, ok := n.(*ast.BinaryExpr); ok && (b.Op == token.LAND || b.Op == token.LOR) {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// targetHasOperands reports whether the assignment target lhs has operands
+// of its own that Go evaluates before the assignment: an index, a pointer
+// indirection, or a field selector.
+func targetHasOperands(lhs ast.Expr) bool {
+	switch t := unwrapParens(lhs).(type) {
+	case *ast.IndexExpr, *ast.StarExpr:
+		return true
+	case *ast.SelectorExpr:
+		typeInfo := GetTypeInfo()
+		if typeInfo == nil || typeInfo.info == nil {
+			return false
+		}
+		selection := typeInfo.info.Selections[t]
+		return selection != nil && selection.Kind() == types.FieldVal
+	}
+	return false
+}
+
+// captureTargetOperands rebuilds the target lhs with the operands Go reads
+// before it assigns replaced by what capture gives for them, a temporary
+// holding their value: a map, a slice or a pointer the target goes
+// through, and an index that is not a constant. An array or a struct the
+// target is in stays a place, so the write still reaches it.
+func captureTargetOperands(lhs ast.Expr, capture func(ast.Expr) ast.Expr) ast.Expr {
+	typeInfo := GetTypeInfo()
+	info := typeInfo.info
+	keep := func(old, rebuilt ast.Expr) ast.Expr {
+		if tv, ok := info.Types[old]; ok {
+			info.Types[rebuilt] = tv
+		}
+		return rebuilt
+	}
+	owner := func(x ast.Expr) ast.Expr {
+		typ := typeInfo.GetType(x)
+		if typ == nil {
+			return x
+		}
+		switch types.Unalias(typ).Underlying().(type) {
+		case *types.Map, *types.Slice, *types.Pointer:
+			return capture(x)
+		}
+		return captureTargetOperands(x, capture)
+	}
+	switch t := unwrapParens(lhs).(type) {
+	case *ast.IndexExpr:
+		index := t.Index
+		if tv, ok := info.Types[index]; !ok || tv.Value == nil {
+			index = capture(index)
+		}
+		return keep(t, &ast.IndexExpr{X: owner(t.X), Lbrack: t.Lbrack, Index: index, Rbrack: t.Rbrack})
+	case *ast.StarExpr:
+		return keep(t, &ast.StarExpr{Star: t.Star, X: capture(t.X)})
+	case *ast.SelectorExpr:
+		selection := info.Selections[t]
+		if selection == nil || selection.Kind() != types.FieldVal {
+			return lhs
+		}
+		rebuilt := &ast.SelectorExpr{X: owner(t.X), Sel: t.Sel}
+		info.Selections[rebuilt] = selection
+		return keep(t, rebuilt)
+	}
+	return lhs
+}
+
 // stageOperandCalls rebuilds e with each call or receive in it, and each &&
 // or ||, replaced by what stage gives for it, a temporary that holds its
 // value, and leaves the plain reads around them in place. A rebuilt node
 // takes the type of the node it replaces.
 func stageOperandCalls(e ast.Expr, stage func(ast.Expr) ast.Expr) ast.Expr {
-	if !expressionCallsOrReceives(e) {
+	if !expressionHasOrderedOperations(e) {
 		return e
 	}
 	info := GetTypeInfo().info
@@ -15045,7 +15213,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// A channel of maps gives the map's handle, and a closed one
 				// a nil map's: Default::default() (#346).
 				isMapHandleRecv := channelElemIsMapHandle(unary.X)
-				if s.Tok == token.DEFINE {
+				if writeCommaOkReceiveRedeclaration(out, s, unary, fnType, fileSet) {
+					// v, ok := <-ch with v already declared assigns v.
+				} else if s.Tok == token.DEFINE {
 					// Generate: let (value, ok) = match ch.recv() { ... }
 					out.WriteString("let (")
 					writeCommaOkBindingName(out, s.Lhs[0])

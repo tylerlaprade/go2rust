@@ -615,3 +615,28 @@ func main() {
 		t.Errorf("a constant key should not be read before the values:\n%s", out)
 	}
 }
+
+// TestPointerSlotsStageAShortCircuitKeyWithItsType checks that an && staged
+// out of a map[Flag]int key is declared a Flag, the type its context gives
+// the untyped bool, so the key still has the map's key type.
+func TestPointerSlotsStageAShortCircuitKeyWithItsType(t *testing.T) {
+	out, ok := rewritePointerSlotsSource(t, `package main
+
+type Flag bool
+
+func main() {
+	x := 0
+	q := &x
+	pq := &q
+	i, j := 0, 0
+	m := map[Flag]int{}
+	*pq, m[i == 0 && j == 0] = nil, 7
+}
+`)
+	if !ok {
+		t.Fatal("the rewrite kept the file")
+	}
+	if !strings.Contains(out, " Flag = i == 0 && j == 0") {
+		t.Errorf("the staged key should be declared a Flag:\n%s", out)
+	}
+}

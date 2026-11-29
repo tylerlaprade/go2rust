@@ -6,3 +6,9 @@ map[k:11] true true
 map[y:7]
 true 2
 3
+map[ok:true] map[new:true]
+map[i:1] [true false]
+map[r:1] true true
+2 true
+2 0
+1 true
