@@ -508,6 +508,14 @@ run_xfail_test() {
     run_test "tests/any_fixed_array_copy"
 }
 
+@test "any_function_local_struct" {
+    run_test "tests/any_function_local_struct"
+}
+
+@test "any_function_local_struct_goroutines" {
+    run_test "tests/any_function_local_struct_goroutines"
+}
+
 @test "any_interface_static_assertion" {
     run_test "tests/any_interface_static_assertion"
 }

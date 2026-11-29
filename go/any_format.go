@@ -17,6 +17,11 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 	}
 	switch t := types.Unalias(typ).(type) {
 	case *types.Named:
+		if anonymous, local := functionLocalStructRustType(t); local && anonymous != "" {
+			// A struct type declared in a function prints as the
+			// anonymous struct it is written as (#413).
+			return anyFormatArm{expr: `format!("{}", v)`, fields: true}, true
+		}
 		if anyFormatTypeIsLocalStruct(t) {
 			text := typeHasGoStringMethod(t) || isConcreteGoErrorValue(t)
 			return anyFormatArm{expr: `format!("{}", v)`, text: text, fields: !text}, true
