@@ -1460,6 +1460,14 @@ run_xfail_test() {
     run_test "tests/defined_bool_constants_goroutines"
 }
 
+@test "defined_bool_map_keys" {
+    run_test "tests/defined_bool_map_keys"
+}
+
+@test "defined_bool_map_keys_goroutines" {
+    run_test "tests/defined_bool_map_keys_goroutines"
+}
+
 @test "defined_byte_slice_conversions" {
     run_test "tests/defined_byte_slice_conversions"
 }
