@@ -120,16 +120,22 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub struct GoLocalPtrKey<T>(pub Arc<Mutex<Option<T>>>);
+// The pointer's cell, and whether it was a nil pointer, a cell that held
+// nothing, when the key was made: every nil pointer is one key (#441).
+pub struct GoLocalPtrKey<T>(pub Arc<Mutex<Option<T>>>, bool);
 
 impl<T> Clone for GoLocalPtrKey<T> {
-    fn clone(&self) -> Self { GoLocalPtrKey(self.0.clone()) }
+    fn clone(&self) -> Self { GoLocalPtrKey(self.0.clone(), self.1) }
 }
 
 impl<T> GoLocalPtrKey<T> {
-    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { GoLocalPtrKey(value) }
+    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); GoLocalPtrKey(value, __nil) }
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { GoLocalPtrKey(value, false) }
     pub fn value(&self) -> Arc<Mutex<Option<T>>> { self.0.clone() }
-    fn addr(&self) -> usize { Arc::as_ptr(&self.0) as usize }
+    fn addr(&self) -> usize { if self.1 { 0 } else { Arc::as_ptr(&self.0) as usize } }
 }
 
 impl<T> PartialEq for GoLocalPtrKey<T> {

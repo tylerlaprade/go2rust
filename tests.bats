@@ -3336,6 +3336,14 @@ run_xfail_test() {
     run_test "tests/nil_mutex_pointer_fields_goroutines"
 }
 
+@test "nil_pointer_map_key" {
+    run_test "tests/nil_pointer_map_key"
+}
+
+@test "nil_pointer_map_key_goroutines" {
+    run_test "tests/nil_pointer_map_key_goroutines"
+}
+
 @test "nil_receiver_method_in_other_file" {
     run_test "tests/nil_receiver_method_in_other_file"
 }
