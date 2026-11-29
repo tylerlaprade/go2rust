@@ -508,6 +508,14 @@ run_xfail_test() {
     run_test "tests/any_fixed_array_copy"
 }
 
+@test "any_function_local_struct" {
+    run_test "tests/any_function_local_struct"
+}
+
+@test "any_function_local_struct_goroutines" {
+    run_test "tests/any_function_local_struct_goroutines"
+}
+
 @test "any_interface_static_assertion" {
     run_test "tests/any_interface_static_assertion"
 }
@@ -2818,6 +2826,14 @@ run_xfail_test() {
 
 @test "map_value_copy_semantics" {
     run_test "tests/map_value_copy_semantics"
+}
+
+@test "map_value_field_copy" {
+    run_test "tests/map_value_field_copy"
+}
+
+@test "map_value_field_copy_goroutines" {
+    run_test "tests/map_value_field_copy_goroutines"
 }
 
 @test "map_value_handle_return" {
@@ -5482,6 +5498,14 @@ run_xfail_test() {
 
 @test "typed_pointer_var_shares_pointee_goroutines" {
     run_test "tests/typed_pointer_var_shares_pointee_goroutines"
+}
+
+@test "typed_var_call_initializer" {
+    run_test "tests/typed_var_call_initializer"
+}
+
+@test "typed_var_call_initializer_goroutines" {
+    run_test "tests/typed_var_call_initializer_goroutines"
 }
 
 @test "types_config_check_bridge" {
