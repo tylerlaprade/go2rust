@@ -101,3 +101,27 @@ func main() {
 		t.Fatalf("both local types are hoisted:\n%s", rust)
 	}
 }
+
+// TestBindingDoesNotShadowHoistedLocalType checks that a binding named as a
+// hoisted local type, the tuple struct n, is renamed, as one named as a
+// package-level tuple struct is.
+func TestBindingDoesNotShadowHoistedLocalType(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func f(n int) int { return n * 2 }
+
+func main() {
+	type n int
+	var x n = 1
+	fmt.Println(x, f(3))
+}
+`)
+	if !strings.Contains(rust, "\npub struct n(") {
+		t.Fatalf("the local type is hoisted:\n%s", rust)
+	}
+	if strings.Contains(rust, "fn f(n: ") || strings.Contains(rust, "fn f(mut n: ") {
+		t.Fatalf("f's parameter must not shadow the tuple struct n:\n%s", rust)
+	}
+}

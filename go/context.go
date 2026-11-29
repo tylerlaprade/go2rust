@@ -1217,6 +1217,29 @@ func localScalarTypeIsHoisted(obj types.Object) bool {
 	return counts[typeName.Name()] == 1
 }
 
+var hoistedLocalScalarTypeNames = map[*types.Info]map[string]bool{}
+
+// isHoistedLocalScalarTypeName reports whether name is the name of a
+// function-local defined basic type the package hoists to the top level as
+// a tuple struct, which a binding of that name must not shadow.
+func isHoistedLocalScalarTypeName(name string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	names, ok := hoistedLocalScalarTypeNames[typeInfo.info]
+	if !ok {
+		names = map[string]bool{}
+		for _, def := range typeInfo.info.Defs {
+			if typeName, ok := def.(*types.TypeName); ok && localScalarTypeIsHoisted(typeName) {
+				names[typeName.Name()] = true
+			}
+		}
+		hoistedLocalScalarTypeNames[typeInfo.info] = names
+	}
+	return names[name]
+}
+
 // RegisterAnyEqType records that the program boxes a value of Go type typ
 // into an interface, so go_any_values_eq can compare two of them (#423).
 func RegisterAnyEqType(typ types.Type) {

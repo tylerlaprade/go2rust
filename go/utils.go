@@ -472,7 +472,9 @@ func isPackageTupleStructTypeName(s string) bool {
 	}
 	tn, ok := typeInfo.pkg.Scope().Lookup(s).(*types.TypeName)
 	if !ok {
-		return false
+		// A defined basic type declared in a function and hoisted to the
+		// top level is a tuple struct there too.
+		return isHoistedLocalScalarTypeName(s)
 	}
 	named, ok := tn.Type().(*types.Named)
 	if !ok {
