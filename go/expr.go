@@ -11673,6 +11673,11 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 	}
 
 	if (fieldExpr != nil && isEmptyInterfaceExpr(fieldExpr)) || isEmptyInterfaceType(expectedFieldType) {
+		if ident, ok := unwrapParens(value).(*ast.Ident); ok && ident.Name == "nil" {
+			// R{nil}: a nil interface field is a cell that holds nothing.
+			WriteWrappedNone(out)
+			return
+		}
 		if writeEmptyInterfaceHandleClone(out, value) {
 			return
 		}

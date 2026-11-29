@@ -2182,6 +2182,24 @@ func writeTypeNameFormatArg(out *strings.Builder, arg ast.Expr) {
 }
 
 func transpileFormatArg(out *strings.Builder, arg ast.Expr, argIndex int, charIndices []int, typeNameIndices []int, unicodeIndices []int, pointerIndices []int, hexFormats map[int]string, stringIndices []int) {
+	if !printArgPlusV {
+		transpileFormatArgValue(out, arg, argIndex, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
+		return
+	}
+	var value strings.Builder
+	transpileFormatArgValue(&value, arg, argIndex, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
+	if strings.Contains(value.String(), "format_any") {
+		// %+v of a value an interface holds, or that holds interfaces:
+		// the structs in it print their field names (#330).
+		out.WriteString("go_format_plus(true, || ")
+		out.WriteString(value.String())
+		out.WriteString(")")
+		return
+	}
+	out.WriteString(value.String())
+}
+
+func transpileFormatArgValue(out *strings.Builder, arg ast.Expr, argIndex int, charIndices []int, typeNameIndices []int, unicodeIndices []int, pointerIndices []int, hexFormats map[int]string, stringIndices []int) {
 	// The nil literal is a nil interface value, which %v and %T print as
 	// <nil>.
 	if ident, ok := unwrapParens(arg).(*ast.Ident); ok && ident.Name == "nil" {

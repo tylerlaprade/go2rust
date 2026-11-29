@@ -1343,13 +1343,21 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 		rustTypes = append(rustTypes, rustType)
 	}
 	slices.Sort(rustTypes)
+	plusV := packageFormatsWithPlusV()
 	for _, rustType := range rustTypes {
 		trackImportsForAnyPayloadType(rustType)
 		out.WriteString("    } else if let Some(v) = value.downcast_ref::<")
 		out.WriteString(rustType)
 		out.WriteString(">() {\n")
 		out.WriteString("        ")
-		out.WriteString(anyFormatArms[rustType].expr)
+		arm := anyFormatArms[rustType]
+		if plusV && arm.fields && !arm.text && arm.expr == `format!("{}", v)` {
+			// A struct held in an interface prints its field names under
+			// %+v, as its Display does when asked for {:#} (#330).
+			out.WriteString(`if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }`)
+		} else {
+			out.WriteString(arm.expr)
+		}
 		out.WriteString("\n")
 	}
 	// A value of a type with no case above cannot be printed yet. Stop
@@ -1363,6 +1371,9 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 	out.WriteString("        panic!(\"go2rust: cannot print this value held in an interface: its type has no formatting case yet\")\n")
 	out.WriteString("    }\n")
 	out.WriteString("}\n")
+	if plusV {
+		generateFormatPlusFlag(out)
+	}
 	if !pointerArms && nestedEntry {
 		out.WriteString("\n// Prints a value held inside the one being printed. Nothing this program\n")
 		out.WriteString("// puts in an interface prints differently there.\n")
@@ -1370,6 +1381,31 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 		out.WriteString("    format_any(value)\n")
 		out.WriteString("}\n")
 	}
+}
+
+// generateFormatPlusFlag writes the flag %+v sets while it prints a value
+// that an interface holds, or that holds interfaces: format_any prints a
+// struct in it with its field names while the flag is set (#330).
+func generateFormatPlusFlag(out *strings.Builder) {
+	out.WriteString(`
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let __saved = GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus));
+    let __result = __print();
+    GO_FORMAT_PLUS.with(|__flag| __flag.set(__saved));
+    __result
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+`)
 }
 
 func sortedAnyCloneTypes(anyCloneTypes map[string]bool) []string {

@@ -825,6 +825,24 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     }
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let __saved = GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus));
+    let __result = __print();
+    GO_FORMAT_PLUS.with(|__flag| __flag.set(__saved));
+    __result
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 // Prints a value held inside the one being printed. Nothing this program
 // puts in an interface prints differently there.
 fn format_any_nested(value: &(dyn Any + Send + Sync)) -> String {
@@ -1209,7 +1227,7 @@ impl S {
 impl std::fmt::Display for S {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", match self.v.lock().unwrap().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", match self.v.lock().unwrap().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() }));
         if __go_plus {
             return write!(f, "{{V:{}}}", __go_fmt_0);
         }
