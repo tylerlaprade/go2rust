@@ -1106,7 +1106,7 @@ fn main() {
             let __select_ok = __select_recv.is_some();
             let write = match __select_recv { Some(__v) => __v, None => Default::default() };
             let mut write = Arc::new(Mutex::new(Some(write)));
-            { let __map_key = (*{ let __field = (*write.lock().unwrap().as_ref().unwrap()).key.clone(); __field }.lock().unwrap().as_ref().unwrap()); let __map_value = Arc::new(Mutex::new(Some((*(*write.lock().unwrap().as_ref().unwrap()).val.lock().unwrap().as_ref().unwrap()).clone()))); (*state.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+            { let __map_key = (*{ let __field = (*write.lock().unwrap().as_ref().unwrap()).key.clone(); __field }.lock().unwrap().as_ref().unwrap()); let __map_value = Arc::new(Mutex::new((*write.lock().unwrap().as_ref().unwrap()).val.lock().unwrap().as_ref().map(|__go_field| __go_field.clone()))); (*state.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
             { let __channel = (*write.lock().unwrap().as_ref().unwrap()).resp.clone(); __channel }.send(true);
             break;
         }
