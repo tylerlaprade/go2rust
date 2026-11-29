@@ -283,6 +283,8 @@ func main() {
 	tail := &head
 	n := &Node{v: 1}
 	*tail, tail = n, &n.next
+	counts := map[string]int{}
+	*p, counts["x"] = map[string]int{}, 1
 	_, _ = ok, head
 }
 `)
@@ -300,8 +302,13 @@ func main() {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
+	// counts["x"] is written through the map counts held before the slot
+	// was set.
+	if !strings.Contains(out, "map[string]int = counts") || !strings.Contains(out, "string = \"x\"") {
+		t.Errorf("counts and \"x\" should be read before the slot is set:\n%s", out)
+	}
 	// A target after *tail is written after tail's slot is set.
-	if set, after := strings.LastIndex(out, ".set(__slot_v"), strings.Index(out, "tail = __slot_v"); set < 0 || after < 0 || set > after {
+	if read, after := strings.Index(out, ":= tail"), strings.Index(out, "tail = __slot_v"); read < 0 || after < read || !strings.Contains(out[read:after], ".set(__slot_v") {
 		t.Errorf("the targets should be written left to right:\n%s", out)
 	}
 	// tail's slot is read before the assignment, and tail is rebound

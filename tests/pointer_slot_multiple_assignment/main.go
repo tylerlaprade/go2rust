@@ -9,6 +9,8 @@ import (
 // makes only m nil, and leaves the map already sent on queued as it was;
 // *tail, tail = n, &n.next sets the old tail before tail moves on.
 
+type box struct{ m map[string]int }
+
 type Node struct {
 	v    int
 	next *Node
@@ -63,6 +65,19 @@ func main() {
 	var tag string
 	*pm, tag = map[string]int{"third": 3}, "t"
 	fmt.Println(m, tag)
+
+	// A target's operands are read before any slot is set: m["x"] goes
+	// into the map m held before *pmm replaced it.
+	mm := map[string]int{"old": 1}
+	pmm := &mm
+	*pmm, mm["x"] = map[string]int{"new": 2}, 3
+	fmt.Println(mm)
+	var bx box
+	pb := &bx.m
+	bx.m = map[string]int{}
+	arr := [2]int{}
+	*pb, arr[1], bx.m["y"] = map[string]int{"z": 1}, 9, 4
+	fmt.Println(bx.m, arr)
 
 	counts := map[string]int{"k": 1}
 	pc := &counts

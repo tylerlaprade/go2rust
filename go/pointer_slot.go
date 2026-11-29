@@ -1236,9 +1236,17 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 				r.fail("a target after *pp in a multiple assignment cannot name %s", r.typeOf(target))
 				return nil
 			}
+			// The target's operands are read first too, so a slot set
+			// before it, *p, m["x"] = v, w with p == &m, leaves the map
+			// m["x"] writes into as it was.
+			captured, captures, ok := r.captureAssignTarget(target)
+			if !ok {
+				return nil
+			}
+			operands = append(operands, captures...)
 			value := r.tempName("v")
 			decls = append(decls, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(value)}, Type: targetType}}}})
-			writes = append(writes, &ast.AssignStmt{Lhs: []ast.Expr{target}, Tok: token.ASSIGN, Rhs: []ast.Expr{ast.NewIdent(value)}})
+			writes = append(writes, &ast.AssignStmt{Lhs: []ast.Expr{captured}, Tok: token.ASSIGN, Rhs: []ast.Expr{ast.NewIdent(value)}})
 			lhs[index] = ast.NewIdent(value)
 			continue
 		}
@@ -1265,6 +1273,65 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 	}
 	list := append(append(operands, decls...), &ast.AssignStmt{Lhs: lhs, Tok: token.ASSIGN, Rhs: assign.Rhs})
 	return &ast.BlockStmt{List: append(list, writes...)}
+}
+
+// captureAssignTarget returns target, an assignment's destination, written
+// through variables that hold its operands, and the statements that read
+// them: m[k] becomes __o[__i] after __o := m and __i := k, a.f of a struct
+// value a becomes __o.f after __o := &a, and *q becomes *__o after __o := q.
+// A plain variable is written as it is.
+func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []ast.Stmt, bool) {
+	var captures []ast.Stmt
+	capture := func(e ast.Expr, address bool) (ast.Expr, bool) {
+		t := r.typeOf(e)
+		if t == nil {
+			r.fail("a target's operand has no type")
+			return nil, false
+		}
+		t = types.Default(t)
+		if address {
+			t = types.NewPointer(t)
+			e = &ast.UnaryExpr{Op: token.AND, X: e}
+		}
+		typeExpr, ok := r.typeExpr(t)
+		if !ok {
+			r.fail("a target's operand cannot name %s", t)
+			return nil, false
+		}
+		name := r.tempName("o")
+		captures = append(captures, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{e}}}}})
+		return ast.NewIdent(name), true
+	}
+	switch t := ast.Unparen(target).(type) {
+	case *ast.Ident:
+		return target, nil, true
+	case *ast.IndexExpr:
+		_, isArray := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Array)
+		owner, ok := capture(t.X, isArray)
+		if !ok {
+			return nil, nil, false
+		}
+		index, ok := capture(t.Index, false)
+		if !ok {
+			return nil, nil, false
+		}
+		return &ast.IndexExpr{X: owner, Index: index}, captures, true
+	case *ast.SelectorExpr:
+		_, isPointer := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Pointer)
+		owner, ok := capture(t.X, !isPointer)
+		if !ok {
+			return nil, nil, false
+		}
+		return &ast.SelectorExpr{X: owner, Sel: ast.NewIdent(t.Sel.Name)}, captures, true
+	case *ast.StarExpr:
+		pointer, ok := capture(t.X, false)
+		if !ok {
+			return nil, nil, false
+		}
+		return &ast.StarExpr{X: pointer}, captures, true
+	}
+	r.fail("a target after *pp in a multiple assignment is a %T", target)
+	return nil, nil, false
 }
 
 // slotLiteral is the slot whose functions read target() and assign it.
