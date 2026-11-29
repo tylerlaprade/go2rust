@@ -917,21 +917,24 @@ impl std::fmt::Display for __ptrSlot_map_string_int {
 
 
 pub(crate) struct GoGlobal<T> {
-    value: std::cell::UnsafeCell<Option<T>>,
+    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,
 }
 unsafe impl<T> Sync for GoGlobal<T> {}
 impl<T> GoGlobal<T> {
     pub(crate) const fn new() -> Self {
         Self { value: std::cell::UnsafeCell::new(None) }
     }
+    fn handle(&'static self) -> &'static std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        unsafe { (*self.value.get()).get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(None))) }
+    }
     pub(crate) fn borrow(&'static self) -> &'static Option<T> {
-        unsafe { &*self.value.get() }
+        unsafe { &*self.handle().as_ptr() }
     }
     pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {
-        unsafe { &mut *self.value.get() }
+        unsafe { &mut *self.handle().as_ptr() }
     }
-    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {
-        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))
+    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        self.handle().clone()
     }
 }
 
