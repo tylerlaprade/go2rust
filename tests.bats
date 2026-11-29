@@ -5420,6 +5420,14 @@ run_xfail_test() {
     run_test "tests/typed_pointer_var_shares_pointee_goroutines"
 }
 
+@test "typed_var_call_initializer" {
+    run_test "tests/typed_var_call_initializer"
+}
+
+@test "typed_var_call_initializer_goroutines" {
+    run_test "tests/typed_var_call_initializer_goroutines"
+}
+
 @test "types_config_check_bridge" {
     run_test "tests/types_config_check_bridge"
 }

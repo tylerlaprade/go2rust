@@ -15860,6 +15860,12 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									} else if valueSpec.Type == nil && callReturnsBareScalar(call) {
 										registerBareShortDecl(name)
 										TranspileExpression(out, call)
+									} else if callReturnsBareScalar(call) {
+										// var x int = f(): the typed variable is a cell,
+										// which takes the scalar f returns bare.
+										WriteWrapperPrefix(out)
+										TranspileExpression(out, call)
+										WriteWrapperSuffix(out)
 									} else if writeBareBuiltinShortDeclInitializer(out, call, name) {
 										// len/cap/min/max var initializers use normal Go value wrappers.
 									} else {
