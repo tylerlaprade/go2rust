@@ -234,7 +234,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			_, goPtrSliceField := sliceElemPtrSliceFieldInfoForStructField(nil, structType, structName, typeName)
 			_, goPtrArrayField := goPtrArrayFieldInfoForStructField(nil, structType, structName, typeName)
 			fields = append(fields, fieldEntry{
-				name:                      typeName,
+				name:                      ToSnakeCase(typeName),
 				goName:                    typeName,
 				isEmbedded:                true,
 				isSlice:                   isSlice,
@@ -268,7 +268,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 
 	writeDisplayFieldValue := func(f fieldEntry) {
 		if f.methodsHidden {
-			writeStructDisplayHiddenMethodsField(out, ToSnakeCase(f.name), f.hiddenShape, f.hiddenKind)
+			writeStructDisplayHiddenMethodsField(out, f.name, f.hiddenShape, f.hiddenKind)
 			return
 		}
 		if f.isInterface {
@@ -278,113 +278,113 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			// a pointer as its address. format_any_nested knows that.
 			NeedFormatAnyNested()
 			out.WriteString("match self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			WriteBorrowMethod(out, false)
 			out.WriteString(".as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => \"<nil>\".to_string() }")
 		} else if f.isError {
 			// The same for an error field: nil until something fails.
 			out.WriteString("match self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			WriteBorrowMethod(out, false)
 			out.WriteString(".as_ref() { Some(__v) => format!(\"{}\", __v), None => \"<nil>\".to_string() }")
 		} else if f.isFunction {
 			out.WriteString("\"<func>\"")
 		} else if f.funcSlice {
 			out.WriteString("{ let __guard = self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			WriteBorrowMethod(out, false)
 			out.WriteString("; match __guard.as_ref() { Some(__v) => format!(\"[{}]\", std::iter::repeat(\"<func>\").take(__v.len()).collect::<Vec<_>>().join(\" \")), None => \"[]\".to_string() } }")
 		} else if f.isMap && f.mapType != nil {
 			writeMapDisplayForType(out, f.mapType, func() {
 				out.WriteString("self.")
-				out.WriteString(ToSnakeCase(f.name))
+				out.WriteString(f.name)
 			})
 		} else if f.isMap && f.mapArrayFormatter != "" {
 			writeMapOfArraysDisplay(out, f.mapArrayFormatter, func() {
 				out.WriteString("self.")
-				out.WriteString(ToSnakeCase(f.name))
+				out.WriteString(f.name)
 			})
 		} else if f.isMap && f.mapOpaque {
 			out.WriteString("\"<map>\"")
 		} else if f.isMap {
 			NeedFormatMap()
 			out.WriteString("format_map(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.zeroLenArray {
 			out.WriteString("\"[]\"")
 		} else if f.nestedSliceWrapped {
 			NeedFormatNestedSliceWrapped()
 			out.WriteString("format_nested_slice_wrapped(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.nestedPointerSlice {
 			NeedFormatNestedPointerSlice()
 			out.WriteString("format_nested_pointer_slice(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.nestedPointerSliceWrapped {
 			NeedFormatNestedPointerSliceWrapped()
 			out.WriteString("format_nested_pointer_slice_wrapped(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.nestedSlice {
 			NeedFormatNestedSlice()
 			out.WriteString("format_nested_slice(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.goPtr {
 			out.WriteString("{ if self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(".is_nil() { \"<nil>\".to_string() } else { \"<ptr>\".to_string() } }")
 		} else if f.goPtrSlice || f.goPtrArray {
 			out.WriteString("{ let __guard = self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			WriteBorrowMethod(out, false)
 			out.WriteString("; match __guard.as_ref() { Some(__v) => format!(\"[{}]\", __v.iter().map(|__p| if __p.is_nil() { \"<nil>\".to_string() } else { \"<ptr>\".to_string() }).collect::<Vec<_>>().join(\" \")), None => \"[]\".to_string() } }")
 		} else if f.ptrToPtrSlice {
 			NeedFormatSlice()
 			out.WriteString("format_slice_wrapped(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.ptrToSlice {
 			NeedFormatSlice()
 			out.WriteString("format_slice(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.ptrSlice {
 			NeedFormatSlice()
 			out.WriteString("format_slice_wrapped(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.anySlice {
 			NeedFormatAnySlice()
 			out.WriteString("format_any_slice(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.interfaceSlice {
 			NeedFormatSliceWrappedStringer()
 			out.WriteString("format_slice_wrapped_stringer(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else if f.isPointer {
 			out.WriteString("{ let __guard = self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			WriteBorrowMethod(out, false)
 			out.WriteString("; match __guard.as_ref() { Some(__v) => format!(\"{:p}\", __v as *const _), None => \"<nil>\".to_string() } }")
 		} else if f.sliceOfMaps {
 			writeSliceOfMapsDisplay(out, func() {
 				out.WriteString("self.")
-				out.WriteString(ToSnakeCase(f.name))
+				out.WriteString(f.name)
 			}, f.mapNilText)
 		} else if f.isSlice {
 			NeedFormatSlice()
 			out.WriteString("format_slice(&self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			out.WriteString(")")
 		} else {
 			out.WriteString("(*self.")
-			out.WriteString(ToSnakeCase(f.name))
+			out.WriteString(f.name)
 			WriteBorrowMethod(out, false)
 			out.WriteString(".as_ref().unwrap())")
 		}

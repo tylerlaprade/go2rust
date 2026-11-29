@@ -868,6 +868,22 @@ run_xfail_test() {
     run_test "tests/cap_struct_slice_field"
 }
 
+@test "case_colliding_field_import_alias" {
+    run_test "tests/case_colliding_field_import_alias"
+}
+
+@test "case_colliding_field_names" {
+    run_test "tests/case_colliding_field_names"
+}
+
+@test "case_colliding_field_names_dependency" {
+    run_test "tests/case_colliding_field_names_dependency"
+}
+
+@test "case_colliding_field_names_goroutines" {
+    run_test "tests/case_colliding_field_names_goroutines"
+}
+
 @test "case_table_lookup_with_named_arrays" {
     run_test "tests/case_table_lookup_with_named_arrays"
 }
