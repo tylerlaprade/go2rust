@@ -516,3 +516,33 @@ func main() {
 		t.Errorf("tail's slot should be read before tail is rebound:\n%s", out)
 	}
 }
+
+// TestPointerSlotsCoverASelectReceive checks that case *p, ok = <-ch, with
+// p a *map, receives into temporaries and sets p's slot first thing in the
+// case's body, where Go assigns the targets once the case is chosen.
+func TestPointerSlotsCoverASelectReceive(t *testing.T) {
+	out, ok := rewritePointerSlotsSource(t, `package main
+
+func main() {
+	ch := make(chan map[string]int, 1)
+	ch <- map[string]int{}
+	var target map[string]int
+	p := &target
+	var ok bool
+	select {
+	case *p, ok = <-ch:
+		(*p)["t"] = 2
+	}
+	_ = ok
+}
+`)
+	if !ok {
+		t.Fatal("the rewrite kept the file")
+	}
+	comm := strings.Index(out, ":= <-ch:")
+	set := strings.Index(out, ".set(")
+	body := strings.Index(out, `p.get())["t"] = 2`)
+	if comm < 0 || set < comm || body < set {
+		t.Fatalf("the case should receive into temporaries and set the slot first:\n%s", out)
+	}
+}

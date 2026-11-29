@@ -936,6 +936,14 @@ run_xfail_test() {
     run_test "tests/channel_of_map_handles"
 }
 
+@test "channel_of_map_handles_more_targets" {
+    run_test "tests/channel_of_map_handles_more_targets"
+}
+
+@test "channel_of_map_handles_more_targets_goroutines" {
+    run_test "tests/channel_of_map_handles_more_targets_goroutines"
+}
+
 @test "channel_of_map_handles_receive_targets" {
     run_test "tests/channel_of_map_handles_receive_targets"
 }

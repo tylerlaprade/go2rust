@@ -92,6 +92,7 @@ func rewritePointerSlots(path string, files []*ast.File, fset *token.FileSet, in
 		unboxableVars:    map[*types.Var]bool{},
 		sourceNames:      map[string]bool{},
 		multiAssignSlots: map[*ast.AssignStmt]map[int]*pointerSlot{},
+		commPrefix:       map[*ast.CommClause]ast.Stmt{},
 	}
 	for _, file := range copies {
 		ast.Inspect(file, func(n ast.Node) bool {
@@ -306,6 +307,10 @@ type pointerSlotRewriter struct {
 	// multiAssignSlots are the slots of the *pp targets of each multiple
 	// assignment slotActionMultiAssign rewrites, by the target's index.
 	multiAssignSlots map[*ast.AssignStmt]map[int]*pointerSlot
+	// commPrefix holds, for a select case whose receive assigns *pp, the
+	// statement that assigns it from the case's temporaries, which goes
+	// first in the case's body.
+	commPrefix map[*ast.CommClause]ast.Stmt
 }
 
 func (r *pointerSlotRewriter) fail(format string, args ...any) {
@@ -917,9 +922,22 @@ func (r *pointerSlotRewriter) statementCanBecomeBlock(i int) bool {
 	case *ast.BlockStmt, *ast.CaseClause, *ast.LabeledStmt:
 		return true
 	case *ast.CommClause:
-		return parent.Comm != r.stack[i]
+		// A select case's receive, *pp, ok = <-ch, receives into
+		// temporaries, and its body starts with the assignment from them.
+		return parent.Comm != r.stack[i] || commReceiveAssign(r.stack[i])
 	}
 	return false
+}
+
+// commReceiveAssign reports whether n is a select case's receive that
+// assigns, v, ok = <-ch, rather than declaring.
+func commReceiveAssign(n ast.Node) bool {
+	assign, ok := n.(*ast.AssignStmt)
+	if !ok || assign.Tok != token.ASSIGN || len(assign.Rhs) != 1 {
+		return false
+	}
+	recv, ok := ast.Unparen(assign.Rhs[0]).(*ast.UnaryExpr)
+	return ok && recv.Op == token.ARROW
 }
 
 // contextTarget returns the type the value at stack[i] is converted to
@@ -1098,9 +1116,41 @@ func (r *pointerSlotRewriter) apply(file *ast.File) {
 			return false
 		}
 		n := c.Node()
+		if clause, ok := n.(*ast.CommClause); ok {
+			if first, ok := r.commPrefix[clause]; ok {
+				clause.Body = append([]ast.Stmt{first}, clause.Body...)
+			}
+			return true
+		}
 		action, ok := r.actions[n]
 		if !ok || action.kind == slotActionSkip {
 			return true
+		}
+		if assign, ok := n.(*ast.AssignStmt); ok && (action.kind == slotActionAssign || action.kind == slotActionMultiAssign) {
+			if clause, ok := c.Parent().(*ast.CommClause); ok && clause.Comm == n {
+				// case *pp, ok = <-ch: receive into temporaries, and
+				// assign the targets from them first thing in the body,
+				// as Go assigns them once the case is chosen.
+				names := make([]ast.Expr, len(assign.Lhs))
+				values := make([]ast.Expr, len(assign.Lhs))
+				for i := range assign.Lhs {
+					name := r.tempName("r")
+					names[i] = ast.NewIdent(name)
+					values[i] = ast.NewIdent(name)
+				}
+				fromTemps := &ast.AssignStmt{Lhs: assign.Lhs, Tok: token.ASSIGN, Rhs: values}
+				if slots, ok := r.multiAssignSlots[assign]; ok {
+					r.multiAssignSlots[fromTemps] = slots
+				}
+				first, _ := r.rewriteNode(fromTemps, action).(ast.Stmt)
+				if first == nil {
+					r.fail("a select case's receive into *pp")
+					return false
+				}
+				r.commPrefix[clause] = first
+				c.Replace(&ast.AssignStmt{Lhs: names, Tok: token.DEFINE, Rhs: assign.Rhs})
+				return true
+			}
 		}
 		if replacement := r.rewriteNode(n, action); replacement != nil {
 			c.Replace(replacement)

@@ -1,0 +1,7 @@
+true 2
+map[x:1]
+2
+map[i:5] true
+map[y:7]
+true 2
+3

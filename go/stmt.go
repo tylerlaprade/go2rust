@@ -3059,13 +3059,13 @@ func blockIdentAssigned(body *ast.BlockStmt, name string) bool {
 			return false
 		case *ast.AssignStmt:
 			for _, lhs := range node.Lhs {
-				if ident, ok := lhs.(*ast.Ident); ok && ident.Name == name {
+				if ident, ok := unwrapParens(lhs).(*ast.Ident); ok && ident.Name == name {
 					assigned = true
 					return false
 				}
 			}
 		case *ast.IncDecStmt:
-			if ident, ok := node.X.(*ast.Ident); ok && ident.Name == name {
+			if ident, ok := unwrapParens(node.X).(*ast.Ident); ok && ident.Name == name {
 				assigned = true
 				return false
 			}
@@ -12218,20 +12218,118 @@ func writePointerDerefMapFromReceivedHandle(out *strings.Builder, star *ast.Star
 // the package defines: the variable's cell holds the newtype around the
 // received map's handle (#346).
 func writeDefinedMapVarFromReceive(out *strings.Builder, declType ast.Expr, value ast.Expr) bool {
-	typeIdent, ok := declType.(*ast.Ident)
 	typeInfo := GetTypeInfo()
-	if !ok || typeInfo == nil {
+	if typeInfo == nil || declType == nil {
 		return false
 	}
-	if _, _, isNamedMap := namedMapTypeFromType(typeInfo.GetType(declType)); !isNamedMap {
+	// The declared type, model.Counts as well as Counts, names the newtype
+	// through go/types.
+	return writeReceivedMapInDefinedMapCell(out, value, typeInfo.GetType(declType))
+}
+
+// writeCommaOkReceiveThroughTemps writes v, ok = <-ch, for a channel of
+// maps, through temporaries when a target needs them, and reports whether
+// it did: a target whose operands call, maps[index(ch)], has them run
+// first, before the receive, as Go runs calls left to right; and a value
+// target of interface type, dst, boxes the received map as an assignment
+// from a map variable does.
+func writeCommaOkReceiveThroughTemps(out *strings.Builder, s *ast.AssignStmt, unary *ast.UnaryExpr, fnType *ast.FuncType, fileSet *token.FileSet) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil || len(s.Lhs) != 2 || !channelElemIsMapHandle(unary.X) {
 		return false
 	}
-	WriteWrapperPrefix(out)
-	out.WriteString(RustTypeNameForUse(typeIdent.Name))
-	out.WriteString("(")
-	TranspileExpression(out, value)
-	out.WriteString(")")
-	WriteWrapperSuffix(out)
+	chanType, ok := types.Unalias(typeInfo.GetType(unary.X)).Underlying().(*types.Chan)
+	if !ok {
+		return false
+	}
+	targetCalls := false
+	for _, lhs := range s.Lhs {
+		if !isBlankIdentExpr(lhs) && expressionCallsOrReceives(lhs) {
+			targetCalls = true
+		}
+	}
+	valueToInterface := !isBlankIdentExpr(s.Lhs[0]) && types.IsInterface(typeInfo.GetType(s.Lhs[0]))
+	if !targetCalls && !valueToInterface {
+		return false
+	}
+	// Only a target whose calls sit in an index, a selector or an
+	// indirection can have them run first.
+	for _, lhs := range s.Lhs {
+		if isBlankIdentExpr(lhs) || !expressionCallsOrReceives(lhs) {
+			continue
+		}
+		switch t := unwrapParens(lhs).(type) {
+		case *ast.IndexExpr:
+			if typeInfo.GetType(t.X) == nil || typeInfo.GetType(t.Index) == nil {
+				return false
+			}
+		case *ast.SelectorExpr, *ast.StarExpr:
+		default:
+			return false
+		}
+	}
+	if vt := GetVarTable(); vt != nil {
+		vt.PushScope()
+		defer vt.PopScope()
+	}
+	newVar := func(pos token.Pos, name string, typ types.Type) (*ast.Ident, func() *ast.Ident) {
+		def := &ast.Ident{NamePos: pos, Name: name}
+		obj := types.NewVar(pos, typeInfo.pkg, name, typ)
+		typeInfo.info.Defs[def] = obj
+		typeInfo.info.Types[def] = types.TypeAndValue{Type: typ}
+		return def, func() *ast.Ident {
+			use := &ast.Ident{NamePos: pos, Name: name}
+			typeInfo.info.Uses[use] = obj
+			typeInfo.info.Types[use] = types.TypeAndValue{Type: typ}
+			return use
+		}
+	}
+	out.WriteString("{ ")
+	// The targets' calls first, in order: the index of maps[index(ch)] and
+	// the operand of a selector or an indirection that calls.
+	targets := make([]ast.Expr, len(s.Lhs))
+	for i, lhs := range s.Lhs {
+		targets[i] = lhs
+		if isBlankIdentExpr(lhs) || !expressionCallsOrReceives(lhs) {
+			continue
+		}
+		var parts []*ast.Expr
+		switch t := unwrapParens(lhs).(type) {
+		case *ast.IndexExpr:
+			copied := *t
+			parts = []*ast.Expr{&copied.X, &copied.Index}
+			targets[i] = &copied
+		case *ast.SelectorExpr:
+			copied := *t
+			parts = []*ast.Expr{&copied.X}
+			targets[i] = &copied
+		case *ast.StarExpr:
+			copied := *t
+			parts = []*ast.Expr{&copied.X}
+			targets[i] = &copied
+		}
+		for _, part := range parts {
+			if !expressionCallsOrReceives(*part) {
+				continue
+			}
+			partType := typeInfo.GetType(*part)
+			def, use := newVar((*part).Pos(), freshParallelAssignmentTempName("__recv_operand"), partType)
+			TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: (*part).Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{*part}}, fnType, fileSet)
+			out.WriteString(" ")
+			*part = use()
+		}
+	}
+	valueDef, valueUse := newVar(unary.Pos(), freshParallelAssignmentTempName("__recv_value"), chanType.Elem())
+	okDef, okUse := newVar(unary.Pos(), freshParallelAssignmentTempName("__recv_ok"), types.Typ[types.Bool])
+	TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{valueDef, okDef}, TokPos: s.TokPos, Tok: token.DEFINE, Rhs: []ast.Expr{unary}}, fnType, fileSet)
+	for i, value := range []func() *ast.Ident{valueUse, okUse} {
+		if isBlankIdentExpr(s.Lhs[i]) {
+			continue
+		}
+		out.WriteString(" ")
+		TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{targets[i]}, TokPos: s.TokPos, Tok: token.ASSIGN, Rhs: []ast.Expr{value()}}, fnType, fileSet)
+	}
+	out.WriteString(" }")
 	return true
 }
 
@@ -12243,6 +12341,17 @@ func writeMapHandleChannelSendValue(out *strings.Builder, ch ast.Expr, value ast
 		return false
 	}
 	chanType := types.Unalias(GetTypeInfo().GetType(ch)).Underlying().(*types.Chan)
+	if _, _, named := namedMapTypeForExpr(value); named && isUnnamedMapType(chanType.Elem()) {
+		// ch <- Counts{"x": 1} on a chan map[string]int sends the map's
+		// handle out of the newtype, which the literal is written as.
+		if _, literal := unwrapParens(value).(*ast.CompositeLit); literal {
+			out.WriteString("(")
+			TranspileExpression(out, value)
+			out.WriteString(").0")
+			return true
+		}
+		return writeNamedMapInnerHandleClone(out, value)
+	}
 	return writeMapHandleElementValue(out, value, chanType.Elem())
 }
 
@@ -13705,6 +13814,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				} else if isMapHandleChannelReceive(result) && returnSlotIsUnnamedMap(returnResultTypeExpr(fnType, i)) {
 					// return <-ch gives the received map's handle (#346).
 					TranspileExpression(out, result)
+				} else if resultType := returnResultTypeExpr(fnType, i); isMapHandleChannelReceive(result) && resultType != nil && GetTypeInfo() != nil && writeReceivedMapInDefinedMapCell(out, result, GetTypeInfo().GetType(resultType)) {
+					// return <-ch for a defined map result: the newtype
+					// around the received handle.
 				} else if isNil {
 					writeNilReturnValue(out, returnResultTypeExpr(fnType, i))
 				} else if writeEmptyInterfaceReturnConversion(out, result, returnResultTypeExpr(fnType, i)) {
@@ -14494,6 +14606,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString("false")
 					WriteWrapperSuffix(out)
 					out.WriteString(") }")
+				} else if writeCommaOkReceiveThroughTemps(out, s, unary, fnType, fileSet) {
+					// A target that calls, or that takes the value as an
+					// interface, is assigned from temporaries.
 				} else {
 					// Reassignment: value, ok = <-ch. A blank target discards its
 					// value.
