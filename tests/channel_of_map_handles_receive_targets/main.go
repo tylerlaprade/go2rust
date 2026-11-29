@@ -1,8 +1,8 @@
 package main
 
 // A map received from a channel of maps goes into a field, a map, an
-// array, an interface, a defined map type or a var declaration as the sent
-// map (#346).
+// array, an interface, a defined map type, a package-level variable or a
+// var declaration as the sent map (#346).
 
 import "fmt"
 
@@ -11,6 +11,8 @@ type Counts map[string]int
 type holder struct {
 	m map[string]int
 }
+
+var global map[string]int
 
 func total(c Counts) int {
 	n := 0
@@ -82,4 +84,23 @@ func main() {
 	var pair, y = <-ch, 1
 	pair["j"] = 10
 	fmt.Println(len(m), y)
+
+	var ok bool
+	ch <- m
+	global, ok = <-ch
+	global["k"] = 11
+	var into Counts
+	ch <- m
+	into, ok = <-ch
+	into["l"] = 12
+	var h2 holder
+	ch <- m
+	h2.m, ok = <-ch
+	h2.m["n"] = 13
+	fmt.Println(len(m), ok)
+	close(ch)
+	global, ok = <-ch
+	into, _ = <-ch
+	h2.m, _ = <-ch
+	fmt.Println(global == nil, into == nil, h2.m == nil, ok)
 }

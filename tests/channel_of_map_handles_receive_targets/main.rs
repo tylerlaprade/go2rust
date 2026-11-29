@@ -1098,6 +1098,51 @@ impl std::fmt::Display for holder {
 }
 
 
+pub(crate) struct GoGlobalMapSync<T> {
+    slot: std::sync::Mutex<std::sync::Arc<std::sync::Mutex<Option<T>>>>,
+}
+// A lock of the map, which keeps the map's handle while it is held.
+pub(crate) struct GoGlobalMapGuard<T: 'static> {
+    guard: std::sync::MutexGuard<'static, Option<T>>,
+    _handle: std::sync::Arc<std::sync::Mutex<Option<T>>>,
+}
+impl<T: 'static> std::ops::Deref for GoGlobalMapGuard<T> {
+    type Target = Option<T>;
+    fn deref(&self) -> &Option<T> { &self.guard }
+}
+impl<T: 'static> std::ops::DerefMut for GoGlobalMapGuard<T> {
+    fn deref_mut(&mut self) -> &mut Option<T> { &mut self.guard }
+}
+impl<T: 'static> GoGlobalMapSync<T> {
+    pub(crate) fn new() -> Self {
+        Self { slot: std::sync::Mutex::new(std::sync::Arc::new(std::sync::Mutex::new(None))) }
+    }
+    pub(crate) fn clone(&self) -> std::sync::Arc<std::sync::Mutex<Option<T>>> {
+        self.slot.lock().unwrap().clone()
+    }
+    // Assigning a map to the variable makes it that map's handle.
+    pub(crate) fn set(&self, handle: std::sync::Arc<std::sync::Mutex<Option<T>>>) {
+        *self.slot.lock().unwrap() = handle;
+    }
+    pub(crate) fn lock(&self) -> std::sync::LockResult<GoGlobalMapGuard<T>> {
+        let handle = self.clone();
+        // The guard keeps the handle, and is dropped before it.
+        let mutex: &'static std::sync::Mutex<Option<T>> = unsafe { &*std::sync::Arc::as_ptr(&handle) };
+        match mutex.lock() {
+            Ok(guard) => Ok(GoGlobalMapGuard { guard, _handle: handle }),
+            Err(poisoned) => Err(std::sync::PoisonError::new(GoGlobalMapGuard { guard: poisoned.into_inner(), _handle: handle })),
+        }
+    }
+}
+
+pub(crate) static global: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Arc<Mutex<Option<i64>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);
+
+
+fn __go_init_globals() {
+    *global.lock().unwrap() = Some(BTreeMap::new());
+}
+
+
 pub fn total(c: Arc<Mutex<Option<Counts>>>) -> i64 {
     let mut n = Arc::new(Mutex::new(Some(0i64)));
     for (_, v) in { let __range_holder = { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(Mutex::new(None))); std::mem::drop(__named_map_guard); __map_holder }; let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
@@ -1108,6 +1153,7 @@ pub fn total(c: Arc<Mutex<Option<Counts>>>) -> i64 {
 
 fn main() {
     go_install_panic_exit();
+    __go_init_all();
     let mut ch = GoChannel::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::new_buffered(2 as usize);
     let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64)))), ("b".to_string(), Arc::new(Mutex::new(Some(2i64))))]))));
 
@@ -1178,4 +1224,30 @@ fn main() {
     let mut pair = ch.recv().unwrap_or_default();let mut y = Arc::new(Mutex::new(Some(1i64)));
     { let __map_key = "j".to_string(); let __map_value = Arc::new(Mutex::new(Some(10))); (*pair.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*y.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+
+    let mut ok: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
+    ch.send(m.clone());
+    match ch.recv() { Some(v) => { { let new_val = v; global.set(new_val); } *ok.lock().unwrap() = Some(true); }, None => { { let new_val = Default::default(); global.set(new_val); } *ok.lock().unwrap() = Some(false); } };
+    { let __map_key = "k".to_string(); let __map_value = Arc::new(Mutex::new(Some(11))); (*global.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    let mut into: Arc<Mutex<Option<Counts>>> = Arc::new(Mutex::new(Some(Counts(Arc::new(Mutex::new(None))))));
+    ch.send(m.clone());
+    match ch.recv() { Some(v) => { *into.lock().unwrap() = Some(Counts(v)); *ok.lock().unwrap() = Some(true); }, None => { *into.lock().unwrap() = Some(Counts(Default::default())); *ok.lock().unwrap() = Some(false); } };
+    { let __map_key = "l".to_string(); let __map_value = Arc::new(Mutex::new(Some(12))); (*{ let __named_map = (*into.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    let mut h2: Arc<Mutex<Option<holder>>> = Arc::new(Mutex::new(Some(Default::default())));
+    ch.send(m.clone());
+    match ch.recv() { Some(v) => { (*h2.lock().unwrap().as_mut().unwrap()).m = v; *ok.lock().unwrap() = Some(true); }, None => { (*h2.lock().unwrap().as_mut().unwrap()).m = Default::default(); *ok.lock().unwrap() = Some(false); } };
+    { let __map_key = "n".to_string(); let __map_value = Arc::new(Mutex::new(Some(13))); (*(*h2.lock().unwrap().as_ref().unwrap()).m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    println!("{} {}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    ch.close();
+    match ch.recv() { Some(v) => { { let new_val = v; global.set(new_val); } *ok.lock().unwrap() = Some(true); }, None => { { let new_val = Default::default(); global.set(new_val); } *ok.lock().unwrap() = Some(false); } };
+    match ch.recv() { Some(v) => { *into.lock().unwrap() = Some(Counts(v)); }, None => { *into.lock().unwrap() = Some(Counts(Default::default())); } };
+    match ch.recv() { Some(v) => { (*h2.lock().unwrap().as_mut().unwrap()).m = v; }, None => { (*h2.lock().unwrap().as_mut().unwrap()).m = Default::default(); } };
+    println!("{} {} {} {}", format!("{}", { let __nil_result = (*global.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __map_holder = { let __named_map = (*into.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }; let __map_guard = __map_holder.lock().unwrap(); (*__map_guard).is_none() }), format!("{}", { let __nil_target = (*h2.lock().unwrap().as_ref().unwrap()).m.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+}
+
+pub(crate) fn __go_init_all() {
+    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    __GO_INIT_ONCE.call_once(|| {
+        self::__go_init_globals();
+    });
 }

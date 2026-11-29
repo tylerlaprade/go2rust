@@ -70,3 +70,33 @@ func main() {
 		t.Fatalf("a received map should not be wrapped again:\n%s", body)
 	}
 }
+
+// m, ok = <-ch into a package-level map sets it through the global's set,
+// and a defined map type's variable takes the handle in its newtype
+// (#346).
+func TestCommaOkMapReceiveIntoGlobalAndDefinedMap(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type Counts map[string]int
+
+var global map[string]int
+
+func main() {
+	ch := make(chan map[string]int, 2)
+	var ok bool
+	global, ok = <-ch
+	var c Counts
+	c, ok = <-ch
+	_, _ = c, ok
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	for _, want := range []string{
+		"Some(v) => { { let new_val = v; global.set(new_val); }",
+		"= Some(Counts(v));",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q:\n%s", want, body)
+		}
+	}
+}

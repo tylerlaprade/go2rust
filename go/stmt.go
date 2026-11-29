@@ -12049,6 +12049,35 @@ func returnSlotIsUnnamedMap(resultType ast.Expr) bool {
 	return resultType != nil && typeInfo != nil && isUnnamedMapType(typeInfo.GetType(resultType))
 }
 
+// writeReceivedMapHandleTarget writes m = <value> for a map handle received
+// from a channel of maps, as m, ok = <-ch does: a package-level map takes
+// it through its set, a variable of a defined map type in its newtype, and
+// any other map variable or field takes the handle (#346).
+func writeReceivedMapHandleTarget(out *strings.Builder, lhs ast.Expr, valueName string) {
+	if ident, ok := unwrapParens(lhs).(*ast.Ident); ok && packageGlobalIdentIsMapHandle(ident) {
+		out.WriteString("{ let new_val = ")
+		out.WriteString(valueName)
+		out.WriteString("; ")
+		out.WriteString(rustPackageGlobalName(ident.Name))
+		out.WriteString(".set(new_val); }")
+		return
+	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if named, _, ok := namedMapTypeFromType(typeInfo.GetType(lhs)); ok {
+			out.WriteString("*")
+			TranspileExpressionContext(out, lhs, LValue)
+			WriteBorrowMethod(out, true)
+			out.WriteString(" = Some(")
+			out.WriteString(RustTypeNameForUse(named.Obj().Name()))
+			out.WriteString("(")
+			out.WriteString(valueName)
+			out.WriteString("));")
+			return
+		}
+	}
+	writePointerHandleAssignmentTargetFromValueName(out, lhs, valueName)
+}
+
 // writeDefinedMapVarFromReceive writes var c Counts = <-ch for a map type
 // the package defines: the variable's cell holds the newtype around the
 // received map's handle (#346).
@@ -14351,7 +14380,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					if valueTarget && isMapHandleRecv {
 						// The map variable takes the received handle.
 						out.WriteString(" ")
-						writePointerHandleAssignmentTargetFromValueName(out, s.Lhs[0], "v")
+						writeReceivedMapHandleTarget(out, s.Lhs[0], "v")
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
@@ -14367,7 +14396,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(" }, None => {")
 					if valueTarget && isMapHandleRecv {
 						out.WriteString(" ")
-						writePointerHandleAssignmentTargetFromValueName(out, s.Lhs[0], "Default::default()")
+						writeReceivedMapHandleTarget(out, s.Lhs[0], "Default::default()")
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
