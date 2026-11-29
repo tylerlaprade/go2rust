@@ -11203,7 +11203,9 @@ func writeAnyHandleAssertionHandle(out *strings.Builder, expr ast.Expr) bool {
 		return false
 	}
 	if _, isElement := anySliceElementAssertionSource(e.X); isElement {
-		return false
+		// s[0].(map[string]int) of a []any: the element's box holds the
+		// map's handle too, which the assertion takes in place (#429).
+		return writeAnySliceElementPointerHandleAssertionValue(out, e, handleType)
 	}
 	out.WriteString("({ let val = ")
 	if ident, ok := e.X.(*ast.Ident); ok && ident.Name != "nil" {
