@@ -6303,11 +6303,22 @@ func writeMapKeyExpressionWithType(out *strings.Builder, expr ast.Expr, keyType 
 	if writeSliceElemPtrMapKeyExpression(out, expr) {
 		return
 	}
+	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && ident.Name == "nil" && keyType != nil {
+		if _, isPointer := types.Unalias(keyType).Underlying().(*types.Pointer); isPointer {
+			// m[nil]: the nil pointer's key, made from a cell that holds
+			// nothing (#441).
+			out.WriteString(goPtrKeyHelperNameForType(keyType))
+			out.WriteString("::new(")
+			writePointerKeyCell(out, expr)
+			out.WriteString(")")
+			return
+		}
+	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsPointer(expr) {
 		out.WriteString(goPtrKeyHelperNameForType(typeInfo.GetType(expr)))
 		out.WriteString("::new(")
-		TranspileExpressionContext(out, expr, LValue)
-		out.WriteString(".clone())")
+		writePointerKeyCell(out, expr)
+		out.WriteString(")")
 		return
 	}
 	if keyType != nil {
@@ -6357,8 +6368,8 @@ func writeMapAssignmentKeyExpressionWithRustType(out *strings.Builder, key ast.E
 	}
 	out.WriteString(keyHelper)
 	out.WriteString("::new(")
-	TranspileExpressionContext(out, key, LValue)
-	out.WriteString(".clone())")
+	writePointerKeyCell(out, key)
+	out.WriteString(")")
 	return true
 }
 

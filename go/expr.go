@@ -14051,8 +14051,8 @@ func writeMapLookupKeyWithRustType(out *strings.Builder, mapExpr ast.Expr, index
 	out.WriteString("&")
 	out.WriteString(mapPointerKeyHelperForMapExpr(keyHelper, mapExpr))
 	out.WriteString("::new(")
-	TranspileExpressionContext(out, index, LValue)
-	out.WriteString(".clone())")
+	writePointerKeyCell(out, index)
+	out.WriteString(")")
 	return true
 }
 
@@ -14106,6 +14106,17 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 	if writeInterfaceMapLookupKeyWithType(out, mapExpr, index, keyType) {
 		return
 	}
+	if ident, ok := unwrapParens(index).(*ast.Ident); ok && ident.Name == "nil" && keyType != nil {
+		if _, isPointer := types.Unalias(keyType).Underlying().(*types.Pointer); isPointer {
+			// m[nil] and delete(m, nil): the nil pointer's key (#441).
+			out.WriteString("&")
+			out.WriteString(mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(keyType), mapExpr, keyType))
+			out.WriteString("::new(")
+			writePointerKeyCell(out, index)
+			out.WriteString(")")
+			return
+		}
+	}
 	if ident, ok := index.(*ast.Ident); ok {
 		if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
 			if typeInfoIsPointerExpr(index) && !isPointerKeyRangeVarType(varType) {
@@ -14151,8 +14162,8 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 		}
 		out.WriteString(mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(typeInfo.GetType(index)), mapExpr, keyType))
 		out.WriteString("::new(")
-		TranspileExpressionContext(out, index, LValue)
-		out.WriteString(".clone())")
+		writePointerKeyCell(out, index)
+		out.WriteString(")")
 	} else if keyType != nil {
 		if _, ok := transpiledNamedInterfaceTypeNameFromTypes(keyType); ok {
 			NeedGoPtrKey()
@@ -14555,8 +14566,8 @@ func writeMapLiteralKeyWithOwnerPackage(out *strings.Builder, key ast.Expr, keyT
 		}
 		out.WriteString(mapPointerKeyHelperForOwnerPackageAndType(goPtrKeyHelperNameForType(typeInfo.GetType(key)), ownerPkgPath, keyType))
 		out.WriteString("::new(")
-		TranspileExpressionContext(out, key, LValue)
-		out.WriteString(".clone())")
+		writePointerKeyCell(out, key)
+		out.WriteString(")")
 		return
 	}
 	if keyType != nil && writeMapKeyForExpectedType(out, key, keyType) {
@@ -14565,6 +14576,18 @@ func writeMapLiteralKeyWithOwnerPackage(out *strings.Builder, key ast.Expr, keyT
 	if !writeOwnedMapKeyExpression(out, key) {
 		TranspileExpression(out, key)
 	}
+}
+
+// writePointerKeyCell writes the cell a pointer map key is made from: the
+// pointer's own handle, or for nil a cell that holds nothing, which the
+// key takes for its nil form (#441).
+func writePointerKeyCell(out *strings.Builder, expr ast.Expr) {
+	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && ident.Name == "nil" {
+		WriteWrappedNone(out)
+		return
+	}
+	TranspileExpressionContext(out, expr, LValue)
+	out.WriteString(".clone()")
 }
 
 func writeClonedWrappedExpression(out *strings.Builder, expr ast.Expr, holderName string, guardName string) {

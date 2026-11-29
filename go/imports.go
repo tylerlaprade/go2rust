@@ -1044,16 +1044,18 @@ impl<T> std::fmt::Display for ` + name + `<T> {
 			return
 		}
 		out.WriteString(`
-pub struct ` + name + `<T>(pub Arc<Mutex<Option<T>>>);
+// The pointer's cell, and whether it was a nil pointer, a cell that held
+// nothing, when the key was made: every nil pointer is one key (#441).
+pub struct ` + name + `<T>(pub Arc<Mutex<Option<T>>>, bool);
 
 impl<T> Clone for ` + name + `<T> {
-    fn clone(&self) -> Self { ` + name + `(self.0.clone()) }
+    fn clone(&self) -> Self { ` + name + `(self.0.clone(), self.1) }
 }
 
 impl<T> ` + name + `<T> {
-    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { ` + name + `(value) }
+    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); ` + name + `(value, __nil) }
     pub fn value(&self) -> Arc<Mutex<Option<T>>> { self.0.clone() }
-    fn addr(&self) -> usize { Arc::as_ptr(&self.0) as usize }
+    fn addr(&self) -> usize { if self.1 { 0 } else { Arc::as_ptr(&self.0) as usize } }
 }
 
 impl<T> PartialEq for ` + name + `<T> {
@@ -1153,16 +1155,18 @@ impl<T> std::fmt::Display for ` + name + `<T> {
 			return
 		}
 		out.WriteString(`
-pub struct ` + name + `<T>(pub Rc<RefCell<Option<T>>>);
+// The pointer's cell, and whether it was a nil pointer, a cell that held
+// nothing, when the key was made: every nil pointer is one key (#441).
+pub struct ` + name + `<T>(pub Rc<RefCell<Option<T>>>, bool);
 
 impl<T> Clone for ` + name + `<T> {
-    fn clone(&self) -> Self { ` + name + `(self.0.clone()) }
+    fn clone(&self) -> Self { ` + name + `(self.0.clone(), self.1) }
 }
 
 impl<T> ` + name + `<T> {
-    pub fn new(value: Rc<RefCell<Option<T>>>) -> Self { ` + name + `(value) }
+    pub fn new(value: Rc<RefCell<Option<T>>>) -> Self { let __nil = value.borrow().is_none(); ` + name + `(value, __nil) }
     pub fn value(&self) -> Rc<RefCell<Option<T>>> { self.0.clone() }
-    fn addr(&self) -> usize { Rc::as_ptr(&self.0) as usize }
+    fn addr(&self) -> usize { if self.1 { 0 } else { Rc::as_ptr(&self.0) as usize } }
 }
 
 impl<T> PartialEq for ` + name + `<T> {
