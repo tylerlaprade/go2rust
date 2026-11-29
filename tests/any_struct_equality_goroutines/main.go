@@ -76,6 +76,14 @@ func main() {
 	}()
 	fmt.Println(<-done)
 
+	// An interface holding a pointer to itself compares without taking
+	// its own lock twice.
+	var self1, self2 any
+	p1, p2 := &self1, &self2
+	self1 = p1
+	self2 = p2
+	fmt.Println(self1 == self2, self1 == self1)
+
 	seen := []any{Point{1, 1}, Pkg{1}, "x", 3}
 	count := 0
 	for _, v := range seen {

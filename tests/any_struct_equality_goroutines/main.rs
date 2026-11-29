@@ -760,7 +760,8 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
-    if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<Node>>>>() { return right.downcast_ref::<Arc<Mutex<Option<Node>>>>().map_or(false, |r| Arc::ptr_eq(v, r) || (v.lock().unwrap().is_none() && r.lock().unwrap().is_none())); }
+    if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>() { return right.downcast_ref::<Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>().map_or(false, |r| Arc::ptr_eq(v, r) || (v.try_lock().map_or(false, |__guard| __guard.is_none()) && r.try_lock().map_or(false, |__guard| __guard.is_none()))); }
+    if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<Node>>>>() { return right.downcast_ref::<Arc<Mutex<Option<Node>>>>().map_or(false, |r| Arc::ptr_eq(v, r) || (v.try_lock().map_or(false, |__guard| __guard.is_none()) && r.try_lock().map_or(false, |__guard| __guard.is_none()))); }
     if let Some(v) = left.downcast_ref::<Celsius>() { return right.downcast_ref::<Celsius>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(v) = left.downcast_ref::<Grid>() { return right.downcast_ref::<Grid>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(v) = left.downcast_ref::<Pkg>() { return right.downcast_ref::<Pkg>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
@@ -810,6 +811,7 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<bool>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Node>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Celsius>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
@@ -1714,6 +1716,14 @@ fn main() {
     }
     });
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
+
+        // An interface holding a pointer to itself compares without taking
+        // its own lock twice.
+    let mut self1: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(None));let mut self2: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(None));
+    let (mut p1, mut p2) = (self1.clone(), self2.clone());
+    { let new_val = Box::new(p1.clone()) as Box<dyn Any + Send + Sync>; *self1.lock().unwrap() = Some(new_val); };
+    { let new_val = Box::new(p2.clone()) as Box<dyn Any + Send + Sync>; *self2.lock().unwrap() = Some(new_val); };
+    println!("{} {}", format!("{}", go_any_eq(&self1, &self2)), format!("{}", go_any_eq(&self1, &self1)));
 
     let mut seen = Arc::new(Mutex::new(Some(vec![
         Box::new(Point { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(1))), ..Default::default() }) as Box<dyn Any + Send + Sync>,

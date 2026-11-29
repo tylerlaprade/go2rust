@@ -237,7 +237,7 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
-    if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<point>>>>() { return right.downcast_ref::<Arc<Mutex<Option<point>>>>().map_or(false, |r| Arc::ptr_eq(v, r) || (v.lock().unwrap().is_none() && r.lock().unwrap().is_none())); }
+    if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<point>>>>() { return right.downcast_ref::<Arc<Mutex<Option<point>>>>().map_or(false, |r| Arc::ptr_eq(v, r) || (v.try_lock().map_or(false, |__guard| __guard.is_none()) && r.try_lock().map_or(false, |__guard| __guard.is_none()))); }
     if let Some(v) = left.downcast_ref::<point>() { return right.downcast_ref::<point>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     panic!("interface comparison with uncomparable dynamic type")
 }

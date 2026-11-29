@@ -2555,15 +2555,18 @@ func writeAnyEqualityTypeArms(out *strings.Builder, eqTypes map[string]string, c
 	}
 	slices.Sort(names)
 	usesProbe := false
-	ptrEq, read := "Rc::ptr_eq", ".borrow()"
+	ptrEq, isNone := "Rc::ptr_eq", ".borrow().is_none()"
 	if concurrent {
-		ptrEq, read = "Arc::ptr_eq", ".lock().unwrap()"
+		// The cell a pointer points to can be one go_any_eq holds locked,
+		// x's own in x = &x: a cell that is locked is not looked into, and
+		// holds a value, as one being compared does.
+		ptrEq, isNone = "Arc::ptr_eq", ".try_lock().map_or(false, |__guard| __guard.is_none())"
 	}
 	for _, rustType := range names {
 		trackImportsForAnyPayloadType(rustType)
 		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { return right.downcast_ref::<" + rustType + ">().map_or(false, |r| ")
 		if eqTypes[rustType] == "pointer" {
-			out.WriteString(ptrEq + "(v, r) || (v" + read + ".is_none() && r" + read + ".is_none())")
+			out.WriteString(ptrEq + "(v, r) || (v" + isNone + " && r" + isNone + ")")
 		} else {
 			out.WriteString("(&GoAnyEqProbe(v, r)).go_any_eq_probe()")
 			usesProbe = true
