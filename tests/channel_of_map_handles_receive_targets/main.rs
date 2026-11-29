@@ -1098,6 +1098,38 @@ impl std::fmt::Display for holder {
 }
 
 
+#[derive(Debug, Clone)]
+pub struct countsBox {
+    pub c: Arc<Mutex<Option<Counts>>>,
+}
+
+impl countsBox {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.c.clone();
+        Self {
+            c: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for countsBox {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(Mutex::new(Some(Counts::default())));
+        Self {
+            c: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for countsBox {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.c.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
 pub(crate) struct GoGlobalMapSync<T> {
     slot: std::sync::Mutex<std::sync::Arc<std::sync::Mutex<Option<T>>>>,
 }
@@ -1143,6 +1175,13 @@ fn __go_init_globals() {
 }
 
 
+impl holder {
+    /// size takes a defined map type, as a method's parameter.
+    pub fn size(&self, c: Arc<Mutex<Option<Counts>>>) -> i64 {
+        return { let __tmp_x = ({ let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) } as i64); let __tmp_y = (({ let __len = ({ let __len_target = { let __field = self.m.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64); __tmp_x + __tmp_y };
+    }
+}
+
 /// fill receives into the map p points to.
 pub fn fill(p: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>, ch: GoChannel<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>) -> bool {
     let mut ok: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
@@ -1166,6 +1205,18 @@ fn main() {
 
     ch.send(m.clone());
     println!("{}", format!("{}", total(Arc::new(Mutex::new(Some(Counts(ch.recv().unwrap_or_default())))))));
+
+    ch.send(m.clone());
+    println!("{}", format!("{}", {
+        let __recv = holder { m: Default::default() };
+        let __result = __recv.size(
+            Arc::new(Mutex::new(Some(Counts(ch.recv().unwrap_or_default())))),
+        );
+        __result
+    }));
+    ch.send(m.clone());
+    let mut boxed = Arc::new(Mutex::new(Some(countsBox { c: Arc::new(Mutex::new(Some(Counts(ch.recv().unwrap_or_default())))), ..Default::default() })));
+    println!("{}", format!("{}", { let __named_map_holder = (*boxed.lock().unwrap().as_ref().unwrap()).c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }));
 
     ch.send(m.clone());
     let mut h = Arc::new(Mutex::new(Some(holder { m: ch.recv().unwrap_or_default(), ..Default::default() })));
@@ -1232,19 +1283,19 @@ fn main() {
     { let __map_key = "j".to_string(); let __map_value = Arc::new(Mutex::new(Some(10))); (*pair.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*y.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
-    let mut ok: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
+    let mut ok: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));let mut okGlobal: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));let mut okInto: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
     ch.send(m.clone());
-    match ch.recv() { Some(v) => { { let new_val = v; global.set(new_val); } *ok.lock().unwrap() = Some(true); }, None => { { let new_val = Default::default(); global.set(new_val); } *ok.lock().unwrap() = Some(false); } };
+    match ch.recv() { Some(v) => { { let new_val = v; global.set(new_val); } *okGlobal.lock().unwrap() = Some(true); }, None => { { let new_val = Default::default(); global.set(new_val); } *okGlobal.lock().unwrap() = Some(false); } };
     { let __map_key = "k".to_string(); let __map_value = Arc::new(Mutex::new(Some(11))); (*global.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
     let mut into: Arc<Mutex<Option<Counts>>> = Arc::new(Mutex::new(Some(Counts(Arc::new(Mutex::new(None))))));
     ch.send(m.clone());
-    match ch.recv() { Some(v) => { *into.lock().unwrap() = Some(Counts(v)); *ok.lock().unwrap() = Some(true); }, None => { *into.lock().unwrap() = Some(Counts(Default::default())); *ok.lock().unwrap() = Some(false); } };
+    match ch.recv() { Some(v) => { *into.lock().unwrap() = Some(Counts(v)); *okInto.lock().unwrap() = Some(true); }, None => { *into.lock().unwrap() = Some(Counts(Default::default())); *okInto.lock().unwrap() = Some(false); } };
     { let __map_key = "l".to_string(); let __map_value = Arc::new(Mutex::new(Some(12))); (*{ let __named_map = (*into.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
     let mut h2: Arc<Mutex<Option<holder>>> = Arc::new(Mutex::new(Some(Default::default())));
     ch.send(m.clone());
     match ch.recv() { Some(v) => { (*h2.lock().unwrap().as_mut().unwrap()).m = v; *ok.lock().unwrap() = Some(true); }, None => { (*h2.lock().unwrap().as_mut().unwrap()).m = Default::default(); *ok.lock().unwrap() = Some(false); } };
     { let __map_key = "n".to_string(); let __map_value = Arc::new(Mutex::new(Some(13))); (*(*h2.lock().unwrap().as_ref().unwrap()).m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
-    println!("{} {}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    println!("{} {} {} {}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*okGlobal.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*okInto.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     ch.close();
     match ch.recv() { Some(v) => { { let new_val = v; global.set(new_val); } *ok.lock().unwrap() = Some(true); }, None => { { let new_val = Default::default(); global.set(new_val); } *ok.lock().unwrap() = Some(false); } };
     match ch.recv() { Some(v) => { *into.lock().unwrap() = Some(Counts(v)); }, None => { *into.lock().unwrap() = Some(Counts(Default::default())); } };

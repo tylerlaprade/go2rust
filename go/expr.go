@@ -1929,6 +1929,9 @@ func writeRegularMethodCallArgument(out *strings.Builder, sel *ast.SelectorExpr,
 		if writeAlreadyWrappedSelectorCallArgument(out, arg, expectedArgType) {
 			return
 		}
+		if writeReceivedMapCallArgument(out, arg, expectedArgType) {
+			return
+		}
 	}
 	if writeAlreadyWrappedCallArgument(out, arg) {
 		return
@@ -4297,6 +4300,38 @@ func writeNoTypeInfoExternalStdlibSelectorBoundary(out *strings.Builder, sel *as
 	out.WriteString("unimplemented!(\"type info required for ")
 	out.WriteString(selectorName)
 	out.WriteString("\")")
+	return true
+}
+
+// writeReceivedMapCallArgument passes <-ch from a channel of maps to a
+// parameter: the received map's handle for an unnamed map type, or the
+// handle inside a defined map type's newtype, in the parameter's cell, for
+// a parameter such as m M with type M map[int]int (#346).
+func writeReceivedMapCallArgument(out *strings.Builder, arg ast.Expr, expected types.Type) bool {
+	if !isMapHandleChannelReceive(arg) {
+		return false
+	}
+	if expected == nil || isUnnamedMapType(expected) {
+		TranspileExpression(out, arg)
+		return true
+	}
+	return writeReceivedMapInDefinedMapCell(out, arg, expected)
+}
+
+// writeReceivedMapInDefinedMapCell writes <-ch's map handle inside the
+// newtype of the defined map type typ, in a cell of its own, as a
+// parameter, a field or a variable of the type holds it.
+func writeReceivedMapInDefinedMapCell(out *strings.Builder, arg ast.Expr, typ types.Type) bool {
+	named, _, ok := namedMapTypeFromType(typ)
+	if !ok {
+		return false
+	}
+	WriteWrapperPrefix(out)
+	out.WriteString(goTypesNamedTypeToRust(named))
+	out.WriteString("(")
+	TranspileExpression(out, arg)
+	out.WriteString(")")
+	WriteWrapperSuffix(out)
 	return true
 }
 
@@ -11844,6 +11879,9 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 	} else if isMapHandleChannelReceive(value) && isUnnamedMapType(expectedFieldType) {
 		// T{m: <-ch} takes the received map's handle (#346).
 		TranspileExpression(out, value)
+	} else if isMapHandleChannelReceive(value) && writeReceivedMapInDefinedMapCell(out, value, expectedFieldType) {
+		// T{v: <-ch} for a field of a defined map type holds the handle in
+		// the newtype.
 	} else if call, ok := value.(*ast.CallExpr); ok {
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !isBareBuiltinReturn(call) && !callReturnsBareChannelValue(call) && (!typeInfo.IsTypeConversion(call) || typeConversionEmitsWrappedValue(call)) {
@@ -26047,6 +26085,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					if writeAlreadyWrappedSelectorCallArgument(out, arg, expectedArgType) {
 						continue
 					}
+					if writeReceivedMapCallArgument(out, arg, expectedArgType) {
+						continue
+					}
 				}
 				if writeAlreadyWrappedCallArgument(out, arg) {
 					continue
@@ -27803,6 +27844,9 @@ func writeFunctionSignatureCallArgument(out *strings.Builder, arg ast.Expr, expe
 		return
 	}
 	if writeAlreadyWrappedSelectorCallArgument(out, arg, expected) {
+		return
+	}
+	if writeReceivedMapCallArgument(out, arg, expected) {
 		return
 	}
 	if writeAlreadyWrappedCallArgument(out, arg) {

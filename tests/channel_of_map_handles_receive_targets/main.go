@@ -21,6 +21,15 @@ func fill(p *map[string]int, ch chan map[string]int) bool {
 	return ok
 }
 
+// size takes a defined map type, as a method's parameter.
+func (h holder) size(c Counts) int {
+	return len(c) + len(h.m)
+}
+
+type countsBox struct {
+	c Counts
+}
+
 func total(c Counts) int {
 	n := 0
 	for _, v := range c {
@@ -35,6 +44,12 @@ func main() {
 
 	ch <- m
 	fmt.Println(total(<-ch))
+
+	ch <- m
+	fmt.Println(holder{}.size(<-ch))
+	ch <- m
+	boxed := countsBox{c: <-ch}
+	fmt.Println(len(boxed.c))
 
 	ch <- m
 	h := holder{m: <-ch}
@@ -92,19 +107,19 @@ func main() {
 	pair["j"] = 10
 	fmt.Println(len(m), y)
 
-	var ok bool
+	var ok, okGlobal, okInto bool
 	ch <- m
-	global, ok = <-ch
+	global, okGlobal = <-ch
 	global["k"] = 11
 	var into Counts
 	ch <- m
-	into, ok = <-ch
+	into, okInto = <-ch
 	into["l"] = 12
 	var h2 holder
 	ch <- m
 	h2.m, ok = <-ch
 	h2.m["n"] = 13
-	fmt.Println(len(m), ok)
+	fmt.Println(len(m), okGlobal, okInto, ok)
 	close(ch)
 	global, ok = <-ch
 	into, _ = <-ch

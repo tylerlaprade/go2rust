@@ -1,4 +1,6 @@
 3
+2
+2
 3
 4
 4
@@ -8,7 +10,7 @@ nil map
 6
 8 true
 10 1
-13 true
+13 true true true
 true true true false
 true 13 13 true
 true false false true

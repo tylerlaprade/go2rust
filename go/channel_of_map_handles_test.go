@@ -120,3 +120,33 @@ func main() {
 		t.Fatalf("the map p points to should take the received map:\n%s", body)
 	}
 }
+
+// A received map passed to a parameter, or stored in a field, of a defined
+// map type goes in the newtype, in the target's cell (#346).
+func TestReceivedMapForDefinedMapParameterAndField(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type M map[int]int
+
+type T struct{}
+
+func (T) take(m M) int { return len(m) }
+
+func main() {
+	ch := make(chan map[int]int, 2)
+	var t T
+	_ = t.take(<-ch)
+	s := struct{ V M }{V: <-ch}
+	_ = s
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	for _, want := range []string{
+		".take(Rc::new(RefCell::new(Some(M(ch.recv().unwrap_or_default())))))",
+		"v: Rc::new(RefCell::new(Some(M(ch.recv().unwrap_or_default()))))",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q:\n%s", want, body)
+		}
+	}
+}
