@@ -621,7 +621,7 @@ func store[T any](x T) {
 	}
 	if !strings.Contains(rust, "let new_val = Box::new(") ||
 		!strings.Contains(rust, ".go_value_clone()") ||
-		!strings.Contains(rust, "*sink.borrow_mut() = Some(new_val)") {
+		!strings.Contains(rust, "*sink.address().borrow_mut() = Some(new_val)") {
 		t.Fatalf("assignment to package-global any should box into the global slot:\n%s", rust)
 	}
 }
