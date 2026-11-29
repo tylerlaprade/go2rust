@@ -160,6 +160,18 @@ func main() {
 	}
 }
 `,
+		"a field promoted through an embedded pointer after *pp": `package main
+
+type Inner struct{ X int }
+
+type Outer struct{ *Inner }
+
+func main() {
+	o := Outer{&Inner{}}
+	p := &o.Inner
+	*p, o.X = &Inner{X: 2}, 3
+}
+`,
 		"only an address converted to an interface": `package main
 
 import "fmt"
@@ -304,7 +316,7 @@ func main() {
 	}
 	// counts["x"] is written through the map counts held before the slot
 	// was set.
-	if !strings.Contains(out, "map[string]int = counts") || !strings.Contains(out, "string = \"x\"") {
+	if !strings.Contains(out, " := counts") || !strings.Contains(out, "string = \"x\"") {
 		t.Errorf("counts and \"x\" should be read before the slot is set:\n%s", out)
 	}
 	// A target after *tail is written after tail's slot is set.

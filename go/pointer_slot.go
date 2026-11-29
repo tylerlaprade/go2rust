@@ -1227,8 +1227,19 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 	for index, target := range assign.Lhs {
 		slot, isSlot := slots[index]
 		if !isSlot {
-			if id, ok := ast.Unparen(target).(*ast.Ident); !afterSlot || (ok && id.Name == "_") {
-				// Written by the assignment, before any slot is set.
+			if id, ok := ast.Unparen(target).(*ast.Ident); ok && id.Name == "_" {
+				continue
+			}
+			if !afterSlot {
+				// Written by the assignment, before any slot is set; its
+				// operands are still read in their place, before the
+				// slots' pointers that follow it, a[f()] before *g().
+				captured, captures, ok := r.captureAssignTarget(target)
+				if !ok {
+					return nil
+				}
+				operands = append(operands, captures...)
+				lhs[index] = captured
 				continue
 			}
 			targetType, ok := r.typeExpr(r.typeOf(target))
@@ -1283,22 +1294,27 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []ast.Stmt, bool) {
 	var captures []ast.Stmt
 	capture := func(e ast.Expr, address bool) (ast.Expr, bool) {
-		t := r.typeOf(e)
-		if t == nil {
+		tv, ok := r.info.Types[e]
+		if !ok || tv.Type == nil {
 			r.fail("a target's operand has no type")
 			return nil, false
 		}
-		t = types.Default(t)
+		name := r.tempName("o")
 		if address {
-			t = types.NewPointer(t)
 			e = &ast.UnaryExpr{Op: token.AND, X: e}
 		}
-		typeExpr, ok := r.typeExpr(t)
+		if tv.Value == nil || address {
+			// The operand's own type: name := operand.
+			captures = append(captures, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, Tok: token.DEFINE, Rhs: []ast.Expr{e}})
+			return ast.NewIdent(name), true
+		}
+		// A constant takes the type it has where it is used, a map's key
+		// type say, which := would not give it.
+		typeExpr, ok := r.typeExpr(tv.Type)
 		if !ok {
-			r.fail("a target's operand cannot name %s", t)
+			r.fail("a target's operand cannot name %s", tv.Type)
 			return nil, false
 		}
-		name := r.tempName("o")
 		captures = append(captures, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{e}}}}})
 		return ast.NewIdent(name), true
 	}
@@ -1317,6 +1333,12 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 		}
 		return &ast.IndexExpr{X: owner, Index: index}, captures, true
 	case *ast.SelectorExpr:
+		if selection := r.info.Selections[t]; selection == nil || r.selectionThroughEmbeddedPointer(selection) {
+			// A field promoted through an embedded pointer is reached
+			// through that pointer when it is written, after a slot set.
+			r.fail("a target after *pp is a field promoted through an embedded pointer")
+			return nil, nil, false
+		}
 		_, isPointer := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Pointer)
 		owner, ok := capture(t.X, !isPointer)
 		if !ok {

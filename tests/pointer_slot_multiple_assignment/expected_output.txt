@@ -7,4 +7,5 @@ map[second:2]
 map[third:3] t
 map[new:2]
 map[z:1] [0 9]
+[0 7] true [f g]
 map[z:9]

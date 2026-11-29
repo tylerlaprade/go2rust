@@ -11,6 +11,20 @@ import (
 
 type box struct{ m map[string]int }
 
+var global = map[string]int{"a": 1}
+
+var calls []string
+
+func f() int {
+	calls = append(calls, "f")
+	return 1
+}
+
+func g() *map[string]int {
+	calls = append(calls, "g")
+	return &global
+}
+
 type Node struct {
 	v    int
 	next *Node
@@ -78,6 +92,12 @@ func main() {
 	arr := [2]int{}
 	*pb, arr[1], bx.m["y"] = map[string]int{"z": 1}, 9, 4
 	fmt.Println(bx.m, arr)
+
+	// A target before *pp has its operands read before the slot's
+	// pointer: f() runs before g().
+	order := []int{0, 0}
+	order[f()], *g() = 7, nil
+	fmt.Println(order, global == nil, calls)
 
 	counts := map[string]int{"k": 1}
 	pc := &counts
