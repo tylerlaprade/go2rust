@@ -133,8 +133,24 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashabl
 		trackImportsForAnyPayloadType(rustType)
 		unhashableArms.WriteString("    if value.is::<" + rustType + ">() { panic!(" + strconv.Quote("runtime error: hash of unhashable type "+unhashable[rustType]) + "); }\n")
 	}
+	// An array of floats holding a NaN is equal to no key, as a NaN is.
+	var nanArrays strings.Builder
+	floatArrays := false
+	eqNames := make([]string, 0, len(eqTypes))
+	for rustType := range eqTypes {
+		eqNames = append(eqNames, rustType)
+	}
+	slices.Sort(eqNames)
+	for _, rustType := range eqNames {
+		if !rustTypeIsFloatArray(rustType) {
+			continue
+		}
+		floatArrays = true
+		nanArrays.WriteString(" || __value.downcast_ref::<" + rustType + ">().map_or(false, |__a| __a.go_key_has_nan())")
+	}
 	replacer := strings.NewReplacer(
 		"%UNHASHABLE%", unhashableArms.String(),
+		"%NANARRAYS%", nanArrays.String(),
 		"%VIS%", visibility,
 		"%BOX%", traitObject,
 		"%REF%", valueRef,
@@ -161,7 +177,7 @@ impl GoAnyKey {
             go_any_key_check(__value.as_ref());
         }
         let __nan = __value.as_ref().map_or(false, |__value| {
-            __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan())
+            __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan())%NANARRAYS%
         });
         if !__nan {
             return GoAnyKey(__value, 0);
@@ -237,9 +253,9 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 		out.WriteString("    if let Some(v) = left.downcast_ref::<" + ordered + ">() { return v.cmp(right.downcast_ref::<" + ordered + ">().unwrap()); }\n")
 	}
 	for _, float := range []string{"f64", "f32"} {
-		// -0 and +0 are one key; a NaN orders after the numbers, and two
-		// NaNs by the numbers GoAnyKey gives them.
-		out.WriteString("    if let Some(v) = left.downcast_ref::<" + float + ">() { let r = right.downcast_ref::<" + float + ">().unwrap(); return v.partial_cmp(r).unwrap_or_else(|| v.total_cmp(r)); }\n")
+		// -0 and +0 are one key; a NaN orders apart from the numbers, and
+		// two NaNs by the numbers GoAnyKey gives them.
+		out.WriteString("    if let Some(v) = left.downcast_ref::<" + float + ">() { return v.go_key_cmp(right.downcast_ref::<" + float + ">().unwrap()); }\n")
 	}
 	chanNames := make([]string, 0, len(chans))
 	for rustType := range chans {
@@ -262,11 +278,14 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 		trackImportsForAnyPayloadType(rustType)
 		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { let r = right.downcast_ref::<" + rustType + ">().unwrap(); return ")
 		address := "(" + pointer + "::as_ptr(__p) as *const () as usize)"
-		switch eqTypes[rustType] {
-		case "pointer":
+		switch kind := eqTypes[rustType]; {
+		case rustTypeIsFloatArray(rustType):
+			// Element by element, as the floats themselves order.
+			out.WriteString("v.go_key_cmp(r)")
+		case kind == "pointer":
 			// Every nil pointer of a type is one key.
 			out.WriteString("{ let __key = |__p: &" + rustType + "| if __p" + isNone + " { 0 } else { " + address + " }; __key(v).cmp(&__key(r)) }")
-		case "pointer-address":
+		case kind == "pointer-address":
 			out.WriteString("{ let __key = |__p: &" + rustType + "| " + address + "; __key(v).cmp(&__key(r)) }")
 		default:
 			out.WriteString("(&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe()")
@@ -276,13 +295,43 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 	}
 	out.WriteString(`    panic!("runtime error: hash of unhashable type")
 }
+
+/// The order of keys that are floats, or arrays of them. -0 and +0 are one
+/// key; a NaN orders after the numbers, or before them with its sign bit
+/// set, and an array element by element. This is a total order, so a key
+/// holding a NaN is found where the map put it.
+trait GoAnyKeyFloats {
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering;
+    #[allow(dead_code)]
+    fn go_key_has_nan(&self) -> bool;
+}
+
+impl GoAnyKeyFloats for f64 {
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering { self.partial_cmp(other).unwrap_or_else(|| self.total_cmp(other)) }
+    fn go_key_has_nan(&self) -> bool { self.is_nan() }
+}
+
+impl GoAnyKeyFloats for f32 {
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering { self.partial_cmp(other).unwrap_or_else(|| self.total_cmp(other)) }
+    fn go_key_has_nan(&self) -> bool { self.is_nan() }
+}
 `)
+	if floatArrays {
+		out.WriteString(`
+impl<T: GoAnyKeyFloats, const N: usize> GoAnyKeyFloats for [T; N] {
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.iter().zip(other.iter()).map(|(__a, __b)| __a.go_key_cmp(__b)).find(|__o| __o.is_ne()).unwrap_or(std::cmp::Ordering::Equal)
+    }
+    fn go_key_has_nan(&self) -> bool { self.iter().any(|__v| __v.go_key_has_nan()) }
+}
+`)
+	}
 	if usesProbe {
 		out.WriteString(`
 /// Orders two values of a type by its Ord, or by its PartialOrd when it has
-/// none, as an array of floats has, or panics for a type with neither. Two
-/// arrays that PartialOrd can't order, as one holding a NaN, order by their
-/// text.
+/// none, as a struct with a float field has, or panics for a type with
+/// neither. Two values that PartialOrd can't order, as one holding a NaN,
+/// order by their text.
 /// Method lookup takes the impl on the fewest references first.
 struct GoAnyCmpProbe<'a, T>(&'a T, &'a T);
 
@@ -301,8 +350,8 @@ trait GoAnyCmpByPartialOrd {
 
 impl<'a, T: PartialOrd + std::fmt::Debug> GoAnyCmpByPartialOrd for &GoAnyCmpProbe<'a, T> {
     fn go_any_cmp_probe(&self) -> std::cmp::Ordering {
-        // An array holding a NaN orders by its text, so it stays apart
-        // from an array of numbers.
+        // A value holding a NaN orders by its text, so it stays apart from
+        // one of numbers.
         self.0.partial_cmp(self.1).unwrap_or_else(|| format!("{:?}", self.0).cmp(&format!("{:?}", self.1)))
     }
 }
@@ -317,4 +366,11 @@ impl<'a, T> GoAnyCmpUnordered for GoAnyCmpProbe<'a, T> {
 }
 `)
 	}
+}
+
+// rustTypeIsFloatArray reports whether rustType is an array of floats, or of
+// arrays of them, [f64; 2] or [[f32; 2]; 3].
+func rustTypeIsFloatArray(rustType string) bool {
+	inner := strings.TrimLeft(rustType, "[")
+	return inner != rustType && (strings.HasPrefix(inner, "f64;") || strings.HasPrefix(inner, "f32;"))
 }
