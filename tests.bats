@@ -3200,6 +3200,14 @@ run_xfail_test() {
     run_test "tests/nil_empty_interface_argument_goroutines"
 }
 
+@test "nil_mutex_pointer_fields" {
+    run_test "tests/nil_mutex_pointer_fields"
+}
+
+@test "nil_mutex_pointer_fields_goroutines" {
+    run_test "tests/nil_mutex_pointer_fields_goroutines"
+}
+
 @test "nil_receiver_method_in_other_file" {
     run_test "tests/nil_receiver_method_in_other_file"
 }
