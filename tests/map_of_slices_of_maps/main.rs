@@ -881,7 +881,7 @@ fn main() {
 
         // Replacing a group's slice; appending to a slice of maps and writing
         // into a map in one are #318.
-    { let __map_key = "b".to_string(); let __map_value = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("z".to_string(), Rc::new(RefCell::new(Some(3i64))))]))))]))); (*byGroup.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "b".to_string(); let __map_value = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("z".to_string(), Rc::new(RefCell::new(Some(3i64))))]))))]))); (*byGroup.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", { let __map_holder = byGroup.clone(); let __map_entries = { let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map) => format!("map[{}]", __map.iter().map(|(__k, __v)| { let __maps = (*__v.borrow()).clone().unwrap_or_default(); format!("{}:[{}]", go_display_value(__k), __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(" ")) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
 
         // Inner maps of slices print a nil slice as [].

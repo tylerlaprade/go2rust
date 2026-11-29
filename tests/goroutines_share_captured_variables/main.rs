@@ -1301,7 +1301,7 @@ impl tally {
             let mut t_defer_captured = self.clone(); __defer_stack.push(Box::new(move || {
         t_defer_captured.mu.unlock();
     }));
-            { let __map_holder = self.count.clone(); let __key = ({ let __v = (*key.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+            { let __map_holder = self.count.clone(); let __key = ({ let __v = (*key.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
 
             // Execute deferred functions
             while let Some(f) = __defer_stack.pop() {
@@ -1422,7 +1422,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     }));;
         let __mutex_guard_source_899 = mu_thread.clone(); let __mutex_guard_899 = __mutex_guard_source_899.guard();;
         { let __rhs = 10; let mut guard = total_thread.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };;
-        { let __map_holder = counts_thread.clone(); let __key = "n".to_string(); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); };
+        { let __map_holder = counts_thread.clone(); let __key = "n".to_string(); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); };
         std::mem::drop(__mutex_guard_899);;
         { let __idx = ({ let __v = (*i_thread.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __tmp_x = { let __v = (*i_thread.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 100; __tmp_x + __tmp_y }; (*results_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
         while let Some(f) = __defer_stack.pop() {

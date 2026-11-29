@@ -612,7 +612,7 @@ impl Names {
             return { let __owned = v.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };;
         }
     }
-        { let __map_key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some(format!("{}{}", "new:".to_string(), { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v })))); (*(*self.cache__string.lock().unwrap().as_ref().unwrap()).items.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some(format!("{}{}", "new:".to_string(), { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v })))); (*(*self.cache__string.lock().unwrap().as_ref().unwrap()).items.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         Arc::new(Mutex::new(Some({ let __map = { let __map_holder = (*self.cache__string.lock().unwrap().as_ref().unwrap()).items.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) })))
     }
 
@@ -634,7 +634,7 @@ impl Stats {
     pub fn add(&mut self, k: Arc<Mutex<Option<String>>>) {
         { let __once = self.once.clone(); __once.r#do(|| { self.init(); }); };
         let __mutex_guard_source_22 = self.mu.clone(); let __mutex_guard_22 = __mutex_guard_source_22.guard();
-        { let __map_holder = self.counts.clone(); let __key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+        { let __map_holder = self.counts.clone(); let __key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
         { let new_val = Arc::new(Mutex::new(Some(node { key: Arc::new(Mutex::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), next: { let __field = self.head.clone(); __field }, ..Default::default() }))).clone(); self.head = new_val; };
         std::mem::drop(__mutex_guard_22);
     }

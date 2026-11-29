@@ -1157,7 +1157,7 @@ fn main() {
     { let __idx = (1) as usize; let __rhs = 5; (*{ let __named_array = (*g.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     let mut grids = Arc::new(Mutex::new(Some(vec![Grid(Arc::new(Mutex::new(Some([1i64, 2i64, 3i64])))), ({ let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })])));
     let mut t = Arc::new(Mutex::new(Some(Tally(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("x".to_string(), Arc::new(Mutex::new(Some(1i64))))]))))))));
-    { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*{ let __named_map = (*t.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*{ let __named_map = (*t.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {} {}", format!("{}", { let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", format_slice(&grids)), format!("{}", 3usize), format!("{}", format_map(&{ let __named_map = (*t.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map })));
 
     #[derive(Debug, Clone)]
@@ -1215,6 +1215,6 @@ impl Display for Counts {
 }
 
     let mut c = Arc::new(Mutex::new(Some(Counts(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("x".to_string(), Arc::new(Mutex::new(Some(1i64))))]))))))));
-    { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", format_map(&{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map })), format!("{}", { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }));
 }

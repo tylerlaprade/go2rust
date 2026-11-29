@@ -1141,7 +1141,7 @@ pub fn fill_each(s: Arc<Mutex<Option<Vec<i64>>>>, ns: Arc<Mutex<Option<Vec<i64>>
 }
 
 pub fn set(m: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>, v: Arc<Mutex<Option<i64>>>) {
-    { let __map_key = "a".to_string(); let __map_value = Arc::new(Mutex::new(Some((*v.lock().unwrap().as_ref().unwrap()).clone()))); (*m.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "a".to_string(); let __map_value = Arc::new(Mutex::new(Some((*v.lock().unwrap().as_ref().unwrap()).clone()))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
 fn main() {

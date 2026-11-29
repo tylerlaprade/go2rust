@@ -798,7 +798,7 @@ fn main() {
     let mut imports = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Package>>>>::from([]))));
 
     let mut imp = { let __map_holder = pkgs.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"dep".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
-    { let __map_key = "dep".to_string(); let __map_value = (*imp.borrow().as_ref().unwrap()).package.clone(); (*imports.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "dep".to_string(); let __map_value = (*imp.borrow().as_ref().unwrap()).package.clone(); (*imports.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let new_val = "updated".to_string(); *(*{ let __base = (*imp.borrow().as_ref().unwrap()).package.clone(); __base }.borrow().as_ref().unwrap()).i_d.borrow_mut() = Some(new_val); };
 
     println!("{}", format!("{}", (*(*{ let __map_holder = imports.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"dep".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap()).i_d.borrow().as_ref().unwrap()).clone()));

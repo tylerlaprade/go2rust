@@ -2189,7 +2189,7 @@ func main() {
 		t.Fatalf("pointer-to-map operations should use the map handle, not relock a raw BTreeMap:\n%s", rust)
 	}
 	if !strings.Contains(rust, "{ let __nil_result = (*flags.lock().unwrap()).is_none(); __nil_result }") ||
-		!strings.Contains(rust, "flags.lock().unwrap().as_mut().unwrap()).insert") ||
+		!strings.Contains(rust, "flags.lock().unwrap().as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))).insert") ||
 		!strings.Contains(rust, "{ let __map_holder = flags.clone(); ") ||
 		!strings.Contains(rust, "let mut __map_guard = __map_holder.lock().unwrap()") {
 		t.Fatalf("pointer-to-map operations should borrow through the pointer map handle:\n%s", rust)
@@ -2225,7 +2225,7 @@ func (c *checker) record(x *node) {
 	if !strings.Contains(rust, "if { let __nil_result = (*m.lock().unwrap()).is_some(); __nil_result }") {
 		t.Fatalf("map nil check should store the nil result before entering the body:\n%s", rust)
 	}
-	if !strings.Contains(rust, "(*m.lock().unwrap().as_mut().unwrap()).insert") {
+	if !strings.Contains(rust, "(*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))).insert") {
 		t.Fatalf("map assignment should still mutate the short-declared map handle:\n%s", rust)
 	}
 }
@@ -10693,7 +10693,7 @@ func main() {
 `)
 	for _, want := range []string{
 		"let __go_lhs_key_0 = \"a\".to_string();",
-		"(*__go_lhs_map_0.borrow_mut().as_mut().unwrap()).insert(__go_lhs_key_0, __tmp_0);",
+		"(*__go_lhs_map_0.borrow_mut().as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))).insert(__go_lhs_key_0, __tmp_0);",
 		"a = __tmp_0;",
 		"b = __tmp_1;",
 	} {
