@@ -1310,6 +1310,12 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsFormatAnyNested = dst.needsFormatAnyNested || src.needsFormatAnyNested
 	dst.needsAnyEq = dst.needsAnyEq || src.needsAnyEq
 	dst.needsGoAnyKey = dst.needsGoAnyKey || src.needsGoAnyKey
+	for rustType := range src.anyChanTypes {
+		if dst.anyChanTypes == nil {
+			dst.anyChanTypes = make(map[string]bool)
+		}
+		dst.anyChanTypes[rustType] = true
+	}
 	for rustType, goName := range src.anyUnhashableTypes {
 		if dst.anyUnhashableTypes == nil {
 			dst.anyUnhashableTypes = make(map[string]string)

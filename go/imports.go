@@ -221,6 +221,9 @@ type HelperTracker struct {
 	// boxes that Go cannot hash, a slice, map, func or a struct holding
 	// one, to its Go name, which a map[any] key of it panics with.
 	anyUnhashableTypes map[string]string
+	// anyChanTypes holds the payload types of the channels the program
+	// boxes, which a map[any] key orders by the channel's identity.
+	anyChanTypes map[string]bool
 	// anyEqTypes maps the payload type of a comparable value boxed into an
 	// interface to how go_any_values_eq compares two of them: "value" with
 	// its Go equality, "pointer" by address (#423).
@@ -367,6 +370,18 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if shared := currentProgramAnyCases; shared != nil {
 		anyCloneTypes, anyFormatArms, anyTypeNames = shared.casesFor(ht)
 	}
+	if ht.needsGoAnyKey && len(ht.anyChanTypes) > 0 {
+		// A map[any] key copies the channel it holds, its handle, as Go
+		// copies a channel value.
+		withChans := make(map[string]bool, len(anyCloneTypes)+len(ht.anyChanTypes))
+		for rustType := range anyCloneTypes {
+			withChans[rustType] = true
+		}
+		for rustType := range ht.anyChanTypes {
+			withChans[rustType] = true
+		}
+		anyCloneTypes = withChans
+	}
 
 	// format_any prints boxed slices and maps through the typed formatters,
 	// so it needs them even when no typed print site asked for them.
@@ -437,7 +452,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsGoAnyKey {
-		generateGoAnyKey(&result, ht.anyEqTypes, ht.anyUnhashableTypes)
+		generateGoAnyKey(&result, ht.anyEqTypes, ht.anyUnhashableTypes, ht.anyChanTypes)
 	}
 
 	if ht.needsGoNilAny {

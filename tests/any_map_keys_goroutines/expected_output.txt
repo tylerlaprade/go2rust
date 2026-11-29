@@ -16,4 +16,7 @@ recovered: runtime error: hash of unhashable type []int
 recovered: runtime error: hash of unhashable type map[string]int
 recovered: runtime error: hash of unhashable type main.Bag
 0
+recovered: runtime error: hash of unhashable type []int
+1
+7 7 8 9 3
 2 1 2

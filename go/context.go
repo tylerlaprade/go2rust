@@ -1052,6 +1052,7 @@ func registerGoTypeNameForRustType(rustType, goName string) {
 }
 
 func RegisterAnyCloneType(typ types.Type) {
+	registerAnyChanKeyType(typ)
 	rustType, ok := anyCloneRustType(typ)
 	if !ok {
 		return

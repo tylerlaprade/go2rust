@@ -126,6 +126,8 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>() {
         format_map(v)
+    } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>() {
+        format_slice(v)
     } else if let Some(v) = value.downcast_ref::<Bag>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Count>() {
@@ -224,6 +226,7 @@ impl std::fmt::Debug for GoAnyKey {
 /// Panics as Go does for a key whose dynamic type it cannot hash.
 fn go_any_key_check(value: &(dyn Any + Send + Sync)) {
     if value.is::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>() { panic!("runtime error: hash of unhashable type map[string]int"); }
+    if value.is::<Arc<Mutex<Option<Vec<i64>>>>>() { panic!("runtime error: hash of unhashable type []int"); }
     if value.is::<Bag>() { panic!("runtime error: hash of unhashable type main.Bag"); }
     let _ = value;
 }
@@ -248,6 +251,7 @@ fn go_any_key_cmp(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sync
     if let Some(v) = left.downcast_ref::<char>() { return v.cmp(right.downcast_ref::<char>().unwrap()); }
     if let Some(v) = left.downcast_ref::<f64>() { let r = right.downcast_ref::<f64>().unwrap(); return v.partial_cmp(r).unwrap_or_else(|| v.total_cmp(r)); }
     if let Some(v) = left.downcast_ref::<f32>() { let r = right.downcast_ref::<f32>().unwrap(); return v.partial_cmp(r).unwrap_or_else(|| v.total_cmp(r)); }
+    if let Some(v) = left.downcast_ref::<GoChannel<i64>>() { return v.go_identity().cmp(&right.downcast_ref::<GoChannel<i64>>().unwrap().go_identity()); }
     if let Some(v) = left.downcast_ref::<AnonymousStruct1>() { let r = right.downcast_ref::<AnonymousStruct1>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
     if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<i64>>>>() { let r = right.downcast_ref::<Arc<Mutex<Option<i64>>>>().unwrap(); return { let __key = |__p: &Arc<Mutex<Option<i64>>>| if __p.try_lock().map_or(false, |__guard| __guard.is_none()) { 0 } else { (Arc::as_ptr(__p) as *const () as usize) }; __key(v).cmp(&__key(r)) }; }
     if let Some(v) = left.downcast_ref::<Count>() { let r = right.downcast_ref::<Count>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
@@ -307,9 +311,11 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<AnonymousStruct1>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<i64>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Bag>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Count>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<GoChannel<i64>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<P>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<[f64; 1]>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<[i64; 2]>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
@@ -1108,6 +1114,19 @@ impl std::fmt::Display for Bag {
 }
 
 
+pub(crate) static keyCalls: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<i64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+
+fn __go_init_globals() {
+    *keyCalls.lock().unwrap() = Some(0);
+}
+
+
+pub fn slice_key() -> Arc<Mutex<Option<Vec<i64>>>> {
+    { let mut guard = keyCalls.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    Arc::new(Mutex::new(Some(vec![1i64])))
+}
+
 /// try reports the panic of a key Go cannot hash.
 pub fn r#try(f: Arc<Mutex<Option<Arc<dyn Fn() -> () + Send + Sync>>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
@@ -1160,6 +1179,7 @@ fn main() {
     ::math::__go_init_all();
     ::math_bits::__go_init_all();
 
+    __go_init_all();
     let mut ma = Arc::new(Mutex::new(Some(BTreeMap::<GoAnyKey, Arc<Mutex<Option<i64>>>>::from([]))));
     { let __map_key = GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(1i64) as Box<dyn Any + Send + Sync>)))); let __map_value = Arc::new(Mutex::new(Some(2))); (*ma.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __map_key = GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new("s".to_string()) as Box<dyn Any + Send + Sync>)))); let __map_value = Arc::new(Mutex::new(Some(4))); (*ma.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
@@ -1240,7 +1260,7 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __map = { let __map_holder = shapes.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new([1.5]) as Box<dyn Any + Send + Sync>)))))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = shapes.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(AnonymousStruct1 { x: Arc::new(Mutex::new(Some(1))) }) as Box<dyn Any + Send + Sync>)))))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*shapes.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut unhashable = Arc::new(Mutex::new(Some(BTreeMap::<GoAnyKey, Arc<Mutex<Option<i64>>>>::from([]))));
     let unhashable_closure_clone = unhashable.clone(); r#try(Arc::new(Mutex::new(Some(Arc::new(move || {
-        { let __map_key = { let __unhashable: GoAnyKey = panic!("runtime error: hash of unhashable type []int"); #[allow(unreachable_code)] __unhashable }; let __map_value = Arc::new(Mutex::new(Some(7))); (*unhashable_closure_clone.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+        { let __map_key = { let _ = Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(vec![1i64]))).clone()) as Box<dyn Any + Send + Sync>))); let __unhashable: GoAnyKey = panic!("runtime error: hash of unhashable type []int"); #[allow(unreachable_code)] __unhashable }; let __map_value = Arc::new(Mutex::new(Some(7))); (*unhashable_closure_clone.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }) as Arc<dyn Fn() -> () + Send + Sync>))));
     let mut mk: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([])))).clone()) as Box<dyn Any + Send + Sync>)));
     let mk_closure_clone = mk.clone(); let unhashable_closure_clone = unhashable.clone(); r#try(Arc::new(Mutex::new(Some(Arc::new(move || {
@@ -1251,6 +1271,16 @@ fn main() {
         { let __map_holder = unhashable_closure_clone.clone(); let __key = GoAnyKey::new(go_any_handle_copy(&bag_closure_clone)); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
     }) as Arc<dyn Fn() -> () + Send + Sync>))));
     println!("{}", format!("{}", ({ let __len = (*unhashable.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    let unhashable_closure_clone = unhashable.clone(); r#try(Arc::new(Mutex::new(Some(Arc::new(move || {
+        let _ = { let __map = { let __map_holder = unhashable_closure_clone.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let _ = Arc::new(Mutex::new(Some(Box::new(slice_key().clone()) as Box<dyn Any + Send + Sync>))); let __unhashable: GoAnyKey = panic!("runtime error: hash of unhashable type []int"); #[allow(unreachable_code)] __unhashable })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) };
+    }) as Arc<dyn Fn() -> () + Send + Sync>))));
+    println!("{}", format!("{}", { let __v = (*keyCalls.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let (mut c, mut d) = (GoChannel::<i64>::new(), GoChannel::<i64>::new());
+    let mut nilChan: GoChannel<i64> = <GoChannel<i64>>::default();
+    let mut chans = Arc::new(Mutex::new(Some(BTreeMap::<GoAnyKey, Arc<Mutex<Option<i64>>>>::from([(GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(c.clone()) as Box<dyn Any + Send + Sync>)))), Arc::new(Mutex::new(Some(7i64)))), (GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(d.clone()) as Box<dyn Any + Send + Sync>)))), Arc::new(Mutex::new(Some(8i64))))]))));
+    { let __map_key = GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(nilChan.clone()) as Box<dyn Any + Send + Sync>)))); let __map_value = Arc::new(Mutex::new(Some(9))); (*chans.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    let mut boxedChan: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(c.clone()) as Box<dyn Any + Send + Sync>)));
+    println!("{} {} {} {} {}", format!("{}", { let __map = { let __map_holder = chans.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(c.clone()) as Box<dyn Any + Send + Sync>)))))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = chans.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(go_any_handle_copy(&boxedChan)))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = chans.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(d.clone()) as Box<dyn Any + Send + Sync>)))))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = chans.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new(nilChan.clone()) as Box<dyn Any + Send + Sync>)))))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*chans.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut done = GoChannel::<bool>::new();
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x < __tmp_y } {
@@ -1334,6 +1364,14 @@ impl std::fmt::Display for AnonymousStruct1 {
         let __go_fmt_0 = format!("{}", (*self.x.lock().unwrap().as_ref().unwrap()));
         write!(f, "{{{}}}", __go_fmt_0)
     }
+}
+
+
+pub(crate) fn __go_init_all() {
+    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    __GO_INIT_ONCE.call_once(|| {
+        self::__go_init_globals();
+    });
 }
 
 

@@ -14,6 +14,13 @@ type Count int
 
 type Bag struct{ Items []int }
 
+var keyCalls int
+
+func sliceKey() []int {
+	keyCalls++
+	return []int{1}
+}
+
 // try reports the panic of a key Go cannot hash.
 func try(f func()) {
 	defer func() { fmt.Println("recovered:", recover()) }()
@@ -107,4 +114,16 @@ func main() {
 	var bag any = Bag{}
 	try(func() { unhashable[bag]++ })
 	fmt.Println(len(unhashable))
+	// The key is evaluated before its hash panics.
+	try(func() { _ = unhashable[sliceKey()] })
+	fmt.Println(keyCalls)
+
+	// A channel is a key by its identity: a copy finds the entry, another
+	// channel doesn't, and every nil channel is one key.
+	c, d := make(chan int), make(chan int)
+	var nilChan chan int
+	chans := map[any]int{c: 7, d: 8}
+	chans[nilChan] = 9
+	var boxedChan any = c
+	fmt.Println(chans[c], chans[boxedChan], chans[d], chans[nilChan], len(chans))
 }

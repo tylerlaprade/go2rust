@@ -95,3 +95,30 @@ func main() {
 		}
 	}
 }
+
+// TestAnyMapKeyOrdersChannelsByIdentity checks that a channel boxed into a
+// map[any] key is ordered by its identity, and that an unhashable operand is
+// evaluated before its key panics.
+func TestAnyMapKeyOrdersChannelsByIdentity(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func key() []int { return nil }
+
+func main() {
+	c := make(chan int)
+	m := map[any]int{}
+	m[c] = 7
+	_ = m[c]
+	_ = m[key()]
+}
+`)
+	for _, want := range []string{
+		"return v.go_identity().cmp(&right.downcast_ref::<GoChannel<i64>>().unwrap().go_identity());",
+		"fn go_identity(",
+		"{ let _ = ",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}

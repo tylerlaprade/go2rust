@@ -20,6 +20,32 @@ func NeedGoAnyKey() {
 	NeedFormatAny()
 	if helpers := activeHelperTracker(); helpers != nil {
 		helpers.needsGoAnyKey = true
+		if len(helpers.anyChanTypes) > 0 {
+			NeedGoChannelIdentity()
+		}
+	}
+}
+
+// registerAnyChanKeyType records a channel type the program boxes into an
+// interface: a map[any] key orders channels by their identity, every nil
+// channel of a type one key, which go_identity gives.
+func registerAnyChanKeyType(typ types.Type) {
+	if typ == nil {
+		return
+	}
+	if _, isChan := types.Unalias(typ).(*types.Chan); !isChan || typeMentionsTypeParam(typ) {
+		return
+	}
+	helpers := activeHelperTracker()
+	if helpers == nil {
+		return
+	}
+	if helpers.anyChanTypes == nil {
+		helpers.anyChanTypes = make(map[string]bool)
+	}
+	helpers.anyChanTypes[goTypesTypeToRust(typ)] = true
+	if helpers.needsGoAnyKey {
+		NeedGoChannelIdentity()
 	}
 }
 
@@ -33,21 +59,31 @@ func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 		out.WriteString("GoAnyKey(None, 0)")
 		return
 	}
+	writeCell := func() {
+		if !writeEmptyInterfaceHandleClone(out, key) {
+			WriteWrapperPrefix(out)
+			writeInterfaceBoxedValue(out, key)
+			WriteWrapperSuffix(out)
+		}
+	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		if typ := typeInfo.GetType(key); typ != nil && !types.IsInterface(typ) && !types.Comparable(typ) {
 			// m[[]int{1}] panics as Go's hash of the slice does, whether
-			// or not the map has a key it would be compared with.
+			// or not the map has a key it would be compared with, after
+			// the key is evaluated, as m[key()] runs key() first.
 			name := types.TypeString(typ, func(pkg *types.Package) string { return pkg.Name() })
-			out.WriteString("{ let __unhashable: GoAnyKey = panic!(" + strconv.Quote("runtime error: hash of unhashable type "+name) + "); #[allow(unreachable_code)] __unhashable }")
+			out.WriteString("{ let _ = ")
+			writeCell()
+			out.WriteString("; let __unhashable: GoAnyKey = panic!(" + strconv.Quote("runtime error: hash of unhashable type "+name) + "); #[allow(unreachable_code)] __unhashable }")
 			return
+		}
+		if typ := typeInfo.GetType(key); typ != nil {
+			// m[c] for a channel c: the order compares channel identities.
+			registerAnyChanKeyType(typ)
 		}
 	}
 	out.WriteString("GoAnyKey::new(")
-	if !writeEmptyInterfaceHandleClone(out, key) {
-		WriteWrapperPrefix(out)
-		writeInterfaceBoxedValue(out, key)
-		WriteWrapperSuffix(out)
-	}
+	writeCell()
 	out.WriteString(")")
 }
 
@@ -56,7 +92,7 @@ func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 // pointer by address, with every nil pointer of a type one key, and a
 // comparable value with its Ord, as a map key of its type has. A value of
 // a type with no order panics, as Go's hash of an unhashable type does.
-func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashable map[string]string) {
+func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashable map[string]string, chans map[string]bool) {
 	TrackImport("Any")
 	visibility := ""
 	if generatingPublicHelpers {
@@ -204,6 +240,17 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 		// -0 and +0 are one key; a NaN orders after the numbers, and two
 		// NaNs by the numbers GoAnyKey gives them.
 		out.WriteString("    if let Some(v) = left.downcast_ref::<" + float + ">() { let r = right.downcast_ref::<" + float + ">().unwrap(); return v.partial_cmp(r).unwrap_or_else(|| v.total_cmp(r)); }\n")
+	}
+	chanNames := make([]string, 0, len(chans))
+	for rustType := range chans {
+		chanNames = append(chanNames, rustType)
+	}
+	slices.Sort(chanNames)
+	for _, rustType := range chanNames {
+		trackImportsForAnyPayloadType(rustType)
+		// A channel is equal to itself and to its copies; every nil
+		// channel of a type is one key.
+		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { return v.go_identity().cmp(&right.downcast_ref::<" + rustType + ">().unwrap().go_identity()); }\n")
 	}
 	names := make([]string, 0, len(eqTypes))
 	for rustType := range eqTypes {
