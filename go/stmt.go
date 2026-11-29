@@ -2427,6 +2427,11 @@ func rangeElementUsesCopied(typ types.Type) bool {
 		info := underlying.Info()
 		return info&types.IsNumeric != 0 || info&types.IsBoolean != 0
 	case *types.Array:
+		// A defined array, "type Row [3]int", is the newtype over its
+		// array's cell, which is not Copy (#402).
+		if _, _, named := namedArrayTypeFromType(typ); named {
+			return false
+		}
 		return rangeElementUsesCopied(underlying.Elem())
 	default:
 		return false
@@ -6211,6 +6216,19 @@ func writeMapWrappedValue(out *strings.Builder, expr ast.Expr, valueType types.T
 	WriteWrapperSuffix(out)
 }
 
+// mapRangeValueIsHandle reports whether a map value of valueType, which a
+// range binds by its entry's cell, is a handle the variable it is assigned
+// to holds too: a map, an unnamed slice, a pointer. A defined slice type,
+// type Items []int, is a newtype over the slice's cell, which the entry's
+// cell holds as a value, so it is copied out of the cell as other values
+// are (#367).
+func mapRangeValueIsHandle(valueType types.Type) bool {
+	if _, _, named := namedSliceTypeFromType(valueType); named {
+		return false
+	}
+	return mapValueTypeKeepsHandle(valueType)
+}
+
 func isPointerMapValueType(valueType types.Type) bool {
 	if valueType == nil {
 		return false
@@ -7527,6 +7545,23 @@ func varDeclConvertsToOtherType(declType ast.Expr, value ast.Expr) bool {
 // element of an array or slice of an unnamed map type, which is the map's
 // handle (#318). A declaration, assignment or return takes the handle as it
 // is.
+// writeMapReadEmptyInterfaceCopy writes m[k] for a map of interface{}
+// values as a copy of the entry's value in a cell of its own, as w := m[k]
+// takes it: the entry's own cell stays the map's, so w = 3 leaves the map
+// alone (#412).
+func writeMapReadEmptyInterfaceCopy(out *strings.Builder, expr ast.Expr) bool {
+	indexExpr, ok := unwrapParens(expr).(*ast.IndexExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || !typeInfo.IsMap(indexExpr.X) || !isEmptyInterfaceType(typeInfo.GetType(indexExpr)) {
+		return false
+	}
+	NeedAnyHandleCopy()
+	out.WriteString("go_any_handle_copy(&")
+	TranspileExpression(out, expr)
+	out.WriteString(")")
+	return true
+}
+
 func mapIndexExpressionKeepsHandle(expr ast.Expr) bool {
 	indexExpr, ok := unwrapParens(expr).(*ast.IndexExpr)
 	if !ok {
@@ -10748,13 +10783,20 @@ func writeMapCommaOkFoundValue(out *strings.Builder, indexExpr *ast.IndexExpr, s
 		out.WriteString(" }")
 		return
 	}
-	if syntaxKeepsHandle {
-		out.WriteString("v.clone()")
-		return
-	}
 	var valueType types.Type
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		valueType = typeInfo.GetMapValueType(indexExpr.X)
+	}
+	if valueType != nil && isEmptyInterfaceType(valueType) {
+		// v, ok := m[k] for interface{} values: a copy in a cell of the
+		// variable's own, not the entry's cell (#412).
+		NeedAnyHandleCopy()
+		out.WriteString("go_any_handle_copy(&v)")
+		return
+	}
+	if syntaxKeepsHandle {
+		out.WriteString("v.clone()")
+		return
 	}
 	if valueType == nil {
 		out.WriteString(goValueCopyNeedsTypeInfo)
@@ -15814,6 +15856,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 												// An interface value read out of a map is copied
 												// into the variable's own handle.
 												writeInterfaceHandleCopy(out, func() { TranspileExpression(out, rhs) })
+											} else if writeMapReadEmptyInterfaceCopy(out, rhs) {
+												// An interface{} value read out of a map, copied into
+												// the variable's own cell (#412).
 											} else if mapIndexExpressionKeepsHandle(rhs) {
 												// Map values that are maps/slices/pointers/etc. already return cloneable handles.
 												// An element of a []map can be a nil map (#318).
@@ -15932,6 +15977,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								}
 							} else if writeTypeParamHandleInitializer(out, rhs) {
 								// Type-parameter values are represented by handles; clone the handle into the new local.
+							} else if writeMapReadEmptyInterfaceCopy(out, rhs) {
+								// An interface{} value read out of a map, copied into the
+								// variable's own cell (#412).
 							} else if mapIndexExpressionKeepsHandle(rhs) {
 								// Map values that are maps/slices/pointers/etc. already return cloneable handles.
 								TranspileExpression(out, rhs)
@@ -16000,7 +16048,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// Check if this is a sync type - bare, not wrapped
 							isSyncType := false
 							if sel, ok := valueSpec.Type.(*ast.SelectorExpr); ok {
-								if pkgIdent, ok := sel.X.(*ast.Ident); ok && pkgIdent.Name == "sync" {
+								if pkgIdent, ok := sel.X.(*ast.Ident); ok && isSyncPackageIdent(pkgIdent) {
 									if isBareSyncTypeName(sel.Sel.Name) {
 										isSyncType = true
 										rustType := ""
@@ -16026,6 +16074,21 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 											})
 										}
 									}
+								}
+							}
+
+							// var mu *sync.Mutex is a bare GoMutex too, a nil one until
+							// a mutex is assigned to it: Lock and Unlock use it as
+							// it is (#398).
+							isSyncPointer := false
+							if star, ok := valueSpec.Type.(*ast.StarExpr); ok && isSyncParam(star) && !isSyncType {
+								isSyncPointer = true
+								if vt := GetVarTable(); vt != nil {
+									vt.Register(name.Name, &VarInfo{
+										WrapLevel: WrapNone,
+										RustType:  GoTypeToRust(star),
+										Source:    SourceLocal,
+									})
 								}
 							}
 
@@ -16071,7 +16134,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							if typeIdent, ok := valueSpec.Type.(*ast.Ident); ok && localInterfaces[typeIdent.Name] {
 								isLocalInterface = true
 							}
-							if valueSpec.Type != nil && name.Name != "_" && !isSyncType && !isSliceElemPtr && !isArrayElemPtr && !isGoPtr && !isGoPtrArrayLocal && !isLocalInterface {
+							if valueSpec.Type != nil && name.Name != "_" && !isSyncType && !isSyncPointer && !isSliceElemPtr && !isArrayElemPtr && !isGoPtr && !isGoPtrArrayLocal && !isLocalInterface {
 								if _, isFunctionType := functionTypeRustNameFromTypeExpr(valueSpec.Type); !isFunctionType {
 									if vt := GetVarTable(); vt != nil {
 										vt.Register(name.Name, &VarInfo{
@@ -16427,7 +16490,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									case *ast.SelectorExpr:
 										// Package-qualified types like sync.WaitGroup, strings.Builder
 										if pkgIdent, ok := t.X.(*ast.Ident); ok {
-											if pkgIdent.Name == "sync" {
+											if isSyncPackageIdent(pkgIdent) {
 												switch t.Sel.Name {
 												case "WaitGroup":
 													NeedWaitGroup()
@@ -17229,12 +17292,30 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 			var prelude strings.Builder
 			prelude.WriteString("        ")
+			tempIdent := ast.NewIdent(tempName)
+			// A map value held as a handle, a map, slice or pointer, is
+			// what the variable holds too: the temporary is typed, so the
+			// assignment takes the handle as an assignment of a variable
+			// of that type does (#367).
+			_, _, namedSliceValue := namedSliceTypeFromType(mapValueGoType)
+			if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil && isMap && target == s.Value && mapValueGoType != nil && (mapRangeValueIsHandle(mapValueGoType) || namedSliceValue) {
+				typeInfo.info.Types[tempIdent] = types.TypeAndValue{Type: mapValueGoType}
+			}
 			assign := &ast.AssignStmt{
 				Lhs: []ast.Expr{target},
 				Tok: token.ASSIGN,
-				Rhs: []ast.Expr{ast.NewIdent(tempName)},
+				Rhs: []ast.Expr{tempIdent},
+			}
+			// A slice entry's cell holds None for a nil slice: the
+			// assignment reads the header out of the cell.
+			sliceCell := isMap && target == s.Value && mapValueGoType != nil && isUnnamedSliceType(mapValueGoType)
+			if sliceCell {
+				goSliceCellTemps[tempName] = true
 			}
 			TranspileStatement(&prelude, assign, fnType, fileSet, comments, nil, "        ")
+			if sliceCell {
+				delete(goSliceCellTemps, tempName)
+			}
 			if strings.HasSuffix(strings.TrimSpace(prelude.String()), ";") {
 				prelude.WriteString("\n")
 			} else {
@@ -17247,6 +17328,23 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// for k = range m: the existing k takes Go's copy of the
 				// key, as k := does (#356).
 				rangePrelude += "        let " + keyBindingTemp + " = " + keyBindingTemp + mapKeyCopyCall + ";\n"
+			}
+			if isMap && valueBindingTemp != "" && mapValueGoType != nil && !mapRangeValueIsHandle(mapValueGoType) && goValueCopyCallForType(mapValueGoType) == ".clone()" {
+				// for k, v = range m: the iterator binds the entry's cell,
+				// and v takes the value in it, not the cell (#367). A
+				// struct's cell is already copied where it is assigned.
+				var copyValue strings.Builder
+				copyValue.WriteString("        let " + valueBindingTemp + " = { let __range_value_guard = " + valueBindingTemp)
+				WriteBorrowMethod(&copyValue, false)
+				if _, _, namedSlice := namedSliceTypeFromType(mapValueGoType); namedSlice {
+					// A nil value of a defined slice type is an empty
+					// entry cell: the zero newtype, a nil slice.
+					copyValue.WriteString("; __range_value_guard.as_ref().cloned().unwrap_or_default() };\n")
+				} else {
+					copyValue.WriteString("; (*__range_value_guard.as_ref().unwrap()).clone() };\n")
+				}
+				rangePrelude += copyValue.String()
+				registerRangeLoopVar(valueBindingTemp, goTypesTypeToRust(mapValueGoType), mapValueGoType)
 			}
 			appendRangeAssignmentPrelude(s.Key, keyBindingTemp)
 			appendRangeAssignmentPrelude(s.Value, valueBindingTemp)

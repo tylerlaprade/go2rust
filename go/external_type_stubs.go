@@ -3506,7 +3506,7 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 			continue
 		}
 		out.WriteString("pub mod ")
-		out.WriteString(ToSnakeCase(pkgName))
+		out.WriteString(snakeCaseModuleName(pkgName))
 		out.WriteString(" {\n")
 		out.WriteString("    use super::*;\n")
 		if _, ok := pkg.Functions["look_path"]; ok {

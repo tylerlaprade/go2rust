@@ -167,6 +167,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ While-style loops | ✅ |
 | └ Infinite loops | ✅ |
 | └ Range loops (slice/map/string/channel, nil slices) | ✅ |
+| └ Map ranges that assign existing variables (`for k, v = range m`), for scalar, struct and handle values (#367) | ✅ |
 | └ Range value field access for pointer slices | ✅ |
 | └ Range string values passed to string parameters, compared, used in string helpers, and appended | ✅ |
 | └ Range string values reused in `[]string` literals | ✅ |
@@ -306,7 +307,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Wrapped call results as map lookup keys | ✅ |
 | └ Handle-shaped map lookup values passed as call arguments | ✅ |
 | └ Pointer keys in map literals and lookups | ✅ |
-| └ Unnamed struct keys (`map[struct{ x, y int }]bool`), including nested unnamed struct fields and keys typed through a package-level struct alias; not yet a struct alias used in a typed `var` or mixed with the same struct written inline (#332) or a field of a defined array type (#344) | ✅ |
+| └ Unnamed struct keys (`map[struct{ x, y int }]bool`), including nested unnamed struct fields and keys typed through a package-level struct alias; not yet a struct alias used in a typed `var` or mixed with the same struct written inline (#332) | ✅ |
 | └ Struct keys with float fields, where `-0` and `+0` are one key (#349) | ✅ |
 | └ Array-of-struct keys (`map[[2]K]string`), including unnamed struct elements and arrays of arrays, printed element by element (#363) | ✅ |
 | └ Pointer keys and values in `make(map)`, address-of literal map writes, and slice-range pointer key lookups | ✅ |
@@ -315,6 +316,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Named integer values in map literals, writes, lookups, and comma-ok zero values | ✅ |
 | └ Range indexes assigned into Go `int` map values | ✅ |
 | └ Struct keys with named integer fields across split modules | ✅ |
+| └ Struct keys with a field of a defined array type (`type Pair [2]Point`), named or unnamed, including arrays of pointers compared by identity (#344). A field of a defined array of defined arrays, `type Grid [2]Pair`, needs #402 | ✅ |
 | └ Append results assigned into map slice values | ✅ |
 | └ Nested range over map slice values | ✅ |
 | └ Map range slice values assigned to local slices | ✅ |
@@ -371,6 +373,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Struct definitions | ✅ |
 | └ Struct literals | ✅ |
 | └ Comparable struct literals in equality expressions | ✅ |
+| └ Fields whose names differ only in case (`n` and `N`), except `main` and `init` beside `Main` and `Init` (#387) | ✅ |
 | └ Channel fields in struct literals | ✅ |
 | └ Selector-qualified struct literals (`pkg.Type{}`) | ✅ |
 | └ Stdlib struct field stubs from selector type information | ✅ |
@@ -609,6 +612,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Zero-value `sync.WaitGroup` struct fields | ✅ |
 | └ `sync.Mutex` | ✅ |
 | └ Direct `sync.Mutex.Unlock` after `Lock` | ✅ |
+| └ `sync` imported under another name (`import s "sync"`), and a local `*sync.Mutex` declared nil and assigned later (#398) | ✅ |
 | └ `sync.Once` | ✅ |
 | └ `sync.Once.Do` callbacks that initialize receiver fields | ✅ |
 | **`sync/atomic` package** | |

@@ -528,6 +528,14 @@ run_xfail_test() {
     run_test "tests/any_map_of_slices_goroutines"
 }
 
+@test "any_map_read_copy" {
+    run_test "tests/any_map_read_copy"
+}
+
+@test "any_map_read_copy_goroutines" {
+    run_test "tests/any_map_read_copy_goroutines"
+}
+
 @test "any_named_return_zero" {
     run_test "tests/any_named_return_zero"
 }
@@ -866,6 +874,22 @@ run_xfail_test() {
 
 @test "cap_struct_slice_field" {
     run_test "tests/cap_struct_slice_field"
+}
+
+@test "case_colliding_field_import_alias" {
+    run_test "tests/case_colliding_field_import_alias"
+}
+
+@test "case_colliding_field_names" {
+    run_test "tests/case_colliding_field_names"
+}
+
+@test "case_colliding_field_names_dependency" {
+    run_test "tests/case_colliding_field_names_dependency"
+}
+
+@test "case_colliding_field_names_goroutines" {
+    run_test "tests/case_colliding_field_names_goroutines"
 }
 
 @test "case_table_lookup_with_named_arrays" {
@@ -1370,6 +1394,22 @@ run_xfail_test() {
 
 @test "defer_statements" {
     run_test "tests/defer_statements"
+}
+
+@test "defined_array_key_fields" {
+    run_test "tests/defined_array_key_fields"
+}
+
+@test "defined_array_key_fields_goroutines" {
+    run_test "tests/defined_array_key_fields_goroutines"
+}
+
+@test "defined_array_of_defined_arrays" {
+    run_test "tests/defined_array_of_defined_arrays"
+}
+
+@test "defined_array_of_defined_arrays_goroutines" {
+    run_test "tests/defined_array_of_defined_arrays_goroutines"
 }
 
 @test "defined_array_rows" {
@@ -2702,6 +2742,14 @@ run_xfail_test() {
 
 @test "map_printers_release_the_lock_goroutines" {
     run_test "tests/map_printers_release_the_lock_goroutines"
+}
+
+@test "map_range_assigns_existing" {
+    run_test "tests/map_range_assigns_existing"
+}
+
+@test "map_range_assigns_existing_goroutines" {
+    run_test "tests/map_range_assigns_existing_goroutines"
 }
 
 @test "map_range_key_comma_ok" {
@@ -4304,6 +4352,10 @@ run_xfail_test() {
     run_test "tests/regexp_methods"
 }
 
+@test "renamed_sync_import" {
+    run_test "tests/renamed_sync_import"
+}
+
 @test "return_conversion_as_interface" {
     run_test "tests/return_conversion_as_interface"
 }
@@ -5234,6 +5286,10 @@ run_xfail_test() {
 
 @test "sync_map_methods_goroutines" {
     run_test "tests/sync_map_methods_goroutines"
+}
+
+@test "sync_mutex_pointer_local" {
+    run_test "tests/sync_mutex_pointer_local"
 }
 
 @test "sync_once" {

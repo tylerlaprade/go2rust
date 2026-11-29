@@ -3023,13 +3023,26 @@ func writeNamedArrayPrintArg(out *strings.Builder, arg ast.Expr, argType types.T
 		return false
 	}
 	// The newtype's Display prints the cells: "[3]int", or the rows of
-	// "[2][2]int".
+	// "[2][2]int", or cells with a Display of their own, as the Pairs of
+	// "type Grid [2]Pair" and the Points of "type Pair [2]Point" (#402),
+	// or the addresses of "[2]*int".
+	if _, pointers := definedArrayPointerCells(named); pointers {
+		TranspileExpression(out, arg)
+		return true
+	}
 	if row, isRow := types.Unalias(array.Elem()).(*types.Array); isRow {
 		if _, deeper := types.Unalias(row.Elem()).(*types.Array); deeper || !arrayCellIsPrintedBasic(row.Elem()) {
 			return false
 		}
 	} else if !arrayCellIsPrintedBasic(array.Elem()) {
-		return false
+		// Cells with a Display of their own: defined arrays, and structs
+		// and Stringers as %v prints them, not %+v's field names.
+		if printArgPlusV {
+			return false
+		}
+		if formatter, ok := definedArrayDisplayFormatter(named); !ok || (formatter != "format_slice" && formatter != "format_nested_slice") {
+			return false
+		}
 	}
 	TranspileExpression(out, arg)
 	return true
