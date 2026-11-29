@@ -348,6 +348,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Array/slice range, including nil slices | ✅ |
 | └ Map range | ✅ |
 | └ String range | ✅ |
+| └ String range over a struct field, an element, a map entry, a concatenation, an assertion or a pointee | ✅ |
 | └ String range runes in rune call arguments, switches, and integer comparisons | ✅ |
 | └ Range indexes assigned into Go `int` map values | ✅ |
 | └ Range indexes passed to Go `int` parameters | ✅ |

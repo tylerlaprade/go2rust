@@ -4316,6 +4316,14 @@ run_xfail_test() {
     run_test "tests/range_string_value_reassign"
 }
 
+@test "range_string_values" {
+    run_test "tests/range_string_values"
+}
+
+@test "range_string_values_goroutines" {
+    run_test "tests/range_string_values_goroutines"
+}
+
 @test "range_variable_in_interface" {
     run_test "tests/range_variable_in_interface"
 }
