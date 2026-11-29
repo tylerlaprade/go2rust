@@ -213,7 +213,9 @@ func WriteBorrowMethod(out *strings.Builder, mutable bool) {
 
 func ToSnakeCase(s string) string {
 	resultStr := snakeCaseWords(s)
-	if caseCollidingFieldNames()[s] {
+	// main and init keep their names, which Rust's entry point and the
+	// package's init calls need.
+	if s != "main" && s != "init" && caseCollidingFieldNames()[s] {
 		// n beside N in a struct would both be n: the unexported one
 		// takes a suffix, wherever the name is written (#387).
 		resultStr += "__lower"
@@ -247,7 +249,8 @@ var caseCollidingFieldNamesByPackage = map[*types.Package]map[string]bool{}
 // struct, n beside N or in beside In. Go keeps them apart; in Rust both
 // would be one field, so ToSnakeCase gives the unexported one a suffix
 // (#387). Only an unexported name is changed: another package cannot
-// name it, so every place that writes it uses this package's set.
+// name it, so every place that writes it uses this package's set. main
+// and init are never changed: a function of that name is an entry point.
 func caseCollidingFieldNames() map[string]bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {

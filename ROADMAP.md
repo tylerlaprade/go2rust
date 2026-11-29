@@ -95,6 +95,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Parallel slice-expression field assignment - multi-assignment moves wrapped slice-expression temporaries into wrapped fields and locals (parallel_slice_field_assign promoted, 2026-05-07)
 - ✅ Struct fields with trait-bearing map values - forward struct metadata prevents invalid Debug derives and formats opaque nested map values without requiring `any` contents to implement Display (struct_map_trait_value_display promoted, 2026-05-07)
 - ✅ Rust prelude type-name collisions - Go type definitions such as `String` emit escaped Rust type names consistently across declarations, constructors, impls, and imported package paths (2026-05-08)
+- ✅ Case-colliding field names - an unexported field whose snake case is that of an exported field of the same struct, `n` beside `N` or `in` beside `In`, takes the suffix `__lower` wherever its name is written, so the two stay apart; `main` and `init` keep their names (case_colliding_field_names added, #387)
 
 ### ✅ Phase 5: Core Language Features (90% Complete)
 

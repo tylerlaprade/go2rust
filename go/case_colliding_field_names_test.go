@@ -30,3 +30,22 @@ func main() {
 		}
 	}
 }
+
+// Fields main and Main collide, but func main keeps its name: it is
+// Rust's entry point (#387).
+func TestCaseCollidingFieldNamesKeepMain(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type pair struct {
+	main int
+	Main int
+}
+
+func main() {
+	_ = pair{1, 2}
+}
+`)
+	if !strings.Contains(rust, "fn main()") || strings.Contains(rust, "main__lower") {
+		t.Fatalf("func main should stay main:\n%s", rust)
+	}
+}
