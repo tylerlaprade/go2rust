@@ -1053,7 +1053,7 @@ fn main() {
 
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<i64>>>>>::from([]))));
     let mut ms = Rc::new(RefCell::new(Some(vec![7i64])));
-    { let __map_key = "k".to_string(); let __map_value = { let __slice_header = GoSliceHeader::go_slice_header(&ms); Rc::new(RefCell::new(__slice_header)) }; (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "k".to_string(); let __map_value = { let __slice_header = GoSliceHeader::go_slice_header(&ms); Rc::new(RefCell::new(__slice_header)) }; (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __slice_header = None; *ms.borrow_mut() = __slice_header; };
     println!("{} {} {}", format!("{}", "map value copy:".to_string()), format!("{}", format_map_nil(&m, "[]")), format!("{}", { let __nil_result = (*ms.borrow()).is_none(); __nil_result }));
 

@@ -2926,18 +2926,11 @@ func registerZeroValueLocalMap(name *ast.Ident, typeExpr ast.Expr, hasInitialize
 	}
 }
 
+// writeMapMutationUnwrap unwraps the map a write goes to. Any map can be
+// nil, a parameter, a field or an element as much as a local, and writing
+// to a nil map panics with Go's message (#350).
 func writeMapMutationUnwrap(out *strings.Builder, mapExpr ast.Expr) {
-	ident, isIdent := unwrapParens(mapExpr).(*ast.Ident)
-	if isIdent && !isPackageGlobalIdent(ident) && localZeroMapVars[ident.Name] {
-		out.WriteString(".as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))")
-		return
-	}
-	// An element of a []map can be a nil map (#318).
-	if index, ok := unwrapParens(mapExpr).(*ast.IndexExpr); ok && mapElementIndexExpression(index) {
-		out.WriteString(".as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))")
-		return
-	}
-	out.WriteString(".as_mut().unwrap()")
+	out.WriteString(".as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))")
 }
 
 func localMapKeyRustType(expr ast.Expr) (string, bool) {

@@ -963,7 +963,7 @@ fn main() {
     println!("{} {}", { let __text = go_float_string(({ let __recv = (*arr.borrow().as_ref().unwrap())[(0) as usize].clone(); let __result = (*__recv.borrow().as_ref().unwrap()).area(); __result }) as f64, false); __text }, { let __text = go_float_string(((*x.borrow().as_ref().unwrap()).area()) as f64, false); __text });
 
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<i64, Rc<RefCell<Option<Box<dyn Shape>>>>>::from([]))));
-    { let __map_key = 1; let __map_value = { let __iface_value = x.borrow().clone(); Rc::new(RefCell::new(__iface_value)) }; (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = 1; let __map_value = { let __iface_value = x.borrow().clone(); Rc::new(RefCell::new(__iface_value)) }; (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __iface_handle = Rc::new(RefCell::new(Some(Box::new(Rect { w: Rc::new(RefCell::new(Some(9.0))), h: Rc::new(RefCell::new(Some(9.0))), ..Default::default() }) as Box<dyn Shape>))); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *x.borrow_mut() = __iface_value; };
     println!("{} {}", { let __text = go_float_string(({ let __recv = { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&1)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __result = (*__recv.borrow().as_ref().unwrap()).area(); __result }) as f64, false); __text }, { let __text = go_float_string(((*x.borrow().as_ref().unwrap()).area()) as f64, false); __text });
 

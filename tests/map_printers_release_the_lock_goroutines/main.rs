@@ -1245,7 +1245,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
         { let new_val = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Vec<item>>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(vec![item { n: Arc::new(Mutex::new(Some(1))), ..Default::default() }, item { n: Arc::new(Mutex::new(Some(2))), ..Default::default() }]))))])))).clone(); shared_1.set(new_val); };;
-        { let __map_key = key_(Arc::new(Mutex::new(Some("k".to_string())))); let __map_value = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("x".to_string(), Arc::new(Mutex::new(Some(1i64))))])))); (*nested_1.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };;
+        { let __map_key = key_(Arc::new(Mutex::new(Some("k".to_string())))); let __map_value = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("x".to_string(), Arc::new(Mutex::new(Some(1i64))))])))); (*nested_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };;
         while let Some(f) = __defer_stack.pop() {
             f();
         }

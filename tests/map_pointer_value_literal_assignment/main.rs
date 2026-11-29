@@ -773,11 +773,11 @@ impl std::fmt::Display for item {
 fn main() {
     go_install_panic_exit();
     let mut items = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<item>>>>::new())));
-    { let __map_key = "alpha".to_string(); let __map_value = Rc::new(RefCell::new(Some(item { name: Rc::new(RefCell::new(Some("first".to_string()))), ..Default::default() }))); (*items.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "alpha".to_string(); let __map_value = Rc::new(RefCell::new(Some(item { name: Rc::new(RefCell::new(Some("first".to_string()))), ..Default::default() }))); (*items.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 
     let mut key = Rc::new(RefCell::new(Some("beta".to_string())));
     let mut name = Rc::new(RefCell::new(Some("second".to_string())));
-    { let __map_key = (*key.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some(item { name: Rc::new(RefCell::new(Some({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))); (*items.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = (*key.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some(item { name: Rc::new(RefCell::new(Some({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))); (*items.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 
     println!("{} {}", format!("{}", (*(*{ let __map_holder = items.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"alpha".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap()).name.borrow().as_ref().unwrap()).clone()), format!("{}", (*(*{ let __map_holder = items.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"beta".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap()).name.borrow().as_ref().unwrap()).clone()));
 }

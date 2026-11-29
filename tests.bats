@@ -3216,6 +3216,14 @@ run_xfail_test() {
     run_test "tests/nil_empty_interface_argument_goroutines"
 }
 
+@test "nil_map_writes_panic" {
+    run_test "tests/nil_map_writes_panic"
+}
+
+@test "nil_map_writes_panic_goroutines" {
+    run_test "tests/nil_map_writes_panic_goroutines"
+}
+
 @test "nil_mutex_pointer_fields" {
     run_test "tests/nil_mutex_pointer_fields"
 }

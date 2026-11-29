@@ -830,8 +830,8 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 fn main() {
     go_install_panic_exit();
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::new())));
-    { let __map_key = "k1".to_string(); let __map_value = Rc::new(RefCell::new(Some(7))); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
-    { let __map_key = "k2".to_string(); let __map_value = Rc::new(RefCell::new(Some(13))); (*m.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "k1".to_string(); let __map_value = Rc::new(RefCell::new(Some(7))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "k2".to_string(); let __map_value = Rc::new(RefCell::new(Some(13))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", "map:".to_string()), format!("{}", format_map(&m)));
 
     let mut v1 = Rc::new(RefCell::new(Some({ let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k1".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) })));

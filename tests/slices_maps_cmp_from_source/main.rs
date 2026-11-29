@@ -1964,7 +1964,7 @@ fn main() {
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<i64>>>) -> bool>)))); let __go_print_value = println!("{} {}", format!("{}", format_map(&m)), format!("{}", __go_print_arg_10)); __go_print_value };
     __maps__insert__map_string_int__string__int(m.clone(), __maps__all__map_string_int__string__int(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("z".to_string(), Rc::new(RefCell::new(Some(26i64))))]))))));
     let mut m2 = __maps__clone__map_string_int__string__int(m.clone());
-    { let __map_key = "y".to_string(); let __map_value = Rc::new(RefCell::new(Some(25))); (*m2.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = "y".to_string(); let __map_value = Rc::new(RefCell::new(Some(25))); (*m2.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __go_print_arg_11 = Rc::new(RefCell::new(Some(({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))); let __go_print_arg_12 = Rc::new(RefCell::new(Some(({ let __len = (*m2.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))); let __go_print_arg_13 = __maps__equal__map_string_int__map_string_int__string__int(m.clone(), m2.clone()); let __go_print_value = println!("{} {} {} {}", format!("{}", { let __v = (*__go_print_arg_11.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_12.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __map_holder = m2.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"z".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", __go_print_arg_13)); __go_print_value };
     let mut nilMap: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> = Rc::new(RefCell::new(None));
     println!("{} {}", format!("{}", { let __nil_result = (*__maps__clone__map_string_int__string__int(nilMap.clone()).borrow()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*__slices__collect__string(__maps__keys__map_string_int__string__int(nilMap.clone())).borrow()).is_none(); __nil_result }));
@@ -2800,7 +2800,7 @@ pub fn __slices__all__slice_string__string(s: Rc<RefCell<Option<Vec<String>>>>) 
 
 pub fn __maps__copy__map_string_int__map_string_int__string__int(dst: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>, src: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>) {
     for (k, v) in { let __range_holder = src.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __map_key = k.clone(); let __map_value = Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone()))); (*dst.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = k.clone(); let __map_value = Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone()))); (*dst.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
 }
 
@@ -2831,7 +2831,7 @@ pub fn __maps__insert__map_string_int__string__int(m: Rc<RefCell<Option<BTreeMap
     let mut __rf_done_3: Rc<RefCell<Option<bool>>> = Rc::new(RefCell::new(Some(false)));
     let m_closure_clone = m.clone(); { let __f: Rc<dyn Fn(Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<String>>>, Rc<RefCell<Option<i64>>>) -> bool>>>>) -> ()> = seq.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(Rc::new(move |__rf_param_3_0: Rc<RefCell<Option<String>>>, __rf_param_3_1: Rc<RefCell<Option<i64>>>| -> bool {
         let (mut k, mut v) = ({ let __owned = __rf_param_3_0.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) }, { let __owned = __rf_param_3_1.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) });
-        { let __map_key = (*k.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone()))); (*m_closure_clone.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = (*k.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone()))); (*m_closure_clone.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         true
     }) as Rc<dyn Fn(Rc<RefCell<Option<String>>>, Rc<RefCell<Option<i64>>>) -> bool>)))) };
     if (*__rf_done_3.borrow().as_ref().unwrap()) {
@@ -2843,7 +2843,7 @@ pub fn __maps__insert__map_int_string__int__string(m: Rc<RefCell<Option<BTreeMap
     let mut __rf_done_4: Rc<RefCell<Option<bool>>> = Rc::new(RefCell::new(Some(false)));
     let m_closure_clone = m.clone(); { let __f: Rc<dyn Fn(Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool>>>>) -> ()> = seq.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(Rc::new(move |__rf_param_4_0: Rc<RefCell<Option<i64>>>, __rf_param_4_1: Rc<RefCell<Option<String>>>| -> bool {
         let (mut k, mut v) = ({ let __owned = __rf_param_4_0.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) }, { let __owned = __rf_param_4_1.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) });
-        { let __map_key = (*k.borrow().as_ref().unwrap()); let __map_value = Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone()))); (*m_closure_clone.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = (*k.borrow().as_ref().unwrap()); let __map_value = Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone()))); (*m_closure_clone.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         true
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool>)))) };
     if (*__rf_done_4.borrow().as_ref().unwrap()) {
@@ -2867,7 +2867,7 @@ pub fn __maps__clone__map_string_int__string__int(m: Rc<RefCell<Option<BTreeMap<
     }
     let mut r = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::new())));
     for (k, v) in { let __range_holder = m.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __map_key = k.clone(); let __map_value = Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone()))); (*r.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+        { let __map_key = k.clone(); let __map_value = Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone()))); (*r.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     return r.clone();
 }
