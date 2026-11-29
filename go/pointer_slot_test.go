@@ -369,6 +369,53 @@ func main() {
 	}
 }
 
+// TestPointerSlotsReadLiteralsAndConversionsInPlace checks the rest of
+// gc's order for a target's operands: S(s) and an array literal are read
+// after the values, a map[any] key boxes k before them, (*p)["x"] reads
+// the slot p after them, and m[nil] and m[1<<n] take the key's type.
+func TestPointerSlotsReadLiteralsAndConversionsInPlace(t *testing.T) {
+	out, ok := rewritePointerSlotsSource(t, `package main
+
+type S []int
+
+func move() *int { return nil }
+
+func main() {
+	x := 0
+	q := &x
+	pq := &q
+	s := []int{0}
+	k := 1
+	byAny := map[any]int{}
+	byPtr := map[*int]int{}
+	byShift := map[uint64]int{}
+	n := 3
+	mm := map[string]int{}
+	pm := &mm
+	*pq, S(s)[0], [1][]int{s}[0][0], byAny[k], byPtr[nil], byShift[1<<n], (*pm)["x"] = move(), 1, 2, 3, 4, 5, 6
+}
+`)
+	if !ok {
+		t.Fatal("the rewrite kept the file")
+	}
+	values := strings.Index(out, "= move(), 1, 2, 3, 4, 5, 6")
+	if values < 0 {
+		t.Fatalf("missing the values' assignment:\n%s", out)
+	}
+	before, after := out[:values], out[values:]
+	for _, want := range []string{":= S(s)", ":= [1][]int{s}", "*int = nil", "uint64 = 1 << n"} {
+		if !strings.Contains(after, want) {
+			t.Errorf("%q should be read after the values:\n%s", want, out)
+		}
+	}
+	if !strings.Contains(before, "} = k\n") {
+		t.Errorf("byAny[k] should box k before the values:\n%s", out)
+	}
+	if strings.Contains(before, ".get()") {
+		t.Errorf("(*pm) should be read after the values:\n%s", out)
+	}
+}
+
 // TestPointerSlotsKeepTargetPlacesAfterASlot checks that a target written
 // after a slot set keeps an array element or a field as a place, as gc
 // does: a[i][0] is not &a[i] taken before the writes to its left, so its

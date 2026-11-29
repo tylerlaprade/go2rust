@@ -353,6 +353,13 @@ func sanitizeSlotName(s string) string {
 // arrays of them.
 func (r *pointerSlotRewriter) typeExpr(t types.Type) (ast.Expr, bool) {
 	switch t := types.Unalias(t).(type) {
+	case *types.Interface:
+		// The empty interface, any; another interface type has methods
+		// the rewrite does not write out.
+		if t.Empty() {
+			return &ast.InterfaceType{Methods: &ast.FieldList{}}, true
+		}
+		return nil, false
 	case *types.Basic:
 		if t.Info()&types.IsUntyped != 0 {
 			return nil, false
@@ -1318,11 +1325,71 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 			return &ast.TypeAssertExpr{X: r.stageCalls(t.X, early), Type: t.Type}
 		}
 	case *ast.CallExpr:
-		if tv, ok := r.info.Types[ast.Unparen(t.Fun)]; ok && tv.IsType() && len(t.Args) == 1 && !r.conversionAllocates(t) {
+		if r.isSlotGet(t) {
+			return e
+		}
+		if tv, ok := r.info.Types[ast.Unparen(t.Fun)]; ok && tv.IsType() && len(t.Args) == 1 && !r.conversionCopies(t) {
 			return &ast.CallExpr{Fun: t.Fun, Args: []ast.Expr{r.stageCalls(t.Args[0], early)}}
+		}
+	case *ast.CompositeLit:
+		if !r.isMapLiteral(t) {
+			// [1][]int{s}: gc makes the literal where it is used, from
+			// what s holds then; only its calls run first.
+			elts := make([]ast.Expr, len(t.Elts))
+			for i, elt := range t.Elts {
+				if kv, ok := elt.(*ast.KeyValueExpr); ok {
+					elts[i] = &ast.KeyValueExpr{Key: kv.Key, Value: r.stageCalls(kv.Value, early)}
+				} else {
+					elts[i] = r.stageCalls(elt, early)
+				}
+			}
+			return &ast.CompositeLit{Type: t.Type, Elts: elts}
 		}
 	}
 	return stage(e)
+}
+
+// isSlotGet reports whether call is p.get(), the read of *p the slot
+// rewrite writes for a pointer slot p: it reads a variable and calls
+// nothing of the program's.
+func (r *pointerSlotRewriter) isSlotGet(call *ast.CallExpr) bool {
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != pointerSlotGet || len(call.Args) != 0 {
+		return false
+	}
+	// A get the rewrite has just written has no type yet.
+	if _, typed := r.info.Types[call]; !typed {
+		return true
+	}
+	if t := r.typeOf(sel.X); t != nil {
+		named, ok := types.Unalias(t).(*types.Named)
+		return ok && strings.HasPrefix(named.Obj().Name(), pointerSlotTypePrefix)
+	}
+	return false
+}
+
+// isMapLiteral reports whether lit is a map literal, which gc makes where
+// it is, as it does a call.
+func (r *pointerSlotRewriter) isMapLiteral(lit *ast.CompositeLit) bool {
+	t := r.typeOf(lit)
+	if t == nil {
+		return false
+	}
+	_, isMap := types.Unalias(t).Underlying().(*types.Map)
+	return isMap
+}
+
+// hasUntypedShift reports whether e has a shift in it, 1 << n, whose
+// untyped constant operand takes the type of where e is used.
+func hasUntypedShift(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if b, ok := n.(*ast.BinaryExpr); ok && (b.Op == token.SHL || b.Op == token.SHR) {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 // callsOrReceives reports whether e has in it something gc evaluates
@@ -1339,7 +1406,10 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 		case *ast.FuncLit:
 			return false
 		case *ast.CallExpr:
-			if tv, ok := r.info.Types[ast.Unparen(n.Fun)]; !ok || !tv.IsType() || r.conversionAllocates(n) {
+			if r.isSlotGet(n) {
+				return true
+			}
+			if tv, ok := r.info.Types[ast.Unparen(n.Fun)]; !ok || !tv.IsType() || r.conversionCopies(n) {
 				found = true
 			}
 		case *ast.UnaryExpr:
@@ -1350,9 +1420,12 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 			if n.Op == token.LAND || n.Op == token.LOR {
 				found = true
 			}
-		case *ast.SliceExpr, *ast.CompositeLit:
+		case *ast.SliceExpr:
 			found = true
-			return false
+		case *ast.CompositeLit:
+			if r.isMapLiteral(n) {
+				found = true
+			}
 		case *ast.TypeAssertExpr:
 			if r.assertionCopiedInPlace(n) {
 				found = true
@@ -1363,21 +1436,33 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 	return found
 }
 
-// conversionAllocates reports whether the conversion call makes a new
-// value of its own, []byte(s) or string(b), which gc evaluates where it is,
-// as it does a call, rather than where the converted operand is read.
-func (r *pointerSlotRewriter) conversionAllocates(call *ast.CallExpr) bool {
+// conversionCopies reports whether the conversion call copies its operand
+// into a value of its own, which gc does where the conversion is, as it
+// does a call: []byte(s), string(b), and any(k) of a value that is not one
+// pointer. S(s) between slice types, or int(x), copies nothing.
+func (r *pointerSlotRewriter) conversionCopies(call *ast.CallExpr) bool {
 	if len(call.Args) != 1 {
 		return false
 	}
-	to, from := r.typeOf(call), r.typeOf(call.Args[0])
+	return conversionCopiesValue(r.typeOf(call), r.typeOf(call.Args[0]))
+}
+
+// conversionCopiesValue reports whether converting a value of type from to
+// type to copies it, as conversionCopies says.
+func conversionCopiesValue(to, from types.Type) bool {
 	if to == nil || from == nil {
 		return false
 	}
+	if types.IsInterface(to) {
+		return !types.IsInterface(from) && !pointerShapedType(from)
+	}
+	isString := func(t types.Type) bool {
+		basic, ok := t.Underlying().(*types.Basic)
+		return ok && basic.Info()&types.IsString != 0
+	}
 	_, toSlice := to.Underlying().(*types.Slice)
 	_, fromSlice := from.Underlying().(*types.Slice)
-	toString, ok := to.Underlying().(*types.Basic)
-	return toSlice || (fromSlice && ok && toString.Info()&types.IsString != 0)
+	return (toSlice && isString(from)) || (fromSlice && isString(to))
 }
 
 // assertionCopiedInPlace reports whether gc evaluates the type assertion e
@@ -1428,6 +1513,17 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 			return nil, false
 		}
 		name := r.tempName("o")
+		if tv.Value == nil && (tv.IsNil() || hasUntypedShift(e)) {
+			// m[nil] and m[1 << n] take the key's type, which := would
+			// not give them.
+			typeExpr, ok := r.typeExpr(tv.Type)
+			if !ok {
+				r.fail("a target's operand cannot name %s", tv.Type)
+				return nil, false
+			}
+			late = append(late, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: typeExpr, Values: []ast.Expr{r.stageCalls(e, &early)}}}}})
+			return ast.NewIdent(name), true
+		}
 		if tv.Value == nil {
 			// The operand's own type: name := operand, its calls staged
 			// before the values and the rest read after them.
@@ -1460,8 +1556,28 @@ func (r *pointerSlotRewriter) captureAssignTarget(target ast.Expr) (ast.Expr, []
 			if !ok {
 				return nil, false
 			}
-			index, ok := capture(t.Index)
-			if !ok {
+			var index ast.Expr
+			m, isMap := types.Unalias(r.typeOf(t.X)).Underlying().(*types.Map)
+			indexInfo := r.info.Types[t.Index]
+			if isMap && (conversionCopiesValue(m.Key(), indexInfo.Type) || (indexInfo.Value == nil && (indexInfo.IsNil() || hasUntypedShift(t.Index)))) {
+				// The key as the map's key type: m[k] of a map[any]V boxes
+				// k where it is, as any(k) does, and m[nil] and m[1 << n]
+				// take the key's type, read after the values.
+				name := r.tempName("o")
+				keyType, ok := r.typeExpr(m.Key())
+				if !ok {
+					r.fail("a target's map key cannot name %s", m.Key())
+					return nil, false
+				}
+				decl := &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(name)}, Type: keyType, Values: []ast.Expr{t.Index}}}}}
+				if conversionCopiesValue(m.Key(), indexInfo.Type) {
+					early = append(early, decl)
+				} else {
+					decl.Decl.(*ast.GenDecl).Specs[0].(*ast.ValueSpec).Values[0] = r.stageCalls(t.Index, &early)
+					late = append(late, decl)
+				}
+				index = ast.NewIdent(name)
+			} else if index, ok = capture(t.Index); !ok {
 				return nil, false
 			}
 			return &ast.IndexExpr{X: owner, Index: index}, true

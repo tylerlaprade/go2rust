@@ -180,8 +180,38 @@ func slicedOperandBeforeValues() {
 	fmt.Println(first, row)
 }
 
+// A conversion between slice types, and an array, slice or struct
+// literal, read s where they are used, after swap replaced it; m[1<<n]
+// takes the key's type.
+type ints []int
+
+func literalOperandsAfterValues() {
+	y := 2
+	q := &y
+	pq := &q
+	s := []int{0}
+	first := s
+	swap := func() *int { s = []int{0}; return &y }
+	*pq, ints(s)[0] = swap(), 7
+	fmt.Println(first, s)
+	first = s
+	*pq, [1][]int{s}[0][0] = swap(), 9
+	fmt.Println(first, s)
+	first = s
+	*pq, [][]int{s}[0][0] = swap(), 11
+	fmt.Println(first, s)
+	first = s
+	*pq, struct{ items []int }{s}.items[0] = swap(), 12
+	fmt.Println(first, s)
+	n := 3
+	byShift := map[uint64]int{}
+	*pq, byShift[1<<n] = &y, 8
+	fmt.Println(byShift)
+}
+
 func main() {
 	pointerMovedByValue()
+	literalOperandsAfterValues()
 	slicedOperandBeforeValues()
 	assertedOperandBeforeValues()
 	operandCallBeforeValues()
