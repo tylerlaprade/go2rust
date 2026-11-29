@@ -508,6 +508,14 @@ run_xfail_test() {
     run_test "tests/any_fixed_array_copy"
 }
 
+@test "any_function_local_struct" {
+    run_test "tests/any_function_local_struct"
+}
+
+@test "any_function_local_struct_goroutines" {
+    run_test "tests/any_function_local_struct_goroutines"
+}
+
 @test "any_interface_static_assertion" {
     run_test "tests/any_interface_static_assertion"
 }
@@ -2572,6 +2580,14 @@ run_xfail_test() {
     run_test "tests/logical_short_circuit_return"
 }
 
+@test "make_any_slice" {
+    run_test "tests/make_any_slice"
+}
+
+@test "make_any_slice_goroutines" {
+    run_test "tests/make_any_slice_goroutines"
+}
+
 @test "make_byte_slice_read" {
     run_test "tests/make_byte_slice_read"
 }
@@ -2806,6 +2822,14 @@ run_xfail_test() {
 
 @test "map_value_copy_semantics" {
     run_test "tests/map_value_copy_semantics"
+}
+
+@test "map_value_field_copy" {
+    run_test "tests/map_value_field_copy"
+}
+
+@test "map_value_field_copy_goroutines" {
+    run_test "tests/map_value_field_copy_goroutines"
 }
 
 @test "map_value_handle_return" {
@@ -3214,6 +3238,14 @@ run_xfail_test() {
 
 @test "nested_embedding" {
     run_test "tests/nested_embedding"
+}
+
+@test "nested_map_assignment_order" {
+    run_test "tests/nested_map_assignment_order"
+}
+
+@test "nested_map_assignment_order_goroutines" {
+    run_test "tests/nested_map_assignment_order_goroutines"
 }
 
 @test "nested_pointer_slice_field_display" {

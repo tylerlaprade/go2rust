@@ -44,4 +44,11 @@ func main() {
 	order = ""
 	s = append(s, value(), idx())
 	fmt.Println("append:", order, s)
+
+	// []byte(word) makes its slice before clear runs, so the write goes
+	// into that slice and word is left empty.
+	word := "a"
+	clear := func() int { word = ""; return 0 }
+	[]byte(word)[clear()] = 'b'
+	fmt.Println("element of a converted string:", len(word))
 }
