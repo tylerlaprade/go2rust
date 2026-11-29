@@ -9474,8 +9474,10 @@ func expressionCallsOrReceives(expr ast.Expr) bool {
 		switch n := node.(type) {
 		case *ast.CallExpr:
 			// A conversion, string(k), calls nothing; its operand may.
+			// One that makes a value of its own, []byte(s), is evaluated
+			// where it is, as a call is.
 			if typeInfo != nil && typeInfo.info != nil {
-				if tv, ok := typeInfo.info.Types[unwrapParens(n.Fun)]; ok && tv.IsType() {
+				if tv, ok := typeInfo.info.Types[unwrapParens(n.Fun)]; ok && tv.IsType() && !conversionAllocates(n) {
 					return true
 				}
 			}
@@ -9677,7 +9679,7 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, stmt ast.Stmt, in
 		case *ast.CallExpr:
 			// A conversion is not a call: string(b) + index() reads b
 			// after the value too.
-			if tv, ok := typeInfo.info.Types[unwrapParens(e.Fun)]; ok && tv.IsType() && len(e.Args) == 1 {
+			if tv, ok := typeInfo.info.Types[unwrapParens(e.Fun)]; ok && tv.IsType() && len(e.Args) == 1 && !conversionAllocates(e) {
 				return collect(e.Args[0], func(x ast.Expr) { e.Args[0] = x })
 			}
 		}
@@ -9882,6 +9884,24 @@ func goTypeIsPointerShaped(t types.Type) bool {
 		return u.Len() == 1 && goTypeIsPointerShaped(u.Elem())
 	}
 	return false
+}
+
+// conversionAllocates reports whether the conversion call makes a new
+// value of its own, []byte(s) or string(b), which gc evaluates where it
+// is, as it does a call.
+func conversionAllocates(call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || len(call.Args) != 1 {
+		return false
+	}
+	to, from := typeInfo.GetType(call), typeInfo.GetType(call.Args[0])
+	if to == nil || from == nil {
+		return false
+	}
+	_, toSlice := to.Underlying().(*types.Slice)
+	_, fromSlice := from.Underlying().(*types.Slice)
+	toString, ok := to.Underlying().(*types.Basic)
+	return toSlice || (fromSlice && ok && toString.Info()&types.IsString != 0)
 }
 
 // isPointerSlotGetCall reports whether call is p.get() of a pointer slot,

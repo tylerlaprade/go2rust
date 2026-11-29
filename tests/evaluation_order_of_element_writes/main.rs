@@ -902,4 +902,15 @@ fn main() {
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = s.clone(); let __append_values = vec![{ let __f: Rc<dyn Fn() -> i64> = value.borrow().as_ref().unwrap().clone(); (__f)() }, { let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }]; let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); Rc::new(RefCell::new(Some(__appended))) })); *s.borrow_mut() = __slice_header; };
     println!("{} {} {}", format!("{}", "append:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));
+
+        // []byte(word) makes its slice before clear runs, so the write goes
+        // into that slice and word is left empty.
+    let mut word = Rc::new(RefCell::new(Some("a".to_string())));
+    let mut word_closure_clone = word.clone(); let mut clear = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
+        let mut word_closure_clone = word_closure_clone.clone();
+        { let new_val = "".to_string(); *word_closure_clone.borrow_mut() = Some(new_val); };
+        0
+    }) as Rc<dyn Fn() -> i64>)));
+    { let __seq = Rc::new(RefCell::new(Some(((*word.borrow().as_ref().unwrap())).as_bytes().to_go_slice()))).clone(); let __idx = ({ let __f: Rc<dyn Fn() -> i64> = clear.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __rhs = ('b' as u8) as u8; (*__seq.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {}", format!("{}", "element of a converted string:".to_string()), format!("{}", (*word.borrow().as_ref().unwrap()).len()));
 }

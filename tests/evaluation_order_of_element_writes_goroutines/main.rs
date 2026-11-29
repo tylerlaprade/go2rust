@@ -1250,4 +1250,20 @@ fn main() {
         },
     ]; let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend(__append_values); Arc::new(Mutex::new(Some(__appended))) })); *s.lock().unwrap() = __slice_header; };
     println!("{} {} {}", format!("{}", "append:".to_string()), format!("{}", { let __v = (*order.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));
+
+        // []byte(word) makes its slice before clear runs, so the write goes
+        // into that slice and word is left empty.
+    let mut word = Arc::new(Mutex::new(Some("a".to_string())));
+    let mut word_closure_clone = word.clone(); let mut clear = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
+        let mut word_closure_clone = word_closure_clone.clone();
+        { let new_val = "".to_string(); *word_closure_clone.lock().unwrap() = Some(new_val); };
+        0
+    }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
+    { let __seq = Arc::new(Mutex::new(Some(({ let __v = (*word.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))).clone(); let __idx = ({
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = clear.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    }) as usize; let __rhs = ('b' as u8) as u8; (*__seq.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {}", format!("{}", "element of a converted string:".to_string()), format!("{}", ({ let __len = (*word.lock().unwrap().as_ref().unwrap()).len(); __len })));
 }
