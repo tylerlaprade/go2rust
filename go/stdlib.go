@@ -2112,7 +2112,7 @@ func writeTypeNameFormatArg(out *strings.Builder, arg ast.Expr) {
 				if intf, ok := typ.Underlying().(*types.Interface); ok && intf.NumMethods() == 0 {
 					// %T of a nil interface value is <nil>.
 					out.WriteString("match ")
-					out.WriteString(ident.Name)
+					out.WriteString(rustIdentForUseWithCapture(ident))
 					WriteBorrowMethod(out, false)
 					out.WriteString(".as_ref() { Some(__any_value) => ")
 					out.WriteString(goTypeNameHelperRustName)

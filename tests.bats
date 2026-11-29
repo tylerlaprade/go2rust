@@ -600,6 +600,14 @@ run_xfail_test() {
     run_test "tests/any_slice_element_values_goroutines"
 }
 
+@test "any_slice_handle_assertions" {
+    run_test "tests/any_slice_handle_assertions"
+}
+
+@test "any_slice_handle_assertions_goroutines" {
+    run_test "tests/any_slice_handle_assertions_goroutines"
+}
+
 @test "any_slice_index_assign_concrete" {
     run_test "tests/any_slice_index_assign_concrete"
 }
@@ -1458,6 +1466,14 @@ run_xfail_test() {
 
 @test "defined_bool_constants_goroutines" {
     run_test "tests/defined_bool_constants_goroutines"
+}
+
+@test "defined_bool_map_keys" {
+    run_test "tests/defined_bool_map_keys"
+}
+
+@test "defined_bool_map_keys_goroutines" {
+    run_test "tests/defined_bool_map_keys_goroutines"
 }
 
 @test "defined_byte_slice_conversions" {
@@ -3532,6 +3548,14 @@ run_xfail_test() {
     run_test "tests/package_global_anonymous_struct_array"
 }
 
+@test "package_global_any" {
+    run_test "tests/package_global_any"
+}
+
+@test "package_global_any_goroutines" {
+    run_test "tests/package_global_any_goroutines"
+}
+
 @test "package_global_channel_make" {
     run_test "tests/package_global_channel_make"
 }
@@ -5330,6 +5354,14 @@ run_xfail_test() {
 
 @test "structs_positional" {
     run_test "tests/structs_positional"
+}
+
+@test "stub_struct_zero_values" {
+    run_test "tests/stub_struct_zero_values"
+}
+
+@test "stub_struct_zero_values_goroutines" {
+    run_test "tests/stub_struct_zero_values_goroutines"
 }
 
 @test "switch_basic" {

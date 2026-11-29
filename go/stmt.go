@@ -1526,6 +1526,13 @@ func writePointerDerefAssignmentValue(out *strings.Builder, rhs ast.Expr, expect
 	if isGoErrorType(expected) && writeGoErrorPointerDerefAssignmentValue(out, rhs) {
 		return true
 	}
+	if expected != nil && isEmptyInterfaceType(expected) {
+		if ident, ok := unwrapParens(rhs).(*ast.Ident); !ok || ident.Name != "nil" {
+			// *p = "s" with p a *any: the cell holds the value boxed.
+			writeBareAnyBox(out, rhs)
+			return true
+		}
+	}
 	if call, ok := rhs.(*ast.CallExpr); ok {
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !isBareBuiltinReturn(call) && !callReturnsBareChannelValue(call) && (!typeInfo.IsTypeConversion(call) || typeConversionEmitsWrappedValue(call)) {
@@ -6395,6 +6402,15 @@ func mapAssignmentKeyNeedsClone(ident *ast.Ident, keyType types.Type, rhs ast.Ex
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.IsPointer(ident) {
 		return false
+	}
+	// A constant key, true in byDone[true] = append(byDone[true], ...),
+	// is written as its value, not cloned as a variable.
+	if typeInfo.info != nil {
+		if obj, ok := typeInfo.info.Uses[ident]; ok {
+			if _, isVar := obj.(*types.Var); !isVar {
+				return false
+			}
+		}
 	}
 	if keyType != nil && stdlibInterfaceArgumentConversionExists(ident, keyType) {
 		return false
@@ -15248,7 +15264,18 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									if typeInfo := GetTypeInfo(); typeInfo != nil {
 										expected = typeInfo.GetType(star)
 									}
-									if !writePointerDerefAssignmentValue(out, s.Rhs[0], expected) {
+									// *p = v with p a *any stores the cell's
+									// whole Option: None for nil.
+									anyTarget := expected != nil && isEmptyInterfaceType(expected)
+									if anyTarget {
+										if ident, ok := unwrapParens(s.Rhs[0]).(*ast.Ident); ok && ident.Name == "nil" {
+											out.WriteString("None")
+										} else {
+											out.WriteString("Some(")
+											writeBareAnyBox(out, s.Rhs[0])
+											out.WriteString(")")
+										}
+									} else if !writePointerDerefAssignmentValue(out, s.Rhs[0], expected) {
 										TranspileExpression(out, s.Rhs[0])
 									}
 									out.WriteString("; ")
@@ -15271,7 +15298,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 										TranspileExpressionContext(out, star.X, LValue)
 									}
 									WriteBorrowMethod(out, true)
-									if isGoErrorType(expected) {
+									if isGoErrorType(expected) || anyTarget {
 										out.WriteString(" = new_val; }")
 									} else {
 										out.WriteString(" = Some(new_val); }")
