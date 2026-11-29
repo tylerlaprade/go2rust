@@ -20,10 +20,10 @@ func main() {
 }
 `)
 	body := rust[strings.Index(rust, "fn main()"):]
-	key := strings.Index(body, "let __map_outer_key_0 = ")
+	key := strings.Index(body, "let __map_operand = ")
 	call := strings.Index(body, "index()")
 	value := strings.Index(body, "let __map_value = ")
-	lookup := strings.Index(body, "let __map_holder = { let __map_level = ")
+	lookup := strings.LastIndex(body, "__map_operand")
 	if key < 0 || call < key || value < call || lookup < value {
 		t.Fatalf("index() should run before value(), and the inner map be read after both:\n%s", body)
 	}

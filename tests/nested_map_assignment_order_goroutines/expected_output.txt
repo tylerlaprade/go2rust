@@ -34,3 +34,5 @@ value call replaces the field's map [replaceField]
 converted outer key read after the value [valueChangesKey]
 5 0
 value call replaces a chain's slice base [replaceOuter]
+0 7
+outer key's element read after the value [replaceElem]

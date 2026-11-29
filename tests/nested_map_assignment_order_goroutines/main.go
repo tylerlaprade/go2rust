@@ -135,6 +135,13 @@ func replaceOuter(s []map[string]map[string]int) int {
 	return 5
 }
 
+// replaceElem changes the element an outer key reads.
+func replaceElem(s []string) int {
+	trace = append(trace, "replaceElem")
+	s[0] = "y"
+	return 7
+}
+
 func flush(label string) {
 	fmt.Println(label, trace)
 	trace = nil
@@ -238,4 +245,10 @@ func main() {
 	chain[pos()]["x"]["k"] = replaceOuter(chain)
 	fmt.Println(chain[0]["x"]["k"], oldOuter["x"]["k"])
 	flush("value call replaces a chain's slice base")
+
+	elems := []string{"x"}
+	byKeys := map[string]map[string]int{"x": {}, "y": {}}
+	byKeys[elems[pos()]]["k"] = replaceElem(elems)
+	fmt.Println(byKeys["x"]["k"], byKeys["y"]["k"])
+	flush("outer key's element read after the value")
 }

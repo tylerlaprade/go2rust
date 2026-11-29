@@ -9550,16 +9550,23 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 	if !expressionCallsOrReceives(indexExpr.X) || exprHasFuncLit(s.Rhs[0]) {
 		return false
 	}
-	// The operand whose calls are staged: the map itself, or the base of
-	// a chain of maps, s[index()] in s[index()]["x"]["k"] = v, whose maps
-	// the chain then reads after the value (#351).
-	operand, setOperand := indexExpr.X, func(x ast.Expr) { indexExpr.X = x }
+	// The operands whose calls are staged, in Go's order: the map itself;
+	// or, for a chain of maps, s[index()]["x"]["k"] = v, its base and then
+	// each key, mm[s[index()]] included, whose reads of s, like the chain's
+	// maps, then come after the value (#351).
+	type operandPart struct {
+		expr ast.Expr
+		set  func(ast.Expr)
+	}
+	parts := []operandPart{{indexExpr.X, func(x ast.Expr) { indexExpr.X = x }}}
 	if nested, ok := nestedMapAssignmentHolder(indexExpr, s.Rhs[0]); ok {
 		outer := nested.levels[0].index
-		if _, isCall := unwrapParens(outer.X).(*ast.CallExpr); isCall || !expressionCallsOrReceives(outer.X) {
-			return false
+		parts = []operandPart{{outer.X, func(x ast.Expr) { outer.X = x }}}
+		for _, level := range nested.levels {
+			level := level
+			parts = append(parts, operandPart{level.index.Index, func(x ast.Expr) { level.index.Index = x }})
 		}
-		operand, setOperand = outer.X, func(x ast.Expr) { outer.X = x }
+		parts = append(parts, operandPart{indexExpr.Index, func(x ast.Expr) { indexExpr.Index = x }})
 	}
 	type stagedOperand struct {
 		expr ast.Expr
@@ -9597,7 +9604,12 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 		staged = append(staged, stagedOperand{expr: expr, set: set})
 		return true
 	}
-	if !collect(operand, setOperand) || len(staged) == 0 {
+	for _, part := range parts {
+		if !collect(part.expr, part.set) {
+			return false
+		}
+	}
+	if len(staged) == 0 {
 		return false
 	}
 	if vt := GetVarTable(); vt != nil {
