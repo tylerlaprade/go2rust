@@ -556,6 +556,14 @@ run_xfail_test() {
     run_test "tests/any_slice_element_comma_ok_goroutines"
 }
 
+@test "any_slice_element_copy" {
+    run_test "tests/any_slice_element_copy"
+}
+
+@test "any_slice_element_copy_goroutines" {
+    run_test "tests/any_slice_element_copy_goroutines"
+}
+
 @test "any_slice_element_evaluation_order" {
     run_test "tests/any_slice_element_evaluation_order"
 }

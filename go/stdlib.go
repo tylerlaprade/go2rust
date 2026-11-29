@@ -8037,6 +8037,12 @@ func copySourceElementCopy(src ast.Expr, srcIsString bool) string {
 	if srcIsString {
 		return ".clone()"
 	}
+	if copySourceIsAnySlice(src) {
+		// A Box<dyn Any> has no Clone: each element is a box of its own
+		// holding a copy of the value (#426).
+		NeedAnyClone()
+		return "go_any_clone({}.as_ref())"
+	}
 	copyCall, known := elementGoValueCopyCall(src)
 	if !known {
 		return ""
@@ -8053,6 +8059,9 @@ func writeCopyLoop(out *strings.Builder, innerIndent string, elementCopy string,
 	if elementCopy == "" {
 		out.WriteString(" = ")
 		out.WriteString(goValueCopyNeedsTypeInfo)
+	} else if strings.Contains(elementCopy, "{}") {
+		out.WriteString(" = ")
+		out.WriteString(strings.Replace(elementCopy, "{}", "_src[_i]", 1))
 	} else {
 		out.WriteString(" = _src[_i]")
 		out.WriteString(elementCopy)
@@ -8116,6 +8125,26 @@ func writeCopySourceValue(out *strings.Builder, expr ast.Expr, isString bool) {
 		out.WriteString(".as_bytes().to_vec()")
 		return
 	}
+	if copySourceIsAnySlice(expr) && !isNamedSliceExpression(unwrapParens(expr)) {
+		// The values are copied first, as memmove does, each a box of its
+		// own: a Box<dyn Any> has no Clone for to_vec to use (#426).
+		NeedAnyClone()
+		snapshot := ".iter().map(|__e| go_any_clone(__e.as_ref())).collect::<std::vec::Vec<_>>()"
+		if _, isSliceExpr := unwrapParens(expr).(*ast.SliceExpr); isSliceExpr {
+			out.WriteString("(*")
+			TranspileExpression(out, expr)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap())")
+			out.WriteString(snapshot)
+			return
+		}
+		out.WriteString("{ let __copy_src_holder = ")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone(); let __copy_src_guard = __copy_src_holder")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __copy_src_guard.as_ref().map(|__s| __s" + snapshot + ").unwrap_or_default() }")
+		return
+	}
 	if writeNamedSliceCopySourceValue(out, expr) {
 		return
 	}
@@ -8148,6 +8177,17 @@ func writeCopySourceValue(out *strings.Builder, expr ast.Expr, isString bool) {
 	out.WriteString("(")
 	TranspileExpression(out, expr)
 	out.WriteString(").clone()")
+}
+
+// copySourceIsAnySlice reports whether src, copy's source, is a slice of
+// empty interface values, []any or []interface{}.
+func copySourceIsAnySlice(src ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	slice, ok := types.Unalias(typeInfo.GetType(src)).(*types.Slice)
+	return ok && isEmptyInterfaceType(slice.Elem())
 }
 
 func writeNamedSliceCopySourceValue(out *strings.Builder, expr ast.Expr) bool {
