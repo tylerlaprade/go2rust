@@ -11,6 +11,7 @@ map[1:2 2:1] map[a:false b:true]
 2 2 4
 0
 2 3 false
+7 9 2
 recovered: runtime error: hash of unhashable type []int
 recovered: runtime error: hash of unhashable type map[string]int
 recovered: runtime error: hash of unhashable type main.Bag

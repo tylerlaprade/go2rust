@@ -71,3 +71,27 @@ func main() {
 		}
 	}
 }
+
+// TestAnyMapKeyOrdersFloatArraysAndUnnamedStructs checks that a comparable
+// value with no Rust Ord, an array of floats, is ordered by its PartialOrd,
+// and that an unnamed struct boxed into a key gets the order a key needs.
+func TestAnyMapKeyOrdersFloatArraysAndUnnamedStructs(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	m := map[any]int{}
+	m[[1]float64{1.5}] = 7
+	m[struct{ X int }{1}] = 9
+	_ = m[[1]float64{1.5}] + m[struct{ X int }{1}]
+}
+`)
+	for _, want := range []string{
+		"impl<'a, T: PartialOrd> GoAnyCmpByPartialOrd for &GoAnyCmpProbe<'a, T>",
+		"(&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe()",
+		"PartialOrd, Ord)]\npub struct AnonymousStruct",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}

@@ -222,7 +222,7 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 		case "pointer-address":
 			out.WriteString("{ let __key = |__p: &" + rustType + "| " + address + "; __key(v).cmp(&__key(r)) }")
 		default:
-			out.WriteString("(&GoAnyCmpProbe(v, r)).go_any_cmp_probe()")
+			out.WriteString("(&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe()")
 			usesProbe = true
 		}
 		out.WriteString("; }\n")
@@ -232,14 +232,26 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 `)
 	if usesProbe {
 		out.WriteString(`
+/// Orders two values of a type by its Ord, or by its PartialOrd when it has
+/// none, as an array of floats has, or panics for a type with neither.
+/// Method lookup takes the impl on the fewest references first.
 struct GoAnyCmpProbe<'a, T>(&'a T, &'a T);
 
 trait GoAnyCmpByOrd {
     fn go_any_cmp_probe(&self) -> std::cmp::Ordering;
 }
 
-impl<'a, T: Ord> GoAnyCmpByOrd for GoAnyCmpProbe<'a, T> {
+impl<'a, T: Ord> GoAnyCmpByOrd for &&GoAnyCmpProbe<'a, T> {
     fn go_any_cmp_probe(&self) -> std::cmp::Ordering { self.0.cmp(self.1) }
+}
+
+#[allow(dead_code)]
+trait GoAnyCmpByPartialOrd {
+    fn go_any_cmp_probe(&self) -> std::cmp::Ordering;
+}
+
+impl<'a, T: PartialOrd> GoAnyCmpByPartialOrd for &GoAnyCmpProbe<'a, T> {
+    fn go_any_cmp_probe(&self) -> std::cmp::Ordering { self.0.partial_cmp(self.1).unwrap_or(std::cmp::Ordering::Equal) }
 }
 
 #[allow(dead_code)]
@@ -247,7 +259,7 @@ trait GoAnyCmpUnordered {
     fn go_any_cmp_probe(&self) -> std::cmp::Ordering;
 }
 
-impl<'a, T> GoAnyCmpUnordered for &GoAnyCmpProbe<'a, T> {
+impl<'a, T> GoAnyCmpUnordered for GoAnyCmpProbe<'a, T> {
     fn go_any_cmp_probe(&self) -> std::cmp::Ordering { panic!("runtime error: hash of unhashable type") }
 }
 `)

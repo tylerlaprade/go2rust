@@ -1222,6 +1222,13 @@ func markBoxableMapKeyStructs(result map[string]bool, typeInfo *TypeInfo) {
 			markMapKeyStructType(result, named, typeInfo)
 		}
 	}
+	// An unnamed struct, struct{ X int }{1}, is written as the anonymous
+	// struct of its fields, which needs the order too.
+	for _, tv := range typeInfo.info.Types {
+		if st, ok := types.Unalias(tv.Type).(*types.Struct); ok && types.Comparable(st) && !typeMentionsTypeParam(st) {
+			markMapKeyStructType(result, st, typeInfo)
+		}
+	}
 }
 
 func markComparableStructType(result map[string]bool, typ types.Type) {

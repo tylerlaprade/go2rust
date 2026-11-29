@@ -93,6 +93,12 @@ func main() {
 	delete(local, nan)
 	fmt.Println(local[lk], len(local), found)
 
+	// An array of floats and an unnamed struct are keys too.
+	shapes := map[any]int{}
+	shapes[[1]float64{1.5}] = 7
+	shapes[struct{ X int }{1}] = 9
+	fmt.Println(shapes[[1]float64{1.5}], shapes[struct{ X int }{1}], len(shapes))
+
 	// A slice, a map or a struct that holds one is no key: the write, the
 	// read and the increment panic, whatever the map holds.
 	unhashable := map[any]int{}
