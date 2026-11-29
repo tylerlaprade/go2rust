@@ -14,6 +14,25 @@ type Job struct {
 
 func (j Job) Text() string { return j.Data + "!" }
 
+// A receiver's field is ranged over too, through a value or a pointer.
+func (j Job) Count() int {
+	n := 0
+	for range j.Data {
+		n++
+	}
+	return n
+}
+
+func (j *Job) Vowels() int {
+	n := 0
+	for _, r := range j.Data {
+		if r == 'a' {
+			n++
+		}
+	}
+	return n
+}
+
 func name() string { return "xyz" }
 
 func count(s string) int { return len(s) }
@@ -64,6 +83,7 @@ func main() {
 		n += int(r % 29)
 	}
 	fmt.Println(n, count(j.Data))
+	fmt.Println(j.Count(), pj.Vowels())
 
 	done := make(chan int)
 	go func(job Job) {

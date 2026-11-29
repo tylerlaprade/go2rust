@@ -1034,6 +1034,25 @@ impl Job {
     pub fn text(&self) -> Arc<Mutex<Option<String>>> {
         return Arc::new(Mutex::new(Some(format!("{}{}", (*self.data.clone().lock().unwrap().as_ref().unwrap()), "!".to_string()))));
     }
+
+    /// A receiver's field is ranged over too, through a value or a pointer.
+    pub fn count(&self) -> i64 {
+        let mut n = Arc::new(Mutex::new(Some(0i64)));
+        for _ in { let __range_string = (*self.data.clone().lock().unwrap().as_ref().unwrap()).clone(); __range_string }.chars() {
+        { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+        return { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    }
+
+    pub fn vowels(&self) -> i64 {
+        let mut n = Arc::new(Mutex::new(Some(0i64)));
+        for (_, r) in { let __range_string = (*self.data.clone().lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        if { let __tmp_x = r; let __tmp_y = 'a'; __tmp_x == __tmp_y } {
+        { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+    }
+        return { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    }
 }
 
 pub fn name() -> Arc<Mutex<Option<String>>> {
@@ -1099,6 +1118,7 @@ fn main() {
         { let __rhs = (*Arc::new(Mutex::new(Some(((((r as i32) % 29))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     println!("{} {}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", count(Arc::new(Mutex::new(Some({ let __selector_holder = (*j.lock().unwrap().as_ref().unwrap()).data.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))))));
+    println!("{} {}", format!("{}", (*j.lock().unwrap().as_ref().unwrap()).count()), format!("{}", { let __recv = pj.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.vowels(); __result }));
 
     let mut done = GoChannel::<i64>::new();
     let done_thread = done.clone(); let __go_arg_0 = Arc::new(Mutex::new(Some({ let __arg_holder = j.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))); std::thread::spawn(move || {

@@ -802,6 +802,25 @@ impl Job {
     pub fn text(&self) -> Rc<RefCell<Option<String>>> {
         return Rc::new(RefCell::new(Some(format!("{}{}", (*self.data.clone().borrow().as_ref().unwrap()), "!".to_string()))));
     }
+
+    /// A receiver's field is ranged over too, through a value or a pointer.
+    pub fn count(&self) -> i64 {
+        let mut n = Rc::new(RefCell::new(Some(0i64)));
+        for _ in { let __range_string = (*self.data.clone().borrow().as_ref().unwrap()).clone(); __range_string }.chars() {
+        { let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+        return (*n.borrow().as_ref().unwrap());
+    }
+
+    pub fn vowels(&self) -> i64 {
+        let mut n = Rc::new(RefCell::new(Some(0i64)));
+        for (_, r) in { let __range_string = (*self.data.clone().borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        if r == 'a' {
+        { let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+    }
+        return (*n.borrow().as_ref().unwrap());
+    }
 }
 
 pub fn name() -> Rc<RefCell<Option<String>>> {
@@ -867,4 +886,5 @@ fn main() {
         { let __rhs = (*Rc::new(RefCell::new(Some(((((r as i32) % 29))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", count(Rc::new(RefCell::new(Some({ let __selector_holder = (*j.borrow().as_ref().unwrap()).data.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))))));
+    println!("{} {}", format!("{}", (*j.borrow().as_ref().unwrap()).count()), format!("{}", (*pj.borrow().as_ref().unwrap()).vowels()));
 }

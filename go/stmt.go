@@ -12236,7 +12236,15 @@ func stringRangeSourceIsValue(source ast.Expr) bool {
 		return false
 	case *ast.SelectorExpr:
 		selection := typeInfo.info.Selections[e]
-		return selection != nil && selection.Kind() == types.FieldVal
+		if selection == nil || selection.Kind() != types.FieldVal {
+			return false
+		}
+		// A field of the method's receiver, j.Data in func (j Job), is
+		// written as the field's handle, self.data.clone().
+		if receiver, ok := unwrapParens(e.X).(*ast.Ident); ok && isCurrentReceiverIdent(receiver) {
+			return false
+		}
+		return true
 	case *ast.CallExpr:
 		// A call returns its string in a cell of its own, as does a
 		// conversion that copies bytes into a string.
