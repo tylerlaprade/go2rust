@@ -607,6 +607,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Zero-value `sync.WaitGroup` struct fields | ✅ |
 | └ `sync.Mutex` | ✅ |
 | └ Direct `sync.Mutex.Unlock` after `Lock` | ✅ |
+| └ `sync` imported under another name (`import s "sync"`), and a local `*sync.Mutex` declared nil and assigned later (#398) | ✅ |
 | └ `sync.Once` | ✅ |
 | └ `sync.Once.Do` callbacks that initialize receiver fields | ✅ |
 | **`sync/atomic` package** | |
