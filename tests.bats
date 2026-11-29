@@ -3796,6 +3796,10 @@ run_xfail_test() {
     run_test "tests/parser_parse_file_package_imports"
 }
 
+@test "plus_v_across_packages" {
+    run_test "tests/plus_v_across_packages"
+}
+
 @test "plus_v_through_interfaces" {
     run_test "tests/plus_v_through_interfaces"
 }

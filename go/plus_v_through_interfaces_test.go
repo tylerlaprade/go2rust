@@ -89,6 +89,11 @@ func main() {
 	if strings.Contains(rust, "v: Rc::new(RefCell::new(None))") {
 		t.Fatalf("the shadowing variable is a value, not the nil interface:\n%s", rust)
 	}
+	// The field boxes the variable's value. The variable's Rust name is
+	// None for now (#457), so the box holds that binding.
+	if !strings.Contains(rust, "R { v: Rc::new(RefCell::new(Some(Box::new(None) as Box<dyn Any>)))") {
+		t.Fatalf("the field should box the shadowing variable:\n%s", rust)
+	}
 }
 
 // TestFormatPlusFlagHelperTracking checks that the flag is imported wherever
@@ -142,5 +147,21 @@ func main() {
 	}
 	if !strings.Contains(rust, "go_format_plus(false, || ") {
 		t.Fatalf("Sprint's operand should print with the flag off:\n%s", rust)
+	}
+}
+
+// TestPlusVFieldNamesFollowTheProgram checks that a package with no %+v of
+// its own gives its structs the field-name form when another package of the
+// program formats with %+v, which can print them.
+func TestPlusVFieldNamesFollowTheProgram(t *testing.T) {
+	prev := currentContext
+	defer func() { currentContext = prev }()
+	currentContext = &TranspileContext{Session: &TranspileSession{ProgramFormatsWithPlusV: true}}
+	if !packageFormatsWithPlusV() {
+		t.Fatalf("a %%+v anywhere in the program should reach every package")
+	}
+	currentContext = &TranspileContext{Session: &TranspileSession{}}
+	if packageFormatsWithPlusV() {
+		t.Fatalf("without type info or a %%+v in the program, nothing formats with %%+v")
 	}
 }

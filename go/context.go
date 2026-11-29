@@ -26,6 +26,10 @@ type TranspileSession struct {
 	// The package loader shares one map across the program's packages, so a
 	// dependent writes a dependency's type under the dependency's name.
 	HelperBindingTypeRenames map[string]map[string]string
+	// ProgramFormatsWithPlusV says a package of the program formats with
+	// %+v, so a struct of any package prints with its field names under
+	// it, wherever the %+v is (#330).
+	ProgramFormatsWithPlusV bool
 }
 
 // PackageState holds package-scoped registries that should be shared across files.
