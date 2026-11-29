@@ -5,6 +5,12 @@ assign with key call [index key value]
 5 0 1
 key call replaces the inner map [replace value]
 5 0
+final key call replaces the inner map [replaceKey value]
+8 0
+value call replaces the inner map [index replaceValue]
+5 0
+outer call before the outer key [outer okey value]
+5 0
 add-assign [index value]
 1 0
 slice of maps [value]

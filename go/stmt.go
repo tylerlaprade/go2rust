@@ -9450,29 +9450,80 @@ func expressionCallsOrReceives(expr ast.Expr) bool {
 	return found
 }
 
-// writeNestedMapHolderKeyFirst writes the holder of the inner map of
-// mm[k1][k2] = v where k1 makes a call. Go calls k1's functions before it
-// reads mm[k1], so a call that replaces mm[k1] or makes mm non-nil is seen,
-// and a nil mm still calls them. k1 is evaluated first, and the outer map
-// is borrowed only for the lookup, since k1 may change it (#351).
-func writeNestedMapHolderKeyFirst(out *strings.Builder, mapExpr ast.Expr) bool {
-	inner, ok := unwrapParens(mapExpr).(*ast.IndexExpr)
+// nestedMapHolder is the inner map of mm[k1][k2] = v, taken into
+// __map_holder. gc calls the functions in mm, k1, k2 and v in order and
+// reads mm[k1] after them, so a call that replaces mm[k1] is seen, and a
+// nil mm still makes every call (#351).
+type nestedMapHolder struct {
+	inner *ast.IndexExpr
+	// outerName holds mm's handle when mm makes a call of its own, which
+	// runs first; otherwise mm is read for the lookup, after the calls.
+	outerName string
+	keyName   string
+	keyType   types.Type
+	keyRust   string
+	// lookupBeforeValue reads mm[k1] before v is evaluated: a closure on
+	// the right moves the captured clone of mm into itself.
+	lookupBeforeValue bool
+}
+
+func nestedMapAssignmentHolder(indexExpr *ast.IndexExpr, rhs ast.Expr) (nestedMapHolder, bool) {
+	inner, ok := unwrapParens(indexExpr.X).(*ast.IndexExpr)
 	typeInfo := GetTypeInfo()
-	if !ok || typeInfo == nil || !typeInfo.IsMap(inner.X) || !containsCallExpr(inner.Index) || !isUnnamedMapType(typeInfo.GetType(inner)) {
-		return false
+	if !ok || typeInfo == nil || !typeInfo.IsMap(inner.X) || !isUnnamedMapType(typeInfo.GetType(inner)) || isExpressionResultBare(inner.X) {
+		return nestedMapHolder{}, false
 	}
-	keyType, _ := typeInfo.GetMapTypes(inner.X)
-	keyRustType, _ := localMapKeyRustType(inner.X)
-	out.WriteString("let __map_outer_key = ")
-	if mapAssignmentKeyRequiresTypeDrivenConversion(keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, inner.Index, keyRustType) {
-		writeMapKeyExpressionWithType(out, inner.Index, keyType)
+	if !containsCallExpr(inner.X) && !containsCallExpr(inner.Index) && !containsCallExpr(indexExpr.Index) {
+		return nestedMapHolder{}, false
 	}
-	out.WriteString("; let __map_holder = { let __map_outer = ")
-	writeMapHandleCloneForOp(out, inner.X)
-	out.WriteString("; let __map_outer_guard = __map_outer")
+	if !mapOperandHandleCanBeHeld(inner.X) {
+		return nestedMapHolder{}, false
+	}
+	holder := nestedMapHolder{
+		inner:             inner,
+		keyName:           freshParallelAssignmentTempName("__map_outer_key"),
+		lookupBeforeValue: exprHasFuncLit(rhs),
+	}
+	holder.keyType, _ = typeInfo.GetMapTypes(inner.X)
+	holder.keyRust, _ = localMapKeyRustType(inner.X)
+	if containsCallExpr(inner.X) {
+		holder.outerName = freshParallelAssignmentTempName("__map_outer")
+	}
+	return holder, true
+}
+
+// writeOperands writes mm's handle, when mm makes a call, and then k1.
+func (h nestedMapHolder) writeOperands(out *strings.Builder) {
+	if h.outerName != "" {
+		out.WriteString("let ")
+		out.WriteString(h.outerName)
+		out.WriteString(" = ")
+		writeMapHandleCloneForOp(out, h.inner.X)
+		out.WriteString("; ")
+	}
+	out.WriteString("let ")
+	out.WriteString(h.keyName)
+	out.WriteString(" = ")
+	if mapAssignmentKeyRequiresTypeDrivenConversion(h.keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, h.inner.Index, h.keyRust) {
+		writeMapKeyExpressionWithType(out, h.inner.Index, h.keyType)
+	}
+	out.WriteString("; ")
+}
+
+// writeLookup reads mm[k1] into __map_holder, borrowing mm only for the
+// lookup: a nil mm or a missing k1 gives a nil map.
+func (h nestedMapHolder) writeLookup(out *strings.Builder) {
+	out.WriteString("let __map_holder = { let __map_outer_handle = ")
+	if h.outerName != "" {
+		out.WriteString(h.outerName)
+	} else {
+		writeMapHandleCloneForOp(out, h.inner.X)
+	}
+	out.WriteString("; let __map_outer_guard = __map_outer_handle")
 	WriteBorrowMethod(out, false)
-	out.WriteString("; __map_outer_guard.as_ref().and_then(|__map| __map.get(&__map_outer_key)).cloned().unwrap_or_default() }; ")
-	return true
+	out.WriteString("; __map_outer_guard.as_ref().and_then(|__map| __map.get(&")
+	out.WriteString(h.keyName)
+	out.WriteString(")).cloned().unwrap_or_default() }; ")
 }
 
 // writeBareMutexNilAssignment writes mu = nil, or x.Mu = nil, for a
@@ -14075,8 +14126,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// mm[index()]["k"] = value(), is taken first for the same
 				// order: index() before value() (#351).
 				holdsMapHandle := (exprHasFuncLit(s.Rhs[0]) || containsCallExpr(indexExpr.X)) && mapOperandHandleCanBeHeld(indexExpr.X)
+				// mm[k1][k2] = v with a call in mm, k1 or k2 reads mm[k1]
+				// after every call, as gc does (#351).
+				nested, nestedOK := nestedMapAssignmentHolder(indexExpr, s.Rhs[0])
 				out.WriteString("{ ")
-				if holdsMapHandle && !writeNestedMapHolderKeyFirst(out, indexExpr.X) {
+				if nestedOK {
+					nested.writeOperands(out)
+				} else if holdsMapHandle {
 					out.WriteString("let __map_holder = ")
 					writeMapHandleCloneForOp(out, indexExpr.X)
 					out.WriteString("; ")
@@ -14085,11 +14141,22 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				if mapAssignmentKeyRequiresTypeDrivenConversion(keyType) || !writeMapAssignmentKeyExpressionWithRustType(out, indexExpr.Index, keyRustType) {
 					writeMapAssignmentKeyExpression(out, indexExpr.Index, keyType, s.Rhs[0])
 				}
-				out.WriteString("; let __map_value = ")
+				out.WriteString("; ")
+				if nestedOK && nested.lookupBeforeValue {
+					nested.writeLookup(out)
+				}
+				out.WriteString("let __map_value = ")
 				if !writeSliceElemPtrMapValue(out, indexExpr.X, s.Rhs[0]) {
 					writeMapWrappedValue(out, s.Rhs[0], valueType)
 				}
-				out.WriteString("; (*")
+				out.WriteString("; ")
+				if nestedOK && !nested.lookupBeforeValue {
+					nested.writeLookup(out)
+				}
+				if nestedOK {
+					holdsMapHandle = true
+				}
+				out.WriteString("(*")
 				// For map access, we need the raw identifier, not the unwrapped value
 				if holdsMapHandle {
 					out.WriteString("__map_holder")

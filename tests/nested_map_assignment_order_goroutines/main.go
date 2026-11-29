@@ -31,6 +31,34 @@ func value() int {
 	return 5
 }
 
+// replaceKey and replaceValue give m a new inner map at "x" from the key
+// and from the value, which the assignment then writes, as gc reads the
+// inner map after every call.
+func replaceKey(m map[string]map[string]int) string {
+	trace = append(trace, "replaceKey")
+	m["x"] = map[string]int{}
+	return "q"
+}
+
+func replaceValue(m map[string]map[string]int) int {
+	trace = append(trace, "replaceValue")
+	m["x"] = map[string]int{}
+	return 8
+}
+
+var outers = []map[string]map[string]int{{"x": {}}, {"x": {}}}
+
+func outer() map[string]map[string]int {
+	trace = append(trace, "outer")
+	return outers[j]
+}
+
+func okey() string {
+	trace = append(trace, "okey")
+	j = 1
+	return "x"
+}
+
 type store struct{ m map[string]int }
 
 var stores = []*store{{m: map[string]int{}}, {m: map[string]int{}}}
@@ -61,6 +89,20 @@ func main() {
 	mm[replace(mm)]["r"] = value()
 	fmt.Println(mm["x"]["r"], old["r"], len(mm["x"]))
 	flush("key call replaces the inner map")
+
+	old = mm["x"]
+	mm["x"][replaceKey(mm)] = value()
+	fmt.Println(mm["x"]["q"], old["q"])
+	flush("final key call replaces the inner map")
+
+	old = mm["x"]
+	mm[index()]["w"] = replaceValue(mm)
+	fmt.Println(mm["x"]["w"], old["w"])
+	flush("value call replaces the inner map")
+
+	outer()[okey()]["o"] = value()
+	fmt.Println(outers[0]["x"]["o"], outers[1]["x"]["o"])
+	flush("outer call before the outer key")
 
 	mm[index()]["n"] += value()
 	fmt.Println(mm["x"]["n"], mm["y"]["n"])

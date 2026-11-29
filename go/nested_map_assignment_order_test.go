@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// mm[index()]["k"] = value() takes the inner map's handle, and so calls
-// index(), before it evaluates value(), as Go orders an assignment (#351).
+// mm[index()]["k"] = value() calls index() before value(), and reads the
+// inner map after both, as gc does (#351).
 func TestNestedMapAssignmentTakesTheMapBeforeTheValue(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -22,9 +22,9 @@ func main() {
 	body := rust[strings.Index(rust, "fn main()"):]
 	key := strings.Index(body, "let __map_outer_key = ")
 	call := strings.Index(body, "index()")
-	outer := strings.Index(body, "let __map_outer = ")
 	value := strings.Index(body, "let __map_value = ")
-	if key < 0 || call < key || outer < call || value < outer {
-		t.Fatalf("index() should run, and then the inner map be taken, before value() runs:\n%s", body)
+	lookup := strings.Index(body, "let __map_holder = { let __map_outer_handle = ")
+	if key < 0 || call < key || value < call || lookup < value {
+		t.Fatalf("index() should run before value(), and the inner map be read after both:\n%s", body)
 	}
 }
