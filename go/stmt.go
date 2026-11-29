@@ -2336,6 +2336,12 @@ func writeNilZeroValueInitializerFromTypeInfo(out *strings.Builder, typeExpr ast
 	if typ == nil {
 		return false
 	}
+	if bareMutexPointerType(typ) {
+		// A *sync.Mutex is a bare GoMutex, whose nil is GoMutex::nil(),
+		// not a nil cell (#377).
+		out.WriteString(" = GoMutex::nil()")
+		return true
+	}
 	if named, ok := types.Unalias(typ).(*types.Named); ok {
 		switch types.Unalias(named.Underlying()).(type) {
 		case *types.Slice:
@@ -9466,6 +9472,49 @@ func expressionCallsOrReceives(expr ast.Expr) bool {
 // evaluated. A package-level variable is not: it is a static that owns its
 // map, and cloning it copies the map. Without type information there is no
 // telling a package-level variable of another package from a field.
+// writeBareMutexNilAssignment writes mu = nil, or x.Mu = nil, for a
+// *sync.Mutex held as a bare GoMutex: GoMutex::nil(), a nil GoMutex, in
+// place of the value. The pointer paths wrote a nil cell, which a GoMutex
+// is not (#377).
+func writeBareMutexNilAssignment(out *strings.Builder, s *ast.AssignStmt) bool {
+	if s.Tok != token.ASSIGN || len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+		return false
+	}
+	if ident, ok := unwrapParens(s.Rhs[0]).(*ast.Ident); !ok || !isPredeclaredNilIdent(ident) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(s.Lhs[0])) {
+		return false
+	}
+	switch lhs := unwrapParens(s.Lhs[0]).(type) {
+	case *ast.Ident:
+		if isPackageGlobalIdent(lhs) {
+			return false
+		}
+		out.WriteString("{ ")
+		out.WriteString(RustIdentForUse(lhs))
+		out.WriteString(" = GoMutex::nil(); }")
+		return true
+	case *ast.SelectorExpr:
+		owner, ok := unwrapParens(lhs.X).(*ast.Ident)
+		if !ok || isPackageGlobalIdent(owner) || isCurrentReceiverIdent(owner) {
+			return false
+		}
+		if selection := typeInfo.info.Selections[lhs]; selection == nil || len(selection.Index()) != 1 {
+			return false
+		}
+		out.WriteString("{ (*")
+		TranspileExpressionContext(out, owner, LValue)
+		WriteBorrowMethod(out, true)
+		out.WriteString(".as_mut().unwrap()).")
+		out.WriteString(ToSnakeCase(lhs.Sel.Name))
+		out.WriteString(" = GoMutex::nil(); }")
+		return true
+	}
+	return false
+}
+
 func mapOperandHandleCanBeHeld(mapExpr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
@@ -13990,6 +14039,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		}
 		if rewritten, ok := goShiftCompoundAsAssignment(s); ok {
 			TranspileStatement(out, rewritten, fnType, fileSet, comments, lastPos, indent)
+			return
+		}
+		if writeBareMutexNilAssignment(out, s) {
 			return
 		}
 

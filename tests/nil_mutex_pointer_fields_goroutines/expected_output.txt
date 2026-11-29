@@ -1,0 +1,12 @@
+true
+true true false
+true true
+true false true
+true true
+true true false
+false true
+true true
+no lock for free
+locked guarded
+count 2
+count 6 true true

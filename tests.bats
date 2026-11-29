@@ -3212,6 +3212,14 @@ run_xfail_test() {
     run_test "tests/nil_empty_interface_argument_goroutines"
 }
 
+@test "nil_mutex_pointer_fields" {
+    run_test "tests/nil_mutex_pointer_fields"
+}
+
+@test "nil_mutex_pointer_fields_goroutines" {
+    run_test "tests/nil_mutex_pointer_fields_goroutines"
+}
+
 @test "nil_receiver_method_in_other_file" {
     run_test "tests/nil_receiver_method_in_other_file"
 }
@@ -5402,6 +5410,14 @@ run_xfail_test() {
 
 @test "unary_plus_bitwise_not" {
     run_test "tests/unary_plus_bitwise_not"
+}
+
+@test "unexported_field_string_methods" {
+    run_test "tests/unexported_field_string_methods"
+}
+
+@test "unexported_field_string_methods_goroutines" {
+    run_test "tests/unexported_field_string_methods_goroutines"
 }
 
 @test "unicode_classification" {
