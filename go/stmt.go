@@ -1161,6 +1161,9 @@ func writeNamedScalarConstChannelValue(out *strings.Builder, expr ast.Expr) bool
 }
 
 func writeAnyBoxInnerValue(out *strings.Builder, expr ast.Expr) {
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		RegisterAnyEqType(typeInfo.GetType(expr))
+	}
 	// A constant goes into the interface as a value of its type.
 	if writeNamedIntegerConstNewtypeValue(out, expr) || writeIntegerConstForAnyBox(out, expr) {
 		return
