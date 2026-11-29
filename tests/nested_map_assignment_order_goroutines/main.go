@@ -117,6 +117,24 @@ func replaceField() int {
 	return 8
 }
 
+// Key is the type of a conversion in an outer key, which reads k after
+// valueChangesKey has changed it.
+type Key string
+
+var k Key = "x"
+
+func valueChangesKey() int {
+	trace = append(trace, "valueChangesKey")
+	k = "y"
+	return 4
+}
+
+func replaceOuter(s []map[string]map[string]int) int {
+	trace = append(trace, "replaceOuter")
+	s[0] = map[string]map[string]int{"x": {}}
+	return 5
+}
+
 func flush(label string) {
 	fmt.Println(label, trace)
 	trace = nil
@@ -209,4 +227,15 @@ func main() {
 	pick().m["r"] = replaceField()
 	fmt.Println(stores[0].m["r"], oldField["r"])
 	flush("value call replaces the field's map")
+
+	byKey := map[string]map[string]int{"x": {}, "y": {}}
+	byKey[string(k)]["v"] = valueChangesKey()
+	fmt.Println(byKey["x"]["v"], byKey["y"]["v"])
+	flush("converted outer key read after the value")
+
+	chain := []map[string]map[string]int{{"x": {}}}
+	oldOuter := chain[0]
+	chain[pos()]["x"]["k"] = replaceOuter(chain)
+	fmt.Println(chain[0]["x"]["k"], oldOuter["x"]["k"])
+	flush("value call replaces a chain's slice base")
 }

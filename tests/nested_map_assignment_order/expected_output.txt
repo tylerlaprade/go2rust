@@ -30,3 +30,7 @@ field of a call [value]
 value call replaces the slice's map [replaceRow]
 8 0
 value call replaces the field's map [replaceField]
+0 4
+converted outer key read after the value [valueChangesKey]
+5 0
+value call replaces a chain's slice base [replaceOuter]

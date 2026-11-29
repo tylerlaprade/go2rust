@@ -9433,10 +9433,17 @@ func blankAssignmentOnlyNamesAVariable(expr ast.Expr) bool {
 // or receives from a channel, so that evaluating it one more time, or one
 // time less, changes what the program does.
 func expressionCallsOrReceives(expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
 	found := false
 	ast.Inspect(expr, func(node ast.Node) bool {
 		switch n := node.(type) {
 		case *ast.CallExpr:
+			// A conversion, string(k), calls nothing; its operand may.
+			if typeInfo != nil && typeInfo.info != nil {
+				if tv, ok := typeInfo.info.Types[unwrapParens(n.Fun)]; ok && tv.IsType() {
+					return true
+				}
+			}
 			found = true
 		case *ast.UnaryExpr:
 			if n.Op == token.ARROW {
@@ -9543,8 +9550,16 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 	if !expressionCallsOrReceives(indexExpr.X) || exprHasFuncLit(s.Rhs[0]) {
 		return false
 	}
-	if _, nested := nestedMapAssignmentHolder(indexExpr, s.Rhs[0]); nested {
-		return false
+	// The operand whose calls are staged: the map itself, or the base of
+	// a chain of maps, s[index()] in s[index()]["x"]["k"] = v, whose maps
+	// the chain then reads after the value (#351).
+	operand, setOperand := indexExpr.X, func(x ast.Expr) { indexExpr.X = x }
+	if nested, ok := nestedMapAssignmentHolder(indexExpr, s.Rhs[0]); ok {
+		outer := nested.levels[0].index
+		if _, isCall := unwrapParens(outer.X).(*ast.CallExpr); isCall || !expressionCallsOrReceives(outer.X) {
+			return false
+		}
+		operand, setOperand = outer.X, func(x ast.Expr) { outer.X = x }
 	}
 	type stagedOperand struct {
 		expr ast.Expr
@@ -9582,7 +9597,7 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 		staged = append(staged, stagedOperand{expr: expr, set: set})
 		return true
 	}
-	if !collect(indexExpr.X, func(x ast.Expr) { indexExpr.X = x }) || len(staged) == 0 {
+	if !collect(operand, setOperand) || len(staged) == 0 {
 		return false
 	}
 	if vt := GetVarTable(); vt != nil {
@@ -14278,7 +14293,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// before the value. A map operand that makes a call,
 				// mm[index()]["k"] = value(), is taken first for the same
 				// order: index() before value() (#351).
-				holdsMapHandle := (exprHasFuncLit(s.Rhs[0]) || containsCallExpr(indexExpr.X)) && mapOperandHandleCanBeHeld(indexExpr.X)
+				holdsMapHandle := (exprHasFuncLit(s.Rhs[0]) || expressionCallsOrReceives(indexExpr.X)) && mapOperandHandleCanBeHeld(indexExpr.X)
 				// mm[k1][k2] = v with a call in mm, k1 or k2 reads mm[k1]
 				// after every call, as gc does (#351).
 				nested, nestedOK := nestedMapAssignmentHolder(indexExpr, s.Rhs[0])
