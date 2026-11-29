@@ -7277,7 +7277,37 @@ func sequenceDisplayFormatter(elem types.Type) (string, bool) {
 	if pointerElementHasGeneratedStructDisplay(elem) {
 		return "format_slice", true
 	}
+	// "type Grid [2]Pair" holds Pairs, a defined array whose own Display
+	// prints [{1} {2}] (#402).
+	if named, ok := elem.(*types.Named); ok {
+		if _, ok := definedArrayDisplayFormatter(named); ok {
+			return "format_slice", true
+		}
+	}
 	return "", false
+}
+
+// definedArrayDisplayFormatter is the formatter of the Display that
+// typeDefinitionArrayDisplayFormatter gives named, a defined array type of
+// this package, and false when it gives it none.
+func definedArrayDisplayFormatter(named *types.Named) (string, bool) {
+	typeInfo := GetTypeInfo()
+	if named == nil || named.Obj() == nil || typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg {
+		return "", false
+	}
+	if _, nested := zeroValueForNamedOverNamedArray(named); nested {
+		return "", false
+	}
+	seq, ok := types.Unalias(named.Underlying()).(*types.Array)
+	if !ok {
+		return "", false
+	}
+	if row, ok := types.Unalias(seq.Elem()).(*types.Array); ok && arrayCellIsPrintedBasic(row.Elem()) {
+		if _, deeper := types.Unalias(row.Elem()).(*types.Array); !deeper {
+			return "format_nested_slice", true
+		}
+	}
+	return sequenceDisplayFormatter(seq.Elem())
 }
 
 func pointerElementHasGeneratedStructDisplay(elem types.Type) bool {

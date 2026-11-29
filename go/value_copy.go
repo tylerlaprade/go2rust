@@ -82,15 +82,15 @@ func writeNamedArrayPartialEq(out *strings.Builder, typeSpec *ast.TypeSpec, rust
 }
 
 // namedArrayWritesPartialEq reports whether writeNamedArrayPartialEq gives
-// the type typeSpec declares its ==: "type d [3]rune", written as an array
-// of bools, numbers or strings.
+// the type typeSpec declares its ==: "type d [3]rune", declared as an array
+// whose cells compare (namedArrayCellsCompare).
 func namedArrayWritesPartialEq(typeSpec *ast.TypeSpec) bool {
 	declared, array, ok := definedArrayDeclaration(typeSpec)
 	if !ok {
 		return false
 	}
 	_, direct := declared.(*types.Array)
-	return direct && arrayCellIsPrintedBasic(array.Elem())
+	return direct && namedArrayCellsCompare(array.Elem())
 }
 
 // definedArrayDeclaration returns the type that typeSpec, the declaration
@@ -129,6 +129,29 @@ func definedArrayDeclaration(typeSpec *ast.TypeSpec) (types.Type, *types.Array, 
 		}
 	}
 	return nil, nil, false
+}
+
+// namedArrayCellsCompare reports whether the cells elem of a named array
+// compare with ==, so the array gets writeNamedArrayPartialEq's ==: bools,
+// numbers and strings, or a defined array of this package whose own cells
+// compare, as Row's do in "type Board [2]Row" (#402).
+func namedArrayCellsCompare(elem types.Type) bool {
+	if arrayCellIsPrintedBasic(elem) {
+		return true
+	}
+	named, ok := types.Unalias(elem).(*types.Named)
+	typeInfo := GetTypeInfo()
+	if !ok || named.Obj() == nil || typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg || named.TypeArgs().Len() > 0 {
+		return false
+	}
+	array, ok := named.Underlying().(*types.Array)
+	if !ok {
+		return false
+	}
+	if _, nested := zeroValueForNamedOverNamedArray(named); nested {
+		return false
+	}
+	return namedArrayCellsCompare(array.Elem())
 }
 
 // arrayCellIsPrintedBasic reports whether elem is a bool, number or string,

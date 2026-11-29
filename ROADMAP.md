@@ -231,6 +231,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Method receiver goroutine captures - moved receiver closures clone receivers, keep channel args bare, unwrap receiver fields for sends, and maintain local defer stacks (method_receiver_goroutine_capture promoted, 2026-05-07)
 - ✅ Function-typed goroutine captures - function parameters captured by goroutines clone the wrapped function handle instead of cloning the boxed callable (goroutine_function_param_capture promoted, 2026-05-07)
 - 🚧 Remaining: concurrency_patterns, stateful_goroutines
+- ✅ Renamed sync imports - `import s "sync"` is sync: `s.Mutex`, `s.RWMutex`, `s.WaitGroup` and `s.Once` are the bare helpers `sync`'s are, decided from the import's path, and a local `var mu *sync.Mutex` is a bare `GoMutex` that `Lock` and `Unlock` use as it is (renamed_sync_import and sync_mutex_pointer_local added, #398)
 
 ### 📋 Phase 8: Package System
 

@@ -2427,6 +2427,11 @@ func rangeElementUsesCopied(typ types.Type) bool {
 		info := underlying.Info()
 		return info&types.IsNumeric != 0 || info&types.IsBoolean != 0
 	case *types.Array:
+		// A defined array, "type Row [3]int", is the newtype over its
+		// array's cell, which is not Copy (#402).
+		if _, _, named := namedArrayTypeFromType(typ); named {
+			return false
+		}
 		return rangeElementUsesCopied(underlying.Elem())
 	default:
 		return false
@@ -15693,7 +15698,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// Check if this is a sync type - bare, not wrapped
 							isSyncType := false
 							if sel, ok := valueSpec.Type.(*ast.SelectorExpr); ok {
-								if pkgIdent, ok := sel.X.(*ast.Ident); ok && pkgIdent.Name == "sync" {
+								if pkgIdent, ok := sel.X.(*ast.Ident); ok && isSyncPackageIdent(pkgIdent) {
 									if isBareSyncTypeName(sel.Sel.Name) {
 										isSyncType = true
 										rustType := ""
@@ -15719,6 +15724,21 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 											})
 										}
 									}
+								}
+							}
+
+							// var mu *sync.Mutex is a bare GoMutex too, a nil one until
+							// a mutex is assigned to it: Lock and Unlock use it as
+							// it is (#398).
+							isSyncPointer := false
+							if star, ok := valueSpec.Type.(*ast.StarExpr); ok && isSyncParam(star) && !isSyncType {
+								isSyncPointer = true
+								if vt := GetVarTable(); vt != nil {
+									vt.Register(name.Name, &VarInfo{
+										WrapLevel: WrapNone,
+										RustType:  GoTypeToRust(star),
+										Source:    SourceLocal,
+									})
 								}
 							}
 
@@ -15764,7 +15784,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							if typeIdent, ok := valueSpec.Type.(*ast.Ident); ok && localInterfaces[typeIdent.Name] {
 								isLocalInterface = true
 							}
-							if valueSpec.Type != nil && name.Name != "_" && !isSyncType && !isSliceElemPtr && !isArrayElemPtr && !isGoPtr && !isGoPtrArrayLocal && !isLocalInterface {
+							if valueSpec.Type != nil && name.Name != "_" && !isSyncType && !isSyncPointer && !isSliceElemPtr && !isArrayElemPtr && !isGoPtr && !isGoPtrArrayLocal && !isLocalInterface {
 								if _, isFunctionType := functionTypeRustNameFromTypeExpr(valueSpec.Type); !isFunctionType {
 									if vt := GetVarTable(); vt != nil {
 										vt.Register(name.Name, &VarInfo{
@@ -16120,7 +16140,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									case *ast.SelectorExpr:
 										// Package-qualified types like sync.WaitGroup, strings.Builder
 										if pkgIdent, ok := t.X.(*ast.Ident); ok {
-											if pkgIdent.Name == "sync" {
+											if isSyncPackageIdent(pkgIdent) {
 												switch t.Sel.Name {
 												case "WaitGroup":
 													NeedWaitGroup()
