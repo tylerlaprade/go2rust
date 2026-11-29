@@ -1409,12 +1409,12 @@ let wg3_defer_captured = wg3_thread.clone(); __defer_stack.push(Box::new(move ||
         waiting.recv().unwrap_or_default();
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
+    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
     { let __sync_value = (*shared.lock().unwrap().as_ref().unwrap()).__go_rw_mutex(); __sync_value }.unlock();
     wg3.wait();
     println!("{} {}", format!("{}", (*{ let __field = (*shared.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", ({ let __len = ({ let __len_target = { let __field = (*(*shared.lock().unwrap().as_mut().unwrap()).table.lock().unwrap().as_mut().unwrap()).m.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })));
     let mut readerFirst = Arc::new(Mutex::new(Some(false)));
-    let (mut round, mut wait) = (Arc::new(Mutex::new(Some(0i64))), Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((10 as i64 * time::MILLISECOND) as i64))))))));
+    let (mut round, mut wait) = (Arc::new(Mutex::new(Some(0i64))), Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((10 as i64 * time::MILLISECOND) as i64))))))));
     while { let __tmp_x = { let __v = (*round.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 5; __tmp_x < __tmp_y } && !{ let __v = (*readerFirst.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         let mut mu = GoRWMutex::new();
         mu.lock();
@@ -1452,7 +1452,7 @@ let wg3_defer_captured = wg3_thread.clone(); __defer_stack.push(Box::new(move ||
         { let new_val = { let __tmp_x = order.recv().unwrap_or_default(); let __tmp_y = "reader".to_string(); __tmp_x == __tmp_y }; *readerFirst.lock().unwrap() = Some(new_val); };
         {
             let __tmp_0 = { let __tmp_x = { let __v = (*round.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y };
-            let __tmp_1 = { let __tmp_x = ({ let __v = (*wait.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = time::r#mod::Duration(Arc::new(Mutex::new(Some(2 as i64)))); __tmp_x * __tmp_y };
+            let __tmp_1 = { let __tmp_x = ({ let __v = (*wait.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = time::r#mod::Duration_(Arc::new(Mutex::new(Some(2 as i64)))); __tmp_x * __tmp_y };
             *round.lock().unwrap() = Some(__tmp_0);
             *wait.lock().unwrap() = Some(__tmp_1);
         };
@@ -1521,7 +1521,7 @@ let wg4_defer_captured = wg4_thread.clone(); __defer_stack.push(Box::new(move ||
     }
     started.recv().unwrap_or_default();
     started.recv().unwrap_or_default();
-    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
+    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
     { let __sync_value = (*(*(*deep.lock().unwrap().as_mut().unwrap()).middle.lock().unwrap().as_mut().unwrap()).deep.lock().unwrap().as_ref().unwrap()).__go_rw_mutex(); __sync_value }.unlock();
     wg4.wait();
     println!("{}", format!("{}", "deep shared".to_string()));
@@ -1687,7 +1687,7 @@ let wg5_defer_captured = wg5_thread.clone(); __defer_stack.push(Box::new(move ||
     }
     ready.recv().unwrap_or_default();
     ready.recv().unwrap_or_default();
-    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
+    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
     { let __recv = { let __seq = { let __seq_holder = regs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }; { let __sync_value = (*__recv.lock().unwrap().as_ref().unwrap()).__go_rw_mutex(); __sync_value } }.unlock();
     wg5.wait();
     println!("{}", format!("{}", "call and index receivers".to_string()));

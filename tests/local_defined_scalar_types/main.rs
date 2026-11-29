@@ -824,6 +824,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
@@ -1597,6 +1622,42 @@ pub(super) fn go_sprintf(format: &str, args: &[Box<dyn Any>], wraps: bool) -> St
 }
 use __go_runtime_format::go_sprintf;
 
+#[derive(Debug, Clone)]
+pub struct Formatter_ {
+    pub width: Rc<RefCell<Option<i64>>>,
+}
+
+impl Formatter_ {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.width.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            width: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for Formatter_ {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(0)));
+        Self {
+            width: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Formatter_ {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_plus = f.alternate();
+        let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.width.borrow().as_ref().unwrap())) } else { format!("{}", (*self.width.borrow().as_ref().unwrap())) };
+        if __go_plus {
+            return write!(f, "{{Width:{}}}", __go_fmt_0);
+        }
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
 fn main() {
     go_install_panic_exit();
     
@@ -1608,7 +1669,7 @@ fn main() {
     let mut f = Rc::new(RefCell::new(Some((*Rc::new(RefCell::new(Some((*(*c.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as f64))).borrow().as_ref().unwrap()) * 9.0 / 5.0 + 32.0)));
     let mut warmer = Rc::new(RefCell::new(Some(Celsius(Rc::new(RefCell::new(Some(((*(*c.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 3.0))))))));
     println!("{} {} {} {}", format!("{}", { let __v = (*c.borrow().as_ref().unwrap()).clone(); __v }), { let __text = go_float_string(({ let __v = (*f.borrow().as_ref().unwrap()).clone(); __v }) as f64, false); __text }, format!("{}", { let __v = (*warmer.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*warmer.borrow().as_ref().unwrap()) > (*c.borrow().as_ref().unwrap())));
-    print!("{}", go_sprintf(&"%.1f %v %T\n".to_string(), &[Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*warmer.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%.1f %v %T\n".to_string(), &[Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*warmer.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>], false)));
 
     let mut n = Rc::new(RefCell::new(Some(Name(Rc::new(RefCell::new(Some("ada".to_string())))))));
     let mut upper = Rc::new(RefCell::new(Some(Name(Rc::new(RefCell::new(Some(format!("{}{}", (*Rc::new(RefCell::new(Some((*(*n.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()).clone()))).borrow().as_ref().unwrap()), "!".to_string()))))))));
@@ -1631,6 +1692,11 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __map_holder = counts.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&(*n.borrow().as_ref().unwrap()).clone())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| Count(Rc::new(RefCell::new(Some(0))))) }), format!("{}", { let __map_holder = counts.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&(*upper.borrow().as_ref().unwrap()).clone())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| Count(Rc::new(RefCell::new(Some(0))))) }), format!("{}", ({ let __len = (*counts.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut list = Rc::new(RefCell::new(Some(vec![(*c.borrow().as_ref().unwrap()).clone(), (*warmer.borrow().as_ref().unwrap()).clone()])));
     println!("{} {}", format!("{}", format_slice(&list)), format!("{}", ({ let __len = (*list.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+
+    
+    let mut shown: Rc<RefCell<Option<Display_>>> = Rc::new(RefCell::new(Some(Display_(Rc::new(RefCell::new(Some(7 as i64)))))));
+    println!("{} {}", format!("{}", Display_(Rc::new(RefCell::new(Some(((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1)))))), format!("{}", Formatter_ { width: Rc::new(RefCell::new(Some((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))), ..Default::default() }));
+    print!("{} {} {:#}\n", { let __v = (*shown.borrow().as_ref().unwrap()).clone(); __v }, "main.Display", Formatter_ { width: Rc::new(RefCell::new(Some(3))), ..Default::default() });
 }
 
 #[derive(Debug)]
@@ -2304,6 +2370,401 @@ impl PartialOrd for Flag {
 impl Eq for Flag {}
 
 impl Ord for Flag {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left.cmp(&__right)
+    }
+}
+
+
+#[derive(Debug)]
+pub struct Display_(pub Rc<RefCell<Option<i64>>>);
+
+impl Clone for Display_ {
+    fn clone(&self) -> Self {
+        let __value = (*self.0.borrow()).clone();
+        Display_(Rc::new(RefCell::new(__value)))
+    }
+}
+
+impl Default for Display_ {
+    fn default() -> Self {
+        Self(Rc::new(RefCell::new(Some(Default::default()))))
+    }
+}
+
+impl Display for Display_ {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", self.0.borrow().as_ref().unwrap())
+    }
+}
+
+impl PartialEq for Display_ {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left == __right
+    }
+}
+
+impl PartialEq<i64> for Display_ {
+    fn eq(&self, other: &i64) -> bool {
+        *self.0.borrow().as_ref().unwrap() == *other
+    }
+}
+
+impl PartialOrd for Display_ {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left.partial_cmp(&__right)
+    }
+}
+
+impl PartialOrd<i64> for Display_ {
+    fn partial_cmp(&self, other: &i64) -> Option<std::cmp::Ordering> {
+        self.0.borrow().as_ref().unwrap().partial_cmp(other)
+    }
+}
+
+impl PartialEq<Display_> for i64 {
+    fn eq(&self, other: &Display_) -> bool {
+        *self == *other.0.borrow().as_ref().unwrap()
+    }
+}
+
+impl PartialOrd<Display_> for i64 {
+    fn partial_cmp(&self, other: &Display_) -> Option<std::cmp::Ordering> {
+        self.partial_cmp(other.0.borrow().as_ref().unwrap())
+    }
+}
+
+impl std::ops::Add for Display_ {
+    type Output = Display_;
+    fn add(self, other: Self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Add<i64> for Display_ {
+    type Output = Display_;
+    fn add(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + other))))
+    }
+}
+
+impl std::ops::Add<Display_> for i64 {
+    type Output = Display_;
+    fn add(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(self + *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Sub for Display_ {
+    type Output = Display_;
+    fn sub(self, other: Self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Sub<i64> for Display_ {
+    type Output = Display_;
+    fn sub(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - other))))
+    }
+}
+
+impl std::ops::Sub<Display_> for i64 {
+    type Output = Display_;
+    fn sub(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(self - *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Mul for Display_ {
+    type Output = Display_;
+    fn mul(self, other: Self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Mul<i64> for Display_ {
+    type Output = Display_;
+    fn mul(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * other))))
+    }
+}
+
+impl std::ops::Mul<Display_> for i64 {
+    type Output = Display_;
+    fn mul(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(self * *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Div for Display_ {
+    type Output = Display_;
+    fn div(self, other: Self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Div<i64> for Display_ {
+    type Output = Display_;
+    fn div(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+    }
+}
+
+impl std::ops::Div<Display_> for i64 {
+    type Output = Display_;
+    fn div(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Neg for Display_ {
+    type Output = Display_;
+    fn neg(self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(-*self.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Rem for Display_ {
+    type Output = Display_;
+    fn rem(self, other: Self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Rem<i64> for Display_ {
+    type Output = Display_;
+    fn rem(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+    }
+}
+
+impl std::ops::Rem<Display_> for i64 {
+    type Output = Display_;
+    fn rem(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitAnd for Display_ {
+    type Output = Display_;
+    fn bitand(self, other: Self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitAnd<i64> for Display_ {
+    type Output = Display_;
+    fn bitand(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & other))))
+    }
+}
+
+impl std::ops::BitAnd<Display_> for i64 {
+    type Output = Display_;
+    fn bitand(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(self & *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitOr for Display_ {
+    type Output = Display_;
+    fn bitor(self, other: Self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitOr<i64> for Display_ {
+    type Output = Display_;
+    fn bitor(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | other))))
+    }
+}
+
+impl std::ops::BitOr<Display_> for i64 {
+    type Output = Display_;
+    fn bitor(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(self | *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitXor for Display_ {
+    type Output = Display_;
+    fn bitxor(self, other: Self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitXor<i64> for Display_ {
+    type Output = Display_;
+    fn bitxor(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ other))))
+    }
+}
+
+impl std::ops::BitXor<Display_> for i64 {
+    type Output = Display_;
+    fn bitxor(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(self ^ *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Not for Display_ {
+    type Output = Display_;
+    fn not(self) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some(!*self.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Shl for Display_ {
+    type Output = Display_;
+    fn shl(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i32> for Display_ {
+    type Output = Display_;
+    fn shl(self, other: i32) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i8> for Display_ {
+    type Output = Display_;
+    fn shl(self, other: i8) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i16> for Display_ {
+    type Output = Display_;
+    fn shl(self, other: i16) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i64> for Display_ {
+    type Output = Display_;
+    fn shl(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u32> for Display_ {
+    type Output = Display_;
+    fn shl(self, other: u32) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u8> for Display_ {
+    type Output = Display_;
+    fn shl(self, other: u8) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u16> for Display_ {
+    type Output = Display_;
+    fn shl(self, other: u16) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u64> for Display_ {
+    type Output = Display_;
+    fn shl(self, other: u64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<usize> for Display_ {
+    type Output = Display_;
+    fn shl(self, other: usize) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr for Display_ {
+    type Output = Display_;
+    fn shr(self, other: Display_) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i32> for Display_ {
+    type Output = Display_;
+    fn shr(self, other: i32) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i8> for Display_ {
+    type Output = Display_;
+    fn shr(self, other: i8) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i16> for Display_ {
+    type Output = Display_;
+    fn shr(self, other: i16) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i64> for Display_ {
+    type Output = Display_;
+    fn shr(self, other: i64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u32> for Display_ {
+    type Output = Display_;
+    fn shr(self, other: u32) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u8> for Display_ {
+    type Output = Display_;
+    fn shr(self, other: u8) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u16> for Display_ {
+    type Output = Display_;
+    fn shr(self, other: u16) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u64> for Display_ {
+    type Output = Display_;
+    fn shr(self, other: u64) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<usize> for Display_ {
+    type Output = Display_;
+    fn shr(self, other: usize) -> Display_ {
+        Display_(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl Eq for Display_ {}
+
+impl Ord for Display_ {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         let __left = { self.0.borrow().as_ref().cloned() };
         let __right = { other.0.borrow().as_ref().cloned() };

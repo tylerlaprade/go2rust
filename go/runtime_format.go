@@ -301,6 +301,14 @@ func formatExpandsToRust(quoted string) bool {
 // true for f(format, args...), where the one argument is a []interface{}.
 // wraps is true for fmt.Errorf, where %w prints as %v.
 func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Expr, spread bool, wraps bool) {
+	if packageFormatsWithPlusV() {
+		// A format known only at run time prints with its own verbs: a
+		// %v in it, inside a String method a %+v calls, prints no field
+		// names (#330). go_sprintf writes %+v's field names itself.
+		NeedFormatPlusFlag()
+		out.WriteString("go_format_plus(false, || ")
+		defer out.WriteString(")")
+	}
 	if spread && len(args) == 1 {
 		NeedGoSprintfSpread()
 		out.WriteString("go_sprintf_spread(&")

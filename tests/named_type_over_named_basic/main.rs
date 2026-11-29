@@ -42,7 +42,7 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
-    } else if let Some(v) = value.downcast_ref::<time::r#mod::Duration>() {
+    } else if let Some(v) = value.downcast_ref::<time::r#mod::Duration_>() {
         format!("{}", v)
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
@@ -66,7 +66,7 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<bool>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<time::r#mod::Duration>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<time::r#mod::Duration_>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     None
 }
 
@@ -2039,15 +2039,15 @@ impl durationValue {
     }
 
     pub fn get(&self) -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some(Box::new(time::r#mod::Duration(Arc::new(Mutex::new(Some((*self.0.lock().unwrap().as_ref().unwrap()) as i64))))) as Box<dyn Any + Send + Sync>)))
+        Arc::new(Mutex::new(Some(Box::new(time::r#mod::Duration_(Arc::new(Mutex::new(Some((*self.0.lock().unwrap().as_ref().unwrap()) as i64))))) as Box<dyn Any + Send + Sync>)))
     }
 
     pub fn string(&self) -> Arc<Mutex<Option<String>>> {
-        time::r#mod::Duration::string(&(*Arc::new(Mutex::new(Some(time::r#mod::Duration(self.0.clone())))).lock().unwrap().as_ref().unwrap()))
+        time::r#mod::Duration_::string(&(*Arc::new(Mutex::new(Some(time::r#mod::Duration_(self.0.clone())))).lock().unwrap().as_ref().unwrap()))
     }
 
     pub fn seconds(&self) -> f64 {
-        time::r#mod::Duration::seconds(&(time::r#mod::Duration(Arc::new(Mutex::new(Some({ let __named_value = (*self.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))))))
+        time::r#mod::Duration_::seconds(&(time::r#mod::Duration_(Arc::new(Mutex::new(Some({ let __named_value = (*self.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))))))
     }
 }
 
@@ -2057,7 +2057,7 @@ impl levelValue {
     }
 }
 
-pub fn new_duration_value(val: Arc<Mutex<Option<time::r#mod::Duration>>>, p: Arc<Mutex<Option<time::r#mod::Duration>>>) -> Arc<Mutex<Option<durationValue>>> {
+pub fn new_duration_value(val: Arc<Mutex<Option<time::r#mod::Duration_>>>, p: Arc<Mutex<Option<time::r#mod::Duration_>>>) -> Arc<Mutex<Option<durationValue>>> {
     { let new_val = { let __v = (*val.lock().unwrap().as_ref().unwrap()).clone(); __v }; *p.lock().unwrap() = Some(new_val); };
     { let __newtype_source = p.clone(); let __newtype_guard = __newtype_source.lock().unwrap(); match __newtype_guard.as_ref() { Some(__newtype_value) => Arc::new(Mutex::new(Some(durationValue(__newtype_value.0.clone())))), None => Arc::new(Mutex::new(None::<durationValue>)) } }
 }
@@ -2080,9 +2080,9 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut target: Arc<Mutex<Option<time::r#mod::Duration>>> = Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some(0)))))));
+    let mut target: Arc<Mutex<Option<time::r#mod::Duration_>>> = Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(0)))))));
     let mut dv = new_duration_value(
-        Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((3 as i64 * time::SECOND) as i64))))))),
+        Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((3 as i64 * time::SECOND) as i64))))))),
         target.clone()
     );
     println!("{} {}", format!("{}", (*{ let __recv = dv.clone(); let __recv_ptr: *const durationValue = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const durationValue }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }));
@@ -2095,9 +2095,9 @@ fn main() {
     println!("{} {} {}", format!("{}", (*{ let __recv = dv.clone(); let __recv_ptr: *const durationValue = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const durationValue }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __text = match ({ let __recv = dv.clone(); let __recv_ptr: *const durationValue = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const durationValue }; let __result = unsafe { &*__recv_ptr }.get(); __result }).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     println!("{} {}", format!("{}", { let __nil_result = (*{ let __recv = dv.clone(); let __recv_ptr: *mut durationValue = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut durationValue }; let __result = unsafe { &mut *__recv_ptr }.set(Arc::new(Mutex::new(Some("soon".to_string())))); __result }.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     let mut local = Arc::new(Mutex::new(Some(durationValue(Arc::new(Mutex::new(Some(time::MINUTE as i64 as i64)))))));
-    println!("{} {} {}", format!("{}", time::r#mod::Duration(Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*local.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))))), { let __text = go_float_string((durationValue::seconds(&(*local.lock().unwrap().as_ref().unwrap()))) as f64, false); __text }, format!("{}", (*Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*local.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", time::r#mod::Duration_(Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*local.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))))), { let __text = go_float_string((durationValue::seconds(&(*local.lock().unwrap().as_ref().unwrap()))) as f64, false); __text }, format!("{}", (*Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*local.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap())));
     let mut h = Arc::new(Mutex::new(Some(holder { d: Arc::new(Mutex::new(Some(durationValue(Arc::new(Mutex::new(Some(((2 * time::HOUR as i64)) as i64 as i64))))))), ..Default::default() })));
-    println!("{}", format!("{}", time::r#mod::Duration(Arc::new(Mutex::new(Some({ let __named_value = (*(*(*h.lock().unwrap().as_ref().unwrap()).d.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))))));
+    println!("{}", format!("{}", time::r#mod::Duration_(Arc::new(Mutex::new(Some({ let __named_value = (*(*(*h.lock().unwrap().as_ref().unwrap()).d.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))))));
     let mut s = Arc::new(Mutex::new(Some(Severity(Arc::new(Mutex::new(Some(3 as i64 as i64)))))));
     println!("{} {} {}", format!("{}", Level(Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))))), format!("{}", { let __tmp_x = (*Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x + __tmp_y }), format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     let mut lvl: Arc<Mutex<Option<Level>>> = Arc::new(Mutex::new(Some(Level(Arc::new(Mutex::new(Some(1 as i64)))))));
@@ -2106,7 +2106,7 @@ fn main() {
     println!("{} {}", format!("{}", { let __v = (*lvl.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", Level(Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*lv.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))))));
     let mut t = Arc::new(Mutex::new(Some(Tag(Arc::new(Mutex::new(Some("go".to_string())))))));
     println!("{} {} {}", format!("{}", (*Label(Arc::new(Mutex::new(Some((*(*t.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone())))).upper().lock().unwrap().as_ref().unwrap())), format!("{}", format!("{}{}", (*Arc::new(Mutex::new(Some((*(*t.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()), "!".to_string())), format!("{}", ((*(*t.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()).len()));
-    let mut anyD: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(time::r#mod::Duration(Arc::new(Mutex::new(Some(((1500 as i64) * time::MILLISECOND) as i64))))) as Box<dyn Any + Send + Sync>)));
+    let mut anyD: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(time::r#mod::Duration_(Arc::new(Mutex::new(Some(((1500 as i64) * time::MILLISECOND) as i64))))) as Box<dyn Any + Send + Sync>)));
     println!("{}", format!("{}", { let __text = match anyD.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
 }
 

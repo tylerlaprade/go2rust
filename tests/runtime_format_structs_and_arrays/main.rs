@@ -761,11 +761,11 @@ fn format_any(value: &dyn Any) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<AnonymousStruct1>() {
-        format!("{}", v)
+        if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Point>() {
-        format!("{}", v)
+        if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
     } else if let Some(v) = value.downcast_ref::<State>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<[bool; 2]>() {
@@ -863,6 +863,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
         return go_runtime_error_text(__text);
     }
     __text
+}
+
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
 }
 
 fn __go_type_name(val: &dyn Any) -> &'static str {
@@ -2103,14 +2128,14 @@ impl State {
 fn main() {
     go_install_panic_exit();
     let mut s: Rc<RefCell<Option<State>>> = Rc::new(RefCell::new(Some(State(Rc::new(RefCell::new(Some(0)))))));
-    print!("{}", go_sprintf(&"%v %q\n".to_string(), &[Box::new((*s.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new(120i32) as Box<dyn Any>], false));
-    print!("{}", go_sprintf(&"%+v %q\n".to_string(), &[Box::new(AnonymousStruct1 { a: Rc::new(RefCell::new(Some(1))), b: Rc::new(RefCell::new(Some(2))) }) as Box<dyn Any>, Box::new(120i32) as Box<dyn Any>], false));
-    print!("{}", go_sprintf(&"%v %q\n".to_string(), &[Box::new(AnonymousStruct1 { a: Rc::new(RefCell::new(Some(3))), b: Rc::new(RefCell::new(Some(4))) }) as Box<dyn Any>, Box::new(121i32) as Box<dyn Any>], false));
-    print!("{}", go_sprintf(&"%v %q\n".to_string(), &[Box::new([true, false]) as Box<dyn Any>, Box::new(120i32) as Box<dyn Any>], false));
-    print!("{}", go_sprintf(&"%v|%+v %q\n".to_string(), &[Box::new(Point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), tag: Rc::new(RefCell::new(Some("p".to_string()))), ..Default::default() }) as Box<dyn Any>, Box::new(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), tag: Rc::new(RefCell::new(Some("q".to_string()))), ..Default::default() }) as Box<dyn Any>, Box::new(122i32) as Box<dyn Any>], false));
-    print!("{}", go_sprintf(&"%T %q\n".to_string(), &[Box::new((*s.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new(120i32) as Box<dyn Any>], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%v %q\n".to_string(), &[Box::new((*s.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new(120i32) as Box<dyn Any>], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%+v %q\n".to_string(), &[Box::new(AnonymousStruct1 { a: Rc::new(RefCell::new(Some(1))), b: Rc::new(RefCell::new(Some(2))) }) as Box<dyn Any>, Box::new(120i32) as Box<dyn Any>], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%v %q\n".to_string(), &[Box::new(AnonymousStruct1 { a: Rc::new(RefCell::new(Some(3))), b: Rc::new(RefCell::new(Some(4))) }) as Box<dyn Any>, Box::new(121i32) as Box<dyn Any>], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%v %q\n".to_string(), &[Box::new([true, false]) as Box<dyn Any>, Box::new(120i32) as Box<dyn Any>], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%v|%+v %q\n".to_string(), &[Box::new(Point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), tag: Rc::new(RefCell::new(Some("p".to_string()))), ..Default::default() }) as Box<dyn Any>, Box::new(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), tag: Rc::new(RefCell::new(Some("q".to_string()))), ..Default::default() }) as Box<dyn Any>, Box::new(122i32) as Box<dyn Any>], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%T %q\n".to_string(), &[Box::new((*s.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new(120i32) as Box<dyn Any>], false)));
     let mut a: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(5))), y: Rc::new(RefCell::new(Some(6))), tag: Rc::new(RefCell::new(Some("r".to_string()))), ..Default::default() }) as Box<dyn Any>)));
-    print!("{}", go_sprintf(&"%+v %q\n".to_string(), &[{ let __go_format_arg: Box<dyn Any> = if { let __nil_result = (*a.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result } { Box::new(GoFormatNil) } else { { let __any_holder = a.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } } }; __go_format_arg }, Box::new("s".to_string()) as Box<dyn Any>], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%+v %q\n".to_string(), &[{ let __go_format_arg: Box<dyn Any> = if { let __nil_result = (*a.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result } { Box::new(GoFormatNil) } else { { let __any_holder = a.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } } }; __go_format_arg }, Box::new("s".to_string()) as Box<dyn Any>], false)));
 }
 
 #[derive(Debug, Clone)]

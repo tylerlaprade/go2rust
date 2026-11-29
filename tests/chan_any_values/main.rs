@@ -842,7 +842,7 @@ pub fn second_half() {
     }
     {
     let __go_select_channel_0 = sel.clone();
-    let __go_select_channel_1 = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some(time::SECOND as i64)))))))).clone();
+    let __go_select_channel_1 = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::SECOND as i64)))))))).clone();
     loop {
         if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
             let __select_ok = __select_recv.is_some();

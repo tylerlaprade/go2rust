@@ -762,11 +762,11 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<AnonymousStruct1>() {
-        format!("{}", v)
+        if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Point>() {
-        format!("{}", v)
+        if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
     } else if let Some(v) = value.downcast_ref::<State>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<[bool; 2]>() {
@@ -1015,6 +1015,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
         return go_runtime_error_text(__text);
     }
     __text
+}
+
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
 }
 
 struct WaitGroup {
@@ -2310,14 +2335,14 @@ impl State {
 fn main() {
     go_install_panic_exit();
     let mut s: Arc<Mutex<Option<State>>> = Arc::new(Mutex::new(Some(State(Arc::new(Mutex::new(Some(0)))))));
-    print!("{}", go_sprintf(&"%v %q\n".to_string(), &[{ let __go_format_arg = Box::new(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(120i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
-    print!("{}", go_sprintf(&"%+v %q\n".to_string(), &[{ let __go_format_arg = Box::new(AnonymousStruct1 { a: Arc::new(Mutex::new(Some(1))), b: Arc::new(Mutex::new(Some(2))) }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(120i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
-    print!("{}", go_sprintf(&"%v %q\n".to_string(), &[{ let __go_format_arg = Box::new(AnonymousStruct1 { a: Arc::new(Mutex::new(Some(3))), b: Arc::new(Mutex::new(Some(4))) }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(121i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
-    print!("{}", go_sprintf(&"%v %q\n".to_string(), &[{ let __go_format_arg = Box::new([true, false]) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(120i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
-    print!("{}", go_sprintf(&"%v|%+v %q\n".to_string(), &[{ let __go_format_arg = Box::new(Point { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(2))), tag: Arc::new(Mutex::new(Some("p".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(Point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), tag: Arc::new(Mutex::new(Some("q".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(122i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
-    print!("{}", go_sprintf(&"%T %q\n".to_string(), &[{ let __go_format_arg = Box::new(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(120i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%v %q\n".to_string(), &[{ let __go_format_arg = Box::new(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(120i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%+v %q\n".to_string(), &[{ let __go_format_arg = Box::new(AnonymousStruct1 { a: Arc::new(Mutex::new(Some(1))), b: Arc::new(Mutex::new(Some(2))) }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(120i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%v %q\n".to_string(), &[{ let __go_format_arg = Box::new(AnonymousStruct1 { a: Arc::new(Mutex::new(Some(3))), b: Arc::new(Mutex::new(Some(4))) }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(121i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%v %q\n".to_string(), &[{ let __go_format_arg = Box::new([true, false]) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(120i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%v|%+v %q\n".to_string(), &[{ let __go_format_arg = Box::new(Point { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(2))), tag: Arc::new(Mutex::new(Some("p".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(Point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), tag: Arc::new(Mutex::new(Some("q".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(122i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%T %q\n".to_string(), &[{ let __go_format_arg = Box::new(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(120i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
     let mut a: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(Point { x: Arc::new(Mutex::new(Some(5))), y: Arc::new(Mutex::new(Some(6))), tag: Arc::new(Mutex::new(Some("r".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
-    print!("{}", go_sprintf(&"%+v %q\n".to_string(), &[{ let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*a.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result } { Box::new(GoFormatNil) } else { { let __any_holder = a.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }, { let __go_format_arg = Box::new("s".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", go_format_plus(false, || go_sprintf(&"%+v %q\n".to_string(), &[{ let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*a.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result } { Box::new(GoFormatNil) } else { { let __any_holder = a.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }, { let __go_format_arg = Box::new("s".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)));
     let mut wg = WaitGroup::new();
     let mut out = Arc::new(Mutex::new(Some(vec!["".to_string(); (2) as usize])));
     for i in 0..(({ let __range_holder = out.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
@@ -2331,7 +2356,7 @@ let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
-            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = (*Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&"%+v %q".to_string(), &[{ let __go_format_arg = Box::new(Point { x: Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), y: Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), tag: Arc::new(Mutex::new(Some("g".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(103i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap()).clone(); (*out_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
+            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = (*Arc::new(Mutex::new(Some(format!("{}", go_format_plus(false, || go_sprintf(&"%+v %q".to_string(), &[{ let __go_format_arg = Box::new(Point { x: Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), y: Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), tag: Arc::new(Mutex::new(Some("g".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(103i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)))))).lock().unwrap().as_ref().unwrap()).clone(); (*out_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
             while let Some(f) = __defer_stack.pop() {
                 f();
             }

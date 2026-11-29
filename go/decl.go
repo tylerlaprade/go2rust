@@ -424,6 +424,21 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString(") };\n")
 			continue
 		}
+		if plusV {
+			// A struct held in the field, in an interface or in a map or a
+			// slice of them, prints its field names under %+v too, which
+			// format_any learns from the flag (#330). Any other field is
+			// printed in the struct's own scope, so a %v of the struct sets
+			// the flag off for what its fields hold.
+			if f.isInterface || f.anySlice {
+				NeedFormatAny()
+			}
+			NeedFormatPlusFlag()
+			out.WriteString(" = go_format_plus(__go_plus, || format!(\"{}\", ")
+			writeDisplayFieldValue(f)
+			out.WriteString("));\n")
+			continue
+		}
 		out.WriteString(" = format!(\"{}\", ")
 		writeDisplayFieldValue(f)
 		out.WriteString(");\n")
@@ -454,19 +469,34 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 
 var packageFormatsWithPlusVCache = map[*types.Info]bool{}
 
-// packageFormatsWithPlusV reports whether a string constant of the package
-// holds a %+v verb. Only then do struct Display impls learn the field-name
-// form, so programs that never ask for it get the impls they had.
+// packageFormatsWithPlusV reports whether a string constant of the package,
+// or of another package of the program, holds a %+v verb. Only then do
+// struct Display impls learn the field-name form, so programs that never ask
+// for it get the impls they had.
 func packageFormatsWithPlusV() bool {
+	if ctx := GetTranspileContext(); ctx != nil && ctx.Session != nil && ctx.Session.ProgramFormatsWithPlusV {
+		// Another package of the program formats with %+v, and can print
+		// this one's structs.
+		return true
+	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.info == nil {
+	if typeInfo == nil {
 		return false
 	}
-	if uses, ok := packageFormatsWithPlusVCache[typeInfo.info]; ok {
+	return infoFormatsWithPlusV(typeInfo.info)
+}
+
+// infoFormatsWithPlusV reports whether a string constant of the package
+// info describes holds a %+v verb.
+func infoFormatsWithPlusV(info *types.Info) bool {
+	if info == nil {
+		return false
+	}
+	if uses, ok := packageFormatsWithPlusVCache[info]; ok {
 		return uses
 	}
 	uses := false
-	for _, tv := range typeInfo.info.Types {
+	for _, tv := range info.Types {
 		if tv.Value == nil || tv.Value.Kind() != constant.String {
 			continue
 		}
@@ -475,7 +505,7 @@ func packageFormatsWithPlusV() bool {
 			break
 		}
 	}
-	packageFormatsWithPlusVCache[typeInfo.info] = uses
+	packageFormatsWithPlusVCache[info] = uses
 	return uses
 }
 

@@ -164,7 +164,7 @@ fn main() {
     let mut localBase = time::unix(Arc::new(Mutex::new(Some(1700000000 as i64))), Arc::new(Mutex::new(Some(0 as i64))));
     let mut base = (*localBase.lock().unwrap().as_ref().unwrap()).u_t_c();
     println!("{} {}", format!("{}", "Base time:".to_string()), format!("{}", { let __v = (*base.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    let mut future = (*base.lock().unwrap().as_ref().unwrap()).add(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some(time::HOUR as i64))))))));
+    let mut future = (*base.lock().unwrap().as_ref().unwrap()).add(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::HOUR as i64))))))));
     println!("{} {}", format!("{}", "One hour later:".to_string()), format!("{}", { let __v = (*future.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
     println!("{} {}", format!("{}", "Unix timestamp:".to_string()), format!("{}", (*base.lock().unwrap().as_ref().unwrap()).unix()));
     let mut ev: Arc<Mutex<Option<event>>> = Arc::new(Mutex::new(Some(Default::default())));
