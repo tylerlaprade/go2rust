@@ -1,0 +1,11 @@
+[package]
+name = "comma_ok_receive_target_order"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "comma_ok_receive_target_order"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

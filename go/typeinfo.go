@@ -608,6 +608,10 @@ func (ti *TypeInfo) ReturnsWrappedValue(expr ast.Expr) bool {
 			// Address-of returns a wrapped pointer
 			return true
 		}
+		// A receive from a channel of maps gives the map's handle (#346).
+		if isMapHandleChannelReceive(e) {
+			return true
+		}
 		// Other unary ops return raw values
 		return false
 	default:

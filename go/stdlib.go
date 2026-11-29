@@ -5834,6 +5834,20 @@ func writeJsonByteSliceMapFieldPush(out *strings.Builder, field jsonMarshalField
 	out.WriteString(" }")
 }
 
+// writeJsonMarshalUnsupported writes json.Marshal's ([]byte, error) for a
+// value the lowering cannot encode yet: a tuple of those types whose bytes
+// panic with message, so the program builds and stops loudly where Go
+// would encode, rather than printing a wrong encoding.
+func writeJsonMarshalUnsupported(out *strings.Builder, message string) {
+	out.WriteString("(")
+	WriteWrapperPrefix(out)
+	out.WriteString(goSliceFromStdVec("{ let __unsupported: std::vec::Vec<u8> = panic!(" + strconv.Quote("go2rust: "+message) + "); #[allow(unreachable_code)] __unsupported }"))
+	WriteWrapperSuffix(out)
+	out.WriteString(", ")
+	writeTypedErrorNone(out)
+	out.WriteString(")")
+}
+
 func transpileJsonMarshal(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) == 0 {
 		out.WriteString("/* ERROR: json.Marshal requires a value */ unimplemented!()")
@@ -5847,12 +5861,12 @@ func transpileJsonMarshal(out *strings.Builder, call *ast.CallExpr) {
 	}
 	st := typeInfo.GetStructType(call.Args[0])
 	if st == nil {
-		out.WriteString("unimplemented!(\"type info required for json.Marshal\")")
+		writeJsonMarshalUnsupported(out, "json.Marshal of a value that is not a struct is not supported yet")
 		return
 	}
 	fields, ok := jsonMarshalStructFields(st)
 	if !ok {
-		out.WriteString("/* ERROR: json.Marshal currently supports exported basic, []string, map[string]string, and map[string][]byte struct fields */ unimplemented!()")
+		writeJsonMarshalUnsupported(out, "json.Marshal supports struct fields of basic types, []string, map[string]string and map[string][]byte only")
 		return
 	}
 

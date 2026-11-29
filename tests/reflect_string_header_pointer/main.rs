@@ -1359,10 +1359,19 @@ impl<T: Send + Sync + 'static> std::fmt::Debug for GoPtr<T> {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct reflect_StringHeader {
     pub data: Arc<Mutex<Option<usize>>>,
     pub len: Arc<Mutex<Option<i64>>>,
+}
+
+impl Default for reflect_StringHeader {
+    fn default() -> Self {
+        Self {
+            data: Arc::new(Mutex::new(Some(0))),
+            len: Arc::new(Mutex::new(Some(0))),
+        }
+    }
 }
 
 impl std::fmt::Display for reflect_StringHeader {

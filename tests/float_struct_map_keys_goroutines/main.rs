@@ -552,19 +552,19 @@ fn main() {
     { let __map_holder = nested.clone(); let __key = Outer { r#in: Arc::new(Mutex::new(Some(F { x: Arc::new(Mutex::new(Some(2.5))), ..Default::default() }))), name: Arc::new(Mutex::new(Some("n".to_string()))), ..Default::default() }; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
     { let __map_key = Outer { r#in: Arc::new(Mutex::new(Some(F { x: Arc::new(Mutex::new(Some(-2.5))), ..Default::default() }))), name: Arc::new(Mutex::new(Some("n".to_string()))), ..Default::default() }; let __map_value = Arc::new(Mutex::new(Some(5))); (*nested.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", ({ let __len = (*nested.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map = { let __map_holder = nested.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Outer { r#in: Arc::new(Mutex::new(Some(F { x: Arc::new(Mutex::new(Some(2.5))), ..Default::default() }))), name: Arc::new(Mutex::new(Some("n".to_string()))), ..Default::default() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
-    let mut done = GoChannel::<BTreeMap<F, Arc<Mutex<Option<i64>>>>>::new();
+    let mut done = GoChannel::<Arc<Mutex<Option<BTreeMap<F, Arc<Mutex<Option<i64>>>>>>>>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut shared = Arc::new(Mutex::new(Some(BTreeMap::<F, Arc<Mutex<Option<i64>>>>::from([]))));;
         { let __map_key = F { x: Arc::new(Mutex::new(Some(0.25))), ..Default::default() }; let __map_value = Arc::new(Mutex::new(Some(4))); (*shared.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };;
-        done_thread.send(shared.lock().unwrap().as_ref().unwrap().clone());;;
+        done_thread.send(shared.clone());;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
         std::process::exit(2);
     }
     });
-    let mut got = Arc::new(Mutex::new(Some(done.recv().unwrap_or_default())));
+    let mut got = done.recv().unwrap_or_default();
     println!("{} {}", format!("{}", { let __map = { let __map_holder = got.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&F { x: Arc::new(Mutex::new(Some(0.25))), ..Default::default() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*got.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }
 
