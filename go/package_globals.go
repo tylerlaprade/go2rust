@@ -812,22 +812,28 @@ func TranspilePackageGlobals(out *strings.Builder, globalVars []*ast.GenDecl) {
 		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.pkg != nil && typeInfo.pkg.Name() != "main" {
 			vis = "pub "
 		}
+		// The variable is a cell like a local's, made on first use, so
+		// clone is its handle: &g, and a copy of the handle taken to read
+		// the variable, reach the variable itself (#421).
 		out.WriteString(vis + "struct GoGlobal<T> {\n")
-		out.WriteString("    value: std::cell::UnsafeCell<Option<T>>,\n")
+		out.WriteString("    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,\n")
 		out.WriteString("}\n")
 		out.WriteString("unsafe impl<T> Sync for GoGlobal<T> {}\n")
 		out.WriteString("impl<T> GoGlobal<T> {\n")
 		out.WriteString("    " + vis + "const fn new() -> Self {\n")
 		out.WriteString("        Self { value: std::cell::UnsafeCell::new(None) }\n")
 		out.WriteString("    }\n")
+		out.WriteString("    fn handle(&'static self) -> &'static std::rc::Rc<std::cell::RefCell<Option<T>>> {\n")
+		out.WriteString("        unsafe { (*self.value.get()).get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(None))) }\n")
+		out.WriteString("    }\n")
 		out.WriteString("    " + vis + "fn borrow(&'static self) -> &'static Option<T> {\n")
-		out.WriteString("        unsafe { &*self.value.get() }\n")
+		out.WriteString("        unsafe { &*self.handle().as_ptr() }\n")
 		out.WriteString("    }\n")
 		out.WriteString("    " + vis + "fn borrow_mut(&'static self) -> &'static mut Option<T> {\n")
-		out.WriteString("        unsafe { &mut *self.value.get() }\n")
+		out.WriteString("        unsafe { &mut *self.handle().as_ptr() }\n")
 		out.WriteString("    }\n")
-		out.WriteString("    " + vis + "fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {\n")
-		out.WriteString("        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))\n")
+		out.WriteString("    " + vis + "fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {\n")
+		out.WriteString("        self.handle().clone()\n")
 		out.WriteString("    }\n")
 		out.WriteString("}\n\n")
 		if packageGlobalsHaveMapHandle(globals) {

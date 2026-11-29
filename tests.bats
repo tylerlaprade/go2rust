@@ -3448,6 +3448,14 @@ run_xfail_test() {
     run_test "tests/package_generic_scalar_results_goroutines"
 }
 
+@test "package_global_address" {
+    run_test "tests/package_global_address"
+}
+
+@test "package_global_address_goroutines" {
+    run_test "tests/package_global_address_goroutines"
+}
+
 @test "package_global_anonymous_struct_array" {
     run_test "tests/package_global_anonymous_struct_array"
 }
