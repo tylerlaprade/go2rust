@@ -872,6 +872,10 @@ run_xfail_test() {
     run_test "tests/case_colliding_field_names"
 }
 
+@test "case_colliding_field_names_dependency" {
+    run_test "tests/case_colliding_field_names_dependency"
+}
+
 @test "case_colliding_field_names_goroutines" {
     run_test "tests/case_colliding_field_names_goroutines"
 }

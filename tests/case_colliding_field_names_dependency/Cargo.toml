@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_casefields_lib",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "case_colliding_field_names_dependency"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "case_colliding_field_names_dependency"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_casefields_lib = { path = "vendor/example_com_casefields_lib" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

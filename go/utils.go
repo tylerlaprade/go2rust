@@ -292,8 +292,16 @@ func caseCollidingFieldNames() map[string]bool {
 		}
 	}
 	for _, tv := range typeInfo.info.Types {
-		if st, ok := tv.Type.(*types.Struct); ok {
-			visit(st)
+		switch t := tv.Type.(type) {
+		case *types.Struct:
+			visit(t)
+		case *types.Named:
+			// A struct of another package this one uses, whose unexported
+			// embedded field a promoted selector here writes: the name is
+			// that package's, so it takes the same suffix (#387).
+			if st, ok := t.Underlying().(*types.Struct); ok {
+				visit(st)
+			}
 		}
 	}
 	for _, obj := range typeInfo.info.Defs {
