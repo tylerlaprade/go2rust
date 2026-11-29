@@ -1882,7 +1882,7 @@ let mut f = Arc::new(Mutex::new(GoFuncValue::go_func_value(&f)));;
     pub fn stats(&self) -> Arc<Mutex<Option<Stats>>> {
         let mut s = Arc::new(Mutex::new(Some(Stats { counts: Arc::new(Mutex::new(Some(BTreeMap::<State, Arc<Mutex<Option<i64>>>>::from([])))), ..Default::default() })));
         { let __range_holder = self.history.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for h in __range_values.iter().cloned() {
-        { let __map_holder = (*s.lock().unwrap().as_ref().unwrap()).counts.clone(); let __key = h.clone(); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+        { let __map_holder = (*s.lock().unwrap().as_ref().unwrap()).counts.clone(); let __key = h.clone(); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
     } }
         if { let __tmp_x = (({ let __len = ({ let __len_target = { let __field = self.history.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64); let __tmp_y = 0; __tmp_x > __tmp_y } {
         let mut last = Arc::new(Mutex::new(Some(State(Arc::new(Mutex::new(Some({ let __named_value = (*{ let __seq = { let __seq_holder = self.history.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = (({ let __len = ({ let __len_target = { let __field = self.history.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64); let __tmp_y = 1; __tmp_x - __tmp_y }) as usize].clone() }.0.lock().unwrap().as_ref().unwrap()); __named_value })))))));
@@ -1902,10 +1902,10 @@ pub fn new_machine() -> Arc<Mutex<Option<Machine>>> {
     })));
     let m_closure_clone = m.clone(); { let __map_holder = (*m_closure_clone.lock().unwrap().as_ref().unwrap()).on_enter.clone(); let __map_key = State(Arc::new(Mutex::new(Some(DONE as i64)))); let __map_value = Arc::new(Mutex::new(Some({ let m_closure_clone_closure_clone = m_closure_clone.clone(); Arc::new(move |from: Arc<Mutex<Option<State>>>| {
         (*(*m_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).log.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(format!("done after {};", { let __v = (*from.lock().unwrap().as_ref().unwrap()).clone(); __v })))));
-    }) as Arc<dyn Fn(Arc<Mutex<Option<State>>>) -> () + Send + Sync> }))); (*__map_holder.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    }) as Arc<dyn Fn(Arc<Mutex<Option<State>>>) -> () + Send + Sync> }))); (*__map_holder.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     let m_closure_clone = m.clone(); { let __map_holder = (*m_closure_clone.lock().unwrap().as_ref().unwrap()).on_enter.clone(); let __map_key = State(Arc::new(Mutex::new(Some(PAUSED as i64)))); let __map_value = Arc::new(Mutex::new(Some({ let m_closure_clone_closure_clone = m_closure_clone.clone(); Arc::new(move |from: Arc<Mutex<Option<State>>>| {
         (*(*m_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).log.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some("paused;".to_string()))));
-    }) as Arc<dyn Fn(Arc<Mutex<Option<State>>>) -> () + Send + Sync> }))); (*__map_holder.lock().unwrap().as_mut().unwrap()).insert(__map_key, __map_value); };
+    }) as Arc<dyn Fn(Arc<Mutex<Option<State>>>) -> () + Send + Sync> }))); (*__map_holder.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     return m.clone();
 }
 

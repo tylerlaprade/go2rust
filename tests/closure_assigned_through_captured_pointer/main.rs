@@ -849,7 +849,7 @@ fn main() {
     let mut n = Rc::new(RefCell::new(Some(3i64)));
     let n_closure_clone = n.clone(); { let __map_holder = m.clone(); let __map_key = "k".to_string(); let __map_value = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
         return (*n_closure_clone.borrow().as_ref().unwrap());
-    }) as Rc<dyn Fn() -> i64>))); (*__map_holder.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    }) as Rc<dyn Fn() -> i64>))); (*__map_holder.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let new_val = 4; *n.borrow_mut() = Some(new_val); };
     println!("{}", format!("{}", { let __f_holder = { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __f: Rc<dyn Fn() -> i64> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() }));
 }
