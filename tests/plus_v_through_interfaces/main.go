@@ -27,6 +27,13 @@ func (l Line) String() string { return fmt.Sprint(l.inner) }
 
 func show(v any) string { return fmt.Sprintf("%v", v) }
 
+// A struct's map of interfaces is in the struct's own scope.
+type MapHolder struct{ M map[string]any }
+
+type MapLabel struct{ Inner MapHolder }
+
+func (l MapLabel) String() string { return fmt.Sprintf("%v", l.Inner) }
+
 // A format known only at run time prints with its own verbs too.
 type RuntimeLabel struct{ inner any }
 
@@ -64,4 +71,6 @@ func main() {
 	fmt.Printf("%+v %+v\n", fmt.Sprint(x), x)
 	var runtime any = RuntimeLabel{inner: Point{5, 6}}
 	fmt.Printf("%+v\n", runtime)
+	var mapLabel any = MapLabel{MapHolder{map[string]any{"p": Point{7, 8}}}}
+	fmt.Printf("%+v %+v\n", mapLabel, MapHolder{map[string]any{"q": Point{9, 9}}})
 }

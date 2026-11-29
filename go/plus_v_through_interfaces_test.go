@@ -165,3 +165,26 @@ func TestPlusVFieldNamesFollowTheProgram(t *testing.T) {
 		t.Fatalf("without type info or a %%+v in the program, nothing formats with %%+v")
 	}
 }
+
+// TestPlusVScopesStructMapFields checks that a struct's map field is printed
+// in the struct's own flag scope, so a %v of the struct inside a %+v prints
+// what its map holds without field names.
+func TestPlusVScopesStructMapFields(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Point struct{ X int }
+
+type Inner struct{ M map[string]any }
+
+func main() {
+	fmt.Printf("%+v\n", Inner{map[string]any{"p": Point{1}}})
+}
+`)
+	display := rust[strings.Index(rust, "impl std::fmt::Display for Inner"):]
+	display = display[:strings.Index(display, "\n}\n")]
+	if !strings.Contains(display, "go_format_plus(__go_plus, || ") {
+		t.Fatalf("the map field should print in the struct's flag scope:\n%s", display)
+	}
+}

@@ -1267,9 +1267,9 @@ impl T {
 impl std::fmt::Display for T {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", format_slice(&self.s));
-        let __go_fmt_1 = format!("{}", format_map(&self.m));
-        let __go_fmt_2 = format!("{}", { let __guard = self.p.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.s)));
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_map(&self.m)));
+        let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", { let __guard = self.p.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } }));
         if __go_plus {
             return write!(f, "{{S:{} M:{} P:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2);
         }

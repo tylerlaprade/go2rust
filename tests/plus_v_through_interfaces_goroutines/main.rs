@@ -765,6 +765,8 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Line>() {
         format!("{}", v)
+    } else if let Some(v) = value.downcast_ref::<MapLabel>() {
+        format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Point>() {
         if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
     } else if let Some(v) = value.downcast_ref::<R>() {
@@ -856,6 +858,7 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<Inner>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Label>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Line>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<MapLabel>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Point>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<R>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<RuntimeLabel>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
@@ -1241,6 +1244,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Inner>() { return "main.Inner" }
     if val.is::<Label>() { return "main.Label" }
     if val.is::<Line>() { return "main.Line" }
+    if val.is::<MapLabel>() { return "main.MapLabel" }
     if val.is::<Point>() { return "main.Point" }
     if val.is::<R>() { return "main.R" }
     if val.is::<RuntimeLabel>() { return "main.RuntimeLabel" }
@@ -1305,6 +1309,7 @@ fn go_format_is_text(__value: &(dyn Any + Send + Sync)) -> bool {
     false
         || __value.is::<Label>()
         || __value.is::<Line>()
+        || __value.is::<MapLabel>()
         || __value.is::<RuntimeLabel>()
 }
 
@@ -2196,6 +2201,64 @@ impl std::fmt::Display for Line {
 }
 
 
+/// A struct's map of interfaces is in the struct's own scope.
+#[derive(Clone, Default)]
+pub struct MapHolder {
+    pub m: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>>>>,
+}
+
+impl MapHolder {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.m.clone();
+        Self {
+            m: __go_clone_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for MapHolder {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_plus = f.alternate();
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", format_any_map(&self.m)));
+        if __go_plus {
+            return write!(f, "{{M:{}}}", __go_fmt_0);
+        }
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
+#[derive(Clone)]
+pub struct MapLabel {
+    pub inner: Arc<Mutex<Option<MapHolder>>>,
+}
+
+impl MapLabel {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.inner.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        Self {
+            inner: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for MapLabel {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(Mutex::new(Some(MapHolder::default())));
+        Self {
+            inner: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for MapLabel {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+    }
+}
+
+
 /// A format known only at run time prints with its own verbs too.
 #[derive(Clone, Default)]
 pub struct RuntimeLabel {
@@ -2272,6 +2335,12 @@ impl Line {
     }
 }
 
+impl MapLabel {
+    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
+        Arc::new(Mutex::new(Some(format!("{}", (*self.inner.lock().unwrap().as_ref().unwrap())))))
+    }
+}
+
 impl RuntimeLabel {
     pub fn string(&self) -> Arc<Mutex<Option<String>>> {
         let mut format = Arc::new(Mutex::new(Some("%v".to_string())));
@@ -2321,4 +2390,6 @@ fn main() {
     print!("{} {}\n", format!("{:#}", (*Arc::new(Mutex::new(Some(format!("{}", go_format_plus(false, || format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })))))).lock().unwrap().as_ref().unwrap())), format!("{:#}", go_format_plus(true, || { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })));
     let mut runtime: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(RuntimeLabel { inner: Arc::new(Mutex::new(Some(Box::new(Point { x: Arc::new(Mutex::new(Some(5))), y: Arc::new(Mutex::new(Some(6))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
     print!("{:#}\n", go_format_plus(true, || { let __text = match runtime.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
+    let mut mapLabel: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(MapLabel { inner: Arc::new(Mutex::new(Some(MapHolder { m: Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>::from([("p".to_string(), Arc::new(Mutex::new(Some(Box::new(Point { x: Arc::new(Mutex::new(Some(7))), y: Arc::new(Mutex::new(Some(8))), ..Default::default() }) as Box<dyn Any + Send + Sync>))))])))), ..Default::default() }))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
+    print!("{} {}\n", format!("{:#}", go_format_plus(true, || { let __text = match mapLabel.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{:#}", MapHolder { m: Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>::from([("q".to_string(), Arc::new(Mutex::new(Some(Box::new(Point { x: Arc::new(Mutex::new(Some(9))), y: Arc::new(Mutex::new(Some(9))), ..Default::default() }) as Box<dyn Any + Send + Sync>))))])))), ..Default::default() }));
 }

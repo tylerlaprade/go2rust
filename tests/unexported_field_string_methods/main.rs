@@ -786,6 +786,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -2023,17 +2048,17 @@ impl Default for pair {
 impl std::fmt::Display for pair {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", { let __hidden = (*self.hidden.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.hidden.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.shown.borrow().as_ref().unwrap())) } else { format!("{}", (*self.shown.borrow().as_ref().unwrap())) };
-        let __go_fmt_2 = format!("{}", { let __hidden = (*self.n.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.n.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_3 = if __go_plus { format!("{:#}", (*self.label.borrow().as_ref().unwrap())) } else { format!("{}", (*self.label.borrow().as_ref().unwrap())) };
-        let __go_fmt_4 = format!("{}", { let __hidden = (*self.r.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) });
-        let __go_fmt_5 = format!("{}", { let __hidden = (*self.f.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
-        let __go_fmt_6 = format!("{}", { let __hidden = (*self.c.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_4 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.r.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) }));
+        let __go_fmt_5 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.f.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
+        let __go_fmt_6 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.c.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_7 = if __go_plus { format!("{:#}", (*self.out.borrow().as_ref().unwrap())) } else { format!("{}", (*self.out.borrow().as_ref().unwrap())) };
-        let __go_fmt_8 = format!("{}", { let __hidden_guard = self.levels.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
-        let __go_fmt_9 = format!("{}", format_slice(&self.ranks));
-        let __go_fmt_10 = format!("{}", { let __hidden_guard = self.grid.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        let __go_fmt_8 = go_format_plus(__go_plus, || format!("{}", { let __hidden_guard = self.levels.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
+        let __go_fmt_9 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.ranks)));
+        let __go_fmt_10 = go_format_plus(__go_plus, || format!("{}", { let __hidden_guard = self.grid.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
         if __go_plus {
             return write!(f, "{{hidden:{} Shown:{} n:{} Label:{} r:{} f:{} c:{} Out:{} levels:{} Ranks:{} grid:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4, __go_fmt_5, __go_fmt_6, __go_fmt_7, __go_fmt_8, __go_fmt_9, __go_fmt_10);
         }
@@ -2089,7 +2114,7 @@ impl std::fmt::Display for wrapper {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.inside.borrow().as_ref().unwrap())) } else { format!("{}", (*self.inside.borrow().as_ref().unwrap())) };
-        let __go_fmt_1 = format!("{}", { let __hidden = (*self.mode.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.mode.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         if __go_plus {
             return write!(f, "{{Inside:{} mode:{}}}", __go_fmt_0, __go_fmt_1);
         }
@@ -2574,12 +2599,12 @@ impl Default for report {
 impl std::fmt::Display for report {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", { let __hidden_handle = (*self.r.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
-        let __go_fmt_1 = format!("{}", { let __hidden = (*self.g.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
-        let __go_fmt_2 = format!("{}", { let __hidden_guard = self.gs.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
-        let __go_fmt_3 = format!("{}", { let __hidden_handle = (*self.t.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden_value = __hidden_item.clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden_handle = (*self.r.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.g.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
+        let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", { let __hidden_guard = self.gs.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
+        let __go_fmt_3 = go_format_plus(__go_plus, || format!("{}", { let __hidden_handle = (*self.t.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden_value = __hidden_item.clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
         let __go_fmt_4 = if __go_plus { format!("{:#}", (*self.tally.borrow().as_ref().unwrap())) } else { format!("{}", (*self.tally.borrow().as_ref().unwrap())) };
-        let __go_fmt_5 = format!("{}", { let __hidden = (*self.s.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_5 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.s.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         if __go_plus {
             return write!(f, "{{r:{} g:{} gs:{} t:{} Tally:{} s:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4, __go_fmt_5);
         }
@@ -2621,7 +2646,7 @@ impl Default for holder {
 impl std::fmt::Display for holder {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = format!("{}", { let __hidden = (*self.c.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) });
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.c.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.code.borrow().as_ref().unwrap())) } else { format!("{}", (*self.code.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{c:{} Code:{}}}", __go_fmt_0, __go_fmt_1);

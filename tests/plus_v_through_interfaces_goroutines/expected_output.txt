@@ -14,3 +14,4 @@ map[p:{X:5 Y:6}]
 format_any
 {1 2} {X:1 Y:2}
 {5 6}
+{map[p:{7 8}]} {M:map[q:{X:9 Y:9}]}

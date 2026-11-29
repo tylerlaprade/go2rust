@@ -424,10 +424,15 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString(") };\n")
 			continue
 		}
-		if plusV && (f.isInterface || f.anySlice) {
-			// A struct held in the field prints its field names under
-			// %+v too, which format_any learns from the flag (#330).
-			NeedFormatAny()
+		if plusV {
+			// A struct held in the field, in an interface or in a map or a
+			// slice of them, prints its field names under %+v too, which
+			// format_any learns from the flag (#330). Any other field is
+			// printed in the struct's own scope, so a %v of the struct sets
+			// the flag off for what its fields hold.
+			if f.isInterface || f.anySlice {
+				NeedFormatAny()
+			}
 			NeedFormatPlusFlag()
 			out.WriteString(" = go_format_plus(__go_plus, || format!(\"{}\", ")
 			writeDisplayFieldValue(f)
