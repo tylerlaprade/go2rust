@@ -1272,6 +1272,10 @@ pub(crate) static prefix_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<
 
 pub(crate) static neg: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<i64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
 
+pub(crate) static flag_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<bool>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+pub(crate) static enabled: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<bool>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
 
 fn __go_init_globals() {
     *j_1.lock().unwrap() = Some(0);
@@ -1283,6 +1287,8 @@ fn __go_init_globals() {
     *k_1.lock().unwrap() = Some(Key(Arc::new(Mutex::new(Some(String::new())))));
     *prefix_1.lock().unwrap() = Some(String::new());
     *neg.lock().unwrap() = Some(0);
+    *flag_1.lock().unwrap() = Some(false);
+    *enabled.lock().unwrap() = Some(false);
     *j_1.lock().unwrap() = Some(0);
     {
         let mut __go_slice = Vec::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>>>>>::with_capacity(2);
@@ -1307,6 +1313,8 @@ fn __go_init_globals() {
     *k_1.lock().unwrap() = Some(Key(Arc::new(Mutex::new(Some("x".to_string())))));
     *prefix_1.lock().unwrap() = Some("x".to_string());
     *neg.lock().unwrap() = Some(1);
+    *flag_1.lock().unwrap() = Some(false);
+    *enabled.lock().unwrap() = Some(true);
 }
 
 
@@ -1443,6 +1451,12 @@ pub fn change_prefix() -> i64 {
     { let new_val = "y".to_string(); *prefix_1.lock().unwrap() = Some(new_val); };
     { let new_val = 2; *neg.lock().unwrap() = Some(new_val); };
     8
+}
+
+pub fn flip() -> Arc<Mutex<Option<String>>> {
+    { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "flip".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
+    { let new_val = true; *flag_1.lock().unwrap() = Some(new_val); };
+    Arc::new(Mutex::new(Some("k".to_string())))
 }
 
 pub fn flush(label: Arc<Mutex<Option<String>>>) {
@@ -1585,6 +1599,11 @@ fn main() {
     { let __map_operand = zero(); { let __map_key = "k".to_string(); let __map_value = Arc::new(Mutex::new(Some(change_prefix()))); (*{ let __map = { let __map_holder = byNeg.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&-((({ let __tmp_x = (*neg.lock().unwrap().as_ref().unwrap()); let __tmp_y = __map_operand; __tmp_x + __tmp_y }))))).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
     println!("{} {}", format!("{}", { let __map = { let __map_holder = { let __map = { let __map_holder = byNeg.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&-(1))).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = { let __map = { let __map_holder = byNeg.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&-(2))).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     flush(Arc::new(Mutex::new(Some("unary outer key read after the value".to_string()))));
+
+    let mut byFlag = Arc::new(Mutex::new(Some(BTreeMap::<bool, Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::from([(false, Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([]))))), (true, Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([])))))]))));
+    { let __map_operand = Arc::new(Mutex::new(Some((*flag_1.lock().unwrap().as_ref().unwrap()) && (*enabled.lock().unwrap().as_ref().unwrap())))); let __map_operand_ = flip(); { let __map_key = ({ let __v = (*__map_operand_.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(Mutex::new(Some(9))); (*{ let __map = { let __map_holder = byFlag.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let __v = (*__map_operand.lock().unwrap().as_ref().unwrap()).clone(); __v })).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
+    println!("{} {}", format!("{}", { let __map = { let __map_holder = { let __map = { let __map_holder = byFlag.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&false)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = { let __map = { let __map_holder = byFlag.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&true)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    flush(Arc::new(Mutex::new(Some("short-circuit outer key before a later call".to_string()))));
 }
 
 pub(crate) fn __go_init_all() {

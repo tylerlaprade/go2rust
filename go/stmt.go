@@ -9582,7 +9582,7 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil || len(s.Rhs) != 1 {
 		return false
 	}
-	if !expressionCallsOrReceives(indexExpr.X) || exprHasFuncLit(s.Rhs[0]) {
+	if !(expressionCallsOrReceives(indexExpr.X) || containsShortCircuit(indexExpr.X)) || exprHasFuncLit(s.Rhs[0]) {
 		return false
 	}
 	// The operands whose calls are staged, in Go's order: the map itself;
@@ -9612,7 +9612,10 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 	// the map are evaluated innermost first, as Go evaluates them.
 	var collect func(expr ast.Expr, set func(ast.Expr)) bool
 	collect = func(expr ast.Expr, set func(ast.Expr)) bool {
-		if !expressionCallsOrReceives(expr) {
+		// gc evaluates && and || where they are, as it does a call, even
+		// with no call in them: mm[flag && on][flip()] = v keys on flag as
+		// it was before flip() ran.
+		if !expressionCallsOrReceives(expr) && !containsShortCircuit(expr) {
 			return true
 		}
 		switch e := expr.(type) {
@@ -9808,6 +9811,24 @@ func writeBareMutexNilAssignment(out *strings.Builder, s *ast.AssignStmt) bool {
 		return true
 	}
 	return false
+}
+
+// containsShortCircuit reports whether expr has an && or a || in it,
+// outside a function literal.
+func containsShortCircuit(expr ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.BinaryExpr:
+			if n.Op == token.LAND || n.Op == token.LOR {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // mapOperandHandleCanBeHeld reports whether the map operand of "m[k] op= v"

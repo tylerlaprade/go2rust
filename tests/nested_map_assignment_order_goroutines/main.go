@@ -165,6 +165,17 @@ func changePrefix() int {
 	return 8
 }
 
+// flag && enabled is evaluated where it is, before flip() changes flag.
+var flag = false
+
+var enabled = true
+
+func flip() string {
+	trace = append(trace, "flip")
+	flag = true
+	return "k"
+}
+
 func flush(label string) {
 	fmt.Println(label, trace)
 	trace = nil
@@ -285,4 +296,9 @@ func main() {
 	byNeg[-(neg + zero())]["k"] = changePrefix()
 	fmt.Println(byNeg[-1]["k"], byNeg[-2]["k"])
 	flush("unary outer key read after the value")
+
+	byFlag := map[bool]map[string]int{false: {}, true: {}}
+	byFlag[flag && enabled][flip()] = 9
+	fmt.Println(byFlag[false]["k"], byFlag[true]["k"])
+	flush("short-circuit outer key before a later call")
 }

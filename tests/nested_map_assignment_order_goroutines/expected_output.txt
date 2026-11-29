@@ -40,3 +40,5 @@ outer key's element read after the value [replaceElem]
 binary outer key read after the value [blank changePrefix]
 0 8
 unary outer key read after the value [zero changePrefix]
+9 0
+short-circuit outer key before a later call [flip]

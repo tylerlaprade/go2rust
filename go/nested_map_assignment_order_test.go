@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -60,8 +61,23 @@ func main() {
 	if n := strings.Count(rust, "let __map_operand = "); n != 2 {
 		t.Fatalf("each operand's call should be staged, got %d:\n%s", n, rust)
 	}
-	if strings.Contains(rust, "let __map_holder = { let __seq_holder") {
-		t.Fatalf("the slice's map should be read after the value:\n%s", rust)
+	// In each statement the operand's call runs first, then replace(s),
+	// and the slice element or the field's map is read after it.
+	for _, want := range []struct{ call, read string }{
+		{"let __map_operand = index()", "(*s.borrow()"},
+		{"let __map_operand = pick()", "__map_operand.borrow()"},
+	} {
+		at := strings.Index(rust, want.call)
+		if at < 0 {
+			t.Fatalf("missing %q:\n%s", want.call, rust)
+		}
+		line := rust[at:]
+		line = line[:strings.Index(line, "\n")]
+		value := strings.Index(line, "replace(")
+		read := strings.Index(line, want.read)
+		if value < 0 || read < value {
+			t.Fatalf("%s should be followed by replace(s), and then %s:\n%s", want.call, want.read, line)
+		}
 	}
 }
 
@@ -92,8 +108,17 @@ func main() {
 	fmt.Println(mm, chain)
 }
 `)
-	if strings.Contains(rust, "let __map_outer_key_0 = ") && strings.Index(rust, "let __map_outer_key_0 = ") < strings.Index(rust, "let __map_value = ") {
-		t.Fatalf("the converted key should be read after the value:\n%s", rust)
+	// The converted key's statement calls value() and then reads k.
+	at := strings.Index(rust, `"v".to_string()`)
+	if at < 0 {
+		t.Fatalf("missing the converted key's statement:\n%s", rust)
+	}
+	line := rust[strings.LastIndex(rust[:at], "\n"):]
+	line = line[:strings.Index(line[1:], "\n")+1]
+	value := strings.Index(line, "value()")
+	read := regexp.MustCompile(`\bk(_[0-9]+)?\.borrow\(\)`).FindStringIndex(line)
+	if value < 0 || read == nil || read[0] < value {
+		t.Fatalf("the converted key should read k after value():\n%s", line)
 	}
 	if !strings.Contains(rust, "let __map_operand = ") {
 		t.Fatalf("the chain's base should have its call staged:\n%s", rust)
@@ -181,5 +206,34 @@ func main() {
 	}
 	if staged != 2 {
 		t.Fatalf("index() should be staged once in each assignment, found %d:\n%s", staged, rust)
+	}
+}
+
+// TestNestedMapStagesShortCircuitKeys checks that flag && on, an outer key
+// with no call, is evaluated before flip(), as gc evaluates && where it is.
+func TestNestedMapStagesShortCircuitKeys(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+var flag = false
+var on = true
+
+func flip() string {
+	flag = true
+	return "k"
+}
+
+func main() {
+	mm := map[bool]map[string]int{false: {}, true: {}}
+	mm[flag && on][flip()] = 7
+	fmt.Println(mm)
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	staged := strings.Index(body, "let __map_operand = ")
+	call := strings.Index(body, "flip()")
+	if staged < 0 || call < staged || !strings.Contains(body[staged:call], "&&") {
+		t.Fatalf("flag && on should be staged before flip():\n%s", body)
 	}
 }
