@@ -1,0 +1,6 @@
+[1 <nil>] [<nil> x] 2 3
+[2.5 <nil>] true true false
+[<nil> <nil> [1]] 3
+[<nil> <nil> [1]] [<nil> <nil> s]
+[[0] [<nil> 1]]
+[<nil> from goroutine]
