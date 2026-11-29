@@ -973,6 +973,12 @@ func writeGoSliceHeaderAssignment(out *strings.Builder, s *ast.AssignStmt) bool 
 		out.WriteString("GoSliceHeader::go_slice_header(&")
 		out.WriteString(ident.Name)
 		out.WriteString(")")
+	} else if _, _, named := namedSliceTypeForExpr(rhs); named {
+		// A value of a defined slice type, type Items []int, is the
+		// newtype over the slice's cell.
+		out.WriteString("GoSliceHeader::go_slice_header(&(")
+		TranspileExpression(out, rhs)
+		out.WriteString(").0)")
 	} else if goSliceStructField(rhs) {
 		// The field's cell, so that a nil slice is read as nil.
 		out.WriteString("GoSliceHeader::go_slice_header(&(")

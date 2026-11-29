@@ -63,3 +63,34 @@ func main() {
 		}
 	}
 }
+
+// A defined slice type's map values range into a []int through the
+// newtype's cell, and into a variable of the type by value (#367).
+func TestMapRangeAssignsDefinedSliceValues(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Items []int
+
+func main() {
+	m := map[string]Items{"i": {4, 5}}
+	var k string
+	var sl []int
+	for k, sl = range m {
+	}
+	var it Items
+	for k, it = range m {
+	}
+	fmt.Println(k, sl, it)
+}
+`)
+	for _, want := range []string{
+		"GoSliceHeader::go_slice_header(&(__range_sl).0)",
+		"__range_value_guard.as_ref().cloned().unwrap_or_default()",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q:\n%s", want, rust)
+		}
+	}
+}

@@ -961,6 +961,16 @@ impl std::fmt::Display for P {
 }
 
 
+#[derive(Debug, Clone, Default)]
+pub struct Items(pub Rc<RefCell<Option<Vec<i64>>>>);
+
+impl Display for Items {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
 #[derive(Debug, Clone)]
 pub struct holder {
     pub key: Rc<RefCell<Option<String>>>,
@@ -1044,7 +1054,7 @@ fn main() {
     }
     println!("{} {}", format!("{}", (*(*h.borrow().as_ref().unwrap()).key.borrow().as_ref().unwrap()).clone()), { let __text = go_float_string(((*(*h.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())) as f64, false); __text });
 
-    let mut flags = Rc::new(RefCell::new(Some(BTreeMap::<bool, Rc<RefCell<Option<bool>>>>::from([(true, Rc::new(RefCell::new(Some(false))))]))));
+    let mut flags = Rc::new(RefCell::new(Some(BTreeMap::<bool, Rc<RefCell<Option<bool>>>>::from([(false, Rc::new(RefCell::new(Some(true))))]))));
     let mut b: Rc<RefCell<Option<bool>>> = Rc::new(RefCell::new(Some(false)));
     for (_, __range_b) in { let __range_holder = flags.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let __range_b = { let __range_value_guard = __range_b.borrow(); (*__range_value_guard.as_ref().unwrap()).clone() };
@@ -1072,6 +1082,29 @@ fn main() {
     { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some(vec![1i64]))))); *sl.borrow_mut() = __slice_header; };
     { let __slice_header = GoSliceHeader::go_slice_header(&((*field.borrow().as_ref().unwrap()).xs)); *sl.borrow_mut() = __slice_header; };
     println!("{}", format!("{}", { let __nil_result = (*sl.borrow()).is_none(); __nil_result }));
+
+        // A defined slice type's values range into a []int and into a
+        // variable of the type, a nil one too.
+    let mut itemsMap = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Items>>>>::from([("i".to_string(), Rc::new(RefCell::new(Some(Items(Rc::new(RefCell::new(Some(vec![4i64, 5i64]))))))))]))));
+    for (__range_k, __range_sl) in { let __range_holder = itemsMap.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let __range_sl = { let __range_value_guard = __range_sl.borrow(); __range_value_guard.as_ref().cloned().unwrap_or_default() };
+        { let new_val = __range_k.clone(); *k.borrow_mut() = Some(new_val); };
+        { let __slice_header = GoSliceHeader::go_slice_header(&(__range_sl).0); *sl.borrow_mut() = __slice_header; };
+    }
+    let mut it: Rc<RefCell<Option<Items>>> = Rc::new(RefCell::new(Some(Default::default())));
+    for (__range_k, __range_it) in { let __range_holder = itemsMap.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let __range_it = { let __range_value_guard = __range_it.borrow(); __range_value_guard.as_ref().cloned().unwrap_or_default() };
+        { let new_val = __range_k.clone(); *k.borrow_mut() = Some(new_val); };
+        { let new_val = __range_it.clone(); *it.borrow_mut() = Some(new_val); };
+    }
+    println!("{} {} {} {}", format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&sl)), format!("{}", format_slice(&{ let __named_slice = (*it.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*it.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+    let mut nilItems = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Items>>>>::from([("z".to_string(), Rc::new(RefCell::new(None)))]))));
+    for (__range_k, __range_it) in { let __range_holder = nilItems.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let __range_it = { let __range_value_guard = __range_it.borrow(); __range_value_guard.as_ref().cloned().unwrap_or_default() };
+        { let new_val = __range_k.clone(); *k.borrow_mut() = Some(new_val); };
+        { let new_val = __range_it.clone(); *it.borrow_mut() = Some(new_val); };
+    }
+    println!("{} {}", format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __slice_holder = { let __named_slice = it.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); (*__slice_guard).is_none() }));
 
     let mut inner = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>::from([("m".to_string(), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(1i64))))])))))]))));
     let mut im: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> = Rc::new(RefCell::new(None));

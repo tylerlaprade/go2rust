@@ -6,6 +6,8 @@ import "fmt"
 // key and value (#367). A goroutine ranges the same way.
 type P struct{ X int }
 
+type Items []int
+
 type holder struct {
 	key   string
 	value float64
@@ -43,7 +45,7 @@ func main() {
 	}
 	fmt.Println(h.key, h.value)
 
-	flags := map[bool]bool{true: false}
+	flags := map[bool]bool{false: true}
 	var b bool
 	for _, b = range flags {
 	}
@@ -65,6 +67,20 @@ func main() {
 	sl = []int{1}
 	sl = field.xs
 	fmt.Println(sl == nil)
+
+	// A defined slice type's values range into a []int and into a
+	// variable of the type, a nil one too.
+	itemsMap := map[string]Items{"i": {4, 5}}
+	for k, sl = range itemsMap {
+	}
+	var it Items
+	for k, it = range itemsMap {
+	}
+	fmt.Println(k, sl, it, len(it))
+	nilItems := map[string]Items{"z": nil}
+	for k, it = range nilItems {
+	}
+	fmt.Println(k, it == nil)
 
 	inner := map[string]map[string]int{"m": {"x": 1}}
 	var im map[string]int
