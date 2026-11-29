@@ -6197,9 +6197,33 @@ func writeMapWrappedValue(out *strings.Builder, expr ast.Expr, valueType types.T
 		TranspileExpression(out, expr)
 		return
 	}
-	if sel, ok := expr.(*ast.SelectorExpr); ok {
+	if sel, ok := unwrapParens(expr).(*ast.SelectorExpr); ok {
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.ReturnsWrappedValue(sel) {
+			// m[k] = s.x stores a copy of the field's value, in a cell of
+			// its own, so a later write to the field does not reach the
+			// entry (#409). A field's empty cell, the zero value a derived
+			// Default leaves, stays empty. A sync.Mutex field is a bare
+			// GoMutex, which goes into the entry's cell as it is.
+			if valueType != nil && isGoSyncNamedType(types.Unalias(valueType)) {
+				WriteWrapperPrefix(out)
+				TranspileExpressionContext(out, sel, LValue)
+				out.WriteString(".clone()")
+				WriteWrapperSuffix(out)
+				return
+			}
+			if valueType != nil && !mapValueTypeKeepsHandle(valueType) {
+				if copyCall, known := goValueCopyCallForExpr(sel); known {
+					WriteWrapperOptionPrefix(out)
+					TranspileExpressionContext(out, sel, LValue)
+					WriteBorrowMethod(out, false)
+					out.WriteString(".as_ref().map(|__go_field| __go_field")
+					out.WriteString(copyCall)
+					out.WriteString(")")
+					WriteWrapperOptionSuffix(out)
+					return
+				}
+			}
 			TranspileExpressionContext(out, expr, LValue)
 			out.WriteString(".clone()")
 			return

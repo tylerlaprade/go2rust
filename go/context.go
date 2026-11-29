@@ -1149,6 +1149,28 @@ func RegisterOpaqueErrorAnyPayload() {
 	recordProgramAnyCase(rustType, arm, true, "")
 }
 
+// functionLocalStructRustType reports whether named is declared in a
+// function, and gives the anonymous struct a function-local struct type is
+// written as (#325), or "" for a function-local type of another kind.
+func functionLocalStructRustType(named *types.Named) (string, bool) {
+	obj := named.Obj()
+	if obj == nil || obj.Pkg() == nil || obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope() {
+		return "", false
+	}
+	if args := named.TypeArgs(); args != nil && args.Len() > 0 {
+		return "", true
+	}
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return "", true
+	}
+	anonymous, ok := anonymousStructRustType(st)
+	if !ok {
+		return "", true
+	}
+	return anonymous, true
+}
+
 func anyCloneRustType(typ types.Type) (string, bool) {
 	if typ == nil {
 		return "", false
@@ -1182,6 +1204,12 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 	}
 	if _, ok := named.Underlying().(*types.Interface); ok {
 		return "", false
+	}
+	if anonymous, local := functionLocalStructRustType(named); local {
+		// A struct type declared in a function is the anonymous struct of
+		// its fields, which the top-level helpers can name; any other
+		// function-local type they cannot (#413).
+		return anonymous, anonymous != ""
 	}
 	rustType := goTypesTypeToRust(named)
 	if qualified, ok := currentPackageHelperRustTypePath(named, rustType); ok {
