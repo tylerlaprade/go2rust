@@ -4,6 +4,7 @@ map[x:1]
 map[i:5] true
 map[k:11] true true
 1 true
+map[s:1] true
 map[y:7]
 true 2
 3

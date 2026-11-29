@@ -60,6 +60,18 @@ func main() {
 	k = 0
 	wide[int(k+f())], ok = <-g()
 	fmt.Println(len(wide[11]), wide[2] == nil)
+	// s[:] is made before g2() rebinds s: the map goes into a's element.
+	a := []map[string]int{nil}
+	s := a
+	g2 := func() chan map[string]int {
+		s = []map[string]int{nil}
+		c := make(chan map[string]int, 1)
+		c <- map[string]int{"s": 1}
+		return c
+	}
+	at := func() int { return 0 }
+	s[:][at()], ok = <-g2()
+	fmt.Println(a[0], s[0] == nil)
 
 	// 6: a parenthesized assignment to a range variable.
 	ch <- map[string]int{"z": 6}
