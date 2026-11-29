@@ -574,6 +574,18 @@ func transpileBuiltinPrintMacro(out *strings.Builder, call *ast.CallExpr, macro 
 }
 
 func transpilePrintArgString(out *strings.Builder, arg ast.Expr) {
+	if formatArgSetsPlusFlag(arg) {
+		// Print and Println print as %v does: what a %+v around this call
+		// set stays out of it (#330).
+		writeFormatPlusScope(out, printArgPlusV, func(out *strings.Builder) {
+			transpilePrintArgStringValue(out, arg)
+		})
+		return
+	}
+	transpilePrintArgStringValue(out, arg)
+}
+
+func transpilePrintArgStringValue(out *strings.Builder, arg ast.Expr) {
 	if ident, ok := arg.(*ast.Ident); ok && ident.Name == "nil" {
 		// An untyped nil operand prints as <nil>.
 		out.WriteString("\"<nil>\".to_string()")
@@ -896,7 +908,8 @@ func writeFormatAnyPrintArg(out *strings.Builder, arg ast.Expr) {
 	// A nil interface value prints as <nil>.
 	out.WriteString("match ")
 	if ident, ok := arg.(*ast.Ident); ok {
-		out.WriteString(RustIdentForUse(ident))
+		// In a goroutine or closure, x is the copy it captured, x_thread.
+		out.WriteString(rustIdentForUseWithCapture(ident))
 	} else if _, ok := arg.(*ast.SelectorExpr); ok {
 		TranspileExpressionContext(out, arg, LValue)
 	} else {
@@ -920,7 +933,7 @@ func writeBareAnyPayloadRef(out *strings.Builder, arg ast.Expr) bool {
 		rustType = strings.TrimPrefix(info.RustType, "&")
 	}
 	if strings.Contains(rustType, "Box<dyn Any") {
-		out.WriteString(RustIdentForUse(ident))
+		out.WriteString(rustIdentForUseWithCapture(ident))
 		out.WriteString(".as_ref()")
 		return true
 	}
@@ -2182,21 +2195,74 @@ func writeTypeNameFormatArg(out *strings.Builder, arg ast.Expr) {
 }
 
 func transpileFormatArg(out *strings.Builder, arg ast.Expr, argIndex int, charIndices []int, typeNameIndices []int, unicodeIndices []int, pointerIndices []int, hexFormats map[int]string, stringIndices []int) {
-	if !printArgPlusV {
+	if !formatArgSetsPlusFlag(arg) {
 		transpileFormatArgValue(out, arg, argIndex, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
 		return
 	}
-	var value strings.Builder
-	transpileFormatArgValue(&value, arg, argIndex, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
-	if strings.Contains(value.String(), "format_any") {
-		// %+v of a value an interface holds, or that holds interfaces:
-		// the structs in it print their field names (#330).
-		out.WriteString("go_format_plus(true, || ")
-		out.WriteString(value.String())
-		out.WriteString(")")
-		return
+	// A value an interface holds, or that holds interfaces, prints its
+	// structs with their field names under %+v only (#330). Each print sets
+	// the flag for its own verb, so a %v inside a String method that a %+v
+	// calls still prints without them.
+	writeFormatPlusScope(out, printArgPlusV, func(out *strings.Builder) {
+		transpileFormatArgValue(out, arg, argIndex, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
+	})
+}
+
+// formatArgSetsPlusFlag reports whether printing arg sets go_format_plus:
+// its verb prints a value, its type, from go/types, can hold an interface
+// whose value format_any prints, and the package formats with %+v
+// somewhere, which is when format_any reads the flag.
+func formatArgSetsPlusFlag(arg ast.Expr) bool {
+	if !packageFormatsWithPlusV() || printArgVerb == 'T' || printArgVerb == 'p' {
+		// %T and %p print no value, so no field names either.
+		return false
 	}
-	out.WriteString(value.String())
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	return typeMayPrintThroughFormatAny(typeInfo.GetType(arg), map[types.Type]bool{})
+}
+
+// typeMayPrintThroughFormatAny reports whether a value of typ prints a
+// value an interface holds: typ is an interface other than error, a type
+// parameter, or a pointer, slice, array or map that reaches one. A struct
+// is not: its Display sets the flag for its interface fields itself.
+func typeMayPrintThroughFormatAny(typ types.Type, seen map[types.Type]bool) bool {
+	if typ == nil || seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	if _, ok := types.Unalias(typ).(*types.TypeParam); ok {
+		return true
+	}
+	switch t := types.Unalias(typ).Underlying().(type) {
+	case *types.Interface:
+		return !types.Identical(typ, types.Universe.Lookup("error").Type())
+	case *types.Pointer:
+		return typeMayPrintThroughFormatAny(t.Elem(), seen)
+	case *types.Slice:
+		return typeMayPrintThroughFormatAny(t.Elem(), seen)
+	case *types.Array:
+		return typeMayPrintThroughFormatAny(t.Elem(), seen)
+	case *types.Map:
+		return typeMayPrintThroughFormatAny(t.Key(), seen) || typeMayPrintThroughFormatAny(t.Elem(), seen)
+	default:
+		return false
+	}
+}
+
+// writeFormatPlusScope writes the value write writes inside go_format_plus,
+// with the flag set to plus while it prints.
+func writeFormatPlusScope(out *strings.Builder, plus bool, write func(out *strings.Builder)) {
+	NeedFormatPlusFlag()
+	if plus {
+		out.WriteString("go_format_plus(true, || ")
+	} else {
+		out.WriteString("go_format_plus(false, || ")
+	}
+	write(out)
+	out.WriteString(")")
 }
 
 func transpileFormatArgValue(out *strings.Builder, arg ast.Expr, argIndex int, charIndices []int, typeNameIndices []int, unicodeIndices []int, pointerIndices []int, hexFormats map[int]string, stringIndices []int) {

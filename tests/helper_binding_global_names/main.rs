@@ -180,24 +180,6 @@ fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     }
 }
 
-thread_local! {
-    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
-#[allow(dead_code)]
-fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
-    let __saved = GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus));
-    let __result = __print();
-    GO_FORMAT_PLUS.with(|__flag| __flag.set(__saved));
-    __result
-}
-
-#[allow(dead_code)]
-fn go_format_plus_active() -> bool {
-    GO_FORMAT_PLUS.with(|__flag| __flag.get())
-}
-
 fn format_any_slice_values(slice: &Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>, format_value: fn(&(dyn Any + Send + Sync)) -> String) -> String {
     let __header = { let guard = slice.lock().unwrap(); (*guard).clone() };
     if let Some(ref s) = __header {
@@ -2532,7 +2514,7 @@ fn main() {
     { let __go_print_arg_1 = sum(); let __go_print_value = println!("{} {} {}", format!("{}", { let __v = (*value_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*slice_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", __go_print_arg_1)); __go_print_value };
     let mut x: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(1i64) as Box<dyn Any + Send + Sync>)));
     let mut y_local: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new("s".to_string()) as Box<dyn Any + Send + Sync>)));
-    println!("{} {} {} {}", format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match y_local.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", go_any_eq(&x, &y_local)), format!("{}", format_any_slice(&Arc::new(Mutex::new(Some(vec![Box::new(1i64) as Box<dyn Any + Send + Sync>, Box::new("a".to_string()) as Box<dyn Any + Send + Sync>, Box::new(2.5) as Box<dyn Any + Send + Sync>, Box::new(GoNilAny) as Box<dyn Any + Send + Sync>]))))));
+    println!("{} {} {} {}", go_format_plus(false, || format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", { let __text = match y_local.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{}", go_any_eq(&x, &y_local)), go_format_plus(false, || format!("{}", format_any_slice(&Arc::new(Mutex::new(Some(vec![Box::new(1i64) as Box<dyn Any + Send + Sync>, Box::new("a".to_string()) as Box<dyn Any + Send + Sync>, Box::new(2.5) as Box<dyn Any + Send + Sync>, Box::new(GoNilAny) as Box<dyn Any + Send + Sync>])))))));
     let mut m_local = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Vec<i64>>>>>::from([("k".to_string(), Arc::new(Mutex::new(Some(vec![1i64, 2i64])))), ("j".to_string(), Arc::new(Mutex::new(Some(vec![3i64]))))]))));
     println!("{} {}", format!("{}", format_map_nil(&m_local, "[]")), format!("{}", ({ let __len = (*m_local.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut nested_local = Arc::new(Mutex::new(Some(vec![vec!["a".to_string()], vec!["b".to_string(), "c".to_string()]])));
@@ -2548,7 +2530,7 @@ fn main() {
     sort::strings(words.clone());
     let (mut n_local, mut convErr) = strconv::atoi(Arc::new(Mutex::new(Some("42".to_string()))));
     { let __go_print_arg_3 = strings::join(words.clone(), Arc::new(Mutex::new(Some("-".to_string())))); let __go_print_arg_4 = strconv::quote(Arc::new(Mutex::new(Some("hi".to_string())))); let __go_print_value = println!("{} {} {} {} {}", format!("{}", format_slice(&words)), format!("{}", { let __v = (*__go_print_arg_3.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", n_local), format!("{}", { let __text = match convErr.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*__go_print_arg_4.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
-    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", { let mut __print_text = String::new(); let __print_part_0 = format!("{}", format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })); let __print_is_string_0 = { let __print_holder = x.clone(); let __print_guard = __print_holder.lock().unwrap(); __print_guard.as_ref().map_or(false, |__value| __value.is::<String>()) }; __print_text.push_str(&__print_part_0); let __print_part_1 = format!("{}", format!("{}", 2)); let __print_is_string_1 = false; if !__print_is_string_0 && !__print_is_string_1 { __print_text.push(' '); } __print_text.push_str(&__print_part_1); __print_text })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&"%08.3f|%-4d|%x".to_string(), &[{ let __go_format_arg = Box::new(3.5) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(7i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new("hi".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", { let mut __print_text = String::new(); let __print_part_0 = format!("{}", go_format_plus(false, || format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))); let __print_is_string_0 = { let __print_holder = x.clone(); let __print_guard = __print_holder.lock().unwrap(); __print_guard.as_ref().map_or(false, |__value| __value.is::<String>()) }; __print_text.push_str(&__print_part_0); let __print_part_1 = format!("{}", format!("{}", 2)); let __print_is_string_1 = false; if !__print_is_string_0 && !__print_is_string_1 { __print_text.push(' '); } __print_text.push_str(&__print_part_1); __print_text })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&"%08.3f|%-4d|%x".to_string(), &[{ let __go_format_arg = Box::new(3.5) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(7i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new("hi".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap())));
 }
 
 pub(crate) fn __go_init_all() {

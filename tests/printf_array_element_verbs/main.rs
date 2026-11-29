@@ -785,24 +785,6 @@ fn format_any(value: &dyn Any) -> String {
     }
 }
 
-thread_local! {
-    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
-#[allow(dead_code)]
-fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
-    let __saved = GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus));
-    let __result = __print();
-    GO_FORMAT_PLUS.with(|__flag| __flag.set(__saved));
-    __result
-}
-
-#[allow(dead_code)]
-fn go_format_plus_active() -> bool {
-    GO_FORMAT_PLUS.with(|__flag| __flag.get())
-}
-
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
     // later call keeps the hook that go_silence_panic_hook wrapped around it.
@@ -857,6 +839,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
         return go_runtime_error_text(__text);
     }
     __text
+}
+
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
 }
 
 fn __go_type_name(val: &dyn Any) -> &'static str {

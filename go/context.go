@@ -858,9 +858,25 @@ func NeedFormatAny() {
 		// Also track the Any import that the helper will need
 		TrackImport("Any")
 	}
+	if packageFormatsWithPlusV() {
+		// format_any prints a struct with its field names under %+v.
+		NeedFormatPlusFlag()
+	}
 	if programAnyRuntimeOpsEnabled() {
 		NeedGoAnyRuntimeOps()
 	}
+}
+
+// NeedFormatPlusFlag marks that the program sets or reads go_format_plus,
+// the flag %+v sets while it prints what an interface holds (#330). The
+// flag is one for every crate: with a shared stub crate it lives there.
+func NeedFormatPlusFlag() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsFormatPlusFlag = true
+	}
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsFormatPlusFlag = true
+	})
 }
 
 // NeedFormatAnyNested marks that a value held inside another one is printed,

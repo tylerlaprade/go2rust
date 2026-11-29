@@ -106,24 +106,6 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     }
 }
 
-thread_local! {
-    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
-#[allow(dead_code)]
-fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
-    let __saved = GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus));
-    let __result = __print();
-    GO_FORMAT_PLUS.with(|__flag| __flag.set(__saved));
-    __result
-}
-
-#[allow(dead_code)]
-fn go_format_plus_active() -> bool {
-    GO_FORMAT_PLUS.with(|__flag| __flag.get())
-}
-
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
 /// []any element: it copies, prints and compares as nil.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1552,7 +1534,7 @@ pub fn classify(v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex<
     if _ts_val.and_then(|__v| __v.downcast_ref::<i64>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<i64>()).is_some() {
         let x = _ts_subject.clone();
         std::mem::drop(_ts_guard);
-        return Arc::new(Mutex::new(Some(format!("integer {}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))));;
+        return Arc::new(Mutex::new(Some(format!("integer {}", go_format_plus(false, || { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })))));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
         let x = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);

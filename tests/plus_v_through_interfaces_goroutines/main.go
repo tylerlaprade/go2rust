@@ -16,6 +16,18 @@ type Box struct {
 
 type Inner struct{ N int }
 
+// A String method formats on its own: a %v in it prints no field names,
+// even when a %+v calls it.
+type Label struct{ inner any }
+
+func (l Label) String() string { return fmt.Sprintf("%v", l.inner) }
+
+type Line struct{ inner any }
+
+func (l Line) String() string { return fmt.Sprint(l.inner) }
+
+func show(v any) string { return fmt.Sprintf("%v", v) }
+
 type Outer struct {
 	In  Inner
 	Any any
@@ -39,4 +51,10 @@ func main() {
 	done := make(chan string)
 	go func() { done <- fmt.Sprintf("%+v", x) }()
 	fmt.Println(<-done)
+
+	var label any = Label{inner: Point{1, 2}}
+	fmt.Printf("%+v\n", label)
+	var line any = Line{inner: Point{3, 4}}
+	fmt.Printf("%+v %+v\n", line, show(x))
+	fmt.Printf("%+v\n", "format_any")
 }

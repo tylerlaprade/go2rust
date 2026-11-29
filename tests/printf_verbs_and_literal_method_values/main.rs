@@ -119,24 +119,6 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     }
 }
 
-thread_local! {
-    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
-#[allow(dead_code)]
-fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
-    let __saved = GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus));
-    let __result = __print();
-    GO_FORMAT_PLUS.with(|__flag| __flag.set(__saved));
-    __result
-}
-
-#[allow(dead_code)]
-fn go_format_plus_active() -> bool {
-    GO_FORMAT_PLUS.with(|__flag| __flag.get())
-}
-
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
 /// []any element: it copies, prints and compares as nil.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1586,7 +1568,7 @@ pub fn parse(lines: Arc<Mutex<Option<Vec<String>>>>) -> (i64, Arc<Mutex<Option<A
         {
         let mut r = go_recover();;
         if !{ let __nil_result = (*r.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result } {
-            { let __rhs_holder = Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("recovered: {}", { let __text = match r.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })))))).clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err_defer_captured.lock().unwrap() = new_val; };;
+            { let __rhs_holder = Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("recovered: {}", go_format_plus(false, || { let __text = match r.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))))).clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err_defer_captured.lock().unwrap() = new_val; };;
             { let new_val = -1; *total_defer_captured.lock().unwrap() = Some(new_val); };;
         }
     }
@@ -1666,7 +1648,7 @@ fn main() {
     { let __range_holder = shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for s in __range_values.iter() {
         print!("{} {} {}\n", format!("{}", { let __type_name = match s.lock().unwrap().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<Circle>() { "main.Circle" } else if __any.is::<CirclePtr>() { "*main.Circle" } else if __any.is::<Rect>() { "main.Rect" } else if __any.is::<RectPtr>() { "*main.Rect" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }), format!("{:.2}", { let __arg_value = (*s.lock().unwrap().as_ref().unwrap()).area(); __arg_value }), format!("{:.2}", { let __arg_value = (*s.lock().unwrap().as_ref().unwrap()).perimeter(); __arg_value }));
     } }
-    print!("{}|{}|{}\n", format!("{}", (*({ let __seq = { let __seq_holder = shapes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(false)), format!("{:#}", (*({ let __seq = { let __seq_holder = shapes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(true)), format!("{}", (*({ let __seq = { let __seq_holder = shapes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(false)));
+    print!("{}|{}|{}\n", format!("{}", go_format_plus(false, || (*({ let __seq = { let __seq_holder = shapes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(false))), format!("{:#}", go_format_plus(true, || (*({ let __seq = { let __seq_holder = shapes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(true))), format!("{}", go_format_plus(false, || (*({ let __seq = { let __seq_holder = shapes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }).lock().unwrap().as_ref().unwrap()).__go_print(false))));
     print!("{}", go_sprintf(&"[%-6s][%6s][%06.2f][%x][%X][%q][%c][%U]\n".to_string(), &[{ let __go_format_arg = Box::new("ab".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new("cd".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(3.14159) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(255i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new("hi".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new("q\"s".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(90i32) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(233i32) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
     print!("{}", go_sprintf(&"%5d|%-5d|%+d|%o|%b|%e|%g\n".to_string(), &[{ let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(8i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(5i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(12345.678) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(0.000012) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
     print!("{} {} {}\n", format!("{}", true), format!("{}", "<nil>".to_string()), format!("{:p}", { struct __GoBadPointerVerb; impl std::fmt::Pointer for __GoBadPointerVerb { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str("%!p(<nil>)") } } __GoBadPointerVerb }));

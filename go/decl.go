@@ -428,6 +428,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			// A struct held in the field prints its field names under
 			// %+v too, which format_any learns from the flag (#330).
 			NeedFormatAny()
+			NeedFormatPlusFlag()
 			out.WriteString(" = go_format_plus(__go_plus, || format!(\"{}\", ")
 			writeDisplayFieldValue(f)
 			out.WriteString("));\n")

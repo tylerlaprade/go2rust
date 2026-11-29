@@ -151,20 +151,27 @@ type HelperTracker struct {
 	needsFormatAnySlice                  bool
 	needsFormatAnyMap                    bool
 	needsFormatAnyNested                 bool
-	needsAnyEq                           bool
-	needsAnyClone                        bool
-	needsAnyHandleCopy                   bool
-	needsPanicRecover                    bool
-	needsPanicExit                       bool
-	needsGoPointerError                  bool
-	needsGoWriteBack                     bool
-	needsReceiverHandles                 bool
-	needsGoValueClone                    bool
-	needsGoTypeParamFieldClone           bool
-	needsGoComparable                    bool
-	needsGoConstStrEq                    bool
-	needsGoAnyTypeMetadata               bool
-	needsGoAnyRuntimeOps                 bool
+	// needsFormatPlusFlag asks for go_format_plus, the flag %+v sets while
+	// it prints a value an interface holds (#330). One flag serves every
+	// crate, so with a shared stub crate it is defined there.
+	needsFormatPlusFlag bool
+	// formatPlusFlagShared says the shared stub crate defines that flag
+	// for this crate, whose format_any still reads it.
+	formatPlusFlagShared       bool
+	needsAnyEq                 bool
+	needsAnyClone              bool
+	needsAnyHandleCopy         bool
+	needsPanicRecover          bool
+	needsPanicExit             bool
+	needsGoPointerError        bool
+	needsGoWriteBack           bool
+	needsReceiverHandles       bool
+	needsGoValueClone          bool
+	needsGoTypeParamFieldClone bool
+	needsGoComparable          bool
+	needsGoConstStrEq          bool
+	needsGoAnyTypeMetadata     bool
+	needsGoAnyRuntimeOps       bool
 	// needsAnyPointerFormatter says a run-time registration of a pointer
 	// type formats it with go_format_any_pointer.
 	needsAnyPointerFormatter   bool
@@ -275,6 +282,10 @@ func (ht *HelperTracker) withoutSharedStdlibHelpers() *HelperTracker {
 	helperCopy.needsGoComparable = false
 	helperCopy.needsGoAnyTypeMetadata = false
 	helperCopy.needsGoAnyRuntimeOps = false
+	if helperCopy.needsFormatPlusFlag {
+		helperCopy.needsFormatPlusFlag = false
+		helperCopy.formatPlusFlagShared = true
+	}
 	helperCopy.needsEmbeddedOwnerRegistry = false
 	// One store of receiver hints serves every crate: a call in one crate
 	// hands the handle to a method of another.
@@ -331,6 +342,9 @@ func (ht *HelperTracker) sharedStdlibHelpersOnly() *HelperTracker {
 	}
 	if ht.needsGoAnyRuntimeOps {
 		helperCopy.needsGoAnyRuntimeOps = true
+	}
+	if ht.needsFormatPlusFlag {
+		helperCopy.needsFormatPlusFlag = true
 	}
 	if ht.needsEmbeddedOwnerRegistry {
 		helperCopy.needsEmbeddedOwnerRegistry = true
@@ -415,7 +429,8 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		// format_any_slice prints its elements as nested values, and only a
 		// pointer case makes that differ from format_any.
 		needsNestedEntry := ht.needsFormatAnyNested || (needsFormatAnyPointer && (ht.needsFormatAnySlice || ht.needsFormatAnyMap))
-		generateAnyFormatter(&result, anyFormatArms, needsFormatAnyPointer, needsNestedEntry, programAnyRuntimeOpsEnabled())
+		plusFlag := ht.needsFormatPlusFlag || ht.formatPlusFlagShared
+		generateAnyFormatter(&result, anyFormatArms, needsFormatAnyPointer, needsNestedEntry, programAnyRuntimeOpsEnabled(), plusFlag)
 	}
 
 	if ht.needsFormatAnySlice {
@@ -496,6 +511,9 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 	if ht.needsGoAnyRuntimeOps {
 		generateGoAnyRuntimeOps(&result)
+	}
+	if ht.needsFormatPlusFlag {
+		generateFormatPlusFlag(&result)
 	}
 
 	if ht.needsEmbeddedOwnerRegistry {
@@ -661,6 +679,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoConstStrEq ||
 		ht.needsGoAnyTypeMetadata ||
 		ht.needsGoAnyRuntimeOps ||
+		ht.needsFormatPlusFlag ||
 		ht.needsAnyPointerFormatter ||
 		ht.needsEmbeddedOwnerRegistry ||
 		ht.needsGoByteSequence ||
@@ -843,6 +862,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoAnyTypeMetadata {
 		add("GoAnyTypeMetadata", "go_any_type_metadata", "go_box_any_with_metadata", "go_register_any_type", "go_register_any_type_with_elem", "go_register_any_value_metadata")
+	}
+	if ht.needsFormatPlusFlag || ht.formatPlusFlagShared {
+		add("go_format_plus", "go_format_plus_active")
 	}
 	if ht.needsGoAnyRuntimeOps {
 		add("go_register_any_runtime_type", "go_format_registered_any", "go_clone_registered_any", "go_registered_any_type_name", "go_registered_any_is_error", "go_registered_any_error")
@@ -1302,7 +1324,7 @@ fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce()
 // that prints says which of the two it is, and nothing is remembered between
 // calls: a String or Error method that prints starts at the top level again,
 // as it does in Go.
-func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyFormatArm, pointerArms bool, nestedEntry bool, runtimeOps bool) {
+func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyFormatArm, pointerArms bool, nestedEntry bool, runtimeOps bool, plusFlag bool) {
 	TrackImport("Any")
 	valueType := "&dyn Any"
 	if NeedsConcurrentWrapper() {
@@ -1347,7 +1369,8 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 		rustTypes = append(rustTypes, rustType)
 	}
 	slices.Sort(rustTypes)
-	plusV := packageFormatsWithPlusV()
+	// The arms read the flag only where this crate can reach it.
+	plusV := plusFlag && packageFormatsWithPlusV()
 	for _, rustType := range rustTypes {
 		trackImportsForAnyPayloadType(rustType)
 		out.WriteString("    } else if let Some(v) = value.downcast_ref::<")
@@ -1355,10 +1378,8 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 		out.WriteString(">() {\n")
 		out.WriteString("        ")
 		arm := anyFormatArms[rustType]
-		if plusV && arm.fields && !arm.text && arm.expr == `format!("{}", v)` {
-			// A struct held in an interface prints its field names under
-			// %+v, as its Display does when asked for {:#} (#330).
-			out.WriteString(`if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }`)
+		if plusV {
+			out.WriteString(anyFormatArmExprUnderPlusFlag(arm))
 		} else {
 			out.WriteString(arm.expr)
 		}
@@ -1375,9 +1396,6 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 	out.WriteString("        panic!(\"go2rust: cannot print this value held in an interface: its type has no formatting case yet\")\n")
 	out.WriteString("    }\n")
 	out.WriteString("}\n")
-	if plusV {
-		generateFormatPlusFlag(out)
-	}
 	if !pointerArms && nestedEntry {
 		out.WriteString("\n// Prints a value held inside the one being printed. Nothing this program\n")
 		out.WriteString("// puts in an interface prints differently there.\n")
@@ -1387,29 +1405,54 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 	}
 }
 
+// anyFormatArmExprUnderPlusFlag returns the expression of a format_any arm
+// that reads go_format_plus: a struct held in an interface prints its field
+// names under %+v, as its Display does when asked for {:#} (#330). Other
+// arms print as they do without the flag.
+func anyFormatArmExprUnderPlusFlag(arm anyFormatArm) string {
+	if arm.fields && !arm.text && arm.expr == `format!("{}", v)` {
+		return `if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }`
+	}
+	return arm.expr
+}
+
 // generateFormatPlusFlag writes the flag %+v sets while it prints a value
 // that an interface holds, or that holds interfaces: format_any prints a
-// struct in it with its field names while the flag is set (#330).
+// struct in it with its field names while the flag is set (#330). Every
+// formatting operation sets the flag for what it prints, so a String method
+// that formats with %v inside a %+v sees its own verb. A guard puts the
+// flag back even when the print panics and a recover goes on.
 func generateFormatPlusFlag(out *strings.Builder) {
-	out.WriteString(`
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	fmt.Fprintf(out, `
 thread_local! {
     static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
 #[allow(dead_code)]
-fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
-    let __saved = GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus));
-    let __result = __print();
-    GO_FORMAT_PLUS.with(|__flag| __flag.set(__saved));
-    __result
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %%+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+%[1]sfn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
 }
 
 #[allow(dead_code)]
-fn go_format_plus_active() -> bool {
+%[1]sfn go_format_plus_active() -> bool {
     GO_FORMAT_PLUS.with(|__flag| __flag.get())
 }
-`)
+`, visibility)
 }
 
 func sortedAnyCloneTypes(anyCloneTypes map[string]bool) []string {

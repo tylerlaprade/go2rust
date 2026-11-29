@@ -1265,7 +1265,7 @@ let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
 __defer_stack.push(Box::new(move || {
         { let __sync_value = (*wg.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.done();
     }));;
-        println!("{} {}", format!("{}", { let __v = (*label_thread.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match v.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));;
+        println!("{} {}", format!("{}", { let __v = (*label_thread.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match v_thread.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));;
         while let Some(f) = __defer_stack.pop() {
             f();
         }
