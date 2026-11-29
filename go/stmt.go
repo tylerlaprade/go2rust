@@ -6393,6 +6393,15 @@ func mapAssignmentKeyNeedsClone(ident *ast.Ident, keyType types.Type, rhs ast.Ex
 	if typeInfo == nil || typeInfo.IsPointer(ident) {
 		return false
 	}
+	// A constant key, true in byDone[true] = append(byDone[true], ...),
+	// is written as its value, not cloned as a variable.
+	if typeInfo.info != nil {
+		if obj, ok := typeInfo.info.Uses[ident]; ok {
+			if _, isVar := obj.(*types.Var); !isVar {
+				return false
+			}
+		}
+	}
 	if keyType != nil && stdlibInterfaceArgumentConversionExists(ident, keyType) {
 		return false
 	}
