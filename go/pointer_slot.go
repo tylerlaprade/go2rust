@@ -40,7 +40,9 @@ import (
 //
 // &x, &s.f and &a[i] become slots whose functions read and assign x, s.f
 // and a[i]; *pp becomes pp.get(), *pp = q becomes pp.set(q), pp == nil
-// becomes pp.get == nil, and a nil **T becomes the zero slot. A variable a
+// becomes pp.get == nil, and a nil **T becomes the zero slot. A multiple
+// assignment to *pp, as in *pp, ok = <-ch, becomes a block that assigns a
+// variable in place of *pp and then sets the slot with it. A variable a
 // slot's set function assigns is a variable a closure rebinds, which
 // boxCapturedReboundVariables gives a cell.
 //
@@ -85,10 +87,11 @@ func rewritePointerSlots(path string, files []*ast.File, fset *token.FileSet, in
 		slots:   map[string]*pointerSlot{},
 		actions: map[ast.Node]pointerSlotAction{},
 
-		slotVars:      map[*types.Var]bool{},
-		keptAddrVars:  map[*types.Var]bool{},
-		unboxableVars: map[*types.Var]bool{},
-		sourceNames:   map[string]bool{},
+		slotVars:         map[*types.Var]bool{},
+		keptAddrVars:     map[*types.Var]bool{},
+		unboxableVars:    map[*types.Var]bool{},
+		sourceNames:      map[string]bool{},
+		multiAssignSlots: map[*ast.AssignStmt]map[int]*pointerSlot{},
 	}
 	for _, file := range copies {
 		ast.Inspect(file, func(n ast.Node) bool {
@@ -260,6 +263,8 @@ const (
 	slotActionNew
 	// &M{...} of a map literal.
 	slotActionAddrLit
+	// *pp, ok = v, a multiple assignment with *pp among its targets.
+	slotActionMultiAssign
 	// A node a parent action rewrites.
 	slotActionSkip
 )
@@ -298,6 +303,9 @@ type pointerSlotRewriter struct {
 	// sourceNames are the identifiers of the package, which the names of
 	// the rewrite's own variables must not shadow.
 	sourceNames map[string]bool
+	// multiAssignSlots are the slots of the *pp targets of each multiple
+	// assignment slotActionMultiAssign rewrites, by the target's index.
+	multiAssignSlots map[*ast.AssignStmt]map[int]*pointerSlot
 }
 
 func (r *pointerSlotRewriter) fail(format string, args ...any) {
@@ -551,8 +559,9 @@ func (r *pointerSlotRewriter) analyzeExpr(e ast.Expr) {
 	}
 	// Where the value goes decides what becomes of it.
 	at, parent := r.valueParent(len(r.stack) - 1)
-	if done, ok := r.actions[parent]; ok && done.kind != slotActionNil {
-		// &*pp, rewritten as a whole.
+	if done, ok := r.actions[parent]; ok && done.kind != slotActionNil && done.kind != slotActionMultiAssign {
+		// &*pp, rewritten as a whole. The other values of a multiple
+		// assignment to *pp are rewritten as values are.
 		return
 	}
 	switch p := parent.(type) {
@@ -560,6 +569,22 @@ func (r *pointerSlotRewriter) analyzeExpr(e ast.Expr) {
 		if r.isAssignTarget(at - 1) {
 			assign := r.stack[at-1].(*ast.AssignStmt)
 			r.actions[assign] = pointerSlotAction{kind: slotActionAssign, slot: slot}
+			r.actions[p] = pointerSlotAction{kind: slotActionSkip}
+		} else if index, ok := r.multiAssignTarget(at - 1); ok {
+			assign := r.stack[at-1].(*ast.AssignStmt)
+			if !r.statementCanBecomeBlock(at - 1) {
+				r.fail("*pp in a multiple assignment that cannot become a block")
+				return
+			}
+			if _, ok := r.typeExpr(slot.held); !ok {
+				r.fail("*pp in a multiple assignment cannot name %s", slot.held)
+				return
+			}
+			if r.multiAssignSlots[assign] == nil {
+				r.multiAssignSlots[assign] = map[int]*pointerSlot{}
+			}
+			r.multiAssignSlots[assign][index] = slot
+			r.actions[assign] = pointerSlotAction{kind: slotActionMultiAssign}
 			r.actions[p] = pointerSlotAction{kind: slotActionSkip}
 		} else {
 			r.actions[p] = pointerSlotAction{kind: slotActionDeref, slot: slot}
@@ -849,16 +874,45 @@ func (r *pointerSlotRewriter) isAssignTarget(i int) bool {
 	}
 	assign, ok := r.stack[i].(*ast.AssignStmt)
 	if !ok || assign.Tok != token.ASSIGN || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
-		if ok && assign.Tok == token.ASSIGN {
-			for _, lhs := range assign.Lhs {
-				if lhs == r.stack[i+1] {
-					r.fail("*pp in a multiple assignment")
-				}
-			}
-		}
 		return false
 	}
 	return assign.Lhs[0] == r.stack[i+1]
+}
+
+// multiAssignTarget returns the index of the node at stack[i+1] among the
+// targets of the multiple assignment at stack[i], as *pp is in
+// *pp, ok = <-ch.
+func (r *pointerSlotRewriter) multiAssignTarget(i int) (int, bool) {
+	if i < 0 {
+		return 0, false
+	}
+	assign, ok := r.stack[i].(*ast.AssignStmt)
+	if !ok || assign.Tok != token.ASSIGN || len(assign.Lhs) < 2 {
+		return 0, false
+	}
+	for index, lhs := range assign.Lhs {
+		if lhs == r.stack[i+1] {
+			return index, true
+		}
+	}
+	return 0, false
+}
+
+// statementCanBecomeBlock reports whether the statement at stack[i] stands
+// in a list of statements, where a block can take its place, rather than
+// as the init or post statement of an if, for or switch, or the
+// communication of a select case.
+func (r *pointerSlotRewriter) statementCanBecomeBlock(i int) bool {
+	if i < 1 {
+		return false
+	}
+	switch parent := r.stack[i-1].(type) {
+	case *ast.BlockStmt, *ast.CaseClause, *ast.LabeledStmt:
+		return true
+	case *ast.CommClause:
+		return parent.Comm != r.stack[i]
+	}
+	return false
 }
 
 // contextTarget returns the type the value at stack[i] is converted to
@@ -1075,6 +1129,8 @@ func (r *pointerSlotRewriter) rewriteNode(n ast.Node, action pointerSlotAction) 
 			Fun:  &ast.SelectorExpr{X: star.X, Sel: ast.NewIdent(pointerSlotSet)},
 			Args: []ast.Expr{assign.Rhs[0]},
 		}}
+	case slotActionMultiAssign:
+		return r.multiAssignBlock(n.(*ast.AssignStmt))
 	case slotActionNilCompare:
 		bin := n.(*ast.BinaryExpr)
 		side := bin.X
@@ -1144,6 +1200,53 @@ func (r *pointerSlotRewriter) rewriteNode(n ast.Node, action pointerSlotAction) 
 		}}
 	}
 	return nil
+}
+
+// multiAssignBlock writes the multiple assignment assign, some of whose
+// targets are *pp, as a block. Each slot's pointer is read first, so a
+// target that rebinds it, as tail does in *tail, tail = n, &n.next, leaves
+// the slot the assignment sets as it was. Each *pp target is a variable of
+// the type it holds in the assignment itself, and the slot is set with it
+// after:
+//
+//	{
+//		__slot_s1 := pp
+//		var __slot_v2 M
+//		__slot_v2, ok = <-ch
+//		__slot_s1.set(__slot_v2)
+//	}
+func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt {
+	slots := r.multiAssignSlots[assign]
+	var operands, decls, sets []ast.Stmt
+	lhs := make([]ast.Expr, len(assign.Lhs))
+	copy(lhs, assign.Lhs)
+	for index, target := range assign.Lhs {
+		slot, ok := slots[index]
+		if !ok {
+			continue
+		}
+		star, ok := ast.Unparen(target).(*ast.StarExpr)
+		if !ok {
+			r.fail("*pp, ok = v without *pp")
+			return nil
+		}
+		heldType, ok := r.typeExpr(slot.held)
+		if !ok {
+			r.fail("*pp in a multiple assignment cannot name %s", slot.held)
+			return nil
+		}
+		pointer := r.tempName("s")
+		value := r.tempName("v")
+		operands = append(operands, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(pointer)}, Tok: token.DEFINE, Rhs: []ast.Expr{star.X}})
+		decls = append(decls, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, Specs: []ast.Spec{&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent(value)}, Type: heldType}}}})
+		sets = append(sets, &ast.ExprStmt{X: &ast.CallExpr{
+			Fun:  &ast.SelectorExpr{X: ast.NewIdent(pointer), Sel: ast.NewIdent(pointerSlotSet)},
+			Args: []ast.Expr{ast.NewIdent(value)},
+		}})
+		lhs[index] = ast.NewIdent(value)
+	}
+	list := append(append(operands, decls...), &ast.AssignStmt{Lhs: lhs, Tok: token.ASSIGN, Rhs: assign.Rhs})
+	return &ast.BlockStmt{List: append(list, sets...)}
 }
 
 // slotLiteral is the slot whose functions read target() and assign it.

@@ -147,6 +147,19 @@ func main() {
 	_ = flag.Parse
 }
 `,
+		"*pp in a multiple assignment that is an if's init": `package main
+
+func main() {
+	m := map[string]int{}
+	p := &m
+	ch := make(chan map[string]int)
+	close(ch)
+	var ok bool
+	if *p, ok = <-ch; ok {
+		return
+	}
+}
+`,
 		"only an address converted to an interface": `package main
 
 import "fmt"
@@ -244,5 +257,52 @@ func main() {
 	}
 	if strings.Count(out, "__slot_v3") != 2 {
 		t.Errorf("a generated name shadows the program's __slot_v3:\n%s", out)
+	}
+}
+
+// A multiple assignment to *pp becomes a block that reads each slot's
+// pointer first, assigns a variable in place of *pp and sets the slot with
+// it, so the map *p, ok = <-ch receives replaces m's handle rather than
+// clearing the map m shares with a value already sent (#346).
+func TestPointerSlotsCoverMultipleAssignments(t *testing.T) {
+	out, ok := rewritePointerSlotsSource(t, `package main
+
+type Node struct {
+	v    int
+	next *Node
+}
+
+func main() {
+	m := map[string]int{"a": 1}
+	p := &m
+	ch := make(chan map[string]int)
+	close(ch)
+	var ok bool
+	*p, ok = <-ch
+	var head *Node
+	tail := &head
+	n := &Node{v: 1}
+	*tail, tail = n, &n.next
+	_, _ = ok, head
+}
+`)
+	if !ok {
+		t.Fatal("the rewrite kept the file")
+	}
+	for _, want := range []string{
+		"var __slot_v",
+		", ok = <-ch",
+		".set(__slot_v",
+		"__ptrSlot_Node{get: func() *Node {",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	// tail's slot is read before tail is rebound.
+	read := strings.Index(out, ":= tail")
+	assign := strings.Index(out, ", tail = n,")
+	if read < 0 || assign < 0 || read > assign {
+		t.Errorf("tail's slot should be read before the assignment rebinds tail:\n%s", out)
 	}
 }
