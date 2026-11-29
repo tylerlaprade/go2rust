@@ -2839,9 +2839,13 @@ impl Ord for Square {
         {
             let __left = { self.side.lock().unwrap().as_ref().cloned() };
             let __right = { other.side.lock().unwrap().as_ref().cloned() };
-            match __left.partial_cmp(&__right) {
-                Some(std::cmp::Ordering::Equal) | None => {}
-                Some(__ord) => return __ord,
+            let __ord = match (__left, __right) {
+                (Some(__left), Some(__right)) => (if __left == 0.0 { 0.0 } else { __left }).total_cmp(&(if __right == 0.0 { 0.0 } else { __right })),
+                (__left, __right) => __left.is_some().cmp(&__right.is_some()),
+            };
+            match __ord {
+                std::cmp::Ordering::Equal => {}
+                __ord => return __ord,
             }
         }
         std::cmp::Ordering::Equal
