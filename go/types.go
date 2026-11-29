@@ -1202,7 +1202,7 @@ func goTypeToRustBase(expr ast.Expr) string {
 					return rustName
 				}
 			}
-			if ident.Name == "sync" {
+			if isSyncPackageIdent(ident) {
 				switch t.Sel.Name {
 				case "WaitGroup":
 					NeedWaitGroup()
@@ -1602,6 +1602,19 @@ func zeroValueForBasicType(t *types.Basic) string {
 	}
 }
 
+// isSyncPackageIdent reports whether ident, the package of a qualified type
+// name, names the sync package, imported under any name: s.Mutex with sync
+// imported as s is sync.Mutex (#398). go/types decides it: the ident's
+// object is the package name it uses.
+func isSyncPackageIdent(ident *ast.Ident) bool {
+	typeInfo := GetTypeInfo()
+	if ident == nil || typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	pkgName, ok := typeInfo.info.Uses[ident].(*types.PkgName)
+	return ok && pkgName.Imported() != nil && pkgName.Imported().Path() == "sync"
+}
+
 // isSyncParam checks if a type expression is sync.WaitGroup, sync.Mutex,
 // sync.Once, or pointers to them.
 func isSyncParam(expr ast.Expr) bool {
@@ -1609,7 +1622,7 @@ func isSyncParam(expr ast.Expr) bool {
 		return isSyncParam(star.X)
 	}
 	if sel, ok := expr.(*ast.SelectorExpr); ok {
-		if ident, ok := sel.X.(*ast.Ident); ok && ident.Name == "sync" {
+		if ident, ok := sel.X.(*ast.Ident); ok && isSyncPackageIdent(ident) {
 			return isBareSyncTypeName(sel.Sel.Name)
 		}
 	}

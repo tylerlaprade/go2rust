@@ -1380,6 +1380,14 @@ run_xfail_test() {
     run_test "tests/defer_statements"
 }
 
+@test "defined_array_of_defined_arrays" {
+    run_test "tests/defined_array_of_defined_arrays"
+}
+
+@test "defined_array_of_defined_arrays_goroutines" {
+    run_test "tests/defined_array_of_defined_arrays_goroutines"
+}
+
 @test "defined_array_rows" {
     run_test "tests/defined_array_rows"
 }
@@ -4304,6 +4312,10 @@ run_xfail_test() {
     run_test "tests/regexp_methods"
 }
 
+@test "renamed_sync_import" {
+    run_test "tests/renamed_sync_import"
+}
+
 @test "return_conversion_as_interface" {
     run_test "tests/return_conversion_as_interface"
 }
@@ -5234,6 +5246,10 @@ run_xfail_test() {
 
 @test "sync_map_methods_goroutines" {
     run_test "tests/sync_map_methods_goroutines"
+}
+
+@test "sync_mutex_pointer_local" {
+    run_test "tests/sync_mutex_pointer_local"
 }
 
 @test "sync_once" {

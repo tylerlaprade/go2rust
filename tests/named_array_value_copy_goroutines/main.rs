@@ -1131,6 +1131,12 @@ impl Grid {
     }
 }
 
+impl Display for Grid {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
 
 #[derive(Debug, Clone)]
 pub struct Nums(pub Arc<Mutex<Option<[i64; 2]>>>);
