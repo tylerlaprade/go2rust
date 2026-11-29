@@ -1003,6 +1003,11 @@ impl<T> ` + name + `<T> {
         }
     }
 
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { ` + name + `(` + name + `Repr::Local(value)) }
+
     pub fn value(&self) -> Arc<Mutex<Option<T>>> {
         match &self.0 {
             ` + name + `Repr::Nil => Arc::new(Mutex::new(None)),
@@ -1061,6 +1066,10 @@ impl<T> Clone for ` + name + `<T> {
 
 impl<T> ` + name + `<T> {
     pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); ` + name + `(value, __nil) }
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { ` + name + `(value, false) }
     pub fn value(&self) -> Arc<Mutex<Option<T>>> { self.0.clone() }
     fn addr(&self) -> usize { if self.1 { 0 } else { Arc::as_ptr(&self.0) as usize } }
 }
@@ -1114,6 +1123,11 @@ impl<T> ` + name + `<T> {
             ` + name + `(` + name + `Repr::Local(value))
         }
     }
+
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Rc<RefCell<Option<T>>>) -> Self { ` + name + `(` + name + `Repr::Local(value)) }
 
     pub fn value(&self) -> Rc<RefCell<Option<T>>> {
         match &self.0 {
@@ -1173,6 +1187,10 @@ impl<T> Clone for ` + name + `<T> {
 
 impl<T> ` + name + `<T> {
     pub fn new(value: Rc<RefCell<Option<T>>>) -> Self { let __nil = value.borrow().is_none(); ` + name + `(value, __nil) }
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Rc<RefCell<Option<T>>>) -> Self { ` + name + `(value, false) }
     pub fn value(&self) -> Rc<RefCell<Option<T>>> { self.0.clone() }
     fn addr(&self) -> usize { if self.1 { 0 } else { Rc::as_ptr(&self.0) as usize } }
 }

@@ -14049,10 +14049,7 @@ func writeMapLookupKeyWithRustType(out *strings.Builder, mapExpr ast.Expr, index
 		}
 	}
 	out.WriteString("&")
-	out.WriteString(mapPointerKeyHelperForMapExpr(keyHelper, mapExpr))
-	out.WriteString("::new(")
-	writePointerKeyCell(out, index)
-	out.WriteString(")")
+	writePointerKeyFromCell(out, mapPointerKeyHelperForMapExpr(keyHelper, mapExpr), index)
 	return true
 }
 
@@ -14110,10 +14107,7 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 		if _, isPointer := types.Unalias(keyType).Underlying().(*types.Pointer); isPointer {
 			// m[nil] and delete(m, nil): the nil pointer's key (#441).
 			out.WriteString("&")
-			out.WriteString(mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(keyType), mapExpr, keyType))
-			out.WriteString("::new(")
-			writePointerKeyCell(out, index)
-			out.WriteString(")")
+			writePointerKeyFromCell(out, mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(keyType), mapExpr, keyType), index)
 			return
 		}
 	}
@@ -14160,10 +14154,7 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 		if writeSliceElemPtrMapKeyExpression(out, index) {
 			return
 		}
-		out.WriteString(mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(typeInfo.GetType(index)), mapExpr, keyType))
-		out.WriteString("::new(")
-		writePointerKeyCell(out, index)
-		out.WriteString(")")
+		writePointerKeyFromCell(out, mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(typeInfo.GetType(index)), mapExpr, keyType), index)
 	} else if keyType != nil {
 		if _, ok := transpiledNamedInterfaceTypeNameFromTypes(keyType); ok {
 			NeedGoPtrKey()
@@ -14564,10 +14555,7 @@ func writeMapLiteralKeyWithOwnerPackage(out *strings.Builder, key ast.Expr, keyT
 		if writeSliceElemPtrMapKeyExpression(out, key) {
 			return
 		}
-		out.WriteString(mapPointerKeyHelperForOwnerPackageAndType(goPtrKeyHelperNameForType(typeInfo.GetType(key)), ownerPkgPath, keyType))
-		out.WriteString("::new(")
-		writePointerKeyCell(out, key)
-		out.WriteString(")")
+		writePointerKeyFromCell(out, mapPointerKeyHelperForOwnerPackageAndType(goPtrKeyHelperNameForType(typeInfo.GetType(key)), ownerPkgPath, keyType), key)
 		return
 	}
 	if keyType != nil && writeMapKeyForExpectedType(out, key, keyType) {
@@ -14578,16 +14566,62 @@ func writeMapLiteralKeyWithOwnerPackage(out *strings.Builder, key ast.Expr, keyT
 	}
 }
 
-// writePointerKeyCell writes the cell a pointer map key is made from: the
-// pointer's own handle, or for nil a cell that holds nothing, which the
-// key takes for its nil form (#441).
-func writePointerKeyCell(out *strings.Builder, expr ast.Expr) {
+// writePointerKeyFromCell writes a pointer map key of helper's type, made
+// from the pointer's own handle, or for nil from a cell that holds
+// nothing, which the key takes for its nil form (#441).
+//
+// helper's new looks into the cell, so a cell reached through a field or
+// an element is taken in a let of its own first: the guard taken on the
+// way is released before new locks the cell, which can be that guard's
+// own (m[n.next] with n.next == n). A pointer to a variable whose zero
+// value is a cell that holds nothing, a nil slice, map, interface or
+// func, isn't nil when the variable is, so its key is made with of_cell,
+// which keeps the cell's identity and doesn't look into it.
+func writePointerKeyFromCell(out *strings.Builder, helper string, expr ast.Expr) {
 	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && ident.Name == "nil" {
+		out.WriteString(helper)
+		out.WriteString("::new(")
 		WriteWrappedNone(out)
+		out.WriteString(")")
 		return
 	}
+	if strings.HasSuffix(helper, "GoLocalPtrKey") && pointeeZeroIsEmptyCell(expr) {
+		out.WriteString(helper)
+		out.WriteString("::of_cell(")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone())")
+		return
+	}
+	if _, bare := unwrapParens(expr).(*ast.Ident); bare {
+		out.WriteString(helper)
+		out.WriteString("::new(")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone())")
+		return
+	}
+	out.WriteString("{ let __key_cell = ")
 	TranspileExpressionContext(out, expr, LValue)
-	out.WriteString(".clone()")
+	out.WriteString(".clone(); ")
+	out.WriteString(helper)
+	out.WriteString("::new(__key_cell) }")
+}
+
+// pointeeZeroIsEmptyCell reports whether expr is a pointer to a type
+// whose zero value is a cell that holds nothing.
+func pointeeZeroIsEmptyCell(expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return false
+	}
+	ptr, ok := types.Unalias(typ).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	return structFieldHasNilZero(ptr.Elem())
 }
 
 func writeClonedWrappedExpression(out *strings.Builder, expr ast.Expr, holderName string, guardName string) {

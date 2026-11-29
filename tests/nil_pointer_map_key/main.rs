@@ -7,6 +7,7 @@ macro_rules! vec {
 use std::any::Any;
 use std::cell::{RefCell};
 use std::collections::BTreeMap;
+use std::fmt::{Display, Formatter};
 use std::rc::{Rc};
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
@@ -747,6 +748,10 @@ impl<T> Clone for GoLocalPtrKey<T> {
 
 impl<T> GoLocalPtrKey<T> {
     pub fn new(value: Rc<RefCell<Option<T>>>) -> Self { let __nil = value.borrow().is_none(); GoLocalPtrKey(value, __nil) }
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Rc<RefCell<Option<T>>>) -> Self { GoLocalPtrKey(value, false) }
     pub fn value(&self) -> Rc<RefCell<Option<T>>> { self.0.clone() }
     fn addr(&self) -> usize { if self.1 { 0 } else { Rc::as_ptr(&self.0) as usize } }
 }
@@ -768,12 +773,50 @@ impl<T> std::fmt::Display for GoLocalPtrKey<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "0x{:x}", self.addr()) }
 }
 
+#[derive(Debug, Clone)]
+pub struct node {
+    pub next: Rc<RefCell<Option<node>>>,
+    pub v: Rc<RefCell<Option<i64>>>,
+}
+
+impl node {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.next.clone();
+        let __go_clone_1_0 = { let __guard = self.v.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            next: __go_clone_0_0,
+            v: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for node {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(None));
+        let __go_default_1_0 = Rc::new(RefCell::new(Some(0)));
+        Self {
+            next: __go_default_0_0,
+            v: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for node {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", { let __guard = self.next.borrow(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        let __go_fmt_1 = format!("{}", (*self.v.borrow().as_ref().unwrap()));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
 fn main() {
     go_install_panic_exit();
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<GoLocalPtrKey<i64>, Rc<RefCell<Option<i64>>>>::from([]))));
     { let __map_key = GoLocalPtrKey::new(Rc::new(RefCell::new(None))); let __map_value = Rc::new(RefCell::new(Some(3))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     let mut x = Rc::new(RefCell::new(Some(1i64)));
-    { let __map_key = GoLocalPtrKey::new(x.clone().clone()); let __map_value = Rc::new(RefCell::new(Some(4))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = { let __key_cell = x.clone().clone(); GoLocalPtrKey::new(__key_cell) }; let __map_value = Rc::new(RefCell::new(Some(4))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::new(Rc::new(RefCell::new(None))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let (mut v, mut ok) = { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::new(Rc::new(RefCell::new(None))))) { /* MAP_COMMA_OK */ Some(v) => (Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone()))), true), None => (Rc::new(RefCell::new(Some(0))), false) } };
     println!("{} {}", format!("{}", { let __v = (*v.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", ok));
@@ -784,4 +827,26 @@ fn main() {
     let mut p: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(None));
     { let __map_key = GoLocalPtrKey::new(p.clone()); let __map_value = Rc::new(RefCell::new(Some(5))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::new(Rc::new(RefCell::new(None))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+
+        // A pointer to a nil slice or interface variable isn't a nil pointer:
+        // each is a key of its own, and stays it when the variable is set.
+    let mut a: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(None));let mut b: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(None));
+    let mut sk = Rc::new(RefCell::new(Some(BTreeMap::<GoLocalPtrKey<Vec<i64>>, Rc<RefCell<Option<i64>>>>::from([]))));
+    { let __map_key = GoLocalPtrKey::of_cell(a.clone().clone()); let __map_value = Rc::new(RefCell::new(Some(1))); (*sk.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = GoLocalPtrKey::of_cell(b.clone().clone()); let __map_value = Rc::new(RefCell::new(Some(2))); (*sk.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some(vec![1i64]))))); *a.borrow_mut() = __slice_header; };
+    println!("{} {} {}", format!("{}", { let __map_holder = sk.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::of_cell(a.clone().clone()))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = sk.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::of_cell(b.clone().clone()))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*sk.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    let mut ia: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));let mut ib: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
+    let mut ik = Rc::new(RefCell::new(Some(BTreeMap::<GoLocalPtrKey<Box<dyn Any>>, Rc<RefCell<Option<i64>>>>::from([]))));
+    { let __map_key = GoLocalPtrKey::of_cell(ia.clone().clone()); let __map_value = Rc::new(RefCell::new(Some(1))); (*ik.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = GoLocalPtrKey::of_cell(ib.clone().clone()); let __map_value = Rc::new(RefCell::new(Some(2))); (*ik.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let new_val = Box::new(3i64) as Box<dyn Any>; *ia.borrow_mut() = Some(new_val); };
+    println!("{} {}", format!("{}", { let __map_holder = ik.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::of_cell(ia.clone().clone()))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*ik.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+
+        // A pointer field that points at its own struct is a key too.
+    let mut n = Rc::new(RefCell::new(Some(node { v: Rc::new(RefCell::new(Some(7))), ..Default::default() })));
+    { let new_val = n.clone(); (*n.borrow_mut().as_mut().unwrap()).next = new_val; };
+    let mut nk = Rc::new(RefCell::new(Some(BTreeMap::<GoLocalPtrKey<node>, Rc<RefCell<Option<i64>>>>::from([]))));
+    { let __map_key = { let __key_cell = (*n.borrow().as_ref().unwrap()).next.clone(); GoLocalPtrKey::new(__key_cell) }; let __map_value = Rc::new(RefCell::new((*n.borrow().as_ref().unwrap()).v.borrow().as_ref().map(|__go_field| __go_field.clone()))); (*nk.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {}", format!("{}", { let __map_holder = nk.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::new(n.clone()))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*nk.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }
