@@ -9564,7 +9564,7 @@ func nestedMapAssignmentHolder(indexExpr *ast.IndexExpr, rhs ast.Expr) (nestedMa
 	if !ordered {
 		return nestedMapHolder{}, false
 	}
-	holder := nestedMapHolder{base: expr, levels: levels, lookupBeforeValue: exprHasFuncLit(rhs)}
+	holder := nestedMapHolder{base: expr, levels: levels, lookupBeforeValue: rhs != nil && exprHasFuncLit(rhs)}
 	if expressionCallsOrReceives(expr) {
 		if !mapOperandHandleCanBeHeld(expr) {
 			return nestedMapHolder{}, false
@@ -9581,12 +9581,24 @@ func nestedMapAssignmentHolder(indexExpr *ast.IndexExpr, rhs ast.Expr) (nestedMa
 // and v are evaluated, and the map is read through the temporaries after
 // them. So a v that replaces s[0], or the field's map, is written into,
 // and index() still runs before replace() (#351).
-func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt, indexExpr *ast.IndexExpr, fnType *ast.FuncType, fileSet *token.FileSet) bool {
+func writeMapAssignmentWithStagedOperand(out *strings.Builder, stmt ast.Stmt, indexExpr *ast.IndexExpr, fnType *ast.FuncType, fileSet *token.FileSet) bool {
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil || len(s.Rhs) != 1 {
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil {
 		return false
 	}
-	if !(expressionCallsOrReceives(indexExpr.X) || containsShortCircuit(indexExpr.X)) || exprHasFuncLit(s.Rhs[0]) {
+	// m[k] = v and m[k] op= v have one value, m[k]++ none.
+	var rhs ast.Expr
+	switch st := stmt.(type) {
+	case *ast.AssignStmt:
+		if len(st.Lhs) != 1 || len(st.Rhs) != 1 {
+			return false
+		}
+		rhs = st.Rhs[0]
+	case *ast.IncDecStmt:
+	default:
+		return false
+	}
+	if !(expressionCallsOrReceives(indexExpr.X) || containsShortCircuit(indexExpr.X)) || (rhs != nil && exprHasFuncLit(rhs)) {
 		return false
 	}
 	// The operands whose calls are staged, in Go's order: the map itself;
@@ -9598,7 +9610,7 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 		set  func(ast.Expr)
 	}
 	parts := []operandPart{{indexExpr.X, func(x ast.Expr) { indexExpr.X = x }}}
-	if nested, ok := nestedMapAssignmentHolder(indexExpr, s.Rhs[0]); ok {
+	if nested, ok := nestedMapAssignmentHolder(indexExpr, rhs); ok {
 		outer := nested.levels[0].index
 		parts = []operandPart{{outer.X, func(x ast.Expr) { outer.X = x }}}
 		for _, level := range nested.levels {
@@ -9707,7 +9719,7 @@ func writeMapAssignmentWithStagedOperand(out *strings.Builder, s *ast.AssignStmt
 		typeInfo.info.Types[use] = types.TypeAndValue{Type: operandType}
 		operand.set(use)
 	}
-	TranspileStatementSimple(out, s, fnType, fileSet)
+	TranspileStatementSimple(out, stmt, fnType, fileSet)
 	out.WriteString(" }")
 	return true
 }
@@ -14522,7 +14534,12 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			s.Tok == token.SHL_ASSIGN || s.Tok == token.SHR_ASSIGN {
 			// Compound assignment operators
 			if indexExpr, isMapIndex := isMapIndexExpression(s.Lhs[0]); isMapIndex {
-				writeMapElementUpdate(out, indexExpr, s.Tok, s.Rhs[0])
+				// mm[replace(mm)]["r"] += v: the operand's calls run first,
+				// before the map is borrowed to read and write the entry
+				// (#433).
+				if !writeMapAssignmentWithStagedOperand(out, s, indexExpr, fnType, fileSet) {
+					writeMapElementUpdate(out, indexExpr, s.Tok, s.Rhs[0])
+				}
 			} else if indexExpr, ok := s.Lhs[0].(*ast.IndexExpr); ok && writeIndexedCompoundAssign(out, indexExpr, s.Tok, s.Rhs[0]) {
 				// array/slice element compound assignment mutates the underlying sequence directly.
 			} else if writeBareExternalIntegerCompoundAssign(out, s.Lhs[0], s.Tok, s.Rhs[0]) {
@@ -16832,7 +16849,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 	case *ast.IncDecStmt:
 		if indexExpr, isMapIndex := isMapIndexExpression(s.X); isMapIndex {
-			writeMapElementUpdate(out, indexExpr, s.Tok, nil)
+			if !writeMapAssignmentWithStagedOperand(out, s, indexExpr, fnType, fileSet) {
+				writeMapElementUpdate(out, indexExpr, s.Tok, nil)
+			}
 		} else if indexExpr, ok := s.X.(*ast.IndexExpr); ok && writeIndexedIncDec(out, indexExpr, s.Tok) {
 			// array/slice element inc/dec mutates the underlying sequence directly.
 		} else if writeIntegerTypeParamIncDec(out, s.X, s.Tok) {

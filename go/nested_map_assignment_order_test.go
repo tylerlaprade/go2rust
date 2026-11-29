@@ -279,3 +279,41 @@ func main() {
 		t.Fatalf("the asserted key should be staged before flip():\n%s", body)
 	}
 }
+
+// TestNestedMapCompoundAssignmentStagesTheOperandCall checks that
+// mm[replace(mm)]["r"] += add() and mm[idx()]["r"]++ run the operand's call
+// before the map is borrowed for the update (#433).
+func TestNestedMapCompoundAssignmentStagesTheOperandCall(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func replace(mm map[string]map[string]int) string {
+	mm["x"] = map[string]int{}
+	return "x"
+}
+
+func idx() string { return "x" }
+
+func add() int { return 5 }
+
+func main() {
+	mm := map[string]map[string]int{"x": {}}
+	mm[replace(mm)]["r"] += add()
+	mm[idx()]["r"]++
+	fmt.Println(mm)
+}
+`)
+	body := rust[strings.Index(rust, "fn main()"):]
+	for _, call := range []string{"let __map_operand = replace(", "let __map_operand = idx()"} {
+		at := strings.Index(body, call)
+		if at < 0 {
+			t.Fatalf("missing %q:\n%s", call, body)
+		}
+		line := body[at:]
+		line = line[:strings.Index(line, "\n")]
+		if !strings.Contains(line, "let __map_holder") || strings.Index(line, "let __map_holder") < len(call) {
+			t.Fatalf("%s should run before the map is borrowed:\n%s", call, line)
+		}
+	}
+}

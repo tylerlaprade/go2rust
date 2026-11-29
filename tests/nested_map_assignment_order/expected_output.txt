@@ -46,3 +46,5 @@ short-circuit outer key before a later call [flip]
 map read through a pointer after the value [replaceThrough]
 1 0
 asserted outer key before a later call [flipBox]
+6 -2 0
+compound assignment after the operand's call [replaceCounts addend okey okey]

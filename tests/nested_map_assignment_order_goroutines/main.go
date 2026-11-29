@@ -195,6 +195,19 @@ func flipBox() string {
 	return "k"
 }
 
+// A compound assignment, and ++, run the operand's call before the map is
+// read and written, so replaceCounts's new map gets the update.
+func replaceCounts(m map[string]map[string]int) string {
+	trace = append(trace, "replaceCounts")
+	m["x"] = map[string]int{}
+	return "x"
+}
+
+func addend() int {
+	trace = append(trace, "addend")
+	return 5
+}
+
 func flush(label string) {
 	fmt.Println(label, trace)
 	trace = nil
@@ -332,4 +345,12 @@ func main() {
 	byBox[boxed.v.(string)][flipBox()] = 1
 	fmt.Println(byBox["x"]["k"], byBox["y"]["k"])
 	flush("asserted outer key before a later call")
+
+	counts := map[string]map[string]int{"x": {}}
+	oldCounts := counts["x"]
+	counts[replaceCounts(counts)]["r"] += addend()
+	counts[okey()]["r"]++
+	counts[okey()]["s"] -= 2
+	fmt.Println(counts["x"]["r"], counts["x"]["s"], oldCounts["r"])
+	flush("compound assignment after the operand's call")
 }
