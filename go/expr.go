@@ -9683,17 +9683,6 @@ func writeMapHandleElementValue(out *strings.Builder, expr ast.Expr, elemType ty
 		WriteWrapperSuffix(out)
 		return true
 	}
-	// A map bound by a channel range or a select receive is bare too, as the
-	// channel carried it.
-	if ident, ok := inner.(*ast.Ident); ok {
-		if kind := rangeLoopVars[ident.Name]; kind == "channel_val" || kind == "select_val" {
-			WriteWrapperPrefix(out)
-			out.WriteString(rustIdentForUseWithCapture(ident))
-			out.WriteString(".clone()")
-			WriteWrapperSuffix(out)
-			return true
-		}
-	}
 	// A channel of maps carries the maps' handles: the element takes the
 	// received one (#346).
 	if isMapHandleChannelReceive(inner) {
