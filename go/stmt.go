@@ -12243,6 +12243,44 @@ func goStmtCapturedNameIsEmptyInterface(call *ast.CallExpr, name string) bool {
 // range is a variable that holds the String itself, not a cell: a range
 // variable over a []string ("for _, line := range lines { for _, ch :=
 // range line }") or a bare local.
+// stringRangeSourceIsValue reports whether source is a string the
+// translation reads as a bare String rather than the cell holding one: a
+// struct field, j.Data, an element or entry, words[i] or m[k], a
+// concatenation, an assertion and a pointee. A range over it
+// ranges over that String. A call and s[i:j] give a cell, as a variable
+// has.
+func stringRangeSourceIsValue(source ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	switch e := unwrapParens(source).(type) {
+	case *ast.Ident:
+		return false
+	case *ast.SelectorExpr:
+		selection := typeInfo.info.Selections[e]
+		if selection == nil || selection.Kind() != types.FieldVal {
+			return false
+		}
+		// A field of the method's receiver, j.Data in func (j Job), is
+		// written as the field's handle, self.data.clone().
+		if receiver, ok := unwrapParens(e.X).(*ast.Ident); ok && isCurrentReceiverIdent(receiver) {
+			return false
+		}
+		return true
+	case *ast.CallExpr:
+		// A call returns its string in a cell of its own, as does a
+		// conversion that copies bytes into a string.
+		if typeInfo.IsTypeConversion(e) {
+			return !typeConversionEmitsWrappedValue(e)
+		}
+		return !typeInfo.ReturnsWrappedValue(e)
+	case *ast.IndexExpr, *ast.BinaryExpr, *ast.TypeAssertExpr, *ast.StarExpr:
+		return true
+	}
+	return false
+}
+
 func stringRangeSourceIsBareVariable(source ast.Expr) bool {
 	ident, ok := unwrapParens(source).(*ast.Ident)
 	if !ok {
@@ -18150,12 +18188,21 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			var namedStringSource strings.Builder
 			hasNamedStringSource := writeNamedStringNewtypeInnerValue(&namedStringSource, s.X)
 			isBareStringVariable := stringSourceIsBareVariable && !hasNamedStringSource
-			isBareStringRangeSource := isStringLit || isStringConstExpr(s.X) || hasNamedStringSource || isBareStringVariable
+			isStringValueSource := !hasNamedStringSource && stringRangeSourceIsValue(s.X)
+			isBareStringRangeSource := isStringLit || isStringConstExpr(s.X) || hasNamedStringSource || isBareStringVariable || isStringValueSource
 			writeBareStringRangeSource := func() {
 				if hasNamedStringSource {
 					out.WriteString("(")
 					out.WriteString(namedStringSource.String())
 					out.WriteString(")")
+					return
+				}
+				if isStringValueSource {
+					// for _, r := range j.Data: the field's String, read
+					// once when the loop begins, as Go reads the string.
+					out.WriteString("{ let __range_string: String = ")
+					TranspileExpression(out, s.X)
+					out.WriteString("; __range_string }")
 					return
 				}
 				if isBareStringVariable {
