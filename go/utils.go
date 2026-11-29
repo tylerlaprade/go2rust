@@ -212,15 +212,12 @@ func WriteBorrowMethod(out *strings.Builder, mutable bool) {
 }
 
 func ToSnakeCase(s string) string {
-	var result []byte
-	for i, r := range s {
-		if i > 0 && isUpper(r) {
-			result = append(result, '_')
-		}
-		result = append(result, toLower(r))
+	resultStr := snakeCaseWords(s)
+	if caseCollidingFieldNames()[s] {
+		// n beside N in a struct would both be n: the unexported one
+		// takes a suffix, wherever the name is written (#387).
+		resultStr += "__lower"
 	}
-
-	resultStr := string(result)
 	if isRustPathKeyword(resultStr) {
 		return resultStr + "_"
 	}
@@ -229,6 +226,82 @@ func ToSnakeCase(s string) string {
 	}
 
 	return resultStr
+}
+
+// snakeCaseWords is s in snake case, before any keyword escape.
+func snakeCaseWords(s string) string {
+	var result []byte
+	for i, r := range s {
+		if i > 0 && isUpper(r) {
+			result = append(result, '_')
+		}
+		result = append(result, toLower(r))
+	}
+	return string(result)
+}
+
+var caseCollidingFieldNamesByPackage = map[*types.Package]map[string]bool{}
+
+// caseCollidingFieldNames holds the unexported field names of the current
+// package that share their snake case with an exported field of the same
+// struct, n beside N or in beside In. Go keeps them apart; in Rust both
+// would be one field, so ToSnakeCase gives the unexported one a suffix
+// (#387). Only an unexported name is changed: another package cannot
+// name it, so every place that writes it uses this package's set.
+func caseCollidingFieldNames() map[string]bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return nil
+	}
+	if names, ok := caseCollidingFieldNamesByPackage[typeInfo.pkg]; ok {
+		return names
+	}
+	names := map[string]bool{}
+	seen := map[*types.Struct]bool{}
+	visit := func(st *types.Struct) {
+		if seen[st] {
+			return
+		}
+		seen[st] = true
+		bySnake := map[string][]string{}
+		for i := 0; i < st.NumFields(); i++ {
+			name := st.Field(i).Name()
+			bySnake[snakeCaseWords(name)] = append(bySnake[snakeCaseWords(name)], name)
+		}
+		for _, group := range bySnake {
+			if len(group) < 2 {
+				continue
+			}
+			var unexported []string
+			exported := false
+			for _, name := range group {
+				if token.IsExported(name) {
+					exported = true
+				} else {
+					unexported = append(unexported, name)
+				}
+			}
+			// One unexported name beside exported ones takes the suffix;
+			// two unexported ones, fooBar and foo_bar, are left as they are.
+			if exported && len(unexported) == 1 {
+				names[unexported[0]] = true
+			}
+		}
+	}
+	for _, tv := range typeInfo.info.Types {
+		if st, ok := tv.Type.(*types.Struct); ok {
+			visit(st)
+		}
+	}
+	for _, obj := range typeInfo.info.Defs {
+		if typeName, ok := obj.(*types.TypeName); ok {
+			if st, ok := typeName.Type().Underlying().(*types.Struct); ok {
+				visit(st)
+			}
+		}
+	}
+	caseCollidingFieldNamesByPackage[typeInfo.pkg] = names
+	return names
 }
 
 // SanitizeRustModuleName converts a string to a valid Rust module name
