@@ -1337,7 +1337,9 @@ func (r *pointerSlotRewriter) multiAssignBlock(assign *ast.AssignStmt) ast.Stmt 
 // as gc evaluates them where they are, as are a type assertion gc copies
 // out, v.(int), a slice expression s[:], a composite literal such as
 // map[int][]int{0: s}, a conversion that makes a value of its own,
-// []byte(s), and &T{...}, which makes its value where it is.
+// []byte(s), and &T{...}, which makes its value where it is. Of another
+// literal, only an element it boxes into an interface, k in [1]any{k}, is
+// staged whole.
 func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr {
 	if !r.callsOrReceives(e) {
 		return e
@@ -1387,6 +1389,16 @@ func (r *pointerSlotRewriter) stageCalls(e ast.Expr, early *[]ast.Stmt) ast.Expr
 			// what s holds then; only its calls run first.
 			elts := make([]ast.Expr, len(t.Elts))
 			for i, elt := range t.Elts {
+				if r.literalElemBoxed(t, i) {
+					// [1]any{k}: gc boxes k where the literal is, as it
+					// does a call, so the box holds what k held first.
+					if kv, ok := elt.(*ast.KeyValueExpr); ok {
+						elts[i] = &ast.KeyValueExpr{Key: kv.Key, Value: stage(kv.Value)}
+					} else {
+						elts[i] = stage(elt)
+					}
+					continue
+				}
 				if kv, ok := elt.(*ast.KeyValueExpr); ok {
 					elts[i] = &ast.KeyValueExpr{Key: kv.Key, Value: r.stageCalls(kv.Value, early)}
 				} else {
@@ -1416,6 +1428,42 @@ func (r *pointerSlotRewriter) isSlotGet(call *ast.CallExpr) bool {
 		return ok && strings.HasPrefix(named.Obj().Name(), pointerSlotTypePrefix)
 	}
 	return false
+}
+
+// literalElemBoxed reports whether the non-map literal lit puts its i-th
+// element, a value that is not a constant, nil, an interface or one
+// pointer, into an interface: gc boxes it where the literal is, as it does
+// a call, so [1]any{k} and struct{ K any }{k} hold what k held before the
+// statement's calls ran.
+func (r *pointerSlotRewriter) literalElemBoxed(lit *ast.CompositeLit, i int) bool {
+	litType := r.typeOf(lit)
+	if litType == nil {
+		return false
+	}
+	value := lit.Elts[i]
+	var target types.Type
+	if kv, ok := value.(*ast.KeyValueExpr); ok {
+		value = kv.Value
+		target, _ = r.compositeElemTarget(lit, kv, false)
+	} else {
+		switch u := types.Unalias(litType).Underlying().(type) {
+		case *types.Struct:
+			if i < u.NumFields() {
+				target = u.Field(i).Type()
+			}
+		case *types.Slice:
+			target = u.Elem()
+		case *types.Array:
+			target = u.Elem()
+		}
+	}
+	if target == nil {
+		return false
+	}
+	if tv, ok := r.info.Types[value]; ok && (tv.Value != nil || tv.IsNil()) {
+		return false
+	}
+	return conversionCopiesValue(target, r.typeOf(value))
 }
 
 // isMapLiteral reports whether lit is a map literal, which gc makes where
@@ -1475,6 +1523,11 @@ func (r *pointerSlotRewriter) callsOrReceives(e ast.Expr) bool {
 		case *ast.CompositeLit:
 			if r.isMapLiteral(n) {
 				found = true
+			}
+			for i := range n.Elts {
+				if !found && r.literalElemBoxed(n, i) {
+					found = true
+				}
 			}
 		case *ast.TypeAssertExpr:
 			if r.assertionCopiedInPlace(n) {

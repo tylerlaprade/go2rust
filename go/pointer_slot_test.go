@@ -546,3 +546,37 @@ func main() {
 		t.Fatalf("the case should receive into temporaries and set the slot first:\n%s", out)
 	}
 }
+
+// TestPointerSlotsBoxLiteralElementsInPlace checks that an element a
+// literal boxes into an interface is read before the values' calls, as gc
+// boxes it where the literal is: m[[1]any{k}[0]] keys by what k held
+// before move() ran. A constant element is not read early.
+func TestPointerSlotsBoxLiteralElementsInPlace(t *testing.T) {
+	out, ok := rewritePointerSlotsSource(t, `package main
+
+func move() *int { return nil }
+
+func main() {
+	x := 0
+	q := &x
+	pq := &q
+	k := 1
+	m := map[any]int{}
+	*pq, m[[1]any{k}[0]], m[struct{ K any }{K: k}.K], m[[1]any{2}[0]] = move(), 1, 2, 3
+}
+`)
+	if !ok {
+		t.Fatal("the rewrite kept the file")
+	}
+	values := strings.Index(out, "= move(), 1, 2, 3")
+	if values < 0 {
+		t.Fatalf("missing the values' assignment:\n%s", out)
+	}
+	before := out[:values]
+	if strings.Count(before, " := k\n") != 2 {
+		t.Errorf("both literals should box k before the values:\n%s", out)
+	}
+	if strings.Contains(before, ":= 2\n") {
+		t.Errorf("a constant element should not be read before the values:\n%s", out)
+	}
+}

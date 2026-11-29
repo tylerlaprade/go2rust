@@ -209,9 +209,23 @@ func literalOperandsAfterValues() {
 	fmt.Println(byShift)
 }
 
+// A literal that boxes a variable into an interface boxes it where the
+// literal is, before the values' calls run: the keys are what k held then.
+func boxedLiteralElementsBeforeValues() {
+	y := 2
+	q := &y
+	pq := &q
+	k := 1
+	byOK := map[bool]int{}
+	setK := func() *int { k = 5; return &y }
+	*pq, byOK[[1]any{k}[0] == 1], byOK[struct{ K any }{k + 10}.K == 15] = setK(), 9, 8
+	fmt.Println(byOK, k)
+}
+
 func main() {
 	pointerMovedByValue()
 	literalOperandsAfterValues()
+	boxedLiteralElementsBeforeValues()
 	slicedOperandBeforeValues()
 	assertedOperandBeforeValues()
 	operandCallBeforeValues()
