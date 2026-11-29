@@ -16077,6 +16077,10 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				// Addressing a pointer variable or field produces a slot that stores the pointer handle.
 			} else if writeBareIdentAddress(out, e.X) {
 				// Bare locals need a pointer handle when their address is taken.
+			} else if packageGlobalAddressExpr(e.X) {
+				// A package-level variable's address is its own cell.
+				TranspileExpressionContext(out, e.X, AddressOf)
+				out.WriteString(".address()")
 			} else {
 				// Taking address of existing value just clones the Arc
 				TranspileExpressionContext(out, e.X, AddressOf)
