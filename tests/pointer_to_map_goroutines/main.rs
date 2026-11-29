@@ -597,7 +597,7 @@ pub fn add(p: Arc<Mutex<Option<__ptrSlot_map_string_int>>>, k: Arc<Mutex<Option<
 }
 
 pub fn grow(p: Arc<Mutex<Option<__ptrSlot_Lists>>>) {
-    { let __map_holder = { let __named_map = (*({ let __f_holder = (*p.lock().unwrap().as_ref().unwrap()).get.clone(); let __f: Arc<dyn Fn() -> Arc<Mutex<Option<Lists>>> + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }).lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_key = "g".to_string(); let __map_value = Arc::new(Mutex::new(Some(vec![1i64]))); (*__map_holder.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_operand = { let __f_holder = (*p.lock().unwrap().as_ref().unwrap()).get.clone(); let __f: Arc<dyn Fn() -> Arc<Mutex<Option<Lists>>> + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }; { let __map_key = "g".to_string(); let __map_value = Arc::new(Mutex::new(Some(vec![1i64]))); (*{ let __named_map = (*(__map_operand).lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
 }
 
 pub fn keys(p: Arc<Mutex<Option<__ptrSlot_map_string_int>>>) -> Arc<Mutex<Option<Vec<String>>>> {
