@@ -1,0 +1,11 @@
+[package]
+name = "sync_mutex_pointer_local"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "sync_mutex_pointer_local"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

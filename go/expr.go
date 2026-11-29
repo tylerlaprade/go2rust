@@ -7369,13 +7369,8 @@ func writeBareStdlibInterfaceNilComparison(out *strings.Builder, expr ast.Expr, 
 
 // bareMutexPointerType reports whether typ is *sync.Mutex held as a bare
 // GoMutex, which has a nil of its own: GoMutex::nil(). A pointer to an
-// alias of sync.Mutex is a cell (#383), and keeps the cell's paths. So
-// does s.Mutex of a sync imported as s, since isSyncParam, which decides
-// the bare GoMutex, knows sync only by its own name (#398).
+// alias of sync.Mutex is a cell (#383), and keeps the cell's paths.
 func bareMutexPointerType(typ types.Type) bool {
-	if path, ok := goPackageImports["sync"]; !ok || path != "sync" {
-		return false
-	}
 	ptr, ok := types.Unalias(typ).(*types.Pointer)
 	if !ok {
 		return false
@@ -9255,18 +9250,25 @@ func isFunctionSignatureExpression(expr ast.Expr) bool {
 	return typeInfo != nil && isFunctionSignatureType(typeInfo.GetType(expr))
 }
 
-// writeDefinedArrayCompositeLiteral writes an elided literal of a defined
-// array type, "type Row [3]int", as the newtype over the array's cell that
-// the type's values are. A defined type over another defined array type is
-// left to the other writers.
+// writeDefinedArrayCompositeLiteral writes a literal of a defined array
+// type, "type Row [3]int", elided as in Board{{1, 2, 3}} or written out as
+// in Board{Row{1, 2, 3}}, as the newtype over the array's cell that the
+// type's values are. A defined type over another defined array type is left
+// to the other writers.
 func writeDefinedArrayCompositeLiteral(out *strings.Builder, expr ast.Expr, expected types.Type) bool {
 	lit, ok := expr.(*ast.CompositeLit)
-	if !ok || lit.Type != nil || expected == nil {
+	if !ok || expected == nil {
 		return false
 	}
 	named, ok := types.Unalias(expected).(*types.Named)
 	if !ok {
 		return false
+	}
+	if lit.Type != nil {
+		typeInfo := GetTypeInfo()
+		if typeInfo == nil || !types.Identical(typeInfo.GetType(lit), named) {
+			return false
+		}
 	}
 	if _, isArray := named.Underlying().(*types.Array); !isArray {
 		return false

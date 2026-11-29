@@ -2427,6 +2427,11 @@ func rangeElementUsesCopied(typ types.Type) bool {
 		info := underlying.Info()
 		return info&types.IsNumeric != 0 || info&types.IsBoolean != 0
 	case *types.Array:
+		// A defined array, "type Row [3]int", is the newtype over its
+		// array's cell, which is not Copy (#402).
+		if _, _, named := namedArrayTypeFromType(typ); named {
+			return false
+		}
 		return rangeElementUsesCopied(underlying.Elem())
 	default:
 		return false
@@ -6228,6 +6233,19 @@ func writeMapWrappedValue(out *strings.Builder, expr ast.Expr, valueType types.T
 	WriteWrapperSuffix(out)
 }
 
+// mapRangeValueIsHandle reports whether a map value of valueType, which a
+// range binds by its entry's cell, is a handle the variable it is assigned
+// to holds too: a map, an unnamed slice, a pointer. A defined slice type,
+// type Items []int, is a newtype over the slice's cell, which the entry's
+// cell holds as a value, so it is copied out of the cell as other values
+// are (#367).
+func mapRangeValueIsHandle(valueType types.Type) bool {
+	if _, _, named := namedSliceTypeFromType(valueType); named {
+		return false
+	}
+	return mapValueTypeKeepsHandle(valueType)
+}
+
 func isPointerMapValueType(valueType types.Type) bool {
 	if valueType == nil {
 		return false
@@ -6309,7 +6327,14 @@ func writeMapKeyExpressionWithType(out *strings.Builder, expr ast.Expr, keyType 
 func writeMapAssignmentKeyExpression(out *strings.Builder, key ast.Expr, keyType types.Type, rhs ast.Expr) {
 	if ident, ok := key.(*ast.Ident); ok && mapAssignmentKeyNeedsClone(ident, keyType, rhs) {
 		out.WriteString(rustIdentForUseWithCapture(ident))
-		out.WriteString(".clone()")
+		// The stored key is a copy as Go makes it: an array of structs
+		// copies each struct's fields, so a later write through the
+		// variable does not reach the key.
+		copyCall, known := goValueCopyCallForExpr(ident)
+		if !known {
+			copyCall = ".clone()"
+		}
+		out.WriteString(copyCall)
 		return
 	}
 	writeMapKeyExpressionWithType(out, key, keyType)
@@ -15863,7 +15888,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// Check if this is a sync type - bare, not wrapped
 							isSyncType := false
 							if sel, ok := valueSpec.Type.(*ast.SelectorExpr); ok {
-								if pkgIdent, ok := sel.X.(*ast.Ident); ok && pkgIdent.Name == "sync" {
+								if pkgIdent, ok := sel.X.(*ast.Ident); ok && isSyncPackageIdent(pkgIdent) {
 									if isBareSyncTypeName(sel.Sel.Name) {
 										isSyncType = true
 										rustType := ""
@@ -15889,6 +15914,21 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 											})
 										}
 									}
+								}
+							}
+
+							// var mu *sync.Mutex is a bare GoMutex too, a nil one until
+							// a mutex is assigned to it: Lock and Unlock use it as
+							// it is (#398).
+							isSyncPointer := false
+							if star, ok := valueSpec.Type.(*ast.StarExpr); ok && isSyncParam(star) && !isSyncType {
+								isSyncPointer = true
+								if vt := GetVarTable(); vt != nil {
+									vt.Register(name.Name, &VarInfo{
+										WrapLevel: WrapNone,
+										RustType:  GoTypeToRust(star),
+										Source:    SourceLocal,
+									})
 								}
 							}
 
@@ -15934,7 +15974,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							if typeIdent, ok := valueSpec.Type.(*ast.Ident); ok && localInterfaces[typeIdent.Name] {
 								isLocalInterface = true
 							}
-							if valueSpec.Type != nil && name.Name != "_" && !isSyncType && !isSliceElemPtr && !isArrayElemPtr && !isGoPtr && !isGoPtrArrayLocal && !isLocalInterface {
+							if valueSpec.Type != nil && name.Name != "_" && !isSyncType && !isSyncPointer && !isSliceElemPtr && !isArrayElemPtr && !isGoPtr && !isGoPtrArrayLocal && !isLocalInterface {
 								if _, isFunctionType := functionTypeRustNameFromTypeExpr(valueSpec.Type); !isFunctionType {
 									if vt := GetVarTable(); vt != nil {
 										vt.Register(name.Name, &VarInfo{
@@ -16295,7 +16335,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									case *ast.SelectorExpr:
 										// Package-qualified types like sync.WaitGroup, strings.Builder
 										if pkgIdent, ok := t.X.(*ast.Ident); ok {
-											if pkgIdent.Name == "sync" {
+											if isSyncPackageIdent(pkgIdent) {
 												switch t.Sel.Name {
 												case "WaitGroup":
 													NeedWaitGroup()
@@ -17105,12 +17145,30 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 			var prelude strings.Builder
 			prelude.WriteString("        ")
+			tempIdent := ast.NewIdent(tempName)
+			// A map value held as a handle, a map, slice or pointer, is
+			// what the variable holds too: the temporary is typed, so the
+			// assignment takes the handle as an assignment of a variable
+			// of that type does (#367).
+			_, _, namedSliceValue := namedSliceTypeFromType(mapValueGoType)
+			if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil && isMap && target == s.Value && mapValueGoType != nil && (mapRangeValueIsHandle(mapValueGoType) || namedSliceValue) {
+				typeInfo.info.Types[tempIdent] = types.TypeAndValue{Type: mapValueGoType}
+			}
 			assign := &ast.AssignStmt{
 				Lhs: []ast.Expr{target},
 				Tok: token.ASSIGN,
-				Rhs: []ast.Expr{ast.NewIdent(tempName)},
+				Rhs: []ast.Expr{tempIdent},
+			}
+			// A slice entry's cell holds None for a nil slice: the
+			// assignment reads the header out of the cell.
+			sliceCell := isMap && target == s.Value && mapValueGoType != nil && isUnnamedSliceType(mapValueGoType)
+			if sliceCell {
+				goSliceCellTemps[tempName] = true
 			}
 			TranspileStatement(&prelude, assign, fnType, fileSet, comments, nil, "        ")
+			if sliceCell {
+				delete(goSliceCellTemps, tempName)
+			}
 			if strings.HasSuffix(strings.TrimSpace(prelude.String()), ";") {
 				prelude.WriteString("\n")
 			} else {
@@ -17123,6 +17181,23 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// for k = range m: the existing k takes Go's copy of the
 				// key, as k := does (#356).
 				rangePrelude += "        let " + keyBindingTemp + " = " + keyBindingTemp + mapKeyCopyCall + ";\n"
+			}
+			if isMap && valueBindingTemp != "" && mapValueGoType != nil && !mapRangeValueIsHandle(mapValueGoType) && goValueCopyCallForType(mapValueGoType) == ".clone()" {
+				// for k, v = range m: the iterator binds the entry's cell,
+				// and v takes the value in it, not the cell (#367). A
+				// struct's cell is already copied where it is assigned.
+				var copyValue strings.Builder
+				copyValue.WriteString("        let " + valueBindingTemp + " = { let __range_value_guard = " + valueBindingTemp)
+				WriteBorrowMethod(&copyValue, false)
+				if _, _, namedSlice := namedSliceTypeFromType(mapValueGoType); namedSlice {
+					// A nil value of a defined slice type is an empty
+					// entry cell: the zero newtype, a nil slice.
+					copyValue.WriteString("; __range_value_guard.as_ref().cloned().unwrap_or_default() };\n")
+				} else {
+					copyValue.WriteString("; (*__range_value_guard.as_ref().unwrap()).clone() };\n")
+				}
+				rangePrelude += copyValue.String()
+				registerRangeLoopVar(valueBindingTemp, goTypesTypeToRust(mapValueGoType), mapValueGoType)
 			}
 			appendRangeAssignmentPrelude(s.Key, keyBindingTemp)
 			appendRangeAssignmentPrelude(s.Value, valueBindingTemp)
