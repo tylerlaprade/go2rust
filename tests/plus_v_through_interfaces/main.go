@@ -27,6 +27,14 @@ func (l Line) String() string { return fmt.Sprint(l.inner) }
 
 func show(v any) string { return fmt.Sprintf("%v", v) }
 
+// A format known only at run time prints with its own verbs too.
+type RuntimeLabel struct{ inner any }
+
+func (l RuntimeLabel) String() string {
+	format := "%v"
+	return fmt.Sprintf(format, l.inner)
+}
+
 type Outer struct {
 	In  Inner
 	Any any
@@ -54,4 +62,6 @@ func main() {
 	fmt.Printf("%+v\n", "format_any")
 	// Sprint inside a %+v prints its operand as %v does.
 	fmt.Printf("%+v %+v\n", fmt.Sprint(x), x)
+	var runtime any = RuntimeLabel{inner: Point{5, 6}}
+	fmt.Printf("%+v\n", runtime)
 }
