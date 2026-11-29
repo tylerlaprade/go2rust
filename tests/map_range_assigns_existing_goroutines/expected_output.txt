@@ -1,6 +1,6 @@
 a 7
 p 99 1
-1one2two 2 two
+3 6 true
 pi 3.5
 false
 s 5 2

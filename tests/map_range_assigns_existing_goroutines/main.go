@@ -29,11 +29,13 @@ func main() {
 	words := map[int]string{1: "one", 2: "two"}
 	var n int
 	var w string
-	total := ""
+	sum, letters := 0, 0
 	for n, w = range words {
-		total += fmt.Sprint(n) + w
+		sum += n
+		letters += len(w)
 	}
-	fmt.Println(total, n, w)
+	// n and w hold the last entry visited, whichever it was.
+	fmt.Println(sum, letters, words[n] == w)
 
 	var h holder
 	floats := map[string]float64{"pi": 3.5}

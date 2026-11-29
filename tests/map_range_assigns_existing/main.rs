@@ -982,14 +982,17 @@ fn main() {
     let mut words = Rc::new(RefCell::new(Some(BTreeMap::<i64, Rc<RefCell<Option<String>>>>::from([(1i64, Rc::new(RefCell::new(Some("one".to_string())))), (2i64, Rc::new(RefCell::new(Some("two".to_string()))))]))));
     let mut n: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(0)));
     let mut w: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(Some(String::new())));
-    let mut total = Rc::new(RefCell::new(Some("".to_string())));
+    let (mut sum, mut letters) = (Rc::new(RefCell::new(Some(0i64))), Rc::new(RefCell::new(Some(0i64))));
     for (__range_n, __range_w) in { let __range_holder = words.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let __range_w = { let __range_value_guard = __range_w.borrow(); (*__range_value_guard.as_ref().unwrap()).clone() };
         { let new_val = __range_n; *n.borrow_mut() = Some(new_val); };
         { let new_val = __range_w.clone(); *w.borrow_mut() = Some(new_val); };
-        { (*total.borrow_mut().as_mut().unwrap()).push_str(&format!("{}{}", (*Rc::new(RefCell::new(Some(format!("{}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }))))).borrow().as_ref().unwrap()), (*w.borrow().as_ref().unwrap()))); };
+        { let __rhs = (*n.borrow().as_ref().unwrap()); let mut guard = sum.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        { let __rhs = (*w.borrow().as_ref().unwrap()).len() as i64; let mut guard = letters.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    println!("{} {} {}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*w.borrow().as_ref().unwrap()).clone(); __v }));
+
+        // n and w hold the last entry visited, whichever it was.
+    println!("{} {} {}", format!("{}", { let __v = (*sum.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*letters.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __map_holder = words.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&(*n.borrow().as_ref().unwrap()))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) } == (*w.borrow().as_ref().unwrap())));
 
     let mut h: Rc<RefCell<Option<holder>>> = Rc::new(RefCell::new(Some(Default::default())));
     let mut floats = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<f64>>>>::from([("pi".to_string(), Rc::new(RefCell::new(Some(3.5))))]))));

@@ -1217,14 +1217,17 @@ fn main() {
     let mut words = Arc::new(Mutex::new(Some(BTreeMap::<i64, Arc<Mutex<Option<String>>>>::from([(1i64, Arc::new(Mutex::new(Some("one".to_string())))), (2i64, Arc::new(Mutex::new(Some("two".to_string()))))]))));
     let mut n: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
     let mut w: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
-    let mut total = Arc::new(Mutex::new(Some("".to_string())));
+    let (mut sum, mut letters) = (Arc::new(Mutex::new(Some(0i64))), Arc::new(Mutex::new(Some(0i64))));
     for (__range_n, __range_w) in { let __range_holder = words.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let __range_w = { let __range_value_guard = __range_w.lock().unwrap(); (*__range_value_guard.as_ref().unwrap()).clone() };
         { let new_val = __range_n; *n.lock().unwrap() = Some(new_val); };
         { let new_val = __range_w.clone(); *w.lock().unwrap() = Some(new_val); };
-        { (*total.lock().unwrap().as_mut().unwrap()).push_str(&format!("{}{}", (*Arc::new(Mutex::new(Some(format!("{}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()), { let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v })); };
+        { let __rhs = (*n.lock().unwrap().as_ref().unwrap()); let mut guard = sum.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        { let __rhs = ({ let __len = (*w.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64; let mut guard = letters.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    println!("{} {} {}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+
+        // n and w hold the last entry visited, whichever it was.
+    println!("{} {} {}", format!("{}", { let __v = (*sum.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*letters.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __tmp_x = { let __map = { let __map_holder = words.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }; let __tmp_y = ({ let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x == __tmp_y }));
 
     let mut h: Arc<Mutex<Option<holder>>> = Arc::new(Mutex::new(Some(Default::default())));
     let mut floats = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<f64>>>>::from([("pi".to_string(), Arc::new(Mutex::new(Some(3.5))))]))));
