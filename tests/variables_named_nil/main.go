@@ -7,6 +7,13 @@ import "fmt"
 
 var nilCount int
 
+// pair has a variable named as go2rust would name nil.
+func pair() (int, int) {
+	__go_shadowed_nil := 1
+	nil := 2
+	return __go_shadowed_nil, nil
+}
+
 func describe(p *int) string {
 	if p == nil {
 		return "nil pointer"
@@ -33,4 +40,5 @@ func main() {
 	}
 	nilCount++
 	fmt.Println(nilCount)
+	fmt.Println(pair())
 }

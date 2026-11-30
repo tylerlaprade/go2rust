@@ -21,3 +21,23 @@ func main() {
 		t.Fatalf("the variable named nil should take another name:\n%s", rust)
 	}
 }
+
+func TestShadowedNilNameSkipsTheProgramsNames(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func pair() (int, int) {
+	`+shadowedNilName+` := 1
+	nil := 2
+	return `+shadowedNilName+`, nil
+}
+
+func main() {
+	fmt.Println(pair())
+}
+`)
+	if !strings.Contains(rust, "let mut "+shadowedNilName+"_ ") {
+		t.Fatalf("the binding named nil should take a name the program doesn't use:\n%s", rust)
+	}
+}

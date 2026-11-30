@@ -13,7 +13,8 @@ const shadowedNilName = "__go_shadowed_nil"
 
 // renameShadowingNilBindings renames every identifier that denotes a
 // variable, constant or function named nil, which shadows the predeclared
-// nil, to shadowedNilName. go/types keys its information by the identifier,
+// nil, to shadowedNilName, or to that name with trailing underscores when
+// the package has an identifier spelled so already. go/types keys its information by the identifier,
 // not its name, so the information stays with it. A field or a method named
 // nil is reached through a selector, where nil can't be meant, and keeps its
 // name.
@@ -22,6 +23,18 @@ func renameShadowingNilBindings(info *types.Info) {
 		return
 	}
 	universeNil := types.Universe.Lookup("nil")
+	// The name must be one no identifier of the package has already.
+	taken := make(map[string]bool)
+	for ident := range info.Defs {
+		taken[ident.Name] = true
+	}
+	for ident := range info.Uses {
+		taken[ident.Name] = true
+	}
+	name := shadowedNilName
+	for taken[name] {
+		name += "_"
+	}
 	rename := func(ident *ast.Ident, obj types.Object) {
 		if ident == nil || ident.Name != "nil" || obj == nil || obj == universeNil {
 			return
@@ -39,7 +52,7 @@ func renameShadowingNilBindings(info *types.Info) {
 		default:
 			return
 		}
-		ident.Name = shadowedNilName
+		ident.Name = name
 	}
 	for ident, obj := range info.Defs {
 		rename(ident, obj)

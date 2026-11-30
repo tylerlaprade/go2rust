@@ -769,6 +769,13 @@ fn __go_init_globals() {
 }
 
 
+/// pair has a variable named as go2rust would name nil.
+pub fn pair() -> (i64, i64) {
+    let mut __go_shadowed_nil = Rc::new(RefCell::new(Some(1i64)));
+    let mut __go_shadowed_nil_ = Rc::new(RefCell::new(Some(2i64)));
+    return ((*__go_shadowed_nil.borrow().as_ref().unwrap()), (*__go_shadowed_nil_.borrow().as_ref().unwrap()));
+}
+
 pub fn describe(p: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>> {
     if { let __nil_result = (*p.borrow()).is_none(); __nil_result } {
         return Rc::new(RefCell::new(Some("nil pointer".to_string())));
@@ -779,27 +786,29 @@ pub fn describe(p: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>> {
 fn main() {
     go_install_panic_exit();
     __go_init_all();
-    let mut __go_shadowed_nil = Rc::new(RefCell::new(Some(42i64)));
-    println!("{} {}", format!("{}", { let __v = (*__go_shadowed_nil.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*__go_shadowed_nil.borrow().as_ref().unwrap()) + 1));
-    { let mut guard = __go_shadowed_nil.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-    { let __go_print_arg_1 = describe(__go_shadowed_nil.clone()); let __go_print_value = println!("{} {}", format!("{}", { let __v = (*__go_shadowed_nil.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    let mut __go_shadowed_nil_ = Rc::new(RefCell::new(Some(42i64)));
+    println!("{} {}", format!("{}", { let __v = (*__go_shadowed_nil_.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*__go_shadowed_nil_.borrow().as_ref().unwrap()) + 1));
+    { let mut guard = __go_shadowed_nil_.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    { let __go_print_arg_1 = describe(__go_shadowed_nil_.clone()); let __go_print_value = println!("{} {}", format!("{}", { let __v = (*__go_shadowed_nil_.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
     {
-        const __go_shadowed_nil: &'static str = "const";
+        const __go_shadowed_nil_: &'static str = "const";
 
-        println!("{}", format!("{}", __go_shadowed_nil));
+        println!("{}", format!("{}", __go_shadowed_nil_));
     }
     let mut p: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(None));
     println!("{}", format!("{}", (*describe(p.clone()).borrow().as_ref().unwrap())));
-    let mut f = Rc::new(RefCell::new(Some(Rc::new(move |__go_shadowed_nil: Rc<RefCell<Option<i64>>>| -> i64 {
-        (*__go_shadowed_nil.borrow().as_ref().unwrap()) * 2
+    let mut f = Rc::new(RefCell::new(Some(Rc::new(move |__go_shadowed_nil_: Rc<RefCell<Option<i64>>>| -> i64 {
+        (*__go_shadowed_nil_.borrow().as_ref().unwrap()) * 2
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>)));
     println!("{}", format!("{}", { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(4)))) }));
     let mut xs = Rc::new(RefCell::new(Some(vec!["a".to_string()])));
-    { let __range_holder = xs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__go_shadowed_nil, s) in __range_values.iter().enumerate() {
-        println!("{} {}", format!("{}", __go_shadowed_nil), format!("{}", s));
+    { let __range_holder = xs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__go_shadowed_nil_, s) in __range_values.iter().enumerate() {
+        println!("{} {}", format!("{}", __go_shadowed_nil_), format!("{}", s));
     } }
     { let mut guard = nilCount.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     println!("{}", format!("{}", { let __v = (*nilCount.borrow().as_ref().unwrap()).clone(); __v }));
+    let (mut __go_mv_1_0, mut __go_mv_1_1) = pair();
+    println!("{} {}", format!("{}", __go_mv_1_0), format!("{}", __go_mv_1_1));
 }
 
 pub(crate) fn __go_init_all() {
