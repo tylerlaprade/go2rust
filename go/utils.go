@@ -508,8 +508,9 @@ func rustTakenTypeName(pkgPath, s string) string {
 	for {
 		declared := packageDeclaresName(pkgPath, name)
 		// A function's type hoisted to the top level is beside the
-		// package's types too.
-		if !declared && (pkgPath != "" || !isHoistedLocalScalarTypeName(name)) {
+		// package's types too, and a function's own type would shadow
+		// the name inside that function.
+		if !declared && (pkgPath != "" || (!isHoistedLocalScalarTypeName(name) && !isFunctionLocalTypeName(name))) {
 			return name
 		}
 		name += "_"

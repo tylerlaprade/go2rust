@@ -1,6 +1,8 @@
 // A type declared in a function and named like a type of go2rust's runtime
 // helpers, GoChannel, or like std::sync::Mutex, takes another name at the
-// top level, beside the program's channel (#458).
+// top level, beside the program's channel (#458). One named like Rust's
+// Display skips the name of a local collection type, Display_, which stays
+// in its function.
 package main
 
 import "fmt"
@@ -18,10 +20,19 @@ func mutexNamed() int {
 	return int(m * 2)
 }
 
+func displayNamed() int {
+	type Display int
+	type Display_ []int
+	var d Display = 2
+	xs := Display_{1, 2}
+	return int(d) + len(xs)
+}
+
 func main() {
 	ch := make(chan int, 1)
 	ch <- helperNamed()
 	fmt.Println(<-ch)
 	go func() { ch <- mutexNamed() }()
 	fmt.Println(<-ch)
+	fmt.Println(displayNamed())
 }

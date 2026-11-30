@@ -447,6 +447,24 @@ func main() {
 	}
 }
 
+func TestHoistedTypeSkipsLocalCollectionTypeName(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	type Display int
+	type Display_ []int
+	var d Display = 2
+	xs := Display_{1, 2}
+	fmt.Println(int(d) + len(xs))
+}
+`)
+	if !strings.Contains(rust, "\npub struct Display__(") {
+		t.Fatalf("the hoisted Display should move past the local type Display_:\n%s", rust)
+	}
+}
+
 func TestLocalTypeNamedLikeRuntimeHelperIsRenamed(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
