@@ -6413,6 +6413,11 @@ func mapAssignmentKeyNeedsClone(ident *ast.Ident, keyType types.Type, rhs ast.Ex
 	if ident == nil || rhs == nil || ident.Name == "_" || ident.Name == "nil" {
 		return false
 	}
+	if keyType != nil && isEmptyInterfaceType(keyType) {
+		// A map[any] key is a GoAnyKey around a boxed copy of the value,
+		// which writeMapKeyExpressionWithType writes.
+		return false
+	}
 	if isCopyTypeExpression(ident) || !isCloneableNonPointerExpr(ident) {
 		return false
 	}

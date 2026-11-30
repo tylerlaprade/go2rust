@@ -187,4 +187,14 @@ func main() {
 	chans[nilChan] = 9
 	var boxedChan any = c
 	fmt.Println(chans[c], chans[boxedChan], chans[d], chans[nilChan], len(chans))
+
+	// A variable whose value the right side reads too, and a range key,
+	// go into the key as boxed copies.
+	words := map[any]int{}
+	for k, v := range map[string]int{"k": 4} {
+		words[k] = v
+	}
+	s := "sv"
+	words[s] = len(s)
+	fmt.Println(words["k"], words["sv"], len(words))
 }
