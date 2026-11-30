@@ -3444,6 +3444,14 @@ run_xfail_test() {
     run_test "tests/nil_slice_copies_goroutines"
 }
 
+@test "nil_slice_fields" {
+    run_test "tests/nil_slice_fields"
+}
+
+@test "nil_slice_fields_goroutines" {
+    run_test "tests/nil_slice_fields_goroutines"
+}
+
 @test "non_blocking_channels" {
     run_test "tests/non_blocking_channels"
 }

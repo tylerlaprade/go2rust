@@ -738,11 +738,11 @@ where
 }
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {

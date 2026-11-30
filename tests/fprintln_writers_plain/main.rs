@@ -1717,7 +1717,7 @@ impl std::fmt::Display for Logger {
 
 impl Lines {
     pub fn write(&mut self, p: Rc<RefCell<Option<Vec<u8>>>>) -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
-        let mut s = Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*p.borrow().as_ref().unwrap()).clone())).unwrap())));
+        let mut s = Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((p.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
         if ((*s.borrow().as_ref().unwrap()).len() as i64) > (0 as i64) && { let __s = &((*s.borrow().as_ref().unwrap()).clone()); __s.as_bytes()[(((*s.borrow().as_ref().unwrap()).len() as i64) - (1 as i64)) as usize] } == ('\n' as u8) {
         { let new_val = Rc::new(RefCell::new(Some({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); let __high = (((*s.borrow().as_ref().unwrap()).len() as i64) - (1 as i64)) as usize; __s[..__high].to_string() }))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *s.borrow_mut() = __moved_val; };
     }

@@ -968,6 +968,6 @@ fn main() {
     let mut b = Rc::new(RefCell::new(Some(Decl { tag: Rc::new(RefCell::new(Some("b".to_string()))), items: Rc::new(RefCell::new(Some(vec![3i64]))), ..Default::default() })));
     process(Rc::new(RefCell::new(Some(Box::new(DeclPtr(a.clone())) as Box<dyn Node>))));
     process(Rc::new(RefCell::new(Some(Box::new(DeclPtr(b.clone())) as Box<dyn Node>))));
-    println!("{} {}", format!("{}", (*(*a.borrow().as_ref().unwrap()).tag.borrow().as_ref().unwrap()).clone()), format!("{}", format_slice_values(&(*(*a.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())));
-    println!("{} {}", format!("{}", (*(*b.borrow().as_ref().unwrap()).tag.borrow().as_ref().unwrap()).clone()), format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())));
+    println!("{} {}", format!("{}", (*(*a.borrow().as_ref().unwrap()).tag.borrow().as_ref().unwrap()).clone()), format!("{}", { let __slice_field = (*a.borrow().as_ref().unwrap()).items.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*a.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())) } }));
+    println!("{} {}", format!("{}", (*(*b.borrow().as_ref().unwrap()).tag.borrow().as_ref().unwrap()).clone()), format!("{}", { let __slice_field = (*b.borrow().as_ref().unwrap()).items.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())) } }));
 }

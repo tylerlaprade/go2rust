@@ -1399,7 +1399,7 @@ fn main() {
         (*f.borrow_mut().as_mut().unwrap()).close();
         let (mut data, __tmp_1) = os::read_file({ let __arg_holder = path.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }); let __moved_tmp_1 = { let mut __guard = __tmp_1.borrow_mut(); __guard.take() }; *err.borrow_mut() = __moved_tmp_1;;
         let mut data = { let __slice_header = GoSliceHeader::go_slice_header(&data); Rc::new(RefCell::new(__slice_header)) };
-        print!("{}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*data.borrow().as_ref().unwrap()).clone())).unwrap()))).borrow().as_ref().unwrap())));
+        print!("{}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((data.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
         println!("{}", format!("{}", { let __text = match err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 
         // Execute deferred functions

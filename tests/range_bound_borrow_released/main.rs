@@ -898,7 +898,7 @@ fn main() {
         { let __outer_idx = (r) as usize; let __idx = (c) as usize; let __rhs = 10; let __seq_holder = (*b.borrow().as_ref().unwrap()).cells.clone(); let mut __seq_guard = __seq_holder.borrow_mut(); let __seq = &mut __seq_guard.as_mut().unwrap()[__outer_idx]; __seq[__idx] = __seq[__idx] * __rhs; };
     }
     }
-    println!("{}", format!("{}", { let __formatted = format_nested_slice_values(&(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap()).clone()); __formatted }));
+    println!("{}", format!("{}", { let __slice_field = (*b.borrow().as_ref().unwrap()).cells.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", { let __formatted = format_nested_slice_values(&(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap()).clone()); __formatted }) } }));
 
     let mut n = Rc::new(RefCell::new(Some(3i64)));
     let mut total = Rc::new(RefCell::new(Some(0i64)));

@@ -12,11 +12,11 @@ use std::thread;
 
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -297,11 +297,11 @@ fn main() {
     println!("{} {}", format!("{}", format_slice(&arr)), format!("{}", format_slice(&t)));
     let mut r: Arc<Mutex<Option<rec>>> = Arc::new(Mutex::new(Some(Default::default())));
     (*r.lock().unwrap().as_mut().unwrap()).put(Arc::new(Mutex::new(Some("hey".to_string()))));
-    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*Arc::new(Mutex::new(Some({ let __array_cell = (*r.lock().unwrap().as_ref().unwrap()).buf.clone(); GoSlice::from_array_arc_cell(&__array_cell, 0, ((*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())) as usize, 8) }))).lock().unwrap().as_ref().unwrap()).clone())).unwrap()))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __seq = { let __seq_holder = (*r.lock().unwrap().as_ref().unwrap()).buf.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
+    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some({ let __array_cell = (*r.lock().unwrap().as_ref().unwrap()).buf.clone(); GoSlice::from_array_arc_cell(&__array_cell, 0, ((*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())) as usize, 8) }))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __seq = { let __seq_holder = (*r.lock().unwrap().as_ref().unwrap()).buf.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
     let mut buf: Arc<Mutex<Option<[u8; 4]>>> = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 4, _>(|_| 0))));
     let mut rd = strings::new_reader(Arc::new(Mutex::new(Some("abcdef".to_string()))));
     let (mut n, _) = { let __recv = rd.clone(); let __recv_ptr: *mut strings::reader::Reader = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::reader::Reader }; let __result = unsafe { &mut *__recv_ptr }.read(Arc::new(Mutex::new(Some({ let __array_cell = buf.clone(); GoSlice::from_array_arc_cell(&__array_cell, 0, 4, 4) })))); __result };
-    println!("{} {}", format!("{}", n), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*Arc::new(Mutex::new(Some({ let __array_cell = buf.clone(); GoSlice::from_array_arc_cell(&__array_cell, 0, (n) as usize, 4) }))).lock().unwrap().as_ref().unwrap()).clone())).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", n), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some({ let __array_cell = buf.clone(); GoSlice::from_array_arc_cell(&__array_cell, 0, (n) as usize, 4) }))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
     let mut sum = Arc::new(Mutex::new(Some(0i64)));
     for v in { let __array_cell = arr.clone(); GoSlice::from_array_arc_cell(&__array_cell, 0, 5, 5) }.iter().copied() {
         { let __rhs = v; let mut guard = sum.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

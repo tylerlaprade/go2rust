@@ -1849,5 +1849,5 @@ fn main() {
         { let __method_args = (Rc::new(RefCell::new(Some((*st.borrow().as_ref().unwrap()).len() * 10))),); (*st.borrow_mut().as_mut().unwrap()).push(__method_args.0) };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    println!("{}", format!("{}", format_slice_values(&(*(*st.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())));
+    println!("{}", format!("{}", { let __slice_field = (*st.borrow().as_ref().unwrap()).items.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*st.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())) } }));
 }
