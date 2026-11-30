@@ -4400,6 +4400,10 @@ run_xfail_test() {
     run_test "tests/range_variable_in_interface_goroutines"
 }
 
+@test "range_vars_boxed_as_go_types" {
+    run_test "tests/range_vars_boxed_as_go_types"
+}
+
 @test "range_wrapped_call_and_array_pointer" {
     run_test "tests/range_wrapped_call_and_array_pointer"
 }
