@@ -821,40 +821,54 @@ impl<T> GoChannel<T> {
         }
     }
 
-    fn send(&self, val: T) {
-        if self.is_nil() {
-            return;
-        }
-        let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.send(val).is_ok() && self.capacity > 0 {
-                self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            }
+    // A send or a receive on the nil channel blocks forever, as in Go.
+    fn block_forever() -> ! {
+        loop {
+            std::thread::park();
         }
     }
 
+    fn send(&self, val: T) {
+        if self.is_nil() {
+            Self::block_forever();
+        }
+        let tx = self.tx.lock().unwrap().clone();
+        match tx {
+            Some(tx) => {
+                if tx.send(val).is_ok() && self.capacity > 0 {
+                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+            None => panic!("send on closed channel"),
+        }
+    }
+
+    // A select case's send, or a ticker's: false for the nil channel or a
+    // full one, which aren't ready. A closed channel is ready, and sending
+    // on it panics.
     fn try_send(&self, val: T) -> bool {
         if self.is_nil() {
             return false;
         }
         let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.try_send(val).is_ok() {
-                if self.capacity > 0 {
-                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        match tx {
+            Some(tx) => {
+                if tx.try_send(val).is_ok() {
+                    if self.capacity > 0 {
+                        self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    true
+                } else {
+                    false
                 }
-                true
-            } else {
-                false
             }
-        } else {
-            false
+            None => panic!("send on closed channel"),
         }
     }
 
     fn recv(&self) -> Option<T> {
         if self.is_nil() {
-            return None;
+            Self::block_forever();
         }
         let value = self.rx.lock().unwrap().recv().ok();
         if value.is_some() && self.capacity > 0 {
@@ -905,7 +919,12 @@ impl<T> GoChannel<T> {
     }
 
     fn close(&self) {
-        *self.tx.lock().unwrap() = None;
+        if self.is_nil() {
+            panic!("close of nil channel");
+        }
+        if self.tx.lock().unwrap().take().is_none() {
+            panic!("close of closed channel");
+        }
     }
 
     fn is_nil(&self) -> bool {
@@ -1013,7 +1032,7 @@ impl Params {
 
 pub fn total(p: Arc<Mutex<Option<Params>>>) -> i64 {
     let mut sum = Arc::new(Mutex::new(Some(0i64)));
-    for mut i in 0..({ let __range_len = { let __recv = p.clone(); let __recv_ptr: *const Params = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Params }; let __result = unsafe { &*__recv_ptr }.len(); __result }; __range_len }) {
+    for mut i in 0..(({ let __range_len = { let __recv = p.clone(); let __recv_ptr: *const Params = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Params }; let __result = unsafe { &*__recv_ptr }.len(); __result }; __range_len }) as i64) {
         if { let __tmp_x = i; let __tmp_y = 0; __tmp_x == __tmp_y } {
         {
     let mut i = Arc::new(Mutex::new(Some(0i64)));

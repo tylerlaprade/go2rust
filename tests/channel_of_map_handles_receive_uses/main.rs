@@ -357,10 +357,10 @@ fn main() {
     { let new_val = ch.recv().unwrap_or_default(); later = new_val; };
     let mut ok: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
     ch.send(Arc::new(Mutex::new(None::<BTreeMap<String, Arc<Mutex<Option<i64>>>>>)));
-    match ch.recv() { Some(v) => { later = v; *ok.lock().unwrap() = Some(true); }, None => { later = Default::default(); *ok.lock().unwrap() = Some(false); } };
+    match ch.recv() { Some(__received) => { later = __received; *ok.lock().unwrap() = Some(true); }, None => { later = Default::default(); *ok.lock().unwrap() = Some(false); } };
     println!("{} {} {}", format!("{}", { let __nil_result = (*later.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     ch.close();
-    match ch.recv() { Some(v) => { later = v; *ok.lock().unwrap() = Some(true); }, None => { later = Default::default(); *ok.lock().unwrap() = Some(false); } };
+    match ch.recv() { Some(__received) => { later = __received; *ok.lock().unwrap() = Some(true); }, None => { later = Default::default(); *ok.lock().unwrap() = Some(false); } };
     println!("{} {}", format!("{}", { let __nil_result = (*later.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }
 

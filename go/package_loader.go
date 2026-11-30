@@ -204,6 +204,7 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 		// A program may name a variable nil, shadowing the predeclared nil.
 		if pkg != nil {
 			renameShadowingNilBindings(pkg.TypesInfo, pkg.Syntax)
+			renameLocalConstantsBoundAgain(pkg.TypesInfo, pkg.Syntax)
 		}
 	}
 	pl.monomorphizeMainPackage()

@@ -366,6 +366,20 @@ func parallelAssignTargetIsBareChannel(lhs ast.Expr) bool {
 	return ok && ident.Name != "_" && typeInfo != nil && isVarBare(ident.Name) && typeInfo.IsChannel(ident)
 }
 
+// parallelAssignTargetIsChannelField reports whether lhs, a target of
+// a, b = x, y, is a struct's channel field, which holds the bare channel,
+// as the cell closure_box.go gives a captured and rebound channel variable
+// does: __cell_c_1.v, n = other, 1 (#492).
+func parallelAssignTargetIsChannelField(lhs ast.Expr) bool {
+	sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || typeInfo.info == nil || !typeInfo.IsChannel(sel) {
+		return false
+	}
+	selection, ok := typeInfo.info.Selections[sel]
+	return ok && selection.Kind() == types.FieldVal
+}
+
 // parallelShortDeclDefinesChannel reports whether lhs, a name a, b := x, y
 // defines, is a channel variable with rhs its initializer.
 func parallelShortDeclDefinesChannel(lhs, rhs ast.Expr) bool {
@@ -2354,6 +2368,29 @@ func writeUnwrappedRangeTarget(out *strings.Builder, expr ast.Expr) {
 	} else {
 		TranspileExpressionContext(out, expr, RValue)
 	}
+}
+
+// integerRangeLimitRustType is the Rust type of the variable of a range
+// over the integer expr: i64 for an untyped constant or an int, and so on
+// for the other basic integer types. A defined integer type, which is a
+// newtype, has none, and its limit is written as it is.
+func integerRangeLimitRustType(expr ast.Expr) string {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return ""
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return ""
+	}
+	basic, ok := types.Unalias(typ).(*types.Basic)
+	if !ok || !isIntegerBasicKind(basic.Kind()) {
+		return ""
+	}
+	if basic.Info()&types.IsUntyped != 0 {
+		basic = types.Typ[types.Int]
+	}
+	return goTypesTypeToRust(basic)
 }
 
 // definedIntegerIsNewtype reports whether typ, a defined integer type, is a
@@ -15553,7 +15590,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeChannelExpression(out, unary.X)
 					out.WriteString(".recv() { Some(")
 					if valueTarget {
-						out.WriteString("v")
+						// Not v: the targets are written inside the arm,
+						// and one may be named v.
+						out.WriteString("__received")
 					} else {
 						out.WriteString("_")
 					}
@@ -15561,18 +15600,18 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					if valueTarget && isMapHandleRecv {
 						// The map variable takes the received handle.
 						out.WriteString(" ")
-						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "v", fnType, fileSet) {
-							writeReceivedMapHandleTarget(out, s.Lhs[0], "v")
+						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "__received", fnType, fileSet) {
+							writeReceivedMapHandleTarget(out, s.Lhs[0], "__received")
 						}
 					} else if valueTarget && parallelAssignTargetIsBareChannel(s.Lhs[0]) {
 						// A bare channel variable takes the received channel.
-						out.WriteString(" " + rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)) + " = v;")
+						out.WriteString(" " + rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)) + " = __received;")
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
-							out.WriteString(" = v;")
+							out.WriteString(" = __received;")
 						} else {
-							out.WriteString(" = Some(v);")
+							out.WriteString(" = Some(__received);")
 						}
 					}
 					if okTarget {
@@ -15949,8 +15988,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						out.WriteString(fmt.Sprintf("let __tmp_%d = ", i))
 						if preparedMapTargets[i].indexExpr != nil {
 							writeParallelMapAssignmentTempValue(out, preparedMapTargets[i].indexExpr, rhs)
-						} else if parallelAssignTargetIsBareChannel(s.Lhs[i]) {
-							// A bare channel variable takes the bare channel.
+						} else if parallelAssignTargetIsBareChannel(s.Lhs[i]) || parallelAssignTargetIsChannelField(s.Lhs[i]) {
+							// A bare channel variable, or a struct's channel
+							// field, takes the bare channel.
 							writeChannelAssignmentValue(out, rhs)
 						} else {
 							writeParallelAssignmentTempValueForTarget(out, s.Lhs[i], rhs)
@@ -15965,6 +16005,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							writeParallelAssignmentPreparedIndexTargetLine(out, preparedIndexTargets[i], fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						} else if parallelAssignTargetIsBareChannel(lhs) {
 							out.WriteString(indent + "    " + rustIdentForUseWithCapture(lhs.(*ast.Ident)) + fmt.Sprintf(" = __tmp_%d;\n", i))
+						} else if parallelAssignTargetIsChannelField(lhs) {
+							out.WriteString(indent + "    ")
+							writeChannelAssignmentTarget(out, lhs)
+							out.WriteString(fmt.Sprintf(" = __tmp_%d;\n", i))
 						} else {
 							writeParallelAssignmentTargetLine(out, lhs, fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						}
@@ -18435,7 +18479,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 				var rangeLimit strings.Builder
 				writeIntegerRangeLimit(&rangeLimit, s.X)
+				// The limit carries the range's Go type, int for a constant
+				// or a len, so the variable is that type and not one Rust
+				// infers from the body (#484).
+				limitType := integerRangeLimitRustType(s.X)
+				if limitType != "" {
+					out.WriteString("(")
+				}
 				writeRangeLengthDroppingTemporaries(out, rangeLimit.String())
+				if limitType != "" {
+					out.WriteString(") as " + limitType)
+				}
 				out.WriteString(")")
 				if named != nil && s.Key != nil {
 					out.WriteString(").map(|__range_value| ")
@@ -18768,6 +18822,15 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		currentLoopDepth++
 		var rangeBodyLastPos token.Pos = s.Body.Lbrace
 		var captureShadowRestores []func()
+		// The variables the range declares shadow a captured variable of
+		// their name in the body, as := does: the body reads the range's.
+		if s.Tok == token.DEFINE {
+			for _, e := range []ast.Expr{s.Key, s.Value} {
+				if ident, ok := e.(*ast.Ident); ok && ident.Name != "_" {
+					captureShadowRestores = append(captureShadowRestores, suppressCaptureRename(ident.Name))
+				}
+			}
+		}
 		for i, stmt := range s.Body.List {
 			out.WriteString("        ")
 			TranspileStatement(out, stmt, fnType, fileSet, comments, &rangeBodyLastPos, "        ")

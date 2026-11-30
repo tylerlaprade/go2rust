@@ -913,9 +913,9 @@ fn main() {
     { let mut guard = __go_shadowed_nil_.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     { let __go_print_arg_1 = describe(__go_shadowed_nil_.clone()); let __go_print_value = println!("{} {}", format!("{}", { let __v = (*__go_shadowed_nil_.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
     {
-        const __go_shadowed_nil_: &'static str = "const";
+        const nil_const: &'static str = "const";
 
-        println!("{}", format!("{}", __go_shadowed_nil_));
+        println!("{}", format!("{}", nil_const));
     }
     let mut p: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(None));
     println!("{}", format!("{}", (*describe(p.clone()).borrow().as_ref().unwrap())));

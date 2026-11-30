@@ -92,8 +92,8 @@ func main() {
 `)
 	body := rust[strings.Index(rust, "fn main()"):]
 	for _, want := range []string{
-		"Some(v) => { { let new_val = v; global.set(new_val); }",
-		"= Some(Counts(v));",
+		"Some(__received) => { { let new_val = __received; global.set(new_val); }",
+		"= Some(Counts(__received));",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q:\n%s", want, body)
@@ -116,7 +116,7 @@ func main() {
 }
 `)
 	body := rust[strings.Index(rust, "fn main()"):]
-	if strings.Contains(body, "{ p = v;") || !strings.Contains(body, "let __cloned_val = { let __guard = v") {
+	if strings.Contains(body, "{ p = __received;") || !strings.Contains(body, "let __cloned_val = { let __guard = __received") {
 		t.Fatalf("the map p points to should take the received map:\n%s", body)
 	}
 }
@@ -167,7 +167,7 @@ func main() {
 }
 `)
 	body := rust[strings.Index(rust, "fn main()"):]
-	if strings.Contains(body, "].clone() = v") || strings.Count(body, "let __recv_map = v;") != 2 {
+	if strings.Contains(body, "].clone() = __received") || strings.Count(body, "let __recv_map = __received;") != 2 {
 		t.Fatalf("each slot should take the received map through a temporary:\n%s", body)
 	}
 }

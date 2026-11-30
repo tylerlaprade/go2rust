@@ -1,0 +1,11 @@
+[package]
+name = "alias_of_defined_scalar_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "alias_of_defined_scalar_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
