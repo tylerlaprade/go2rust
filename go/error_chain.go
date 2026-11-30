@@ -84,56 +84,91 @@ func writeErrorChainUnwrapArmsForPackage(arms *strings.Builder, pkg *types.Packa
 	}
 }
 
-// errorValueEqualityArms writes, for each comparable error type of the
-// package and of the translated packages it imports whose value is the
-// error, such as type Code int with an Error method, the step of
-// go_error_value_eq that compares two errors of that type by value, as ==
-// on two errors does in Go. A pointer error is the same error only when it
-// is the same pointer.
+// errorValueEqualityArms writes, for each error type that errors compare
+// by value (valueComparedErrorTypes), the step of go_error_value_eq that
+// compares two errors of that type by value, as == on two errors does in
+// Go. A pointer error is the same error only when it is the same pointer.
 func errorValueEqualityArms() string {
-	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.pkg == nil {
-		return ""
-	}
 	var arms strings.Builder
-	writeErrorValueEqualityArmsForPackage(&arms, typeInfo.pkg, true)
+	for _, named := range valueComparedErrorTypes() {
+		if pointerBoxedErrorTypes[named.Obj()] {
+			continue
+		}
+		rustType := goTypesTypeToRust(named)
+		arms.WriteString("    if let (Some(__a), Some(__b)) = (e.downcast_ref::<")
+		arms.WriteString(rustType)
+		arms.WriteString(">(), target.downcast_ref::<")
+		arms.WriteString(rustType)
+		arms.WriteString(">()) { return __a == __b; }\n")
+	}
+	return arms.String()
+}
+
+// pointerBoxedErrorTypes holds the error types whose pointers the program
+// boxes as errors. A *Pair error is boxed as the Pair it points to, and two
+// pointers to equal Pairs are not one error, so Pair errors are compared as
+// the same error only.
+var pointerBoxedErrorTypes = map[types.Object]bool{}
+
+// valueComparedErrorTypes gives the error types that == on errors and
+// errors.Is compare by value: comparable types with a value-receiver Error
+// method, type Code int or a struct of comparable fields, of the package
+// being written and the translated packages it imports. One whose value
+// holds an interface is left out, as is one DCE pruned.
+func valueComparedErrorTypes() []*types.Named {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return nil
+	}
+	pkgs := []*types.Package{typeInfo.pkg}
 	if ctx := GetTranspileContext(); ctx != nil && ctx.PackageMapping != nil {
 		imports := append([]*types.Package(nil), typeInfo.pkg.Imports()...)
 		sort.Slice(imports, func(i, j int) bool { return imports[i].Path() < imports[j].Path() })
 		for _, imported := range imports {
 			if _, mapped := ctx.PackageMapping[imported.Path()]; mapped {
-				writeErrorValueEqualityArmsForPackage(&arms, imported, false)
+				pkgs = append(pkgs, imported)
 			}
 		}
 	}
-	return arms.String()
+	errorIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
+	var result []*types.Named
+	for i, pkg := range pkgs {
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			typeName, ok := scope.Lookup(name).(*types.TypeName)
+			if !ok || typeName.IsAlias() || (i > 0 && !typeName.Exported()) || sourceMappedDeclIsPruned(typeName) {
+				continue
+			}
+			named, ok := typeName.Type().(*types.Named)
+			if !ok || named.TypeParams().Len() > 0 {
+				continue
+			}
+			switch named.Underlying().(type) {
+			case *types.Interface, *types.Pointer:
+				continue
+			}
+			if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) {
+				continue
+			}
+			result = append(result, named)
+		}
+	}
+	return result
 }
 
-// comparableValueErrorStructTypes names the struct types of the package
-// being written that == on errors and errors.Is compare by value:
-// comparable, with value receiver Error methods.
-func comparableValueErrorStructTypes() map[string]bool {
-	names := map[string]bool{}
+// markValueComparedErrorStructs marks the error structs errors compare by
+// value comparable, with the package structs their fields hold, so they
+// derive PartialEq.
+func markValueComparedErrorStructs(comparable map[string]bool) {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil {
-		return names
+		return
 	}
-	errorIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
-	scope := typeInfo.pkg.Scope()
-	for _, name := range scope.Names() {
-		typeName, ok := scope.Lookup(name).(*types.TypeName)
-		if !ok || typeName.IsAlias() {
-			continue
-		}
-		named, ok := typeName.Type().(*types.Named)
-		if !ok || named.TypeParams().Len() > 0 {
-			continue
-		}
-		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Implements(named, errorIface) && types.Comparable(named) && !typeHoldsInterface(named, nil) {
-			names[name] = true
+	for _, named := range valueComparedErrorTypes() {
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && named.Obj().Pkg() == typeInfo.pkg {
+			markComparableStructWithFields(comparable, named, typeInfo.pkg)
 		}
 	}
-	return names
 }
 
 // typeHoldsInterface reports whether a value of typ holds an interface, as
@@ -161,34 +196,6 @@ func typeHoldsInterface(typ types.Type, seen map[types.Type]bool) bool {
 		return typeHoldsInterface(t.Elem(), seen)
 	}
 	return false
-}
-
-func writeErrorValueEqualityArmsForPackage(arms *strings.Builder, pkg *types.Package, current bool) {
-	errorIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
-	scope := pkg.Scope()
-	for _, name := range scope.Names() {
-		typeName, ok := scope.Lookup(name).(*types.TypeName)
-		if !ok || typeName.IsAlias() || (!current && !typeName.Exported()) {
-			continue
-		}
-		named, ok := typeName.Type().(*types.Named)
-		if !ok || named.TypeParams().Len() > 0 {
-			continue
-		}
-		switch named.Underlying().(type) {
-		case *types.Interface, *types.Pointer:
-			continue
-		}
-		if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) {
-			continue
-		}
-		rustType := goTypesTypeToRust(named)
-		arms.WriteString("    if let (Some(__a), Some(__b)) = (e.downcast_ref::<")
-		arms.WriteString(rustType)
-		arms.WriteString(">(), target.downcast_ref::<")
-		arms.WriteString(rustType)
-		arms.WriteString(">()) { return __a == __b; }\n")
-	}
 }
 
 // goErrorValueEqCode is go_error_value_eq with the comparisons of arms, in
@@ -274,10 +281,6 @@ fn go_native_error_is(err: &ERR, target: &ERR) -> bool {
 }
 `
 	}
-	valueEq := ""
-	if valueArms != "" {
-		valueEq = goErrorValueEqCode(valueArms)
-	}
 	code := `
 // An error that wraps others: fmt.Errorf with %w, or errors.Join. many is
 // true when it wraps more than one, and then errors.Unwrap does not see it.
@@ -333,7 +336,7 @@ fn go_errors_unwrap(err: Option<ERR>) -> Option<ERR> {
     let mut stack: Vec<ERR> = Vec::new();
 USER_ARMS    stack.pop()
 }
-` + nativeIs + valueEq + `
+` + nativeIs + `
 // Two errors are the same error when they point to the same value, as ==
 // on two errors is written.
 fn go_errors_is(err: Option<ERR>, target: Option<ERR>) -> bool {

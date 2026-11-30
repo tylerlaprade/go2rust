@@ -4773,7 +4773,7 @@ func writeSwitchGoErrorCaseComparison(out *strings.Builder, switchVal string, ca
 			return
 		}
 	}
-	if !isGoErrorType(caseType) && !isConcreteGoErrorValue(caseType) {
+	if !isGoErrorType(caseType) && (!isConcreteGoErrorValue(caseType) || types.IsInterface(caseType)) {
 		out.WriteString(`unimplemented!("type info required for error switch case")`)
 		return
 	}
@@ -9477,13 +9477,21 @@ func concreteGoErrorConversionOperand(expr ast.Expr, typeInfo *TypeInfo) (ast.Ex
 func writeConcreteErrorValue(out *strings.Builder, expr ast.Expr) {
 	if unary, ok := expr.(*ast.UnaryExpr); ok && unary.Op == token.AND {
 		if composite, ok := unary.X.(*ast.CompositeLit); ok {
+			if typeInfo := GetTypeInfo(); typeInfo != nil {
+				if named, ok := types.Unalias(typeInfo.GetType(composite)).(*types.Named); ok {
+					pointerBoxedErrorTypes[named.Obj()] = true
+				}
+			}
 			TranspileExpressionContext(out, composite, AddressOf)
 			return
 		}
 	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		if typ := typeInfo.GetType(expr); typ != nil && isConcreteGoErrorValue(typ) {
-			if _, ok := types.Unalias(typ).(*types.Pointer); ok {
+			if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+				if named, ok := types.Unalias(ptr.Elem()).(*types.Named); ok {
+					pointerBoxedErrorTypes[named.Obj()] = true
+				}
 				out.WriteString("(*")
 				TranspileExpressionContext(out, expr, LValue)
 				WriteBorrowMethod(out, false)
@@ -9497,6 +9505,17 @@ func writeConcreteErrorValue(out *strings.Builder, expr ast.Expr) {
 			if writeExpressionForExpectedTypesType(out, expr, named) {
 				return
 			}
+		}
+	}
+	// failure() returns its Failure in a cell: the error is the value.
+	if call, ok := ast.Unparen(expr).(*ast.CallExpr); ok {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !typeInfo.IsTypeConversion(call) {
+			out.WriteString("{ let __v = ")
+			TranspileExpression(out, call)
+			out.WriteString("; let __owned = (*__v")
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap()).clone(); __owned }")
+			return
 		}
 	}
 	if !writeOwnedExpressionValue(out, expr) {

@@ -601,7 +601,8 @@ func (ht *HelperTracker) GenerateHelpers() string {
 
 	if ht.needsGoErrorChain {
 		generateGoErrorChainHelper(&result)
-	} else if ht.needsGoErrorValueEq {
+	}
+	if ht.needsGoErrorValueEq || (ht.needsGoErrorChain && errorValueEqualityArms() != "") {
 		generateGoErrorValueEqHelper(&result)
 	}
 
@@ -783,11 +784,16 @@ func (ht *HelperTracker) generateHelperModule(publicHelpers bool) string {
 	defer func() {
 		generatingPublicHelpers = prevPublicHelpers
 	}()
-	SetTranspileContext(&TranspileContext{
+	helperCtx := &TranspileContext{
 		File:    fileState,
 		Imports: imports,
 		Helpers: &helperCopy,
-	})
+	}
+	if parentCtx != nil {
+		// The error helpers name the translated packages' error types.
+		helperCtx.PackageMapping = parentCtx.PackageMapping
+	}
+	SetTranspileContext(helperCtx)
 	helpersStr := helperCopy.GenerateHelpers()
 	SetTranspileContext(parentCtx)
 
@@ -956,7 +962,7 @@ func (ht *HelperTracker) ImportNames() []string {
 	if ht.needsGoErrorChain {
 		add("GoWrapError", "go_error_wrap", "go_errors_join", "go_error_chain", "go_errors_unwrap", "go_errors_is")
 	}
-	if ht.needsGoErrorValueEq {
+	if ht.needsGoErrorValueEq || (ht.needsGoErrorChain && errorValueEqualityArms() != "") {
 		add("go_error_value_eq")
 	}
 	if ht.needsGoSprintf {
