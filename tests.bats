@@ -5512,6 +5512,10 @@ run_xfail_test() {
     run_test "tests/sync_pool_zero_value"
 }
 
+@test "taken_type_names_across_packages" {
+    run_test "tests/taken_type_names_across_packages"
+}
+
 @test "text_tabwriter_from_source" {
     run_test "tests/text_tabwriter_from_source"
 }

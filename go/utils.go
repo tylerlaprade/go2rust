@@ -435,19 +435,34 @@ func packageTypeName(pkgPath, s string) (*types.TypeName, bool) {
 	}
 	pkg := typeInfo.pkg
 	if pkgPath != "" && pkg.Path() != pkgPath {
-		pkg = nil
-		for _, imported := range typeInfo.pkg.Imports() {
-			if imported.Path() == pkgPath {
-				pkg = imported
-				break
-			}
-		}
+		pkg = importedPackage(typeInfo.pkg, pkgPath)
 		if pkg == nil {
 			return nil, false
 		}
 	}
 	typeName, ok := pkg.Scope().Lookup(s).(*types.TypeName)
 	return typeName, ok
+}
+
+// importedPackage finds the package at path among those from imports,
+// directly or through other packages: a type of c can reach main through b.
+func importedPackage(from *types.Package, path string) *types.Package {
+	seen := map[*types.Package]bool{from: true}
+	queue := []*types.Package{from}
+	for len(queue) > 0 {
+		pkg := queue[0]
+		queue = queue[1:]
+		for _, imported := range pkg.Imports() {
+			if imported.Path() == path {
+				return imported
+			}
+			if !seen[imported] {
+				seen[imported] = true
+				queue = append(queue, imported)
+			}
+		}
+	}
+	return nil
 }
 
 // packageTypeIsInterface reports whether the package at pkgPath declares an
