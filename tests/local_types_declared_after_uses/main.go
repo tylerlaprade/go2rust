@@ -169,6 +169,21 @@ func syntax() {
 	fmt.Printf("%#v\n", *p)
 }
 
+// A variable named like a local type its block imports takes another
+// Rust name.
+func bindingNamedLikeType() {
+	type T int
+	{
+		T := 1
+		fmt.Println(T)
+	}
+	var x T = 2
+	for T := 0; T < 2; T++ {
+		fmt.Print(T, " ")
+	}
+	fmt.Println(x)
+}
+
 func main() {
 	before()
 	shadowSlice()
@@ -187,4 +202,5 @@ func main() {
 	var r read_value = 2
 	f := func() int { return readValue() * 2 }
 	fmt.Println(r, readValue(), Holder{3}.get(), f())
+	bindingNamedLikeType()
 }
