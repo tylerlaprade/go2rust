@@ -407,6 +407,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Named scalar newtypes usable across generated modules | ✅ |
 | └ Named scalar equality comparisons | ✅ |
 | └ Scalar type definitions declared in a function | ✅ |
+| └ Function-local scalar types that share a name with another type | ✅ |
 | └ Instantiated generic function type aliases | ✅ |
 | └ Generic functions and types, written once per instantiation | ✅ |
 | └ Numeric conversions from literals and expressions | ✅ |

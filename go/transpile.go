@@ -4206,6 +4206,9 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	// does not depend on the files written before it.
 	receiveAssignmentTempCount = 0
 	stripCallSelectorParens(file)
+	if typeInfo != nil {
+		scopeLocalTypeDeclarations(typeInfo.info, []*ast.File{file})
+	}
 	// Each file numbers its operand temporaries from 1, so a file's Rust
 	// does not depend on the files written before it.
 	binaryRightOperandTempCount = 0
@@ -5030,6 +5033,9 @@ func writeNamedGoTypeParamFieldCloneTraitImpls(out *strings.Builder, first *bool
 		}
 		*first = false
 		rustName := RustTypeNameForUse(typeSpec.Name.Name)
+		if isLocalScalarNewtype(obj) && !localScalarTypeIsHoisted(obj) {
+			rustName = localScalarTypeModuleName(obj) + "::" + rustName
+		}
 		out.WriteString("impl GoValueClone for ")
 		out.WriteString(rustName)
 		out.WriteString(" {\n    fn go_value_clone(&self) -> Self { self")
@@ -5147,6 +5153,56 @@ func hoistLocalTypeDecl(typeSpec *ast.TypeSpec, genDecl *ast.GenDecl) {
 	}{typeSpec, genDecl})
 }
 
+// localScalarTypeModules names the module each function-local defined basic
+// type that is not hoisted under its own name is declared in.
+var localScalarTypeModules = map[types.Object]string{}
+
+// localScalarTypeModuleCounts counts the modules of each package's types in
+// localScalarTypeModules, which number its modules from 1.
+var localScalarTypeModuleCounts = map[*types.Package]int{}
+
+// hoistedLocalTypeModules is the set of the modules hoistedLocalTypeDecls
+// declares for the file being written.
+var hoistedLocalTypeModules = map[string]bool{}
+
+// localScalarTypeModuleName returns the name of the module the
+// function-local defined basic type obj is declared in when another type
+// of the package has its name.
+func localScalarTypeModuleName(obj types.Object) string {
+	if name, ok := localScalarTypeModules[obj]; ok {
+		return name
+	}
+	localScalarTypeModuleCounts[obj.Pkg()]++
+	name := fmt.Sprintf("__go_local_type_%d", localScalarTypeModuleCounts[obj.Pkg()])
+	localScalarTypeModules[obj] = name
+	return name
+}
+
+// hoistLocalTypeDeclInModule declares the function-local defined type of
+// typeSpec at the top level, in a module of its own, and returns the
+// module's name. type T int in two functions is two tuple structs named
+// T, which the top-level helpers name by their modules and each function
+// imports its own of.
+func hoistLocalTypeDeclInModule(typeSpec *ast.TypeSpec, genDecl *ast.GenDecl, obj types.Object) string {
+	moduleName := localScalarTypeModuleName(obj)
+	if hoistedLocalTypeModules[moduleName] {
+		return moduleName
+	}
+	hoistedLocalTypeModules[moduleName] = true
+	var decl strings.Builder
+	decl.WriteString("pub mod ")
+	decl.WriteString(moduleName)
+	decl.WriteString(" {\n#[allow(unused_imports)]\nuse super::*;\n\n")
+	TranspileTypeDecl(&decl, typeSpec, genDecl)
+	decl.WriteString("\n}")
+	hoistedLocalTypeDecls = append(hoistedLocalTypeDecls, decl.String())
+	hoistedLocalTypeSpecs = append(hoistedLocalTypeSpecs, struct {
+		spec *ast.TypeSpec
+		decl *ast.GenDecl
+	}{typeSpec, genDecl})
+	return moduleName
+}
+
 // writeHoistedLocalTypeDecls writes the hoisted declarations and returns
 // their type specs, which the trait-impl passes take with the file's own.
 func writeHoistedLocalTypeDecls(body *strings.Builder, first *bool) []struct {
@@ -5163,6 +5219,7 @@ func writeHoistedLocalTypeDecls(body *strings.Builder, first *bool) []struct {
 	specs := hoistedLocalTypeSpecs
 	hoistedLocalTypeDecls = nil
 	hoistedLocalTypeNames = map[string]bool{}
+	hoistedLocalTypeModules = map[string]bool{}
 	hoistedLocalTypeSpecs = nil
 	return specs
 }

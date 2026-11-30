@@ -949,6 +949,9 @@ func namedTypeHasGoStringMethod(typeName string) bool {
 	if IsStringerImplType(typeName) {
 		return true
 	}
+	if shadowedPackageTypeNames[typeName] > 0 {
+		return false
+	}
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
 		return false
@@ -4471,8 +4474,13 @@ func registerPackageTypeModuleNamesForFile(pkgState *PackageState, file *ast.Fil
 		pkgState.MethodDeclModuleNames = make(map[*ast.FuncDecl]string)
 	}
 	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok {
-			registerFunctionLocalTypeModuleNames(pkgState, fn, moduleName)
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
+			registerFunctionLocalTypeModuleNames(pkgState, fn.Body, moduleName)
+		}
+		if genDecl, ok := decl.(*ast.GenDecl); ok && genDecl.Tok == token.VAR {
+			// var x = func() any { type Level int; ... }() declares Level
+			// in a function too (#507).
+			registerFunctionLocalTypeModuleNames(pkgState, genDecl, moduleName)
 		}
 		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv != nil {
 			pkgState.MethodDeclModuleNames[fn] = moduleName
@@ -4493,25 +4501,22 @@ func registerPackageTypeModuleNamesForFile(pkgState *PackageState, file *ast.Fil
 }
 
 // registerFunctionLocalTypeModuleNames records the module of the file a
-// function is in for each type declared in its body: a defined basic type
-// declared there whose name is the package's only one is hoisted to the
-// top level of that module, where the package helpers name it by its path,
-// as they do a package-level type.
-func registerFunctionLocalTypeModuleNames(pkgState *PackageState, fn *ast.FuncDecl, moduleName string) {
-	if fn.Body == nil {
-		return
-	}
+// function is in for each type declared in its body, or in the function
+// literals of a package-level var declaration: a defined basic type
+// declared there is hoisted to the top level of that module, where the
+// package helpers name it by its path, as they do a package-level type.
+func registerFunctionLocalTypeModuleNames(pkgState *PackageState, body ast.Node, moduleName string) {
 	if pkgState.LocalTypeModuleNames == nil {
-		pkgState.LocalTypeModuleNames = make(map[string]string)
+		pkgState.LocalTypeModuleNames = make(map[token.Pos]string)
 	}
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
+	ast.Inspect(body, func(n ast.Node) bool {
 		genDecl, ok := n.(*ast.GenDecl)
 		if !ok || genDecl.Tok != token.TYPE {
 			return true
 		}
 		for _, spec := range genDecl.Specs {
 			if typeSpec, ok := spec.(*ast.TypeSpec); ok && typeSpec.Name != nil {
-				pkgState.LocalTypeModuleNames[typeSpec.Name.Name] = moduleName
+				pkgState.LocalTypeModuleNames[typeSpec.Name.Pos()] = moduleName
 			}
 		}
 		return true
@@ -10552,6 +10557,9 @@ func getMethodReceiverType(fn *ast.FuncDecl) string {
 }
 
 func methodsForReceiverType(receiverType string) []*ast.FuncDecl {
+	if shadowedPackageTypeNames[receiverType] > 0 {
+		return nil
+	}
 	if receiverType != "" {
 		if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && len(ctx.Package.MethodsByType[receiverType]) > 0 {
 			return ctx.Package.MethodsByType[receiverType]
