@@ -255,7 +255,7 @@ fn main() {
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let (mut ctx, mut cancel) = context::with_timeout(context::background().clone(), Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((1 as i64 * time::SECOND) as i64))))))));
+        let (mut ctx, mut cancel) = context::with_timeout(context::background().clone(), Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((1 as i64 * time::SECOND) as i64))))))));
         let mut cancel = Arc::new(Mutex::new(GoFuncValue::go_func_value(&cancel)));
         let cancel_defer_captured = Arc::new(Mutex::new((*cancel.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
         {
@@ -265,7 +265,7 @@ fn main() {
             )
         };
     }));
-        let mut operationDone = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((500 as i64 * time::MILLISECOND) as i64))))))));
+        let mut operationDone = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((500 as i64 * time::MILLISECOND) as i64))))))));
         {
     let __go_select_channel_0 = operationDone.clone();
     let __go_select_channel_1 = (*ctx.lock().unwrap().as_ref().unwrap()).done().clone();

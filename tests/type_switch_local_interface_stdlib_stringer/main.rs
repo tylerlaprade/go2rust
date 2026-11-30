@@ -138,9 +138,9 @@ impl Clone for Box<dyn stringer + Send + Sync> {
     }
 }
 
-impl stringer for time::r#mod::Duration {
+impl stringer for time::r#mod::Duration_ {
     fn string(&mut self) -> Arc<Mutex<Option<String>>> {
-        <time::r#mod::Duration>::string(self)
+        <time::r#mod::Duration_>::string(self)
     }
     fn __go_clone_box_stringer(&self) -> Box<dyn stringer + Send + Sync> {
         Box::new(self.clone()) as Box<dyn stringer + Send + Sync>
@@ -149,7 +149,7 @@ impl stringer for time::r#mod::Duration {
         self
     }
     fn __go_eq_stringer(&self, other: &(dyn stringer + Send + Sync)) -> bool {
-        if let Some(_other) = other.__go_as_any().downcast_ref::<time::r#mod::Duration>() {
+        if let Some(_other) = other.__go_as_any().downcast_ref::<time::r#mod::Duration_>() {
             false
         } else {
             false
@@ -226,8 +226,8 @@ pub fn stringify(v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex
         }
         __any
     });
-    if _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Duration>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Month>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Weekday>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<time::zoneinfo::Location>()).is_some() {
-        let s: Arc<Mutex<Option<Box<dyn stringer + Send + Sync>>>> = if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Duration>()) {
+    if _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Duration_>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Month>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Weekday>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<time::zoneinfo::Location>()).is_some() {
+        let s: Arc<Mutex<Option<Box<dyn stringer + Send + Sync>>>> = if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Duration_>()) {
             Arc::new(Mutex::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
         } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Month>()) {
             Arc::new(Mutex::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
@@ -263,5 +263,5 @@ fn main() {
     ::math_bits::__go_init_all();
     ::time::__go_init_all();
 
-    println!("{} {} {} {}", format!("{}", (*stringify(Arc::new(Mutex::new(Some(Box::new(time::r#mod::Duration(Arc::new(Mutex::new(Some(time::SECOND as i64))))) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(Mutex::new(Some(Box::new("x".to_string()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(Mutex::new(None::<Box<dyn Any + Send + Sync>>))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(Mutex::new(Some(Box::new(3i64) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {} {}", format!("{}", (*stringify(Arc::new(Mutex::new(Some(Box::new(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::SECOND as i64))))) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(Mutex::new(Some(Box::new("x".to_string()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(Mutex::new(None::<Box<dyn Any + Send + Sync>>))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(Mutex::new(Some(Box::new(3i64) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
 }

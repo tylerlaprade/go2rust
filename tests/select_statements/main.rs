@@ -131,7 +131,7 @@ pub fn basic_select() {
     let mut ch2 = GoChannel::<String>::new();
     let ch1_thread = ch1.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));;
         ch1_thread.send("from ch1".to_string());;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
@@ -141,7 +141,7 @@ pub fn basic_select() {
     });
     let ch2_thread = ch2.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((200 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((200 as i64 * time::MILLISECOND) as i64))))))));;
         ch2_thread.send("from ch2".to_string());;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
@@ -174,10 +174,10 @@ pub fn basic_select() {
 
 pub fn select_with_timeout() {
     let mut ch = GoChannel::<String>::new();
-    let mut timeout = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));
+    let mut timeout = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));
     let ch_thread = ch.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((300 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((300 as i64 * time::MILLISECOND) as i64))))))));;
         ch_thread.send("delayed message".to_string());;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
@@ -255,19 +255,19 @@ pub fn select_loop() {
     let mut quit = GoChannel::<bool>::new();
     let ch1_thread = ch1.clone(); let ch2_thread = ch2.clone(); let quit_thread = quit.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
         ch1_thread.send(0);;
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
         ch2_thread.send(10);;
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
         ch1_thread.send(1);;
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
         ch2_thread.send(11);;
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
         ch1_thread.send(2);;
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
         ch2_thread.send(12);;
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
         quit_thread.send(true);;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };

@@ -971,7 +971,7 @@ func writeGoSliceHeaderAssignment(out *strings.Builder, s *ast.AssignStmt) bool 
 		// A map entry's cell that a range binds, which holds None for a
 		// nil slice (#367).
 		out.WriteString("GoSliceHeader::go_slice_header(&")
-		out.WriteString(ident.Name)
+		out.WriteString(RustIdentForUse(ident))
 		out.WriteString(")")
 	} else if _, _, named := namedSliceTypeForExpr(rhs); named {
 		// A value of a defined slice type, type Items []int, is the
