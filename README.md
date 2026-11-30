@@ -263,6 +263,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Interface definitions | ✅ |
 | └ Interface embedding (methods inherited from embedded interfaces are callable on the outer trait object) | ✅ |
 | └ Empty interface{} | ✅ |
+| └ Named empty interfaces and aliases of interface{} | ✅ |
+| └ Interfaces named like Rust imports (Display, Debug, Formatter, Any) | ✅ |
 | └ Named `any` returns default to nil | ✅ |
 | └ Selector fields returned as `any` preserve the interface handle | ✅ |
 | └ Existing `any` values assigned to `any` fields preserve the interface handle | ✅ |

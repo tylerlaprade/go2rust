@@ -3163,7 +3163,8 @@ func packageLocalInterfaceNames(fileInterfaces map[string]*ast.InterfaceType) []
 			if !ok {
 				continue
 			}
-			if _, ok := named.Underlying().(*types.Interface); ok {
+			// type Empty interface{} has no trait to implement.
+			if intf, ok := named.Underlying().(*types.Interface); ok && !intf.Empty() {
 				add(name)
 			}
 		}
@@ -3604,7 +3605,7 @@ func writeAssignableInterfaceObjectAdapters(out *strings.Builder, ifaceName stri
 
 func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedName string, embeddedIface *types.Interface, delegateEquality bool) {
 	out.WriteString("\n\nimpl ")
-	out.WriteString(embeddedName)
+	out.WriteString(rustInterfaceTraitName(embeddedName))
 	out.WriteString(" for ")
 	out.WriteString(rustLocalInterfaceTraitObject(ifaceName))
 	out.WriteString(" {\n")
@@ -3820,7 +3821,7 @@ func writeAnonymousStructEmbeddedInterfaceImpls(out *strings.Builder, typeName s
 		seen[ifaceName] = true
 		fieldName := rustStructFieldName(ast.NewIdent(getEmbeddedFieldName(field.Type)), fieldIndex, 0)
 		out.WriteString("\n\nimpl ")
-		out.WriteString(ifaceName)
+		out.WriteString(rustInterfaceTraitName(ifaceName))
 		out.WriteString(" for ")
 		out.WriteString(typeName)
 		out.WriteString(" {\n")
@@ -4035,7 +4036,7 @@ func writeFunctionTypeEmbeddedInterfaceImpls(out *strings.Builder, funcTypeName,
 func writeFunctionTypeInterfaceTraitImpl(out *strings.Builder, funcTypeName, wrapperName, ifaceName string, iface *types.Interface) {
 	traitSnake := traitMethodSuffix(ifaceName)
 	out.WriteString("impl ")
-	out.WriteString(ifaceName)
+	out.WriteString(rustInterfaceTraitName(ifaceName))
 	out.WriteString(" for ")
 	out.WriteString(wrapperName)
 	out.WriteString(" {\n")
@@ -4179,7 +4180,7 @@ func writePointerLocalInterfaceWrapper(out *strings.Builder, typeName, ifaceName
 	}
 
 	out.WriteString("impl ")
-	out.WriteString(ifaceName)
+	out.WriteString(rustInterfaceTraitName(ifaceName))
 	out.WriteString(" for ")
 	out.WriteString(wrapperName)
 	out.WriteString(" {\n")
@@ -4740,7 +4741,11 @@ func registerPackageTypeFact(typeSpec *ast.TypeSpec) {
 
 	_, isStruct := typeSpec.Type.(*ast.StructType)
 	if _, isInterface := typeSpec.Type.(*ast.InterfaceType); isInterface {
-		RegisterInterfaceType(typeSpec.Name.Name)
+		// type Empty interface{} is any by another name, a boxed Any, with
+		// no trait of its own.
+		if !isEmptyInterfaceExpr(typeSpec.Type) {
+			RegisterInterfaceType(typeSpec.Name.Name)
+		}
 		return
 	}
 	if !isStruct {
@@ -6728,6 +6733,21 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		emitStructTypeDeclBody(out, typeSpec, t)
 
 	case *ast.InterfaceType:
+		if isEmptyInterfaceExpr(t) {
+			// type Empty interface{} is any by another name: its values
+			// are boxed Any values, with no trait to implement. An alias,
+			// type Thing = interface{}, is any's cell, as an alias of
+			// another type is that type's.
+			if typeSpec.Assign != 0 {
+				out.WriteString("pub type ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" = ")
+				out.WriteString(GoTypeToRust(t))
+				out.WriteString(";\n")
+				RegisterTypeAlias(typeSpec.Name.Name)
+			}
+			return
+		}
 		// Generate a trait for the interface
 		// Add Display plus Any so trait object equality can downcast.
 		// Embedded named local interfaces become Rust supertraits so that
@@ -6740,7 +6760,7 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		out.WriteString(":")
 		for _, st := range embeddedTraits {
 			out.WriteString(" ")
-			out.WriteString(st)
+			out.WriteString(rustInterfaceTraitName(st))
 			out.WriteString(" +")
 		}
 		out.WriteString(" std::fmt::Display + Any {\n")

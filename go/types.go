@@ -35,6 +35,9 @@ func isEmptyInterfaceExpr(expr ast.Expr) bool {
 	if ident, ok := expr.(*ast.Ident); ok && ident.Name == "any" {
 		return true
 	}
+	if isNamedEmptyInterfaceTypeExpr(expr) {
+		return true
+	}
 	intf, ok := expr.(*ast.InterfaceType)
 	if !ok {
 		return false
@@ -43,6 +46,35 @@ func isEmptyInterfaceExpr(expr ast.Expr) bool {
 		return true
 	}
 	return len(intf.Methods.List) == 0
+}
+
+// isNamedEmptyInterfaceTypeExpr reports whether expr names a defined empty
+// interface, Empty in type Empty interface{}, which is any by another name.
+func isNamedEmptyInterfaceTypeExpr(expr ast.Expr) bool {
+	var name *ast.Ident
+	switch e := expr.(type) {
+	case *ast.Ident:
+		name = e
+	case *ast.SelectorExpr:
+		name = e.Sel
+	default:
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	// expr names a type, not a value of one.
+	typeName, ok := typeInfo.info.Uses[name].(*types.TypeName)
+	if !ok {
+		return false
+	}
+	named, ok := types.Unalias(typeName.Type()).(*types.Named)
+	if !ok {
+		return false
+	}
+	intf, ok := named.Underlying().(*types.Interface)
+	return ok && intf.Empty()
 }
 
 func isEmptyInterfaceTypeExpr(expr ast.Expr) bool {
@@ -185,7 +217,19 @@ func rustAnyTraitObject() string {
 	return "Box<dyn Any>"
 }
 
+// rustInterfaceTraitName is the name of the trait of the package's
+// interface named name, which takes another name when the Rust code
+// imports name, as it does Any, Display, Debug and Formatter (#469). A name
+// already taken stays as it is.
+func rustInterfaceTraitName(name string) string {
+	if isRustImportedTypeName(name) && packageTypeIsInterface("", name) {
+		return rustTakenTypeName("", name)
+	}
+	return name
+}
+
 func rustLocalInterfaceTraitObject(name string) string {
+	name = rustInterfaceTraitName(name)
 	if NeedsConcurrentWrapper() {
 		return "Box<dyn " + name + " + Send + Sync>"
 	}
@@ -193,6 +237,7 @@ func rustLocalInterfaceTraitObject(name string) string {
 }
 
 func rustLocalInterfaceDynType(name string) string {
+	name = rustInterfaceTraitName(name)
 	if NeedsConcurrentWrapper() {
 		return "dyn " + name + " + Send + Sync"
 	}
@@ -216,6 +261,7 @@ func rustLocalInterfaceParam(name string) string {
 // a Go-level parameter boundary and ownership/nilability are not part of the
 // contract.
 func rustLocalInterfaceParamBare(name string) string {
+	name = rustInterfaceTraitName(name)
 	if NeedsConcurrentWrapper() {
 		return "&(dyn " + name + " + Send + Sync)"
 	}
@@ -234,6 +280,12 @@ func traitMethodSuffix(ifaceName string) string {
 		name = name[idx+2:]
 	}
 	name = strings.TrimPrefix(name, "r#")
+	// An interface's trait that took another name, Display_ for Display,
+	// in this package or another, keeps the suffix of its Go name, which
+	// its impls are written with.
+	if goName := strings.TrimRight(name, "_"); goName != name && isRustImportedTypeName(goName) {
+		name = goName
+	}
 	suffix := strings.TrimPrefix(ToSnakeCase(name), "r#")
 	if isRustPathKeyword(suffix) || isRustKeyword(suffix) {
 		return suffix + "_"
@@ -1047,6 +1099,11 @@ func fixedArrayLengthFromTypeInfo(arrayType *ast.ArrayType) (int64, bool) {
 }
 
 func goTypeToRustBase(expr ast.Expr) string {
+	// type Empty interface{}, of this package or another, holds what any
+	// does, a boxed Any.
+	if isNamedEmptyInterfaceTypeExpr(expr) {
+		return rustAnyTraitObject()
+	}
 	switch t := expr.(type) {
 	case *ast.Ident:
 		switch t.Name {

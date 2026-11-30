@@ -414,8 +414,7 @@ func EscapeRustIdent(s string) string {
 // rustTypeNameIsTaken reports whether the Go type named s in the package at
 // pkgPath has a name the Rust code has already: a prelude type, or one it
 // imports, as use std::fmt::{Display, Formatter} does. The type takes
-// another name. An interface's trait keeps its name where it is implemented,
-// so only the prelude's names move one.
+// another name, an interface's trait too.
 func rustTypeNameIsTaken(pkgPath, s string) bool {
 	// A type declared in a function and hoisted to the top level meets the
 	// runtime helpers' types there, GoChannel<T> say, and std::sync::Mutex,
@@ -433,8 +432,17 @@ func rustTypeNameIsTaken(pkgPath, s string) bool {
 	switch s {
 	case "Box", "Option", "Result", "String", "Vec":
 		return true
+	}
+	return isRustImportedTypeName(s)
+}
+
+// isRustImportedTypeName reports whether the Rust code imports a name s,
+// as use std::fmt::{Display, Formatter} does, which a Go type of that name,
+// an interface's trait too (#469), cannot take.
+func isRustImportedTypeName(s string) bool {
+	switch s {
 	case "Any", "Arc", "BTreeMap", "Complex", "Debug", "Display", "Duration", "Formatter", "Ord", "Rc", "RefCell":
-		return !packageTypeIsInterface(pkgPath, s)
+		return true
 	}
 	return false
 }
