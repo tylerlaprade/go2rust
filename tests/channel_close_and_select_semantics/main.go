@@ -110,6 +110,38 @@ func main() {
 		var c chan int
 		close(c)
 	}()
+	// A select send that completed hands its value over even when the
+	// channel is closed right after, and so does a send to a waiting
+	// receiver.
+	lost := 0
+	for round := 0; round < 100; round++ {
+		ch := make(chan int)
+		got := make(chan int)
+		go func() {
+			v, ok := <-ch
+			if !ok {
+				v = -1
+			}
+			got <- v
+		}()
+		if round%2 == 0 {
+			for sent := false; !sent; {
+				select {
+				case ch <- 42:
+					sent = true
+				default:
+				}
+			}
+		} else {
+			ch <- 42
+		}
+		close(ch)
+		if <-got != 42 {
+			lost++
+		}
+	}
+	fmt.Println("lost", lost)
+
 	var nilCh chan int
 	select {
 	case <-nilCh:

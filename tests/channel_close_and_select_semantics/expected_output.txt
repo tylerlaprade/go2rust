@@ -10,4 +10,5 @@ true 42
 10
 recovered: close of closed channel
 recovered: close of nil channel
+lost 0
 nil not ready 0 true

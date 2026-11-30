@@ -64,8 +64,9 @@ func main() {
 	for _, want := range []string{
 		"state: std::sync::Mutex<GoChannelState<T>>,",
 		"changed: std::sync::Condvar,",
-		"while state.taken < ticket && !state.closed {",
+		"if state.cancelled.remove(&ticket) {",
 		"state.receivers_waiting > state.queue.len()",
+		"if completed {\n                kept.push_back((ticket, completed, value));",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("the channel helper should have %q:\n%s", want, rust)
