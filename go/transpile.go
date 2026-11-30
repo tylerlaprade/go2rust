@@ -1359,6 +1359,10 @@ func markMapKeyStructTypeOnce(result map[string]bool, typ types.Type, typeInfo *
 // array fields too: the key's Ord needs Ord on each of them.
 func markNestedMapKeyStructFields(result map[string]bool, st *types.Struct, typeInfo *TypeInfo, visited map[types.Type]bool) {
 	for i := 0; i < st.NumFields(); i++ {
+		// A blank field is left out of the key's comparisons (#415).
+		if st.Field(i).Name() == "_" {
+			continue
+		}
 		markMapKeyDefinedArrayTypes(result, st.Field(i).Type(), typeInfo)
 		fieldType := keyFieldElementType(st.Field(i).Type())
 		switch field := fieldType.(type) {

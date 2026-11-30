@@ -1099,13 +1099,31 @@ func currentMapKeyStructTypes() map[string]bool {
 
 func structNeedsCustomPartialEq(structName string, structType *ast.StructType) bool {
 	return structName != "" && structType != nil && comparableStructTypes[structName] &&
-		(NeedsConcurrentWrapper() || structHasTraitField(structType) || structHasPointerField(structType))
+		(NeedsConcurrentWrapper() || structHasTraitField(structType) || structHasPointerField(structType) || structHasBlankField(structType))
 }
 
 func structNeedsCustomOrd(structName string, structType *ast.StructType) bool {
 	// An interface field, a Box<dyn ...>, has no Ord to derive either.
 	return structName != "" && structType != nil && structNeedsOrd(structName) &&
-		(NeedsConcurrentWrapper() || structHasPointerField(structType) || structHasFloatField(structType) || structHasTraitField(structType))
+		(NeedsConcurrentWrapper() || structHasPointerField(structType) || structHasFloatField(structType) || structHasTraitField(structType) || structHasBlankField(structType))
+}
+
+// structHasBlankField reports whether structType has a field named _. Go
+// leaves a blank field out of == and so out of a map key, where a derive
+// would compare it, so the comparisons are written by hand without it
+// (#415).
+func structHasBlankField(structType *ast.StructType) bool {
+	if structType == nil {
+		return false
+	}
+	for _, field := range structType.Fields.List {
+		for _, name := range field.Names {
+			if name.Name == "_" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // structHasFloatField reports whether a field of structType is a float. A

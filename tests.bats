@@ -864,6 +864,10 @@ run_xfail_test() {
     run_test "tests/blank_named_return"
 }
 
+@test "blank_struct_fields_compare" {
+    run_test "tests/blank_struct_fields_compare"
+}
+
 @test "break_loop_inside_switch" {
     run_test "tests/break_loop_inside_switch"
 }
