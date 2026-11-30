@@ -13435,10 +13435,13 @@ func writeDeferFuncLiteralArgumentCapture(out *strings.Builder, arg ast.Expr, ex
 		if typeInfo := GetTypeInfo(); typeInfo != nil {
 			if argType := typeInfo.GetType(arg); argType != nil && mapValueTypeKeepsHandle(argType) && types.AssignableTo(argType, expectedType) {
 				if _, isSlice := types.Unalias(argType).(*types.Slice); isSlice && goSliceModeEnabled() {
-					if ident, ok := unwrapParens(arg).(*ast.Ident); ok && !isVarBare(ident.Name) {
+					if ident, ok := unwrapParens(arg).(*ast.Ident); ok && !isVarBare(ident.Name) && !isRangeLoopVarName(ident.Name) {
 						// The parameter gets a copy of the slice's header,
-						// taken when the defer statement runs.
-						writeCapturedValueCopy(out, RustIdentForUse(ident))
+						// taken when the defer statement runs, from the
+						// variable's cell, or the copy a goroutine took.
+						var source strings.Builder
+						writeCollectionFormatHandleIdent(&source, ident)
+						writeCapturedValueCopy(out, source.String())
 						return
 					}
 				}
@@ -20388,10 +20391,18 @@ func capturedNameCopiesValue(name string, loopVarNodes []ast.Node, argNodes []as
 		return true
 	}
 	// A slice argument is its header, which Go copies with the rest of
-	// the call's arguments: the copy shares the elements.
+	// the call's arguments: the copy shares the elements. A function
+	// literal among the arguments that uses the slice keeps the variable.
 	sliceHeader := func(obj types.Object) bool {
-		_, ok := types.Unalias(obj.Type()).(*types.Slice)
-		return ok && goSliceModeEnabled()
+		if _, ok := types.Unalias(obj.Type()).(*types.Slice); !ok || !goSliceModeEnabled() {
+			return false
+		}
+		for _, arg := range argNodes {
+			if expr, ok := arg.(ast.Expr); ok && sliceUseNeedsVariable(expr, name) {
+				return false
+			}
+		}
+		return true
 	}
 	if obj := find(argNodes); obj != nil && find(otherNodes) == nil && (scalar(obj) || sliceHeader(obj)) {
 		return true
@@ -20574,18 +20585,50 @@ func goStmtCopiesSliceHeader(call *ast.CallExpr, name string) bool {
 			direct = true
 			continue
 		}
-		used := false
-		ast.Inspect(arg, func(n ast.Node) bool {
-			if ident, ok := n.(*ast.Ident); ok && ident.Name == name {
-				used = true
-			}
-			return !used
-		})
-		if used {
+		// Another argument may read the slice, len(s): the goroutine
+		// reads it from the copy, which holds what s held when the
+		// statement ran. A function literal that uses the slice, or &s,
+		// needs the variable itself.
+		if sliceUseNeedsVariable(arg, name) {
 			return false
 		}
 	}
 	return direct
+}
+
+// isRangeLoopVarName reports whether name is a range loop's variable, which
+// holds its value bare.
+func isRangeLoopVarName(name string) bool {
+	_, isRangeVar := rangeLoopVars[name]
+	return isRangeVar
+}
+
+// sliceUseNeedsVariable reports whether expr uses the variable name as a
+// variable rather than for its value: inside a function literal, which
+// keeps the variable, or with its address taken.
+func sliceUseNeedsVariable(expr ast.Expr, name string) bool {
+	needs := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if needs {
+			return false
+		}
+		switch node := n.(type) {
+		case *ast.FuncLit:
+			ast.Inspect(node.Body, func(inner ast.Node) bool {
+				if ident, ok := inner.(*ast.Ident); ok && ident.Name == name {
+					needs = true
+				}
+				return !needs
+			})
+			return false
+		case *ast.UnaryExpr:
+			if ident, ok := unwrapParens(node.X).(*ast.Ident); ok && node.Op == token.AND && ident.Name == name {
+				needs = true
+			}
+		}
+		return !needs
+	})
+	return needs
 }
 
 func goStmtImmediateArgIsFunctionHandle(ident *ast.Ident) bool {

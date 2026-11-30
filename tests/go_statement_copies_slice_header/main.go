@@ -1,6 +1,8 @@
 // go f(batch) copies the slice's header when the go statement runs, as Go
 // does: setting batch = nil after it leaves the goroutine's batch as it was,
-// and the two still share the elements (#474).
+// and the two still share the elements (#474). Each goroutine waits for the
+// caller to clear its variable before it reads the slice, so a goroutine
+// that read the variable would see nil.
 package main
 
 import (
@@ -11,8 +13,12 @@ import (
 var mu sync.Mutex
 var total int
 
-func flush(wg *sync.WaitGroup, batch []int) {
+func flush(wg *sync.WaitGroup, start chan bool, batch []int, n int) {
 	defer wg.Done()
+	<-start
+	if len(batch) != n {
+		panic("the batch changed")
+	}
 	sum := 0
 	for _, v := range batch {
 		sum += v
@@ -24,7 +30,8 @@ func flush(wg *sync.WaitGroup, batch []int) {
 
 func keep(xs []int) []int { return xs }
 
-func mark(done chan bool, xs []int) {
+func mark(start, done chan bool, xs []int) {
+	<-start
 	xs[0] = 100
 	done <- true
 }
@@ -32,27 +39,36 @@ func mark(done chan bool, xs []int) {
 func main() {
 	var wg sync.WaitGroup
 	var batch []int
+	var starts []chan bool
 	for i := 1; i <= 10; i++ {
 		batch = append(batch, i)
 		if len(batch) == 3 {
 			wg.Add(1)
-			go flush(&wg, batch)
+			start := make(chan bool, 1)
+			starts = append(starts, start)
+			go flush(&wg, start, batch, len(batch))
 			batch = nil
 		}
 	}
 	wg.Add(1)
-	go flush(&wg, batch)
+	last := make(chan bool, 1)
+	starts = append(starts, last)
+	go flush(&wg, last, batch, len(batch))
 	batch = nil
+	for _, start := range starts {
+		start <- true
+	}
 	wg.Wait()
 	fmt.Println(total)
 
 	// The goroutine writes an element the caller sees, through the shared
 	// array, after the caller dropped its header.
 	shared := []int{1, 2, 3}
-	done := make(chan bool)
-	go mark(done, shared)
+	start, done := make(chan bool), make(chan bool)
+	go mark(start, done, shared)
 	view := shared
 	shared = nil
+	start <- true
 	<-done
 	fmt.Println(view, shared == nil)
 
