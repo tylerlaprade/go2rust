@@ -179,3 +179,29 @@ func main() {
 		t.Fatalf("got should be the channel the map holds, not its cell:\n%s", rust)
 	}
 }
+
+func TestCommaOkMapLookupIntoBareChannelReadsTheChannel(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	chans := make(chan chan int, 1)
+	chans <- make(chan int, 1)
+	var c = <-chans
+	m := map[string]chan int{"c": make(chan int, 1)}
+	var ok bool
+	c, ok = m["c"]
+	c <- 1
+	fmt.Println(<-c, ok)
+	c, n := nil, 2
+	fmt.Println(c == nil, n)
+}
+`)
+	if !strings.Contains(rust, "c = { let __channel_cell = __tmp_0; let __channel = __channel_cell.borrow().as_ref().cloned().unwrap_or_default(); __channel };") {
+		t.Fatalf("c should take the channel out of the map's cell:\n%s", rust)
+	}
+	if !strings.Contains(rust, "(Default::default(), ") {
+		t.Fatalf("c, n := nil, 2 should write the nil channel for c:\n%s", rust)
+	}
+}

@@ -1364,6 +1364,16 @@ pub fn reassigned() {
     println!("{}", format!("{}", { let __channel_cell = { let __map = { let __map_holder = byName.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"c".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __channel = __channel_cell.lock().unwrap().as_ref().cloned().unwrap_or_default(); __channel }.recv().unwrap_or_default()));
     let mut missing = { let __channel_cell = { let __map = { let __map_holder = byName.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __channel = __channel_cell.lock().unwrap().as_ref().cloned().unwrap_or_default(); __channel };
     println!("{}", format!("{}", missing.is_nil()));
+
+        // c, fresh := nil, 3 assigns c the nil channel, and a comma-ok lookup
+        // assigns c the channel the map holds, or nil for a missing key.
+    let (__tmp_0, mut fresh) = (Default::default(), Arc::new(Mutex::new(Some(3i64)))); c = __tmp_0;;
+    println!("{} {}", format!("{}", c.is_nil()), format!("{}", { let __v = (*fresh.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    { let __channel_cell = { let __map = { let __map_holder = byName.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"c".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __channel = __channel_cell.lock().unwrap().as_ref().cloned().unwrap_or_default(); __channel }.send(5);
+    { let (__tmp_0, __tmp_1) = { let __map = { let __map_holder = byName.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&"c".to_string())) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } }; c = { let __channel_cell = __tmp_0; let __channel = __channel_cell.lock().unwrap().as_ref().cloned().unwrap_or_default(); __channel }; *ok.lock().unwrap() = Some(__tmp_1); };
+    println!("{} {}", format!("{}", c.recv().unwrap_or_default()), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    { let (__tmp_0, __tmp_1) = { let __map = { let __map_holder = byName.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&"x".to_string())) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } }; c = { let __channel_cell = __tmp_0; let __channel = __channel_cell.lock().unwrap().as_ref().cloned().unwrap_or_default(); __channel }; *ok.lock().unwrap() = Some(__tmp_1); };
+    println!("{} {}", format!("{}", c.is_nil()), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }
 
 fn main() {

@@ -15629,6 +15629,14 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					if takesOverHandle {
 						out.WriteString(" ")
 						writePointerHandleAssignmentTargetFromValueName(out, s.Lhs[0], "__tmp_0")
+					} else if parallelAssignTargetIsBareChannel(s.Lhs[0]) {
+						// A channel variable is the channel the map's cell
+						// holds. A missing key's cell holds the nil channel.
+						out.WriteString(" ")
+						out.WriteString(rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)))
+						out.WriteString(" = { let __channel_cell = __tmp_0; let __channel = __channel_cell")
+						WriteBorrowMethod(out, false)
+						out.WriteString(".as_ref().cloned().unwrap_or_default(); __channel };")
 					} else {
 						// A function, interface, error or channel value is
 						// still moved out of the map's handle here (DEV-58).
@@ -15786,7 +15794,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The existing variable takes the element's map
 							// handle, as m = s[0] does.
 							writeParallelAssignmentTempValueForTarget(&value, s.Lhs[i], rhs)
-						} else if parallelShortDeclDefinesChannel(s.Lhs[i], rhs) && (!existingShortDeclLHS[i] || isVarBare(s.Lhs[i].(*ast.Ident).Name)) {
+						} else if (parallelShortDeclDefinesChannel(s.Lhs[i], rhs) && (!existingShortDeclLHS[i] || isVarBare(s.Lhs[i].(*ast.Ident).Name))) ||
+							(existingShortDeclLHS[i] && isNilIdentExpr(rhs) && parallelAssignTargetIsBareChannel(s.Lhs[i])) {
 							// A channel variable is the bare channel, as
 							// start := make(chan bool) gives, whether the
 							// statement defines it or assigns it. The

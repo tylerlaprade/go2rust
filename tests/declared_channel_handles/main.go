@@ -145,6 +145,15 @@ func reassigned() {
 	fmt.Println(<-byName["c"])
 	var missing = byName["x"]
 	fmt.Println(missing == nil)
+	// c, fresh := nil, 3 assigns c the nil channel, and a comma-ok lookup
+	// assigns c the channel the map holds, or nil for a missing key.
+	c, fresh := nil, 3
+	fmt.Println(c == nil, fresh)
+	byName["c"] <- 5
+	c, ok = byName["c"]
+	fmt.Println(<-c, ok)
+	c, ok = byName["x"]
+	fmt.Println(c == nil, ok)
 }
 
 func main() {
