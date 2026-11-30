@@ -419,6 +419,13 @@ func (analysis *transpileFileAnalysis) inspectBinaryExpr(expr *ast.BinaryExpr, t
 func (analysis *transpileFileAnalysis) inspectMapType(mapType *ast.MapType, typeInfo *TypeInfo, mapKeyTypeInfo *TypeInfo) {
 	markMapKeyStructType(analysis.comparableStructTypes, mapKeyTypeFromMapType(typeInfo, mapType), typeInfo)
 	markMapKeyStructType(analysis.mapKeyStructTypes, mapKeyTypeFromMapType(mapKeyTypeInfo, mapType), mapKeyTypeInfo)
+	if key := mapKeyTypeFromMapType(typeInfo, mapType); key != nil && isEmptyInterfaceType(key) {
+		// A map[any]V keys by the value the interface holds, which can be
+		// any comparable struct the package boxes: each needs the equality
+		// and the order a key of its own type has (#440).
+		markBoxableMapKeyStructs(analysis.comparableStructTypes, typeInfo)
+		markBoxableMapKeyStructs(analysis.mapKeyStructTypes, mapKeyTypeInfo)
+	}
 	markLocalInterfaceMapKeyType(analysis.localInterfaceMapKeyTypes, mapKeyTypeFromMapType(typeInfo, mapType))
 	// A map compares its keys: an unnamed struct key needs equality (#326).
 	if key := mapKeyTypeFromMapType(typeInfo, mapType); key != nil {
@@ -1190,6 +1197,36 @@ func markBoxableComparableStructs(result map[string]bool, pkg *types.Package) {
 		}
 		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
 			markComparableStructWithFields(result, named, pkg)
+		}
+	}
+}
+
+// markBoxableMapKeyStructs marks each comparable struct type of the package
+// as a map key, as markMapKeyStructType marks one: a value of any of them
+// can be a key of a map[any]V. That takes in the struct types declared in
+// functions, which are written as the anonymous struct of their fields.
+func markBoxableMapKeyStructs(result map[string]bool, typeInfo *TypeInfo) {
+	if result == nil || typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return
+	}
+	for _, def := range typeInfo.info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
+			markMapKeyStructType(result, named, typeInfo)
+		}
+	}
+	// An unnamed struct, struct{ X int }{1}, is written as the anonymous
+	// struct of its fields, which needs the order too.
+	for _, tv := range typeInfo.info.Types {
+		if st, ok := types.Unalias(tv.Type).(*types.Struct); ok && types.Comparable(st) && !typeMentionsTypeParam(st) {
+			markMapKeyStructType(result, st, typeInfo)
 		}
 	}
 }
