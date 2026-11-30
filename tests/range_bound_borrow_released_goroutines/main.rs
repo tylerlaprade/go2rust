@@ -1146,7 +1146,7 @@ fn main() {
 
     let mut n = Arc::new(Mutex::new(Some(3i64)));
     let mut total = Arc::new(Mutex::new(Some(0i64)));
-    for i in 0..({ let __range_len = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; __range_len }) {
+    for i in 0..(({ let __range_len = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; __range_len }) as i64) {
         { let new_val = 1; *n.lock().unwrap() = Some(new_val); };
         { let __rhs = i; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }

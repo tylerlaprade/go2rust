@@ -9984,6 +9984,11 @@ func writeMapHandleElementValue(out *strings.Builder, expr ast.Expr, elemType ty
 }
 
 func writeArraySliceLiteralElementValue(out *strings.Builder, expr ast.Expr, elemType types.Type) bool {
+	if elemType != nil {
+		// An element of an alias type is one of the aliased type: a
+		// constant in a []Alias of a defined scalar is that newtype (#475).
+		elemType = types.Unalias(elemType)
+	}
 	typeInfo := GetTypeInfo()
 	if isGoErrorType(elemType) {
 		return writeGoErrorHandleValue(out, expr)
@@ -20474,8 +20479,12 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 		// any(x) boxes x the way every other conversion to an interface
 		// does: a value that keeps its handle when boxed keeps it here too.
 		if writeAnyHandleBoxInnerValue(out, arg) || writeDefinedCollectionOwnedValue(out, arg) || writeIntegerConstForAnyBox(out, arg) || writeRangeVarForAnyBox(out, arg) {
-		} else if ident, ok := arg.(*ast.Ident); ok && rangeVarIsUncelled(ident) && writeOwnedRangeValue(out, ident) {
-			// A range variable that has no cell is copied as it is.
+		} else if ident, ok := arg.(*ast.Ident); ok && rangeVarIsUncelled(ident) {
+			// A range variable that has no cell is copied as it is, and a
+			// number, as a range over an integer gives, is its value.
+			if !writeOwnedRangeValue(out, ident) {
+				out.WriteString(rustIdentForUseWithCapture(ident))
+			}
 		} else if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
 			out.WriteString("(*")
 			out.WriteString(RustIdentForUse(ident))

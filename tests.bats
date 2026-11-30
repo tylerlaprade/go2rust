@@ -448,6 +448,10 @@ run_xfail_test() {
     run_test "tests/alias_collection_literals_goroutines"
 }
 
+@test "alias_of_defined_scalar_types" {
+    run_test "tests/alias_of_defined_scalar_types"
+}
+
 @test "aliasing_mutation" {
     run_test "tests/aliasing_mutation"
 }
@@ -930,6 +934,10 @@ run_xfail_test() {
 
 @test "cap_struct_slice_field" {
     run_test "tests/cap_struct_slice_field"
+}
+
+@test "captured_rebound_channels" {
+    run_test "tests/captured_rebound_channels"
 }
 
 @test "case_colliding_field_import_alias" {
@@ -2626,6 +2634,10 @@ run_xfail_test() {
 
 @test "local_const_string_slice" {
     run_test "tests/local_const_string_slice"
+}
+
+@test "local_constant_named_like_binding" {
+    run_test "tests/local_constant_named_like_binding"
 }
 
 @test "local_defined_scalar_types" {
@@ -4350,6 +4362,10 @@ run_xfail_test() {
 
 @test "range_over_func_results_and_bindings" {
     run_test "tests/range_over_func_results_and_bindings"
+}
+
+@test "range_over_int_types" {
+    run_test "tests/range_over_int_types"
 }
 
 @test "range_over_integer" {
