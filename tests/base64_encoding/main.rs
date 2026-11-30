@@ -824,5 +824,5 @@ fn main() {
 
     let (mut decoded, _) = { match go_base64_decode(&*encoded.borrow().as_ref().unwrap()) { Ok(v) => (Rc::new(RefCell::new(Some(v))), Rc::new(RefCell::new(None))), Err(e) => (Rc::new(RefCell::new(Some(Vec::<u8>::new()))), Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(e)))))) } };
     let mut decoded = { let __slice_header = GoSliceHeader::go_slice_header(&decoded); Rc::new(RefCell::new(__slice_header)) };
-    println!("{} {}", format!("{}", "Decoded:".to_string()), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*decoded.borrow().as_ref().unwrap()).clone())).unwrap()))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "Decoded:".to_string()), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((decoded.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
 }

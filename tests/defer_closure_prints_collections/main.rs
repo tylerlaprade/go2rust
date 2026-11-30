@@ -1206,7 +1206,7 @@ pub fn e() {
         let mut t = Rc::new(RefCell::new(Some(T { xs: Rc::new(RefCell::new(Some(vec!["p".to_string()]))), ..Default::default() })));
         let t_defer_captured = t.clone(); __defer_stack.push(Box::new(move || {
         { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || {
-        println!("{} {}", format!("{}", "e".to_string()), format!("{}", format_slice_values(&(*(*t_defer_captured.borrow().as_ref().unwrap()).xs.borrow().as_ref().unwrap()).clone())));
+        println!("{} {}", format!("{}", "e".to_string()), format!("{}", { let __slice_field = (*t_defer_captured.borrow().as_ref().unwrap()).xs.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*t_defer_captured.borrow().as_ref().unwrap()).xs.borrow().as_ref().unwrap()).clone())) } }));
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*t.borrow().as_ref().unwrap()).xs.clone(); let __append_value = "q".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *(*t.borrow().as_ref().unwrap()).xs.borrow_mut() = __slice_header; };

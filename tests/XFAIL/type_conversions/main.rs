@@ -980,7 +980,7 @@ fn main() {
 
         // Byte slice to string
     let mut bytes = Rc::new(RefCell::new(Some(vec![72 as u8, 101 as u8, 108 as u8, 108 as u8, 111 as u8])));
-    let mut strFromBytes = Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*bytes.borrow().as_ref().unwrap()).clone())).unwrap())));
+    let mut strFromBytes = Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((bytes.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
     print!("bytes to string: {}\n", { let __v = (*strFromBytes.borrow().as_ref().unwrap()).clone(); __v });
 
         // String to byte slice

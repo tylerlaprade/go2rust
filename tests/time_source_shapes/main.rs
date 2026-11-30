@@ -1481,7 +1481,7 @@ pub fn byte_string(mut p: Rc<RefCell<Option<Vec<u8>>>>) -> Rc<RefCell<Option<Str
     }
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    return Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*p.borrow().as_ref().unwrap()).clone())).unwrap())));
+    return Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((p.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
 }
 
 pub fn open(name: Rc<RefCell<Option<String>>>) -> (usize, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
