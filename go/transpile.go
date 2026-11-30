@@ -4206,6 +4206,9 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	// does not depend on the files written before it.
 	receiveAssignmentTempCount = 0
 	stripCallSelectorParens(file)
+	if typeInfo != nil {
+		scopeLocalTypeDeclarations(typeInfo.info, []*ast.File{file})
+	}
 	// Each file numbers its operand temporaries from 1, so a file's Rust
 	// does not depend on the files written before it.
 	binaryRightOperandTempCount = 0

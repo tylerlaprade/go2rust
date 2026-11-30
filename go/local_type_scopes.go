@@ -22,6 +22,10 @@ import (
 // then. A function's defined basic type that is declared in a module of its
 // own gets one in a case or select clause too, whose end gives its name
 // back to the outer type of that name.
+//
+// The pass runs as a file is written, after every rewrite that type-checks
+// the package again: checked again, x, y := 2, 3 moved into a block would
+// declare a new x rather than assign the one before the block.
 func scopeLocalTypeDeclarations(info *types.Info, files []*ast.File) {
 	if info == nil {
 		return
@@ -68,15 +72,24 @@ func scopeLocalTypeDeclsInList(info *types.Info, list []ast.Stmt, clause bool) [
 				needsBlock = true
 			}
 		}
-		if !needsBlock || (i == 0 && !clause) || statementsHaveLabel(list[i:]) {
+		if !needsBlock || (i == 0 && !clause) || gotoTargetsLabelIn(list[:i], list[i:]) {
+			continue
+		}
+		// A case's closing fallthrough stays in the case, where the
+		// switch looks for it.
+		moved, rest := list[i:], []ast.Stmt(nil)
+		if last, ok := moved[len(moved)-1].(*ast.BranchStmt); ok && last.Tok == token.FALLTHROUGH {
+			moved, rest = moved[:len(moved)-1], moved[len(moved)-1:]
+		}
+		if len(moved) == 0 {
 			continue
 		}
 		block := &ast.BlockStmt{
 			Lbrace: stmt.Pos(),
-			List:   append([]ast.Stmt(nil), list[i:]...),
-			Rbrace: list[len(list)-1].End(),
+			List:   append([]ast.Stmt(nil), moved...),
+			Rbrace: moved[len(moved)-1].End(),
 		}
-		return append(list[:i:i], block)
+		return append(append(list[:i:i], block), rest...)
 	}
 	return list
 }
@@ -88,6 +101,19 @@ func statementsNameAnotherObject(info *types.Info, stmts []ast.Stmt, name string
 	for _, stmt := range stmts {
 		ast.Inspect(stmt, func(n ast.Node) bool {
 			if found {
+				return false
+			}
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				// fmt.Println and x.measure are reached through their
+				// package or value, which no local type shadows.
+				ast.Inspect(sel.X, func(n ast.Node) bool {
+					if ident, ok := n.(*ast.Ident); ok && ident.Name == name {
+						if used := info.Uses[ident]; used != nil && used != obj {
+							found = true
+						}
+					}
+					return !found
+				})
 				return false
 			}
 			ident, ok := n.(*ast.Ident)
@@ -117,13 +143,28 @@ func localScalarTypeHasModule(info *types.Info, obj types.Object) bool {
 	return !localTypeNameIsUnique(typeName, info, typeName.Pkg())
 }
 
-// statementsHaveLabel reports whether one of stmts is labeled, which a goto
-// before them could jump to: Go has no goto into a block.
-func statementsHaveLabel(stmts []ast.Stmt) bool {
-	for _, stmt := range stmts {
-		if _, ok := stmt.(*ast.LabeledStmt); ok {
-			return true
+// gotoTargetsLabelIn reports whether a goto in before jumps to a statement
+// of after that is labeled: Go has no goto into a block, so after can't be
+// moved into one then. A label that only break or continue name, or that
+// only gotos inside after jump to, is no reason to keep after as it is.
+func gotoTargetsLabelIn(before, after []ast.Stmt) bool {
+	labels := map[string]bool{}
+	for _, stmt := range after {
+		for labeled, ok := stmt.(*ast.LabeledStmt); ok; labeled, ok = labeled.Stmt.(*ast.LabeledStmt) {
+			labels[labeled.Label.Name] = true
 		}
 	}
-	return false
+	if len(labels) == 0 {
+		return false
+	}
+	found := false
+	for _, stmt := range before {
+		ast.Inspect(stmt, func(n ast.Node) bool {
+			if branch, ok := n.(*ast.BranchStmt); ok && branch.Tok == token.GOTO && branch.Label != nil && labels[branch.Label.Name] {
+				found = true
+			}
+			return !found
+		})
+	}
+	return found
 }

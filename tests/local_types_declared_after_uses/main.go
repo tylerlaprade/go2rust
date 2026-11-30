@@ -8,6 +8,10 @@ type step bool
 
 type Steps int
 
+type T bool
+
+func id[V any](v V) V { return v }
+
 // Level and Code are package types with methods that the functions below
 // declare again without them.
 type Level int
@@ -107,6 +111,52 @@ func methodless() {
 	}
 }
 
+// A case's closing fallthrough still falls through.
+func fall() {
+	switch 1 {
+	case 1:
+		type T int
+		fmt.Println(T(1))
+		fallthrough
+	case 2:
+		fmt.Println(2)
+	}
+}
+
+// A label that only break names does not keep the type from its scope.
+func labeled() {
+	fmt.Println(measure(1))
+	type measure int
+	var m measure = 3
+Loop:
+	for i := 0; i < 5; i++ {
+		if i == 2 {
+			break Loop
+		}
+		fmt.Println("i", i, m)
+	}
+}
+
+// x, y := after the declaration assigns the x declared before it.
+func redeclare() {
+	x := 0
+	defer func() { fmt.Println("deferred", x) }()
+	fmt.Println(measure(2))
+	type measure int
+	x, y := id(1), measure(2)
+	fmt.Println(x, y)
+}
+
+func syntax() {
+	x := 1
+	p := &x
+	fmt.Println(0)
+	type Println = int
+	x, y := 2, 3
+	fmt.Println(x, y)
+	fmt.Printf("%#v\n", *p)
+}
+
 func main() {
 	before()
 	shadowSlice()
@@ -116,4 +166,9 @@ func main() {
 	ranges()
 	methodless()
 	fmt.Println(Level(2), Level(2).Double(), Code(7))
+	fall()
+	labeled()
+	redeclare()
+	syntax()
+	fmt.Println(T(true))
 }
