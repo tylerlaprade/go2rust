@@ -1416,6 +1416,10 @@ run_xfail_test() {
     run_test "tests/defer_closure_return_scope"
 }
 
+@test "defer_copies_slice_header" {
+    run_test "tests/defer_copies_slice_header"
+}
+
 @test "defer_field_capture_rename" {
     run_test "tests/defer_field_capture_rename"
 }
@@ -2190,6 +2194,10 @@ run_xfail_test() {
 
 @test "go_statement_any_capture" {
     run_test "tests/go_statement_any_capture"
+}
+
+@test "go_statement_copies_slice_header" {
+    run_test "tests/go_statement_copies_slice_header"
 }
 
 @test "goroutine_capture_rust_keyword" {

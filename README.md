@@ -161,6 +161,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Deferred field writes honor capture renames | ✅ |
 | └ Deferred nested pointer field updates | ✅ |
 | └ Defer statements inside select case bodies | ✅ |
+| └ Slice arguments copied when the defer statement runs | ✅ |
 | **`else` - Else clauses** | ✅ |
 | **`fallthrough` - Fallthrough statements** | ✅ |
 | **`for` - For loops** | |
@@ -223,6 +224,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Worker pool pattern with channels | ✅ |
 | └ Method receiver captures with deferred receiver calls | ✅ |
 | └ Function-typed parameter captures | ✅ |
+| └ Slice arguments copied when the go statement runs | ✅ |
 | **`goto` - Goto statements** | ✅ (basic top-level and loop-body label patterns) |
 | **`if` - If statements** | |
 | └ Basic if | ✅ |

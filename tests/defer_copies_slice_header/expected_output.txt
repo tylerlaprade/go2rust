@@ -1,0 +1,5 @@
+body []
+closure []
+println [10 2]
+deferred [10 2] 2
+[a z]
