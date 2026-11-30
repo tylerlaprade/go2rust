@@ -64,7 +64,8 @@ func main() {
 	// The goroutine writes an element the caller sees, through the shared
 	// array, after the caller dropped its header.
 	shared := []int{1, 2, 3}
-	start, done := make(chan bool), make(chan bool)
+	start := make(chan bool)
+	done := make(chan bool)
 	go mark(start, done, shared)
 	view := shared
 	shared = nil

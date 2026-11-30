@@ -953,6 +953,14 @@ pub fn show(tag: Rc<RefCell<Option<String>>>, xs: Rc<RefCell<Option<Vec<i64>>>>)
     println!("{} {} {}", format!("{}", { let __v = (*tag.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&xs)), format!("{}", ({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }
 
+pub fn invoke(f: Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>) {
+    { let __f: Rc<dyn Fn() -> ()> = f.borrow().as_ref().unwrap().clone(); (__f)() };
+}
+
+pub fn report(xs: Rc<RefCell<Option<Vec<i64>>>>, n: Rc<RefCell<Option<i64>>>) {
+    println!("{} {} {}", format!("{}", "report".to_string()), format!("{}", format_slice(&xs)), format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }));
+}
+
 pub fn run() {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
@@ -969,6 +977,17 @@ pub fn run() {
         { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || {
         println!("{} {}", format!("{}", "closure".to_string()), format!("{}", format_slice(&xs_defer_captured)));
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
+    }));
+
+                // A callback passed to the deferred call keeps the variable, and
+                // another argument reads the slice when the defer runs.
+        let xs_defer_captured = xs.clone(); __defer_stack.push(Box::new(move || {
+        invoke(Rc::new(RefCell::new(Some(Rc::new(move || {
+        println!("{} {}", format!("{}", "invoked".to_string()), format!("{}", ({ let __len = (*xs_defer_captured.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    }) as Rc<dyn Fn() -> ()>))));
+    }));
+        let xs_defer_captured = Rc::new(RefCell::new((*xs.borrow()).clone())); __defer_stack.push(Box::new(move || {
+        report(xs_defer_captured.clone(), Rc::new(RefCell::new(Some({ let __arg_value = ({ let __len = (*xs_defer_captured.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value }))));
     }));
         { let __idx = (0) as usize; let __rhs = 10; (*xs.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = xs.clone(); let __append_value = 3; let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *xs.borrow_mut() = __slice_header; };

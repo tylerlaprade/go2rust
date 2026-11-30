@@ -1316,7 +1316,7 @@ fn __go_init_globals() {
 }
 
 
-pub fn flush(wg: WaitGroup, batch: Arc<Mutex<Option<Vec<i64>>>>) {
+pub fn flush(wg: WaitGroup, start: GoChannel<bool>, batch: Arc<Mutex<Option<Vec<i64>>>>, n: Arc<Mutex<Option<i64>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
     let __go_previous_panic_hook = go_silence_panic_hook();
@@ -1324,13 +1324,17 @@ pub fn flush(wg: WaitGroup, batch: Arc<Mutex<Option<Vec<i64>>>>) {
         let wg_defer_captured = wg.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));
+        start.recv().unwrap_or_default();
+        if { let __tmp_x = (({ let __len = (*batch.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); __tmp_x != __tmp_y } {
+        std::panic::panic_any(Box::new("the batch changed".to_string()) as Box<dyn Any + Send + Sync>);
+    }
         let mut sum = Arc::new(Mutex::new(Some(0i64)));
         { let __range_holder = batch.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for v in __range_values.iter().copied() {
         { let __rhs = v; let mut guard = sum.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
-        let __mutex_guard_source_390 = (*mu.lock().unwrap().as_ref().unwrap()).clone(); let __mutex_guard_390 = __mutex_guard_source_390.guard();
+        let __mutex_guard_source_621 = (*mu.lock().unwrap().as_ref().unwrap()).clone(); let __mutex_guard_621 = __mutex_guard_source_621.guard();
         { let __rhs = (*sum.lock().unwrap().as_ref().unwrap()); let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-        std::mem::drop(__mutex_guard_390);
+        std::mem::drop(__mutex_guard_621);
 
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
@@ -1360,7 +1364,8 @@ pub fn keep(xs: Arc<Mutex<Option<Vec<i64>>>>) -> Arc<Mutex<Option<Vec<i64>>>> {
     return xs.clone();
 }
 
-pub fn mark(done: GoChannel<bool>, xs: Arc<Mutex<Option<Vec<i64>>>>) {
+pub fn mark(start: GoChannel<bool>, done: GoChannel<bool>, xs: Arc<Mutex<Option<Vec<i64>>>>) {
+    start.recv().unwrap_or_default();
     { let __idx = (0) as usize; let __rhs = 100; (*xs.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     done.send(true);
 }
@@ -1370,14 +1375,22 @@ fn main() {
     __go_init_all();
     let mut wg = WaitGroup::new();
     let mut batch: Arc<Mutex<Option<Vec<i64>>>> = Arc::new(Mutex::new(None));
+    let mut starts: Arc<Mutex<Option<Vec<GoChannel<bool>>>>> = Arc::new(Mutex::new(None));
     let mut i = Arc::new(Mutex::new(Some(1i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x <= __tmp_y } {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = batch.clone(); let __append_value = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *batch.lock().unwrap() = __slice_header; };
         if { let __tmp_x = (({ let __len = (*batch.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 3; __tmp_x == __tmp_y } {
         wg.add(1);
-        let batch_thread = Arc::new(Mutex::new((*batch.lock().unwrap()).clone())); let wg_thread = wg.clone(); std::thread::spawn(move || {
+        let mut start = GoChannel::<bool>::new_buffered(1 as usize);
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = starts.clone(); let __append_value = start.clone(); let mut __appended: Vec<GoChannel<bool>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *starts.lock().unwrap() = __slice_header; };
+        let batch_thread = Arc::new(Mutex::new((*batch.lock().unwrap()).clone())); let start_thread = start.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        flush(wg_thread.clone(), batch_thread.clone());
+        flush(
+            wg_thread.clone(),
+            start_thread.clone(),
+            batch_thread.clone(),
+            Arc::new(Mutex::new(Some({ let __arg_value = ({ let __len = (*batch_thread.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value })))
+        );
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -1389,9 +1402,16 @@ fn main() {
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     wg.add(1);
-    let batch_thread = Arc::new(Mutex::new((*batch.lock().unwrap()).clone())); let wg_thread = wg.clone(); std::thread::spawn(move || {
+    let mut last = GoChannel::<bool>::new_buffered(1 as usize);
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = starts.clone(); let __append_value = last.clone(); let mut __appended: Vec<GoChannel<bool>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *starts.lock().unwrap() = __slice_header; };
+    let batch_thread = Arc::new(Mutex::new((*batch.lock().unwrap()).clone())); let last_thread = last.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        flush(wg_thread.clone(), batch_thread.clone());
+        flush(
+            wg_thread.clone(),
+            last_thread.clone(),
+            batch_thread.clone(),
+            Arc::new(Mutex::new(Some({ let __arg_value = ({ let __len = (*batch_thread.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value })))
+        );
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -1399,16 +1419,20 @@ fn main() {
     }
     });
     { let __slice_header = None; *batch.lock().unwrap() = __slice_header; };
+    { let __range_holder = starts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for start in __range_values.iter() {
+        start.send(true);
+    } }
     wg.wait();
     println!("{}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
         // The goroutine writes an element the caller sees, through the shared
         // array, after the caller dropped its header.
     let mut shared = Arc::new(Mutex::new(Some(vec![1i64, 2i64, 3i64])));
+    let mut start = GoChannel::<bool>::new();
     let mut done = GoChannel::<bool>::new();
-    let done_thread = done.clone(); let shared_thread = Arc::new(Mutex::new((*shared.lock().unwrap()).clone())); std::thread::spawn(move || {
+    let done_thread = done.clone(); let shared_thread = Arc::new(Mutex::new((*shared.lock().unwrap()).clone())); let start_thread = start.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        mark(done_thread.clone(), shared_thread.clone());
+        mark(start_thread.clone(), done_thread.clone(), shared_thread.clone());
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -1417,6 +1441,7 @@ fn main() {
     });
     let mut view = Arc::new(Mutex::new(shared.lock().unwrap().clone()));
     { let __slice_header = None; *shared.lock().unwrap() = __slice_header; };
+    start.send(true);
     done.recv().unwrap_or_default();
     println!("{} {}", format!("{}", format_slice(&view)), format!("{}", { let __nil_result = (*shared.lock().unwrap()).is_none(); __nil_result }));
 
