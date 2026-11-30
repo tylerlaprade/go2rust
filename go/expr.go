@@ -14214,7 +14214,12 @@ func writeInterfaceMapLookupKeyWithType(out *strings.Builder, mapExpr ast.Expr, 
 		out.WriteString(".clone())")
 		return true
 	}
-	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(keyType); !ok && !isEmptyInterfaceType(keyType) {
+	if isEmptyInterfaceType(keyType) {
+		out.WriteString("&")
+		writeAnyMapKey(out, index)
+		return true
+	}
+	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(keyType); !ok {
 		return false
 	}
 	NeedGoPtrKey()
@@ -14302,12 +14307,8 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 			return
 		}
 		if isEmptyInterfaceType(keyType) {
-			NeedGoPtrKey()
 			out.WriteString("&")
-			out.WriteString(localMapPointerKeyHelperForMapExpr(mapExpr))
-			out.WriteString("::new(")
-			TranspileExpressionContext(out, index, LValue)
-			out.WriteString(".clone())")
+			writeAnyMapKey(out, index)
 			return
 		}
 		var key strings.Builder
@@ -14684,6 +14685,12 @@ func writeMapLiteralKeyWithOwnerPackage(out *strings.Builder, key ast.Expr, keyT
 		out.WriteString("GoAnyPtrKey::new(")
 		TranspileExpressionContext(out, key, LValue)
 		out.WriteString(".clone())")
+		return
+	}
+	if keyType != nil && isEmptyInterfaceType(keyType) {
+		// map[any]string{1: "one", "two": "2"}: each key is the value the
+		// interface holds (#440).
+		writeAnyMapKey(out, key)
 		return
 	}
 	if typeInfoIsPointerExpr(key) {
