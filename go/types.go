@@ -223,7 +223,7 @@ func rustAnyTraitObject() string {
 // imports name, as it does Any, Display, Debug and Formatter (#469). A name
 // already taken stays as it is.
 func rustInterfaceTraitName(name string) string {
-	if isRustImportedTypeName(name) && packageTypeIsInterface("", name) {
+	if isRustImportedTypeName(name) && (packageTypeIsInterface("", name) || IsInterfaceType(name)) {
 		return rustTakenTypeName("", name)
 	}
 	return name
@@ -240,7 +240,8 @@ func renamedInterfaceTraitGoName(trait, crate string) (string, bool) {
 		return "", false
 	}
 	if crate == "" {
-		if packageTypeIsInterface("", goName) && rustTakenTypeName("", goName) == trait {
+		// An interface declared in a function is registered by name too.
+		if (packageTypeIsInterface("", goName) || IsInterfaceType(goName)) && rustTakenTypeName("", goName) == trait {
 			return goName, true
 		}
 		return "", false

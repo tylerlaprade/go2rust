@@ -2544,6 +2544,10 @@ run_xfail_test() {
     run_test "tests/interfaces_named_like_rust_imports_dependency"
 }
 
+@test "interfaces_named_like_rust_imports_embedded" {
+    run_test "tests/interfaces_named_like_rust_imports_embedded"
+}
+
 @test "interfaces_named_like_rust_imports_goroutines" {
     run_test "tests/interfaces_named_like_rust_imports_goroutines"
 }

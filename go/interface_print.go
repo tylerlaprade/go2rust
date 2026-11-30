@@ -88,7 +88,7 @@ func goPrintCall(typ types.Type, methodRecv, refRecv string, plus bool) (string,
 		flag = "true"
 	}
 	if qualifyingTrait := goAsAnyQualifyingTrait(typ); qualifyingTrait != "" {
-		return qualifyingTrait + "::__go_print(" + refRecv + ", " + flag + ")", true
+		return rustInterfaceTraitName(qualifyingTrait) + "::__go_print(" + refRecv + ", " + flag + ")", true
 	}
 	return methodRecv + ".__go_print(" + flag + ")", true
 }
