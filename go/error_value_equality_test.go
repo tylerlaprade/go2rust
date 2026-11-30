@@ -125,3 +125,37 @@ func main() {
 		t.Fatalf("Wrapped holds only its own package's structs and is compared by value:\n%s", mainRS)
 	}
 }
+
+// An error struct holding a pointer in an array is compared as the same
+// error only: the array's derived equality would compare the pointees, and
+// two errors pointing to two equal ints are not one error.
+func TestErrorHoldingPointersInAnArrayIsComparedByIdentity(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type Failure struct{ P [1]*int }
+
+func (f Failure) Error() string { return "failure" }
+
+type Direct struct{ P *int }
+
+func (d Direct) Error() string { return "direct" }
+
+func main() {
+	a, b := 1, 1
+	var x, y error = Failure{[1]*int{&a}}, Failure{[1]*int{&b}}
+	var u, v error = Direct{&a}, Direct{&b}
+	fmt.Println(errors.Is(x, y), x == y, errors.Is(u, v), u == v)
+}
+`)
+	if strings.Contains(rust, "e.downcast_ref::<Failure>(), target.downcast_ref::<Failure>()") {
+		t.Fatalf("Failure holds pointers in an array and is compared as the same error only:\n%s", rust)
+	}
+	if !strings.Contains(rust, "e.downcast_ref::<Direct>(), target.downcast_ref::<Direct>()") {
+		t.Fatalf("Direct compares its pointer field by address and is compared by value:\n%s", rust)
+	}
+}

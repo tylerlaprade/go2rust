@@ -147,7 +147,7 @@ func valueComparedErrorTypes() []*types.Named {
 			case *types.Interface, *types.Pointer:
 				continue
 			}
-			if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) || typeHoldsStructOfAnotherPackage(named.Underlying(), pkg, nil) {
+			if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) || typeHoldsStructOfAnotherPackage(named.Underlying(), pkg, nil) || typeHoldsPointerInArray(named.Underlying(), false, nil) {
 				continue
 			}
 			result = append(result, named)
@@ -198,6 +198,36 @@ func typeHoldsStructOfAnotherPackage(typ types.Type, pkg *types.Package, seen ma
 		}
 	case *types.Array:
 		return typeHoldsStructOfAnotherPackage(t.Elem(), pkg, seen)
+	}
+	return false
+}
+
+// typeHoldsPointerInArray reports whether a value of typ holds a pointer in
+// an array, as Failure{P [1]*int} does. A struct's equality compares its
+// own pointer fields by address, but the derived equality of an array
+// compares what its pointers point to, so errors.Is still compares such an
+// error as the same error only.
+func typeHoldsPointerInArray(typ types.Type, inArray bool, seen map[*types.Named]bool) bool {
+	if seen == nil {
+		seen = map[*types.Named]bool{}
+	}
+	switch t := types.Unalias(typ).(type) {
+	case *types.Pointer:
+		return inArray
+	case *types.Named:
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		return typeHoldsPointerInArray(t.Underlying(), inArray, seen)
+	case *types.Array:
+		return typeHoldsPointerInArray(t.Elem(), true, seen)
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if typeHoldsPointerInArray(t.Field(i).Type(), inArray, seen) {
+				return true
+			}
+		}
 	}
 	return false
 }
