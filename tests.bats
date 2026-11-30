@@ -1740,6 +1740,14 @@ run_xfail_test() {
     run_test "tests/error_slice_tuple_assignment"
 }
 
+@test "error_slices_print" {
+    run_test "tests/error_slices_print"
+}
+
+@test "error_slices_print_goroutines" {
+    run_test "tests/error_slices_print_goroutines"
+}
+
 @test "error_taken_out_of_interface_is_a_copy" {
     run_test "tests/error_taken_out_of_interface_is_a_copy"
 }
