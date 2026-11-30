@@ -501,6 +501,25 @@ func packageDeclaresName(pkgPath, s string) bool {
 	return pkg.Scope().Lookup(s) != nil
 }
 
+// packageDeclaresLocalTypeName reports whether a function of the package at
+// pkgPath declares a type named s. The package's own types and the packages
+// that import it must skip the same names, so both look at the package's
+// scopes rather than at the type info of the package being written.
+func packageDeclaresLocalTypeName(pkgPath, s string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	pkg := typeInfo.pkg
+	if pkgPath != "" && pkg.Path() != pkgPath {
+		pkg = importedPackage(typeInfo.pkg, pkgPath)
+		if pkg == nil {
+			return false
+		}
+	}
+	return packageLocalTypeNames(pkg)[s]
+}
+
 // rustTakenTypeName is the name a type named s takes when s is taken: s_, or
 // s__ when the package declares something named s_ too, and so on.
 func rustTakenTypeName(pkgPath, s string) string {
@@ -510,7 +529,7 @@ func rustTakenTypeName(pkgPath, s string) string {
 		// A function's type hoisted to the top level is beside the
 		// package's types too, and a function's own type would shadow
 		// the name inside that function.
-		if !declared && (pkgPath != "" || (!isHoistedLocalScalarTypeName(name) && !isFunctionLocalTypeName(name))) {
+		if !declared && !packageDeclaresLocalTypeName(pkgPath, name) && (pkgPath != "" || !isHoistedLocalScalarTypeName(name)) {
 			return name
 		}
 		name += "_"

@@ -1316,35 +1316,38 @@ func isHoistedLocalScalarTypeName(name string) bool {
 	return names[name]
 }
 
-// functionLocalTypeNames caches, per package, the names of the types its
+// localTypeNamesByPackage caches, per package, the names of the types its
 // functions declare.
-var functionLocalTypeNames = map[*types.Info]map[string]bool{}
+var localTypeNamesByPackage = map[*types.Package]map[string]bool{}
 
-// isFunctionLocalTypeName reports whether a function of the package being
-// written declares a type named name. A local collection type stays in its
-// function as a tuple struct, where it would shadow a hoisted type that
-// took its name.
-func isFunctionLocalTypeName(name string) bool {
-	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil {
-		return false
+// packageLocalTypeNames returns the names of the types that the functions
+// of pkg declare, from its scopes below the package scope. A package
+// loaded from export data has none.
+func packageLocalTypeNames(pkg *types.Package) map[string]bool {
+	if names, ok := localTypeNamesByPackage[pkg]; ok {
+		return names
 	}
-	names, ok := functionLocalTypeNames[typeInfo.info]
-	if !ok {
-		names = map[string]bool{}
-		for _, def := range typeInfo.info.Defs {
-			typeName, ok := def.(*types.TypeName)
-			if !ok || typeName.Parent() == nil || typeName.Parent() == typeInfo.pkg.Scope() || typeName.Parent() == types.Universe {
-				continue
+	names := map[string]bool{}
+	var walk func(scope *types.Scope)
+	walk = func(scope *types.Scope) {
+		for i := 0; i < scope.NumChildren(); i++ {
+			child := scope.Child(i)
+			for _, name := range child.Names() {
+				typeName, ok := child.Lookup(name).(*types.TypeName)
+				if !ok {
+					continue
+				}
+				if _, isTypeParam := typeName.Type().(*types.TypeParam); isTypeParam {
+					continue
+				}
+				names[name] = true
 			}
-			if _, isTypeParam := typeName.Type().(*types.TypeParam); isTypeParam {
-				continue
-			}
-			names[typeName.Name()] = true
+			walk(child)
 		}
-		functionLocalTypeNames[typeInfo.info] = names
 	}
-	return names[name]
+	walk(pkg.Scope())
+	localTypeNamesByPackage[pkg] = names
+	return names
 }
 
 // RegisterAnyEqType records that the program boxes a value of Go type typ
