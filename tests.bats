@@ -972,6 +972,10 @@ run_xfail_test() {
     run_test "tests/channel_buffering"
 }
 
+@test "channel_close_and_select_semantics" {
+    run_test "tests/channel_close_and_select_semantics"
+}
+
 @test "channel_error_values" {
     run_test "tests/channel_error_values"
 }
