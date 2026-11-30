@@ -20446,8 +20446,12 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 		// any(x) boxes x the way every other conversion to an interface
 		// does: a value that keeps its handle when boxed keeps it here too.
 		if writeAnyHandleBoxInnerValue(out, arg) || writeDefinedCollectionOwnedValue(out, arg) || writeIntegerConstForAnyBox(out, arg) || writeRangeVarForAnyBox(out, arg) {
-		} else if ident, ok := arg.(*ast.Ident); ok && rangeVarIsUncelled(ident) && writeOwnedRangeValue(out, ident) {
-			// A range variable that has no cell is copied as it is.
+		} else if ident, ok := arg.(*ast.Ident); ok && rangeVarIsUncelled(ident) {
+			// A range variable that has no cell is copied as it is, and a
+			// number, as a range over an integer gives, is its value.
+			if !writeOwnedRangeValue(out, ident) {
+				out.WriteString(rustIdentForUseWithCapture(ident))
+			}
 		} else if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
 			out.WriteString("(*")
 			out.WriteString(RustIdentForUse(ident))

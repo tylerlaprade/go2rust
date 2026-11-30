@@ -4332,6 +4332,10 @@ run_xfail_test() {
     run_test "tests/range_over_func_results_and_bindings"
 }
 
+@test "range_over_int_types" {
+    run_test "tests/range_over_int_types"
+}
+
 @test "range_over_integer" {
     run_test "tests/range_over_integer"
 }

@@ -2356,6 +2356,29 @@ func writeUnwrappedRangeTarget(out *strings.Builder, expr ast.Expr) {
 	}
 }
 
+// integerRangeLimitRustType is the Rust type of the variable of a range
+// over the integer expr: i64 for an untyped constant or an int, and so on
+// for the other basic integer types. A defined integer type, which is a
+// newtype, has none, and its limit is written as it is.
+func integerRangeLimitRustType(expr ast.Expr) string {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return ""
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return ""
+	}
+	basic, ok := types.Unalias(typ).(*types.Basic)
+	if !ok || !isIntegerBasicKind(basic.Kind()) {
+		return ""
+	}
+	if basic.Info()&types.IsUntyped != 0 {
+		basic = types.Typ[types.Int]
+	}
+	return goTypesTypeToRust(basic)
+}
+
 func writeIntegerRangeLimit(out *strings.Builder, expr ast.Expr) {
 	typeInfo := GetTypeInfo()
 	if isConstantExpression(expr) {
@@ -18346,7 +18369,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				out.WriteString(" in 0..(")
 				var rangeLimit strings.Builder
 				writeIntegerRangeLimit(&rangeLimit, s.X)
+				// The limit carries the range's Go type, int for a constant
+				// or a len, so the variable is that type and not one Rust
+				// infers from the body (#484).
+				limitType := integerRangeLimitRustType(s.X)
+				if limitType != "" {
+					out.WriteString("(")
+				}
 				writeRangeLengthDroppingTemporaries(out, rangeLimit.String())
+				if limitType != "" {
+					out.WriteString(") as " + limitType)
+				}
 				out.WriteString(")")
 			}
 		} else if isString {
