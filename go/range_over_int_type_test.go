@@ -37,3 +37,26 @@ func main() {
 		t.Fatalf("the range over len(xs) should be over i64:\n%s", rust)
 	}
 }
+
+func TestRangeKeyShadowsCapturedNameInClosure(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func run(i int) {
+	f := func() {
+		fmt.Println(i)
+		for i := range 1 {
+			x := any(i)
+			fmt.Println(x)
+		}
+	}
+	f()
+}
+
+func main() { run(99) }
+`)
+	if !strings.Contains(rust, "Box::new(i) as Box<dyn Any>") {
+		t.Fatalf("the range's i should be boxed, not the captured one:\n%s", rust)
+	}
+}

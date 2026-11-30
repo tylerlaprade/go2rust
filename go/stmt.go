@@ -18791,6 +18791,15 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		currentLoopDepth++
 		var rangeBodyLastPos token.Pos = s.Body.Lbrace
 		var captureShadowRestores []func()
+		// The variables the range declares shadow a captured variable of
+		// their name in the body, as := does: the body reads the range's.
+		if s.Tok == token.DEFINE {
+			for _, e := range []ast.Expr{s.Key, s.Value} {
+				if ident, ok := e.(*ast.Ident); ok && ident.Name != "_" {
+					captureShadowRestores = append(captureShadowRestores, suppressCaptureRename(ident.Name))
+				}
+			}
+		}
 		for i, stmt := range s.Body.List {
 			out.WriteString("        ")
 			TranspileStatement(out, stmt, fnType, fileSet, comments, &rangeBodyLastPos, "        ")

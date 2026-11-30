@@ -857,6 +857,18 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 pub(crate) const N: i64 = 2;
 
 
+/// run's closure captures i, and the range in it declares an i of its own.
+pub fn run(i: Rc<RefCell<Option<i64>>>) {
+    let i_closure_clone = i.clone(); let mut f = Rc::new(RefCell::new(Some(Rc::new(move || {
+        println!("{}", format!("{}", { let __v = (*i_closure_clone.borrow().as_ref().unwrap()).clone(); __v }));
+        for i in 0..((1) as i64) {
+        let mut x = Rc::new(RefCell::new(Some(Box::new(i) as Box<dyn Any>)));
+        println!("{}", format!("{}", match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
+    }
+    }) as Rc<dyn Fn() -> ()>)));
+    { let __f: Rc<dyn Fn() -> ()> = f.borrow().as_ref().unwrap().clone(); (__f)() };
+}
+
 fn main() {
     go_install_panic_exit();
     let mut xs = Rc::new(RefCell::new(Some(vec![10i64, 20i64, 30i64])));
@@ -880,4 +892,5 @@ fn main() {
         { let __rhs = i; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     println!("{}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }));
+    run(Rc::new(RefCell::new(Some(99))));
 }

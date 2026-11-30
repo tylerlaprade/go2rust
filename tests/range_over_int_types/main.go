@@ -7,6 +7,18 @@ import "fmt"
 
 const n = 2
 
+// run's closure captures i, and the range in it declares an i of its own.
+func run(i int) {
+	f := func() {
+		fmt.Println(i)
+		for i := range 1 {
+			x := any(i)
+			fmt.Println(x)
+		}
+	}
+	f()
+}
+
 func main() {
 	xs := []int{10, 20, 30}
 	for i := range 3 {
@@ -29,4 +41,5 @@ func main() {
 		total += i
 	}
 	fmt.Println(total)
+	run(99)
 }
