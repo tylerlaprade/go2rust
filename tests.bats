@@ -2628,6 +2628,18 @@ run_xfail_test() {
     run_test "tests/local_const_string_slice"
 }
 
+@test "local_defined_scalar_types" {
+    run_test "tests/local_defined_scalar_types"
+}
+
+@test "local_defined_scalar_types_goroutines" {
+    run_test "tests/local_defined_scalar_types_goroutines"
+}
+
+@test "local_defined_scalar_types_modules" {
+    run_test "tests/local_defined_scalar_types_modules"
+}
+
 @test "local_interface_concrete_return" {
     run_test "tests/local_interface_concrete_return"
 }
@@ -2682,6 +2694,10 @@ run_xfail_test() {
 
 @test "local_sync_mutex_forms" {
     run_test "tests/local_sync_mutex_forms"
+}
+
+@test "local_type_named_like_runtime_helper" {
+    run_test "tests/local_type_named_like_runtime_helper"
 }
 
 @test "local_var_multi_names" {
@@ -3322,6 +3338,10 @@ run_xfail_test() {
 
 @test "named_types_methods" {
     run_test "tests/named_types_methods"
+}
+
+@test "names_ending_in_local" {
+    run_test "tests/names_ending_in_local"
 }
 
 @test "native_struct_field_offset" {
@@ -5564,6 +5584,10 @@ run_xfail_test() {
     run_test "tests/sync_pool_zero_value"
 }
 
+@test "taken_type_names_across_packages" {
+    run_test "tests/taken_type_names_across_packages"
+}
+
 @test "text_tabwriter_from_source" {
     run_test "tests/text_tabwriter_from_source"
 }
@@ -5650,6 +5674,10 @@ run_xfail_test() {
 
 @test "type_assertions" {
     run_test "tests/type_assertions"
+}
+
+@test "type_conversions" {
+    run_test "tests/type_conversions"
 }
 
 @test "type_embedding" {
@@ -5954,10 +5982,6 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_os_open_path_error" {
     run_xfail_test "tests/XFAIL/source_stdlib_os_open_path_error"
-}
-
-@test "XFAIL: type_conversions" {
-    run_xfail_test "tests/XFAIL/type_conversions"
 }
 
 @test "XFAIL: unsafe_pointer_ops" {

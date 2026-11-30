@@ -4875,6 +4875,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	writeNilPointerReceiverMethodHelpers(&body, &first, nilPointerReceiverMethodHelpers, methods, fileSet, file.Comments)
 
 	writeAnonymousStructDefinitions(&body, &first, emittedAnonymousStructs, preexistingAnonymousStructs, preexistingAnonymousStructAliases)
+	hoistedSpecs := writeHoistedLocalTypeDecls(&body, &first)
 	writeAnonymousInterfaceAssertionTraits(&body, &first)
 
 	if hasInitFunction {
@@ -4885,7 +4886,12 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	}
 
 	writeStructGoValueCloneTraitImpls(&body, &first, types, prunedTypeNames)
-	writeNamedGoTypeParamFieldCloneTraitImpls(&body, &first, types, prunedTypeNames)
+	// A hoisted local type can instantiate a generic type too, Holder[Count],
+	// which needs its copy traits.
+	writeNamedGoTypeParamFieldCloneTraitImpls(&body, &first, append(append([]struct {
+		spec *ast.TypeSpec
+		decl *ast.GenDecl
+	}{}, types...), hoistedSpecs...), prunedTypeNames)
 
 	// Now build the final output with only needed imports
 	var output strings.Builder
@@ -5103,6 +5109,59 @@ func writeAnonymousStructPromotedMethods(out *strings.Builder, typeName string) 
 	out.WriteString(" {\n")
 	out.WriteString(methods.String())
 	out.WriteString("}\n")
+}
+
+// hoistedLocalTypeDecls holds the declarations of the defined basic types
+// declared in the functions of the file being written, type Celsius
+// float64 in main, which are written at the top level after the functions.
+var hoistedLocalTypeDecls []string
+
+var hoistedLocalTypeNames = map[string]bool{}
+
+// hoistedLocalTypeSpecs are the type specs of hoistedLocalTypeDecls, for
+// the passes that write trait impls for the file's top-level types.
+var hoistedLocalTypeSpecs []struct {
+	spec *ast.TypeSpec
+	decl *ast.GenDecl
+}
+
+// hoistLocalTypeDecl declares the function-local defined type of typeSpec
+// at the top level, as a package-level one is declared, once however many
+// times the function's body is written. localScalarTypeIsHoisted lets only
+// a name the package has once through.
+func hoistLocalTypeDecl(typeSpec *ast.TypeSpec, genDecl *ast.GenDecl) {
+	name := typeSpec.Name.Name
+	if hoistedLocalTypeNames[name] {
+		return
+	}
+	hoistedLocalTypeNames[name] = true
+	var decl strings.Builder
+	TranspileTypeDecl(&decl, typeSpec, genDecl)
+	hoistedLocalTypeDecls = append(hoistedLocalTypeDecls, decl.String())
+	hoistedLocalTypeSpecs = append(hoistedLocalTypeSpecs, struct {
+		spec *ast.TypeSpec
+		decl *ast.GenDecl
+	}{typeSpec, genDecl})
+}
+
+// writeHoistedLocalTypeDecls writes the hoisted declarations and returns
+// their type specs, which the trait-impl passes take with the file's own.
+func writeHoistedLocalTypeDecls(body *strings.Builder, first *bool) []struct {
+	spec *ast.TypeSpec
+	decl *ast.GenDecl
+} {
+	for _, decl := range hoistedLocalTypeDecls {
+		if !*first {
+			body.WriteString("\n\n")
+		}
+		*first = false
+		body.WriteString(decl)
+	}
+	specs := hoistedLocalTypeSpecs
+	hoistedLocalTypeDecls = nil
+	hoistedLocalTypeNames = map[string]bool{}
+	hoistedLocalTypeSpecs = nil
+	return specs
 }
 
 func snapshotAnonymousStructNames() map[string]bool {

@@ -17,10 +17,12 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 	}
 	switch t := types.Unalias(typ).(type) {
 	case *types.Named:
-		if anonymous, local := functionLocalStructRustType(t); local && anonymous != "" {
-			// A struct type declared in a function prints as the
-			// anonymous struct it is written as (#413).
-			return anyFormatArm{expr: `format!("{}", v)`, fields: true}, true
+		if _, isStruct := t.Underlying().(*types.Struct); isStruct {
+			if anonymous, local := functionLocalStructRustType(t); local && anonymous != "" {
+				// A struct type declared in a function prints as the
+				// anonymous struct it is written as (#413).
+				return anyFormatArm{expr: `format!("{}", v)`, fields: true}, true
+			}
 		}
 		if anyFormatTypeIsLocalStruct(t) {
 			text := typeHasGoStringMethod(t) || isConcreteGoErrorValue(t)
@@ -244,7 +246,9 @@ func anyFormatTypeIsLocalNamedBasic(typ types.Type) bool {
 	if pkg := named.Obj().Pkg(); pkg != typeInfo.pkg && isStubBackedStdlibPackagePath(pkg.Path()) {
 		return false
 	}
-	return named.Obj().Parent() == named.Obj().Pkg().Scope()
+	// One declared in a function is a newtype as well when it is hoisted
+	// to the top level.
+	return named.Obj().Parent() == named.Obj().Pkg().Scope() || localScalarTypeIsHoisted(named.Obj())
 }
 
 func anyFormatElemImplementsDisplay(typ types.Type) bool {

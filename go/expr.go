@@ -9714,7 +9714,7 @@ func writeInterfaceSliceLiteralElement(out *strings.Builder, elt ast.Expr, elemT
 		if _, isRangeVar := rangeLoopVars[ident.Name]; !isRangeVar {
 			if _, isLocalConst := localConstants[ident.Name]; !isLocalConst {
 				out.WriteString("(*")
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap())")
 				// A struct goes in as Go's copy of it, which shares no
@@ -12598,8 +12598,10 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 		return false
 	}
 	// A non-constant value already of the same named type evaluates to the
-	// named Rust type — emit it directly without wrapping or casting.
-	if !isConstantExpression(value) {
+	// named Rust type — emit it directly without wrapping or casting. A
+	// comparison is a bare bool in Rust whatever bool type Go gives it, so
+	// var on Flag = total > 10 wraps one.
+	if !isConstantExpression(value) && !(namedTypeIsBool(named) && boolOperationExpr(value)) {
 		if typeInfo := GetTypeInfo(); typeInfo != nil {
 			if valueNamed, ok := types.Unalias(typeInfo.GetType(value)).(*types.Named); ok && sameNamedTypeDefinition(valueNamed, named) {
 				if !writeNamedIntegerValueForExpected(out, value, named) {
@@ -12683,6 +12685,25 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 	WriteWrapperSuffix(out)
 	out.WriteString(")")
 	return true
+}
+
+// namedTypeIsBool reports whether named is a defined bool type.
+func namedTypeIsBool(named *types.Named) bool {
+	basic, ok := named.Underlying().(*types.Basic)
+	return ok && basic.Info()&types.IsBoolean != 0
+}
+
+// boolOperationExpr reports whether e is a comparison, which Rust evaluates
+// to a bare bool. An && or || and a ! of a defined bool give the defined
+// type already.
+func boolOperationExpr(e ast.Expr) bool {
+	if t, ok := unwrapParens(e).(*ast.BinaryExpr); ok {
+		switch t.Op {
+		case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+			return true
+		}
+	}
+	return false
 }
 
 func arrayLiteralIndex(expr ast.Expr) (int64, bool) {
@@ -13863,7 +13884,7 @@ func writeWrappedMapValue(out *strings.Builder, value ast.Expr, valueExpr ast.Ex
 }
 
 // mapLiteralValueIsDefinedCollectionVariable reports whether value is a
-// variable or field of a defined map or slice type, whose Rust value is read
+// variable or field of a defined map, slice or scalar type, whose Rust value is read
 // out of its cell and must be cloned for the map to hold one of its own.
 func mapLiteralValueIsDefinedCollectionVariable(value ast.Expr, valueType types.Type) bool {
 	switch unwrapParens(value).(type) {
@@ -13874,11 +13895,18 @@ func mapLiteralValueIsDefinedCollectionVariable(value ast.Expr, valueType types.
 	if valueType == nil {
 		return false
 	}
-	if _, isNamed := valueType.(*types.Named); !isNamed {
+	if _, isNamed := types.Unalias(valueType).(*types.Named); !isNamed {
 		return false
 	}
-	switch valueType.Underlying().(type) {
+	switch underlying := valueType.Underlying().(type) {
 	case *types.Map, *types.Slice:
+	case *types.Basic:
+		// A defined scalar is a newtype over its own cell, so reading the
+		// variable gives the newtype by place and the map needs a copy. A
+		// constant is a fresh value already.
+		if underlying.Kind() == types.UnsafePointer || underlying.Info()&types.IsUntyped != 0 || isConstantExpression(value) {
+			return false
+		}
 	default:
 		return false
 	}
@@ -14438,10 +14466,10 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 				return
 			}
 			if varType == "ref_value" || strings.HasPrefix(varType, "&") {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			} else {
 				out.WriteString("&")
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			}
 			return
 		}
@@ -24739,7 +24767,7 @@ func writePointerHandleTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAss
 			out.WriteString("({\n")
 			out.WriteString("        if let Some(__v) = (*")
 			if ident, ok := indexExpr.X.(*ast.Ident); ok {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			} else {
 				TranspileExpression(out, indexExpr.X)
 			}
@@ -24747,7 +24775,7 @@ func writePointerHandleTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAss
 			out.WriteString(".as_ref().unwrap()).get(")
 			if ident, ok := indexExpr.Index.(*ast.Ident); ok {
 				if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
-					out.WriteString(ident.Name)
+					out.WriteString(RustIdentForUse(ident))
 				} else {
 					out.WriteString("&")
 					TranspileExpression(out, indexExpr.Index)
@@ -25106,7 +25134,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString("({\n")
 			out.WriteString("        if let Some(__v) = (*")
 			if ident, ok := indexExpr.X.(*ast.Ident); ok {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			} else {
 				TranspileExpression(out, indexExpr.X)
 			}
@@ -25114,7 +25142,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString(".as_ref().unwrap()).get(")
 			if ident, ok := indexExpr.Index.(*ast.Ident); ok {
 				if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
-					out.WriteString(ident.Name)
+					out.WriteString(RustIdentForUse(ident))
 				} else {
 					out.WriteString("&")
 					TranspileExpression(out, indexExpr.Index)
@@ -27150,7 +27178,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			// The last arg is already a slice, just clone it
 			lastArg := call.Args[len(call.Args)-1]
 			if ident, ok := lastArg.(*ast.Ident); ok {
-				out.WriteString(EscapeRustIdent(ident.Name))
+				out.WriteString(RustIdentForUse(ident))
 				out.WriteString(".clone()")
 			} else if _, ok := lastArg.(*ast.SelectorExpr); ok {
 				TranspileExpressionContext(out, lastArg, LValue)
@@ -27531,13 +27559,13 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 								// It's a reference from a range loop over interface slice
 								// The value is already &Box<dyn Interface>, just clone it
 								WriteWrapperPrefix(out)
-								out.WriteString(EscapeRustIdent(ident.Name))
+								out.WriteString(RustIdentForUse(ident))
 								out.WriteString(".clone()))")
 							} else {
 								// Regular variable needs boxing
 								WriteWrapperPrefix(out)
 								out.WriteString("Box::new((*")
-								out.WriteString(EscapeRustIdent(ident.Name))
+								out.WriteString(RustIdentForUse(ident))
 								WriteBorrowMethod(out, false)
 								out.WriteString(".as_ref().unwrap()).clone()) as Box<dyn ")
 								out.WriteString(interfaceName)
@@ -27582,12 +27610,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 							WriteWrapperPrefix(out)
 							// This will still fail because shape.clone() clones the reference, not the Box
 							// We need a different approach - maybe pass as is without Some()
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							WriteWrapperSuffix(out)
 						} else {
 							// Not an interface parameter, just wrap the reference
 							WriteWrapperPrefix(out)
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							WriteWrapperSuffix(out)
 						}
 					} else if varType == "ref_value" {
@@ -27596,7 +27624,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 							// It's already a &Box<dyn Interface>
 							// We can't clone Box<dyn Trait> directly, so just clone the reference
 							WriteWrapperPrefix(out)
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(".clone())))")
 						} else {
 							// Regular ref value. Copy scalars can be dereferenced, but owned
@@ -27614,10 +27642,10 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					} else if isWrappedRangeVarType(varType) {
 						if strings.HasPrefix(varType, "&") {
 							out.WriteString("(*")
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(").clone()")
 						} else {
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(".clone()")
 						}
 					} else if strings.HasPrefix(varType, "&") {
