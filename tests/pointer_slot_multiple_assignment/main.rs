@@ -1141,40 +1141,54 @@ impl<T> GoChannel<T> {
         }
     }
 
-    fn send(&self, val: T) {
-        if self.is_nil() {
-            return;
-        }
-        let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.send(val).is_ok() && self.capacity > 0 {
-                self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            }
+    // A send or a receive on the nil channel blocks forever, as in Go.
+    fn block_forever() -> ! {
+        loop {
+            std::thread::park();
         }
     }
 
+    fn send(&self, val: T) {
+        if self.is_nil() {
+            Self::block_forever();
+        }
+        let tx = self.tx.lock().unwrap().clone();
+        match tx {
+            Some(tx) => {
+                if tx.send(val).is_ok() && self.capacity > 0 {
+                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+            None => panic!("send on closed channel"),
+        }
+    }
+
+    // A select case's send, or a ticker's: false for the nil channel or a
+    // full one, which aren't ready. A closed channel is ready, and sending
+    // on it panics.
     fn try_send(&self, val: T) -> bool {
         if self.is_nil() {
             return false;
         }
         let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.try_send(val).is_ok() {
-                if self.capacity > 0 {
-                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        match tx {
+            Some(tx) => {
+                if tx.try_send(val).is_ok() {
+                    if self.capacity > 0 {
+                        self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    true
+                } else {
+                    false
                 }
-                true
-            } else {
-                false
             }
-        } else {
-            false
+            None => panic!("send on closed channel"),
         }
     }
 
     fn recv(&self) -> Option<T> {
         if self.is_nil() {
-            return None;
+            Self::block_forever();
         }
         let value = self.rx.lock().unwrap().recv().ok();
         if value.is_some() && self.capacity > 0 {
@@ -1225,7 +1239,12 @@ impl<T> GoChannel<T> {
     }
 
     fn close(&self) {
-        *self.tx.lock().unwrap() = None;
+        if self.is_nil() {
+            panic!("close of nil channel");
+        }
+        if self.tx.lock().unwrap().take().is_none() {
+            panic!("close of closed channel");
+        }
     }
 
     fn is_nil(&self) -> bool {
@@ -2568,7 +2587,7 @@ fn main() {
     {
         let mut __slot_v125: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
         let mut __slot_v127: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
-        match closed.recv() { Some(v) => { __slot_v125 = v; *__slot_v127.lock().unwrap() = Some(true); }, None => { __slot_v125 = Default::default(); *__slot_v127.lock().unwrap() = Some(false); } };
+        match closed.recv() { Some(__received) => { __slot_v125 = __received; *__slot_v127.lock().unwrap() = Some(true); }, None => { __slot_v125 = Default::default(); *__slot_v127.lock().unwrap() = Some(false); } };
         let mut __slot_s126 = { let __owned = p.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
         { let __f_holder = (*__slot_s126.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v125.clone()) };
         { let new_val = __slot_v127.lock().unwrap().as_ref().unwrap().clone(); *ok.lock().unwrap() = Some(new_val); };
@@ -2580,7 +2599,7 @@ fn main() {
     {
         let mut __slot_v128: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));
         let mut __slot_v130: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
-        match full.recv() { Some(v) => { __slot_v128 = v; *__slot_v130.lock().unwrap() = Some(true); }, None => { __slot_v128 = Default::default(); *__slot_v130.lock().unwrap() = Some(false); } };
+        match full.recv() { Some(__received) => { __slot_v128 = __received; *__slot_v130.lock().unwrap() = Some(true); }, None => { __slot_v128 = Default::default(); *__slot_v130.lock().unwrap() = Some(false); } };
         let mut __slot_s129 = { let __owned = p.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
         { let __f_holder = (*__slot_s129.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v128.clone()) };
         { let new_val = __slot_v130.lock().unwrap().as_ref().unwrap().clone(); *ok.lock().unwrap() = Some(new_val); };
