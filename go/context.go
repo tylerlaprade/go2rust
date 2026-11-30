@@ -1072,6 +1072,7 @@ func registerGoTypeNameForRustType(rustType, goName string) {
 }
 
 func RegisterAnyCloneType(typ types.Type) {
+	registerAnyChanKeyType(typ)
 	rustType, ok := anyCloneRustType(typ)
 	if !ok {
 		return
@@ -1095,6 +1096,13 @@ func RegisterAnyCloneType(typ types.Type) {
 		// The same payload type is what %T sees when the value comes back out
 		// of the interface, so record what Go calls it.
 		goName, hasName := goDynamicTypeName(typ)
+		if hasName && !types.Comparable(typ) {
+			// A map[any] key of it panics with its name (#440).
+			if helpers.anyUnhashableTypes == nil {
+				helpers.anyUnhashableTypes = make(map[string]string)
+			}
+			helpers.anyUnhashableTypes[rustType] = goName
+		}
 		if hasName {
 			if helpers.anyTypeNames == nil {
 				helpers.anyTypeNames = make(map[string]string)
@@ -1110,6 +1118,10 @@ func RegisterAnyCloneType(typ types.Type) {
 				goName = ""
 			}
 			recordProgramAnyCase(rustType, arm, hasArm, goName)
+			recordProgramAnyEqType(rustType, anyPayloadEqKind(typ))
+			if !types.Comparable(typ) {
+				recordProgramAnyUnhashableType(rustType, goName)
+			}
 		}
 	}
 }
@@ -1139,9 +1151,16 @@ func RegisterAnySliceOfAnyPayload() {
 		helpers.anyTypeNames = make(map[string]string)
 	}
 	helpers.anyTypeNames[rustType] = "[]interface {}"
-	// Another package of the program may be the one that prints or copies
-	// the slice.
+	// A map[any] key of it panics with its name, as one of any other slice
+	// does.
+	if helpers.anyUnhashableTypes == nil {
+		helpers.anyUnhashableTypes = make(map[string]string)
+	}
+	helpers.anyUnhashableTypes[rustType] = "[]interface {}"
+	// Another package of the program may be the one that prints, copies or
+	// keys a map with the slice.
 	recordProgramAnyCase(rustType, arm, true, "[]interface {}")
+	recordProgramAnyUnhashableType(rustType, "[]interface {}")
 }
 
 // RegisterOpaqueErrorAnyPayload records that the program boxes an error

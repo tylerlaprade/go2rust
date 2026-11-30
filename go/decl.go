@@ -1103,8 +1103,9 @@ func structNeedsCustomPartialEq(structName string, structType *ast.StructType) b
 }
 
 func structNeedsCustomOrd(structName string, structType *ast.StructType) bool {
+	// An interface field, a Box<dyn ...>, has no Ord to derive either.
 	return structName != "" && structType != nil && structNeedsOrd(structName) &&
-		(NeedsConcurrentWrapper() || structHasPointerField(structType) || structHasFloatField(structType))
+		(NeedsConcurrentWrapper() || structHasPointerField(structType) || structHasFloatField(structType) || structHasTraitField(structType))
 }
 
 // structHasFloatField reports whether a field of structType is a float. A
@@ -1416,19 +1417,35 @@ func writeStructComparableFieldOrd(out *strings.Builder, structName string, fiel
 		out.WriteString("        }\n")
 		return
 	}
+	if isEmptyInterfaceType(typ) {
+		// An interface{} field holds a value of any comparable type, which
+		// has no Ord here: two values order by their dynamic type, then by
+		// their text, with -0 and +0 one text, so a struct with one can be
+		// a map key. Each side's order key is read with its guard released
+		// before the other's is taken: two copies of a key can share the
+		// field's cell.
+		NeedFormatAny()
+		key := func(side string) string {
+			return "{ let __guard = " + side + "." + field.name + structComparableBorrow() + "; __guard.as_ref().map(|__value| { let __text = format_any(__value.as_ref()); (std::any::Any::type_id(__value.as_ref()), if __text == \"-0\" { \"0\".to_string() } else { __text }) }) }"
+		}
+		out.WriteString("            let __left = " + key("self") + ";\n")
+		out.WriteString("            let __right = " + key("other") + ";\n")
+		out.WriteString("            match __left.cmp(&__right) {\n")
+		out.WriteString("                std::cmp::Ordering::Equal => {}\n")
+		out.WriteString("                __ord => return __ord,\n")
+		out.WriteString("            }\n")
+		out.WriteString("        }\n")
+		return
+	}
 	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(typ); ok {
-		out.WriteString("            let __left = self.")
-		out.WriteString(field.name)
-		out.WriteString(structComparableBorrow() + ";\n")
-		out.WriteString("            let __right = other.")
-		out.WriteString(field.name)
-		out.WriteString(structComparableBorrow() + ";\n")
-		out.WriteString("            let __ord = match (__left.as_ref(), __right.as_ref()) {\n")
-		out.WriteString("                (None, None) => std::cmp::Ordering::Equal,\n")
-		out.WriteString("                (None, Some(_)) => std::cmp::Ordering::Less,\n")
-		out.WriteString("                (Some(_), None) => std::cmp::Ordering::Greater,\n")
-		out.WriteString("                (Some(__left), Some(__right)) => format!(\"{}\", __left.as_ref()).cmp(&format!(\"{}\", __right.as_ref())),\n")
-		out.WriteString("            };\n")
+		// Each side's text is read with its guard released before the
+		// other's is taken, as two copies of a key can share the cell.
+		key := func(side string) string {
+			return "{ let __guard = " + side + "." + field.name + structComparableBorrow() + "; __guard.as_ref().map(|__value| format!(\"{}\", __value.as_ref())) }"
+		}
+		out.WriteString("            let __left = " + key("self") + ";\n")
+		out.WriteString("            let __right = " + key("other") + ";\n")
+		out.WriteString("            let __ord = __left.cmp(&__right);\n")
 		out.WriteString("            match __ord {\n")
 		out.WriteString("                std::cmp::Ordering::Equal => {}\n")
 		out.WriteString("                __ord => return __ord,\n")

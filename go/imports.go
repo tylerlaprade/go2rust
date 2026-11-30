@@ -157,8 +157,10 @@ type HelperTracker struct {
 	needsFormatPlusFlag bool
 	// formatPlusFlagShared says the shared stub crate defines that flag
 	// for this crate, whose format_any still reads it.
-	formatPlusFlagShared       bool
-	needsAnyEq                 bool
+	formatPlusFlagShared bool
+	needsAnyEq           bool
+	// needsGoAnyKey asks for GoAnyKey, the key of a map[any]V (#440).
+	needsGoAnyKey              bool
 	needsAnyClone              bool
 	needsAnyHandleCopy         bool
 	needsPanicRecover          bool
@@ -222,6 +224,13 @@ type HelperTracker struct {
 	// stub crate provides; GoSlice is one of them.
 	omitGoSlice   bool
 	anyCloneTypes map[string]bool
+	// anyUnhashableTypes maps the payload type of a value the program
+	// boxes that Go cannot hash, a slice, map, func or a struct holding
+	// one, to its Go name, which a map[any] key of it panics with.
+	anyUnhashableTypes map[string]string
+	// anyChanTypes holds the payload types of the channels the program
+	// boxes, which a map[any] key orders by the channel's identity.
+	anyChanTypes map[string]bool
 	// anyEqTypes maps the payload type of a comparable value boxed into an
 	// interface to how go_any_values_eq compares two of them: "value" with
 	// its Go equality, "pointer" by address (#423).
@@ -375,6 +384,18 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if shared := currentProgramAnyCases; shared != nil {
 		anyCloneTypes, anyFormatArms, anyTypeNames = shared.casesFor(ht)
 	}
+	if ht.needsGoAnyKey && len(ht.anyChanTypes) > 0 {
+		// A map[any] key copies the channel it holds, its handle, as Go
+		// copies a channel value.
+		withChans := make(map[string]bool, len(anyCloneTypes)+len(ht.anyChanTypes))
+		for rustType := range anyCloneTypes {
+			withChans[rustType] = true
+		}
+		for rustType := range ht.anyChanTypes {
+			withChans[rustType] = true
+		}
+		anyCloneTypes = withChans
+	}
 
 	// format_any prints boxed slices and maps through the typed formatters,
 	// so it needs them even when no typed print site asked for them.
@@ -430,7 +451,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		// pointer case makes that differ from format_any.
 		needsNestedEntry := ht.needsFormatAnyNested || (needsFormatAnyPointer && (ht.needsFormatAnySlice || ht.needsFormatAnyMap))
 		plusFlag := ht.needsFormatPlusFlag || ht.formatPlusFlagShared
-		generateAnyFormatter(&result, anyFormatArms, needsFormatAnyPointer, needsNestedEntry, programAnyRuntimeOpsEnabled(), plusFlag)
+		generateAnyFormatter(&result, anyFormatArms, needsFormatAnyPointer, needsNestedEntry, programAnyRuntimeOpsEnabled(), plusFlag, ht.needsGoComplexDisplay)
 	}
 
 	if ht.needsFormatAnySlice {
@@ -441,8 +462,18 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateAnyMapFormatter(&result, needsFormatAnyPointer)
 	}
 
+	eqTypes := ht.anyEqTypes
+	unhashableTypes := ht.anyUnhashableTypes
+	if shared := currentProgramAnyCases; shared != nil {
+		eqTypes = shared.eqTypesFor(ht)
+		unhashableTypes = shared.unhashableTypesFor(ht)
+	}
 	if ht.needsAnyEq {
-		generateAnyEquality(&result, ht.anyEqTypes)
+		generateAnyEquality(&result, eqTypes)
+	}
+
+	if ht.needsGoAnyKey {
+		generateGoAnyKey(&result, eqTypes, unhashableTypes, ht.anyChanTypes, ht.needsGoComplexDisplay)
 	}
 
 	if ht.needsGoNilAny {
@@ -458,7 +489,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsAnyClone || ht.needsAnyHandleCopy {
-		generateAnyClone(&result, anyCloneTypes, ht.needsAnyHandleCopy)
+		generateAnyClone(&result, anyCloneTypes, ht.needsAnyHandleCopy, ht.needsGoComplexDisplay)
 	}
 
 	if ht.needsPanicRecover {
@@ -666,6 +697,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsFormatAnySlice ||
 		ht.needsFormatAnyMap ||
 		ht.needsAnyEq ||
+		ht.needsGoAnyKey ||
 		ht.needsAnyClone ||
 		ht.needsAnyHandleCopy ||
 		ht.needsPanicRecover ||
@@ -823,6 +855,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsFormatAnyNested {
 		add("format_any_nested")
+	}
+	if ht.needsGoAnyKey {
+		add("GoAnyKey")
 	}
 	if ht.needsAnyEq {
 		add("go_any_eq")
@@ -1324,7 +1359,7 @@ fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce()
 // that prints says which of the two it is, and nothing is remembered between
 // calls: a String or Error method that prints starts at the top level again,
 // as it does in Go.
-func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyFormatArm, pointerArms bool, nestedEntry bool, runtimeOps bool, plusFlag bool) {
+func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyFormatArm, pointerArms bool, nestedEntry bool, runtimeOps bool, plusFlag bool, complexValues bool) {
 	TrackImport("Any")
 	valueType := "&dyn Any"
 	if NeedsConcurrentWrapper() {
@@ -1353,6 +1388,13 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 	out.WriteString("        go_float_string(*v, false)\n")
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<f32>() {\n")
 	out.WriteString("        go_float_string(*v as f64, true)\n")
+	if complexValues {
+		// (1+2i), as fmt prints a complex number.
+		for _, complex := range []string{"num::Complex<f64>", "num::Complex<f32>"} {
+			out.WriteString("    } else if let Some(v) = value.downcast_ref::<" + complex + ">() {\n")
+			out.WriteString("        go_display_value(v)\n")
+		}
+	}
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<String>() {\n")
 	out.WriteString("        v.clone()\n")
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<&str>() {\n")
@@ -1496,7 +1538,7 @@ func writeAnyCloneTypeArms(out *strings.Builder, anyCloneTypes map[string]bool, 
 // go_any_store give a variable Go's copy of an interface value, the same
 // dynamic value in a cell of its own; a value whose type has no copy keeps
 // sharing the source's cell, as every interface copy did before.
-func generateAnyClone(out *strings.Builder, anyCloneTypes map[string]bool, withHandles bool) {
+func generateAnyClone(out *strings.Builder, anyCloneTypes map[string]bool, withHandles bool, complexValues bool) {
 	TrackImport("Any")
 	visibility := ""
 	if generatingPublicHelpers {
@@ -1530,6 +1572,13 @@ func generateAnyClone(out *strings.Builder, anyCloneTypes map[string]bool, withH
 		out.WriteString("    if let Some(v) = value.downcast_ref::<" + primitive + ">() { return Some(Box::new(*v) as " + traitObject + "); }\n")
 	}
 	out.WriteString("    if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as " + traitObject + "); }\n")
+	if complexValues {
+		// A complex number is a value as a float is, in a program that has
+		// them.
+		for _, complex := range []string{"num::Complex<f64>", "num::Complex<f32>"} {
+			out.WriteString("    if let Some(v) = value.downcast_ref::<" + complex + ">() { return Some(Box::new(*v) as " + traitObject + "); }\n")
+		}
+	}
 	writeAnyCloneTypeArms(out, anyCloneTypes, traitObject)
 	if programAnyRuntimeOpsEnabled() {
 		out.WriteString("    go_clone_registered_any(value)\n}\n\n")
