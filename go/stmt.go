@@ -10081,9 +10081,14 @@ func writeMapElementUpdate(out *strings.Builder, indexExpr *ast.IndexExpr, op to
 	out.WriteString("); let mut __value = __entry")
 	WriteBorrowMethod(out, true)
 	if typeInfo != nil {
-		if rustType, method, ok := signedDivisionWrapFor(op, typeInfo.GetMapValueType(indexExpr.X), rhs); ok {
+		valueType := typeInfo.GetMapValueType(indexExpr.X)
+		if rustType, method, ok := signedDivisionWrapFor(op, valueType, rhs); ok {
 			// m[k] /= -1 of MinInt64 wraps, as / does (#460).
 			out.WriteString("; * __value = Some(" + rustType + "::" + method + "((*__value.as_ref().unwrap()).clone(), __rhs)); }")
+			return
+		}
+		if compoundDivisionTypeIsUnknown(op, valueType) {
+			out.WriteString("; * __value = Some(" + divisionTypeRequired + "); }")
 			return
 		}
 	}
@@ -10758,6 +10763,10 @@ func writeIndexedCompoundAssign(out *strings.Builder, indexExpr *ast.IndexExpr, 
 		out.WriteString(rustType + "::" + method + "(")
 		writeIndexedCurrentElementValue(out, elemType)
 		out.WriteString(", __rhs); }")
+		return true
+	}
+	if compoundDivisionTypeIsUnknown(op, elemType) {
+		out.WriteString(divisionTypeRequired + "; }")
 		return true
 	}
 	writeIndexedCurrentElementValue(out, elemType)
@@ -15272,6 +15281,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					if rustType, method, ok := signedDivisionWrapFor(s.Tok, expected, s.Rhs[0]); ok {
 						// MinInt64 /= -1 wraps, as / does (#460).
 						out.WriteString(rustType + "::" + method + "(*guard.as_ref().unwrap(), __rhs)); }")
+					} else if compoundDivisionTypeIsUnknown(s.Tok, expected) {
+						out.WriteString(divisionTypeRequired + "); }")
 					} else {
 						if compoundAssignUsesOwnedNamedIntegerValue(s.Lhs[0], s.Tok) {
 							out.WriteString("guard.as_ref().unwrap().clone()")

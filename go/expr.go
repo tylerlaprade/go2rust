@@ -7195,11 +7195,38 @@ func signedDivisionWrap(e *ast.BinaryExpr) (string, string, bool) {
 	if e == nil || isConstantExpression(e) {
 		return "", "", false
 	}
+	return signedDivisionWrapFor(e.Op, divisionResultType(e), e.Y)
+}
+
+// divisionResultType is the type of x / y or x % y: the expression's, or
+// an operand's, as both operands have the result's type.
+func divisionResultType(e *ast.BinaryExpr) types.Type {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil {
-		return "", "", false
+		return nil
 	}
-	return signedDivisionWrapFor(e.Op, typeInfo.GetType(e), e.Y)
+	for _, expr := range []ast.Expr{e, e.X, e.Y} {
+		if typ := typeInfo.GetType(expr); typ != nil {
+			return typ
+		}
+	}
+	return nil
+}
+
+// divisionTypeRequired is written for a division whose type is unknown.
+const divisionTypeRequired = `unimplemented!("type info required for division")`
+
+// compoundDivisionTypeIsUnknown reports whether op is /= or %= of a target
+// whose type typ is unknown.
+func compoundDivisionTypeIsUnknown(op token.Token, typ types.Type) bool {
+	return (op == token.QUO_ASSIGN || op == token.REM_ASSIGN) && typ == nil
+}
+
+// divisionTypeIsUnknown reports whether e divides or takes a remainder with
+// no type for it or its operands: whether it can overflow is unknown, and
+// the operator is not written as if it couldn't.
+func divisionTypeIsUnknown(e *ast.BinaryExpr) bool {
+	return e != nil && (e.Op == token.QUO || e.Op == token.REM) && !isConstantExpression(e) && divisionResultType(e) == nil
 }
 
 // signedDivisionWrapFor is signedDivisionWrap for an operation op, / or %
@@ -16453,6 +16480,11 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		WriteBorrowMethod(out, true)
 		out.WriteString(".as_mut().unwrap())")
 	case *ast.BinaryExpr:
+		if divisionTypeIsUnknown(e) {
+			// Whether x / y can overflow depends on its type (#460).
+			out.WriteString(divisionTypeRequired)
+			return
+		}
 		if writeFoldedFloatConstant(out, e) {
 			return
 		}
