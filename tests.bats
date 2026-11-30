@@ -2524,6 +2524,18 @@ run_xfail_test() {
     run_test "tests/interfaces_basic"
 }
 
+@test "interfaces_named_like_rust_imports" {
+    run_test "tests/interfaces_named_like_rust_imports"
+}
+
+@test "interfaces_named_like_rust_imports_dependency" {
+    run_test "tests/interfaces_named_like_rust_imports_dependency"
+}
+
+@test "interfaces_named_like_rust_imports_goroutines" {
+    run_test "tests/interfaces_named_like_rust_imports_goroutines"
+}
+
 @test "interfaces_simple" {
     run_test "tests/interfaces_simple"
 }
@@ -3178,6 +3190,10 @@ run_xfail_test() {
 
 @test "named_const_method_call" {
     run_test "tests/named_const_method_call"
+}
+
+@test "named_empty_interfaces" {
+    run_test "tests/named_empty_interfaces"
 }
 
 @test "named_float_string_bool_values" {
