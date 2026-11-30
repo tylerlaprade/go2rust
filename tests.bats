@@ -1180,6 +1180,10 @@ run_xfail_test() {
     run_test "tests/concrete_error_call_argument"
 }
 
+@test "concrete_errors_for_error_parameters" {
+    run_test "tests/concrete_errors_for_error_parameters"
+}
+
 @test "concrete_reassigned_to_interface_var" {
     run_test "tests/concrete_reassigned_to_interface_var"
 }
