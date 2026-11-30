@@ -2318,17 +2318,17 @@ func mark() PallocBits {
 }
 `)
 
-	if !strings.Contains(rust, "pub struct PallocBits(pub Rc<RefCell<Option<PageBits>>>);") &&
-		!strings.Contains(rust, "pub struct PallocBits(pub Arc<Mutex<Option<PageBits>>>);") {
-		t.Fatalf("named array over named array should store the inner named array type:\n%s", rust)
+	// PallocBits holds the array's cell, as PageBits does (#393).
+	if !strings.Contains(rust, "pub struct PallocBits(pub Rc<RefCell<Option<[u64; 2]>>>);") &&
+		!strings.Contains(rust, "pub struct PallocBits(pub Arc<Mutex<Option<[u64; 2]>>>);") {
+		t.Fatalf("named array over named array should store the array's cell:\n%s", rust)
 	}
-	if strings.Contains(rust, "PallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))") ||
-		strings.Contains(rust, "PallocBits(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))") {
-		t.Fatalf("named array over named array default must not initialize a raw array in the inner named slot:\n%s", rust)
+	if strings.Contains(rust, "Option<PageBits>") {
+		t.Fatalf("named array over named array must not nest the other type's newtype:\n%s", rust)
 	}
-	if !strings.Contains(rust, "PallocBits(Rc::new(RefCell::new(Some(PageBits(") &&
-		!strings.Contains(rust, "PallocBits(Arc::new(Mutex::new(Some(PageBits(") {
-		t.Fatalf("named array over named array default should initialize the inner named array value:\n%s", rust)
+	if !strings.Contains(rust, "PallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(") &&
+		!strings.Contains(rust, "PallocBits(Arc::new(Mutex::new(Some(std::array::from_fn(") {
+		t.Fatalf("named array over named array default should initialize the array:\n%s", rust)
 	}
 
 	displayStart := strings.Index(rust, "impl Display for PallocBits")
@@ -2339,12 +2339,67 @@ func mark() PallocBits {
 	if displayEnd < 0 {
 		t.Fatalf("could not isolate PallocBits Display impl:\n%s", rust)
 	}
-	displayImpl := rust[displayStart : displayStart+displayEnd]
-	if strings.Contains(displayImpl, "format_slice(&self.0)") {
-		t.Fatalf("named array over named array Display must not format the outer inner-named slot as a raw slice:\n%s", rust)
+	if displayImpl := rust[displayStart : displayStart+displayEnd]; !strings.Contains(displayImpl, "format_slice(&self.0)") {
+		t.Fatalf("named array over named array Display should format the array:\n%s", rust)
 	}
-	if !strings.Contains(displayImpl, "__inner_guard.as_ref().unwrap()") {
-		t.Fatalf("named array over named array Display should format through the inner named value:\n%s", rust)
+}
+
+func TestNamedArrayPointerConversionSharesTheArray(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type pageBits [2]uint64
+
+func (b *pageBits) set(i uint) { b[i/64] |= 1 << (i % 64) }
+
+type pallocBits pageBits
+
+func (b *pallocBits) mark(i uint) { (*pageBits)(b).set(i) }
+`)
+
+	if !strings.Contains(rust, "Rc::new(RefCell::new(Some(pageBits(self.0.clone()))))") {
+		t.Fatalf("(*pageBits)(b) should be a pointer to a pageBits around b's array cell:\n%s", rust)
+	}
+}
+
+func TestNilNamedArrayPointerConvertsToNil(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type pageBits [2]uint64
+
+type pallocBits pageBits
+
+func main() {
+	var p *pallocBits
+	fmt.Println((*pageBits)(p) == nil)
+}
+`)
+
+	if !strings.Contains(rust, "match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => ") {
+		t.Fatalf("(*pageBits)(p) should keep a nil p nil instead of reading through it:\n%s", rust)
+	}
+}
+
+func TestConvertedNamedArrayPointersCompareByTheirArray(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type pageBits [2]uint64
+
+type pallocBits pageBits
+
+func main() {
+	var p pallocBits
+	q := (*pageBits)(&p)
+	r := (*pageBits)(&p)
+	fmt.Println(q == r)
+}
+`)
+
+	if !strings.Contains(rust, "Rc::as_ptr(&__v.0) as *const () as usize") {
+		t.Fatalf("two conversions of &p should compare by the array cell they share:\n%s", rust)
 	}
 }
 

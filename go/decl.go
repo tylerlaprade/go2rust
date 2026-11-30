@@ -4715,7 +4715,9 @@ func typeDefinitionStoredTypeExpr(expr ast.Expr) ast.Expr {
 		return expr
 	}
 	switch named.Underlying().(type) {
-	case *types.Map, *types.Slice:
+	case *types.Map, *types.Slice, *types.Array:
+		// type copied row of type row [2]int holds the array's cell, as
+		// row does (#393).
 		if named.Obj().Pkg() != typeInfo.pkg {
 			return expr
 		}

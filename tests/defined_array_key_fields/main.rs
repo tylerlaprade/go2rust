@@ -1000,7 +1000,7 @@ impl Display for Vec3 {
 /// KeyPair holds a Pair, Twin is declared through an alias of an array, and
 /// Ptrs and PtrGrid hold pointers, which keys compare by identity.
 #[derive(Debug, Clone)]
-pub struct KeyPair(pub Rc<RefCell<Option<Pair>>>);
+pub struct KeyPair(pub Rc<RefCell<Option<[Point; 2]>>>);
 
 impl PartialEq for KeyPair {
     fn eq(&self, other: &Self) -> bool {
@@ -1030,20 +1030,19 @@ impl Ord for KeyPair {
 
 impl Default for KeyPair {
     fn default() -> Self {
-        KeyPair(Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))))))
+        KeyPair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))
     }
 }
 
 impl KeyPair {
     pub fn __go_value_clone(&self) -> Self {
-        KeyPair(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.__go_value_clone()))))
+        KeyPair(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.each_ref().map(|__go_elem| __go_elem.__go_value_clone())))))
     }
 }
 
 impl Display for KeyPair {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        let __inner_guard = self.0.borrow();
-        write!(f, "{}", __inner_guard.as_ref().unwrap())
+        write!(f, "{}", format_slice(&self.0))
     }
 }
 
@@ -1216,7 +1215,7 @@ impl Shapes {
 
 impl Default for Shapes {
     fn default() -> Self {
-        let __go_default_0_0 = Rc::new(RefCell::new(Some(KeyPair(Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default()))))))))))));
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(KeyPair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default()))))))));
         let __go_default_1_0 = Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0))))))));
         Self {
             r: __go_default_0_0,
@@ -1400,8 +1399,8 @@ fn main() {
     println!("{} {}", format!("{}", (*k.borrow().as_ref().unwrap()) == (*same.borrow().as_ref().unwrap())), format!("{}", (*k.borrow().as_ref().unwrap()) == K { r: Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some([Point { x: Rc::new(RefCell::new(Some(5))), ..Default::default() }, Point { x: Rc::new(RefCell::new(Some(7))), ..Default::default() }]))))))), ..Default::default() }));
 
     let mut shapes = Rc::new(RefCell::new(Some(BTreeMap::<Shapes, Rc<RefCell<Option<String>>>>::from([(Shapes { t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some([1i64]))))))), ..Default::default() }, Rc::new(RefCell::new(Some("one".to_string())))), (Shapes { t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some([2i64]))))))), ..Default::default() }, Rc::new(RefCell::new(Some("two".to_string()))))]))));
-    { let __map_key = Shapes { r: Rc::new(RefCell::new(Some(KeyPair(Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))))))))), t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))))) }; let __map_value = Rc::new(RefCell::new(Some("zero".to_string()))); (*shapes.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    println!("{} {} {}", format!("{}", ({ let __len = (*shapes.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = shapes.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Shapes { t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some([2i64]))))))), ..Default::default() })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map_holder = shapes.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Shapes { r: Rc::new(RefCell::new(Some(KeyPair(Rc::new(RefCell::new(Some(Pair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))))))))), t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))))) })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }));
+    { let __map_key = Shapes { r: Rc::new(RefCell::new(Some(KeyPair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))))), t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))))) }; let __map_value = Rc::new(RefCell::new(Some("zero".to_string()))); (*shapes.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {} {}", format!("{}", ({ let __len = (*shapes.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = shapes.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Shapes { t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some([2i64]))))))), ..Default::default() })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map_holder = shapes.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&Shapes { r: Rc::new(RefCell::new(Some(KeyPair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))))), t: Rc::new(RefCell::new(Some(Twin(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))))) })).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }));
 
     let (mut x, mut y) = (Rc::new(RefCell::new(Some(7i64))), Rc::new(RefCell::new(Some(7i64))));
     let mut refs = Rc::new(RefCell::new(Some(BTreeMap::<Refs, Rc<RefCell<Option<i64>>>>::from([]))));

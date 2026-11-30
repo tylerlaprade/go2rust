@@ -8203,6 +8203,12 @@ func pointerIdentityField(typ types.Type) (string, bool) {
 	if typeInfo == nil || (named.Obj().Pkg() != typeInfo.pkg && isStubBackedStdlibPackagePath(named.Obj().Pkg().Path())) {
 		return "", false
 	}
+	if _, ok := named.Underlying().(*types.Array); ok && named.Obj().Pkg() == typeInfo.pkg {
+		// A defined array's newtype holds the array's cell. A pointer
+		// converted from another defined array type, as (*B)(p), is a new
+		// handle around that same cell: the same Go pointer.
+		return "0", true
+	}
 	st, ok := named.Underlying().(*types.Struct)
 	if !ok {
 		return "", false
@@ -20178,6 +20184,9 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 	if writeNamedSliceTypeConversion(out, call) {
 		return
 	}
+	if writeNamedArrayTypeConversion(out, call) {
+		return
+	}
 	if writeUnnamedSliceTypeConversionFromNamedSlice(out, call) {
 		return
 	}
@@ -20977,6 +20986,39 @@ func writePlainMapHandleForNamedMapConversion(out *strings.Builder, expr ast.Exp
 	TranspileExpression(out, expr)
 }
 
+// writeNamedArrayTypeConversion writes T(x) for T a defined array type
+// of this package and x a value of another defined array type: a new cell
+// holding a copy of the array x holds, as T is the array's cell (#393).
+func writeNamedArrayTypeConversion(out *strings.Builder, call *ast.CallExpr) bool {
+	if call == nil || len(call.Args) != 1 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	targetNamed, _, ok := namedArrayTypeFromType(typeInfo.GetType(call))
+	if !ok || targetNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	sourceNamed, sourceArray, ok := namedArrayTypeFromType(typeInfo.GetType(call.Args[0]))
+	if !ok || sourceNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	out.WriteString(goTypesNamedTypeToRust(targetNamed))
+	out.WriteString("(")
+	WriteWrapperPrefix(out)
+	out.WriteString("{ let __array_holder = ")
+	writeNamedArrayInnerHandleClone(out, call.Args[0])
+	out.WriteString("; let __array_value = (*__array_holder")
+	WriteBorrowMethod(out, false)
+	// Go's copy of each element: a struct's fields are copied, not shared.
+	out.WriteString(".as_ref().unwrap())" + goValueCopyCallForType(sourceArray) + "; __array_value }")
+	WriteWrapperSuffix(out)
+	out.WriteString(")")
+	return true
+}
+
 func writeNamedSliceTypeConversion(out *strings.Builder, call *ast.CallExpr) bool {
 	if call == nil || len(call.Args) != 1 {
 		return false
@@ -21287,6 +21329,9 @@ func writePointerTypeConversion(out *strings.Builder, target ast.Expr, source as
 	if typeInfo != nil && writeNamedScalarPointerTypeConversion(out, target, source, typeInfo) {
 		return
 	}
+	if typeInfo != nil && writeNamedArrayPointerTypeConversion(out, target, source, typeInfo) {
+		return
+	}
 	if typeInfo != nil && source != nil && isUnsafePointerLikeType(typeInfo.GetType(source)) {
 		writePointerTypeConversionFromUnsafePointer(out, target, source)
 		return
@@ -21298,6 +21343,53 @@ func writePointerTypeConversion(out *strings.Builder, target ast.Expr, source as
 	out.WriteString(goTypeToRustBase(target))
 	out.WriteString("::default()")
 	WriteWrapperSuffix(out)
+}
+
+// writeNamedArrayPointerTypeConversion writes (*T)(p) for T and the type
+// p points at two defined array types over one array type, as the runtime's
+// (*pageBits)(b) of a b *pallocBits: a pointer to a T around the array cell
+// p's value holds, so a write through either pointer reaches the other.
+func writeNamedArrayPointerTypeConversion(out *strings.Builder, target ast.Expr, source ast.Expr, typeInfo *TypeInfo) bool {
+	targetType, ok := typeInfoTypeForTypeExpr(target)
+	if !ok {
+		return false
+	}
+	targetNamed, targetArray, ok := namedArrayTypeFromType(targetType)
+	if !ok || targetNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	sourcePtr, ok := types.Unalias(typeInfo.GetType(source)).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	sourceNamed, sourceArray, ok := namedArrayTypeFromType(sourcePtr.Elem())
+	if !ok || sourceNamed.Obj().Pkg() != typeInfo.pkg || types.Identical(sourceNamed, targetNamed) || !types.Identical(sourceArray, targetArray) {
+		return false
+	}
+	writeResult := func(inner func()) {
+		WriteWrapperPrefix(out)
+		out.WriteString(goTypesNamedTypeToRust(targetNamed))
+		out.WriteString("(")
+		inner()
+		out.WriteString(")")
+		WriteWrapperSuffix(out)
+	}
+	if ident, ok := unwrapParens(source).(*ast.Ident); ok && isCurrentReceiverIdent(ident) && !currentReceiverRustAliasIsPointerHandle {
+		// A pointer method's receiver is the array's newtype itself.
+		writeResult(func() { writeNamedArrayInnerHandleClone(out, source) })
+		return true
+	}
+	// A nil p converts to a nil pointer without reading through p.
+	out.WriteString("{ let __named_array_source = ")
+	writePointerHandleExpression(out, source)
+	out.WriteString("; let __named_array_guard = __named_array_source")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; match __named_array_guard.as_ref() { Some(__named_array_value) => ")
+	writeResult(func() { out.WriteString("__named_array_value.0.clone()") })
+	out.WriteString(", None => ")
+	writeTypedWrappedNone(out, goTypesNamedTypeToRust(targetNamed))
+	out.WriteString(" } }")
+	return true
 }
 
 func writeNamedScalarPointerTypeConversion(out *strings.Builder, target ast.Expr, source ast.Expr, typeInfo *TypeInfo) bool {

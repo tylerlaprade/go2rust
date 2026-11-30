@@ -1552,6 +1552,10 @@ run_xfail_test() {
     run_test "tests/defined_map_missing_entry_goroutines"
 }
 
+@test "defined_over_defined_collections" {
+    run_test "tests/defined_over_defined_collections"
+}
+
 @test "defined_type_of_defined_collection" {
     run_test "tests/defined_type_of_defined_collection"
 }

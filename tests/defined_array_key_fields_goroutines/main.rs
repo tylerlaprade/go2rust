@@ -1326,7 +1326,7 @@ impl Display for Vec3 {
 /// KeyPair holds a Pair, Twin is declared through an alias of an array, and
 /// Ptrs and PtrGrid hold pointers, which keys compare by identity.
 #[derive(Debug, Clone)]
-pub struct KeyPair(pub Arc<Mutex<Option<Pair>>>);
+pub struct KeyPair(pub Arc<Mutex<Option<[Point; 2]>>>);
 
 impl PartialEq for KeyPair {
     fn eq(&self, other: &Self) -> bool {
@@ -1356,20 +1356,19 @@ impl Ord for KeyPair {
 
 impl Default for KeyPair {
     fn default() -> Self {
-        KeyPair(Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default())))))))))
+        KeyPair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default())))))
     }
 }
 
 impl KeyPair {
     pub fn __go_value_clone(&self) -> Self {
-        KeyPair(Arc::new(Mutex::new(self.0.lock().unwrap().as_ref().map(|__go_array| __go_array.__go_value_clone()))))
+        KeyPair(Arc::new(Mutex::new(self.0.lock().unwrap().as_ref().map(|__go_array| __go_array.each_ref().map(|__go_elem| __go_elem.__go_value_clone())))))
     }
 }
 
 impl Display for KeyPair {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        let __inner_guard = self.0.lock().unwrap();
-        write!(f, "{}", __inner_guard.as_ref().unwrap())
+        write!(f, "{}", format_slice(&self.0))
     }
 }
 
@@ -1542,7 +1541,7 @@ impl Shapes {
 
 impl Default for Shapes {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(KeyPair(Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default()))))))))))));
+        let __go_default_0_0 = Arc::new(Mutex::new(Some(KeyPair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default()))))))));
         let __go_default_1_0 = Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0))))))));
         Self {
             r: __go_default_0_0,
@@ -1898,8 +1897,8 @@ fn main() {
     println!("{} {}", format!("{}", { let __tmp_x = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = ({ let __v = (*same.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); __tmp_x == __tmp_y }), format!("{}", { let __tmp_x = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = K { r: Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some([Point { x: Arc::new(Mutex::new(Some(5))), ..Default::default() }, Point { x: Arc::new(Mutex::new(Some(7))), ..Default::default() }]))))))), ..Default::default() }; __tmp_x == __tmp_y }));
 
     let mut shapes = Arc::new(Mutex::new(Some(BTreeMap::<Shapes, Arc<Mutex<Option<String>>>>::from([(Shapes { t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some([1i64]))))))), ..Default::default() }, Arc::new(Mutex::new(Some("one".to_string())))), (Shapes { t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some([2i64]))))))), ..Default::default() }, Arc::new(Mutex::new(Some("two".to_string()))))]))));
-    { let __map_key = Shapes { r: Arc::new(Mutex::new(Some(KeyPair(Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default())))))))))))), t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))))) }; let __map_value = Arc::new(Mutex::new(Some("zero".to_string()))); (*shapes.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    println!("{} {} {}", format!("{}", ({ let __len = (*shapes.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map = { let __map_holder = shapes.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Shapes { t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some([2i64]))))))), ..Default::default() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map = { let __map_holder = shapes.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Shapes { r: Arc::new(Mutex::new(Some(KeyPair(Arc::new(Mutex::new(Some(Pair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default())))))))))))), t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))))) })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }));
+    { let __map_key = Shapes { r: Arc::new(Mutex::new(Some(KeyPair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default())))))))), t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))))) }; let __map_value = Arc::new(Mutex::new(Some("zero".to_string()))); (*shapes.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {} {}", format!("{}", ({ let __len = (*shapes.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map = { let __map_holder = shapes.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Shapes { t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some([2i64]))))))), ..Default::default() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map = { let __map_holder = shapes.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&Shapes { r: Arc::new(Mutex::new(Some(KeyPair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Default::default())))))))), t: Arc::new(Mutex::new(Some(Twin(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))))) })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }));
 
     let (mut x, mut y) = (Arc::new(Mutex::new(Some(7i64))), Arc::new(Mutex::new(Some(7i64))));
     let mut refs = Arc::new(Mutex::new(Some(BTreeMap::<Refs, Arc<Mutex<Option<i64>>>>::from([]))));
