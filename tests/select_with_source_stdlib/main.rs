@@ -153,7 +153,7 @@ fn main() {
         {
     let __go_select_channel_0 = words.clone();
     let __go_select_channel_1 = done.clone();
-    let __go_select_channel_2 = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((5 as i64 * time::SECOND) as i64)))))))).clone();
+    let __go_select_channel_2 = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((5 as i64 * time::SECOND) as i64)))))))).clone();
     loop {
         if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
             let __select_ok = __select_recv.is_some();
@@ -177,7 +177,7 @@ fn main() {
     }
     println!("{}", format!("{}", (*strings::join(got.clone(), Arc::new(Mutex::new(Some(" ".to_string())))).lock().unwrap().as_ref().unwrap())));
     let mut ticks = Arc::new(Mutex::new(Some(0i64)));
-    let mut timer = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
+    let mut timer = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
     let mut stop = Arc::new(Mutex::new(Some(false)));
     while !{ let __v = (*stop.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         {
@@ -188,7 +188,7 @@ fn main() {
             break;
         }
         { let mut guard = ticks.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some(time::MILLISECOND as i64))))))));
+        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::MILLISECOND as i64))))))));
         break;
     }
     }

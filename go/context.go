@@ -50,6 +50,10 @@ type PackageState struct {
 	TypeDefinitionUnderlyingTypes map[string]types.Type
 	TypeAliases                   map[string]bool
 	TypeModuleNames               map[string]string
+	// LocalTypeModuleNames maps the name of a type declared in a function
+	// body to the module of the function's file, for the function-local
+	// defined basic types hoisted to that module's top level.
+	LocalTypeModuleNames          map[string]string
 	MethodDeclModuleNames         map[*ast.FuncDecl]string
 	FunctionTypeAliases           map[string]bool
 	FunctionTypeAliasBoxTypes     map[string]string
@@ -1214,6 +1218,138 @@ func functionLocalStructRustType(named *types.Named) (string, bool) {
 	return anonymous, true
 }
 
+var localScalarTypeNameCounts = map[*types.Info]map[string]int{}
+
+// localScalarTypeIsHoisted reports whether obj is a defined basic type
+// declared in a function that is written at the top level as a newtype,
+// as a package-level one is: type Count int in main. Only a name no other
+// type of the package has, in any scope, is hoisted, so the one top-level
+// name stands for one go/types declaration; another stays an alias in its
+// function.
+func localScalarTypeIsHoisted(obj types.Object) bool {
+	typeName, ok := obj.(*types.TypeName)
+	if !ok || typeName.IsAlias() || typeName.Pkg() == nil || typeName.Parent() == nil || typeName.Parent() == typeName.Pkg().Scope() {
+		return false
+	}
+	named, ok := typeName.Type().(*types.Named)
+	if !ok || named.TypeParams().Len() > 0 {
+		return false
+	}
+	basic, ok := named.Underlying().(*types.Basic)
+	if !ok || basic.Kind() == types.UnsafePointer || basic.Info()&types.IsUntyped != 0 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	return localTypeNameIsUnique(typeName, typeInfo.info, typeInfo.pkg)
+}
+
+// isGeneratedHelperTypeName reports whether name may be one of the types
+// the runtime helpers declare at the top level: Go followed by a capital
+// letter, as GoChannel and GoSlice are, or WaitGroup.
+func isGeneratedHelperTypeName(name string) bool {
+	if name == "WaitGroup" {
+		return true
+	}
+	return len(name) > 2 && strings.HasPrefix(name, "Go") && name[2] >= 'A' && name[2] <= 'Z'
+}
+
+// localTypeNameIsUnique reports whether typeName, of package pkg, is the
+// only type of the package with its name, in any scope, by info's
+// definitions, and no package-level function, variable or constant has it.
+func localTypeNameIsUnique(typeName *types.TypeName, info *types.Info, pkg *types.Package) bool {
+	if info == nil || pkg == nil || pkg != typeName.Pkg() {
+		return false
+	}
+	counts, ok := localScalarTypeNameCounts[info]
+	if !ok {
+		counts = map[string]int{}
+		for _, def := range info.Defs {
+			if def, ok := def.(*types.TypeName); ok && def.Pkg() == pkg {
+				counts[def.Name()]++
+			}
+		}
+		// A package-level function, variable or constant shares the
+		// top-level namespace a hoisted tuple struct is written into, in
+		// its Go spelling and a function's Rust one: such a name is the
+		// package's twice.
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			obj := scope.Lookup(name)
+			if _, isType := obj.(*types.TypeName); isType {
+				continue
+			}
+			counts[name]++
+			if _, isFunc := obj.(*types.Func); isFunc {
+				if rustName := RustFunctionName(name); rustName != name {
+					counts[rustName]++
+				}
+			}
+		}
+		localScalarTypeNameCounts[info] = counts
+	}
+	return counts[typeName.Name()] == 1
+}
+
+var hoistedLocalScalarTypeNames = map[*types.Info]map[string]bool{}
+
+// isHoistedLocalScalarTypeName reports whether name is the name of a
+// function-local defined basic type the package hoists to the top level as
+// a tuple struct, which a binding of that name must not shadow.
+func isHoistedLocalScalarTypeName(name string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	names, ok := hoistedLocalScalarTypeNames[typeInfo.info]
+	if !ok {
+		names = map[string]bool{}
+		for _, def := range typeInfo.info.Defs {
+			if typeName, ok := def.(*types.TypeName); ok && localScalarTypeIsHoisted(typeName) {
+				names[typeName.Name()] = true
+			}
+		}
+		hoistedLocalScalarTypeNames[typeInfo.info] = names
+	}
+	return names[name]
+}
+
+// localTypeNamesByPackage caches, per package, the names of the types its
+// functions declare.
+var localTypeNamesByPackage = map[*types.Package]map[string]bool{}
+
+// packageLocalTypeNames returns the names of the types that the functions
+// of pkg declare, from its scopes below the package scope. A package
+// loaded from export data has none.
+func packageLocalTypeNames(pkg *types.Package) map[string]bool {
+	if names, ok := localTypeNamesByPackage[pkg]; ok {
+		return names
+	}
+	names := map[string]bool{}
+	var walk func(scope *types.Scope)
+	walk = func(scope *types.Scope) {
+		for i := 0; i < scope.NumChildren(); i++ {
+			child := scope.Child(i)
+			for _, name := range child.Names() {
+				typeName, ok := child.Lookup(name).(*types.TypeName)
+				if !ok {
+					continue
+				}
+				if _, isTypeParam := typeName.Type().(*types.TypeParam); isTypeParam {
+					continue
+				}
+				names[name] = true
+			}
+			walk(child)
+		}
+	}
+	walk(pkg.Scope())
+	localTypeNamesByPackage[pkg] = names
+	return names
+}
+
 // RegisterAnyEqType records that the program boxes a value of Go type typ
 // into an interface, so go_any_values_eq can compare two of them (#423).
 func RegisterAnyEqType(typ types.Type) {
@@ -1302,6 +1438,18 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 	}
 	if _, ok := named.Underlying().(*types.Interface); ok {
 		return "", false
+	}
+	if localScalarTypeIsHoisted(named.Obj()) {
+		// A defined basic type declared in a function is hoisted to the
+		// top level of its file's module, by whose path the package
+		// helpers name it.
+		rustType := goTypesTypeToRust(named)
+		if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && ctx.UsePackageHelpers {
+			if moduleName := ctx.Package.LocalTypeModuleNames[named.Obj().Name()]; moduleName != "" {
+				return "crate::" + moduleName + "::" + rustType, true
+			}
+		}
+		return rustType, true
 	}
 	if anonymous, local := functionLocalStructRustType(named); local {
 		// A struct type declared in a function is the anonymous struct of
