@@ -15498,7 +15498,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 
 				// Generate the map access code.
-				mapIsBareValue := isExpressionResultBare(indexExpr.X)
+				mapIsBareValue := isExpressionResultBare(indexExpr.X) && !isNamedMapConversion(indexExpr.X)
 				if mapIsBareValue {
 					out.WriteString("match ")
 					TranspileExpression(out, indexExpr.X)
@@ -15539,7 +15539,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				out.WriteString(", ")
 				out.WriteString("false")
 				out.WriteString(") }")
-				if !isExpressionResultBare(indexExpr.X) {
+				if !mapIsBareValue {
 					out.WriteString(" }")
 				}
 				if s.Tok == token.DEFINE {

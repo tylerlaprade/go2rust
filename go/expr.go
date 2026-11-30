@@ -3251,6 +3251,13 @@ func writeNamedMapInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 			return true
 		}
 	}
+	if isNamedMapConversion(inner) {
+		// counts(m) is the newtype around m's handle, written as it is.
+		out.WriteString("{ let __named_map = ")
+		TranspileExpression(out, inner)
+		out.WriteString("; __named_map.0.clone() }")
+		return true
+	}
 	out.WriteString("{ let __named_map = (*")
 	TranspileExpressionContext(out, expr, LValue)
 	WriteBorrowMethod(out, false)
@@ -3292,6 +3299,19 @@ func writeNamedMapCell(out *strings.Builder, expr ast.Expr) {
 	TranspileExpressionContext(out, expr, LValue)
 }
 
+// isNamedMapConversion reports whether expr converts a map to a defined
+// map type, T(m): the newtype around m's handle, which a lookup, a range
+// or an update reaches through the handle (#485).
+func isNamedMapConversion(expr ast.Expr) bool {
+	call, ok := unwrapParens(expr).(*ast.CallExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	_, _, named := namedMapTypeForExpr(call)
+	return named
+}
+
 // writeNilTolerantNamedMapInnerHandleClone emits the inner map handle for a
 // named map expression without requiring the named value slot itself to be
 // present. This is for operations like range where Go treats a nil map as
@@ -3300,7 +3320,7 @@ func writeNilTolerantNamedMapInnerHandleClone(out *strings.Builder, expr ast.Exp
 	if _, _, ok := namedMapTypeForExpr(expr); !ok {
 		return false
 	}
-	if isCurrentReceiverNamedCollectionExpr(expr) {
+	if isCurrentReceiverNamedCollectionExpr(expr) || isNamedMapConversion(expr) {
 		return writeNamedMapInnerHandleClone(out, expr)
 	}
 	out.WriteString("{ let __named_map_holder = ")
@@ -17000,7 +17020,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				keyType, valueType = typeInfo.GetMapTypes(e.X)
 				defaultValue = zeroValueForTypesType(valueType)
 			}
-			if isExpressionResultBare(e.X) {
+			if isExpressionResultBare(e.X) && !isNamedMapConversion(e.X) {
 				// e.X is a bare value (e.g., result of another index/map access)
 				// Use RValue context to get the bare map value, then .get() directly
 				TranspileExpression(out, e.X)
