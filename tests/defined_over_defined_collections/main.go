@@ -70,4 +70,12 @@ func main() {
 	b := moreCells(a)
 	b[0].N = 9
 	fmt.Println(a, b)
+	// A pointer conversion shares the array, and a nil pointer converts
+	// to nil without reading through it.
+	pp := &p
+	qp := (*pageBits)(pp)
+	qp.set(9)
+	fmt.Println(p.has(9))
+	var np *pallocBits
+	fmt.Println((*pageBits)(np) == nil)
 }

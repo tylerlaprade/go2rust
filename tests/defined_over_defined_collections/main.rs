@@ -1190,4 +1190,13 @@ fn main() {
     let mut b = Rc::new(RefCell::new(Some(moreCells(Rc::new(RefCell::new(Some({ let __array_holder = { let __named_array = (*a.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __array_value = (*__array_holder.borrow().as_ref().unwrap()).each_ref().map(|__go_elem| __go_elem.__go_value_clone()); __array_value })))))));
     { let new_val = 9; *{ let __seq_holder = { let __named_array = (*b.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.n.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", (*a.borrow().as_ref().unwrap())), format!("{}", (*b.borrow().as_ref().unwrap())));
+
+        // A pointer conversion shares the array, and a nil pointer converts
+        // to nil without reading through it.
+    let mut pp = p.clone();
+    let mut qp = { let __named_array_source = pp.clone(); let __named_array_guard = __named_array_source.borrow(); match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => Rc::new(RefCell::new(None::<pageBits>)) } };
+    (*qp.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some(9 as u64))));
+    println!("{}", format!("{}", (*p.borrow().as_ref().unwrap()).has(Rc::new(RefCell::new(Some(9 as u64))))));
+    let mut np: Rc<RefCell<Option<pallocBits>>> = Rc::new(RefCell::new(None));
+    println!("{}", format!("{}", { let __nil_result = (*{ let __named_array_source = np.clone(); let __named_array_guard = __named_array_source.borrow(); match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => Rc::new(RefCell::new(None::<pageBits>)) } }.borrow()).is_none(); __nil_result }));
 }

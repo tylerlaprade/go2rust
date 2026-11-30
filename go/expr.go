@@ -21238,12 +21238,29 @@ func writeNamedArrayPointerTypeConversion(out *strings.Builder, target ast.Expr,
 	if !ok || sourceNamed.Obj().Pkg() != typeInfo.pkg || types.Identical(sourceNamed, targetNamed) || !types.Identical(sourceArray, targetArray) {
 		return false
 	}
-	WriteWrapperPrefix(out)
-	out.WriteString(goTypesNamedTypeToRust(targetNamed))
-	out.WriteString("(")
-	writeNamedArrayInnerHandleClone(out, source)
-	out.WriteString(")")
-	WriteWrapperSuffix(out)
+	writeResult := func(inner func()) {
+		WriteWrapperPrefix(out)
+		out.WriteString(goTypesNamedTypeToRust(targetNamed))
+		out.WriteString("(")
+		inner()
+		out.WriteString(")")
+		WriteWrapperSuffix(out)
+	}
+	if ident, ok := unwrapParens(source).(*ast.Ident); ok && isCurrentReceiverIdent(ident) && !currentReceiverRustAliasIsPointerHandle {
+		// A pointer method's receiver is the array's newtype itself.
+		writeResult(func() { writeNamedArrayInnerHandleClone(out, source) })
+		return true
+	}
+	// A nil p converts to a nil pointer without reading through p.
+	out.WriteString("{ let __named_array_source = ")
+	writePointerHandleExpression(out, source)
+	out.WriteString("; let __named_array_guard = __named_array_source")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; match __named_array_guard.as_ref() { Some(__named_array_value) => ")
+	writeResult(func() { out.WriteString("__named_array_value.0.clone()") })
+	out.WriteString(", None => ")
+	writeTypedWrappedNone(out, goTypesNamedTypeToRust(targetNamed))
+	out.WriteString(" } }")
 	return true
 }
 

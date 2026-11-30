@@ -2361,6 +2361,26 @@ func (b *pallocBits) mark(i uint) { (*pageBits)(b).set(i) }
 	}
 }
 
+func TestNilNamedArrayPointerConvertsToNil(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type pageBits [2]uint64
+
+type pallocBits pageBits
+
+func main() {
+	var p *pallocBits
+	fmt.Println((*pageBits)(p) == nil)
+}
+`)
+
+	if !strings.Contains(rust, "match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => ") {
+		t.Fatalf("(*pageBits)(p) should keep a nil p nil instead of reading through it:\n%s", rust)
+	}
+}
+
 func TestNamedMapTypeDefinitionUsesFormatMapDisplay(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 

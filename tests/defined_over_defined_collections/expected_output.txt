@@ -6,3 +6,5 @@ true false true [8 64] 64
 2 [2 0]
 [40 64] [8 64]
 [{1}] [{9}]
+true
+true
