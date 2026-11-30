@@ -200,6 +200,12 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 	}
 
 	fmt.Fprintf(os.Stderr, "Loaded %d packages with full type information\n", len(pl.allPackages))
+	for _, pkg := range pl.allPackages {
+		// A program may name a variable nil, shadowing the predeclared nil.
+		if pkg != nil {
+			renameShadowingNilBindings(pkg.TypesInfo)
+		}
+	}
 	pl.monomorphizeMainPackage()
 	pl.rewriteMainGoSyntaxVerbs()
 	pl.rewriteMainPointerSlots()

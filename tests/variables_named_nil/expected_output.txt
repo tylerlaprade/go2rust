@@ -1,0 +1,7 @@
+42 43
+43 43
+const
+nil pointer
+8
+0 a
+1
