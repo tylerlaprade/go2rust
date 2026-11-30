@@ -201,3 +201,17 @@ func main() {
 		t.Fatalf("a boxed value has no Clone:\n%s", rust)
 	}
 }
+
+func TestSharedUnhashableTypesReachAnotherPackagesKeys(t *testing.T) {
+	beginProgramAnyCases()
+	defer endProgramAnyCases()
+	recordProgramAnyUnhashableType("Rc<RefCell<Option<Vec<i64>>>>", "[]int")
+	ht := &HelperTracker{needsGoAnyKey: true}
+	got := currentProgramAnyCases.unhashableTypesFor(ht)
+	if got["Rc<RefCell<Option<Vec<i64>>>>"] != "[]int" {
+		t.Fatalf("a package's map[any] key should panic for a slice another package boxed: %v", got)
+	}
+	if ht.anyUnhashableTypes != nil {
+		t.Fatalf("the package's own set should be left as it was: %v", ht.anyUnhashableTypes)
+	}
+}

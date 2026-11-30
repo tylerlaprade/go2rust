@@ -463,15 +463,17 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	eqTypes := ht.anyEqTypes
+	unhashableTypes := ht.anyUnhashableTypes
 	if shared := currentProgramAnyCases; shared != nil {
 		eqTypes = shared.eqTypesFor(ht)
+		unhashableTypes = shared.unhashableTypesFor(ht)
 	}
 	if ht.needsAnyEq {
 		generateAnyEquality(&result, eqTypes)
 	}
 
 	if ht.needsGoAnyKey {
-		generateGoAnyKey(&result, eqTypes, ht.anyUnhashableTypes, ht.anyChanTypes, ht.needsGoComplexDisplay)
+		generateGoAnyKey(&result, eqTypes, unhashableTypes, ht.anyChanTypes, ht.needsGoComplexDisplay)
 	}
 
 	if ht.needsGoNilAny {

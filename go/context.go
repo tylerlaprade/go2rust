@@ -1119,6 +1119,9 @@ func RegisterAnyCloneType(typ types.Type) {
 			}
 			recordProgramAnyCase(rustType, arm, hasArm, goName)
 			recordProgramAnyEqType(rustType, anyPayloadEqKind(typ))
+			if !types.Comparable(typ) {
+				recordProgramAnyUnhashableType(rustType, goName)
+			}
 		}
 	}
 }
