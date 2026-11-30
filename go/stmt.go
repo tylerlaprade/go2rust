@@ -358,6 +358,14 @@ func registerDeclaredChannelVar(name *ast.Ident) {
 	vt.Register(name.Name, &VarInfo{WrapLevel: WrapNone, RustType: goTypesTypeToRust(typ), Source: SourceLocal})
 }
 
+// parallelAssignTargetIsBareChannel reports whether lhs, a target of
+// a, b = x, y, is a channel variable, which is the bare channel.
+func parallelAssignTargetIsBareChannel(lhs ast.Expr) bool {
+	ident, ok := lhs.(*ast.Ident)
+	typeInfo := GetTypeInfo()
+	return ok && ident.Name != "_" && typeInfo != nil && isVarBare(ident.Name) && typeInfo.IsChannel(ident)
+}
+
 // parallelShortDeclDefinesChannel reports whether lhs, a name a, b := x, y
 // defines, is a channel variable with rhs its initializer.
 func parallelShortDeclDefinesChannel(lhs, rhs ast.Expr) bool {
@@ -15763,9 +15771,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The existing variable takes the element's map
 							// handle, as m = s[0] does.
 							writeParallelAssignmentTempValueForTarget(&value, s.Lhs[i], rhs)
-						} else if !existingShortDeclLHS[i] && parallelShortDeclDefinesChannel(s.Lhs[i], rhs) {
-							// A new channel variable is the bare channel, as
-							// start := make(chan bool) gives.
+						} else if parallelShortDeclDefinesChannel(s.Lhs[i], rhs) && (!existingShortDeclLHS[i] || isVarBare(s.Lhs[i].(*ast.Ident).Name)) {
+							// A channel variable is the bare channel, as
+							// start := make(chan bool) gives, whether the
+							// statement defines it or assigns it.
 							writeChannelAssignmentValue(&value, rhs)
 						} else {
 							writeMultiRhsShortDeclInitializer(&value, s.Lhs[i], rhs, !existingShortDeclLHS[i])
@@ -15816,6 +15825,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						out.WriteString(fmt.Sprintf("let __tmp_%d = ", i))
 						if preparedMapTargets[i].indexExpr != nil {
 							writeParallelMapAssignmentTempValue(out, preparedMapTargets[i].indexExpr, rhs)
+						} else if parallelAssignTargetIsBareChannel(s.Lhs[i]) {
+							// A bare channel variable takes the bare channel.
+							writeChannelAssignmentValue(out, rhs)
 						} else {
 							writeParallelAssignmentTempValueForTarget(out, s.Lhs[i], rhs)
 						}
@@ -15827,6 +15839,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							writeParallelMapAssignmentTargetLine(out, preparedMapTargets[i], fmt.Sprintf("__tmp_%d", i), indent+"    ")
 						} else if preparedIndexTargets[i].indexExpr != nil {
 							writeParallelAssignmentPreparedIndexTargetLine(out, preparedIndexTargets[i], fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
+						} else if parallelAssignTargetIsBareChannel(lhs) {
+							out.WriteString(indent + "    " + RustIdentForUse(lhs.(*ast.Ident)) + fmt.Sprintf(" = __tmp_%d;\n", i))
 						} else {
 							writeParallelAssignmentTargetLine(out, lhs, fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						}
@@ -17583,6 +17597,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		restoreInitCaptureShadow()
 
 	case *ast.BlockStmt:
+		// A variable a block declares is gone when the block ends: the
+		// block's own scope keeps it from replacing an outer variable of
+		// the same name.
+		if vt := GetVarTable(); vt != nil {
+			vt.PushScope()
+			defer vt.PopScope()
+		}
 		out.WriteString("{\n")
 		var prevStmt ast.Stmt
 		var blockLastPos token.Pos = s.Lbrace

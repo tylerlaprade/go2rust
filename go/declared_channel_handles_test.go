@@ -103,3 +103,42 @@ func main() {
 		t.Fatalf("the capacity should read the outer c's cell:\n%s", rust)
 	}
 }
+
+func TestBlockDeclaredChannelLeavesTheOuterVariable(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	x := 5
+	{
+		var x = make(chan int, 1)
+		x <- 1
+		fmt.Println(<-x)
+	}
+	x++
+	fmt.Println(x)
+}
+`)
+	if strings.Contains(rust, "{ x += 1; }") {
+		t.Fatalf("the outer x is an int in a cell after the block:\n%s", rust)
+	}
+}
+
+func TestParallelAssignmentToBareChannelIsBare(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	other := make(chan int, 1)
+	c, n := make(chan int, 1), 0
+	c, n = other, 1
+	c <- n
+	fmt.Println(<-other)
+}
+`)
+	if !strings.Contains(rust, "let __tmp_0 = other.clone();") || !strings.Contains(rust, "c = __tmp_0;") {
+		t.Fatalf("the channel should be assigned bare:\n%s", rust)
+	}
+}

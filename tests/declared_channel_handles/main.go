@@ -97,7 +97,32 @@ func declared() {
 	fmt.Println(none == nil)
 }
 
+// reassigned assigns channels declared with var together with other
+// names, and declares channels in blocks, where they are gone after the
+// block: the outer variables of their names are ints.
+func reassigned() {
+	chans := make(chan chan int, 1)
+	chans <- make(chan int, 1)
+	other := make(chan int, 1)
+	var c = <-chans
+	c, n := other, 0
+	go use(c)
+	fmt.Println(<-other, n)
+	c, n = c, 1
+	go use(c)
+	fmt.Println(<-other, n)
+	x := 5
+	{
+		var x = make(chan int, 1)
+		go use(x)
+		fmt.Println(<-x)
+	}
+	x++
+	fmt.Println(x)
+}
+
 func main() {
 	together()
 	declared()
+	reassigned()
 }
