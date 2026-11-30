@@ -3383,6 +3383,31 @@ func writeTraitMethodSigFromTypes(out *strings.Builder, name string, sig *types.
 }
 
 func writeEmbeddedTraitObjectAdapters(out *strings.Builder, ifaceName string, embeddedTraits []string) {
+	// Every trait the interface's trait has as a supertrait, Inner too when
+	// it embeds Outer, which embeds Inner: the adapter for Outer is only an
+	// Outer when it is an Inner as well.
+	seen := make(map[string]bool, len(embeddedTraits))
+	for i := 0; i < len(embeddedTraits); i++ {
+		seen[embeddedTraits[i]] = true
+	}
+	for i := 0; i < len(embeddedTraits); i++ {
+		embeddedIface := localInterfaceTypesByName(embeddedTraits[i])
+		if embeddedIface == nil {
+			continue
+		}
+		for j := 0; j < embeddedIface.NumEmbeddeds(); j++ {
+			named, ok := types.Unalias(embeddedIface.EmbeddedType(j)).(*types.Named)
+			if !ok || !types.IsInterface(named) {
+				continue
+			}
+			name, ok := transpiledNamedInterfaceTypeNameFromTypes(named)
+			if !ok || seen[name] || localInterfaceTypesByName(name) == nil {
+				continue
+			}
+			seen[name] = true
+			embeddedTraits = append(embeddedTraits, name)
+		}
+	}
 	for _, embeddedName := range embeddedTraits {
 		embeddedIface := localInterfaceTypesByName(embeddedName)
 		if embeddedIface == nil {
@@ -3622,6 +3647,11 @@ func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedNa
 	writeEmbeddedTraitObjectEq(out, ifaceName, embeddedName, delegateEquality)
 	for i := 0; i < embeddedIface.NumMethods(); i++ {
 		method := embeddedIface.Method(i)
+		if methodFromEmbeddedInterface(embeddedName, method.Name()) {
+			// The trait of the interface that declares it has it, and
+			// that trait's adapter writes it.
+			continue
+		}
 		writeEmbeddedTraitObjectMethod(out, method)
 	}
 	out.WriteString("}")

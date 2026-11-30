@@ -2392,6 +2392,14 @@ run_xfail_test() {
     run_test "tests/interface_basic"
 }
 
+@test "interface_compare_with_embedded_interface" {
+    run_test "tests/interface_compare_with_embedded_interface"
+}
+
+@test "interface_compare_with_embedded_interface_goroutines" {
+    run_test "tests/interface_compare_with_embedded_interface_goroutines"
+}
+
 @test "interface_embed_upcast" {
     run_test "tests/interface_embed_upcast"
 }

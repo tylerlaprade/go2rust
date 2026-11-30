@@ -1,0 +1,64 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// Values of an interface and of one it is assignable to compare as values
+// of the wider one: through its supertrait when the narrower embeds it, and
+// through the box's adapter when it only has its methods (#511,
+// interface_compare_with_embedded_interface).
+func TestValuesOfAssignableInterfacesCompare(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Inner interface{ A() string }
+
+type Outer interface {
+	Inner
+	B() string
+}
+
+type Deep interface {
+	Outer
+	C() string
+}
+
+type Wide interface {
+	A() string
+	W() string
+}
+
+type v struct{}
+
+func (v) A() string { return "a" }
+func (v) B() string { return "b" }
+func (v) C() string { return "c" }
+func (v) W() string { return "w" }
+
+func main() {
+	var d Outer = v{}
+	var e Inner = d
+	var w Wide = v{}
+	var deep Deep = v{}
+	fmt.Println(d == e, e == w, deep != e)
+}
+`)
+	for _, want := range []string{
+		"__narrow.__go_eq_inner(__wide)",
+		"__wide.__go_eq_inner(__narrow as &dyn Inner)",
+		"impl Inner for Box<dyn Deep> {",
+		"impl Outer for Box<dyn Deep> {",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+	outerAdapter := rust[strings.Index(rust, "impl Outer for Box<dyn Deep> {"):]
+	outerAdapter = outerAdapter[:strings.Index(outerAdapter, "\n}")]
+	if strings.Contains(outerAdapter, "fn a(") {
+		t.Fatalf("Outer's adapter writes only Outer's own methods; A is Inner's:\n%s", outerAdapter)
+	}
+}

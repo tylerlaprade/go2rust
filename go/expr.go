@@ -7731,6 +7731,9 @@ func writeLocalInterfaceEquality(out *strings.Builder, left ast.Expr, right ast.
 	if op != token.EQL && op != token.NEQ {
 		return false
 	}
+	if writeAssignableInterfacesEquality(out, left, right, op) {
+		return true
+	}
 	leftKind, rightKind, ifaceName, ifaceType, ok := interfaceEqualityKinds(left, right)
 	if !ok {
 		return false
@@ -7750,6 +7753,89 @@ func writeLocalInterfaceEquality(out *strings.Builder, left ast.Expr, right ast.
 	}
 	out.WriteString("__eq }")
 	return true
+}
+
+// writeAssignableInterfacesEquality compares values of two interfaces of
+// which only one is assignable to the other, an Outer that embeds Inner
+// and an Inner, as Go does: by their dynamic types and values, as values
+// of the wider interface (#511). The narrower operand is the receiver of
+// the wider interface's equality when its trait has the wider one as a
+// supertrait. Otherwise its box is the wider trait through the adapter
+// writeAssignableInterfaceObjectAdapters gives it, and the wider operand's
+// equality compares with it.
+func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, right ast.Expr, op token.Token) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	leftType := expressionTypeForInterfaceEquality(typeInfo, left)
+	rightType := expressionTypeForInterfaceEquality(typeInfo, right)
+	leftName, _, leftIface := namedInterfaceForTraitEquality(leftType)
+	rightName, _, rightIface := namedInterfaceForTraitEquality(rightType)
+	if !leftIface || !rightIface || leftName == "" || rightName == "" {
+		return false
+	}
+	leftToRight, rightToLeft := types.AssignableTo(leftType, rightType), types.AssignableTo(rightType, leftType)
+	if leftToRight == rightToLeft {
+		// The same interface, or two that compare as either one, are
+		// compared by interfaceEqualityKinds; Go rejects the others.
+		return false
+	}
+	narrow, wide, narrowName, wideName, narrowType := left, right, leftName, rightName, leftType
+	if rightToLeft {
+		narrow, wide, narrowName, wideName, narrowType = right, left, rightName, leftName, rightType
+	}
+	supertrait := localInterfaceCanRustTraitUpcast(narrowName, wideName)
+	if !supertrait && !interfaceHasAssignableObjectAdapter(narrowName, wideName) {
+		return false
+	}
+	if !supertrait && isBareLocalInterfaceValue(narrow) {
+		// A bare value has no box to be the wider trait.
+		return false
+	}
+	out.WriteString("{ ")
+	writeInterfaceEqualityOptionBinding(out, "__narrow", narrow, narrowName, narrowType, interfaceEqualityOperandInterface)
+	if !supertrait {
+		// The box itself, which implements the wider trait.
+		out.WriteString("let __narrow_opt = __narrow_guard.as_ref(); ")
+	}
+	writeInterfaceEqualityOptionBinding(out, "__wide", wide, wideName, nil, interfaceEqualityOperandInterface)
+	out.WriteString("let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => ")
+	suffix := traitMethodSuffix(wideName)
+	if supertrait {
+		out.WriteString("__narrow.__go_eq_" + suffix + "(__wide)")
+	} else {
+		out.WriteString("__wide.__go_eq_" + suffix + "(__narrow as " + rustLocalInterfaceParamBare(wideName) + ")")
+	}
+	out.WriteString(", _ => false }; ")
+	if op == token.NEQ {
+		out.WriteString("!")
+	}
+	out.WriteString("__eq }")
+	return true
+}
+
+// interfaceHasAssignableObjectAdapter reports whether the box of interface
+// source implements the trait of interface target through the adapter
+// writeAssignableInterfaceObjectAdapters writes for it.
+func interfaceHasAssignableObjectAdapter(source, target string) bool {
+	if strings.Contains(source, "::") || strings.Contains(target, "::") || source == target {
+		return false
+	}
+	sourceNamed, _ := localInterfaceNamedTypeByName(source)
+	typeInfo := GetTypeInfo()
+	if sourceNamed == nil || typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	targetObj, ok := typeInfo.pkg.Scope().Lookup(target).(*types.TypeName)
+	if !ok {
+		return false
+	}
+	targetNamed, targetIface := localInterfaceNamedTypeByName(target)
+	if targetNamed == nil || targetIface == nil || targetNamed.Obj() != targetObj || targetIface.NumMethods() == 0 {
+		return false
+	}
+	return types.AssignableTo(sourceNamed, targetNamed)
 }
 
 type interfaceEqualityOperandKind int

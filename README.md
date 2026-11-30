@@ -262,6 +262,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`interface` - Interface types** | |
 | └ Interface definitions | ✅ |
 | └ Interface embedding (methods inherited from embedded interfaces are callable on the outer trait object) | ✅ |
+| └ Interfaces embedded through another interface (`Deep` embeds `Outer`, which embeds `Inner`) convert to each one | ✅ |
 | └ Empty interface{} | ✅ |
 | └ Named `any` returns default to nil | ✅ |
 | └ Selector fields returned as `any` preserve the interface handle | ✅ |
@@ -271,6 +272,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Local interface values clone, store, return, compare, and work with `slices.Contains` via generated trait-object helpers | ✅ |
 | └ Interface comparisons against concrete package-global pointers | ✅ |
 | └ Interface values holding structs, arrays, defined types or pointers compare their dynamic values | ✅ |
+| └ Values of an interface and of one it is assignable to compare (`Outer == Inner`) | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |
 | └ Interface implementations | ✅ |
