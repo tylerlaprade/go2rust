@@ -10439,8 +10439,11 @@ func writeRuntimeAnyTypeRegistration(out *strings.Builder, typ types.Type) bool 
 		if pointer {
 			NeedGoPointerError()
 			out.WriteString("GoPointerError::new(__typed.clone())")
-		} else {
+		} else if valueClone {
 			out.WriteString("__typed.__go_value_clone()")
+		} else {
+			// type Code int has no copy helper; its Clone is Go's copy.
+			out.WriteString("__typed.clone()")
 		}
 		out.WriteString(rustErrorFromValueEnd())
 		out.WriteString(" })")

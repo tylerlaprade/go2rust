@@ -10,6 +10,10 @@ type Celsius float64
 
 type ID int
 
+type E string
+
+func (e E) Error() string { return "E:" + string(e) }
+
 func main() {
 	type local int8
 	done := make(chan bool)
@@ -39,4 +43,10 @@ func main() {
 	fmt.Println(dep.Show(Celsius(1.5)), dep.Show(local(-3)), dep.Show(ID(4)))
 	fmt.Println(dep.Same(ID(4), ID(4)), dep.Same(ID(4), ID(5)), dep.Same(local(1), local(1)), dep.Same(ID(1), 1))
 	fmt.Println(dep.Keep(local(7))...)
+
+	// Defined scalar errors, either way.
+	fmt.Println(dep.Show(E("x")), dep.AsError(E("x")), dep.AsError(ID(1)))
+	failure := dep.Fail()
+	err, ok := failure.(error)
+	fmt.Printf("%v %T %v %v\n", failure, failure, ok, err)
 }

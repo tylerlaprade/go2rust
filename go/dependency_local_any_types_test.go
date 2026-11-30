@@ -39,6 +39,12 @@ func Convert() any {
 	type unit uint
 	return any(unit(5))
 }
+
+type codeErr int
+
+func (c codeErr) Error() string { return "code" }
+
+func Code() any { return codeErr(1) }
 `)
 	writeTestFile(t, filepath.Join(tempDir, "main.go"), `package main
 
@@ -52,7 +58,7 @@ import (
 type ID int
 
 func main() {
-	fmt.Println(dep.Weight() == dep.Weight(), dep.Mixed(), dep.Keep(1), dep.Convert())
+	fmt.Println(dep.Weight() == dep.Weight(), dep.Mixed(), dep.Keep(1), dep.Convert(), dep.Code())
 	fmt.Println(dep.Show(ID(4)), dep.Show(time.Duration(1)))
 }
 `)
@@ -80,6 +86,17 @@ func main() {
 		if !strings.Contains(dep, want) {
 			t.Errorf("dep is missing %q:\n%s", want, dep)
 		}
+	}
+	// A defined scalar error is copied, as an error too, with its Clone:
+	// it has no __go_value_clone.
+	codeStart := strings.Index(dep, `go_register_any_runtime_type::<codeErr>("dep.codeErr"`)
+	if codeStart < 0 {
+		t.Fatalf("dep registers codeErr:\n%s", dep)
+	}
+	codeRegistration := dep[codeStart:]
+	codeRegistration = codeRegistration[:strings.Index(codeRegistration, "; Box::new(codeErr(")]
+	if strings.Contains(codeRegistration, "__go_value_clone") || !strings.Contains(codeRegistration, "Some(|__value|") {
+		t.Errorf("codeErr's registration copies it with Clone and converts it to an error:\n%s", codeRegistration)
 	}
 	if !strings.Contains(mainRS, `go_register_any_runtime_type::<ID>("main.ID"`) {
 		t.Errorf("main registers its own ID when it boxes one:\n%s", mainRS)

@@ -7,6 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::cell::{RefCell};
+use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
 use std::rc::{Rc};
 
@@ -50,6 +51,8 @@ fn format_any(value: &dyn Any) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<Celsius>() {
+        format!("{}", v)
+    } else if let Some(v) = value.downcast_ref::<E>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<ID>() {
         format!("{}", v)
@@ -118,6 +121,7 @@ fn go_any_values_eq(left: &dyn Any, right: &dyn Any) -> bool {
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<Celsius>() { return right.downcast_ref::<Celsius>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
+    if let Some(v) = left.downcast_ref::<E>() { return right.downcast_ref::<E>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(v) = left.downcast_ref::<ID>() { return right.downcast_ref::<ID>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(v) = left.downcast_ref::<local>() { return right.downcast_ref::<local>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(__go_eq) = go_registered_any_eq(left, right) { return __go_eq; }
@@ -161,6 +165,7 @@ fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<Celsius>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<E>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<ID>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<local>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     go_clone_registered_any(value)
@@ -262,6 +267,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+struct GoPointerError<T> {
+    handle: Rc<RefCell<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Rc<RefCell<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.borrow();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + 'static> std::error::Error for GoPointerError<T> {}
+
 fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
@@ -282,6 +313,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
     if val.is::<Celsius>() { return "main.Celsius" }
+    if val.is::<E>() { return "main.E" }
     if val.is::<ID>() { return "main.ID" }
     if val.is::<local>() { return "main.local" }
     if let Some(__go_name) = go_registered_any_type_name(val) { return __go_name }
@@ -889,6 +921,98 @@ impl Ord for ID {
 }
 
 
+#[derive(Debug)]
+pub struct E(pub Rc<RefCell<Option<String>>>);
+
+impl Clone for E {
+    fn clone(&self) -> Self {
+        let __value = (*self.0.borrow()).clone();
+        E(Rc::new(RefCell::new(__value)))
+    }
+}
+
+impl Default for E {
+    fn default() -> Self {
+        Self(Rc::new(RefCell::new(Some(Default::default()))))
+    }
+}
+
+impl Display for E {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.error().borrow().as_ref().unwrap()))
+    }
+}
+
+impl PartialEq for E {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left == __right
+    }
+}
+
+impl PartialOrd for E {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Eq for E {}
+
+impl Ord for E {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left.cmp(&__right)
+    }
+}
+
+impl PartialEq<String> for E {
+    fn eq(&self, other: &String) -> bool {
+        *self.0.borrow().as_ref().unwrap() == *other
+    }
+}
+
+impl PartialEq<&str> for E {
+    fn eq(&self, other: &&str) -> bool {
+        self.0.borrow().as_ref().unwrap().as_str() == *other
+    }
+}
+
+impl std::ops::Add for E {
+    type Output = E;
+    fn add(self, other: Self) -> E {
+        let __joined = format!("{}{}", self.0.borrow().as_ref().unwrap(), other.0.borrow().as_ref().unwrap());
+        E(Rc::new(RefCell::new(Some(__joined))))
+    }
+}
+
+impl std::ops::Add<String> for E {
+    type Output = E;
+    fn add(self, other: String) -> E {
+        let __joined = format!("{}{}", self.0.borrow().as_ref().unwrap(), other);
+        E(Rc::new(RefCell::new(Some(__joined))))
+    }
+}
+
+impl std::ops::Add<&str> for E {
+    type Output = E;
+    fn add(self, other: &str) -> E {
+        let __joined = format!("{}{}", self.0.borrow().as_ref().unwrap(), other);
+        E(Rc::new(RefCell::new(Some(__joined))))
+    }
+}
+
+
+impl E {
+    pub fn error(&self) -> Rc<RefCell<Option<String>>> {
+        Rc::new(RefCell::new(Some(format!("{}{}", "E:".to_string(), (*Rc::new(RefCell::new(Some((*self.0.borrow().as_ref().unwrap()).clone()))).borrow().as_ref().unwrap())))))
+    }
+}
+
+impl StdError for E {}
+
+
 fn main() {
     go_install_panic_exit();
     ::example_com_deplocalany_dep::__go_init_all();
@@ -914,6 +1038,36 @@ fn main() {
     println!("{} {} {}", format!("{}", (*example_com_deplocalany_dep::show(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<Celsius>("main.Celsius", |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<Celsius>().expect("registered interface equality type mismatch"); __right.downcast_ref::<Celsius>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(Celsius(Rc::new(RefCell::new(Some(1.5 as f64))))) as Box<dyn Any> })))).borrow().as_ref().unwrap())), format!("{}", (*example_com_deplocalany_dep::show(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<local>("main.local", |__value| { let __typed = __value.downcast_ref::<local>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<local>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<local>().expect("registered interface equality type mismatch"); __right.downcast_ref::<local>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(local(Rc::new(RefCell::new(Some(-3 as i8))))) as Box<dyn Any> })))).borrow().as_ref().unwrap())), format!("{}", (*example_com_deplocalany_dep::show(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<ID>("main.ID", |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<ID>().expect("registered interface equality type mismatch"); __right.downcast_ref::<ID>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(ID(Rc::new(RefCell::new(Some(4 as i64))))) as Box<dyn Any> })))).borrow().as_ref().unwrap())));
     println!("{} {} {} {}", format!("{}", example_com_deplocalany_dep::same(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<ID>("main.ID", |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<ID>().expect("registered interface equality type mismatch"); __right.downcast_ref::<ID>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(ID(Rc::new(RefCell::new(Some(4 as i64))))) as Box<dyn Any> }))), Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<ID>("main.ID", |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<ID>().expect("registered interface equality type mismatch"); __right.downcast_ref::<ID>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(ID(Rc::new(RefCell::new(Some(4 as i64))))) as Box<dyn Any> }))))), format!("{}", example_com_deplocalany_dep::same(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<ID>("main.ID", |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<ID>().expect("registered interface equality type mismatch"); __right.downcast_ref::<ID>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(ID(Rc::new(RefCell::new(Some(4 as i64))))) as Box<dyn Any> }))), Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<ID>("main.ID", |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<ID>().expect("registered interface equality type mismatch"); __right.downcast_ref::<ID>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(ID(Rc::new(RefCell::new(Some(5 as i64))))) as Box<dyn Any> }))))), format!("{}", example_com_deplocalany_dep::same(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<local>("main.local", |__value| { let __typed = __value.downcast_ref::<local>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<local>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<local>().expect("registered interface equality type mismatch"); __right.downcast_ref::<local>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(local(Rc::new(RefCell::new(Some(1 as i8))))) as Box<dyn Any> }))), Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<local>("main.local", |__value| { let __typed = __value.downcast_ref::<local>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<local>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<local>().expect("registered interface equality type mismatch"); __right.downcast_ref::<local>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(local(Rc::new(RefCell::new(Some(1 as i8))))) as Box<dyn Any> }))))), format!("{}", example_com_deplocalany_dep::same(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<ID>("main.ID", |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<ID>().expect("registered interface equality type mismatch"); __right.downcast_ref::<ID>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(ID(Rc::new(RefCell::new(Some(1 as i64))))) as Box<dyn Any> }))), Rc::new(RefCell::new(Some(Box::new(1i64) as Box<dyn Any>))))));
     println!("{}", format_any_variadic(&example_com_deplocalany_dep::keep(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<local>("main.local", |__value| { let __typed = __value.downcast_ref::<local>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<local>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<local>().expect("registered interface equality type mismatch"); __right.downcast_ref::<local>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(local(Rc::new(RefCell::new(Some(7 as i8))))) as Box<dyn Any> }))))));
+    println!("{} {} {}", format!("{}", (*example_com_deplocalany_dep::show(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<E>("main.E", |__value| { let __typed = __value.downcast_ref::<E>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<E>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, Some(|__value| { let __typed = __value.downcast_ref::<E>().expect("registered interface error type mismatch"); Rc::new(__typed.clone()) as Rc<dyn StdError> }), Some(|__left, __right| { let __l = __left.downcast_ref::<E>().expect("registered interface equality type mismatch"); __right.downcast_ref::<E>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(E(Rc::new(RefCell::new(Some("x".to_string()))))) as Box<dyn Any> })))).borrow().as_ref().unwrap())), format!("{}", (*example_com_deplocalany_dep::as_error(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<E>("main.E", |__value| { let __typed = __value.downcast_ref::<E>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<E>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, Some(|__value| { let __typed = __value.downcast_ref::<E>().expect("registered interface error type mismatch"); Rc::new(__typed.clone()) as Rc<dyn StdError> }), Some(|__left, __right| { let __l = __left.downcast_ref::<E>().expect("registered interface equality type mismatch"); __right.downcast_ref::<E>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(E(Rc::new(RefCell::new(Some("x".to_string()))))) as Box<dyn Any> })))).borrow().as_ref().unwrap())), format!("{}", (*example_com_deplocalany_dep::as_error(Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<ID>("main.ID", |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<ID>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<ID>().expect("registered interface equality type mismatch"); __right.downcast_ref::<ID>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(ID(Rc::new(RefCell::new(Some(1 as i64))))) as Box<dyn Any> })))).borrow().as_ref().unwrap())));
+    let mut failure = example_com_deplocalany_dep::fail();
+    let (mut err, mut ok) = ({
+        let val = failure.clone();
+        let guard = val.borrow();
+        if let Some(ref any_val) = *guard {
+            if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Rc<dyn StdError>>>>>() {
+                ({ let __err_source = typed_val; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }, true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<E>() {
+                (Rc::new(RefCell::new(Some(Rc::new(typed_val.clone()) as Rc<dyn StdError>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<example_com_deplocalany_dep::r#mod::codeErr>() {
+                (Rc::new(RefCell::new(Some(Rc::new(typed_val.clone()) as Rc<dyn StdError>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<fmt_wrapError>>>>() {
+                (Rc::new(RefCell::new(Some(Rc::new(GoPointerError::new(typed_val.clone())) as Rc<dyn StdError>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<fmt_wrapErrors>>>>() {
+                (Rc::new(RefCell::new(Some(Rc::new(GoPointerError::new(typed_val.clone())) as Rc<dyn StdError>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<E>>>>() {
+                (Rc::new(RefCell::new(Some(Rc::new(GoPointerError::new(typed_val.clone())) as Rc<dyn StdError>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<example_com_deplocalany_dep::r#mod::codeErr>>>>() {
+                (Rc::new(RefCell::new(Some(Rc::new(GoPointerError::new(typed_val.clone())) as Rc<dyn StdError>))), true)
+            } else if let Some(__registered_error) = go_registered_any_error(any_val.as_ref()) {
+                (Rc::new(RefCell::new(Some(__registered_error))), true)
+            } else {
+                (Rc::new(RefCell::new(None::<Rc<dyn StdError>>)), false)
+            }
+        } else {
+            (Rc::new(RefCell::new(None::<Rc<dyn StdError>>)), false)
+        }
+    });
+    print!("{} {} {} {}\n", match failure.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }, match failure.borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }, ok, { let __text = match err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text });
 }
 
 #[derive(Debug)]

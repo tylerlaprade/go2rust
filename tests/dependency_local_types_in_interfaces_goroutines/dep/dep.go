@@ -45,3 +45,19 @@ func Hold() Holder {
 	type tag string
 	return Holder{V: tag("t")}
 }
+
+// AsError gets an error of a type this package cannot name.
+func AsError(v any) string {
+	err, ok := v.(error)
+	if !ok {
+		return "not an error"
+	}
+	return err.Error()
+}
+
+type codeErr int
+
+func (c codeErr) Error() string { return fmt.Sprint("code ", int(c)) }
+
+// Fail returns an error of a defined scalar type the caller cannot name.
+func Fail() any { return codeErr(3) }
