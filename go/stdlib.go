@@ -1239,6 +1239,13 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 				writeFormatSliceCall(out, arg, "format_slice_wrapped_stringer", "format_slice_wrapped_stringer_values")
 				return
 			}
+			if isGoErrorType(elemType) {
+				// Each element is an error's cell, which holds nothing for
+				// a nil error: [a <nil>].
+				NeedFormatSliceWrappedStringer()
+				writeFormatSliceCall(out, arg, "format_slice_wrapped_stringer", "format_slice_wrapped_stringer_values")
+				return
+			}
 			if isPointerType(elemType) {
 				if typeHasGoStringMethod(elemType) {
 					NeedFormatSliceWrappedStringer()

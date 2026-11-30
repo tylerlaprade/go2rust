@@ -830,6 +830,11 @@ func arrayFieldContainsLocalInterface(expr ast.Expr) bool {
 	if !ok {
 		return false
 	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil && isGoErrorType(typeInfo.GetType(arrayType.Elt)) {
+		// A []error holds each error in a cell, as a slice of the
+		// program's interfaces does, and prints a nil one as <nil>.
+		return true
+	}
 	_, ok = transpiledNamedInterfaceTypeNameFromExpr(arrayType.Elt)
 	return ok
 }

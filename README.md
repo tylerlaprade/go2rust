@@ -531,6 +531,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ `%x`/`%X` byte formatting | ✅ |
 | └ Nil slice fields as `[]` (`%v`, `%d`, `%s`, `%q`, Print, Println, Sprint), read through a variable, a pointer, an element or a field; not yet a field promoted from an embedded struct, or one of a call's result or a map entry | ✅ |
 | └ Nil `[]byte` variables and fields under `%x`, `%s` and `string(b)` | ✅ |
+| └ Slices of errors, `[]error` | ✅ |
 | **`strings` package** | |
 | └ `strings.ToUpper` | ✅ |
 | └ `strings.ToLower` | ✅ |
