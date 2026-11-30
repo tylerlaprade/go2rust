@@ -31,4 +31,16 @@ func main() {
 	add := func(d int) { *q += d }
 	add(3)
 	fmt.Println(ints)
+
+	// The right-hand side runs before the element is read: a change it
+	// makes to the element is the one updated.
+	words := []string{"a"}
+	w := &words[0]
+	suffix := func() string { words[0] = "b"; return "c" }
+	*w += suffix()
+	nums := []int{1}
+	m := &nums[0]
+	bump := func() int { nums[0] = 10; return 5 }
+	*m += bump()
+	fmt.Println(words, nums)
 }

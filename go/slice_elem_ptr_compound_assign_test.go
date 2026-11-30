@@ -40,3 +40,24 @@ func TestGoroutineSliceElementPointerLocks(t *testing.T) {
 		t.Fatalf("a goroutine's slice element pointer is locked as a cell is:\n%s", out.String())
 	}
 }
+
+// TestStringAppendThroughElementPointerRunsTheOperandFirst checks that *p
+// += f() with p := &s[i] runs f before it borrows the element, whose
+// borrow is a copy written back when it ends (#508).
+func TestStringAppendThroughElementPointerRunsTheOperandFirst(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	words := []string{"a"}
+	w := &words[0]
+	suffix := func() string { words[0] = "b"; return "c" }
+	*w += suffix()
+	fmt.Println(words)
+}
+`)
+	if !strings.Contains(rust, "; (*w.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); }") {
+		t.Fatalf("the appended string should be staged before the element is borrowed:\n%s", rust)
+	}
+}

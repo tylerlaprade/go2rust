@@ -1885,7 +1885,7 @@ fn main() {
     { let __rhs = 2; let mut guard = q.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() << __rhs); };
     let mut names = Rc::new(RefCell::new(Some(vec!["a".to_string(), "b".to_string()])));
     let mut n: Option<GoSliceElemPtr<String>> = Some(GoSliceElemPtr::new(names.clone(), (1) as usize));
-    { (*n.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&"c".to_string()); };
+    { let __rhs = "c".to_string(); (*n.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     let mut typed = Rc::new(RefCell::new(Some(vec![Name(Rc::new(RefCell::new(Some("x".to_string()))))])));
     let mut t: Option<GoSliceElemPtr<Name>> = Some(GoSliceElemPtr::new(typed.clone(), (0) as usize));
     { let __rhs = "y"; let mut guard = t.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
@@ -1899,4 +1899,22 @@ fn main() {
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()>)));
     { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = add.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(3)))) };
     println!("{}", format!("{}", format_slice(&ints)));
+
+        // The right-hand side runs before the element is read: a change it
+        // makes to the element is the one updated.
+    let mut words = Rc::new(RefCell::new(Some(vec!["a".to_string()])));
+    let mut w: Option<GoSliceElemPtr<String>> = Some(GoSliceElemPtr::new(words.clone(), (0) as usize));
+    let words_closure_clone = words.clone(); let mut suffix = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<String>>> {
+        { let __idx = (0) as usize; let __rhs = "b".to_string(); (*words_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+        Rc::new(RefCell::new(Some("c".to_string())))
+    }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>)));
+    { let __rhs = { let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = suffix.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }; (*w.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    let mut nums = Rc::new(RefCell::new(Some(vec![1i64])));
+    let mut m: Option<GoSliceElemPtr<i64>> = Some(GoSliceElemPtr::new(nums.clone(), (0) as usize));
+    let nums_closure_clone = nums.clone(); let mut bump = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
+        { let __idx = (0) as usize; let __rhs = 10; (*nums_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+        5
+    }) as Rc<dyn Fn() -> i64>)));
+    { let __rhs = { let __f: Rc<dyn Fn() -> i64> = bump.borrow().as_ref().unwrap().clone(); (__f)() }; let mut guard = m.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    println!("{} {}", format!("{}", format_slice(&words)), format!("{}", format_slice(&nums)));
 }

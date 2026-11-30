@@ -10386,6 +10386,17 @@ func writeWrappedMutationTargetPrelude(out *strings.Builder, expr ast.Expr) bool
 	return true
 }
 
+// isElementPointerDeref reports whether expr is *p with p a pointer to a
+// slice or array element, p := &s[i].
+func isElementPointerDeref(expr ast.Expr) bool {
+	star, ok := expr.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	ident, ok := star.X.(*ast.Ident)
+	return ok && (isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name))
+}
+
 func writeWrappedMutationTargetRef(out *strings.Builder, expr ast.Expr, mutable bool) {
 	switch e := expr.(type) {
 	case *ast.SelectorExpr:
@@ -15424,7 +15435,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					}
 				}
 
-				if isString {
+				if isString && isElementPointerDeref(s.Lhs[0]) {
+					// *p += f() with p := &s[i]: the element's borrow is a
+					// copy written back when it ends, so f runs first, and
+					// a change f makes to the element is the one appended
+					// to (#508).
+					out.WriteString("{ let __rhs = ")
+					writeStringAppendExpression(out, s.Rhs[0])
+					out.WriteString("; (*")
+					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
+					out.WriteString(".as_mut().unwrap()).push_str(&__rhs); }")
+				} else if isString {
 					// For string +=, we need mutable access to the LHS
 					out.WriteString("{ ")
 					writeWrappedMutationTargetPrelude(out, s.Lhs[0])
