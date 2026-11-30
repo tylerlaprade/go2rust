@@ -808,6 +808,43 @@ pub struct GoSliceElemMutRef<T: Clone> {
     // Whether the element was written through the guard, which then
     // writes it back when it ends. A read leaves the element alone.
     dirty: bool,
+    // Held from the first write until the write-back, so two writes to
+    // an element do not both start from its old value.
+    section: Option<GoElemWriteSection>,
+}
+
+/// The section an element guard writes in. A guard reads its element when
+/// it is made and writes it back when it ends, so a sync/atomic operation
+/// on &s[i] in two goroutines would read the same old value and lose one
+/// update. A guard enters the section when it is first written through,
+/// reads the element again there, and leaves after writing it back. A
+/// thread that is already in the section enters again at once.
+pub struct GoElemWriteSection {
+    _guard: Option<std::sync::MutexGuard<'static, ()>>,
+}
+
+thread_local! {
+    static GO_ELEM_WRITE_DEPTH: std::cell::Cell<usize> = std::cell::Cell::new(0);
+}
+
+#[allow(dead_code)]
+fn go_elem_write_section() -> GoElemWriteSection {
+    static SECTION: Mutex<()> = Mutex::new(());
+    let depth = GO_ELEM_WRITE_DEPTH.with(|__depth| {
+        let depth = __depth.get();
+        __depth.set(depth + 1);
+        depth
+    });
+    if depth > 0 {
+        return GoElemWriteSection { _guard: None };
+    }
+    GoElemWriteSection { _guard: Some(SECTION.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner())) }
+}
+
+impl Drop for GoElemWriteSection {
+    fn drop(&mut self) {
+        GO_ELEM_WRITE_DEPTH.with(|__depth| __depth.set(__depth.get() - 1));
+    }
 }
 
 pub trait GoArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize>: Send + Sync {
@@ -932,6 +969,9 @@ pub struct GoArrayElemMutRef<T: Clone + Send + Sync + 'static, const N: usize> {
     // Whether the element was written through the guard, which then
     // writes it back when it ends. A read leaves the element alone.
     dirty: bool,
+    // Held from the first write until the write-back, as a slice
+    // element's guard holds it.
+    section: Option<GoElemWriteSection>,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -993,6 +1033,7 @@ impl<T: Clone> GoSliceElemPtr<T> {
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
             dirty: false,
+            section: None,
         }
     }
 
@@ -1045,6 +1086,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
             index: self.index,
             value: self.backing.borrow_at(self.index),
             dirty: false,
+            section: None,
         }
     }
 
@@ -1085,6 +1127,10 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        if self.section.is_none() {
+            self.section = Some(go_elem_write_section());
+            self.value = self.slice.lock().unwrap().as_ref().and_then(|values| values.get(self.index).cloned());
+        }
         self.dirty = true;
         &mut self.value
     }
@@ -1121,6 +1167,10 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> std::ops::Deref for GoArr
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        if self.section.is_none() {
+            self.section = Some(go_elem_write_section());
+            self.value = self.backing.borrow_at(self.index);
+        }
         self.dirty = true;
         &mut self.value
     }

@@ -84,3 +84,30 @@ func TestElementGuardWritesBackOnlyWhatIsWritten(t *testing.T) {
 		}
 	}
 }
+
+// An element guard enters the write section when it is first written
+// through and reads its element again there, so two sync/atomic operations
+// on one element in two goroutines don't both start from the old value
+// (atomic_element_pointers_goroutines).
+func TestElementGuardWritesInTheWriteSection(t *testing.T) {
+	previous := globalConcurrencyDetector
+	detector := NewConcurrencyDetector()
+	detector.hasGoroutines = true
+	SetConcurrencyDetector(detector)
+	t.Cleanup(func() { SetConcurrencyDetector(previous) })
+	var out strings.Builder
+	generateSliceElemPtrHelper(&out)
+	helper := out.String()
+	if strings.Count(helper, "            self.section = Some(go_elem_write_section());\n") != 2 {
+		t.Fatalf("both element guards enter the section on their first write:\n%s", helper)
+	}
+	for _, want := range []string{
+		"self.value = self.slice.lock().unwrap().as_ref().and_then(|values| values.get(self.index).cloned());",
+		"self.value = self.backing.borrow_at(self.index);",
+		"if depth > 0 {\n        return GoElemWriteSection { _guard: None };",
+	} {
+		if !strings.Contains(helper, want) {
+			t.Fatalf("missing %q:\n%s", want, helper)
+		}
+	}
+}
