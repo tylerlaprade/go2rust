@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -77,5 +78,50 @@ func main() {
 		if strings.Contains(rust, unwanted) {
 			t.Fatalf("a pointer error is compared by identity only, found %q:\n%s", unwanted, rust)
 		}
+	}
+}
+
+// An error struct holding a struct of another package is compared as the
+// same error only: markComparableStructWithFields gives neither struct
+// equality, so a by-value arm would not build.
+func TestErrorHoldingAnotherPackagesStructIsComparedByIdentity(t *testing.T) {
+	tempDir := t.TempDir()
+	writeTestFile(t, filepath.Join(tempDir, "go.mod"), "module example.com/foreignerr\n\ngo 1.22\n")
+	writeTestFile(t, filepath.Join(tempDir, "dep", "dep.go"), "package dep\n\ntype Detail struct{ N int }\n")
+	writeTestFile(t, filepath.Join(tempDir, "main.go"), `package main
+
+import (
+	"errors"
+	"fmt"
+
+	"example.com/foreignerr/dep"
+)
+
+type Failure struct{ D dep.Detail }
+
+func (f Failure) Error() string { return "failure" }
+
+type Local struct{ N int }
+
+type Wrapped struct{ L [2]Local }
+
+func (w Wrapped) Error() string { return "wrapped" }
+
+func main() {
+	var a error = Failure{dep.Detail{1}}
+	var w error = Wrapped{}
+	fmt.Println(errors.Is(a, a), errors.Is(w, w))
+}
+`)
+	generator := NewProjectGenerator([]string{filepath.Join(tempDir, "main.go")})
+	if err := generator.Generate(); err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
+	if strings.Contains(mainRS, "e.downcast_ref::<Failure>(), target.downcast_ref::<Failure>()") {
+		t.Fatalf("Failure holds dep.Detail, which has no equality here:\n%s", mainRS)
+	}
+	if !strings.Contains(mainRS, "e.downcast_ref::<Wrapped>(), target.downcast_ref::<Wrapped>()") {
+		t.Fatalf("Wrapped holds only its own package's structs and is compared by value:\n%s", mainRS)
 	}
 }

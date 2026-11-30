@@ -147,7 +147,7 @@ func valueComparedErrorTypes() []*types.Named {
 			case *types.Interface, *types.Pointer:
 				continue
 			}
-			if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) {
+			if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) || typeHoldsStructOfAnotherPackage(named.Underlying(), pkg, nil) {
 				continue
 			}
 			result = append(result, named)
@@ -169,6 +169,37 @@ func markValueComparedErrorStructs(comparable map[string]bool) {
 			markComparableStructWithFields(comparable, named, typeInfo.pkg)
 		}
 	}
+}
+
+// typeHoldsStructOfAnotherPackage reports whether a value of typ holds a
+// struct declared in a package other than pkg, or a generic one, as
+// Failure{D dep.Detail} does. markComparableStructWithFields gives such a
+// struct no equality, so errors.Is still compares the error as the same
+// error only.
+func typeHoldsStructOfAnotherPackage(typ types.Type, pkg *types.Package, seen map[*types.Named]bool) bool {
+	if seen == nil {
+		seen = map[*types.Named]bool{}
+	}
+	switch t := types.Unalias(typ).(type) {
+	case *types.Named:
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		if _, isStruct := t.Underlying().(*types.Struct); isStruct && (t.Obj() == nil || t.Obj().Pkg() != pkg || t.TypeArgs().Len() > 0) {
+			return true
+		}
+		return typeHoldsStructOfAnotherPackage(t.Underlying(), pkg, seen)
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if typeHoldsStructOfAnotherPackage(t.Field(i).Type(), pkg, seen) {
+				return true
+			}
+		}
+	case *types.Array:
+		return typeHoldsStructOfAnotherPackage(t.Elem(), pkg, seen)
+	}
+	return false
 }
 
 // typeHoldsInterface reports whether a value of typ holds an interface, as
