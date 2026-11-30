@@ -2420,7 +2420,13 @@ func writeIntegerRangeLimit(out *strings.Builder, expr ast.Expr) {
 	}
 	if isConstantExpression(expr) {
 		if typeInfo != nil {
-			if expected := typeInfo.GetType(expr); expected != nil && writeConstExpressionForExpectedGoType(out, expr, expected) {
+			expected := typeInfo.GetType(expr)
+			if expected != nil && definedIntegerIsNewtype(expected) {
+				// const n Count = 3: the bound is the integer, and the
+				// loop's keys are Counts (#507).
+				expected = expected.Underlying()
+			}
+			if expected != nil && writeConstExpressionForExpectedGoType(out, expr, expected) {
 				return
 			}
 		}

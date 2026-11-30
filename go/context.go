@@ -1415,6 +1415,24 @@ func anyPayloadEqKind(typ types.Type) string {
 	return ""
 }
 
+// localScalarTypeHelperRustType is the path by which the top-level helpers
+// name named, a defined basic type declared in a function. It is hoisted to
+// the top level of its file's module, by whose path the package helpers
+// name it, in a module of its own there when another type of the package
+// has its name.
+func localScalarTypeHelperRustType(named *types.Named) string {
+	rustType := goTypesTypeToRust(named)
+	if !localScalarTypeIsHoisted(named.Obj()) {
+		rustType = localScalarTypeModuleName(named.Obj()) + "::" + rustType
+	}
+	if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && ctx.UsePackageHelpers {
+		if moduleName := ctx.Package.LocalTypeModuleNames[named.Obj().Pos()]; moduleName != "" {
+			return "crate::" + moduleName + "::" + rustType
+		}
+	}
+	return rustType
+}
+
 func anyCloneRustType(typ types.Type) (string, bool) {
 	if typ == nil {
 		return "", false
@@ -1429,6 +1447,11 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 		}
 		if ptr, ok := typ.(*types.Pointer); ok {
 			if named, ok := types.Unalias(ptr.Elem()).(*types.Named); ok {
+				if isLocalScalarNewtype(named.Obj()) {
+					// &n of a function's type T is a cell of T, named
+					// by its path as T is (#507).
+					return goTypesWrappedRustType(localScalarTypeHelperRustType(named)), true
+				}
 				if qualified, ok := currentPackageHelperRustTypePath(named, goTypesTypeToRust(named)); ok {
 					return goTypesWrappedRustType(qualified), true
 				}
@@ -1450,20 +1473,7 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 		return "", false
 	}
 	if isLocalScalarNewtype(named.Obj()) {
-		// A defined basic type declared in a function is hoisted to the
-		// top level of its file's module, by whose path the package
-		// helpers name it, in a module of its own there when another type
-		// of the package has its name.
-		rustType := goTypesTypeToRust(named)
-		if !localScalarTypeIsHoisted(named.Obj()) {
-			rustType = localScalarTypeModuleName(named.Obj()) + "::" + rustType
-		}
-		if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && ctx.UsePackageHelpers {
-			if moduleName := ctx.Package.LocalTypeModuleNames[named.Obj().Pos()]; moduleName != "" {
-				return "crate::" + moduleName + "::" + rustType, true
-			}
-		}
-		return rustType, true
+		return localScalarTypeHelperRustType(named), true
 	}
 	if anonymous, local := functionLocalStructRustType(named); local {
 		// A struct type declared in a function is the anonymous struct of

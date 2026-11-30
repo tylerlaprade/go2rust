@@ -1,0 +1,17 @@
+101 7
+6 0
+1 [1]
+2 [x y]
+int 3
+after!
+string
+after!
+got 4
+true
+0 1 2 
+0 main.Run|1 main.Run|
+3 4 4
+3 4 3
+3
+5 6
+L2 L4 code 7
