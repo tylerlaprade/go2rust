@@ -15578,7 +15578,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeChannelExpression(out, unary.X)
 					out.WriteString(".recv() { Some(")
 					if valueTarget {
-						out.WriteString("v")
+						// Not v: the targets are written inside the arm,
+						// and one may be named v.
+						out.WriteString("__received")
 					} else {
 						out.WriteString("_")
 					}
@@ -15586,18 +15588,18 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					if valueTarget && isMapHandleRecv {
 						// The map variable takes the received handle.
 						out.WriteString(" ")
-						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "v", fnType, fileSet) {
-							writeReceivedMapHandleTarget(out, s.Lhs[0], "v")
+						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "__received", fnType, fileSet) {
+							writeReceivedMapHandleTarget(out, s.Lhs[0], "__received")
 						}
 					} else if valueTarget && parallelAssignTargetIsBareChannel(s.Lhs[0]) {
 						// A bare channel variable takes the received channel.
-						out.WriteString(" " + rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)) + " = v;")
+						out.WriteString(" " + rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)) + " = __received;")
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
-							out.WriteString(" = v;")
+							out.WriteString(" = __received;")
 						} else {
-							out.WriteString(" = Some(v);")
+							out.WriteString(" = Some(__received);")
 						}
 					}
 					if okTarget {
