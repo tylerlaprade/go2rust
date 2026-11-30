@@ -515,13 +515,6 @@ fn go_errors_unwrap(err: Option<Arc<dyn StdError + Send + Sync>>) -> Option<Arc<
     stack.pop()
 }
 
-// Two errors of a comparable error type whose value is the error, type
-// Code int, are equal when their values are, as == compares them in Go.
-fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
-    if let (Some(__a), Some(__b)) = (e.downcast_ref::<StockError>(), target.downcast_ref::<StockError>()) { return __a == __b; }
-    false
-}
-
 // Two errors are the same error when they point to the same value, as ==
 // on two errors is written.
 fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc<dyn StdError + Send + Sync>>) -> bool {
@@ -530,6 +523,13 @@ fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc
         (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target) || go_error_value_eq(e, &target)),
         _ => false,
     }
+}
+
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<StockError>(), target.downcast_ref::<StockError>()) { return __a == __b; }
+    false
 }
 
 // Whether value has a String or an Error method. fmt prints such a value as
