@@ -10354,6 +10354,16 @@ func writeWrappedMutationTargetRef(out *strings.Builder, expr ast.Expr, mutable 
 	case *ast.SelectorExpr:
 		out.WriteString("__target")
 	case *ast.StarExpr:
+		// p := &s[i] is a slice element's pointer, p := &a[i] an array
+		// element's: the element's cell is reached through it (#504).
+		if ident, ok := e.X.(*ast.Ident); ok && isSliceElemPtrVar(ident.Name) {
+			writeSliceElemPtrBorrow(out, ident, mutable)
+			return
+		}
+		if ident, ok := e.X.(*ast.Ident); ok && isArrayElemPtrVar(ident.Name) {
+			writeArrayElemPtrBorrow(out, ident, mutable)
+			return
+		}
 		// `*p` mutation (increment/compound-assign): the pointer operand is
 		// itself the wrapper handle (Arc<Mutex<Option<T>>> /
 		// Rc<RefCell<Option<T>>>), so lock/borrow it directly to obtain a

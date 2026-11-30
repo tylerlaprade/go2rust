@@ -413,6 +413,13 @@ impl<T: Clone> GoSliceElemPtr<T> {
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
         }
     }
+
+    /// The element as the guard of a cell, for code written against a
+    /// Mutex-held value: *p and *p += v in a goroutine's function (#504).
+    #[allow(dead_code)]
+    pub fn lock(&self) -> Result<GoSliceElemMutRef<T>, std::convert::Infallible> {
+        Ok(self.borrow_mut())
+    }
 }
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
