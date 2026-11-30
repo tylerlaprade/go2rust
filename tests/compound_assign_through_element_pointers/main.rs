@@ -847,6 +847,9 @@ pub struct GoSliceElemMutRef<T: Clone> {
     slice: Rc<RefCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 pub trait GoArrayElemBacking<T: Clone + 'static, const N: usize> {
@@ -968,6 +971,9 @@ pub struct GoArrayElemMutRef<T: Clone + 'static, const N: usize> {
     backing: Rc<dyn GoArrayElemBacking<T, N>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -1028,6 +1034,7 @@ impl<T: Clone> GoSliceElemPtr<T> {
             slice: self.slice.clone(),
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
+            dirty: false,
         }
     }
 }
@@ -1072,6 +1079,7 @@ impl<T: Clone + 'static, const N: usize> GoArrayElemPtr<T, N> {
             backing: self.backing.clone(),
             index: self.index,
             value: self.backing.borrow_at(self.index),
+            dirty: false,
         }
     }
 
@@ -1112,12 +1120,16 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone> Drop for GoSliceElemMutRef<T> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Some(value) = self.value.clone() {
             if let Some(values) = self.slice.borrow_mut().as_mut() {
                 values[self.index] = value;
@@ -1144,12 +1156,16 @@ impl<T: Clone + 'static, const N: usize> std::ops::Deref for GoArrayElemMutRef<T
 
 impl<T: Clone + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone + 'static, const N: usize> Drop for GoArrayElemMutRef<T, N> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.backing.assign_at(self.index, self.value.clone());
     }
 }
@@ -1885,7 +1901,7 @@ fn main() {
     { let __rhs = 2; let mut guard = q.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() << __rhs); };
     let mut names = Rc::new(RefCell::new(Some(vec!["a".to_string(), "b".to_string()])));
     let mut n: Option<GoSliceElemPtr<String>> = Some(GoSliceElemPtr::new(names.clone(), (1) as usize));
-    { let __rhs = "c".to_string(); (*n.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ("c".to_string()).to_string(); (*n.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     let mut typed = Rc::new(RefCell::new(Some(vec![Name(Rc::new(RefCell::new(Some("x".to_string()))))])));
     let mut t: Option<GoSliceElemPtr<Name>> = Some(GoSliceElemPtr::new(typed.clone(), (0) as usize));
     { let __rhs = "y"; let mut guard = t.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
@@ -1908,7 +1924,7 @@ fn main() {
         { let __idx = (0) as usize; let __rhs = "b".to_string(); (*words_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         Rc::new(RefCell::new(Some("c".to_string())))
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>)));
-    { let __rhs = { let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = suffix.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }; (*w.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = suffix.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*w.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     let mut nums = Rc::new(RefCell::new(Some(vec![1i64])));
     let mut m: Option<GoSliceElemPtr<i64>> = Some(GoSliceElemPtr::new(nums.clone(), (0) as usize));
     let nums_closure_clone = nums.clone(); let mut bump = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
@@ -1917,4 +1933,18 @@ fn main() {
     }) as Rc<dyn Fn() -> i64>)));
     { let __rhs = { let __f: Rc<dyn Fn() -> i64> = bump.borrow().as_ref().unwrap().clone(); (__f)() }; let mut guard = m.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     println!("{} {}", format!("{}", format_slice(&words)), format!("{}", format_slice(&nums)));
+
+        // A parenthesized target, and a string variable appended, which keeps
+        // its value.
+    let mut s = Rc::new(RefCell::new(Some(vec![1i64, 2i64])));
+    let mut sp: Option<GoSliceElemPtr<i64>> = Some(GoSliceElemPtr::new(s.clone(), (0) as usize));
+    { let __rhs = 3; let mut guard = sp.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let mut guard = sp.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    let mut arr2 = Rc::new(RefCell::new(Some([5i64, 6i64])));
+    let mut ap: Option<GoArrayElemPtr<i64, 2>> = Some(GoArrayElemPtr::new(arr2.clone(), (1) as usize));
+    { let mut guard = ap.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() - 1); }
+    let mut tail = Rc::new(RefCell::new(Some("x".to_string())));
+    { let __rhs = ((*tail.borrow().as_ref().unwrap())).to_string(); (*w.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ((*tail.borrow().as_ref().unwrap())).to_string(); (*w.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    println!("{} {} {} {}", format!("{}", format_slice(&s)), format!("{}", format_slice(&arr2)), format!("{}", format_slice(&words)), format!("{}", { let __v = (*tail.borrow().as_ref().unwrap()).clone(); __v }));
 }

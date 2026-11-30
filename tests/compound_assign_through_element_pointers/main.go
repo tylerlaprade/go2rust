@@ -43,4 +43,18 @@ func main() {
 	bump := func() int { nums[0] = 10; return 5 }
 	*m += bump()
 	fmt.Println(words, nums)
+
+	// A parenthesized target, and a string variable appended, which keeps
+	// its value.
+	s := []int{1, 2}
+	sp := &s[0]
+	*(sp) += 3
+	(*sp)++
+	arr2 := [2]int{5, 6}
+	ap := &arr2[1]
+	*(ap)--
+	tail := "x"
+	*w += tail
+	*(w) += tail
+	fmt.Println(s, arr2, words, tail)
 }

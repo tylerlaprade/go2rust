@@ -61,3 +61,26 @@ func main() {
 		t.Fatalf("the appended string should be staged before the element is borrowed:\n%s", rust)
 	}
 }
+
+// TestElementGuardWritesBackOnlyWhatIsWritten checks that an element
+// pointer's guard writes the element back only when it was written
+// through, so a read, *p or atomic.LoadInt64(p), never undoes another
+// goroutine's write (#508).
+func TestElementGuardWritesBackOnlyWhatIsWritten(t *testing.T) {
+	previous := globalConcurrencyDetector
+	detector := NewConcurrencyDetector()
+	detector.hasGoroutines = true
+	SetConcurrencyDetector(detector)
+	t.Cleanup(func() { SetConcurrencyDetector(previous) })
+	var out strings.Builder
+	generateSliceElemPtrHelper(&out)
+	helper := out.String()
+	for _, want := range []string{
+		"        self.dirty = true;\n        &mut self.value",
+		"    fn drop(&mut self) {\n        if !self.dirty {\n            return;\n        }",
+	} {
+		if strings.Count(helper, want) != 2 {
+			t.Fatalf("both element guards should have %q:\n%s", want, helper)
+		}
+	}
+}
