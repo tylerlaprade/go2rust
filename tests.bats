@@ -1788,6 +1788,18 @@ run_xfail_test() {
     run_test "tests/error_taken_out_of_interface_is_a_copy_goroutines"
 }
 
+@test "error_values_compared_by_value" {
+    run_test "tests/error_values_compared_by_value"
+}
+
+@test "error_values_compared_by_value_dependency" {
+    run_test "tests/error_values_compared_by_value_dependency"
+}
+
+@test "error_values_compared_by_value_goroutines" {
+    run_test "tests/error_values_compared_by_value_goroutines"
+}
+
 @test "errors_custom" {
     run_test "tests/errors_custom"
 }

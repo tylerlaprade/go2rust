@@ -84,6 +84,106 @@ func writeErrorChainUnwrapArmsForPackage(arms *strings.Builder, pkg *types.Packa
 	}
 }
 
+// errorValueEqualityArms writes, for each comparable error type of the
+// package and of the translated packages it imports whose value is the
+// error, such as type Code int with an Error method, the step of
+// go_error_value_eq that compares two errors of that type by value, as ==
+// on two errors does in Go. A pointer error is the same error only when it
+// is the same pointer.
+func errorValueEqualityArms() string {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return ""
+	}
+	var arms strings.Builder
+	writeErrorValueEqualityArmsForPackage(&arms, typeInfo.pkg, true)
+	if ctx := GetTranspileContext(); ctx != nil && ctx.PackageMapping != nil {
+		imports := append([]*types.Package(nil), typeInfo.pkg.Imports()...)
+		sort.Slice(imports, func(i, j int) bool { return imports[i].Path() < imports[j].Path() })
+		for _, imported := range imports {
+			if _, mapped := ctx.PackageMapping[imported.Path()]; mapped {
+				writeErrorValueEqualityArmsForPackage(&arms, imported, false)
+			}
+		}
+	}
+	return arms.String()
+}
+
+// comparableValueErrorStructTypes names the struct types of the package
+// being written that == on errors and errors.Is compare by value:
+// comparable, with value receiver Error methods.
+func comparableValueErrorStructTypes() map[string]bool {
+	names := map[string]bool{}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return names
+	}
+	errorIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
+	scope := typeInfo.pkg.Scope()
+	for _, name := range scope.Names() {
+		typeName, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || typeName.IsAlias() {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Implements(named, errorIface) && types.Comparable(named) {
+			names[name] = true
+		}
+	}
+	return names
+}
+
+func writeErrorValueEqualityArmsForPackage(arms *strings.Builder, pkg *types.Package, current bool) {
+	errorIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
+	scope := pkg.Scope()
+	for _, name := range scope.Names() {
+		typeName, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || typeName.IsAlias() || (!current && !typeName.Exported()) {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		switch named.Underlying().(type) {
+		case *types.Interface, *types.Pointer:
+			continue
+		}
+		if !types.Implements(named, errorIface) || !types.Comparable(named) {
+			continue
+		}
+		rustType := goTypesTypeToRust(named)
+		arms.WriteString("    if let (Some(__a), Some(__b)) = (e.downcast_ref::<")
+		arms.WriteString(rustType)
+		arms.WriteString(">(), target.downcast_ref::<")
+		arms.WriteString(rustType)
+		arms.WriteString(">()) { return __a == __b; }\n")
+	}
+}
+
+// goErrorValueEqCode is go_error_value_eq with the comparisons of arms, in
+// the ERR spelling of generateGoErrorChainHelper.
+func goErrorValueEqCode(arms string) string {
+	return `
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &ERR, target: &ERR) -> bool {
+` + arms + `    false
+}
+`
+}
+
+// generateGoErrorValueEqHelper writes go_error_value_eq for the error
+// comparisons of a file that does not need the error chain helper, which
+// has it already.
+func generateGoErrorValueEqHelper(out *strings.Builder) {
+	arms := errorValueEqualityArms()
+	out.WriteString(strings.NewReplacer("ERR", rustErrorPayloadType()).Replace(goErrorValueEqCode(arms)))
+}
+
 // externalErrorChainUnwrapArms follows the cause stored by the native os.Open
 // adapter when its consumer uses the external representation of io/fs.PathError.
 func externalErrorChainUnwrapArms() string {
@@ -107,6 +207,10 @@ func generateGoErrorChainHelper(out *strings.Builder) {
 	externalArms := externalErrorChainUnwrapArms()
 	userArms := errorChainUnwrapArms() + externalArms
 	match := "std::ptr::addr_eq(&**e, &*target)"
+	valueArms := errorValueEqualityArms()
+	if valueArms != "" {
+		match += " || go_error_value_eq(e, &target)"
+	}
 	nativeIs := ""
 	if externalArms != "" || packageStubsUseFilesystemSentinel(currentExternalPackageStubs()) {
 		match += " || go_native_error_is(e, &target)"
@@ -142,6 +246,10 @@ fn go_native_error_is(err: &ERR, target: &ERR) -> bool {
         && (err.raw_os_error().is_some() || go_native_error_is_sentinel(err))
 }
 `
+	}
+	valueEq := ""
+	if valueArms != "" {
+		valueEq = goErrorValueEqCode(valueArms)
 	}
 	code := `
 // An error that wraps others: fmt.Errorf with %w, or errors.Join. many is
@@ -198,9 +306,9 @@ fn go_errors_unwrap(err: Option<ERR>) -> Option<ERR> {
     let mut stack: Vec<ERR> = Vec::new();
 USER_ARMS    stack.pop()
 }
-` + nativeIs + `
-// Two errors are the same error when they point to the same value, as ==
-// on two errors is written.
+` + nativeIs + valueEq + `
+// Two errors are the same error when they point to the same value, or hold
+// equal values of a comparable error type, as == compares two errors.
 fn go_errors_is(err: Option<ERR>, target: Option<ERR>) -> bool {
     match (err, target) {
         (None, None) => true,

@@ -4773,7 +4773,7 @@ func writeSwitchGoErrorCaseComparison(out *strings.Builder, switchVal string, ca
 			return
 		}
 	}
-	if !isGoErrorType(caseType) {
+	if !isGoErrorType(caseType) && !isConcreteGoErrorValue(caseType) {
 		out.WriteString(`unimplemented!("type info required for error switch case")`)
 		return
 	}
@@ -4791,7 +4791,13 @@ func writeSwitchGoErrorCaseComparison(out *strings.Builder, switchVal string, ca
 	}
 	out.WriteString("let __right_guard = __right_holder")
 	WriteBorrowMethod(out, false)
-	out.WriteString("; match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__left), Some(__right)) => std::ptr::addr_eq(&**__left, &**__right), (None, None) => true, _ => false } }")
+	out.WriteString("; match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__left), Some(__right)) => std::ptr::addr_eq(&**__left, &**__right)")
+	if errorValueEqualityArms() != "" {
+		// case Pair{1, 2}: matches an equal Pair (#510).
+		NeedGoErrorValueEq()
+		out.WriteString(" || go_error_value_eq(__left, __right)")
+	}
+	out.WriteString(", (None, None) => true, _ => false } }")
 }
 
 func writeSwitchGoErrorConcreteCaseComparison(out *strings.Builder, switchVal string, caseExpr ast.Expr, caseType types.Type) bool {

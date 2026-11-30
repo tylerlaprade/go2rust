@@ -1,0 +1,11 @@
+[package]
+name = "error_values_compared_by_value"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "error_values_compared_by_value"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
