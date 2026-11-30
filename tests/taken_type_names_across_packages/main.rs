@@ -49,7 +49,7 @@ fn format_any(value: &dyn Any) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
-    } else if let Some(v) = value.downcast_ref::<example_com_takennames_c::r#mod::Duration__>() {
+    } else if let Some(v) = value.downcast_ref::<example_com_takennames_c::r#mod::Duration___>() {
         format!("{}", v)
     } else if let Some(__go_text) = go_format_registered_any(value) {
         __go_text
@@ -174,5 +174,5 @@ fn main() {
     let mut d = example_com_takennames_b::get();
     let mut held: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __arg_holder = d.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>)));
     println!("{} {} {}", format!("{}", { let __v = (*d.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", match held.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", (*example_com_takennames_b::name().borrow().as_ref().unwrap())));
-    print!("{} {} {}\n", example_com_takennames_c::r#mod::Duration__(Rc::new(RefCell::new(Some(((*(*d.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1))))), "c.Duration", { let _ = example_com_takennames_b::name(); "c.Duration_" });
+    print!("{} {} {}\n", example_com_takennames_c::r#mod::Duration___(Rc::new(RefCell::new(Some(((*(*d.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1))))), "c.Duration", { let _ = example_com_takennames_b::name(); "c.Duration_" });
 }

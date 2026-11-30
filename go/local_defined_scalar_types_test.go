@@ -387,3 +387,22 @@ func main() {
 		t.Fatalf("the two hoisted types should have two names:\n%s", rust)
 	}
 }
+
+func TestTakenNameSkipsPackageValues(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Duration int
+
+var Duration_ int = 7
+
+func main() {
+	Duration_ += int(Duration(3))
+	fmt.Println(Duration(1), Duration_)
+}
+`)
+	if !strings.Contains(rust, "\npub struct Duration__(") {
+		t.Fatalf("the type should move past the variable named Duration_:\n%s", rust)
+	}
+}

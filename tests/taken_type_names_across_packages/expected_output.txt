@@ -1,2 +1,2 @@
-7ticks 7ticks label
+7ticks 7ticks label 2ticks
 8ticks c.Duration c.Duration_

@@ -1,7 +1,7 @@
 // A type named like a name the Rust code imports takes another name, the
-// first one its package doesn't use: c's Duration is Duration__ beside c's
-// Duration_. main reaches both through b, without importing c, and names
-// them as c does.
+// first one its package doesn't use: c's Duration is Duration___ beside c's
+// type Duration_ and variable Duration__. main reaches them through b,
+// without importing c, and names them as c does.
 package main
 
 import (

@@ -476,12 +476,30 @@ func packageTypeIsInterface(pkgPath, s string) bool {
 	return isInterface
 }
 
+// packageDeclaresName reports whether the package at pkgPath declares
+// anything named s at the top level: a type, or a variable, constant or
+// function, which Rust puts beside a tuple struct's constructor.
+func packageDeclaresName(pkgPath, s string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	pkg := typeInfo.pkg
+	if pkgPath != "" && pkg.Path() != pkgPath {
+		pkg = importedPackage(typeInfo.pkg, pkgPath)
+		if pkg == nil {
+			return false
+		}
+	}
+	return pkg.Scope().Lookup(s) != nil
+}
+
 // rustTakenTypeName is the name a type named s takes when s is taken: s_, or
-// s__ when the package has a type named s_ too, and so on.
+// s__ when the package declares something named s_ too, and so on.
 func rustTakenTypeName(pkgPath, s string) string {
 	name := s + "_"
 	for {
-		_, declared := packageTypeName(pkgPath, name)
+		declared := packageDeclaresName(pkgPath, name)
 		// A function's type hoisted to the top level is beside the
 		// package's types too.
 		if !declared && (pkgPath != "" || !isHoistedLocalScalarTypeName(name)) {
