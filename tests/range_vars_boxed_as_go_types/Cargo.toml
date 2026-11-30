@@ -1,0 +1,11 @@
+[package]
+name = "range_vars_boxed_as_go_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "range_vars_boxed_as_go_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

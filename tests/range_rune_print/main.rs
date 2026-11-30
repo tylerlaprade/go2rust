@@ -1554,7 +1554,7 @@ fn main() {
     for (i, r) in "a\u{e9}\u{20ac}".to_string().char_indices() {
         println!("{} {} {}", format!("{}", i), format!("{}", (r as i32)), format!("{}", (*Rc::new(RefCell::new(Some(char::from_u32(((r as i32)) as u32).unwrap().to_string()))).borrow().as_ref().unwrap())));
         print!("{}{}{}{}", format!("{}", (r as i32)), format!("{}", " ".to_string()), format!("{}", (r as i32) + (1 as i32)), format!("{}", "\n".to_string()));
-        print!("{}", go_sprintf(&"%d %c %q %v %U %x\n".to_string(), &[Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>], false));
+        print!("{}", go_sprintf(&"%d %c %q %v %U %x\n".to_string(), &[Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>], false));
         let mut s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", (r as i32))))));
         println!("{} {}", format!("{}", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(format!("{}\n", format!("{}", (r as i32)))))).borrow().as_ref().unwrap()).clone() == format!("{}{}", (*Rc::new(RefCell::new(Some(format!("{}", format!("{}", (r as i32)))))).borrow().as_ref().unwrap()), "\n".to_string())));
     }
