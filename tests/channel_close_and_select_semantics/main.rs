@@ -686,6 +686,44 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         { let mut guard = round.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{} {}", format!("{}", "lost".to_string()), format!("{}", { let __v = (*lost.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let mut stolen = Arc::new(Mutex::new(Some(0i64)));
+    let mut round = Arc::new(Mutex::new(Some(0i64)));
+    while { let __tmp_x = { let __v = (*round.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 100; __tmp_x < __tmp_y } {
+        let mut ch = GoChannel::<i64>::new();
+        let ch_thread = ch.clone(); std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let mut req = Arc::new(Mutex::new(Some(ch_thread.recv().unwrap_or_default())));;
+        ch_thread.send({ let __tmp_x = { let __v = (*req.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x * __tmp_y });;;
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
+        if { let __tmp_x = { let __tmp_x = { let __v = (*round.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x % __tmp_y }; let __tmp_y = 0; __tmp_x == __tmp_y } {
+        let mut sent = Arc::new(Mutex::new(Some(false)));
+    while !{ let __v = (*sent.lock().unwrap().as_ref().unwrap()).clone(); __v } {
+        {
+    let __go_select_channel_0 = ch.clone();
+    let mut __go_select_value_0 = Some((*round.lock().unwrap().as_ref().unwrap()));
+    loop {
+        if __go_select_channel_0.try_send_select(&mut __go_select_value_0) {
+            { let new_val = true; *sent.lock().unwrap() = Some(new_val); };
+            break;
+        }
+        break;
+    }
+    }
+    }
+    } else {
+        ch.send((*round.lock().unwrap().as_ref().unwrap()));
+    }
+        if { let __tmp_x = ch.recv().unwrap_or_default(); let __tmp_y = { let __tmp_x = { let __v = (*round.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x * __tmp_y }; __tmp_x != __tmp_y } {
+        { let mut guard = stolen.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+        { let mut guard = round.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+    println!("{} {}", format!("{}", "stolen".to_string()), format!("{}", { let __v = (*stolen.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     let mut nilCh: GoChannel<i64> = <GoChannel<i64>>::default();
     {
     let __go_select_channel_0 = nilCh.clone();

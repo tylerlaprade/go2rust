@@ -65,7 +65,8 @@ func main() {
 		"state: std::sync::Mutex<GoChannelState<T>>,",
 		"changed: std::sync::Condvar,",
 		"if state.cancelled.remove(&ticket) {",
-		"state.receivers_waiting > state.queue.len()",
+		"if let Some(receiver) = state.waiters.pop_front() {\n            state.handoffs.insert(receiver, val);",
+		"if let Some(value) = state.handoffs.remove(&ticket) {",
 		"if completed {\n                kept.push_back((ticket, completed, value));",
 	} {
 		if !strings.Contains(rust, want) {

@@ -142,6 +142,32 @@ func main() {
 	}
 	fmt.Println("lost", lost)
 
+	// A send to a waiting receiver is that receiver's: the sender's own
+	// receive right after waits for the reply.
+	stolen := 0
+	for round := 0; round < 100; round++ {
+		ch := make(chan int)
+		go func() {
+			req := <-ch
+			ch <- req * 10
+		}()
+		if round%2 == 0 {
+			for sent := false; !sent; {
+				select {
+				case ch <- round:
+					sent = true
+				default:
+				}
+			}
+		} else {
+			ch <- round
+		}
+		if <-ch != round*10 {
+			stolen++
+		}
+	}
+	fmt.Println("stolen", stolen)
+
 	var nilCh chan int
 	select {
 	case <-nilCh:

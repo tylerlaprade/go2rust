@@ -865,17 +865,17 @@ fn go_format_plus_active() -> bool {
 }
 
 struct GoChannelState<T> {
-    // The values sent and not yet received, each with its send's ticket and
-    // whether the send completed. A buffered send completes when its value
-    // is queued. An unbuffered send completes when a receiver is waiting
-    // for its value; otherwise the sender blocks until one takes it.
+    // The values a receive can take: a buffered channel's values, and the
+    // values of unbuffered sends blocked until a receiver takes them, each
+    // with its send's ticket and whether the send completed.
     queue: std::collections::VecDeque<(u64, bool, T)>,
     closed: bool,
-    // The receivers blocked in recv, which an unbuffered send can hand its
-    // value to.
-    receivers_waiting: usize,
-    // The last ticket a send took.
-    sent: u64,
+    // The receivers blocked in recv, oldest first, by ticket. A send hands
+    // its value to the oldest, which no other receive can take then.
+    waiters: std::collections::VecDeque<u64>,
+    handoffs: std::collections::HashMap<u64, T>,
+    // The last ticket a send or a receive took.
+    next: u64,
     // The tickets of blocked unbuffered sends whose values a close took
     // back: those sends panic.
     cancelled: std::collections::HashSet<u64>,
@@ -907,8 +907,9 @@ impl<T> GoChannel<T> {
                 state: std::sync::Mutex::new(GoChannelState {
                     queue: std::collections::VecDeque::new(),
                     closed: false,
-                    receivers_waiting: 0,
-                    sent: 0,
+                    waiters: std::collections::VecDeque::new(),
+                    handoffs: std::collections::HashMap::new(),
+                    next: 0,
                     cancelled: std::collections::HashSet::new(),
                 }),
                 changed: std::sync::Condvar::new(),
@@ -935,23 +936,25 @@ impl<T> GoChannel<T> {
         }
     }
 
-    // Whether a send can complete now: a buffered channel with room, or an
-    // unbuffered one with a receiver waiting that no queued value is for.
-    fn ready_to_send(&self, state: &GoChannelState<T>) -> bool {
-        if self.capacity > 0 {
-            state.queue.len() < self.capacity
-        } else {
-            state.receivers_waiting > state.queue.len()
-        }
+    fn ticket(state: &mut GoChannelState<T>) -> u64 {
+        state.next += 1;
+        state.next
     }
 
-    // Queues val for a send that completes, and returns its ticket.
-    fn enqueue(&self, state: &mut GoChannelState<T>, val: T, completed: bool) -> u64 {
-        state.sent += 1;
-        let ticket = state.sent;
-        state.queue.push_back((ticket, completed, val));
+    // Completes a send now if it can: hands val to the oldest receiver
+    // waiting, or queues it in a buffered channel with room. Gives val back
+    // otherwise.
+    fn complete_send(&self, state: &mut GoChannelState<T>, val: T) -> Option<T> {
+        if let Some(receiver) = state.waiters.pop_front() {
+            state.handoffs.insert(receiver, val);
+        } else if self.capacity > 0 && state.queue.len() < self.capacity {
+            let ticket = Self::ticket(state);
+            state.queue.push_back((ticket, true, val));
+        } else {
+            return Some(val);
+        }
         self.shared.changed.notify_all();
-        ticket
+        None
     }
 
     fn send(&self, val: T) {
@@ -959,34 +962,38 @@ impl<T> GoChannel<T> {
             Self::block_forever();
         }
         let mut state = self.state();
-        if self.capacity > 0 {
-            // A buffered send waits for room, and panics if the channel
-            // is closed meanwhile.
-            while !state.closed && !self.ready_to_send(&state) {
-                state = self.wait(state);
-            }
-        }
-        if state.closed {
-            drop(state);
-            panic!("send on closed channel");
-        }
-        if self.ready_to_send(&state) {
-            self.enqueue(&mut state, val, true);
-            return;
-        }
-        // An unbuffered send with no receiver waiting blocks until one
-        // takes its value. A close before that takes the value back, and
-        // the send panics.
-        let ticket = self.enqueue(&mut state, val, false);
+        let mut val = val;
         loop {
-            if state.cancelled.remove(&ticket) {
+            if state.closed {
                 drop(state);
                 panic!("send on closed channel");
             }
-            if !state.queue.iter().any(|(queued, _, _)| *queued == ticket) {
-                return;
+            match self.complete_send(&mut state, val) {
+                None => return,
+                Some(back) => val = back,
             }
-            state = self.wait(state);
+            if self.capacity > 0 {
+                // A buffered send waits for room or a receiver, and panics
+                // if the channel is closed meanwhile.
+                state = self.wait(state);
+                continue;
+            }
+            // An unbuffered send with no receiver waiting blocks until one
+            // takes its value. A close before that takes the value back,
+            // and the send panics.
+            let ticket = Self::ticket(&mut state);
+            state.queue.push_back((ticket, false, val));
+            self.shared.changed.notify_all();
+            loop {
+                if state.cancelled.remove(&ticket) {
+                    drop(state);
+                    panic!("send on closed channel");
+                }
+                if !state.queue.iter().any(|(queued, _, _)| *queued == ticket) {
+                    return;
+                }
+                state = self.wait(state);
+            }
         }
     }
 
@@ -1003,14 +1010,10 @@ impl<T> GoChannel<T> {
             drop(state);
             panic!("send on closed channel");
         }
-        if !self.ready_to_send(&state) {
-            return false;
-        }
-        self.enqueue(&mut state, val, true);
-        true
+        self.complete_send(&mut state, val).is_none()
     }
 
-    // Takes the next value, if there is one.
+    // Takes the next value a receive can take, if there is one.
     fn take(&self, state: &mut GoChannelState<T>) -> Option<T> {
         let (_, _, value) = state.queue.pop_front()?;
         self.shared.changed.notify_all();
@@ -1022,15 +1025,22 @@ impl<T> GoChannel<T> {
             Self::block_forever();
         }
         let mut state = self.state();
-        state.receivers_waiting += 1;
+        if let Some(value) = self.take(&mut state) {
+            return Some(value);
+        }
+        if state.closed {
+            return None;
+        }
+        // Wait for a send to hand a value to this receiver.
+        let ticket = Self::ticket(&mut state);
+        state.waiters.push_back(ticket);
         self.shared.changed.notify_all();
         loop {
-            if let Some(value) = self.take(&mut state) {
-                state.receivers_waiting -= 1;
+            if let Some(value) = state.handoffs.remove(&ticket) {
                 return Some(value);
             }
             if state.closed {
-                state.receivers_waiting -= 1;
+                state.waiters.retain(|waiting| *waiting != ticket);
                 return None;
             }
             state = self.wait(state);
@@ -1047,7 +1057,8 @@ impl<T> GoChannel<T> {
 
     // A select case's receive: Some(Some(v)) for a value, Some(None) when
     // the channel is closed and drained, None when nothing is ready yet.
-    // It never waits on a receive blocked on the channel.
+    // It never waits on a receive blocked on the channel, and never takes
+    // a value a send handed to one.
     fn try_recv_select(&self) -> Option<Option<T>> {
         if self.is_nil() {
             return None;
@@ -1073,9 +1084,9 @@ impl<T> GoChannel<T> {
             panic!("close of closed channel");
         }
         state.closed = true;
-        // The values of sends that have not completed, blocked unbuffered
-        // sends, were never received: their sends panic. A completed
-        // send's value is still received.
+        // The values of blocked unbuffered sends were never received: their
+        // sends panic. A buffered value, or one a send handed to a waiting
+        // receiver, is still received.
         let mut kept = std::collections::VecDeque::new();
         while let Some((ticket, completed, value)) = state.queue.pop_front() {
             if completed {
