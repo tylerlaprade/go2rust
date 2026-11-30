@@ -78,7 +78,10 @@ func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 			}
 			out.WriteString("{ let _ = ")
 			writeCell()
-			out.WriteString("; let __unhashable: GoAnyKey = panic!(\"{}\", " + strconv.Quote("runtime error: hash of unhashable type "+name) + "); #[allow(unreachable_code)] __unhashable }")
+			// A function that returns a GoAnyKey panics for it, so the
+			// block doesn't diverge, which a closure's return type would
+			// take on.
+			out.WriteString("; GoAnyKey::unhashable(" + strconv.Quote("runtime error: hash of unhashable type "+name) + ") }")
 			return
 		}
 		if typ := typeInfo.GetType(key); typ != nil {
@@ -200,6 +203,11 @@ impl GoAnyKey {
         }
         static __GO_ANY_KEY_NAN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         GoAnyKey(__value, __GO_ANY_KEY_NAN.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// Panics as Go does for a key whose type it cannot hash.
+    %VIS%fn unhashable(__message: &str) -> Self {
+        panic!("{}", __message)
     }
 
     /// The interface value the key holds, in a cell of its own, as a

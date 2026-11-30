@@ -62,7 +62,7 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		`panic!("{}", "runtime error: hash of unhashable type []int")`,
+		`GoAnyKey::unhashable("runtime error: hash of unhashable type []int")`,
 		`panic!("{}", "runtime error: hash of unhashable type map[string]int")`,
 		"go_any_key_check(",
 	} {
@@ -174,5 +174,29 @@ func main() {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in:\n%s", want, rust)
 		}
+	}
+}
+
+// A struct with an interface{} field orders the field by its value's text,
+// so a program that boxes it into a map[any] key builds.
+func TestStructWithInterfaceFieldOrdersByText(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type Object struct {
+	Name string
+	Decl any
+}
+
+func main() {
+	m := map[any]int{}
+	m[Object{"a", 1}] = 1
+	_ = m[Object{"a", 1}]
+}
+`)
+	if !strings.Contains(rust, "(Some(__left), Some(__right)) => format_any(__left.as_ref()).cmp(&format_any(__right.as_ref())),") {
+		t.Fatalf("the interface field should order by its text:\n%s", rust)
+	}
+	if strings.Contains(rust, "let __left = { self.decl.borrow().as_ref().cloned() };") {
+		t.Fatalf("a boxed value has no Clone:\n%s", rust)
 	}
 }

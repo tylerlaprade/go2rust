@@ -122,6 +122,11 @@ impl GoAnyKey {
         GoAnyKey(__value, __GO_ANY_KEY_NAN.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
+    /// Panics as Go does for a key whose type it cannot hash.
+    fn unhashable(__message: &str) -> Self {
+        panic!("{}", __message)
+    }
+
     /// The interface value the key holds, in a cell of its own, as a
     /// range over the map gives it.
     fn value(&self) -> Rc<RefCell<Option<Box<dyn Any>>>> {

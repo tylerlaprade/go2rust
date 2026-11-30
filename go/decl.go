@@ -1416,6 +1416,30 @@ func writeStructComparableFieldOrd(out *strings.Builder, structName string, fiel
 		out.WriteString("        }\n")
 		return
 	}
+	if isEmptyInterfaceType(typ) {
+		// An interface{} field holds a value of any comparable type, which
+		// has no Ord here: two values order by their text, as a named
+		// interface's do, so a struct with one can be a map[any] key.
+		NeedFormatAny()
+		out.WriteString("            let __left = self.")
+		out.WriteString(field.name)
+		out.WriteString(structComparableBorrow() + ";\n")
+		out.WriteString("            let __right = other.")
+		out.WriteString(field.name)
+		out.WriteString(structComparableBorrow() + ";\n")
+		out.WriteString("            let __ord = match (__left.as_ref(), __right.as_ref()) {\n")
+		out.WriteString("                (None, None) => std::cmp::Ordering::Equal,\n")
+		out.WriteString("                (None, Some(_)) => std::cmp::Ordering::Less,\n")
+		out.WriteString("                (Some(_), None) => std::cmp::Ordering::Greater,\n")
+		out.WriteString("                (Some(__left), Some(__right)) => format_any(__left.as_ref()).cmp(&format_any(__right.as_ref())),\n")
+		out.WriteString("            };\n")
+		out.WriteString("            match __ord {\n")
+		out.WriteString("                std::cmp::Ordering::Equal => {}\n")
+		out.WriteString("                __ord => return __ord,\n")
+		out.WriteString("            }\n")
+		out.WriteString("        }\n")
+		return
+	}
 	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(typ); ok {
 		out.WriteString("            let __left = self.")
 		out.WriteString(field.name)
