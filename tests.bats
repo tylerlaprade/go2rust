@@ -1164,6 +1164,14 @@ run_xfail_test() {
     run_test "tests/compound_assign_len_int"
 }
 
+@test "compound_assign_through_element_pointers" {
+    run_test "tests/compound_assign_through_element_pointers"
+}
+
+@test "compound_assign_through_element_pointers_goroutines" {
+    run_test "tests/compound_assign_through_element_pointers_goroutines"
+}
+
 @test "compound_assign_wrapped_call" {
     run_test "tests/compound_assign_wrapped_call"
 }
