@@ -530,10 +530,24 @@ func RustLocalIdent(s string) string {
 	// A binding renamed to <name>_local must not meet one the program gave
 	// that name, so a name that ends in _local takes another _local too:
 	// Count_local is Count_local_local next to a Count renamed Count_local.
-	if isPackageGlobalName(s) || isPackageTupleStructTypeName(s) || strings.HasSuffix(s, "_local") {
+	if isPackageGlobalName(s) || isPackageTupleStructTypeName(s) || strings.HasSuffix(s, "_local") || isTakenTypeNameSpelling(s) {
 		return EscapeRustIdent(s + "_local")
 	}
 	return EscapeRustIdent(s)
+}
+
+// isTakenTypeNameSpelling reports whether s is the Rust name a type of the
+// package takes for a name Rust has, Display_ for a type Display: a binding
+// named so would meet the type, as a binding named like a tuple struct does.
+func isTakenTypeNameSpelling(s string) bool {
+	base := strings.TrimRight(s, "_")
+	if base == s || base == "" || !rustTypeNameIsTaken("", base) {
+		return false
+	}
+	if _, declared := packageTypeName("", base); !declared && !isHoistedLocalScalarTypeName(base) {
+		return false
+	}
+	return rustTakenTypeName("", base) == s
 }
 
 // isPackageTupleStructTypeName reports whether s names a package-level type that

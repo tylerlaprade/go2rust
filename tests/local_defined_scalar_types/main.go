@@ -50,7 +50,8 @@ func main() {
 
 	type Display int
 	var shown Display = 7
-	fmt.Println(shown+1, Formatter{Width: int(shown)})
+	Display_ := 1
+	fmt.Println(shown+1, Formatter{Width: int(shown)}, Display_)
 	fmt.Printf("%v %T %+v\n", shown, shown, Formatter{3})
 
 	// A range over a defined integer gives keys of that type.

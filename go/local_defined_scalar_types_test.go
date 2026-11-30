@@ -341,3 +341,22 @@ func main() {
 		t.Fatalf("an alias makes no newtype keys:\n%s", rust)
 	}
 }
+
+// A binding named like the Rust name a type takes, Display_ for a hoisted
+// type Display, is renamed as a binding named like a tuple struct is.
+func TestBindingNamedLikeTakenTypeNameIsRenamed(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	type Display int
+	Display_ := 1
+	var d Display = 2
+	fmt.Println(Display_, d)
+}
+`)
+	if !strings.Contains(rust, "\npub struct Display_(") || !strings.Contains(rust, "let mut Display__local = ") {
+		t.Fatalf("the binding should not meet the type Display_:\n%s", rust)
+	}
+}

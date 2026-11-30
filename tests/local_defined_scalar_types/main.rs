@@ -2582,7 +2582,8 @@ fn main() {
 
     
     let mut shown: Rc<RefCell<Option<Display_>>> = Rc::new(RefCell::new(Some(Display_(Rc::new(RefCell::new(Some(7 as i64)))))));
-    println!("{} {}", format!("{}", Display_(Rc::new(RefCell::new(Some(((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1)))))), format!("{}", Formatter_ { width: Rc::new(RefCell::new(Some((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))), ..Default::default() }));
+    let mut Display__local = Rc::new(RefCell::new(Some(1i64)));
+    println!("{} {} {}", format!("{}", Display_(Rc::new(RefCell::new(Some(((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1)))))), format!("{}", Formatter_ { width: Rc::new(RefCell::new(Some((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))), ..Default::default() }), format!("{}", { let __v = (*Display__local.borrow().as_ref().unwrap()).clone(); __v }));
     print!("{} {} {:#}\n", { let __v = (*shown.borrow().as_ref().unwrap()).clone(); __v }, "main.Display", Formatter_ { width: Rc::new(RefCell::new(Some(3))), ..Default::default() });
 
         // A range over a defined integer gives keys of that type.
