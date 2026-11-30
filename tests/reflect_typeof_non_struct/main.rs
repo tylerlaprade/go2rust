@@ -1058,21 +1058,21 @@ impl std::ops::Mul<namedInt> for i64 {
 impl std::ops::Div for namedInt {
     type Output = namedInt;
     fn div(self, other: Self) -> namedInt {
-        namedInt(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        namedInt(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for namedInt {
     type Output = namedInt;
     fn div(self, other: i64) -> namedInt {
-        namedInt(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        namedInt(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<namedInt> for i64 {
     type Output = namedInt;
     fn div(self, other: namedInt) -> namedInt {
-        namedInt(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        namedInt(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -1086,21 +1086,21 @@ impl std::ops::Neg for namedInt {
 impl std::ops::Rem for namedInt {
     type Output = namedInt;
     fn rem(self, other: Self) -> namedInt {
-        namedInt(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        namedInt(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for namedInt {
     type Output = namedInt;
     fn rem(self, other: i64) -> namedInt {
-        namedInt(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        namedInt(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<namedInt> for i64 {
     type Output = namedInt;
     fn rem(self, other: namedInt) -> namedInt {
-        namedInt(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        namedInt(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

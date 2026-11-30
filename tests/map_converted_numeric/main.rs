@@ -869,21 +869,21 @@ impl std::ops::Mul<Span> for i64 {
 impl std::ops::Div for Span {
     type Output = Span;
     fn div(self, other: Self) -> Span {
-        Span(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        Span(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for Span {
     type Output = Span;
     fn div(self, other: i64) -> Span {
-        Span(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        Span(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Span> for i64 {
     type Output = Span;
     fn div(self, other: Span) -> Span {
-        Span(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        Span(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -897,21 +897,21 @@ impl std::ops::Neg for Span {
 impl std::ops::Rem for Span {
     type Output = Span;
     fn rem(self, other: Self) -> Span {
-        Span(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        Span(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for Span {
     type Output = Span;
     fn rem(self, other: i64) -> Span {
-        Span(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        Span(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Span> for i64 {
     type Output = Span;
     fn rem(self, other: Span) -> Span {
-        Span(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        Span(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

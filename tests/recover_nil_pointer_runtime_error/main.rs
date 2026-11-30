@@ -1059,7 +1059,7 @@ fn main() {
     }) as Rc<dyn Fn() -> ()>))));
     let mut zero = Rc::new(RefCell::new(Some(0i64)));
     let zero_closure_clone = zero.clone(); safely(Rc::new(RefCell::new(Some("divide".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
-        println!("{}", format!("{}", 10 / (*zero_closure_clone.borrow().as_ref().unwrap())));
+        println!("{}", format!("{}", i64::wrapping_div(10, (*zero_closure_clone.borrow().as_ref().unwrap()))));
     }) as Rc<dyn Fn() -> ()>))));
     println!("{}", format!("{}", "done".to_string()));
 }

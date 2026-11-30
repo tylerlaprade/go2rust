@@ -1325,21 +1325,21 @@ impl std::ops::Mul<slot_> for i64 {
 impl std::ops::Div for slot_ {
     type Output = slot_;
     fn div(self, other: Self) -> slot_ {
-        slot_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
+        slot_(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for slot_ {
     type Output = slot_;
     fn div(self, other: i64) -> slot_ {
-        slot_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
+        slot_(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<slot_> for i64 {
     type Output = slot_;
     fn div(self, other: slot_) -> slot_ {
-        slot_(Arc::new(Mutex::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
+        slot_(Arc::new(Mutex::new(Some(i64::wrapping_div(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
@@ -1353,21 +1353,21 @@ impl std::ops::Neg for slot_ {
 impl std::ops::Rem for slot_ {
     type Output = slot_;
     fn rem(self, other: Self) -> slot_ {
-        slot_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % *other.0.lock().unwrap().as_ref().unwrap()))))
+        slot_(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for slot_ {
     type Output = slot_;
     fn rem(self, other: i64) -> slot_ {
-        slot_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % other))))
+        slot_(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<slot_> for i64 {
     type Output = slot_;
     fn rem(self, other: slot_) -> slot_ {
-        slot_(Arc::new(Mutex::new(Some(self % *other.0.lock().unwrap().as_ref().unwrap()))))
+        slot_(Arc::new(Mutex::new(Some(i64::wrapping_rem(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 

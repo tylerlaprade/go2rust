@@ -870,21 +870,21 @@ impl std::ops::Mul<LoadMode> for i64 {
 impl std::ops::Div for LoadMode {
     type Output = LoadMode;
     fn div(self, other: Self) -> LoadMode {
-        LoadMode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        LoadMode(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for LoadMode {
     type Output = LoadMode;
     fn div(self, other: i64) -> LoadMode {
-        LoadMode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        LoadMode(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<LoadMode> for i64 {
     type Output = LoadMode;
     fn div(self, other: LoadMode) -> LoadMode {
-        LoadMode(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        LoadMode(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -898,21 +898,21 @@ impl std::ops::Neg for LoadMode {
 impl std::ops::Rem for LoadMode {
     type Output = LoadMode;
     fn rem(self, other: Self) -> LoadMode {
-        LoadMode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        LoadMode(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for LoadMode {
     type Output = LoadMode;
     fn rem(self, other: i64) -> LoadMode {
-        LoadMode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        LoadMode(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<LoadMode> for i64 {
     type Output = LoadMode;
     fn rem(self, other: LoadMode) -> LoadMode {
-        LoadMode(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        LoadMode(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

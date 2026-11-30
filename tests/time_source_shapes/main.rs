@@ -1098,21 +1098,21 @@ impl std::ops::Mul<Duration> for i64 {
 impl std::ops::Div for Duration {
     type Output = Duration;
     fn div(self, other: Self) -> Duration {
-        Duration(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        Duration(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for Duration {
     type Output = Duration;
     fn div(self, other: i64) -> Duration {
-        Duration(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        Duration(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Duration> for i64 {
     type Output = Duration;
     fn div(self, other: Duration) -> Duration {
-        Duration(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        Duration(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -1126,21 +1126,21 @@ impl std::ops::Neg for Duration {
 impl std::ops::Rem for Duration {
     type Output = Duration;
     fn rem(self, other: Self) -> Duration {
-        Duration(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        Duration(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for Duration {
     type Output = Duration;
     fn rem(self, other: i64) -> Duration {
-        Duration(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        Duration(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Duration> for i64 {
     type Output = Duration;
     fn rem(self, other: Duration) -> Duration {
-        Duration(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        Duration(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

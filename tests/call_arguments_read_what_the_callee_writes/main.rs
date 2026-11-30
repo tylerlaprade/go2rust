@@ -904,7 +904,7 @@ pub fn fill(s: Rc<RefCell<Option<Vec<i64>>>>, n: Rc<RefCell<Option<i64>>>) {
 
 pub fn fill_each(s: Rc<RefCell<Option<Vec<i64>>>>, ns: Rc<RefCell<Option<Vec<i64>>>>) {
     for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let __idx = (i) as usize; let __rhs = (*ns.borrow().as_ref().unwrap())[((i as i64) % (({ let __len = (*ns.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)) as usize].clone(); (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+        { let __idx = (i) as usize; let __rhs = (*ns.borrow().as_ref().unwrap())[(i64::wrapping_rem((i as i64), (({ let __len = (*ns.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))) as usize].clone(); (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
 }
 
