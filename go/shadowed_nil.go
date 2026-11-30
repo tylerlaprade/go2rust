@@ -11,6 +11,20 @@ import (
 // no binding named None either (#457).
 const shadowedNilName = "__go_shadowed_nil"
 
+// renamedNilBindings maps each binding named nil that
+// renameShadowingNilBindings renamed to the name its identifiers took.
+var renamedNilBindings = map[types.Object]string{}
+
+// bindingName is the name obj's identifiers have in the syntax being
+// translated: its own, or the one a binding named nil was renamed to. A
+// package-level variable's initializer is found by it (#488).
+func bindingName(obj types.Object) string {
+	if name, ok := renamedNilBindings[obj]; ok {
+		return name
+	}
+	return obj.Name()
+}
+
 // renameShadowingNilBindings renames every identifier that denotes a
 // variable, constant or function named nil, which shadows the predeclared
 // nil, to shadowedNilName, or to that name with trailing underscores when
@@ -53,6 +67,7 @@ func renameShadowingNilBindings(info *types.Info, files []*ast.File) {
 			return
 		}
 		ident.Name = name
+		renamedNilBindings[obj] = name
 	}
 	for ident, obj := range info.Defs {
 		rename(ident, obj)

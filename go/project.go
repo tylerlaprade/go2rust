@@ -1615,7 +1615,7 @@ func packageInitModuleForInitializer(init *types.Initializer, globalModuleByName
 		if lhs == nil {
 			continue
 		}
-		moduleName, ok := globalModuleByName[lhs.Name()]
+		moduleName, ok := globalModuleByName[bindingName(lhs)]
 		if ok {
 			return moduleName, true
 		}
