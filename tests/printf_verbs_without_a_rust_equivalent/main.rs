@@ -1728,6 +1728,6 @@ fn main() {
     let mut c: Rc<RefCell<Option<Celsius>>> = Rc::new(RefCell::new(Some(Celsius(Rc::new(RefCell::new(Some(21.5)))))));
     print!("{}", go_sprintf(&"%v %s %8.2v|\n".to_string(), &[Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new(1.5) as Box<dyn Any>], false));
     for (i, row) in vec![vec![1.0, 2.5], vec![10.25, 300.0]].iter().enumerate() {
-        print!("{}", go_sprintf(&"row %d: %7.2f %7.2f\n".to_string(), &[Box::new(i) as Box<dyn Any>, Box::new(row[(0) as usize].clone()) as Box<dyn Any>, Box::new(row[(1) as usize].clone()) as Box<dyn Any>], false));
+        print!("{}", go_sprintf(&"row %d: %7.2f %7.2f\n".to_string(), &[Box::new(i as i64) as Box<dyn Any>, Box::new(row[(0) as usize].clone()) as Box<dyn Any>, Box::new(row[(1) as usize].clone()) as Box<dyn Any>], false));
     }
 }
