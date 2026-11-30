@@ -12,6 +12,13 @@ type Task struct {
 	Tags []string
 }
 
+type Tag string
+
+var labels []Tag
+
+// String reads the slice that holds the tag while the slice prints.
+func (t Tag) String() string { return fmt.Sprint(string(t), len(labels)) }
+
 func main() {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -37,4 +44,9 @@ func main() {
 	p := &tasks[1]
 	p.Tags = nil
 	fmt.Println(p.Tags, tasks[1].Tags)
+
+	labels = []Tag{"a", "b"}
+	fmt.Println(labels)
+	local := labels
+	fmt.Println(local)
 }

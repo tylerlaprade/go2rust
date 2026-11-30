@@ -690,11 +690,11 @@ impl std::io::Write for GoSlice<u8> {
 
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -1770,8 +1770,107 @@ impl std::fmt::Display for Task {
 }
 
 
+#[derive(Debug)]
+pub struct Tag(pub Arc<Mutex<Option<String>>>);
+
+impl Clone for Tag {
+    fn clone(&self) -> Self {
+        let __value = (*self.0.lock().unwrap()).clone();
+        Tag(Arc::new(Mutex::new(__value)))
+    }
+}
+
+impl Default for Tag {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Some(Default::default()))))
+    }
+}
+
+impl Display for Tag {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+    }
+}
+
+impl PartialEq for Tag {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = { self.0.lock().unwrap().as_ref().cloned() };
+        let __right = { other.0.lock().unwrap().as_ref().cloned() };
+        __left == __right
+    }
+}
+
+impl PartialOrd for Tag {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Eq for Tag {}
+
+impl Ord for Tag {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let __left = { self.0.lock().unwrap().as_ref().cloned() };
+        let __right = { other.0.lock().unwrap().as_ref().cloned() };
+        __left.cmp(&__right)
+    }
+}
+
+impl PartialEq<String> for Tag {
+    fn eq(&self, other: &String) -> bool {
+        *self.0.lock().unwrap().as_ref().unwrap() == *other
+    }
+}
+
+impl PartialEq<&str> for Tag {
+    fn eq(&self, other: &&str) -> bool {
+        self.0.lock().unwrap().as_ref().unwrap().as_str() == *other
+    }
+}
+
+impl std::ops::Add for Tag {
+    type Output = Tag;
+    fn add(self, other: Self) -> Tag {
+        let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other.0.lock().unwrap().as_ref().unwrap());
+        Tag(Arc::new(Mutex::new(Some(__joined))))
+    }
+}
+
+impl std::ops::Add<String> for Tag {
+    type Output = Tag;
+    fn add(self, other: String) -> Tag {
+        let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
+        Tag(Arc::new(Mutex::new(Some(__joined))))
+    }
+}
+
+impl std::ops::Add<&str> for Tag {
+    type Output = Tag;
+    fn add(self, other: &str) -> Tag {
+        let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
+        Tag(Arc::new(Mutex::new(Some(__joined))))
+    }
+}
+
+
+pub(crate) static labels: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Vec<Tag>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+
+fn __go_init_globals() {
+    *labels.lock().unwrap() = Some(Vec::nil());
+}
+
+
+impl Tag {
+    /// String reads the slice that holds the tag while the slice prints.
+    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
+        Arc::new(Mutex::new(Some(format!("{}{}", format!("{}", (*Arc::new(Mutex::new(Some((*self.0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())), format!("{}", ({ let __len = (*labels.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }))))))
+    }
+}
+
 fn main() {
     go_install_panic_exit();
+    __go_init_all();
     let mut wg = WaitGroup::new();
     let mut mu = GoMutex::new();
     let mut tasks: Arc<Mutex<Option<Vec<Task>>>> = Arc::new(Mutex::new(Some((0..(3) as usize).map(|_| Default::default()).collect::<Vec<Task>>())));
@@ -1791,9 +1890,9 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
             if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x == __tmp_y } {
         { let new_val = Arc::new(Mutex::new(Some(vec!["one".to_string()]))); (*t.lock().unwrap().as_mut().unwrap()).tags = new_val; };
     };
-            let __mutex_guard_source_464 = mu_thread.clone(); let __mutex_guard_464 = __mutex_guard_source_464.guard();;
+            let __mutex_guard_source_644 = mu_thread.clone(); let __mutex_guard_644 = __mutex_guard_source_644.guard();;
             { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __v = (*t.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }; (*tasks_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
-            std::mem::drop(__mutex_guard_464);;
+            std::mem::drop(__mutex_guard_644);;
             while let Some(f) = __defer_stack.pop() {
                 f();
             }
@@ -1835,4 +1934,16 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     let mut p: Option<GoSliceElemPtr<Task>> = Some(GoSliceElemPtr::new(tasks.clone(), (1) as usize));
     *(*p.as_ref().unwrap().borrow().as_ref().unwrap()).tags.lock().unwrap() = None;
     println!("{} {}", format!("{}", { let __slice_field = (*p.as_ref().unwrap().borrow().as_ref().unwrap()).tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice(&(*p.as_ref().unwrap().borrow().as_ref().unwrap()).tags.clone())) } }), format!("{}", { let __slice_field = { let __seq = { let __seq_holder = tasks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __seq = { let __seq_holder = tasks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.tags.lock().unwrap().as_ref().unwrap()).clone())) } }));
+
+    { let new_val = { let __collection_holder = Arc::new(Mutex::new(Some(vec![Tag(Arc::new(Mutex::new(Some("a".to_string())))), Tag(Arc::new(Mutex::new(Some("b".to_string()))))]))).clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *labels.lock().unwrap() = new_val; };
+    println!("{}", format!("{}", format_slice(&labels.clone())));
+    let mut local = Arc::new(Mutex::new(Some((*labels.lock().unwrap().as_ref().unwrap()).clone())));
+    println!("{}", format!("{}", format_slice(&local)));
+}
+
+pub(crate) fn __go_init_all() {
+    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    __GO_INIT_ONCE.call_once(|| {
+        self::__go_init_globals();
+    });
 }

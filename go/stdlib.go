@@ -8710,7 +8710,27 @@ func generateSliceFormatter(out *strings.Builder, includeWrappedValues bool, inc
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		out.WriteString(`fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+		if goSliceModeEnabled() {
+			// The lock is let go before the elements print: an element's
+			// String method may read the slice again, and a second lock of
+			// the mutex on this thread would wait forever. A GoSlice's
+			// clone is its header, which shares the elements.
+			out.WriteString(`fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+where
+    C: AsRef<[T]> + Clone,
+    T: Display,
+{
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
+        format!("[{}]", formatted.join(" "))
+    } else {
+        "[]".to_string()
+    }
+}
+`)
+		} else {
+			out.WriteString(`fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
     C: AsRef<[T]>,
     T: Display,
@@ -8723,7 +8743,9 @@ where
         "[]".to_string()
     }
 }
-
+`)
+		}
+		out.WriteString(`
 fn format_slice_values<T>(slice: &[T]) -> String
 where
     T: Display,
