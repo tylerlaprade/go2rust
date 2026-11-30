@@ -7,6 +7,7 @@ macro_rules! vec {
 use std::any::Any;
 use std::fmt::{Display, Formatter};
 use std::sync::{Arc, Mutex};
+use std::thread;
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
 /// every slice made from it shares. Every name below that a binding uses
@@ -975,10 +976,26 @@ pub fn helper_named() -> i64 {
     return (*Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*g.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap());
 }
 
+pub fn mutex_named() -> i64 {
+    
+    let mut m = Arc::new(Mutex::new(Some(Mutex_(Arc::new(Mutex::new(Some(4 as i64)))))));
+    return (*Arc::new(Mutex::new(Some(((({ let __named_value = (*{ let __v = (*m.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } * 2))) as i64))).lock().unwrap().as_ref().unwrap());
+}
+
 fn main() {
     go_install_panic_exit();
     let mut ch = GoChannel::<i64>::new_buffered(1 as usize);
     ch.send(helper_named());
+    println!("{}", format!("{}", ch.recv().unwrap_or_default()));
+    let ch_thread = ch.clone(); std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        ch_thread.send(mutex_named());;;
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
     println!("{}", format!("{}", ch.recv().unwrap_or_default()));
 }
 
@@ -1369,6 +1386,401 @@ impl std::ops::Shr<usize> for GoChannel_ {
 impl Eq for GoChannel_ {}
 
 impl Ord for GoChannel_ {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let __left = { self.0.lock().unwrap().as_ref().cloned() };
+        let __right = { other.0.lock().unwrap().as_ref().cloned() };
+        __left.cmp(&__right)
+    }
+}
+
+
+#[derive(Debug)]
+pub struct Mutex_(pub Arc<Mutex<Option<i64>>>);
+
+impl Clone for Mutex_ {
+    fn clone(&self) -> Self {
+        let __value = (*self.0.lock().unwrap()).clone();
+        Mutex_(Arc::new(Mutex::new(__value)))
+    }
+}
+
+impl Default for Mutex_ {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Some(Default::default()))))
+    }
+}
+
+impl Display for Mutex_ {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap())
+    }
+}
+
+impl PartialEq for Mutex_ {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = { self.0.lock().unwrap().as_ref().cloned() };
+        let __right = { other.0.lock().unwrap().as_ref().cloned() };
+        __left == __right
+    }
+}
+
+impl PartialEq<i64> for Mutex_ {
+    fn eq(&self, other: &i64) -> bool {
+        *self.0.lock().unwrap().as_ref().unwrap() == *other
+    }
+}
+
+impl PartialOrd for Mutex_ {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        let __left = { self.0.lock().unwrap().as_ref().cloned() };
+        let __right = { other.0.lock().unwrap().as_ref().cloned() };
+        __left.partial_cmp(&__right)
+    }
+}
+
+impl PartialOrd<i64> for Mutex_ {
+    fn partial_cmp(&self, other: &i64) -> Option<std::cmp::Ordering> {
+        self.0.lock().unwrap().as_ref().unwrap().partial_cmp(other)
+    }
+}
+
+impl PartialEq<Mutex_> for i64 {
+    fn eq(&self, other: &Mutex_) -> bool {
+        *self == *other.0.lock().unwrap().as_ref().unwrap()
+    }
+}
+
+impl PartialOrd<Mutex_> for i64 {
+    fn partial_cmp(&self, other: &Mutex_) -> Option<std::cmp::Ordering> {
+        self.partial_cmp(other.0.lock().unwrap().as_ref().unwrap())
+    }
+}
+
+impl std::ops::Add for Mutex_ {
+    type Output = Mutex_;
+    fn add(self, other: Self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Add<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn add(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + other))))
+    }
+}
+
+impl std::ops::Add<Mutex_> for i64 {
+    type Output = Mutex_;
+    fn add(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(self + *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Sub for Mutex_ {
+    type Output = Mutex_;
+    fn sub(self, other: Self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Sub<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn sub(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - other))))
+    }
+}
+
+impl std::ops::Sub<Mutex_> for i64 {
+    type Output = Mutex_;
+    fn sub(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(self - *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Mul for Mutex_ {
+    type Output = Mutex_;
+    fn mul(self, other: Self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Mul<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn mul(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * other))))
+    }
+}
+
+impl std::ops::Mul<Mutex_> for i64 {
+    type Output = Mutex_;
+    fn mul(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(self * *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Div for Mutex_ {
+    type Output = Mutex_;
+    fn div(self, other: Self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Div<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn div(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
+    }
+}
+
+impl std::ops::Div<Mutex_> for i64 {
+    type Output = Mutex_;
+    fn div(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Neg for Mutex_ {
+    type Output = Mutex_;
+    fn neg(self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(-*self.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Rem for Mutex_ {
+    type Output = Mutex_;
+    fn rem(self, other: Self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Rem<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn rem(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % other))))
+    }
+}
+
+impl std::ops::Rem<Mutex_> for i64 {
+    type Output = Mutex_;
+    fn rem(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(self % *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitAnd for Mutex_ {
+    type Output = Mutex_;
+    fn bitand(self, other: Self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() & *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitAnd<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn bitand(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() & other))))
+    }
+}
+
+impl std::ops::BitAnd<Mutex_> for i64 {
+    type Output = Mutex_;
+    fn bitand(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(self & *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitOr for Mutex_ {
+    type Output = Mutex_;
+    fn bitor(self, other: Self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() | *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitOr<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn bitor(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() | other))))
+    }
+}
+
+impl std::ops::BitOr<Mutex_> for i64 {
+    type Output = Mutex_;
+    fn bitor(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(self | *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitXor for Mutex_ {
+    type Output = Mutex_;
+    fn bitxor(self, other: Self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() ^ *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitXor<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn bitxor(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() ^ other))))
+    }
+}
+
+impl std::ops::BitXor<Mutex_> for i64 {
+    type Output = Mutex_;
+    fn bitxor(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(self ^ *other.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Not for Mutex_ {
+    type Output = Mutex_;
+    fn not(self) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some(!*self.0.lock().unwrap().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Shl for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (*other.0.lock().unwrap().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i32> for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: i32) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i8> for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: i8) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i16> for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: i16) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u32> for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: u32) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u8> for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: u8) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u16> for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: u16) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u64> for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: u64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<usize> for Mutex_ {
+    type Output = Mutex_;
+    fn shl(self, other: usize) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: Mutex_) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (*other.0.lock().unwrap().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i32> for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: i32) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i8> for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: i8) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i16> for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: i16) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i64> for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: i64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u32> for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: u32) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u8> for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: u8) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u16> for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: u16) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u64> for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: u64) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<usize> for Mutex_ {
+    type Output = Mutex_;
+    fn shr(self, other: usize) -> Mutex_ {
+        Mutex_(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl Eq for Mutex_ {}
+
+impl Ord for Mutex_ {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         let __left = { self.0.lock().unwrap().as_ref().cloned() };
         let __right = { other.0.lock().unwrap().as_ref().cloned() };

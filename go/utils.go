@@ -418,8 +418,10 @@ func EscapeRustIdent(s string) string {
 // so only the prelude's names move one.
 func rustTypeNameIsTaken(pkgPath, s string) bool {
 	// A type declared in a function and hoisted to the top level meets the
-	// runtime helpers' types there, GoChannel<T> say (#458).
-	if pkgPath == "" && isGeneratedHelperTypeName(s) && isHoistedLocalScalarTypeName(s) {
+	// runtime helpers' types there, GoChannel<T> say, and std::sync::Mutex,
+	// which the file imports under its own name unless a package-level type
+	// has it (#458).
+	if pkgPath == "" && (isGeneratedHelperTypeName(s) || s == "Mutex") && isHoistedLocalScalarTypeName(s) {
 		return true
 	}
 	switch s {
