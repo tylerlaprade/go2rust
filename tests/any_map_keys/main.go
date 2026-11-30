@@ -16,6 +16,11 @@ type Bag struct{ Items []int }
 
 type Signal chan int
 
+type Holder struct {
+	Name string
+	V    any
+}
+
 var keyCalls int
 
 func sliceKey() []int {
@@ -152,6 +157,13 @@ func main() {
 	fmt.Println(signals[sig1], signals[sig2], len(signals))
 	try(func() { unhashable[struct{ X []int }{}] = 1 })
 	fmt.Println(map[any]int{1.5: 1, math.NaN(): 2, -2.0: 3})
+	// A struct with an interface field is a key by its fields' values,
+	// and 1 and "1" in that field are two keys.
+	holders := map[any]int{}
+	holders[Holder{"a", 1}] = 1
+	holders[Holder{"a", 1}]++
+	holders[Holder{"a", "1"}] = 5
+	fmt.Println(holders[Holder{"a", 1}], holders[Holder{"a", "1"}], len(holders))
 	// A pointer to a slice is a key, though the slice it points at isn't.
 	sl := []int{1}
 	var boxedSlice any = sl

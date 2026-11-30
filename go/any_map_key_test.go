@@ -177,8 +177,9 @@ func main() {
 	}
 }
 
-// A struct with an interface{} field orders the field by its value's text,
-// so a program that boxes it into a map[any] key builds.
+// A struct with an interface{} field orders the field by its value's
+// dynamic type, then its text, so a program that boxes it into a map[any]
+// key builds, and 1 and "1" are apart.
 func TestStructWithInterfaceFieldOrdersByText(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -193,7 +194,7 @@ func main() {
 	_ = m[Object{"a", 1}]
 }
 `)
-	if !strings.Contains(rust, "(Some(__left), Some(__right)) => format_any(__left.as_ref()).cmp(&format_any(__right.as_ref())),") {
+	if !strings.Contains(rust, "(Some(__left), Some(__right)) => std::any::Any::type_id(__left.as_ref()).cmp(&std::any::Any::type_id(__right.as_ref())).then_with(|| format_any(__left.as_ref()).cmp(&format_any(__right.as_ref()))),") {
 		t.Fatalf("the interface field should order by its text:\n%s", rust)
 	}
 	if strings.Contains(rust, "let __left = { self.decl.borrow().as_ref().cloned() };") {

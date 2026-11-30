@@ -1103,8 +1103,9 @@ func structNeedsCustomPartialEq(structName string, structType *ast.StructType) b
 }
 
 func structNeedsCustomOrd(structName string, structType *ast.StructType) bool {
+	// An interface field, a Box<dyn ...>, has no Ord to derive either.
 	return structName != "" && structType != nil && structNeedsOrd(structName) &&
-		(NeedsConcurrentWrapper() || structHasPointerField(structType) || structHasFloatField(structType))
+		(NeedsConcurrentWrapper() || structHasPointerField(structType) || structHasFloatField(structType) || structHasTraitField(structType))
 }
 
 // structHasFloatField reports whether a field of structType is a float. A
@@ -1418,8 +1419,8 @@ func writeStructComparableFieldOrd(out *strings.Builder, structName string, fiel
 	}
 	if isEmptyInterfaceType(typ) {
 		// An interface{} field holds a value of any comparable type, which
-		// has no Ord here: two values order by their text, as a named
-		// interface's do, so a struct with one can be a map[any] key.
+		// has no Ord here: two values order by their dynamic type, then by
+		// their text, so a struct with one can be a map key.
 		NeedFormatAny()
 		out.WriteString("            let __left = self.")
 		out.WriteString(field.name)
@@ -1431,7 +1432,7 @@ func writeStructComparableFieldOrd(out *strings.Builder, structName string, fiel
 		out.WriteString("                (None, None) => std::cmp::Ordering::Equal,\n")
 		out.WriteString("                (None, Some(_)) => std::cmp::Ordering::Less,\n")
 		out.WriteString("                (Some(_), None) => std::cmp::Ordering::Greater,\n")
-		out.WriteString("                (Some(__left), Some(__right)) => format_any(__left.as_ref()).cmp(&format_any(__right.as_ref())),\n")
+		out.WriteString("                (Some(__left), Some(__right)) => std::any::Any::type_id(__left.as_ref()).cmp(&std::any::Any::type_id(__right.as_ref())).then_with(|| format_any(__left.as_ref()).cmp(&format_any(__right.as_ref()))),\n")
 		out.WriteString("            };\n")
 		out.WriteString("            match __ord {\n")
 		out.WriteString("                std::cmp::Ordering::Equal => {}\n")
