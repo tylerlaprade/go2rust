@@ -1375,7 +1375,9 @@ func seen(t Node) bool {
 	if !strings.Contains(rust, "__left.as_ref().__go_eq_node(__right.as_ref())") {
 		t.Fatalf("interface field equality should call the typed interface equality helper:\n%s", rust)
 	}
-	if !strings.Contains(rust, "format!(\"{}\", __left.as_ref()).cmp(&format!(\"{}\", __right.as_ref()))") {
+	// Each side's key is read with its guard released before the other's
+	// is taken: two copies of a key can share the field's cell.
+	if !strings.Contains(rust, "let __left = { let __guard = self.typ.lock().unwrap(); __guard.as_ref().map(|__value| format!(\"{}\", __value.as_ref())) };") {
 		t.Fatalf("interface field ordering should use an orderable trait-object key:\n%s", rust)
 	}
 }
