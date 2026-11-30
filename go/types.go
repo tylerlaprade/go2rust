@@ -1339,8 +1339,9 @@ func goMapKeyTypeToRustBase(expr ast.Expr) string {
 		}
 	}
 	if isEmptyInterfaceExpr(expr) {
-		NeedGoPtrKey()
-		return "GoLocalPtrKey<" + rustAnyTraitObject() + ">"
+		// map[any]V keys by the value the interface holds (#440).
+		NeedGoAnyKey()
+		return "GoAnyKey"
 	}
 	return goTypeToRustBase(expr)
 }
@@ -1978,8 +1979,9 @@ func goTypesMapKeyToRust(t types.Type) string {
 		return "GoLocalPtrKey<" + rustLocalInterfaceTraitObject(ifaceName) + ">"
 	}
 	if isEmptyInterfaceType(t) {
-		NeedGoPtrKey()
-		return "GoLocalPtrKey<" + rustAnyTraitObject() + ">"
+		// map[any]V keys by the value the interface holds (#440).
+		NeedGoAnyKey()
+		return "GoAnyKey"
 	}
 	if _, ok := t.(*types.Alias); ok {
 		return goTypesTypeToRust(types.Unalias(t))
