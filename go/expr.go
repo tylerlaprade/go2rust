@@ -10352,8 +10352,9 @@ func writeInterfaceBoxedValueRaw(out *strings.Builder, expr ast.Expr) {
 		return
 	}
 	out.WriteString("Box::new(")
-	if writeNamedIntegerConstNewtypeValue(out, expr) || writeIntegerConstForAnyBox(out, expr) {
-		// A constant goes into the interface as a value of its type.
+	if writeNamedIntegerConstNewtypeValue(out, expr) || writeIntegerConstForAnyBox(out, expr) || writeRangeVarForAnyBox(out, expr) {
+		// A constant goes into the interface as a value of its type, and
+		// so does a range variable Rust holds as another type.
 		out.WriteString(") as ")
 		out.WriteString(rustAnyTraitObject())
 		return
@@ -20254,7 +20255,9 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 		}
 		// any(x) boxes x the way every other conversion to an interface
 		// does: a value that keeps its handle when boxed keeps it here too.
-		if writeAnyHandleBoxInnerValue(out, arg) || writeDefinedCollectionOwnedValue(out, arg) || writeIntegerConstForAnyBox(out, arg) {
+		if writeAnyHandleBoxInnerValue(out, arg) || writeDefinedCollectionOwnedValue(out, arg) || writeIntegerConstForAnyBox(out, arg) || writeRangeVarForAnyBox(out, arg) {
+		} else if ident, ok := arg.(*ast.Ident); ok && rangeVarIsUncelled(ident) && writeOwnedRangeValue(out, ident) {
+			// A range variable that has no cell is copied as it is.
 		} else if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
 			out.WriteString("(*")
 			out.WriteString(RustIdentForUse(ident))
@@ -28980,6 +28983,37 @@ func writeFunctionValueArgument(out *strings.Builder, arg ast.Expr) {
 // interface with its type spelled out, 5i64 for an int. Nothing else fixes
 // the type of a literal boxed as Box<dyn Any>, and Rust's default is i32, so
 // the value would not be an int when it is asserted or printed with %T.
+// writeRangeVarForAnyBox writes a range index, which Rust holds as a
+// usize, or a rune from ranging over a string, a char, as the int or rune
+// it is in Go: an interface holds a value of the Go type, which == and a
+// type switch compare by (#482).
+func writeRangeVarForAnyBox(out *strings.Builder, expr ast.Expr) bool {
+	ident, ok := unwrapParens(expr).(*ast.Ident)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || identShadowsRangeVar(ident) {
+		return false
+	}
+	basic, isBasic := types.Unalias(typeInfo.GetType(ident)).(*types.Basic)
+	if !isBasic {
+		return false
+	}
+	switch rangeLoopVars[ident.Name] {
+	case "usize":
+		if basic.Kind() != types.Int {
+			return false
+		}
+		out.WriteString(RustIdentForUse(ident) + " as " + rustIntType())
+	case "char":
+		if basic.Kind() != types.Int32 {
+			return false
+		}
+		out.WriteString(RustIdentForUse(ident) + " as i32")
+	default:
+		return false
+	}
+	return true
+}
+
 func writeIntegerConstForAnyBox(out *strings.Builder, expr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil || expr == nil {
