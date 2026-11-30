@@ -229,22 +229,30 @@ func rustInterfaceTraitName(name string) string {
 }
 
 // renamedInterfaceTraitGoName gives the Go name of an interface whose trait
-// took the name trait, Display for Display_, in the package being written
-// or one it imports. An interface the package itself names Display_ keeps
-// its name, and so does its suffix.
-func renamedInterfaceTraitGoName(trait string) (string, bool) {
+// took the name trait, Display for Display_, in the package that owns the
+// trait: the package being written for an empty crate, or the imported
+// package that crate is written as. An interface a package itself names
+// Display_ keeps its name, and so does its suffix.
+func renamedInterfaceTraitGoName(trait, crate string) (string, bool) {
 	goName := strings.TrimRight(trait, "_")
 	if goName == trait || !isRustImportedTypeName(goName) {
 		return "", false
 	}
-	if packageTypeIsInterface("", goName) && rustTakenTypeName("", goName) == trait {
-		return goName, true
+	if crate == "" {
+		if packageTypeIsInterface("", goName) && rustTakenTypeName("", goName) == trait {
+			return goName, true
+		}
+		return "", false
 	}
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil {
 		return "", false
 	}
+	crateName := strings.NewReplacer("/", "_", ".", "_", "-", "_")
 	for _, imported := range typeInfo.pkg.Imports() {
+		if crateName.Replace(imported.Path()) != crate {
+			continue
+		}
 		if packageTypeIsInterface(imported.Path(), goName) && rustTakenTypeName(imported.Path(), goName) == trait {
 			return goName, true
 		}
@@ -299,15 +307,15 @@ func rustLocalInterfaceParamBare(name string) string {
 // `example_com_ifaceeq_label::Key`); the suffix is always derived from the
 // final segment so it matches the suffix used in the trait declaration.
 func traitMethodSuffix(ifaceName string) string {
-	name := ifaceName
+	name, crate := ifaceName, ""
 	if idx := strings.LastIndex(name, "::"); idx != -1 {
+		crate, _, _ = strings.Cut(name, "::")
 		name = name[idx+2:]
 	}
 	name = strings.TrimPrefix(name, "r#")
 	// An interface's trait that took another name, Display_ for Display,
-	// in this package or another, keeps the suffix of its Go name, which
-	// its impls are written with.
-	if goName, ok := renamedInterfaceTraitGoName(name); ok {
+	// keeps the suffix of its Go name, which its impls are written with.
+	if goName, ok := renamedInterfaceTraitGoName(name, crate); ok {
 		name = goName
 	}
 	suffix := strings.TrimPrefix(ToSnakeCase(name), "r#")

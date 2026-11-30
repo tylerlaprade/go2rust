@@ -2512,6 +2512,10 @@ run_xfail_test() {
     run_test "tests/interface_slice_nil_element"
 }
 
+@test "interface_trait_renames_by_owner_dependency" {
+    run_test "tests/interface_trait_renames_by_owner_dependency"
+}
+
 @test "interface_type_name_embedded_and_func" {
     run_test "tests/interface_type_name_embedded_and_func"
 }
