@@ -366,6 +366,20 @@ func parallelAssignTargetIsBareChannel(lhs ast.Expr) bool {
 	return ok && ident.Name != "_" && typeInfo != nil && isVarBare(ident.Name) && typeInfo.IsChannel(ident)
 }
 
+// parallelAssignTargetIsChannelField reports whether lhs, a target of
+// a, b = x, y, is a struct's channel field, which holds the bare channel,
+// as the cell closure_box.go gives a captured and rebound channel variable
+// does: __cell_c_1.v, n = other, 1 (#492).
+func parallelAssignTargetIsChannelField(lhs ast.Expr) bool {
+	sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || typeInfo.info == nil || !typeInfo.IsChannel(sel) {
+		return false
+	}
+	selection, ok := typeInfo.info.Selections[sel]
+	return ok && selection.Kind() == types.FieldVal
+}
+
 // parallelShortDeclDefinesChannel reports whether lhs, a name a, b := x, y
 // defines, is a channel variable with rhs its initializer.
 func parallelShortDeclDefinesChannel(lhs, rhs ast.Expr) bool {
@@ -15939,8 +15953,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						out.WriteString(fmt.Sprintf("let __tmp_%d = ", i))
 						if preparedMapTargets[i].indexExpr != nil {
 							writeParallelMapAssignmentTempValue(out, preparedMapTargets[i].indexExpr, rhs)
-						} else if parallelAssignTargetIsBareChannel(s.Lhs[i]) {
-							// A bare channel variable takes the bare channel.
+						} else if parallelAssignTargetIsBareChannel(s.Lhs[i]) || parallelAssignTargetIsChannelField(s.Lhs[i]) {
+							// A bare channel variable, or a struct's channel
+							// field, takes the bare channel.
 							writeChannelAssignmentValue(out, rhs)
 						} else {
 							writeParallelAssignmentTempValueForTarget(out, s.Lhs[i], rhs)
@@ -15955,6 +15970,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							writeParallelAssignmentPreparedIndexTargetLine(out, preparedIndexTargets[i], fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						} else if parallelAssignTargetIsBareChannel(lhs) {
 							out.WriteString(indent + "    " + rustIdentForUseWithCapture(lhs.(*ast.Ident)) + fmt.Sprintf(" = __tmp_%d;\n", i))
+						} else if parallelAssignTargetIsChannelField(lhs) {
+							out.WriteString(indent + "    ")
+							writeChannelAssignmentTarget(out, lhs)
+							out.WriteString(fmt.Sprintf(" = __tmp_%d;\n", i))
 						} else {
 							writeParallelAssignmentTargetLine(out, lhs, fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						}

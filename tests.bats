@@ -936,6 +936,10 @@ run_xfail_test() {
     run_test "tests/cap_struct_slice_field"
 }
 
+@test "captured_rebound_channels" {
+    run_test "tests/captured_rebound_channels"
+}
+
 @test "case_colliding_field_import_alias" {
     run_test "tests/case_colliding_field_import_alias"
 }
