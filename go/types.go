@@ -64,9 +64,10 @@ func isNamedEmptyInterfaceTypeExpr(expr ast.Expr) bool {
 	if typeInfo == nil || typeInfo.info == nil {
 		return false
 	}
-	// expr names a type, not a value of one.
+	// expr names a type, not a value of one. An alias of such a type,
+	// type Alias = Empty, is written as the alias it is.
 	typeName, ok := typeInfo.info.Uses[name].(*types.TypeName)
-	if !ok {
+	if !ok || typeName.IsAlias() {
 		return false
 	}
 	named, ok := types.Unalias(typeName.Type()).(*types.Named)
@@ -327,6 +328,11 @@ func traitMethodSuffix(ifaceName string) string {
 
 func localInterfaceMapKeyTypeName(ifaceName string) string {
 	name := strings.TrimPrefix(ifaceName, "r#")
+	// Display's trait Display_ keys its maps with GoDisplayInterfaceKey,
+	// by its Go name, as its declaration does.
+	if goName, ok := renamedInterfaceTraitGoName(name, ""); ok {
+		name = goName
+	}
 	return "Go" + name + "InterfaceKey"
 }
 

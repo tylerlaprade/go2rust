@@ -2536,6 +2536,10 @@ run_xfail_test() {
     run_test "tests/interfaces_named_like_rust_imports"
 }
 
+@test "interfaces_named_like_rust_imports_adapters" {
+    run_test "tests/interfaces_named_like_rust_imports_adapters"
+}
+
 @test "interfaces_named_like_rust_imports_dependency" {
     run_test "tests/interfaces_named_like_rust_imports_dependency"
 }

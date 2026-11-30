@@ -111,3 +111,49 @@ func main() {
 		}
 	}
 }
+
+// TestRenamedInterfaceKeepsItsAdaptersAndShadows checks that an interface
+// whose trait took another name still gets the adapters and impls its Go
+// name is registered under, and that a reassigned parameter's shadow names
+// its renamed trait.
+func TestRenamedInterfaceKeepsItsAdaptersAndShadows(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Display interface {
+	Show() string
+	Extra()
+}
+
+type Viewer interface{ Show() string }
+
+type item struct{}
+
+func (item) Show() string { return "item" }
+func (item) Extra()       {}
+
+func view(v Viewer) string { return v.Show() }
+
+func reset(d Display) Display {
+	d = nil
+	return d
+}
+
+func main() {
+	var d Display = item{}
+	fmt.Println(view(d), reset(d) == nil)
+}
+`)
+	for _, want := range []string{
+		"impl Viewer for Box<dyn Display_> {",
+		"Display_::__go_clone_box_display(__v.as_ref())",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, " Display::__go_clone_box_display(") {
+		t.Fatalf("the shadow must not name std's Display:\n%s", rust)
+	}
+}

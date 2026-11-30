@@ -3397,7 +3397,7 @@ func writeLocalInterfaceGoValueCloneImpl(out *strings.Builder, ifaceName, traitS
 	out.WriteString(" {\n")
 	out.WriteString("    fn go_value_clone(&self) -> Self {\n")
 	out.WriteString("        ")
-	out.WriteString(ifaceName)
+	out.WriteString(rustInterfaceTraitName(ifaceName))
 	out.WriteString("::__go_clone_box_")
 	out.WriteString(traitSnake)
 	out.WriteString("(self.as_ref())\n")
@@ -3593,6 +3593,12 @@ func writeAssignableInterfaceObjectAdapters(out *strings.Builder, ifaceName stri
 			continue
 		}
 		if localInterfaceCanRustTraitUpcast(ifaceName, name) {
+			continue
+		}
+		// Wrapped interface{ Inner }, a subtrait of Inner with no methods
+		// of its own, can't be implemented for Box<dyn Inner>, which is
+		// no Inner.
+		if localInterfaceCanRustTraitUpcast(name, ifaceName) {
 			continue
 		}
 		targetNames = append(targetNames, name)
@@ -4394,7 +4400,7 @@ func writeAssignedInterfaceParamShadows(out *strings.Builder, fn *ast.FuncDecl, 
 				out.WriteString(RustLocalIdent(name.Name))
 				out.WriteString(".borrow().as_ref().map(|__v| ")
 			}
-			out.WriteString(interfaceName)
+			out.WriteString(rustInterfaceTraitName(interfaceName))
 			out.WriteString("::__go_clone_box_")
 			out.WriteString(traitMethodSuffix(interfaceName))
 			out.WriteString("(__v.as_ref()))")
@@ -6852,17 +6858,24 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		out.WriteString("(self.as_ref())\n")
 		out.WriteString("    }\n")
 		out.WriteString("}")
-		if localInterfaceNeedsGoValueCloneImpl(rustTypeName) {
-			writeLocalInterfaceGoValueCloneImpl(out, rustTypeName, traitSnake)
+		// An interface whose trait took another name, Display_ for
+		// Display, is looked up by its Go name, which the trait writers
+		// rename.
+		metaName := rustTypeName
+		if goName, ok := renamedInterfaceTraitGoName(rustTypeName, ""); ok {
+			metaName = goName
 		}
-		if localInterfaceNeedsGoComparableImpl(rustTypeName) {
-			writeLocalInterfaceGoComparableImpl(out, rustTypeName, traitSnake)
+		if localInterfaceNeedsGoValueCloneImpl(metaName) || localInterfaceNeedsGoValueCloneImpl(rustTypeName) {
+			writeLocalInterfaceGoValueCloneImpl(out, metaName, traitSnake)
 		}
-		if localInterfaceNeedsMapKeyType(rustTypeName) {
-			writeLocalInterfaceMapKeyType(out, rustTypeName, traitSnake)
+		if localInterfaceNeedsGoComparableImpl(metaName) || localInterfaceNeedsGoComparableImpl(rustTypeName) {
+			writeLocalInterfaceGoComparableImpl(out, metaName, traitSnake)
 		}
-		writeEmbeddedTraitObjectAdapters(out, rustTypeName, embeddedTraits)
-		writeAssignableInterfaceObjectAdapters(out, rustTypeName)
+		if localInterfaceNeedsMapKeyType(metaName) || localInterfaceNeedsMapKeyType(rustTypeName) {
+			writeLocalInterfaceMapKeyType(out, metaName, traitSnake)
+		}
+		writeEmbeddedTraitObjectAdapters(out, metaName, embeddedTraits)
+		writeAssignableInterfaceObjectAdapters(out, metaName)
 		if iface := localInterfaceTypesByName(typeSpec.Name.Name); interfaceEmbedsOnlyOrderedTerms(iface) {
 			writeOrderedPrimitiveInterfaceImpls(out, rustTypeName)
 		}
