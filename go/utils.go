@@ -417,6 +417,11 @@ func EscapeRustIdent(s string) string {
 // another name. An interface's trait keeps its name where it is implemented,
 // so only the prelude's names move one.
 func rustTypeNameIsTaken(pkgPath, s string) bool {
+	// A type declared in a function and hoisted to the top level meets the
+	// runtime helpers' types there, GoChannel<T> say (#458).
+	if pkgPath == "" && isGeneratedHelperTypeName(s) && isHoistedLocalScalarTypeName(s) {
+		return true
+	}
 	switch s {
 	case "Box", "Option", "Result", "String", "Vec":
 		return true

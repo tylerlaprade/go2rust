@@ -431,3 +431,25 @@ func main() {
 		t.Fatalf("every use of s_local should be its rename, s_local_local:\n%s", rust)
 	}
 }
+
+func TestLocalTypeNamedLikeRuntimeHelperIsRenamed(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func helperNamed() int {
+	type GoChannel int
+	var g GoChannel = 3
+	return int(g)
+}
+
+func main() {
+	ch := make(chan int, 1)
+	ch <- helperNamed()
+	fmt.Println(<-ch)
+}
+`)
+	if strings.Contains(rust, "pub struct GoChannel(") || !strings.Contains(rust, "\npub struct GoChannel_(") {
+		t.Fatalf("a hoisted local type named like a runtime helper should take another name:\n%s", rust)
+	}
+}

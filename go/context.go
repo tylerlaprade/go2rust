@@ -1246,6 +1246,16 @@ func localScalarTypeIsHoisted(obj types.Object) bool {
 	return localTypeNameIsUnique(typeName, typeInfo.info, typeInfo.pkg)
 }
 
+// isGeneratedHelperTypeName reports whether name may be one of the types
+// the runtime helpers declare at the top level: Go followed by a capital
+// letter, as GoChannel and GoSlice are, or WaitGroup.
+func isGeneratedHelperTypeName(name string) bool {
+	if name == "WaitGroup" {
+		return true
+	}
+	return len(name) > 2 && strings.HasPrefix(name, "Go") && name[2] >= 'A' && name[2] <= 'Z'
+}
+
 // localTypeNameIsUnique reports whether typeName, of package pkg, is the
 // only type of the package with its name, in any scope, by info's
 // definitions, and no package-level function, variable or constant has it.

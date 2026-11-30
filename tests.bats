@@ -2676,6 +2676,10 @@ run_xfail_test() {
     run_test "tests/local_sync_mutex_forms"
 }
 
+@test "local_type_named_like_runtime_helper" {
+    run_test "tests/local_type_named_like_runtime_helper"
+}
+
 @test "local_var_multi_names" {
     run_test "tests/local_var_multi_names"
 }
