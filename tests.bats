@@ -3756,6 +3756,10 @@ run_xfail_test() {
     run_test "tests/package_string_const_map_key"
 }
 
+@test "package_variable_named_nil" {
+    run_test "tests/package_variable_named_nil"
+}
+
 @test "package_variadic_import" {
     run_test "tests/package_variadic_import"
 }
@@ -5826,6 +5830,10 @@ run_xfail_test() {
 
 @test "variable_declarations" {
     run_test "tests/variable_declarations"
+}
+
+@test "variables_named_nil" {
+    run_test "tests/variables_named_nil"
 }
 
 @test "variadic_address_selector_argument" {

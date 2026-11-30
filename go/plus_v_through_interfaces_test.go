@@ -89,9 +89,9 @@ func main() {
 	if strings.Contains(rust, "v: Rc::new(RefCell::new(None))") {
 		t.Fatalf("the shadowing variable is a value, not the nil interface:\n%s", rust)
 	}
-	// The field boxes the variable's value. The variable's Rust name is
-	// None for now (#457), so the box holds that binding.
-	if !strings.Contains(rust, "R { v: Rc::new(RefCell::new(Some(Box::new(None) as Box<dyn Any>)))") {
+	// The field boxes the variable's value, a copy of what the binding,
+	// renamed from nil (#457), holds.
+	if !strings.Contains(rust, "R { v: Rc::new(RefCell::new(Some(Box::new({ let __arg_holder = "+shadowedNilName+".clone();") {
 		t.Fatalf("the field should box the shadowing variable:\n%s", rust)
 	}
 }

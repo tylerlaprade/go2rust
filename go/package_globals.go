@@ -1117,7 +1117,7 @@ func transpilePackageGlobalInit(out *strings.Builder, globals []packageGlobal) {
 
 func writePackageGlobalInitializer(out *strings.Builder, init *types.Initializer, globalByName map[string]packageGlobal) {
 	if len(init.Lhs) == 1 {
-		writePackageGlobalSingleInit(out, globalByName[init.Lhs[0].Name()], init.Rhs)
+		writePackageGlobalSingleInit(out, globalByName[bindingName(init.Lhs[0])], init.Rhs)
 	} else {
 		writePackageGlobalMultiValueInit(out, init, globalByName)
 	}
@@ -1255,7 +1255,7 @@ func writePackageInitOnceEnd(out *strings.Builder) {
 
 func initializerHasPackageGlobal(init *types.Initializer, globalByName map[string]packageGlobal) bool {
 	for _, lhs := range init.Lhs {
-		if _, ok := globalByName[lhs.Name()]; ok {
+		if _, ok := globalByName[bindingName(lhs)]; ok {
 			return true
 		}
 	}
@@ -1286,7 +1286,7 @@ func writePackageGlobalMultiValueInit(out *strings.Builder, init *types.Initiali
 		if lhs.Name() == "_" || tempNames[i] == "" {
 			continue
 		}
-		global, ok := globalByName[lhs.Name()]
+		global, ok := globalByName[bindingName(lhs)]
 		if !ok {
 			continue
 		}
