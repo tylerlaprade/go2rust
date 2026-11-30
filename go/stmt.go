@@ -2370,6 +2370,29 @@ func writeUnwrappedRangeTarget(out *strings.Builder, expr ast.Expr) {
 	}
 }
 
+// integerRangeLimitRustType is the Rust type of the variable of a range
+// over the integer expr: i64 for an untyped constant or an int, and so on
+// for the other basic integer types. A defined integer type, which is a
+// newtype, has none, and its limit is written as it is.
+func integerRangeLimitRustType(expr ast.Expr) string {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return ""
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return ""
+	}
+	basic, ok := types.Unalias(typ).(*types.Basic)
+	if !ok || !isIntegerBasicKind(basic.Kind()) {
+		return ""
+	}
+	if basic.Info()&types.IsUntyped != 0 {
+		basic = types.Typ[types.Int]
+	}
+	return goTypesTypeToRust(basic)
+}
+
 // definedIntegerIsNewtype reports whether typ, a defined integer type, is a
 // Rust newtype: one declared in a package, or in a function and hoisted out
 // of it. A function's type that is not hoisted, as one named like a package
@@ -18444,7 +18467,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 				var rangeLimit strings.Builder
 				writeIntegerRangeLimit(&rangeLimit, s.X)
+				// The limit carries the range's Go type, int for a constant
+				// or a len, so the variable is that type and not one Rust
+				// infers from the body (#484).
+				limitType := integerRangeLimitRustType(s.X)
+				if limitType != "" {
+					out.WriteString("(")
+				}
 				writeRangeLengthDroppingTemporaries(out, rangeLimit.String())
+				if limitType != "" {
+					out.WriteString(") as " + limitType)
+				}
 				out.WriteString(")")
 				if named != nil && s.Key != nil {
 					out.WriteString(").map(|__range_value| ")
@@ -18777,6 +18810,15 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		currentLoopDepth++
 		var rangeBodyLastPos token.Pos = s.Body.Lbrace
 		var captureShadowRestores []func()
+		// The variables the range declares shadow a captured variable of
+		// their name in the body, as := does: the body reads the range's.
+		if s.Tok == token.DEFINE {
+			for _, e := range []ast.Expr{s.Key, s.Value} {
+				if ident, ok := e.(*ast.Ident); ok && ident.Name != "_" {
+					captureShadowRestores = append(captureShadowRestores, suppressCaptureRename(ident.Name))
+				}
+			}
+		}
 		for i, stmt := range s.Body.List {
 			out.WriteString("        ")
 			TranspileStatement(out, stmt, fnType, fileSet, comments, &rangeBodyLastPos, "        ")
