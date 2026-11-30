@@ -181,6 +181,15 @@ func writeExpressionForExpectedType(out *strings.Builder, value ast.Expr, expect
 		writeStringTypeDefinitionConstructor(out, RustTypeNameForUse(expectedIdent.Name), value)
 		return true
 	}
+	if isMapHandleChannelReceive(value) {
+		// A defined map type's newtype holds the received map's handle
+		// (#346).
+		out.WriteString(RustTypeNameForUse(expectedIdent.Name))
+		out.WriteString("(")
+		TranspileExpression(out, value)
+		out.WriteString(")")
+		return true
+	}
 	out.WriteString(RustTypeNameForUse(expectedIdent.Name))
 	out.WriteString("(")
 	WriteWrapperPrefix(out)
@@ -365,8 +374,15 @@ func constExpressionValue(expr ast.Expr) (constant.Value, bool) {
 		return tv.Value, true
 	}
 	if ident, ok := expr.(*ast.Ident); ok {
-		if obj, ok := typeInfo.GetObject(ident).(*types.Const); ok && obj.Val() != nil {
+		resolved := typeInfo.GetObject(ident)
+		if obj, ok := resolved.(*types.Const); ok && obj.Val() != nil {
 			return obj.Val(), true
+		}
+		// A name go/types resolved to something else, such as a local
+		// that shadows a package constant of the same name, is not that
+		// constant. The package scope only answers for unresolved names.
+		if resolved != nil {
+			return nil, false
 		}
 		if typeInfo.pkg != nil && typeInfo.pkg.Scope() != nil {
 			if obj, ok := typeInfo.pkg.Scope().Lookup(ident.Name).(*types.Const); ok && obj.Val() != nil {
@@ -1852,6 +1868,28 @@ func writeConstExpressionOperandAsRustInteger(out *strings.Builder, expr ast.Exp
 	out.WriteString(")")
 }
 
+// sourceReexportedIntegerConst resolves a constant such as os.ModeDir to
+// io/fs.ModeDir when the declaring package of its type is source-transpiled.
+// Both Go constants must have the same type and value.
+func sourceReexportedIntegerConst(obj *types.Const) (crate, name string, ok bool) {
+	if obj == nil || obj.Pkg() == nil || obj.Val() == nil || obj.Val().Kind() != constant.Int || !isStubBackedStdlibPackagePath(obj.Pkg().Path()) {
+		return "", "", false
+	}
+	named, ok := types.Unalias(obj.Type()).(*types.Named)
+	if !ok || named.Obj().Pkg() == nil {
+		return "", "", false
+	}
+	pkg := named.Obj().Pkg()
+	if !isSourceMappedPackagePath(pkg.Path()) {
+		return "", "", false
+	}
+	src, ok := pkg.Scope().Lookup(obj.Name()).(*types.Const)
+	if !ok || src.Val() == nil || !types.Identical(src.Type(), obj.Type()) || !constant.Compare(src.Val(), token.EQL, obj.Val()) {
+		return "", "", false
+	}
+	return GetTranspileContext().PackageMapping[pkg.Path()], rustConstName(src.Name()), true
+}
+
 func stdlibStubSelectorConstHasNamedType(value ast.Expr, named *types.Named) bool {
 	sel, ok := value.(*ast.SelectorExpr)
 	if !ok || named == nil {
@@ -1863,6 +1901,9 @@ func stdlibStubSelectorConstHasNamedType(value ast.Expr, named *types.Named) boo
 	}
 	constObj, ok := typeInfo.GetObject(sel.Sel).(*types.Const)
 	if !ok {
+		return false
+	}
+	if _, _, ok := sourceReexportedIntegerConst(constObj); ok {
 		return false
 	}
 	pkgPath := ""

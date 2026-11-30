@@ -83,12 +83,14 @@ func NewTypeInfoWithImporter(path string, files []*ast.File, fset *token.FileSet
 		return nil, fmt.Errorf("type check produced no package for %s: %w", label, errors.Join(checkErrors...))
 	}
 
+	renameShadowingNilBindings(info, files)
 	typeInfo := &TypeInfo{
 		info: info,
 		pkg:  pkg,
 	}
 	typeInfo.methodMutableReceiverMap = collectMethodReceiverMutability(files, typeInfo)
 	typeInfo.methodOriginalReceiverMap = collectMethodReceiverOriginalReceiver(files, typeInfo)
+	collectReceiverHandleMethods(files, typeInfo)
 
 	if len(checkErrors) > 0 {
 		return typeInfo, fmt.Errorf("type check for %s produced %d error(s): %w", label, len(checkErrors), errors.Join(checkErrors...))
@@ -607,6 +609,10 @@ func (ti *TypeInfo) ReturnsWrappedValue(expr ast.Expr) bool {
 			// Address-of returns a wrapped pointer
 			return true
 		}
+		// A receive from a channel of maps gives the map's handle (#346).
+		if isMapHandleChannelReceive(e) {
+			return true
+		}
 		// Other unary ops return raw values
 		return false
 	default:
@@ -663,6 +669,11 @@ func (ti *TypeInfo) NeedsUnwrapping(expr ast.Expr) bool {
 			if _, ok := exprType.Underlying().(*types.Basic); ok {
 				return false // Basic element type - already a raw value
 			}
+			// An array or struct element of an array or slice is stored
+			// bare: the row t[0] of a [2][2]int, or ps[0] of a []Point.
+			if sequenceElementIsBareValue(ti, e, exprType) {
+				return false
+			}
 		}
 		// For non-basic element types (pointers, etc.), the element may be wrapped
 		return true
@@ -686,10 +697,42 @@ func (ti *TypeInfo) NeedsUnwrapping(expr ast.Expr) bool {
 	case *ast.ParenExpr:
 		// Check the inner expression
 		return ti.NeedsUnwrapping(e.X)
+	case *ast.TypeAssertExpr:
+		// v.(int) yields the int itself, copied out of the interface.
+		if exprType := ti.GetType(e); exprType != nil {
+			if _, ok := exprType.Underlying().(*types.Basic); ok {
+				return false
+			}
+		}
+		return true
 	default:
 		// Conservative: assume it needs unwrapping if we're not sure
 		return true
 	}
+}
+
+// sequenceElementIsBareValue reports whether e, an element of a slice or an
+// array, is an array or a struct value, which the sequence stores bare.
+func sequenceElementIsBareValue(ti *TypeInfo, e *ast.IndexExpr, elemType types.Type) bool {
+	switch types.Unalias(elemType).Underlying().(type) {
+	case *types.Array, *types.Struct:
+	default:
+		return false
+	}
+	seqType := ti.GetType(e.X)
+	if seqType == nil {
+		return false
+	}
+	// A defined slice or array type (type Rows [2][2]int) holds its
+	// elements as its underlying type does.
+	switch seq := seqType.Underlying().(type) {
+	case *types.Slice, *types.Array:
+		return true
+	case *types.Pointer:
+		_, ok := seq.Elem().Underlying().(*types.Array)
+		return ok
+	}
+	return false
 }
 
 // IsTypeConversion checks if a CallExpr is actually a type conversion

@@ -4,23 +4,32 @@ macro_rules! vec {
     ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
     ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
+use std::any::Any;
+use std::cell::{RefCell};
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::rc::{Rc};
 
-#[allow(unused_macros)]
-macro_rules! vec {
-    () => (GoSlice::new());
-    ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
-    ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
-}
 /// A Go slice: an offset, a length and a capacity over a backing array that
 /// every slice made from it shares. Every name below that a binding uses
 /// starts with __, so no package-level variable of the program shadows it.
 pub struct GoSlice<T> {
-    backing: std::sync::Arc<std::cell::UnsafeCell<std::vec::Vec<T>>>,
+    backing: std::sync::Arc<std::cell::UnsafeCell<GoSliceStore<T>>>,
     off: usize,
     len: usize,
     cap: usize,
+    /// Whether this is the nil slice. A slice variable's nil is the None in
+    /// its cell; this one is for slices held bare, such as the elements of
+    /// a [][]byte, whose zero value is nil too.
+    nil: bool,
+}
+
+/// A slice's backing array: one the slices own, or the elements of a Go
+/// array held in a cell, which a[lo:hi] slices in place. The cell is kept
+/// alive by the slice, so the elements do not move while it is held.
+#[allow(dead_code)]
+pub enum GoSliceStore<T> {
+    Owned(std::vec::Vec<T>),
+    Array { ptr: *mut T, len: usize, owner: Box<dyn std::any::Any> },
 }
 
 unsafe impl<T: Send> Send for GoSlice<T> {}
@@ -33,7 +42,7 @@ impl<T> Clone for GoSlice<T> {
     /// Copies the header. The copy shares the elements, as a Go slice
     /// assignment does.
     fn clone(&self) -> Self {
-        GoSlice { backing: self.backing.clone(), off: self.off, len: self.len, cap: self.cap }
+        GoSlice { backing: self.backing.clone(), off: self.off, len: self.len, cap: self.cap, nil: self.nil }
     }
 }
 
@@ -43,16 +52,42 @@ impl<T> GoSlice<T> {
     }
 
     pub fn with_capacity(__cap: usize) -> Self {
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(std::vec::Vec::with_capacity(__cap))), off: 0, len: 0, cap: __cap }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(std::vec::Vec::with_capacity(__cap)))), off: 0, len: 0, cap: __cap, nil: false }
     }
 
-    fn backing_ref(&self) -> &std::vec::Vec<T> {
-        unsafe { &*self.backing.get() }
+    /// The nil slice: no elements, no backing array of its own.
+    pub fn nil() -> Self {
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(std::vec::Vec::new()))), off: 0, len: 0, cap: 0, nil: true }
+    }
+
+    /// Go's s == nil.
+    pub fn is_nil(&self) -> bool {
+        self.nil
+    }
+
+    fn backing_ref(&self) -> &[T] {
+        match unsafe { &*self.backing.get() } {
+            GoSliceStore::Owned(__elems) => __elems,
+            GoSliceStore::Array { ptr, len, .. } => unsafe { std::slice::from_raw_parts(*ptr, *len) },
+        }
     }
 
     #[allow(clippy::mut_from_ref)]
-    fn backing_mut(&self) -> &mut std::vec::Vec<T> {
-        unsafe { &mut *self.backing.get() }
+    fn backing_mut(&self) -> &mut [T] {
+        match unsafe { &mut *self.backing.get() } {
+            GoSliceStore::Owned(__elems) => __elems,
+            GoSliceStore::Array { ptr, len, .. } => unsafe { std::slice::from_raw_parts_mut(*ptr, *len) },
+        }
+    }
+
+    /// The backing Vec, which can grow; None for an array's elements, which
+    /// hold every element up to the capacity already.
+    #[allow(clippy::mut_from_ref)]
+    fn backing_vec(&self) -> Option<&mut std::vec::Vec<T>> {
+        match unsafe { &mut *self.backing.get() } {
+            GoSliceStore::Owned(__elems) => Some(__elems),
+            GoSliceStore::Array { .. } => None,
+        }
     }
 
     pub fn as_slice(&self) -> &[T] {
@@ -82,7 +117,7 @@ impl<T> GoSlice<T> {
         if self.off + __hi > self.backing_ref().len() {
             panic!("slice [{}:{}] reaches past the elements GoSlice has stored", __lo, __hi);
         }
-        GoSlice { backing: self.backing.clone(), off: self.off + __lo, len: __hi - __lo, cap: self.cap - __lo }
+        GoSlice { backing: self.backing.clone(), off: self.off + __lo, len: __hi - __lo, cap: self.cap - __lo, nil: self.nil }
     }
 
     /// Go's s[lo:hi:max].
@@ -129,7 +164,10 @@ impl<T> GoSlice<T> {
     fn take_unique(&mut self) -> Option<std::vec::Vec<T>> {
         let (__off, __len) = (self.off, self.len);
         let __backing = std::sync::Arc::get_mut(&mut self.backing)?;
-        let mut __elems = std::mem::take(__backing.get_mut());
+        let mut __elems = match __backing.get_mut() {
+            GoSliceStore::Owned(__elems) => std::mem::take(__elems),
+            GoSliceStore::Array { .. } => return None,
+        };
         __elems.truncate(__off + __len);
         __elems.drain(..__off);
         Some(__elems)
@@ -137,7 +175,7 @@ impl<T> GoSlice<T> {
 
     fn fresh(__elems: std::vec::Vec<T>, __cap: usize) -> Self {
         let __len = __elems.len();
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(__elems)), off: 0, len: __len, cap: __cap.max(__len) }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(__elems))), off: 0, len: __len, cap: __cap.max(__len), nil: false }
     }
 
     /// The capacity Go's append gives a slice that must grow to hold
@@ -167,9 +205,10 @@ impl<T> GoSlice<T> {
         if __at < __backing.len() {
             __backing[__at] = __value;
         } else {
-            __backing.push(__value);
+            self.backing_vec().expect("an array's slice stores within the array").push(__value);
         }
         self.len += 1;
+        self.nil = false;
     }
 
     /// append for elements that cannot be copied: when the slice is full and
@@ -188,6 +227,61 @@ impl<T> GoSlice<T> {
         }
         self.store_at_end(__value);
         self.cap = self.len;
+    }
+}
+
+impl<T: 'static> GoSlice<T> {
+    /// Go's a[lo:hi:max] of an array a held in a single-threaded cell: a
+    /// slice over a's own elements, so a write through either one is seen
+    /// through the other.
+    pub fn from_array_rc_cell<const N: usize>(__cell: &std::rc::Rc<std::cell::RefCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        let __ptr = match unsafe { &mut *__cell.as_ptr() } {
+            Some(__array) => __array.as_mut_ptr(),
+            None => panic!("runtime error: invalid memory address or nil pointer dereference"),
+        };
+        Self::over_array(__ptr, N, Box::new(__cell.clone()), __lo, __hi, __max)
+    }
+
+    /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
+            Some(__array) => __array.as_mut_ptr(),
+            None => panic!("runtime error: invalid memory address or nil pointer dereference"),
+        };
+        Self::over_array(__ptr, N, Box::new(__cell.clone()), __lo, __hi, __max)
+    }
+
+    fn over_array(__ptr: *mut T, __len: usize, __owner: Box<dyn std::any::Any>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        if __hi > __max || __max > __len {
+            panic!("runtime error: slice bounds out of range [:{}] with length {}", __hi.max(__max), __len);
+        }
+        if __lo > __hi {
+            panic!("runtime error: slice bounds out of range [{}:{}]", __lo, __hi);
+        }
+        GoSlice {
+            backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Array { ptr: __ptr, len: __len, owner: __owner })),
+            off: __lo,
+            len: __hi - __lo,
+            cap: __max - __lo,
+            nil: false,
+        }
+    }
+}
+
+impl<T: Clone + Default> GoSlice<T> {
+    /// Go's s[lo:hi:max] for an element type with a zero value. Up to the
+    /// capacity the backing array may not have stored the elements, after an
+    /// append grew it; in Go they are zero, so the zeros are stored first.
+    pub fn reslice3_zeroed(&self, __lo: usize, __hi: usize, __max: usize) -> Self {
+        if __hi <= self.cap && __max <= self.cap {
+            let __need = self.off + __hi;
+            if let Some(__backing) = self.backing_vec() {
+                if __need > __backing.len() {
+                    __backing.resize(__need, T::default());
+                }
+            }
+        }
+        self.reslice3(__lo, __hi, __max)
     }
 }
 
@@ -399,15 +493,16 @@ impl<T: Clone> GoSliceFromSlice<T> for [T] {
 }
 
 impl<T> Default for GoSlice<T> {
+    /// A slice's zero value is nil.
     fn default() -> Self {
-        Self::new()
+        Self::nil()
     }
 }
 
 impl<T> From<std::vec::Vec<T>> for GoSlice<T> {
     fn from(__elems: std::vec::Vec<T>) -> Self {
         let __len = __elems.len();
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(__elems)), off: 0, len: __len, cap: __len }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(__elems))), off: 0, len: __len, cap: __len, nil: false }
     }
 }
 
@@ -586,11 +681,82 @@ impl std::io::Write for GoSlice<u8> {
 }
 
 
+fn go_install_panic_exit() {
+    // Go lets a program call main again; the hook goes in once, so a
+    // later call keeps the hook that go_silence_panic_hook wrapped around it.
+    static __GO_PANIC_EXIT: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_EXIT.call_once(|| {
+        std::panic::set_hook(Box::new(|__info| {
+            let __text = go_panic_payload_text(__info.payload());
+            {
+                use std::io::Write;
+                std::io::stdout().flush().ok();
+            }
+            eprintln!("panic: {}", __text);
+            std::process::exit(2);
+        }));
+    });
+}
+
+fn go_panic_payload_text(__payload: &dyn Any) -> String {
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return go_runtime_error_text(__text.to_string());
+    }
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return go_runtime_error_text_of_string(__text.clone());
+    }
+    String::from(GO_UNPRINTABLE_PANIC_VALUE)
+}
+
+const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
+
+fn go_runtime_error_text(__text: String) -> String {
+    if __text == "attempt to divide by zero" || __text == "attempt to calculate the remainder with a divisor of zero" {
+        return "runtime error: integer divide by zero".to_string();
+    }
+    if let Some(__rest) = __text.strip_prefix("index out of bounds: the len is ") {
+        if let Some((__len, __index)) = __rest.split_once(" but the index is ") {
+            return format!("runtime error: index out of range [{}] with length {}", __index, __len);
+        }
+    }
+    // A nil pointer's cell is empty, so reading through it unwraps None.
+    if __text == "called `Option::unwrap()` on a `None` value" || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return "runtime error: invalid memory address or nil pointer dereference".to_string();
+    }
+    __text
+}
+
+fn go_runtime_error_text_of_string(__text: String) -> String {
+    // panic(s) in Go raises a String, and so does a runtime error whose text
+    // Rust formats: an index out of range, or a nil pointer read through
+    // expect(). The constant runtime errors arrive as a &'static str, so a
+    // Go string that reads like one keeps its text.
+    if __text.starts_with("index out of bounds: ") || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return go_runtime_error_text(__text);
+    }
+    __text
+}
+
 #[derive(Debug, Clone)]
 pub struct os_File {
     pub __go_data: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
     pub __go_closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub __go_wait_for_close: bool,
+    /// How far Read has read __go_data; shared by every copy of the File.
+    pub __go_read_pos: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// os.Stdin: Read reads the process's standard input.
+    pub __go_stdin: bool,
+    /// os.Stdout (1) or os.Stderr (2): writes go to the process's standard
+    /// output or error, through the same handle as print!.
+    pub __go_std_stream: u8,
+    /// The file os.Create opened: reads and writes go to it, and Close
+    /// closes it.
+    pub __go_disk: std::sync::Arc<std::sync::Mutex<Option<std::fs::File>>>,
+    /// The name the File was opened with, for its errors.
+    pub __go_name: String,
+    /// This File was closed: shared by its copies, but not by the other
+    /// end of a pipe, which __go_closed is.
+    pub __go_handle_closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Default for os_File {
@@ -599,9 +765,28 @@ impl Default for os_File {
             __go_data: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
             __go_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             __go_wait_for_close: false,
+            __go_read_pos: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            __go_stdin: false,
+            __go_std_stream: 0,
+            __go_disk: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            __go_name: String::new(),
+            __go_handle_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 }
+
+/// The end of a File's input until a source-translated io registers its
+/// io.EOF (__go_register_io_eof), the value callers compare with.
+#[derive(Debug)]
+pub struct GoStubEOF;
+
+impl std::fmt::Display for GoStubEOF {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "EOF")
+    }
+}
+
+impl std::error::Error for GoStubEOF {}
 
 impl std::fmt::Display for os_File {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -623,107 +808,356 @@ impl os_File {
     }
 
     pub fn __go_write_bytes(&self, data: &[u8]) {
+        let _ = self.__go_write_bytes_result(data);
+    }
+
+    /// Go's text for an I/O error: the C library's text with a lowercase
+    /// first letter, without Rust's " (os error N)".
+    fn __go_io_text(err: &std::io::Error) -> String {
+        let mut text = err.to_string();
+        if let Some(code) = err.raw_os_error() {
+            let suffix = format!(" (os error {})", code);
+            if text.ends_with(&suffix) {
+                text.truncate(text.len() - suffix.len());
+            }
+            let mut chars = text.chars();
+            if let Some(first) = chars.next() {
+                text = first.to_lowercase().collect::<String>() + chars.as_str();
+            }
+        }
+        text
+    }
+
+    fn __go_op_error(&self, op: &str, err: std::io::Error) -> std::io::Error {
+        std::io::Error::new(err.kind(), format!("{} {}: {}", op, self.__go_name, Self::__go_io_text(&err)))
+    }
+
+    fn __go_closed_error(&self, op: &str) -> std::io::Error {
+        std::io::Error::new(std::io::ErrorKind::Other, format!("{} {}: file already closed", op, self.__go_name))
+    }
+
+    /// Writes data to the disk file os.Create or os.OpenFile opened, or
+    /// else to the File's bytes, and reports how many bytes it wrote. A
+    /// closed File takes no writes, as in Go. The disk lock is held from
+    /// the closed check to the write, so Close cannot come in between.
+    pub fn __go_write_counted(&self, data: &[u8]) -> (usize, Option<std::io::Error>) {
+        let mut __disk = self.__go_disk.lock().unwrap();
+        if self.__go_handle_closed.load(std::sync::atomic::Ordering::SeqCst) {
+            return (0, Some(self.__go_closed_error("write")));
+        }
+        if self.__go_std_stream != 0 {
+            drop(__disk);
+            // os.Stdout is not buffered in Go: each write reaches it.
+            let __result = if self.__go_std_stream == 1 {
+                let mut __out = std::io::stdout().lock();
+                std::io::Write::write_all(&mut __out, data).and_then(|_| std::io::Write::flush(&mut __out))
+            } else {
+                let mut __out = std::io::stderr().lock();
+                std::io::Write::write_all(&mut __out, data)
+            };
+            return match __result {
+                Ok(()) => (data.len(), None),
+                Err(__err) => (0, Some(self.__go_op_error("write", __err))),
+            };
+        }
+        if let Some(__file) = __disk.as_mut() {
+            let mut __done = 0usize;
+            while __done < data.len() {
+                match std::io::Write::write(__file, &data[__done..]) {
+                    Ok(0) => return (__done, Some(std::io::Error::new(std::io::ErrorKind::WriteZero, format!("write {}: short write", self.__go_name)))),
+                    Ok(__count) => __done += __count,
+                    Err(__err) if __err.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(__err) => return (__done, Some(self.__go_op_error("write", __err))),
+                }
+            }
+            return (__done, None);
+        }
+        drop(__disk);
         self.__go_data.lock().unwrap().extend_from_slice(data);
+        (data.len(), None)
+    }
+
+    pub fn __go_write_bytes_result(&self, data: &[u8]) -> std::io::Result<()> {
+        match self.__go_write_counted(data) {
+            (_, None) => Ok(()),
+            (_, Some(__err)) => Err(__err),
+        }
     }
 
     pub fn __go_read_all(&self) -> Vec<u8> {
         self.__go_data.lock().unwrap().clone()
     }
 
-    pub fn close(&self) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-        self.__go_closed.store(true, std::sync::atomic::Ordering::SeqCst);
-        Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))
+    /// File.Name: the name the File was opened with (part of the
+    /// os-file-create shim).
+    pub fn name(&self) -> Rc<RefCell<Option<String>>> {
+        Rc::new(RefCell::new(Some::<String>(self.__go_name.clone())))
     }
 
-    pub fn write<T0: 'static>(&self, arg0: T0) -> (Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn close(&self) -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
+        let mut __disk = self.__go_disk.lock().unwrap();
+        if self.__go_handle_closed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            drop(__disk);
+            let __err = self.__go_closed_error("close");
+            return Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(std::rc::Rc::new(__err) as std::rc::Rc<dyn std::error::Error>)));
+        }
+        self.__go_closed.store(true, std::sync::atomic::Ordering::SeqCst);
+        // Dropping a File closes it and discards the result. Go's Close
+        // reports a failed close(2), so on Unix close the descriptor
+        // directly. The handle stays closed either way.
+        if let Some(__file) = __disk.take() {
+            drop(__disk);
+            #[cfg(unix)]
+            {
+                let __fd = std::os::fd::IntoRawFd::into_raw_fd(__file);
+                unsafe extern "C" {
+                    fn close(fd: i32) -> i32;
+                }
+                if unsafe { close(__fd) } != 0 {
+                    let __err = self.__go_op_error("close", std::io::Error::last_os_error());
+                    return Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(std::rc::Rc::new(__err) as std::rc::Rc<dyn std::error::Error>)));
+                }
+            }
+            #[cfg(not(unix))]
+            drop(__file);
+        }
+        Rc::new(RefCell::new(None::<Rc<dyn StdError>>))
+    }
+
+    pub fn write<T0: 'static>(&self, arg0: T0) -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
         let bytes = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Vec<u8>>() {
             v.clone()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
-            v.lock().unwrap().as_ref().cloned().unwrap_or_default()
+        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Rc<RefCell<Option<Vec<u8>>>>>() {
+            v.borrow().as_ref().cloned().unwrap_or_default()
         } else {
             Vec::new()
         };
-        let n = bytes.len() as i64;
-        self.__go_write_bytes(&bytes);
-        (Arc::new(Mutex::new(Some::<i64>(n))), Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)))
+        let (__count, __failure) = self.__go_write_counted(&bytes);
+        let n = __count as i64;
+        match __failure {
+            Some(__err) => (n as i64, Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(std::rc::Rc::new(__err) as std::rc::Rc<dyn std::error::Error>)))),
+            None => (n as i64, Rc::new(RefCell::new(None::<Rc<dyn StdError>>))),
+        }
     }
 
-    pub fn write_string<T0: 'static>(&self, arg0: T0) -> (Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn write_string<T0: 'static>(&self, arg0: T0) -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
         let value = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<String>() {
             v.clone()
         } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<&str>() {
             (*v).to_string()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<String>>>>() {
-            v.lock().unwrap().as_ref().cloned().unwrap_or_default()
+        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Rc<RefCell<Option<String>>>>() {
+            v.borrow().as_ref().cloned().unwrap_or_default()
         } else {
             String::new()
         };
-        let bytes = Vec::from(value.into_bytes());
-        let n = bytes.len() as i64;
-        self.__go_write_bytes(&bytes);
-        (Arc::new(Mutex::new(Some::<i64>(n))), Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)))
+        let (__count, __failure) = self.__go_write_counted(value.as_bytes());
+        let n = __count as i64;
+        match __failure {
+            Some(__err) => (n as i64, Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(std::rc::Rc::new(__err) as std::rc::Rc<dyn std::error::Error>)))),
+            None => (n as i64, Rc::new(RefCell::new(None::<Rc<dyn StdError>>))),
+        }
     }
 
-    pub fn read<T0>(&self, _arg0: T0) -> (Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
-        (Arc::new(Mutex::new(Some::<i64>(0))), Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)))
+    pub fn read<T0: 'static>(&self, arg0: T0) -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
+        // Go's Read: fill as much of p as the input has, or report the end
+        // of the input with no bytes read. The destination is locked before
+        // the disk file, as in ReadAt.
+        enum __ReadOutcome { Bytes(usize), End, Failed(std::io::Error) }
+        // Close sets the closed flag while it holds the disk lock, so the
+        // flag is read under that lock: a Close that lands between the check
+        // and the read cannot turn a closed-file error into EOF. Go checks
+        // for a closed file before the buffer length, nil buffers included.
+        let __outcome = if let Some(__buf) = (&arg0 as &dyn std::any::Any).downcast_ref::<Rc<RefCell<Option<Vec<u8>>>>>() {
+            let mut __guard = __buf .borrow_mut();
+            let mut __disk = self.__go_disk.lock().unwrap();
+            if self.__go_handle_closed.load(std::sync::atomic::Ordering::SeqCst) {
+                __ReadOutcome::Failed(self.__go_closed_error("read"))
+            } else {
+                match __guard.as_mut() {
+                    Some(__dst) => {
+                        let __dst = __dst.as_mut_slice();
+                        if __dst.is_empty() {
+                            __ReadOutcome::Bytes(0)
+                        } else if self.__go_stdin {
+                            match std::io::Read::read(&mut std::io::stdin(), __dst) {
+                                Ok(0) | Err(_) => __ReadOutcome::End,
+                                Ok(__count) => __ReadOutcome::Bytes(__count),
+                            }
+                        } else if let Some(__disk) = __disk.as_mut() {
+                            match std::io::Read::read(__disk, __dst) {
+                                Ok(0) => __ReadOutcome::End,
+                                Ok(__count) => __ReadOutcome::Bytes(__count),
+                                Err(__err) => __ReadOutcome::Failed(self.__go_op_error("read", __err)),
+                            }
+                        } else {
+                            let __data = self.__go_data.lock().unwrap();
+                            let __pos = self.__go_read_pos.load(std::sync::atomic::Ordering::SeqCst).min(__data.len());
+                            let __count = (__data.len() - __pos).min(__dst.len());
+                            __dst[..__count].copy_from_slice(&__data[__pos..__pos + __count]);
+                            self.__go_read_pos.store(__pos + __count, std::sync::atomic::Ordering::SeqCst);
+                            if __count == 0 { __ReadOutcome::End } else { __ReadOutcome::Bytes(__count) }
+                        }
+                    }
+                    None => __ReadOutcome::Bytes(0),
+                }
+            }
+        } else {
+            __ReadOutcome::Bytes(0)
+        };
+        match __outcome {
+            __ReadOutcome::Bytes(__n) => {
+                let n = __n;
+                (n as i64, Rc::new(RefCell::new(None::<Rc<dyn StdError>>)))
+            }
+            __ReadOutcome::End => (0, __go_stub_eof()),
+            __ReadOutcome::Failed(__err) => (0, Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(std::rc::Rc::new(__err) as std::rc::Rc<dyn std::error::Error>)))),
+        }
     }
 
-    pub fn read_at<T0: 'static, T1: 'static>(&self, arg0: T0, arg1: T1) -> (Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn read_at<T0: 'static, T1: 'static>(&self, arg0: T0, arg1: T1) -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
         let offset = if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<i64>() {
             *v
-        } else if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<i64>>>>() {
-            v.lock().unwrap().as_ref().copied().unwrap_or_default()
+        } else if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<Rc<RefCell<Option<i64>>>>() {
+            v .borrow().as_ref().copied().unwrap_or_default()
         } else {
             0
         };
-        let data = self.__go_read_all();
-        let mut n = 0i64;
-        if offset >= 0 {
-            let start = offset as usize;
-            if start < data.len() {
-                if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
-                    let mut guard = v.lock().unwrap();
-                    if let Some(target) = guard.as_mut() {
-                        let count = std::cmp::min(target.len(), data.len() - start);
-                        target[..count].copy_from_slice(&data[start..start + count]);
-                        n = count as i64;
+        if offset < 0 {
+            let __err = std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("readat {}: negative offset", self.__go_name));
+            return (0, Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(std::rc::Rc::new(__err) as std::rc::Rc<dyn std::error::Error>))));
+        }
+        let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Rc<RefCell<Option<Vec<u8>>>>>() else {
+            return (0, Rc::new(RefCell::new(None::<Rc<dyn StdError>>)));
+        };
+        // The destination first, then the disk file, as in Read.
+        let mut guard = v .borrow_mut();
+        let Some(target) = guard.as_mut() else {
+            return (0, Rc::new(RefCell::new(None::<Rc<dyn StdError>>)));
+        };
+        // Go's ReadAt reads nothing into an empty p, so it succeeds even on
+        // a closed file.
+        if target.is_empty() {
+            return (0, Rc::new(RefCell::new(None::<Rc<dyn StdError>>)));
+        }
+        let mut __done = 0usize;
+        let mut __failure: Option<std::io::Error> = None;
+        // The closed flag is read under the disk lock, as in Read.
+        let mut __disk = self.__go_disk.lock().unwrap();
+        if self.__go_handle_closed.load(std::sync::atomic::Ordering::SeqCst) {
+            drop(__disk);
+            let __err = self.__go_closed_error("read");
+            return (0, Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(std::rc::Rc::new(__err) as std::rc::Rc<dyn std::error::Error>))));
+        }
+        if let Some(__file) = __disk.as_mut() {
+            // ReadAt reads at offset without moving the File's own position.
+            #[cfg(unix)]
+            while __done < target.len() {
+                match std::os::unix::fs::FileExt::read_at(&*__file, &mut target[__done..], offset as u64 + __done as u64) {
+                    Ok(0) => break,
+                    Ok(__count) => __done += __count,
+                    Err(__err) if __err.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(__err) => {
+                        __failure = Some(self.__go_op_error("read", __err));
+                        break;
                     }
                 }
             }
+            #[cfg(not(unix))]
+            {
+                // ReadAt must leave the File's position where it was: without
+                // the saved position, do not seek; a failed restore is the
+                // call's error.
+                match std::io::Seek::stream_position(__file) {
+                    Err(__err) => __failure = Some(self.__go_op_error("read", __err)),
+                    Ok(__saved) => {
+                        if let Err(__err) = std::io::Seek::seek(__file, std::io::SeekFrom::Start(offset as u64)) {
+                            __failure = Some(self.__go_op_error("read", __err));
+                        } else {
+                            while __done < target.len() {
+                                match std::io::Read::read(__file, &mut target[__done..]) {
+                                    Ok(0) => break,
+                                    Ok(__count) => __done += __count,
+                                    Err(__err) if __err.kind() == std::io::ErrorKind::Interrupted => {}
+                                    Err(__err) => {
+                                        __failure = Some(self.__go_op_error("read", __err));
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if let Err(__err) = std::io::Seek::seek(__file, std::io::SeekFrom::Start(__saved)) {
+                            __failure.get_or_insert(self.__go_op_error("read", __err));
+                        }
+                    }
+                }
+            }
+        } else {
+            drop(__disk);
+            let data = self.__go_read_all();
+            let start = offset as usize;
+            if start < data.len() {
+                __done = std::cmp::min(target.len(), data.len() - start);
+                target[..__done].copy_from_slice(&data[start..start + __done]);
+            }
         }
-        (Arc::new(Mutex::new(Some::<i64>(n))), Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)))
+        let n = __done as i64;
+        match __failure {
+            Some(__err) => (n as i64, Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(std::rc::Rc::new(__err) as std::rc::Rc<dyn std::error::Error>)))),
+            // Go's ReadAt reports the end of the file when it cannot fill p.
+            None if __done < target.len() => (n as i64, __go_stub_eof()),
+            None => (n as i64, Rc::new(RefCell::new(None::<Rc<dyn StdError>>))),
+        }
     }
+}
+
+thread_local! {
+    static __GO_STUB_IO_EOF: std::cell::RefCell<Option<Rc<dyn StdError>>> = std::cell::RefCell::new(None);
+}
+
+/// io's init hands over io.EOF's value.
+pub fn __go_register_io_eof(eof: Option<Rc<dyn StdError>>) {
+    if eof.is_some() {
+        __GO_STUB_IO_EOF.with(|__slot| *__slot.borrow_mut() = eof);
+    }
+}
+
+fn __go_stub_eof() -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
+    __GO_STUB_IO_EOF.with(|__slot| match __slot.borrow().as_ref() {
+        Some(__eof) => Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(__eof.clone()))),
+        None => Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(std::rc::Rc::new(GoStubEOF) as Rc<dyn StdError>))),
+    })
 }
 
 
 pub mod os {
     use super::*;
-    pub fn pipe() -> (Arc<Mutex<Option<os_File>>>, Arc<Mutex<Option<os_File>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn pipe() -> (Rc<RefCell<Option<os_File>>>, Rc<RefCell<Option<os_File>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
         let data = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let closed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let read = os_File { __go_data: data.clone(), __go_closed: closed.clone(), __go_wait_for_close: true };
-        let write = os_File { __go_data: data, __go_closed: closed, __go_wait_for_close: true };
-        (Arc::new(Mutex::new(Some::<os_File>(read))), Arc::new(Mutex::new(Some::<os_File>(write))), Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)))
+        let read = os_File { __go_data: data.clone(), __go_closed: closed.clone(), __go_wait_for_close: true, ..Default::default() };
+        let write = os_File { __go_data: data, __go_closed: closed, __go_wait_for_close: true, ..Default::default() };
+        (Rc::new(RefCell::new(Some::<os_File>(read))), Rc::new(RefCell::new(Some::<os_File>(write))), Rc::new(RefCell::new(None::<Rc<dyn StdError>>)))
     }
 }
 
 
 fn main() {
+    go_install_panic_exit();
     let (mut read, mut write, mut err) = os::pipe();
-    if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
+    if { let __nil_result = (*err.borrow()).is_some(); __nil_result } {
         println!("{}", format!("{}", "pipe error".to_string()));
         return;
     }
     {
-        let mut err = { let __recv = read.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.close(); __result };;
-        if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
+        let mut err = (*read.borrow_mut().as_mut().unwrap()).close();;
+        if { let __nil_result = (*err.borrow()).is_some(); __nil_result } {
             println!("{}", format!("{}", "read close error".to_string()));;
             return;;
         }
     }
     {
-        let mut err = { let __recv = write.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.close(); __result };;
-        if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
+        let mut err = (*write.borrow_mut().as_mut().unwrap()).close();;
+        if { let __nil_result = (*err.borrow()).is_some(); __nil_result } {
             println!("{}", format!("{}", "write close error".to_string()));;
             return;;
         }

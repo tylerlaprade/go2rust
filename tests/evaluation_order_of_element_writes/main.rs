@@ -4,25 +4,33 @@ macro_rules! vec {
     ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
     ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
+use std::any::Any;
 use std::cell::{RefCell};
 use std::collections::BTreeMap;
 use std::fmt::{Display};
 use std::rc::{Rc};
 
-#[allow(unused_macros)]
-macro_rules! vec {
-    () => (GoSlice::new());
-    ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
-    ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
-}
 /// A Go slice: an offset, a length and a capacity over a backing array that
 /// every slice made from it shares. Every name below that a binding uses
 /// starts with __, so no package-level variable of the program shadows it.
 pub struct GoSlice<T> {
-    backing: std::sync::Arc<std::cell::UnsafeCell<std::vec::Vec<T>>>,
+    backing: std::sync::Arc<std::cell::UnsafeCell<GoSliceStore<T>>>,
     off: usize,
     len: usize,
     cap: usize,
+    /// Whether this is the nil slice. A slice variable's nil is the None in
+    /// its cell; this one is for slices held bare, such as the elements of
+    /// a [][]byte, whose zero value is nil too.
+    nil: bool,
+}
+
+/// A slice's backing array: one the slices own, or the elements of a Go
+/// array held in a cell, which a[lo:hi] slices in place. The cell is kept
+/// alive by the slice, so the elements do not move while it is held.
+#[allow(dead_code)]
+pub enum GoSliceStore<T> {
+    Owned(std::vec::Vec<T>),
+    Array { ptr: *mut T, len: usize, owner: Box<dyn std::any::Any> },
 }
 
 unsafe impl<T: Send> Send for GoSlice<T> {}
@@ -35,7 +43,7 @@ impl<T> Clone for GoSlice<T> {
     /// Copies the header. The copy shares the elements, as a Go slice
     /// assignment does.
     fn clone(&self) -> Self {
-        GoSlice { backing: self.backing.clone(), off: self.off, len: self.len, cap: self.cap }
+        GoSlice { backing: self.backing.clone(), off: self.off, len: self.len, cap: self.cap, nil: self.nil }
     }
 }
 
@@ -45,16 +53,42 @@ impl<T> GoSlice<T> {
     }
 
     pub fn with_capacity(__cap: usize) -> Self {
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(std::vec::Vec::with_capacity(__cap))), off: 0, len: 0, cap: __cap }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(std::vec::Vec::with_capacity(__cap)))), off: 0, len: 0, cap: __cap, nil: false }
     }
 
-    fn backing_ref(&self) -> &std::vec::Vec<T> {
-        unsafe { &*self.backing.get() }
+    /// The nil slice: no elements, no backing array of its own.
+    pub fn nil() -> Self {
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(std::vec::Vec::new()))), off: 0, len: 0, cap: 0, nil: true }
+    }
+
+    /// Go's s == nil.
+    pub fn is_nil(&self) -> bool {
+        self.nil
+    }
+
+    fn backing_ref(&self) -> &[T] {
+        match unsafe { &*self.backing.get() } {
+            GoSliceStore::Owned(__elems) => __elems,
+            GoSliceStore::Array { ptr, len, .. } => unsafe { std::slice::from_raw_parts(*ptr, *len) },
+        }
     }
 
     #[allow(clippy::mut_from_ref)]
-    fn backing_mut(&self) -> &mut std::vec::Vec<T> {
-        unsafe { &mut *self.backing.get() }
+    fn backing_mut(&self) -> &mut [T] {
+        match unsafe { &mut *self.backing.get() } {
+            GoSliceStore::Owned(__elems) => __elems,
+            GoSliceStore::Array { ptr, len, .. } => unsafe { std::slice::from_raw_parts_mut(*ptr, *len) },
+        }
+    }
+
+    /// The backing Vec, which can grow; None for an array's elements, which
+    /// hold every element up to the capacity already.
+    #[allow(clippy::mut_from_ref)]
+    fn backing_vec(&self) -> Option<&mut std::vec::Vec<T>> {
+        match unsafe { &mut *self.backing.get() } {
+            GoSliceStore::Owned(__elems) => Some(__elems),
+            GoSliceStore::Array { .. } => None,
+        }
     }
 
     pub fn as_slice(&self) -> &[T] {
@@ -84,7 +118,7 @@ impl<T> GoSlice<T> {
         if self.off + __hi > self.backing_ref().len() {
             panic!("slice [{}:{}] reaches past the elements GoSlice has stored", __lo, __hi);
         }
-        GoSlice { backing: self.backing.clone(), off: self.off + __lo, len: __hi - __lo, cap: self.cap - __lo }
+        GoSlice { backing: self.backing.clone(), off: self.off + __lo, len: __hi - __lo, cap: self.cap - __lo, nil: self.nil }
     }
 
     /// Go's s[lo:hi:max].
@@ -131,7 +165,10 @@ impl<T> GoSlice<T> {
     fn take_unique(&mut self) -> Option<std::vec::Vec<T>> {
         let (__off, __len) = (self.off, self.len);
         let __backing = std::sync::Arc::get_mut(&mut self.backing)?;
-        let mut __elems = std::mem::take(__backing.get_mut());
+        let mut __elems = match __backing.get_mut() {
+            GoSliceStore::Owned(__elems) => std::mem::take(__elems),
+            GoSliceStore::Array { .. } => return None,
+        };
         __elems.truncate(__off + __len);
         __elems.drain(..__off);
         Some(__elems)
@@ -139,7 +176,7 @@ impl<T> GoSlice<T> {
 
     fn fresh(__elems: std::vec::Vec<T>, __cap: usize) -> Self {
         let __len = __elems.len();
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(__elems)), off: 0, len: __len, cap: __cap.max(__len) }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(__elems))), off: 0, len: __len, cap: __cap.max(__len), nil: false }
     }
 
     /// The capacity Go's append gives a slice that must grow to hold
@@ -169,9 +206,10 @@ impl<T> GoSlice<T> {
         if __at < __backing.len() {
             __backing[__at] = __value;
         } else {
-            __backing.push(__value);
+            self.backing_vec().expect("an array's slice stores within the array").push(__value);
         }
         self.len += 1;
+        self.nil = false;
     }
 
     /// append for elements that cannot be copied: when the slice is full and
@@ -190,6 +228,61 @@ impl<T> GoSlice<T> {
         }
         self.store_at_end(__value);
         self.cap = self.len;
+    }
+}
+
+impl<T: 'static> GoSlice<T> {
+    /// Go's a[lo:hi:max] of an array a held in a single-threaded cell: a
+    /// slice over a's own elements, so a write through either one is seen
+    /// through the other.
+    pub fn from_array_rc_cell<const N: usize>(__cell: &std::rc::Rc<std::cell::RefCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        let __ptr = match unsafe { &mut *__cell.as_ptr() } {
+            Some(__array) => __array.as_mut_ptr(),
+            None => panic!("runtime error: invalid memory address or nil pointer dereference"),
+        };
+        Self::over_array(__ptr, N, Box::new(__cell.clone()), __lo, __hi, __max)
+    }
+
+    /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
+            Some(__array) => __array.as_mut_ptr(),
+            None => panic!("runtime error: invalid memory address or nil pointer dereference"),
+        };
+        Self::over_array(__ptr, N, Box::new(__cell.clone()), __lo, __hi, __max)
+    }
+
+    fn over_array(__ptr: *mut T, __len: usize, __owner: Box<dyn std::any::Any>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        if __hi > __max || __max > __len {
+            panic!("runtime error: slice bounds out of range [:{}] with length {}", __hi.max(__max), __len);
+        }
+        if __lo > __hi {
+            panic!("runtime error: slice bounds out of range [{}:{}]", __lo, __hi);
+        }
+        GoSlice {
+            backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Array { ptr: __ptr, len: __len, owner: __owner })),
+            off: __lo,
+            len: __hi - __lo,
+            cap: __max - __lo,
+            nil: false,
+        }
+    }
+}
+
+impl<T: Clone + Default> GoSlice<T> {
+    /// Go's s[lo:hi:max] for an element type with a zero value. Up to the
+    /// capacity the backing array may not have stored the elements, after an
+    /// append grew it; in Go they are zero, so the zeros are stored first.
+    pub fn reslice3_zeroed(&self, __lo: usize, __hi: usize, __max: usize) -> Self {
+        if __hi <= self.cap && __max <= self.cap {
+            let __need = self.off + __hi;
+            if let Some(__backing) = self.backing_vec() {
+                if __need > __backing.len() {
+                    __backing.resize(__need, T::default());
+                }
+            }
+        }
+        self.reslice3(__lo, __hi, __max)
     }
 }
 
@@ -401,15 +494,16 @@ impl<T: Clone> GoSliceFromSlice<T> for [T] {
 }
 
 impl<T> Default for GoSlice<T> {
+    /// A slice's zero value is nil.
     fn default() -> Self {
-        Self::new()
+        Self::nil()
     }
 }
 
 impl<T> From<std::vec::Vec<T>> for GoSlice<T> {
     fn from(__elems: std::vec::Vec<T>) -> Self {
         let __len = __elems.len();
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(__elems)), off: 0, len: __len, cap: __len }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(__elems))), off: 0, len: __len, cap: __len, nil: false }
     }
 }
 
@@ -594,7 +688,7 @@ where
 {
     let guard = slice.borrow();
     if let Some(ref s) = *guard {
-        let formatted: Vec<String> = s.as_ref().iter().map(|v| v.to_string()).collect();
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
         "[]".to_string()
@@ -605,7 +699,7 @@ fn format_slice_values<T>(slice: &[T]) -> String
 where
     T: Display,
 {
-    let formatted: Vec<String> = slice.iter().map(|v| v.to_string()).collect();
+    let formatted: Vec<String> = slice.iter().map(|v| go_display_value(v)).collect();
     format!("[{}]", formatted.join(" "))
 }
 
@@ -629,67 +723,194 @@ where
     }
 }
 
+fn go_install_panic_exit() {
+    // Go lets a program call main again; the hook goes in once, so a
+    // later call keeps the hook that go_silence_panic_hook wrapped around it.
+    static __GO_PANIC_EXIT: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_EXIT.call_once(|| {
+        std::panic::set_hook(Box::new(|__info| {
+            let __text = go_panic_payload_text(__info.payload());
+            {
+                use std::io::Write;
+                std::io::stdout().flush().ok();
+            }
+            eprintln!("panic: {}", __text);
+            std::process::exit(2);
+        }));
+    });
+}
+
+fn go_panic_payload_text(__payload: &dyn Any) -> String {
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return go_runtime_error_text(__text.to_string());
+    }
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return go_runtime_error_text_of_string(__text.clone());
+    }
+    String::from(GO_UNPRINTABLE_PANIC_VALUE)
+}
+
+const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
+
+fn go_runtime_error_text(__text: String) -> String {
+    if __text == "attempt to divide by zero" || __text == "attempt to calculate the remainder with a divisor of zero" {
+        return "runtime error: integer divide by zero".to_string();
+    }
+    if let Some(__rest) = __text.strip_prefix("index out of bounds: the len is ") {
+        if let Some((__len, __index)) = __rest.split_once(" but the index is ") {
+            return format!("runtime error: index out of range [{}] with length {}", __index, __len);
+        }
+    }
+    // A nil pointer's cell is empty, so reading through it unwraps None.
+    if __text == "called `Option::unwrap()` on a `None` value" || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return "runtime error: invalid memory address or nil pointer dereference".to_string();
+    }
+    __text
+}
+
+fn go_runtime_error_text_of_string(__text: String) -> String {
+    // panic(s) in Go raises a String, and so does a runtime error whose text
+    // Rust formats: an index out of range, or a nil pointer read through
+    // expect(). The constant runtime errors arrive as a &'static str, so a
+    // Go string that reads like one keeps its text.
+    if __text.starts_with("index out of bounds: ") || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return go_runtime_error_text(__text);
+    }
+    __text
+}
+
+fn go_float_string(__value: f64, __single: bool) -> String {
+    // The names are prefixed: this helper is at the crate root, where a Go
+    // package variable of the same name would be a static it cannot shadow.
+    if __value.is_nan() {
+        return "NaN".to_string();
+    }
+    if __value.is_infinite() {
+        return if __value < 0.0 { "-Inf".to_string() } else { "+Inf".to_string() };
+    }
+    let __sign = if __value.is_sign_negative() { "-" } else { "" };
+    let __shortest = if __single { format!("{:e}", __value.abs() as f32) } else { format!("{:e}", __value.abs()) };
+    let (__mantissa, __exponent_text) = __shortest.split_once('e').unwrap();
+    let __digits: String = __mantissa.chars().filter(|__c| __c.is_ascii_digit()).collect();
+    let __exponent: i32 = __exponent_text.parse().unwrap();
+    if __exponent < -4 || __exponent >= 6 {
+        let mut __text = String::from(__sign);
+        __text.push_str(&__digits[..1]);
+        if __digits.len() > 1 {
+            __text.push('.');
+            __text.push_str(&__digits[1..]);
+        }
+        __text.push('e');
+        __text.push(if __exponent < 0 { '-' } else { '+' });
+        __text.push_str(&format!("{:02}", __exponent.abs()));
+        return __text;
+    }
+    if __exponent < 0 {
+        return format!("{}0.{}{}", __sign, "0".repeat((-__exponent - 1) as usize), __digits);
+    }
+    let __whole = (__exponent + 1) as usize;
+    if __digits.len() <= __whole {
+        return format!("{}{}{}", __sign, __digits, "0".repeat(__whole - __digits.len()));
+    }
+    format!("{}{}.{}", __sign, &__digits[..__whole], &__digits[__whole..])
+}
+
+// A value inside a slice or a map prints as fmt prints it: a float through
+// go_float_string, anything else through its Display. The element type may
+// borrow, so it is recognized by name rather than by TypeId.
+fn go_display_value<T: Display>(__value: &T) -> String {
+    let __name = std::any::type_name::<T>();
+    if __name == "f64" {
+        // T is f64.
+        return go_float_string(unsafe { *(__value as *const T as *const f64) }, false);
+    }
+    if __name == "f32" {
+        // T is f32.
+        return go_float_string(unsafe { *(__value as *const T as *const f32) } as f64, true);
+    }
+    __value.to_string()
+}
+
 /// Go calls the functions of a statement from left to right: the map or the
 /// index of the target first, then the value or what is appended.
 fn main() {
+    go_install_panic_exit();
     let mut order = Rc::new(RefCell::new(Some("".to_string())));
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(1i64))))]))));
-    let mut order_closure_clone = order.clone(); let mut key = Rc::new(RefCell::new(Some(Box::new(move || -> Rc<RefCell<Option<String>>> {
+    let mut order_closure_clone = order.clone(); let mut key = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<String>>> {
+        let mut order_closure_clone = order_closure_clone.clone();
         { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"key ".to_string()); };
         Rc::new(RefCell::new(Some("a".to_string())))
-    }) as Box<dyn FnMut() -> Rc<RefCell<Option<String>>>>)));
-    let mut order_closure_clone = order.clone(); let mut operand = Rc::new(RefCell::new(Some(Box::new(move || -> i64 {
+    }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>)));
+    let mut order_closure_clone = order.clone(); let mut operand = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
+        let mut order_closure_clone = order_closure_clone.clone();
         { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"operand ".to_string()); };
         5
-    }) as Box<dyn FnMut() -> i64>)));
-    let m_closure_clone = m.clone(); let mut order_closure_clone = order.clone(); let mut pick = Rc::new(RefCell::new(Some(Box::new(move || -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {
+    }) as Rc<dyn Fn() -> i64>)));
+    let m_closure_clone = m.clone(); let mut order_closure_clone = order.clone(); let mut pick = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {
+        let mut order_closure_clone = order_closure_clone.clone();
         { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"map ".to_string()); };
         return m_closure_clone.clone();
-    }) as Box<dyn FnMut() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>)));
-    { let __map_holder = { let __f_ptr: *mut Box<dyn FnMut() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>> = { let mut __f_guard = pick.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }.clone(); let __key = { let __map_key_holder = { let __f_ptr: *mut Box<dyn FnMut() -> Rc<RefCell<Option<String>>>> = { let mut __f_guard = key.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> Rc<RefCell<Option<String>>>> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }.clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); drop(__map_key_guard); __cloned }; let __rhs = { let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = operand.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap(); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
+    }) as Rc<dyn Fn() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>)));
+    { let __map_operand = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>> = pick.borrow().as_ref().unwrap().clone(); (__f)() }; { let __map_holder = __map_operand.clone(); let __key = { let __map_key_holder = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = key.borrow().as_ref().unwrap().clone(); (__f)() }.clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __rhs = { let __f: Rc<dyn Fn() -> i64> = operand.borrow().as_ref().unwrap().clone(); (__f)() }; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); }; };
     println!("{} {} {}", format!("{}", "compound map assignment:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 
     let mut lists = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<i64>>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(vec![1i64]))))]))));
-    let mut order_closure_clone = order.clone(); let mut value = Rc::new(RefCell::new(Some(Box::new(move || -> i64 {
+    let mut order_closure_clone = order.clone(); let mut value = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
+        let mut order_closure_clone = order_closure_clone.clone();
         { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"value ".to_string()); };
         2
-    }) as Box<dyn FnMut() -> i64>)));
+    }) as Rc<dyn Fn() -> i64>)));
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
-    { let __map_key = { let __map_key_holder = { let __f_ptr: *mut Box<dyn FnMut() -> Rc<RefCell<Option<String>>>> = { let mut __f_guard = key.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> Rc<RefCell<Option<String>>>> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }.clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); drop(__map_key_guard); __cloned }; let __map_value = { let __slice = { let __map_holder = lists.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().unwrap().get(&{ let __map_key_holder = { let __f_ptr: *mut Box<dyn FnMut() -> Rc<RefCell<Option<String>>>> = { let mut __f_guard = key.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> Rc<RefCell<Option<String>>>> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }.clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); drop(__map_key_guard); __cloned }).cloned().unwrap_or_else(|| Rc::new(RefCell::new(None))) }; let __append_value = { let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = value.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }; let mut __appended = (*__slice.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }; (*lists.borrow_mut().as_mut().unwrap()).insert(__map_key, __map_value); };
+    { let __map_key = { let __map_key_holder = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = key.borrow().as_ref().unwrap().clone(); (__f)() }.clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = { let __slice = { let __map_holder = lists.clone(); let __lookup_key = &{ let __map_key_holder = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = key.borrow().as_ref().unwrap().clone(); (__f)() }.clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(__lookup_key).cloned()).unwrap_or_else(|| Rc::new(RefCell::new(None))) }; let __append_value = { let __f: Rc<dyn Fn() -> i64> = value.borrow().as_ref().unwrap().clone(); (__f)() }; let mut __appended = (*__slice.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }; (*lists.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {}", format!("{}", "append to a slice in a map:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&{ let __map_holder = lists.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) })));
 
     let mut grid = Rc::new(RefCell::new(Some(vec![vec![1i64]])));
-    let mut order_closure_clone = order.clone(); let mut idx = Rc::new(RefCell::new(Some(Box::new(move || -> i64 {
+    let mut order_closure_clone = order.clone(); let mut idx = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
+        let mut order_closure_clone = order_closure_clone.clone();
         { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"index ".to_string()); };
         0
-    }) as Box<dyn FnMut() -> i64>)));
+    }) as Rc<dyn Fn() -> i64>)));
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
-    { let __idx = ({ let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = idx.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }) as usize; let __rhs = { let __append_idx = ({ let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = idx.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }) as usize; let __append_value = { let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = value.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }; let mut __appended = (*grid.borrow().as_ref().unwrap())[__append_idx].clone(); __appended.push(__append_value); __appended }; (*grid.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    { let __idx = ({ let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __rhs = { let __append_idx = ({ let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __append_value = { let __f: Rc<dyn Fn() -> i64> = value.borrow().as_ref().unwrap().clone(); (__f)() }; let mut __appended = (*grid.borrow().as_ref().unwrap())[__append_idx].clone(); __appended.push(__append_value); __appended }; (*grid.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {} {}", format!("{}", "append to an element:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*grid.borrow().as_ref().unwrap())[(0) as usize].clone().len()));
 
     let mut s = Rc::new(RefCell::new(Some(vec![1i64, 2i64])));
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
-    { let __idx = ({ let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = idx.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }) as usize; let __rhs = { let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = value.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }; (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    { let __idx = ({ let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __rhs = { let __f: Rc<dyn Fn() -> i64> = value.borrow().as_ref().unwrap().clone(); (__f)() }; (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {} {}", format!("{}", "element assignment:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));
 
-    let mut order_closure_clone = order.clone(); let s_closure_clone = s.clone(); let mut get = Rc::new(RefCell::new(Some(Box::new(move || -> Rc<RefCell<Option<Vec<i64>>>> {
+    let mut order_closure_clone = order.clone(); let s_closure_clone = s.clone(); let mut get = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<Vec<i64>>>> {
+        let mut order_closure_clone = order_closure_clone.clone();
         { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"slice ".to_string()); };
         return s_closure_clone.clone();
-    }) as Box<dyn FnMut() -> Rc<RefCell<Option<Vec<i64>>>>>)));
+    }) as Rc<dyn Fn() -> Rc<RefCell<Option<Vec<i64>>>>>)));
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
-    { let __seq = { let __f_ptr: *mut Box<dyn FnMut() -> Rc<RefCell<Option<Vec<i64>>>>> = { let mut __f_guard = get.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> Rc<RefCell<Option<Vec<i64>>>>> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }.clone(); let __idx = ({ let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = idx.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }) as usize; let __rhs = { let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = value.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }; (*__seq.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    { let __seq = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<Vec<i64>>>>> = get.borrow().as_ref().unwrap().clone(); (__f)() }.clone(); let __idx = ({ let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __rhs = { let __f: Rc<dyn Fn() -> i64> = value.borrow().as_ref().unwrap().clone(); (__f)() }; (*__seq.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {} {}", format!("{}", "element of what a function returned:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));
 
     let mut table = Rc::new(RefCell::new(Some(vec![vec![1i64, 2i64], vec![3i64, 4i64]])));
-    let mut order_closure_clone = order.clone(); let table_closure_clone = table.clone(); let mut getTable = Rc::new(RefCell::new(Some(Box::new(move || -> Rc<RefCell<Option<Vec<Vec<i64>>>>> {
+    let mut order_closure_clone = order.clone(); let table_closure_clone = table.clone(); let mut getTable = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<Vec<Vec<i64>>>>> {
+        let mut order_closure_clone = order_closure_clone.clone();
         { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"table ".to_string()); };
         return table_closure_clone.clone();
-    }) as Box<dyn FnMut() -> Rc<RefCell<Option<Vec<Vec<i64>>>>>>)));
+    }) as Rc<dyn Fn() -> Rc<RefCell<Option<Vec<Vec<i64>>>>>>)));
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
-    { let __seq = { let __f_ptr: *mut Box<dyn FnMut() -> Rc<RefCell<Option<Vec<Vec<i64>>>>>> = { let mut __f_guard = getTable.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> Rc<RefCell<Option<Vec<Vec<i64>>>>>> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }.clone(); let __outer_idx = ({ let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = idx.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }) as usize; let __idx = ({ let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = idx.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }) as usize; let __rhs = { let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = value.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }; (*__seq.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
+    { let __seq = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<Vec<Vec<i64>>>>>> = getTable.borrow().as_ref().unwrap().clone(); (__f)() }.clone(); let __outer_idx = ({ let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __idx = ({ let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __rhs = { let __f: Rc<dyn Fn() -> i64> = value.borrow().as_ref().unwrap().clone(); (__f)() }; (*__seq.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     println!("{} {} {}", format!("{}", "element of a slice of slices that a function returned:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*table.borrow().as_ref().unwrap())[(0) as usize].clone()[(0) as usize].clone()));
 
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
-    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = s.clone(); let __append_values = vec![{ let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = value.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }, { let __f_ptr: *mut Box<dyn FnMut() -> i64> = { let mut __f_guard = idx.borrow_mut(); __f_guard.as_mut().unwrap() as *mut Box<dyn FnMut() -> i64> }; let __f = unsafe { &mut *__f_ptr }; (*__f)() }]; let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); Rc::new(RefCell::new(Some(__appended))) })); *s.borrow_mut() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = s.clone(); let __append_values = vec![{ let __f: Rc<dyn Fn() -> i64> = value.borrow().as_ref().unwrap().clone(); (__f)() }, { let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }]; let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); Rc::new(RefCell::new(Some(__appended))) })); *s.borrow_mut() = __slice_header; };
     println!("{} {} {}", format!("{}", "append:".to_string()), format!("{}", { let __v = (*order.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));
+
+        // []byte(word) makes its slice before clear runs, so the write goes
+        // into that slice and word is left empty.
+    let mut word = Rc::new(RefCell::new(Some("a".to_string())));
+    let mut word_closure_clone = word.clone(); let mut clear = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
+        let mut word_closure_clone = word_closure_clone.clone();
+        { let new_val = "".to_string(); *word_closure_clone.borrow_mut() = Some(new_val); };
+        0
+    }) as Rc<dyn Fn() -> i64>)));
+    { let __seq = Rc::new(RefCell::new(Some(((*word.borrow().as_ref().unwrap())).as_bytes().to_go_slice()))).clone(); let __idx = ({ let __f: Rc<dyn Fn() -> i64> = clear.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __rhs = ('b' as u8) as u8; (*__seq.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {}", format!("{}", "element of a converted string:".to_string()), format!("{}", (*word.borrow().as_ref().unwrap()).len()));
 }

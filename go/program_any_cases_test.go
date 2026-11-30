@@ -3,8 +3,28 @@ package main
 import (
 	"go/token"
 	"go/types"
+	"strings"
 	"testing"
 )
+
+func TestSharedAnyRuntimeRegistryErasesCallerTypes(t *testing.T) {
+	helpers := (&HelperTracker{needsGoAnyRuntimeOps: true}).GenerateSharedStdlibHelperModule()
+	for _, want := range []string{
+		"pub fn go_register_any_runtime_type<T: Any + 'static>",
+		"pub fn go_format_registered_any(value: &dyn Any) -> Option<String>",
+		"pub fn go_clone_registered_any(value: &dyn Any) -> Option<Box<dyn Any>>",
+		"pub fn go_registered_any_type_name(value: &dyn Any) -> Option<&'static str>",
+		"pub fn go_registered_any_is_error(value: &dyn Any) -> bool",
+		"pub fn go_registered_any_error(value: &dyn Any) -> Option<std::rc::Rc<dyn std::error::Error>>",
+	} {
+		if !strings.Contains(helpers, want) {
+			t.Fatalf("shared any registry missing %q:\n%s", want, helpers)
+		}
+	}
+	if strings.Contains(helpers, "Point") || strings.Contains(helpers, "callerError") {
+		t.Fatalf("shared registry must not name caller-defined types:\n%s", helpers)
+	}
+}
 
 func TestAnyPayloadGoTypeIsShareable(t *testing.T) {
 	intType, stringType := types.Typ[types.Int], types.Typ[types.String]
@@ -50,7 +70,7 @@ func TestAnyPayloadTypeUsesOnlyStandardNames(t *testing.T) {
 		{"Rc<RefCell<Option<Box<dyn StdError>>>>", true},
 		{"Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>>", true},
 		{"Arc<std::sync::Mutex<Option<Vec<String>>>>", true},
-		{"Rc<RefCell<Option<Box<dyn FnMut(i32) -> i32 + 'static>>>>", true},
+		{"Rc<RefCell<Option<Rc<dyn Fn(i32) -> i32 + 'static>>>>", true},
 		// A type a package declares is a different type in every other crate,
 		// or no type at all.
 		{"Point", false},

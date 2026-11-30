@@ -2,6 +2,7 @@ package main
 
 import (
 	"go/types"
+	"strconv"
 	"strings"
 )
 
@@ -16,13 +17,42 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 	}
 	switch t := types.Unalias(typ).(type) {
 	case *types.Named:
+		if _, isStruct := t.Underlying().(*types.Struct); isStruct {
+			if anonymous, local := functionLocalStructRustType(t); local && anonymous != "" {
+				// A struct type declared in a function prints as the
+				// anonymous struct it is written as (#413).
+				return anyFormatArm{expr: `format!("{}", v)`, fields: true}, true
+			}
+		}
 		if anyFormatTypeIsLocalStruct(t) {
-			return anyFormatArm{expr: `format!("{}", v)`, text: typeHasGoStringMethod(t) || isConcreteGoErrorValue(t)}, true
+			text := typeHasGoStringMethod(t) || isConcreteGoErrorValue(t)
+			return anyFormatArm{expr: `format!("{}", v)`, text: text, fields: !text}, true
 		}
 		if anyFormatTypeIsLocalNamedBasic(t) {
 			return anyFormatArm{expr: `format!("{}", v)`, text: typeHasGoStringMethod(t) || isConcreteGoErrorValue(t), namedBasic: true}, true
 		}
+		if anyFormatTypeIsLocalNamedCollection(t) && typeHasGoStringMethod(t) {
+			// A named slice, array or map with a String method: its
+			// Display calls String (DEV-234).
+			return anyFormatArm{expr: `format!("{}", v)`, text: true}, true
+		}
+		if anyFormatTypeIsLocalNamedCollection(t) && !isConcreteGoErrorValue(t) && namedCollectionHasGeneratedDisplay(t) {
+			// A named slice, array or map prints through the Display of
+			// its newtype, as the typed print path does.
+			return anyFormatArm{expr: `format!("{}", v)`}, true
+		}
 	case *types.Pointer:
+		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeHasGoStringMethod(t.Elem()) {
+			// A pointer to a named slice, array or map with a
+			// value-receiver String method prints through the method, as
+			// the pointee does; fmt prints a nil one as <nil>, since the
+			// method cannot be called on it.
+			var expr strings.Builder
+			expr.WriteString("match (*v")
+			WriteBorrowMethod(&expr, false)
+			expr.WriteString(`).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`)
+			return anyFormatArm{expr: expr.String(), text: true}, true
+		}
 		if anyFormatTypeIsLocalStruct(t.Elem()) {
 			var expr strings.Builder
 			if typeHasGoStringMethod(t) || isConcreteGoErrorValue(t) {
@@ -53,12 +83,79 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 		if anyFormatElemImplementsDisplay(t.Elem()) {
 			return anyFormatArm{expr: "format_slice(v)", needsFormatSlice: true}, true
 		}
+		if expr, ok := anyFormatNestedAnySliceExpr(t); ok {
+			return anyFormatArm{expr: expr}, true
+		}
+	case *types.Array:
+		// An array of scalars is boxed as the Rust array itself.
+		if anyArrayHasCloneableScalars(t) && anyFormatElemImplementsDisplay(t.Elem()) {
+			_, flat := types.Unalias(t.Elem()).(*types.Basic)
+			return anyFormatArm{expr: "format_slice_values(&v[..])", needsFormatSlice: true, elements: flat}, true
+		}
+	case *types.Struct:
+		// An anonymous struct has a Display that prints as %v and %+v do.
+		if _, ok := anonymousStructRustType(t); ok {
+			return anyFormatArm{expr: `format!("{}", v)`, fields: true}, true
+		}
 	case *types.Map:
 		if anyFormatKeyIsOrderedBasic(t.Key()) && anyFormatElemImplementsDisplay(t.Elem()) {
 			return anyFormatArm{expr: "format_map(v)", needsFormatMap: true}, true
 		}
+		// map[string]any: each value prints as a value inside the map, as
+		// the typed print path prints the map (#431).
+		if anyFormatKeyIsOrderedBasic(t.Key()) && isEmptyInterfaceType(t.Elem()) {
+			return anyFormatArm{expr: "format_any_map(v)", needsFormatMap: true}, true
+		}
+		// map[string][]int: each slice prints through its Display, and a
+		// nil one as [], as the typed print path prints it.
+		if slice, ok := types.Unalias(t.Elem()).(*types.Slice); ok && anyFormatKeyIsOrderedBasic(t.Key()) && anyFormatElemImplementsDisplay(slice.Elem()) {
+			return anyFormatArm{expr: `format_map_nil(v, "[]")`, needsFormatMap: true}, true
+		}
 	}
 	return anyFormatArm{}, false
+}
+
+// anyFormatNestedAnySliceExpr prints a [][]any, or a deeper slice of []any
+// rows, boxed as its handle: each row as format_any_slice prints one, in
+// brackets of the outer slice's own (#374). The rows are copied out of the
+// handle first, so an element's String method may read the same slice; the
+// copy is a GoSlice header that shares the rows, so it needs GoSlice mode.
+func anyFormatNestedAnySliceExpr(t *types.Slice) (string, bool) {
+	if !goSliceModeEnabled() {
+		return "", false
+	}
+	depth := 0
+	elem := types.Type(t)
+	for {
+		slice, ok := types.Unalias(elem).(*types.Slice)
+		if !ok {
+			return "", false
+		}
+		if isEmptyInterfaceType(slice.Elem()) {
+			break
+		}
+		depth++
+		elem = slice.Elem()
+	}
+	if depth == 0 {
+		return "", false
+	}
+	var rows func(value string, level int) string
+	rows = func(value string, level int) string {
+		row := "__any_row_" + strconv.Itoa(level)
+		cell := "format!(\"[{}]\", " + row + ".iter().map(|__e| format_any_nested(__e.as_ref())).collect::<Vec<String>>().join(\" \"))"
+		if level < depth {
+			cell = rows(row, level+1)
+		}
+		return "format!(\"[{}]\", " + value + ".iter().map(|" + row + "| " + cell + ").collect::<Vec<String>>().join(\" \"))"
+	}
+	var expr strings.Builder
+	expr.WriteString("{ let __any_rows_copy = { let __any_rows_guard = v")
+	WriteBorrowMethod(&expr, false)
+	expr.WriteString("; (*__any_rows_guard).clone() }; match __any_rows_copy { Some(__any_rows) => ")
+	expr.WriteString(rows("__any_rows", 1))
+	expr.WriteString(`, None => "[]".to_string() } }`)
+	return expr.String(), true
 }
 
 // anyFormatTypeIsLocalStruct reports whether typ is a struct type declared at
@@ -76,16 +173,56 @@ func anyFormatTypeIsLocalStruct(typ types.Type) bool {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg {
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	// A struct of another package translated from source has the same
+	// Display, exported or not: a dependency can hand out a value of its
+	// unexported struct type, and the program box it (#358).
+	if pkg := named.Obj().Pkg(); pkg != typeInfo.pkg && !anyFormatPackageIsTranslated(pkg) {
 		return false
 	}
 	return named.Obj().Parent() == named.Obj().Pkg().Scope()
+}
+
+// anyFormatPackageIsTranslated reports whether pkg is a package of the
+// program that is translated from source, whose types get the Display impls
+// the program's own types get.
+func anyFormatPackageIsTranslated(pkg *types.Package) bool {
+	if pkg == nil || isStubBackedStdlibPackagePath(pkg.Path()) {
+		return false
+	}
+	ctx := GetTranspileContext()
+	if ctx == nil || ctx.PackageMapping == nil {
+		return false
+	}
+	_, ok := ctx.PackageMapping[pkg.Path()]
+	return ok
 }
 
 // anyFormatTypeIsLocalNamedBasic reports whether typ is a type the package
 // declares with a basic underlying type, "type Level int". Its newtype
 // implements Display: through String when the type has one, otherwise as
 // the value it holds, which is how Go prints both (DEV-47).
+// anyFormatTypeIsLocalNamedCollection reports whether typ is a named slice,
+// array or map type of the package being written.
+func anyFormatTypeIsLocalNamedCollection(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+	if args := named.TypeArgs(); args != nil && args.Len() > 0 {
+		return false
+	}
+	switch named.Underlying().(type) {
+	case *types.Slice, *types.Array, *types.Map:
+	default:
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	return typeInfo != nil && typeInfo.pkg != nil && named.Obj().Pkg() == typeInfo.pkg
+}
+
 func anyFormatTypeIsLocalNamedBasic(typ types.Type) bool {
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
@@ -99,10 +236,19 @@ func anyFormatTypeIsLocalNamedBasic(typ types.Type) bool {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg {
+	if typeInfo == nil || typeInfo.pkg == nil {
 		return false
 	}
-	return named.Obj().Parent() == named.Obj().Pkg().Scope()
+	// A package translated from source gives its types the same Display, as
+	// time does time.Duration, and an unexported one too: a dependency can
+	// hand out a value of its unexported type, as func New() tally does,
+	// and the program box it (#358).
+	if pkg := named.Obj().Pkg(); pkg != typeInfo.pkg && isStubBackedStdlibPackagePath(pkg.Path()) {
+		return false
+	}
+	// One declared in a function is a newtype as well when it is hoisted
+	// to the top level.
+	return named.Obj().Parent() == named.Obj().Pkg().Scope() || localScalarTypeIsHoisted(named.Obj())
 }
 
 func anyFormatElemImplementsDisplay(typ types.Type) bool {
@@ -110,7 +256,9 @@ func anyFormatElemImplementsDisplay(typ types.Type) bool {
 		return basic.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) != 0 &&
 			basic.Info()&types.IsUntyped == 0
 	}
-	return anyFormatTypeIsLocalStruct(typ)
+	// A defined basic type, type tally int, has a Display that prints as Go
+	// does, through its String method when it has one.
+	return anyFormatTypeIsLocalStruct(typ) || anyFormatTypeIsLocalNamedBasic(typ)
 }
 
 // anyFormatKeyIsOrderedBasic reports whether typ is a key type format_map can

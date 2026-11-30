@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -113,6 +114,9 @@ func localNamedInterfaceTypeNameFromTypes(typ types.Type) (string, bool) {
 	if typ == nil {
 		return "", false
 	}
+	if isGoErrorType(typ) {
+		return "", false
+	}
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok || named.Obj() == nil {
 		return "", false
@@ -130,6 +134,9 @@ func localNamedInterfaceTypeNameFromTypes(typ types.Type) (string, bool) {
 
 func transpiledNamedInterfaceTypeNameFromTypes(typ types.Type) (string, bool) {
 	if typ == nil {
+		return "", false
+	}
+	if isGoErrorType(typ) {
 		return "", false
 	}
 	named, ok := types.Unalias(typ).(*types.Named)
@@ -697,19 +704,53 @@ func getStructSignature(structType *ast.StructType) string {
 		if nestedStruct, ok := field.Type.(*ast.StructType); ok {
 			// For nested anonymous structs, include their full signature
 			sig.WriteString(getStructSignature(nestedStruct))
+		} else if typ := anonymousStructFieldType(field.Type); typ != nil {
+			// The field's type, so that struct{ v *Node } and
+			// struct{ v *int } are two Rust structs. The kind of syntax
+			// node alone, *ast.StarExpr for both, made them one.
+			sig.WriteString(types.TypeString(typ, nil))
 		} else {
-			// For other types, just use the type string representation
-			sig.WriteString(fmt.Sprintf("%T", field.Type))
+			sig.WriteString(types.ExprString(field.Type))
 		}
 	}
 	sig.WriteString("}")
 	return sig.String()
 }
 
+// anonymousStructGoTypes holds the Go type of each registered anonymous
+// struct's syntax, so that two spellings of one type, such as
+// struct{ f func(a int) } and struct{ f func(b int) }, are one Rust struct.
+// It is keyed by syntax node: anonymousStructs, which names the nodes, is
+// the current package's.
+var anonymousStructGoTypes = map[*ast.StructType]types.Type{}
+
+// anonymousStructNameForGoType is the current package's anonymous struct of
+// a type identical to typ, in the order the structs were named.
+func anonymousStructNameForGoType(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	best := ""
+	for name, node := range anonymousStructs {
+		registered, ok := anonymousStructGoTypes[node]
+		if !ok || !types.Identical(typ, registered) {
+			continue
+		}
+		if best == "" || len(name) < len(best) || (len(name) == len(best) && name < best) {
+			best = name
+		}
+	}
+	return best
+}
+
 // generateAnonymousStructType generates a unique type name for an anonymous struct
 func generateAnonymousStructType(structType *ast.StructType) string {
 	// Check if we've already generated a type for this struct signature
 	sig := getStructSignature(structType)
+	goType := anonymousStructFieldType(structType)
+	if typeName := anonymousStructNameForGoType(goType); typeName != "" {
+		anonymousStructTypeMap[sig] = typeName
+	}
 	if typeName, exists := anonymousStructTypeMap[sig]; exists {
 		if _, registered := structDefs[typeName]; !registered {
 			registerStructDef(typeName, structType)
@@ -730,6 +771,9 @@ func generateAnonymousStructType(structType *ast.StructType) string {
 	typeName := fmt.Sprintf("AnonymousStruct%d", anonymousStructCounter)
 	anonymousStructs[typeName] = structType
 	anonymousStructTypeMap[sig] = typeName
+	if goType != nil {
+		anonymousStructGoTypes[structType] = goType
+	}
 	if anonymousStructModuleNames == nil {
 		anonymousStructModuleNames = make(map[string]string)
 	}
@@ -749,11 +793,39 @@ func generateAnonymousStructType(structType *ast.StructType) string {
 	return typeName
 }
 
-// lookupAnonymousStructName finds the anonymous struct name for a *types.Struct
-// by matching field names against registered anonymous structs.
+func anonymousStructFieldType(expr ast.Expr) types.Type {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil
+	}
+	return typeInfo.GetType(expr)
+}
+
+// lookupAnonymousStructName finds the anonymous struct name for a *types.Struct:
+// the registered anonymous struct of the identical type, or else the first,
+// by name, whose field names match.
 func lookupAnonymousStructName(structType *types.Struct) string {
+	names := make([]string, 0, len(anonymousStructs))
+	for anonName := range anonymousStructs {
+		names = append(names, anonName)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if len(names[i]) != len(names[j]) {
+			return len(names[i]) < len(names[j])
+		}
+		return names[i] < names[j]
+	})
+	if anonName := anonymousStructNameForGoType(structType); anonName != "" {
+		return anonName
+	}
+	for _, anonName := range names {
+		if typ := anonymousStructFieldType(anonymousStructs[anonName]); typ != nil && types.Identical(typ, structType) {
+			return anonName
+		}
+	}
 	numFields := structType.NumFields()
-	for anonName, anonAST := range anonymousStructs {
+	for _, anonName := range names {
+		anonAST := anonymousStructs[anonName]
 		// Count AST fields (expand grouped names)
 		astFieldCount := 0
 		for _, field := range anonAST.Fields.List {
@@ -850,6 +922,15 @@ func GoTypeToRust(expr ast.Expr) string {
 	if _, isChan := expr.(*ast.ChanType); isChan {
 		return baseType
 	}
+	// Nor is an alias of one from another package, producer.Stream for
+	// type Stream = <-chan int, which a local alias's IsTypeAlias covers.
+	if typ, ok := typeInfoTypeForTypeExpr(expr); ok {
+		if _, isAlias := typ.(*types.Alias); isAlias {
+			if _, isChan := types.Unalias(typ).(*types.Chan); isChan {
+				return baseType
+			}
+		}
+	}
 
 	// Bare sync helper types handle synchronization internally. Other sync
 	// package values, such as sync.Map, still use normal Go field handles.
@@ -941,13 +1022,7 @@ func generateClosureType(funcType *ast.FuncType) string {
 
 	// Build the closure type
 	paramsStr := strings.Join(paramTypes, ", ")
-	if NeedsConcurrentWrapper() {
-		// For concurrent code, closures need Send + Sync.
-		return fmt.Sprintf("Box<dyn FnMut(%s) -> %s + Send + Sync>", paramsStr, returnType)
-	} else {
-		// For single-threaded code, no Send + Sync requirement.
-		return fmt.Sprintf("Box<dyn FnMut(%s) -> %s>", paramsStr, returnType)
-	}
+	return funcValueRustType(paramsStr, returnType)
 }
 
 func fixedArrayLengthFromTypeInfo(arrayType *ast.ArrayType) (int64, bool) {
@@ -1019,6 +1094,10 @@ func goTypeToRustBase(expr ast.Expr) string {
 			typeInfo := GetTypeInfo()
 			if typeInfo != nil {
 				typ := typeInfo.GetType(t)
+				_, isAlias := typ.(*types.Alias)
+				if !isAlias && isGoErrorType(typ) {
+					return rustErrorPayloadType()
+				}
 				if rustType, ok := goTypeParamNameToRust(typ); ok {
 					return rustType
 				}
@@ -1038,6 +1117,9 @@ func goTypeToRustBase(expr ast.Expr) string {
 		if len(t.Methods.List) == 0 {
 			return rustAnyTraitObject()
 		}
+		if typeInfo := GetTypeInfo(); typeInfo != nil && isGoErrorType(typeInfo.GetType(t)) {
+			return rustErrorPayloadType()
+		}
 		return "Unknown"
 	case *ast.ArrayType:
 		elemType := goCollectionElemTypeToRust(t.Elt)
@@ -1054,6 +1136,9 @@ func goTypeToRustBase(expr ast.Expr) string {
 		return "Vec<" + elemType + ">"
 	case *ast.MapType:
 		TrackImport("BTreeMap")
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			NoteMapValueType(typeInfo.GetType(t.Value))
+		}
 		keyType := goMapKeyTypeToRustBase(t.Key)
 		valueType := GoTypeToRust(t.Value)
 		return "BTreeMap<" + keyType + ", " + valueType + ">"
@@ -1117,7 +1202,7 @@ func goTypeToRustBase(expr ast.Expr) string {
 					return rustName
 				}
 			}
-			if ident.Name == "sync" {
+			if isSyncPackageIdent(ident) {
 				switch t.Sel.Name {
 				case "WaitGroup":
 					NeedWaitGroup()
@@ -1168,10 +1253,6 @@ func goTypeToRustBase(expr ast.Expr) string {
 			if ident.Name == "context" && t.Sel.Name == "CancelCauseFunc" {
 				NeedGoContext()
 				return "GoCancelCauseFunc"
-			}
-			if goPackageImports[ident.Name] == "regexp" && t.Sel.Name == "Regexp" {
-				NeedRegexp()
-				return "GoRegexp"
 			}
 			if isStdlibPackage(goPackageImports[ident.Name]) {
 				if named, ok := namedTypeForTypeExpr(t); ok {
@@ -1258,8 +1339,9 @@ func goMapKeyTypeToRustBase(expr ast.Expr) string {
 		}
 	}
 	if isEmptyInterfaceExpr(expr) {
-		NeedGoPtrKey()
-		return "GoLocalPtrKey<" + rustAnyTraitObject() + ">"
+		// map[any]V keys by the value the interface holds (#440).
+		NeedGoAnyKey()
+		return "GoAnyKey"
 	}
 	return goTypeToRustBase(expr)
 }
@@ -1332,12 +1414,15 @@ func zeroValueForGoType(expr ast.Expr) string {
 		if t.Len != nil {
 			if typeInfo := GetTypeInfo(); typeInfo != nil {
 				if array, ok := types.Unalias(typeInfo.GetType(t)).(*types.Array); ok {
+					if isUnnamedMapType(array.Elem()) {
+						return arrayZeroValueFromFn(array.Len(), collectionElementZeroValue(array.Elem()))
+					}
 					return arrayZeroValueFromFn(array.Len(), zeroValueForGoType(t.Elt))
 				}
 			}
 			return "std::array::from_fn(|_| " + zeroValueForGoType(t.Elt) + ")"
 		}
-		return "vec![]"
+		return bareSliceZeroValue()
 	case *ast.MapType:
 		TrackImport("BTreeMap")
 		return "BTreeMap::new()"
@@ -1395,18 +1480,13 @@ func zeroValueForTypesType(typ types.Type) string {
 		if _, isSlice := types.Unalias(named.Underlying()).(*types.Slice); isSlice {
 			return "Default::default()"
 		}
-		if mapType, isMap := types.Unalias(named.Underlying()).(*types.Map); isMap {
-			TrackImport("BTreeMap")
+		if _, isMap := types.Unalias(named.Underlying()).(*types.Map); isMap {
+			// The zero value of a defined map type is a nil map, as Go's
+			// m == nil says: len and reads see no entries, and a write panics.
 			var out strings.Builder
 			out.WriteString(goTypesNamedTypeToRust(named))
 			out.WriteString("(")
-			WriteWrapperPrefix(&out)
-			out.WriteString("BTreeMap::<")
-			out.WriteString(goTypesMapKeyToRust(mapType.Key()))
-			out.WriteString(", ")
-			out.WriteString(goTypesMapValueToRust(mapType.Elem()))
-			out.WriteString(">::new()")
-			WriteWrapperSuffix(&out)
+			WriteWrappedNone(&out)
 			out.WriteString(")")
 			return out.String()
 		}
@@ -1416,7 +1496,7 @@ func zeroValueForTypesType(typ types.Type) string {
 			out.WriteString("(")
 			WriteWrapperPrefix(&out)
 			out.WriteString("std::array::from_fn(|_| ")
-			out.WriteString(zeroValueForTypesType(array.Elem()))
+			out.WriteString(collectionElementZeroValue(array.Elem()))
 			out.WriteString(")")
 			WriteWrapperSuffix(&out)
 			out.WriteString(")")
@@ -1447,13 +1527,16 @@ func zeroValueForTypesType(typ types.Type) string {
 		}
 		return "Default::default()"
 	case *types.Slice:
-		return "vec![]"
+		return bareSliceZeroValue()
 	case *types.Array:
-		return arrayZeroValueFromFn(t.Len(), zeroValueForTypesType(t.Elem()))
+		return arrayZeroValueFromFn(t.Len(), collectionElementZeroValue(t.Elem()))
 	case *types.Map:
 		TrackImport("BTreeMap")
 		return "BTreeMap::new()"
 	case *types.Pointer:
+		if bareMutexPointerType(typ) {
+			return "GoMutex::nil()"
+		}
 		trackWrapperImports()
 		return GetOuterWrapperType() + "::new(" + GetInnerWrapperType() + "::new(None))"
 	default:
@@ -1520,6 +1603,19 @@ func zeroValueForBasicType(t *types.Basic) string {
 	}
 }
 
+// isSyncPackageIdent reports whether ident, the package of a qualified type
+// name, names the sync package, imported under any name: s.Mutex with sync
+// imported as s is sync.Mutex (#398). go/types decides it: the ident's
+// object is the package name it uses.
+func isSyncPackageIdent(ident *ast.Ident) bool {
+	typeInfo := GetTypeInfo()
+	if ident == nil || typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	pkgName, ok := typeInfo.info.Uses[ident].(*types.PkgName)
+	return ok && pkgName.Imported() != nil && pkgName.Imported().Path() == "sync"
+}
+
 // isSyncParam checks if a type expression is sync.WaitGroup, sync.Mutex,
 // sync.Once, or pointers to them.
 func isSyncParam(expr ast.Expr) bool {
@@ -1527,7 +1623,7 @@ func isSyncParam(expr ast.Expr) bool {
 		return isSyncParam(star.X)
 	}
 	if sel, ok := expr.(*ast.SelectorExpr); ok {
-		if ident, ok := sel.X.(*ast.Ident); ok && ident.Name == "sync" {
+		if ident, ok := sel.X.(*ast.Ident); ok && isSyncPackageIdent(ident) {
 			return isBareSyncTypeName(sel.Sel.Name)
 		}
 	}
@@ -1559,14 +1655,29 @@ func goCollectionElemTypeToRust(expr ast.Expr) string {
 	if ident, ok := expr.(*ast.Ident); ok && ident.Name == "error" {
 		return GoTypeToRust(expr)
 	}
-	if typeInfo := GetTypeInfo(); typeInfo != nil {
-		typ := typeInfo.GetType(expr)
+	typeInfo := GetTypeInfo()
+	var typ types.Type
+	if typeInfo != nil {
+		typ = typeInfo.GetType(expr)
 		if goTypeParamHasOrderedConstraint(typ) {
 			return goTypeToRustBase(expr)
 		}
 		if _, ok := types.Unalias(typ).(*types.TypeParam); ok {
 			return GoTypeToRust(expr)
 		}
+		// A map is a reference: an element of an unnamed map type is the
+		// map's handle, as a map value and a struct field of map type
+		// are, so the element and every copy of it share the map (#318).
+		// A defined map type is a newtype over the handle already.
+		if _, ok := types.Unalias(typ).(*types.Map); ok {
+			return GoTypeToRust(expr)
+		}
+	}
+	if _, ok := expr.(*ast.MapType); ok && typ == nil {
+		// Whether the element is the map's handle is decided from its type;
+		// a missing type is a loader bug, so the element type does not
+		// build rather than guess the representation.
+		return "/* ERROR: type info required for a map element */ GoTypeInfoRequiredForMapElement"
 	}
 	if _, ok := goTypeParamTraitConstraintNameFromExpr(expr); ok {
 		return GoTypeToRust(expr)
@@ -1632,6 +1743,10 @@ func isGoSyncOnceNamedType(typ types.Type) bool {
 
 // goTypesTypeToRust converts a go/types.Type to the base Rust type string (unwrapped)
 func goTypesTypeToRust(t types.Type) string {
+	_, isAlias := t.(*types.Alias)
+	if !isAlias && isGoErrorType(t) {
+		return rustErrorPayloadType()
+	}
 	if rustType, ok := goTypeParamNameToRust(t); ok {
 		return rustType
 	}
@@ -1665,6 +1780,11 @@ func goTypesTypeToRust(t types.Type) string {
 			return goTypesNamedTypeToRust(named)
 		}
 		if _, isMap := types.Unalias(named.Underlying()).(*types.Map); isMap {
+			return goTypesNamedTypeToRust(named)
+		}
+		// A defined array type is a newtype over the array's cell, as its
+		// literals and declarations write it.
+		if _, isArray := types.Unalias(named.Underlying()).(*types.Array); isArray {
 			return goTypesNamedTypeToRust(named)
 		}
 	}
@@ -1739,6 +1859,7 @@ func goTypesTypeToRust(t types.Type) string {
 		return outerWrapper + "<" + innerWrapper + "<Option<" + goTypesTypeToRust(ut.Elem()) + ">>>"
 	case *types.Map:
 		TrackImport("BTreeMap")
+		NoteMapValueType(ut.Elem())
 		return "BTreeMap<" + goTypesMapKeyToRust(ut.Key()) + ", " + goTypesMapValueToRust(ut.Elem()) + ">"
 	case *types.Chan:
 		NeedGoChannel()
@@ -1749,6 +1870,9 @@ func goTypesTypeToRust(t types.Type) string {
 		}
 		if anonName := lookupAnonymousStructName(ut); anonName != "" {
 			return anonName
+		}
+		if aliasName := packageStructAliasName(ut); aliasName != "" {
+			return aliasName
 		}
 		return "/* unknown struct */"
 	case *types.Interface:
@@ -1789,6 +1913,11 @@ func goTypesCollectionElemTypeToRust(t types.Type) string {
 	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(t); ok {
 		return goTypesTypeToRustWrapped(t)
 	}
+	// An element of map type is the map's handle (#318), as in
+	// goCollectionElemTypeToRust.
+	if _, ok := types.Unalias(t).(*types.Map); ok {
+		return goTypesTypeToRustWrapped(t)
+	}
 	return goTypesTypeToRust(t)
 }
 
@@ -1803,6 +1932,14 @@ func goTypesGoPtrElemTypeToRust(t types.Type) string {
 	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(t); ok {
 		return goTypesTypeToRust(t)
 	}
+	// A GoPtr to a defined array type points at the array itself, as an
+	// unsafe.Pointer conversion gives it, not at the newtype around its
+	// cell.
+	if named, ok := types.Unalias(t).(*types.Named); ok && (named.Obj() == nil || named.Obj().Pkg() == nil || !isStdlibPackage(named.Obj().Pkg().Path())) {
+		if array, ok := types.Unalias(named.Underlying()).(*types.Array); ok {
+			return "[" + goTypesCollectionElemTypeToRust(array.Elem()) + "; " + strconv.FormatInt(array.Len(), 10) + "]"
+		}
+	}
 	return goTypesCollectionElemTypeToRust(t)
 }
 
@@ -1812,6 +1949,14 @@ func goTypesChannelElemTypeToRust(t types.Type) string {
 	}
 	if rustType, ok := interfaceChannelElemTypeToRust(t); ok {
 		return rustType
+	}
+	if rustType, ok := funcChannelElemTypeToRust(t); ok {
+		return rustType
+	}
+	// A channel of maps carries the maps' handles, so the receiver gets
+	// the map that was sent and a nil map stays nil (#346).
+	if isUnnamedMapType(t) {
+		return goTypesTypeToRustWrapped(t)
 	}
 	return goTypesTypeToRust(t)
 }
@@ -1834,8 +1979,9 @@ func goTypesMapKeyToRust(t types.Type) string {
 		return "GoLocalPtrKey<" + rustLocalInterfaceTraitObject(ifaceName) + ">"
 	}
 	if isEmptyInterfaceType(t) {
-		NeedGoPtrKey()
-		return "GoLocalPtrKey<" + rustAnyTraitObject() + ">"
+		// map[any]V keys by the value the interface holds (#440).
+		NeedGoAnyKey()
+		return "GoAnyKey"
 	}
 	if _, ok := t.(*types.Alias); ok {
 		return goTypesTypeToRust(types.Unalias(t))
@@ -1997,11 +2143,6 @@ func goTypesKnownStdlibNamedTypeToRust(t types.Type) (string, bool) {
 			NeedGoContext()
 			return "GoCancelCauseFunc", true
 		}
-	case "regexp":
-		if obj.Name() == "Regexp" {
-			NeedRegexp()
-			return "GoRegexp", true
-		}
 	}
 	return "", false
 }
@@ -2044,15 +2185,15 @@ func rustTypeNameForImportedPackagePath(pkgPath, name string) (string, bool) {
 		if crateName, ok := ctx.PackageMapping[pkgPath]; ok {
 			TrackGeneratedCrateDependency(crateName)
 			if moduleName := importedPackageTypeModuleName(ctx, pkgPath, name); moduleName != "" {
-				return crateName + "::" + moduleName + "::" + RustTypeNameForUse(name), true
+				return crateName + "::" + moduleName + "::" + RustTypeNameForPackageUse(pkgPath, name), true
 			}
-			return crateName + "::" + RustTypeNameForUse(name), true
+			return crateName + "::" + RustTypeNameForPackageUse(pkgPath, name), true
 		}
 	}
 	if isStdlibPackage(pkgPath) {
 		return "", false
 	}
-	return RustCrateNameForGoImportPath(pkgPath) + "::" + RustTypeNameForUse(name), true
+	return RustCrateNameForGoImportPath(pkgPath) + "::" + RustTypeNameForPackageUse(pkgPath, name), true
 }
 
 func importedPackageTypeModuleName(ctx *TranspileContext, pkgPath, name string) string {
@@ -2245,10 +2386,7 @@ func signatureToBoxDynFnWithIndexedParamShape(sig *types.Signature, paramType fu
 	}
 
 	paramsStr := strings.Join(paramTypes, ", ")
-	if NeedsConcurrentWrapper() {
-		return fmt.Sprintf("Box<dyn FnMut(%s) -> %s + Send + Sync>", paramsStr, returnType)
-	}
-	return fmt.Sprintf("Box<dyn FnMut(%s) -> %s>", paramsStr, returnType)
+	return funcValueRustType(paramsStr, returnType)
 }
 
 func signatureToGoPtrAwareBoxDynFn(sig *types.Signature, infos map[int]goPtrResultInfo, paramType func(types.Type) string) string {
@@ -2278,4 +2416,14 @@ func signatureToGoParamBoxDynFn(sig *types.Signature) string {
 // type annotation to take it from.
 func arrayZeroValueFromFn(n int64, elemZero string) string {
 	return fmt.Sprintf("std::array::from_fn::<_, %d, _>(|_| %s)", n, elemZero)
+}
+
+// bareSliceZeroValue is the zero value of a slice held bare, such as an
+// element of a [][]byte or a [256][]byte: the nil slice. A std Vec has no
+// nil state, so without GoSlice it is an empty Vec.
+func bareSliceZeroValue() string {
+	if goSliceModeEnabled() {
+		return "Vec::nil()"
+	}
+	return "vec![]"
 }

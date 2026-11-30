@@ -29,6 +29,13 @@ type programAnyCases struct {
 	cloneTypes map[string]bool
 	formatArms map[string]anyFormatArm
 	typeNames  map[string]string
+	// eqTypes are the comparison kinds of the shared payload types, which
+	// go_any_values_eq and a map[any] key's order compare (#440).
+	eqTypes map[string]string
+	// unhashableTypes name the shared payload types no map[any] key can
+	// hold, as Go's panic for one names them: a package that only receives
+	// such a value from another one panics on keying a map with it too.
+	unhashableTypes map[string]string
 
 	// currentPackage is the import path of the dependency being translated.
 	// It is empty while the main package is translated.
@@ -42,6 +49,11 @@ type programAnyCases struct {
 	// packages that import it, so a later package can add a case that an
 	// earlier helper was written without.
 	written map[string]*programAnyCasesWritten
+
+	// runtimeOps says at least one generated non-standard-library dependency
+	// can consume a caller-defined dynamic type. Single-crate programs do not
+	// need the erased registry or its fallback calls.
+	runtimeOps bool
 }
 
 type programAnyCasesWritten struct {
@@ -55,11 +67,18 @@ var currentProgramAnyCases *programAnyCases
 
 func beginProgramAnyCases() {
 	currentProgramAnyCases = &programAnyCases{
-		cloneTypes: make(map[string]bool),
-		formatArms: make(map[string]anyFormatArm),
-		typeNames:  make(map[string]string),
-		written:    make(map[string]*programAnyCasesWritten),
+		cloneTypes:      make(map[string]bool),
+		formatArms:      make(map[string]anyFormatArm),
+		typeNames:       make(map[string]string),
+		eqTypes:         make(map[string]string),
+		written:         make(map[string]*programAnyCasesWritten),
+		unhashableTypes: make(map[string]string),
+		runtimeOps:      true,
 	}
+}
+
+func programAnyRuntimeOpsEnabled() bool {
+	return currentProgramAnyCases != nil && currentProgramAnyCases.runtimeOps
 }
 
 func endProgramAnyCases() {
@@ -91,6 +110,60 @@ func recordProgramAnyCase(rustType string, arm anyFormatArm, hasArm bool, goName
 			shared.typeNames[rustType] = goName
 		}
 	}
+}
+
+// recordProgramAnyEqType adds how two boxed values of a shared payload type
+// compare, kind as anyPayloadEqKind gives it, to the program's shared set: a
+// package that only receives such a value from another one compares it too.
+func recordProgramAnyEqType(rustType string, kind string) {
+	shared := currentProgramAnyCases
+	if shared == nil || kind == "" || !shared.takesPart() || !anyPayloadTypeUsesOnlyStandardNames(rustType) {
+		return
+	}
+	shared.eqTypes[rustType] = kind
+}
+
+// recordProgramAnyUnhashableType adds a shared payload type that no
+// map[any] key can hold, with what Go calls it, to the program's shared set.
+func recordProgramAnyUnhashableType(rustType string, goName string) {
+	shared := currentProgramAnyCases
+	if shared == nil || goName == "" || !shared.takesPart() || !anyPayloadTypeUsesOnlyStandardNames(rustType) {
+		return
+	}
+	shared.unhashableTypes[rustType] = goName
+}
+
+// unhashableTypesFor returns the payload types ht's map[any] key panics
+// for: its own, plus the shared ones. It never changes ht's own map.
+func (shared *programAnyCases) unhashableTypesFor(ht *HelperTracker) map[string]string {
+	if !shared.takesPart() || !ht.needsGoAnyKey || len(shared.unhashableTypes) == 0 {
+		return ht.anyUnhashableTypes
+	}
+	unhashable := make(map[string]string, len(shared.unhashableTypes)+len(ht.anyUnhashableTypes))
+	for rustType, goName := range shared.unhashableTypes {
+		unhashable[rustType] = goName
+	}
+	for rustType, goName := range ht.anyUnhashableTypes {
+		unhashable[rustType] = goName
+	}
+	return unhashable
+}
+
+// eqTypesFor returns the comparison kinds to write into ht's equality and
+// map[any] key helpers: its own, plus the shared ones. It never changes
+// ht's own map.
+func (shared *programAnyCases) eqTypesFor(ht *HelperTracker) map[string]string {
+	if !shared.takesPart() || !(ht.needsAnyEq || ht.needsGoAnyKey) || len(shared.eqTypes) == 0 {
+		return ht.anyEqTypes
+	}
+	eqTypes := make(map[string]string, len(shared.eqTypes)+len(ht.anyEqTypes))
+	for rustType, kind := range shared.eqTypes {
+		eqTypes[rustType] = kind
+	}
+	for rustType, kind := range ht.anyEqTypes {
+		eqTypes[rustType] = kind
+	}
+	return eqTypes
 }
 
 // casesFor returns the cases to write into ht's helpers: its own, plus the

@@ -149,53 +149,92 @@ type HelperTracker struct {
 	needsFormatNestedPointerSliceWrapped bool
 	needsFormatAny                       bool
 	needsFormatAnySlice                  bool
+	needsFormatAnyMap                    bool
 	needsFormatAnyNested                 bool
-	needsAnyEq                           bool
-	needsAnyClone                        bool
-	needsPanicRecover                    bool
-	needsGoValueClone                    bool
-	needsGoTypeParamFieldClone           bool
-	needsGoComparable                    bool
-	needsGoConstStrEq                    bool
-	needsGoAnyTypeMetadata               bool
-	needsEmbeddedOwnerRegistry           bool
-	needsGoByteSequence                  bool
-	needsGoInteger                       bool
-	needsGoChannel                       bool
-	needsWaitGroup                       bool
-	needsGoMutex                         bool
-	needsGoRWMutex                       bool
-	needsGoOnce                          bool
-	needsGoAtomicPointer                 bool
-	needsGoTypeName                      bool
-	needsGoErrorChain                    bool
-	needsGoSprintf                       bool
-	needsGoSprintfSpread                 bool
-	needsBase64                          bool
-	needsSha256                          bool
-	needsHexFormat                       bool
-	needsStrconvFormat                   bool
-	needsUrl                             bool
-	needsRegexp                          bool
-	needsJsonEscape                      bool
-	needsOsFile                          bool
-	needsOsArgs                          bool
-	needsSliceElemPtr                    bool
-	needsGoTime                          bool
-	needsGoTimer                         bool
-	needsGoAfter                         bool
-	needsGoTicker                        bool
-	needsGoTick                          bool
-	needsGoContext                       bool
-	needsGoRand                          bool
-	needsReflect                         bool
-	needsGoHttpResponse                  bool
-	needsGoPtrKey                        bool
-	needsGoAnyPtrKey                     bool
+	// needsFormatPlusFlag asks for go_format_plus, the flag %+v sets while
+	// it prints a value an interface holds (#330). One flag serves every
+	// crate, so with a shared stub crate it is defined there.
+	needsFormatPlusFlag bool
+	// formatPlusFlagShared says the shared stub crate defines that flag
+	// for this crate, whose format_any still reads it.
+	formatPlusFlagShared bool
+	needsAnyEq           bool
+	// needsGoAnyKey asks for GoAnyKey, the key of a map[any]V (#440).
+	needsGoAnyKey              bool
+	needsAnyClone              bool
+	needsAnyHandleCopy         bool
+	needsPanicRecover          bool
+	needsPanicExit             bool
+	needsGoPointerError        bool
+	needsGoWriteBack           bool
+	needsReceiverHandles       bool
+	needsGoValueClone          bool
+	needsGoTypeParamFieldClone bool
+	needsGoComparable          bool
+	needsGoConstStrEq          bool
+	needsGoAnyTypeMetadata     bool
+	needsGoAnyRuntimeOps       bool
+	// needsAnyPointerFormatter says a run-time registration of a pointer
+	// type formats it with go_format_any_pointer.
+	needsAnyPointerFormatter   bool
+	needsEmbeddedOwnerRegistry bool
+	needsGoByteSequence        bool
+	needsGoInteger             bool
+	needsGoTimeRuntime         bool
+	needsGoChannelIdentity     bool
+	needsGoChannel             bool
+	needsGoSelectSend          bool
+	needsWaitGroup             bool
+	needsGoMutex               bool
+	needsGoRWMutex             bool
+	needsGoOnce                bool
+	needsGoAtomicPointer       bool
+	needsGoTypeName            bool
+	needsGoFloatString         bool
+	needsGoDisplayValue        bool
+	needsGoComplexDisplay      bool // the program has complex numbers
+	needsGoFloatSliceDisplay   bool // a map holds []float64 or []float32 values
+	needsGoErrorChain          bool
+	needsGoSprintf             bool
+	needsGoFmtScan             bool
+	needsGoSprintfSpread       bool
+	needsBase64                bool
+	needsSha256                bool
+	needsHexFormat             bool
+	needsStrconvFormat         bool
+	needsUrl                   bool
+	needsJsonEscape            bool
+	needsGoNilAny              bool
+	needsGoSliceAppendCopying  bool
+	needsGoFuncValue           bool
+	needsOsArgs                bool
+	needsSliceElemPtr          bool
+	needsGoTime                bool
+	needsGoTimer               bool
+	needsGoAfter               bool
+	needsGoTicker              bool
+	needsGoTick                bool
+	needsGoContext             bool
+	needsGoRand                bool
+	needsReflect               bool
+	needsGoHttpResponse        bool
+	needsGoPtrKey              bool
+	needsGoAnyPtrKey           bool
 	// omitGoSlice is set on the copy that leaves out the helpers a shared
 	// stub crate provides; GoSlice is one of them.
 	omitGoSlice   bool
 	anyCloneTypes map[string]bool
+	// anyUnhashableTypes maps the payload type of a value the program
+	// boxes that Go cannot hash, a slice, map, func or a struct holding
+	// one, to its Go name, which a map[any] key of it panics with.
+	anyUnhashableTypes map[string]string
+	// anyChanTypes holds the payload types of the channels the program
+	// boxes, which a map[any] key orders by the channel's identity.
+	anyChanTypes map[string]bool
+	// anyEqTypes maps the payload type of a comparable value boxed into an
+	// interface to how go_any_values_eq compares two of them: "value" with
+	// its Go equality, "pointer" by address (#423).
+	anyEqTypes map[string]string
 	// anyTypeNames maps the Rust payload type of a value boxed into an empty
 	// interface to the name Go's %T prints for it.
 	anyTypeNames map[string]string
@@ -223,6 +262,13 @@ type anyFormatArm struct {
 	// Level int". A format known only at run time formats that value for any
 	// verb the type's own text does not take.
 	namedBasic bool
+	// fields says the value is a struct whose Display writes the field
+	// names when asked for the alternate form, which is how %+v prints it.
+	fields bool
+	// elements says the value is an array of basic values, boxed as the Rust
+	// array. A format known only at run time applies a verb such as %q or
+	// %x to each element, as it does for a slice.
+	elements bool
 }
 
 var generatingPublicHelpers bool
@@ -233,6 +279,8 @@ func (ht *HelperTracker) withoutSharedStdlibHelpers() *HelperTracker {
 	}
 	helperCopy := *ht
 	helperCopy.needsGoChannel = false
+	helperCopy.needsGoChannelIdentity = false
+	helperCopy.needsGoSelectSend = false
 	helperCopy.needsGoContext = false
 	helperCopy.needsGoTime = false
 	if helperCopy.needsGoValueClone && len(helperCopy.anyCloneTypes) == 0 {
@@ -242,7 +290,15 @@ func (ht *HelperTracker) withoutSharedStdlibHelpers() *HelperTracker {
 	helperCopy.needsGoTypeParamFieldClone = false
 	helperCopy.needsGoComparable = false
 	helperCopy.needsGoAnyTypeMetadata = false
+	helperCopy.needsGoAnyRuntimeOps = false
+	if helperCopy.needsFormatPlusFlag {
+		helperCopy.needsFormatPlusFlag = false
+		helperCopy.formatPlusFlagShared = true
+	}
 	helperCopy.needsEmbeddedOwnerRegistry = false
+	// One store of receiver hints serves every crate: a call in one crate
+	// hands the handle to a method of another.
+	helperCopy.needsReceiverHandles = false
 	helperCopy.needsGoAnyPtrKey = false
 	helperCopy.omitGoSlice = true
 	return &helperCopy
@@ -266,9 +322,13 @@ func (ht *HelperTracker) sharedStdlibHelpersOnly() *HelperTracker {
 	if ht == nil {
 		return nil
 	}
-	helperCopy := &HelperTracker{}
+	helperCopy := &HelperTracker{needsGoSelectSend: ht.needsGoSelectSend}
 	if ht.needsGoChannel || ht.needsGoContext {
 		helperCopy.needsGoChannel = true
+	}
+	if ht.needsGoChannelIdentity {
+		helperCopy.needsGoChannel = true
+		helperCopy.needsGoChannelIdentity = true
 	}
 	if ht.needsGoContext {
 		helperCopy.needsGoContext = true
@@ -289,8 +349,17 @@ func (ht *HelperTracker) sharedStdlibHelpersOnly() *HelperTracker {
 	if ht.needsGoAnyTypeMetadata {
 		helperCopy.needsGoAnyTypeMetadata = true
 	}
+	if ht.needsGoAnyRuntimeOps {
+		helperCopy.needsGoAnyRuntimeOps = true
+	}
+	if ht.needsFormatPlusFlag {
+		helperCopy.needsFormatPlusFlag = true
+	}
 	if ht.needsEmbeddedOwnerRegistry {
 		helperCopy.needsEmbeddedOwnerRegistry = true
+	}
+	if ht.needsReceiverHandles {
+		helperCopy.needsReceiverHandles = true
 	}
 	if ht.needsGoRWMutex {
 		helperCopy.needsGoRWMutex = true
@@ -315,15 +384,38 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if shared := currentProgramAnyCases; shared != nil {
 		anyCloneTypes, anyFormatArms, anyTypeNames = shared.casesFor(ht)
 	}
+	if ht.needsGoAnyKey && len(ht.anyChanTypes) > 0 {
+		// A map[any] key copies the channel it holds, its handle, as Go
+		// copies a channel value.
+		withChans := make(map[string]bool, len(anyCloneTypes)+len(ht.anyChanTypes))
+		for rustType := range anyCloneTypes {
+			withChans[rustType] = true
+		}
+		for rustType := range ht.anyChanTypes {
+			withChans[rustType] = true
+		}
+		anyCloneTypes = withChans
+	}
 
 	// format_any prints boxed slices and maps through the typed formatters,
 	// so it needs them even when no typed print site asked for them.
-	needsFormatAnyPointer := false
+	needsFormatAnyPointer := ht.needsAnyPointerFormatter
 	if ht.needsFormatAny {
 		for _, arm := range anyFormatArms {
 			ht.needsFormatMap = ht.needsFormatMap || arm.needsFormatMap
 			ht.needsFormatSlice = ht.needsFormatSlice || arm.needsFormatSlice
 			needsFormatAnyPointer = needsFormatAnyPointer || arm.needsFormatPointer
+			// An arm another package registered, such as the []any one,
+			// can print its elements through format_any_nested.
+			if strings.Contains(arm.expr, "format_any_nested(") {
+				ht.needsFormatAnyNested = true
+			}
+			// A map[string]any another package registered prints through
+			// format_any_map, which copies each value out first.
+			if strings.Contains(arm.expr, "format_any_map(") {
+				ht.needsFormatAnyMap = true
+				ht.needsAnyClone = true
+			}
 		}
 	}
 	if needsFormatAnyPointer {
@@ -357,24 +449,76 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if ht.needsFormatAny {
 		// format_any_slice prints its elements as nested values, and only a
 		// pointer case makes that differ from format_any.
-		needsNestedEntry := ht.needsFormatAnyNested || (needsFormatAnyPointer && ht.needsFormatAnySlice)
-		generateAnyFormatter(&result, anyFormatArms, needsFormatAnyPointer, needsNestedEntry)
+		needsNestedEntry := ht.needsFormatAnyNested || (needsFormatAnyPointer && (ht.needsFormatAnySlice || ht.needsFormatAnyMap))
+		plusFlag := ht.needsFormatPlusFlag || ht.formatPlusFlagShared
+		generateAnyFormatter(&result, anyFormatArms, needsFormatAnyPointer, needsNestedEntry, programAnyRuntimeOpsEnabled(), plusFlag, ht.needsGoComplexDisplay)
 	}
 
 	if ht.needsFormatAnySlice {
 		generateAnySliceFormatter(&result, needsFormatAnyPointer)
 	}
 
-	if ht.needsAnyEq {
-		generateAnyEquality(&result)
+	if ht.needsFormatAnyMap {
+		generateAnyMapFormatter(&result, needsFormatAnyPointer)
 	}
 
-	if ht.needsAnyClone {
-		generateAnyClone(&result, anyCloneTypes)
+	eqTypes := ht.anyEqTypes
+	unhashableTypes := ht.anyUnhashableTypes
+	if shared := currentProgramAnyCases; shared != nil {
+		eqTypes = shared.eqTypesFor(ht)
+		unhashableTypes = shared.unhashableTypesFor(ht)
+	}
+	if ht.needsAnyEq {
+		generateAnyEquality(&result, eqTypes)
+	}
+
+	if ht.needsGoAnyKey {
+		generateGoAnyKey(&result, eqTypes, unhashableTypes, ht.anyChanTypes, ht.needsGoComplexDisplay)
+	}
+
+	if ht.needsGoNilAny {
+		generateGoNilAny(&result)
+	}
+
+	if ht.needsGoSliceAppendCopying {
+		generateGoSliceAppendCopying(&result)
+	}
+
+	if ht.needsGoFuncValue {
+		generateGoFuncValue(&result)
+	}
+
+	if ht.needsAnyClone || ht.needsAnyHandleCopy {
+		generateAnyClone(&result, anyCloneTypes, ht.needsAnyHandleCopy, ht.needsGoComplexDisplay)
 	}
 
 	if ht.needsPanicRecover {
 		generatePanicRecoverHelper(&result)
+	}
+
+	if ht.needsPanicExit {
+		boxed := NeedsConcurrentWrapper() || ht.needsPanicRecover
+		generatePanicExitHelper(&result, boxed, boxed && ht.needsFormatAny && NeedsConcurrentWrapper())
+	}
+
+	if ht.needsPanicRecover || ht.needsPanicExit {
+		visibility := ""
+		if generatingPublicHelpers {
+			visibility = "pub "
+		}
+		writeGoRuntimeErrorText(&result, visibility)
+	}
+
+	if ht.needsGoPointerError {
+		generateGoPointerError(&result)
+	}
+
+	if ht.needsGoWriteBack {
+		generateGoWriteBack(&result)
+	}
+
+	if ht.needsReceiverHandles {
+		generateReceiverHandleHints(&result)
 	}
 
 	if ht.needsGoValueClone {
@@ -396,6 +540,12 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if ht.needsGoAnyTypeMetadata {
 		generateGoAnyTypeMetadata(&result)
 	}
+	if ht.needsGoAnyRuntimeOps {
+		generateGoAnyRuntimeOps(&result)
+	}
+	if ht.needsFormatPlusFlag {
+		generateFormatPlusFlag(&result)
+	}
 
 	if ht.needsEmbeddedOwnerRegistry {
 		generateEmbeddedOwnerRegistry(&result)
@@ -409,8 +559,15 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateGoInteger(&result)
 	}
 
+	if ht.needsGoTimeRuntime {
+		generateGoTimeRuntime(&result)
+	}
+
 	if ht.needsGoChannel {
-		generateGoChannelHelper(&result, ht.needsGoTypeParamFieldClone)
+		generateGoChannelHelper(&result, ht.needsGoTypeParamFieldClone, ht.needsGoChannelIdentity)
+		if ht.needsGoSelectSend {
+			result.WriteString(goSelectSendHelper)
+		}
 	}
 
 	if ht.needsWaitGroup {
@@ -434,7 +591,11 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsGoTypeName {
-		generateGoTypeNameHelper(&result, anyTypeNames)
+		generateGoTypeNameHelper(&result, anyTypeNames, programAnyRuntimeOpsEnabled())
+	}
+
+	if ht.needsGoFloatString || ht.needsGoDisplayValue || ht.needsFormatAny || ht.needsFormatSlice || ht.needsFormatMap {
+		generateGoFloatStringHelper(&result, ht.needsGoComplexDisplay, ht.needsGoFloatSliceDisplay)
 	}
 
 	if ht.needsGoErrorChain {
@@ -442,7 +603,11 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsGoSprintf {
-		generateGoSprintf(&result, ht.needsGoSprintfSpread, anyFormatArms)
+		generateGoSprintf(&result, ht.needsGoSprintfSpread, anyFormatArms, ht.needsGoNilAny)
+	}
+
+	if ht.needsGoFmtScan {
+		generateGoFmtScan(&result)
 	}
 
 	if ht.needsBase64 {
@@ -465,16 +630,8 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateUrlHelper(&result)
 	}
 
-	if ht.needsRegexp {
-		generateRegexpHelper(&result)
-	}
-
 	if ht.needsJsonEscape {
 		generateJsonEscapeHelper(&result)
-	}
-
-	if ht.needsOsFile {
-		generateOsFileHelper(&result)
 	}
 
 	if ht.needsOsArgs {
@@ -538,17 +695,28 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsFormatSlice ||
 		ht.needsFormatAny ||
 		ht.needsFormatAnySlice ||
+		ht.needsFormatAnyMap ||
 		ht.needsAnyEq ||
+		ht.needsGoAnyKey ||
 		ht.needsAnyClone ||
+		ht.needsAnyHandleCopy ||
 		ht.needsPanicRecover ||
+		ht.needsPanicExit ||
+		ht.needsGoPointerError ||
+		ht.needsGoWriteBack ||
+		ht.needsReceiverHandles ||
 		ht.needsGoValueClone ||
 		ht.needsGoTypeParamFieldClone ||
 		ht.needsGoComparable ||
 		ht.needsGoConstStrEq ||
 		ht.needsGoAnyTypeMetadata ||
+		ht.needsGoAnyRuntimeOps ||
+		ht.needsFormatPlusFlag ||
+		ht.needsAnyPointerFormatter ||
 		ht.needsEmbeddedOwnerRegistry ||
 		ht.needsGoByteSequence ||
 		ht.needsGoInteger ||
+		ht.needsGoTimeRuntime ||
 		ht.needsGoChannel ||
 		ht.needsWaitGroup ||
 		ht.needsGoMutex ||
@@ -556,15 +724,18 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoOnce ||
 		ht.needsGoAtomicPointer ||
 		ht.needsGoTypeName ||
+		ht.needsGoFloatString ||
+		ht.needsGoDisplayValue ||
 		ht.needsGoErrorChain ||
 		ht.needsBase64 ||
 		ht.needsSha256 ||
 		ht.needsHexFormat ||
 		ht.needsStrconvFormat ||
 		ht.needsUrl ||
-		ht.needsRegexp ||
 		ht.needsJsonEscape ||
-		ht.needsOsFile ||
+		ht.needsGoNilAny ||
+		ht.needsGoSliceAppendCopying ||
+		ht.needsGoFuncValue ||
 		ht.needsSliceElemPtr ||
 		ht.needsGoTime ||
 		ht.needsGoTimer ||
@@ -647,7 +818,7 @@ func (ht *HelperTracker) ImportNames() []string {
 		add(goSliceImportNames...)
 	}
 	if ht.needsFormatMap {
-		add("format_map")
+		add("format_map", "format_map_nil")
 	}
 	if ht.needsFormatSlice {
 		add("format_slice", "format_slice_values", "format_slice_wrapped")
@@ -673,20 +844,44 @@ func (ht *HelperTracker) ImportNames() []string {
 	if ht.needsFormatAny {
 		add("format_any")
 	}
+	if ht.needsAnyPointerFormatter {
+		add("go_format_any_pointer")
+	}
 	if ht.needsFormatAnySlice {
 		add("format_any_slice", "format_any_variadic")
+	}
+	if ht.needsFormatAnyMap {
+		add("format_any_map")
 	}
 	if ht.needsFormatAnyNested {
 		add("format_any_nested")
 	}
+	if ht.needsGoAnyKey {
+		add("GoAnyKey")
+	}
 	if ht.needsAnyEq {
 		add("go_any_eq")
 	}
-	if ht.needsAnyClone {
-		add("go_any_clone")
+	if ht.needsAnyClone || ht.needsAnyHandleCopy {
+		add("go_any_clone", "go_any_try_clone")
 	}
+	if ht.needsAnyHandleCopy {
+		add("go_any_handle_copy", "go_any_store")
+	}
+	// Only main calls go_install_panic_exit, and main sees the helpers it
+	// includes without importing them, so the panic exit helpers are not
+	// imported into the other modules.
 	if ht.needsPanicRecover {
-		add("go_recover", "go_resume_unrecovered_panic", "go_store_panic_payload", "go_runtime_error_text")
+		add("go_recover", "go_resume_unrecovered_panic", "go_store_panic_payload", "go_runtime_error_text", "go_silence_panic_hook", "go_restore_panic_hook")
+	}
+	if ht.needsGoPointerError {
+		add("GoPointerError")
+	}
+	if ht.needsGoWriteBack {
+		add("GoWriteBack")
+	}
+	if ht.needsReceiverHandles {
+		add("go_set_receiver_handle", "go_take_receiver_handle", "go_hint_receiver", "go_hint_receiver_mut", "go_receiver_ptr", "go_receiver_ptr_mut")
 	}
 	if ht.needsGoValueClone {
 		add("GoValueClone")
@@ -703,6 +898,12 @@ func (ht *HelperTracker) ImportNames() []string {
 	if ht.needsGoAnyTypeMetadata {
 		add("GoAnyTypeMetadata", "go_any_type_metadata", "go_box_any_with_metadata", "go_register_any_type", "go_register_any_type_with_elem", "go_register_any_value_metadata")
 	}
+	if ht.needsFormatPlusFlag || ht.formatPlusFlagShared {
+		add("go_format_plus", "go_format_plus_active")
+	}
+	if ht.needsGoAnyRuntimeOps {
+		add("go_register_any_runtime_type", "go_format_registered_any", "go_clone_registered_any", "go_registered_any_type_name", "go_registered_any_is_error", "go_registered_any_error")
+	}
 	if ht.needsEmbeddedOwnerRegistry {
 		add("go_lookup_embedded_owner", "go_register_embedded_owner")
 	}
@@ -711,6 +912,12 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoInteger {
 		add("GoInteger", "go_integer_from_i128", "go_integer_cast", "go_integer_add_one", "go_integer_sub_one")
+	}
+	if ht.needsGoTimeRuntime {
+		add("go_time_runtime_nano")
+		if NeedsConcurrentWrapper() {
+			add("go_time_timer_start", "go_time_timer_stop", "go_time_timer_reset")
+		}
 	}
 	if ht.needsGoChannel {
 		add("GoChannel")
@@ -733,14 +940,26 @@ func (ht *HelperTracker) ImportNames() []string {
 	if ht.needsGoTypeName {
 		add(goTypeNameHelperRustName)
 	}
+	// format_any and the slice and map formatters call these themselves; a
+	// module only names go_float_string when it prints a float directly.
+	if ht.needsGoFloatString {
+		add("go_float_string")
+	}
+	// Code that prints a map's keys inline calls go_display_value itself.
+	if ht.needsGoDisplayValue {
+		add("go_display_value")
+	}
 	if ht.needsGoErrorChain {
 		add("GoWrapError", "go_error_wrap", "go_errors_join", "go_error_chain", "go_errors_unwrap", "go_errors_is")
 	}
 	if ht.needsGoSprintf {
-		add("go_sprintf")
+		add("go_sprintf", "GoFormatNil")
 	}
 	if ht.needsGoSprintfSpread {
 		add("go_sprintf_spread")
+	}
+	if ht.needsGoFmtScan {
+		add("go_fmt_scan", "GoScanError", "GoScanRunes", "GoScanRuneFns", "GoScanTarget", "go_scan_string_source", "go_scan_stdin_source")
 	}
 	if ht.needsBase64 {
 		add("go_base64_encode", "go_base64_decode", "go_base64_value")
@@ -757,14 +976,17 @@ func (ht *HelperTracker) ImportNames() []string {
 	if ht.needsUrl {
 		add("GoUrl", "go_url_parse")
 	}
-	if ht.needsRegexp {
-		add("GoRegexp", "go_regexp_find_all_string")
-	}
 	if ht.needsJsonEscape {
 		add("go_json_escape")
 	}
-	if ht.needsOsFile {
-		add("GoFile")
+	if ht.needsGoNilAny {
+		add(goNilAnyType)
+	}
+	if ht.needsGoSliceAppendCopying {
+		add("GoSliceAppendCopying")
+	}
+	if ht.needsGoFuncValue {
+		add("GoFuncValue")
 	}
 	if ht.needsSliceElemPtr {
 		add("GoPtr", "GoSliceElemPtr", "GoSliceElemRef", "GoSliceElemMutRef", "GoArrayElemPtr", "GoArrayElemRef", "GoArrayElemMutRef")
@@ -817,7 +1039,8 @@ func generateGoPtrKeyHelper(out *strings.Builder, name string, includeSliceElemP
 enum ` + name + `Repr<T> {
     Nil,
     Local(Arc<Mutex<Option<T>>>),
-    SliceElem(Arc<Mutex<Option<Vec<T>>>>, usize),
+    // The slice it was taken from, its index, and the element's address.
+    SliceElem(Arc<Mutex<Option<Vec<T>>>>, usize, (usize, usize)),
 }
 
 pub struct ` + name + `<T>(` + name + `Repr<T>);
@@ -827,7 +1050,7 @@ impl<T> Clone for ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => ` + name + `(` + name + `Repr::Nil),
             ` + name + `Repr::Local(value) => ` + name + `(` + name + `Repr::Local(value.clone())),
-            ` + name + `Repr::SliceElem(slice, index) => ` + name + `(` + name + `Repr::SliceElem(slice.clone(), *index)),
+            ` + name + `Repr::SliceElem(slice, index, __id) => ` + name + `(` + name + `Repr::SliceElem(slice.clone(), *index, *__id)),
         }
     }
 }
@@ -841,11 +1064,16 @@ impl<T> ` + name + `<T> {
         }
     }
 
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { ` + name + `(` + name + `Repr::Local(value)) }
+
     pub fn value(&self) -> Arc<Mutex<Option<T>>> {
         match &self.0 {
             ` + name + `Repr::Nil => Arc::new(Mutex::new(None)),
             ` + name + `Repr::Local(value) => value.clone(),
-            ` + name + `Repr::SliceElem(_, _) => panic!("pointer map key from slice element cannot be converted to a local pointer handle"),
+            ` + name + `Repr::SliceElem(_, _, _) => panic!("pointer map key from slice element cannot be converted to a local pointer handle"),
         }
     }
 
@@ -853,7 +1081,7 @@ impl<T> ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => (0, 0, 0),
             ` + name + `Repr::Local(value) => (1, Arc::as_ptr(value) as usize, 0),
-            ` + name + `Repr::SliceElem(slice, index) => (2, Arc::as_ptr(slice) as usize, *index),
+            ` + name + `Repr::SliceElem(_, _, __id) => (2, __id.0, __id.1),
         }
     }
 
@@ -863,7 +1091,7 @@ impl<T> ` + name + `<T> {
 impl<T: Clone> ` + name + `<T> {
     pub fn from_slice_elem(value: Option<GoSliceElemPtr<T>>) -> Self {
         match value {
-            Some(ptr) => ` + name + `(` + name + `Repr::SliceElem(ptr.slice.clone(), ptr.index)),
+            Some(ptr) => { let __id = ptr.identity(); ` + name + `(` + name + `Repr::SliceElem(ptr.slice.clone(), ptr.index, __id)) }
             None => ` + name + `(` + name + `Repr::Nil),
         }
     }
@@ -889,16 +1117,22 @@ impl<T> std::fmt::Display for ` + name + `<T> {
 			return
 		}
 		out.WriteString(`
-pub struct ` + name + `<T>(pub Arc<Mutex<Option<T>>>);
+// The pointer's cell, and whether it was a nil pointer, a cell that held
+// nothing, when the key was made: every nil pointer is one key (#441).
+pub struct ` + name + `<T>(pub Arc<Mutex<Option<T>>>, bool);
 
 impl<T> Clone for ` + name + `<T> {
-    fn clone(&self) -> Self { ` + name + `(self.0.clone()) }
+    fn clone(&self) -> Self { ` + name + `(self.0.clone(), self.1) }
 }
 
 impl<T> ` + name + `<T> {
-    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { ` + name + `(value) }
+    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); ` + name + `(value, __nil) }
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { ` + name + `(value, false) }
     pub fn value(&self) -> Arc<Mutex<Option<T>>> { self.0.clone() }
-    fn addr(&self) -> usize { Arc::as_ptr(&self.0) as usize }
+    fn addr(&self) -> usize { if self.1 { 0 } else { Arc::as_ptr(&self.0) as usize } }
 }
 
 impl<T> PartialEq for ` + name + `<T> {
@@ -926,7 +1160,8 @@ impl<T> std::fmt::Display for ` + name + `<T> {
 enum ` + name + `Repr<T> {
     Nil,
     Local(Rc<RefCell<Option<T>>>),
-    SliceElem(Rc<RefCell<Option<Vec<T>>>>, usize),
+    // The slice it was taken from, its index, and the element's address.
+    SliceElem(Rc<RefCell<Option<Vec<T>>>>, usize, (usize, usize)),
 }
 
 pub struct ` + name + `<T>(` + name + `Repr<T>);
@@ -936,7 +1171,7 @@ impl<T> Clone for ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => ` + name + `(` + name + `Repr::Nil),
             ` + name + `Repr::Local(value) => ` + name + `(` + name + `Repr::Local(value.clone())),
-            ` + name + `Repr::SliceElem(slice, index) => ` + name + `(` + name + `Repr::SliceElem(slice.clone(), *index)),
+            ` + name + `Repr::SliceElem(slice, index, __id) => ` + name + `(` + name + `Repr::SliceElem(slice.clone(), *index, *__id)),
         }
     }
 }
@@ -950,11 +1185,16 @@ impl<T> ` + name + `<T> {
         }
     }
 
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Rc<RefCell<Option<T>>>) -> Self { ` + name + `(` + name + `Repr::Local(value)) }
+
     pub fn value(&self) -> Rc<RefCell<Option<T>>> {
         match &self.0 {
             ` + name + `Repr::Nil => Rc::new(RefCell::new(None)),
             ` + name + `Repr::Local(value) => value.clone(),
-            ` + name + `Repr::SliceElem(_, _) => panic!("pointer map key from slice element cannot be converted to a local pointer handle"),
+            ` + name + `Repr::SliceElem(_, _, _) => panic!("pointer map key from slice element cannot be converted to a local pointer handle"),
         }
     }
 
@@ -962,7 +1202,7 @@ impl<T> ` + name + `<T> {
         match &self.0 {
             ` + name + `Repr::Nil => (0, 0, 0),
             ` + name + `Repr::Local(value) => (1, Rc::as_ptr(value) as usize, 0),
-            ` + name + `Repr::SliceElem(slice, index) => (2, Rc::as_ptr(slice) as usize, *index),
+            ` + name + `Repr::SliceElem(_, _, __id) => (2, __id.0, __id.1),
         }
     }
 
@@ -972,7 +1212,7 @@ impl<T> ` + name + `<T> {
 impl<T: Clone> ` + name + `<T> {
     pub fn from_slice_elem(value: Option<GoSliceElemPtr<T>>) -> Self {
         match value {
-            Some(ptr) => ` + name + `(` + name + `Repr::SliceElem(ptr.slice.clone(), ptr.index)),
+            Some(ptr) => { let __id = ptr.identity(); ` + name + `(` + name + `Repr::SliceElem(ptr.slice.clone(), ptr.index, __id)) }
             None => ` + name + `(` + name + `Repr::Nil),
         }
     }
@@ -998,16 +1238,22 @@ impl<T> std::fmt::Display for ` + name + `<T> {
 			return
 		}
 		out.WriteString(`
-pub struct ` + name + `<T>(pub Rc<RefCell<Option<T>>>);
+// The pointer's cell, and whether it was a nil pointer, a cell that held
+// nothing, when the key was made: every nil pointer is one key (#441).
+pub struct ` + name + `<T>(pub Rc<RefCell<Option<T>>>, bool);
 
 impl<T> Clone for ` + name + `<T> {
-    fn clone(&self) -> Self { ` + name + `(self.0.clone()) }
+    fn clone(&self) -> Self { ` + name + `(self.0.clone(), self.1) }
 }
 
 impl<T> ` + name + `<T> {
-    pub fn new(value: Rc<RefCell<Option<T>>>) -> Self { ` + name + `(value) }
+    pub fn new(value: Rc<RefCell<Option<T>>>) -> Self { let __nil = value.borrow().is_none(); ` + name + `(value, __nil) }
+    // A pointer to a variable whose zero value is a cell that holds
+    // nothing (a nil slice, map, interface or func) isn't nil when the
+    // variable is: its key keeps the cell's identity.
+    pub fn of_cell(value: Rc<RefCell<Option<T>>>) -> Self { ` + name + `(value, false) }
     pub fn value(&self) -> Rc<RefCell<Option<T>>> { self.0.clone() }
-    fn addr(&self) -> usize { Rc::as_ptr(&self.0) as usize }
+    fn addr(&self) -> usize { if self.1 { 0 } else { Rc::as_ptr(&self.0) as usize } }
 }
 
 impl<T> PartialEq for ` + name + `<T> {
@@ -1113,7 +1359,7 @@ fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce()
 // that prints says which of the two it is, and nothing is remembered between
 // calls: a String or Error method that prints starts at the top level again,
 // as it does in Go.
-func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyFormatArm, pointerArms bool, nestedEntry bool) {
+func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyFormatArm, pointerArms bool, nestedEntry bool, runtimeOps bool, plusFlag bool, complexValues bool) {
 	TrackImport("Any")
 	valueType := "&dyn Any"
 	if NeedsConcurrentWrapper() {
@@ -1139,9 +1385,16 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<i64>() {\n")
 	out.WriteString("        v.to_string()\n")
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<f64>() {\n")
-	out.WriteString("        v.to_string()\n")
+	out.WriteString("        go_float_string(*v, false)\n")
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<f32>() {\n")
-	out.WriteString("        v.to_string()\n")
+	out.WriteString("        go_float_string(*v as f64, true)\n")
+	if complexValues {
+		// (1+2i), as fmt prints a complex number.
+		for _, complex := range []string{"num::Complex<f64>", "num::Complex<f32>"} {
+			out.WriteString("    } else if let Some(v) = value.downcast_ref::<" + complex + ">() {\n")
+			out.WriteString("        go_display_value(v)\n")
+		}
+	}
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<String>() {\n")
 	out.WriteString("        v.clone()\n")
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<&str>() {\n")
@@ -1158,18 +1411,29 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 		rustTypes = append(rustTypes, rustType)
 	}
 	slices.Sort(rustTypes)
+	// The arms read the flag only where this crate can reach it.
+	plusV := plusFlag && packageFormatsWithPlusV()
 	for _, rustType := range rustTypes {
 		trackImportsForAnyPayloadType(rustType)
 		out.WriteString("    } else if let Some(v) = value.downcast_ref::<")
 		out.WriteString(rustType)
 		out.WriteString(">() {\n")
 		out.WriteString("        ")
-		out.WriteString(anyFormatArms[rustType].expr)
+		arm := anyFormatArms[rustType]
+		if plusV {
+			out.WriteString(anyFormatArmExprUnderPlusFlag(arm))
+		} else {
+			out.WriteString(arm.expr)
+		}
 		out.WriteString("\n")
 	}
 	// A value of a type with no case above cannot be printed yet. Stop
 	// with a message that says so: printing a placeholder would be a wrong
 	// answer that looks like a right one.
+	if runtimeOps {
+		out.WriteString("    } else if let Some(__go_text) = go_format_registered_any(value) {\n")
+		out.WriteString("        __go_text\n")
+	}
 	out.WriteString("    } else {\n")
 	out.WriteString("        panic!(\"go2rust: cannot print this value held in an interface: its type has no formatting case yet\")\n")
 	out.WriteString("    }\n")
@@ -1181,6 +1445,56 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 		out.WriteString("    format_any(value)\n")
 		out.WriteString("}\n")
 	}
+}
+
+// anyFormatArmExprUnderPlusFlag returns the expression of a format_any arm
+// that reads go_format_plus: a struct held in an interface prints its field
+// names under %+v, as its Display does when asked for {:#} (#330). Other
+// arms print as they do without the flag.
+func anyFormatArmExprUnderPlusFlag(arm anyFormatArm) string {
+	if arm.fields && !arm.text && arm.expr == `format!("{}", v)` {
+		return `if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }`
+	}
+	return arm.expr
+}
+
+// generateFormatPlusFlag writes the flag %+v sets while it prints a value
+// that an interface holds, or that holds interfaces: format_any prints a
+// struct in it with its field names while the flag is set (#330). Every
+// formatting operation sets the flag for what it prints, so a String method
+// that formats with %v inside a %+v sees its own verb. A guard puts the
+// flag back even when the print panics and a recover goes on.
+func generateFormatPlusFlag(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	fmt.Fprintf(out, `
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %%+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+%[1]sfn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+%[1]sfn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+`, visibility)
 }
 
 func sortedAnyCloneTypes(anyCloneTypes map[string]bool) []string {
@@ -1196,73 +1510,282 @@ func sortedAnyCloneTypes(anyCloneTypes map[string]bool) []string {
 
 func writeAnyCloneTypeArms(out *strings.Builder, anyCloneTypes map[string]bool, traitObject string) {
 	for _, rustType := range sortedAnyCloneTypes(anyCloneTypes) {
+		if rustType == "Vec<"+traitObject+">" {
+			if goSliceModeEnabled() {
+				// A boxed []any: a copy of the interface copies the slice's
+				// header, which shares its elements, as in Go. GoSlice's
+				// Clone needs no Clone of the elements.
+				out.WriteString("    if let Some(v) = value.downcast_ref::<" + rustType + ">() { return Some(Box::new(v.clone()) as " + traitObject + "); }\n")
+				continue
+			}
+			// A std Vec of interface values has no Clone, so each element
+			// is copied as an interface value.
+			out.WriteString("    if let Some(v) = value.downcast_ref::<" + rustType + ">() { return Some(Box::new(v.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<" + rustType + ">()) as " + traitObject + "); }\n")
+			continue
+		}
 		trackImportsForAnyPayloadType(rustType)
 		out.WriteString("    if let Some(v) = value.downcast_ref::<")
 		out.WriteString(rustType)
-		out.WriteString(">() { return Box::new(v.clone()) as ")
+		out.WriteString(">() { return Some(Box::new(v.clone()) as ")
 		out.WriteString(traitObject)
-		out.WriteString("; }\n")
+		out.WriteString("); }\n")
 	}
 }
 
-func generateAnyClone(out *strings.Builder, anyCloneTypes map[string]bool) {
+// generateAnyClone writes the copies of interface{} values. go_any_try_clone
+// copies a dynamic value whose type the program boxes; go_any_clone does the
+// same and stops the program for any other type. go_any_handle_copy and
+// go_any_store give a variable Go's copy of an interface value, the same
+// dynamic value in a cell of its own; a value whose type has no copy keeps
+// sharing the source's cell, as every interface copy did before.
+func generateAnyClone(out *strings.Builder, anyCloneTypes map[string]bool, withHandles bool, complexValues bool) {
 	TrackImport("Any")
 	visibility := ""
 	if generatingPublicHelpers {
 		visibility = "pub "
 	}
+	traitObject := "Box<dyn Any>"
+	valueRef := "&dyn Any"
+	handle := "Rc<RefCell<Option<Box<dyn Any>>>>"
+	newCell := "Rc::new(RefCell::new("
+	read := ".borrow()"
+	write := ".borrow_mut()"
+	pointer := "Rc"
 	if NeedsConcurrentWrapper() {
-		out.WriteString("\n")
-		out.WriteString(visibility)
-		out.WriteString(`fn go_any_clone(value: &(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync> {
-    if let Some(v) = value.downcast_ref::<i32>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<i64>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<i8>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<i16>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<u32>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<u64>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<u8>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<u16>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<usize>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<isize>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<f64>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<f32>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<String>() { return Box::new(v.clone()) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<&'static str>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<bool>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-    if let Some(v) = value.downcast_ref::<char>() { return Box::new(*v) as Box<dyn Any + Send + Sync>; }
-`)
-		writeAnyCloneTypeArms(out, anyCloneTypes, "Box<dyn Any + Send + Sync>")
-		out.WriteString(`
-    panic!("go_any_clone: unsupported dynamic type; add typed lowering instead of cloning Box<dyn Any>")
-}
-`)
-		return
+		traitObject = "Box<dyn Any + Send + Sync>"
+		valueRef = "&(dyn Any + Send + Sync)"
+		handle = "Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>"
+		newCell = "Arc::new(Mutex::new("
+		read = ".lock().unwrap()"
+		write = ".lock().unwrap()"
+		pointer = "Arc"
+		TrackImport("Arc")
+		TrackImport("Mutex")
+	} else {
+		TrackImport("Rc")
+		TrackImport("RefCell")
 	}
 	out.WriteString("\n")
 	out.WriteString(visibility)
-	out.WriteString(`fn go_any_clone(value: &dyn Any) -> Box<dyn Any> {
-    if let Some(v) = value.downcast_ref::<i32>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<i64>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<i8>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<i16>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<u32>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<u64>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<u8>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<u16>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<usize>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<isize>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<f64>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<f32>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<String>() { return Box::new(v.clone()) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<&'static str>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<bool>() { return Box::new(*v) as Box<dyn Any>; }
-    if let Some(v) = value.downcast_ref::<char>() { return Box::new(*v) as Box<dyn Any>; }
-`)
-	writeAnyCloneTypeArms(out, anyCloneTypes, "Box<dyn Any>")
-	out.WriteString(`
-    panic!("go_any_clone: unsupported dynamic type; add typed lowering instead of cloning Box<dyn Any>")
+	out.WriteString("fn go_any_try_clone(value: " + valueRef + ") -> Option<" + traitObject + "> {\n")
+	for _, primitive := range []string{"i32", "i64", "i8", "i16", "u32", "u64", "u8", "u16", "usize", "isize", "f64", "f32", "&'static str", "bool", "char"} {
+		out.WriteString("    if let Some(v) = value.downcast_ref::<" + primitive + ">() { return Some(Box::new(*v) as " + traitObject + "); }\n")
+	}
+	out.WriteString("    if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as " + traitObject + "); }\n")
+	if complexValues {
+		// A complex number is a value as a float is, in a program that has
+		// them.
+		for _, complex := range []string{"num::Complex<f64>", "num::Complex<f32>"} {
+			out.WriteString("    if let Some(v) = value.downcast_ref::<" + complex + ">() { return Some(Box::new(*v) as " + traitObject + "); }\n")
+		}
+	}
+	writeAnyCloneTypeArms(out, anyCloneTypes, traitObject)
+	if programAnyRuntimeOpsEnabled() {
+		out.WriteString("    go_clone_registered_any(value)\n}\n\n")
+	} else {
+		out.WriteString("    None\n}\n\n")
+	}
+	out.WriteString(visibility)
+	out.WriteString("fn go_any_clone(value: " + valueRef + ") -> " + traitObject + " {\n")
+	out.WriteString("    go_any_try_clone(value).unwrap_or_else(|| panic!(\"go_any_clone: unsupported dynamic type; add typed lowering instead of cloning Box<dyn Any>\"))\n}\n")
+	if !withHandles {
+		return
+	}
+	out.WriteString("\n#[allow(dead_code)]\n")
+	out.WriteString(visibility)
+	out.WriteString("fn go_any_handle_copy(handle: &" + handle + ") -> " + handle + " {\n")
+	out.WriteString("    let __copy = match handle" + read + ".as_ref() {\n")
+	out.WriteString("        None => None,\n")
+	out.WriteString("        Some(value) => match go_any_try_clone(&**value) {\n")
+	out.WriteString("            Some(copy) => Some(copy),\n")
+	out.WriteString("            None => return handle.clone(),\n")
+	out.WriteString("        },\n")
+	out.WriteString("    };\n")
+	out.WriteString("    " + newCell + "__copy))\n}\n\n")
+	out.WriteString("/// Stores Go's copy of source's value in target's cell. A source that no\n")
+	out.WriteString("/// one else holds gives up its value; a value whose type has no copy comes\n")
+	out.WriteString("/// back for the caller to share instead.\n")
+	out.WriteString("#[allow(dead_code)]\n")
+	out.WriteString(visibility)
+	out.WriteString("fn go_any_store(target: &" + handle + ", source: " + handle + ") -> Option<" + handle + "> {\n")
+	out.WriteString("    if " + pointer + "::ptr_eq(target, &source) {\n        return None;\n    }\n")
+	out.WriteString("    let __value = if " + pointer + "::strong_count(&source) == 1 {\n")
+	out.WriteString("        source" + write + ".take()\n")
+	out.WriteString("    } else {\n")
+	out.WriteString("        let __copy = match source" + read + ".as_ref() {\n")
+	out.WriteString("            None => None,\n")
+	out.WriteString("            Some(value) => match go_any_try_clone(&**value) {\n")
+	out.WriteString("                Some(copy) => Some(copy),\n")
+	out.WriteString("                None => return Some(source.clone()),\n")
+	out.WriteString("            },\n")
+	out.WriteString("        };\n")
+	out.WriteString("        __copy\n")
+	out.WriteString("    };\n")
+	out.WriteString("    *target" + write + " = __value;\n")
+	out.WriteString("    None\n}\n")
 }
+
+// generateGoPointerError emits an error adapter that keeps the original Go
+// pointer handle. Error interface bindings must observe later whole-value
+// replacement through that handle instead of snapshotting the pointee.
+// generateGoWriteBack writes GoWriteBack, a guard that runs its closure
+// when it is dropped: on the normal way out of a scope and while a panic
+// unwinds through it.
+func generateGoWriteBack(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString("struct GoWriteBack<F: FnMut()>(")
+	out.WriteString(visibility)
+	out.WriteString(`F);
+
+impl<F: FnMut()> Drop for GoWriteBack<F> {
+    fn drop(&mut self) {
+        (self.0)()
+    }
+}
+`)
+}
+
+// generateReceiverHandleHints writes the hints by which a call hands a
+// pointer method the handle it was called on: the caller records the handle
+// with the address of the struct in its cell, and the method takes the one
+// recorded for its own address. Hints recorded after the one a method takes
+// belong to calls in its arguments, which have returned, so the method drops
+// them. The store holds at most 4096 hints, the oldest going first, which only
+// a chain of that many pending calls reaches.
+func generateReceiverHandleHints(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	// The paths are spelled out: a module of a translated sync package has
+	// a Mutex of its own.
+	handle := "std::rc::Rc<std::cell::RefCell<Option<T>>>"
+	borrowMut, borrow := ".borrow_mut()", ".borrow()"
+	if NeedsConcurrentWrapper() {
+		handle = "std::sync::Arc<std::sync::Mutex<Option<T>>>"
+		borrowMut, borrow = ".lock().unwrap()", ".lock().unwrap()"
+	}
+	fmt.Fprintf(out, `
+thread_local! {
+    static __GO_RECEIVER_HANDLES: std::cell::RefCell<std::vec::Vec<(usize, Box<dyn std::any::Any>)>> = std::cell::RefCell::new(std::vec::Vec::new());
+}
+
+%[1]sfn go_set_receiver_handle<H: Clone + 'static>(handle: &H, address: usize) {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        if __handles.len() >= 4096 {
+            __handles.remove(0);
+        }
+        __handles.push((address, Box::new(handle.clone())));
+    });
+}
+
+%[1]sfn go_hint_receiver_mut<T: 'static>(handle: &%[2]s) -> *mut T {
+    let __ptr = handle%[3]s.as_mut().unwrap() as *mut T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+%[1]sfn go_hint_receiver<T: 'static>(handle: &%[2]s) -> *const T {
+    let __ptr = handle%[4]s.as_ref().unwrap() as *const T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+%[1]sfn go_receiver_ptr_mut<T>(handle: &%[2]s) -> *mut T {
+    handle%[3]s.as_mut().unwrap() as *mut T
+}
+
+%[1]sfn go_receiver_ptr<T>(handle: &%[2]s) -> *const T {
+    handle%[4]s.as_ref().unwrap() as *const T
+}
+
+%[1]sfn go_take_receiver_handle<T: 'static>(address: usize) -> Option<%[2]s> {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        let __at = __handles.iter().rposition(|(__address, __handle)| *__address == address && __handle.is::<%[2]s>())?;
+        // A hint is recorded just before its call's arguments run, so the
+        // hints after this one belong to calls among those arguments, which
+        // have all returned: any still here were never taken.
+        let __handle = __handles.drain(__at..).next()?;
+        __handle.1.downcast::<%[2]s>().ok().map(|__handle| *__handle)
+    })
+}
+`, visibility, handle, borrowMut, borrow)
+}
+
+func generateGoPointerError(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	if NeedsConcurrentWrapper() {
+		TrackImport("Arc")
+		TrackImport("Mutex")
+		out.WriteString("\n")
+		out.WriteString(visibility)
+		out.WriteString(`struct GoPointerError<T> {
+    handle: Arc<Mutex<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Arc<Mutex<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.lock().unwrap();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + Send + Sync + 'static> std::error::Error for GoPointerError<T> {}
+`)
+		return
+	}
+	TrackImport("Rc")
+	TrackImport("RefCell")
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`struct GoPointerError<T> {
+    handle: Rc<RefCell<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Rc<RefCell<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.borrow();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + 'static> std::error::Error for GoPointerError<T> {}
 `)
 }
 
@@ -1312,7 +1835,7 @@ func generatePanicRecoverHelper(out *strings.Builder) {
     };
     let payload = match payload.downcast::<String>() {
         Ok(value) => {
-            __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = Some(Box::new(go_runtime_error_text(*value)) as Box<dyn Any + Send + Sync>));
+            __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = Some(Box::new(go_runtime_error_text_of_string(*value)) as Box<dyn Any + Send + Sync>));
             return;
         }
         Err(payload) => payload,
@@ -1348,7 +1871,7 @@ func generatePanicRecoverHelper(out *strings.Builder) {
     panic!("recover: unsupported Rust panic payload; emit panic_any with a Go any payload instead")
 }
 `)
-	writeGoRuntimeErrorText(out, visibility)
+	writePanicHookSilencer(out, visibility)
 	out.WriteString("\n")
 	out.WriteString(visibility)
 	out.WriteString(`fn go_resume_unrecovered_panic() {
@@ -1356,6 +1879,128 @@ func generatePanicRecoverHelper(out *strings.Builder) {
         std::panic::panic_any(payload);
     }
 }
+`)
+}
+
+// generatePanicExitHelper writes go_install_panic_exit, which main calls
+// before anything else. Its panic hook ends the program the way Go's
+// runtime does for a panic that nothing recovers: it prints "panic: " and
+// the value on stderr and exits with status 2 (DEV-194). A function with a
+// defer runs its body under catch_unwind, and go_silence_panic_hook wraps
+// this hook so that it runs only when no such catch is active on the
+// thread; by then every deferred call on the way has run (DEV-162). Each
+// crate of the program wraps the hook it finds, so main installs it first.
+//
+// A panic's value prints as Go prints it for the shapes the panic site
+// raises. Without goroutines or recover() a panic raises its text. With
+// them it can raise the Go value boxed as an interface value, or raise a
+// recovered payload again: a string, an error's Error() or a number print
+// as Go prints them, and when the program formats interface values the
+// other kinds print as format_any does.
+func generatePanicExitHelper(out *strings.Builder, withBoxedValues bool, withFormatAny bool) {
+	TrackImport("Any")
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_install_panic_exit() {
+    // Go lets a program call main again; the hook goes in once, so a
+    // later call keeps the hook that go_silence_panic_hook wrapped around it.
+    static __GO_PANIC_EXIT: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_EXIT.call_once(|| {
+        std::panic::set_hook(Box::new(|__info| {
+            let __text = go_panic_payload_text(__info.payload());
+            {
+                use std::io::Write;
+                std::io::stdout().flush().ok();
+            }
+            eprintln!("panic: {}", __text);
+            std::process::exit(2);
+        }));
+    });
+}
+`)
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_panic_payload_text(__payload: &dyn Any) -> String {
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return go_runtime_error_text(__text.to_string());
+    }
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return go_runtime_error_text_of_string(__text.clone());
+    }
+`)
+	if withBoxedValues {
+		out.WriteString(`    go_panic_value_text(__payload)
+}
+
+`)
+		out.WriteString(visibility)
+		out.WriteString(`fn go_panic_value_text(__payload: &dyn Any) -> String {
+    // A boxed payload holds the Go value itself, so its string is printed
+    // as it is.
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return __text.clone();
+    }
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return __text.to_string();
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send + Sync>>() {
+        let __text = go_panic_value_text(&**__inner);
+`)
+		if withFormatAny {
+			out.WriteString(`        if __text == GO_UNPRINTABLE_PANIC_VALUE {
+            return format_any(&**__inner);
+        }
+`)
+		}
+		out.WriteString(`        return __text;
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+        return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
+    }
+    macro_rules! go_panic_display_text {
+        ($($t:ty),*) => {
+            $(if let Some(__value) = __payload.downcast_ref::<$t>() {
+                return __value.to_string();
+            })*
+        };
+    }
+    go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
+    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
+    // to float64 first, as Go's print does.
+    let __float = __payload
+        .downcast_ref::<f64>()
+        .copied()
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
+    if let Some(__value) = __float {
+        if __value.is_nan() {
+            return String::from("NaN");
+        }
+        if __value.is_infinite() {
+            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
+        }
+        let __text = format!("{:+.6e}", __value);
+        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
+            let __exponent: i32 = __exponent.parse().unwrap_or(0);
+            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
+        }
+        return __text;
+    }
+`)
+	}
+	out.WriteString(`    String::from(GO_UNPRINTABLE_PANIC_VALUE)
+}
+
+const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
 `)
 }
 
@@ -1389,27 +2034,81 @@ thread_local! {
 `)
 	out.WriteString("\n")
 	out.WriteString(visibility)
-	out.WriteString(`fn go_store_panic_payload(__payload: Box<dyn Any + Send>) {
+	out.WriteString(`fn go_store_panic_payload(mut __payload: Box<dyn Any + Send>) {
+    // A payload raised again by go_resume_unrecovered_panic arrives boxed
+    // once more.
+    loop {
+        match __payload.downcast::<Box<dyn Any + Send>>() {
+            Ok(__inner) => __payload = *__inner,
+            Err(__outer) => {
+                __payload = __outer;
+                break;
+            }
+        }
+    }
     let __payload: Box<dyn Any + Send> = match __payload.downcast::<&'static str>() {
         Ok(__text) => Box::new(go_runtime_error_text(__text.to_string())),
         Err(__payload) => match __payload.downcast::<String>() {
-            Ok(__text) => Box::new(go_runtime_error_text(*__text)),
+            Ok(__text) => Box::new(go_runtime_error_text_of_string(*__text)),
             Err(__payload) => __payload,
         },
     };
     __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = Some(__payload));
 }
 `)
-	writeGoRuntimeErrorText(out, visibility)
+	writePanicHookSilencer(out, visibility)
 	out.WriteString("\n")
 	out.WriteString(visibility)
 	out.WriteString(`fn go_resume_unrecovered_panic() {
     if let Some(__payload) = __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take()) {
         match __payload.downcast::<String>() {
             Ok(__text) => std::panic::panic_any(*__text),
-            Err(__payload) => std::panic::resume_unwind(__payload),
+            // panic_any, not resume_unwind: the panic hook must see a panic
+            // that nothing recovers, to end the program as Go does.
+            Err(__payload) => std::panic::panic_any(__payload),
         }
     }
+}
+`)
+}
+
+// writePanicHookSilencer writes go_silence_panic_hook and
+// go_restore_panic_hook. While a function with a defer runs its body under
+// catch_unwind, Rust's panic hook must not print a panic that a deferred
+// recover() may still stop. The hook is one per process, so swapping it in
+// and out races when goroutines on several threads do it at once: one
+// thread puts the printing hook back while another is panicking. Instead a
+// hook installed once checks a per-thread depth, and each catch raises the
+// depth on its own thread and puts it back afterwards.
+func writePanicHookSilencer(out *strings.Builder, visibility string) {
+	out.WriteString(`
+thread_local! {
+    static __GO_PANIC_HOOK_SILENCE: std::cell::Cell<usize> = std::cell::Cell::new(0);
+}
+`)
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_silence_panic_hook() -> usize {
+    static __GO_PANIC_HOOK: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_HOOK.call_once(|| {
+        let __previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |__info| {
+            if __GO_PANIC_HOOK_SILENCE.with(|__depth| __depth.get()) == 0 {
+                __previous(__info);
+            }
+        }));
+    });
+    __GO_PANIC_HOOK_SILENCE.with(|__depth| {
+        let __previous = __depth.get();
+        __depth.set(__previous + 1);
+        __previous
+    })
+}
+`)
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_restore_panic_hook(__previous: usize) {
+    __GO_PANIC_HOOK_SILENCE.with(|__depth| __depth.set(__previous));
 }
 `)
 }
@@ -1427,6 +2126,23 @@ func writeGoRuntimeErrorText(out *strings.Builder, visibility string) {
         if let Some((__len, __index)) = __rest.split_once(" but the index is ") {
             return format!("runtime error: index out of range [{}] with length {}", __index, __len);
         }
+    }
+    // A nil pointer's cell is empty, so reading through it unwraps None.
+    if __text == "called ` + "`Option::unwrap()`" + ` on a ` + "`None`" + ` value" || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return "runtime error: invalid memory address or nil pointer dereference".to_string();
+    }
+    __text
+}
+`)
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_runtime_error_text_of_string(__text: String) -> String {
+    // panic(s) in Go raises a String, and so does a runtime error whose text
+    // Rust formats: an index out of range, or a nil pointer read through
+    // expect(). The constant runtime errors arrive as a &'static str, so a
+    // Go string that reads like one keeps its text.
+    if __text.starts_with("index out of bounds: ") || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return go_runtime_error_text(__text);
     }
     __text
 }
@@ -1508,41 +2224,6 @@ pub trait GoTypeParamFieldClone: Sized {
     fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>>;
 }
 
-struct GoFnFieldTargetEntry {
-    proxy_data: usize,
-    field: std::sync::Weak<dyn Any + Send + Sync>,
-    target: std::sync::Weak<dyn Any + Send + Sync>,
-}
-
-static GO_FN_FIELD_TARGETS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<usize, GoFnFieldTargetEntry>>> = std::sync::OnceLock::new();
-
-fn go_fn_field_target<T: Any + Send + Sync>(field_key: usize, proxy_data: usize) -> Option<std::sync::Arc<T>> {
-    let mut registry = GO_FN_FIELD_TARGETS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new())).lock().unwrap();
-    registry.retain(|_, entry| entry.field.strong_count() > 0 && entry.target.strong_count() > 0);
-    let matches = registry.get(&field_key).map(|entry| entry.proxy_data == proxy_data).unwrap_or(false);
-    if !matches {
-        registry.remove(&field_key);
-        return None;
-    }
-    let target = registry.get(&field_key)?.target.upgrade()?;
-    std::sync::Arc::downcast::<T>(target).ok()
-}
-
-fn go_register_fn_field_target<F: Any + Send + Sync, T: Any + Send + Sync>(
-    field_key: usize,
-    proxy_data: usize,
-    field: &std::sync::Arc<F>,
-    target: &std::sync::Arc<T>,
-) {
-    let erased_field: std::sync::Arc<dyn Any + Send + Sync> = field.clone();
-    let erased_target: std::sync::Arc<dyn Any + Send + Sync> = target.clone();
-    GO_FN_FIELD_TARGETS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new())).lock().unwrap().insert(field_key, GoFnFieldTargetEntry {
-        proxy_data,
-        field: std::sync::Arc::downgrade(&erased_field),
-        target: std::sync::Arc::downgrade(&erased_target),
-    });
-}
-
 macro_rules! impl_go_type_param_field_clone_value {
     ($($t:ty),* $(,)?) => {
         $(impl GoTypeParamFieldClone for $t {
@@ -1588,116 +2269,23 @@ impl<T> GoTypeParamFieldClone for std::sync::Arc<std::sync::Mutex<Option<T>>> {
     fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> { field.clone() }
 }
 
-impl<R: 'static> GoTypeParamFieldClone for Box<dyn FnMut() -> R + Send + Sync> {
-    const GO_COPY_KEEPS_HANDLE: bool = true;
-    fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> {
-        let field_key = std::sync::Arc::as_ptr(field) as usize;
-        let current_proxy_data = field.lock().unwrap().as_ref().map(|callable| (&**callable as *const dyn FnMut() -> R) as *const () as usize);
-        let mut target = current_proxy_data.and_then(|proxy_data| go_fn_field_target::<std::sync::Mutex<Option<Self>>>(field_key, proxy_data));
-        if target.is_none() {
-            let original = field.lock().unwrap().take();
-            let Some(original) = original else { return std::sync::Arc::new(std::sync::Mutex::new(None)); };
-            let shared = std::sync::Arc::new(std::sync::Mutex::new(Some(original)));
-            let source_target = shared.clone();
-            *field.lock().unwrap() = Some(Box::new(move || {
-                let callable_ptr = { let mut callable = source_target.lock().unwrap(); callable.as_mut().unwrap() as *mut Box<dyn FnMut() -> R + Send + Sync> };
-                unsafe { (&mut *callable_ptr)() }
-            }));
-            let proxy_data = field.lock().unwrap().as_ref().map(|callable| (&**callable as *const dyn FnMut() -> R) as *const () as usize).unwrap();
-            go_register_fn_field_target(field_key, proxy_data, field, &shared);
-            target = Some(shared);
-        }
-        let target = target.unwrap();
-        let copy_target = target.clone();
-        let copy = std::sync::Arc::new(std::sync::Mutex::new(Some(Box::new(move || {
-            let callable_ptr = { let mut callable = copy_target.lock().unwrap(); callable.as_mut().unwrap() as *mut Box<dyn FnMut() -> R + Send + Sync> };
-            unsafe { (&mut *callable_ptr)() }
-        }) as Box<dyn FnMut() -> R + Send + Sync>)));
-        let copy_key = std::sync::Arc::as_ptr(&copy) as usize;
-        let proxy_data = copy.lock().unwrap().as_ref().map(|callable| (&**callable as *const dyn FnMut() -> R) as *const () as usize).unwrap();
-        go_register_fn_field_target(copy_key, proxy_data, &copy, &target);
-        copy
-    }
-}
+// A func value is a shared closure: a copy of the field is a new cell
+// around the same closure.
 macro_rules! impl_go_type_param_field_clone_fn {
-    ($(($($arg:ident),+)),* $(,)?) => { $(impl<R: 'static, $($arg: 'static),+> GoTypeParamFieldClone for Box<dyn FnMut($($arg),+) -> R + Send + Sync> {
-        const GO_COPY_KEEPS_HANDLE: bool = true;
+    ($(($($arg:ident),*)),* $(,)?) => { $(impl<R: 'static, $($arg: 'static),*> GoTypeParamFieldClone for std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync> {
+        const GO_COPY_KEEPS_HANDLE: bool = false;
         fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> {
-            let field_key = std::sync::Arc::as_ptr(field) as usize;
-            let current_proxy_data = field.lock().unwrap().as_ref().map(|callable| (&**callable as *const dyn FnMut($($arg),+) -> R) as *const () as usize);
-            let mut target = current_proxy_data.and_then(|proxy_data| go_fn_field_target::<std::sync::Mutex<Option<Self>>>(field_key, proxy_data));
-            if target.is_none() {
-                let original = field.lock().unwrap().take();
-                let Some(original) = original else { return std::sync::Arc::new(std::sync::Mutex::new(None)); };
-                let shared = std::sync::Arc::new(std::sync::Mutex::new(Some(original)));
-                let source_target = shared.clone();
-                *field.lock().unwrap() = Some(Box::new(move |$($arg),+| {
-                    let callable_ptr = { let mut callable = source_target.lock().unwrap(); callable.as_mut().unwrap() as *mut Box<dyn FnMut($($arg),+) -> R + Send + Sync> };
-                    unsafe { (&mut *callable_ptr)($($arg),+) }
-                }));
-                let proxy_data = field.lock().unwrap().as_ref().map(|callable| (&**callable as *const dyn FnMut($($arg),+) -> R) as *const () as usize).unwrap();
-                go_register_fn_field_target(field_key, proxy_data, field, &shared);
-                target = Some(shared);
-            }
-            let target = target.unwrap();
-            let copy_target = target.clone();
-            let copy = std::sync::Arc::new(std::sync::Mutex::new(Some(Box::new(move |$($arg),+| {
-                let callable_ptr = { let mut callable = copy_target.lock().unwrap(); callable.as_mut().unwrap() as *mut Box<dyn FnMut($($arg),+) -> R + Send + Sync> };
-                unsafe { (&mut *callable_ptr)($($arg),+) }
-            }) as Box<dyn FnMut($($arg),+) -> R + Send + Sync>)));
-            let copy_key = std::sync::Arc::as_ptr(&copy) as usize;
-            let proxy_data = copy.lock().unwrap().as_ref().map(|callable| (&**callable as *const dyn FnMut($($arg),+) -> R) as *const () as usize).unwrap();
-            go_register_fn_field_target(copy_key, proxy_data, &copy, &target);
-            copy
+            std::sync::Arc::new(std::sync::Mutex::new(field.lock().unwrap().clone()))
         }
     })* };
 }
-impl_go_type_param_field_clone_fn!((A0), (A0, A1), (A0, A1, A2), (A0, A1, A2, A3), (A0, A1, A2, A3, A4), (A0, A1, A2, A3, A4, A5), (A0, A1, A2, A3, A4, A5, A6), (A0, A1, A2, A3, A4, A5, A6, A7));
+impl_go_type_param_field_clone_fn!((), (A0), (A0, A1), (A0, A1, A2), (A0, A1, A2, A3), (A0, A1, A2, A3, A4), (A0, A1, A2, A3, A4, A5), (A0, A1, A2, A3, A4, A5, A6), (A0, A1, A2, A3, A4, A5, A6, A7));
 `
 
 const goTypeParamFieldCloneLocal = `
 pub trait GoTypeParamFieldClone: Sized {
     const GO_COPY_KEEPS_HANDLE: bool;
     fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>>;
-}
-
-struct GoFnFieldTargetEntry {
-    proxy_data: usize,
-    field: std::rc::Weak<dyn Any>,
-    target: std::rc::Weak<dyn Any>,
-}
-
-std::thread_local! {
-    static GO_FN_FIELD_TARGETS: std::cell::RefCell<std::collections::HashMap<usize, GoFnFieldTargetEntry>> = std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
-fn go_fn_field_target<T: Any>(field_key: usize, proxy_data: usize) -> Option<std::rc::Rc<T>> {
-    GO_FN_FIELD_TARGETS.with(|registry| {
-        let mut registry = registry.borrow_mut();
-        registry.retain(|_, entry| entry.field.strong_count() > 0 && entry.target.strong_count() > 0);
-        let matches = registry.get(&field_key).map(|entry| entry.proxy_data == proxy_data).unwrap_or(false);
-        if !matches {
-            registry.remove(&field_key);
-            return None;
-        }
-        let target = registry.get(&field_key)?.target.upgrade()?;
-        std::rc::Rc::downcast::<T>(target).ok()
-    })
-}
-
-fn go_register_fn_field_target<F: Any, T: Any>(
-    field_key: usize,
-    proxy_data: usize,
-    field: &std::rc::Rc<F>,
-    target: &std::rc::Rc<T>,
-) {
-    let erased_field: std::rc::Rc<dyn Any> = field.clone();
-    let erased_target: std::rc::Rc<dyn Any> = target.clone();
-    GO_FN_FIELD_TARGETS.with(|registry| registry.borrow_mut().insert(field_key, GoFnFieldTargetEntry {
-        proxy_data,
-        field: std::rc::Rc::downgrade(&erased_field),
-        target: std::rc::Rc::downgrade(&erased_target),
-    }));
 }
 
 macro_rules! impl_go_type_param_field_clone_value {
@@ -1745,71 +2333,17 @@ impl<T> GoTypeParamFieldClone for std::rc::Rc<std::cell::RefCell<Option<T>>> {
     fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>> { field.clone() }
 }
 
-impl<R: 'static> GoTypeParamFieldClone for Box<dyn FnMut() -> R> {
-    const GO_COPY_KEEPS_HANDLE: bool = true;
-    fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>> {
-        let field_key = std::rc::Rc::as_ptr(field) as usize;
-        let current_proxy_data = field.borrow().as_ref().map(|callable| (&**callable as *const dyn FnMut() -> R) as *const () as usize);
-        let mut target = current_proxy_data.and_then(|proxy_data| go_fn_field_target::<std::cell::RefCell<Option<Self>>>(field_key, proxy_data));
-        if target.is_none() {
-            let original = field.borrow_mut().take();
-            let Some(original) = original else { return std::rc::Rc::new(std::cell::RefCell::new(None)); };
-            let shared = std::rc::Rc::new(std::cell::RefCell::new(Some(original)));
-            let source_target = shared.clone();
-            *field.borrow_mut() = Some(Box::new(move || {
-                let callable_ptr = { let mut callable = source_target.borrow_mut(); callable.as_mut().unwrap() as *mut Box<dyn FnMut() -> R> };
-                unsafe { (&mut *callable_ptr)() }
-            }));
-            let proxy_data = field.borrow().as_ref().map(|callable| (&**callable as *const dyn FnMut() -> R) as *const () as usize).unwrap();
-            go_register_fn_field_target(field_key, proxy_data, field, &shared);
-            target = Some(shared);
-        }
-        let target = target.unwrap();
-        let copy_target = target.clone();
-        let copy = std::rc::Rc::new(std::cell::RefCell::new(Some(Box::new(move || {
-            let callable_ptr = { let mut callable = copy_target.borrow_mut(); callable.as_mut().unwrap() as *mut Box<dyn FnMut() -> R> };
-            unsafe { (&mut *callable_ptr)() }
-        }) as Box<dyn FnMut() -> R>)));
-        let copy_key = std::rc::Rc::as_ptr(&copy) as usize;
-        let proxy_data = copy.borrow().as_ref().map(|callable| (&**callable as *const dyn FnMut() -> R) as *const () as usize).unwrap();
-        go_register_fn_field_target(copy_key, proxy_data, &copy, &target);
-        copy
-    }
-}
+// A func value is a shared closure: a copy of the field is a new cell
+// around the same closure.
 macro_rules! impl_go_type_param_field_clone_fn {
-    ($(($($arg:ident),+)),* $(,)?) => { $(impl<R: 'static, $($arg: 'static),+> GoTypeParamFieldClone for Box<dyn FnMut($($arg),+) -> R> {
-        const GO_COPY_KEEPS_HANDLE: bool = true;
+    ($(($($arg:ident),*)),* $(,)?) => { $(impl<R: 'static, $($arg: 'static),*> GoTypeParamFieldClone for std::rc::Rc<dyn Fn($($arg),*) -> R> {
+        const GO_COPY_KEEPS_HANDLE: bool = false;
         fn go_type_param_field_clone(field: &std::rc::Rc<std::cell::RefCell<Option<Self>>>) -> std::rc::Rc<std::cell::RefCell<Option<Self>>> {
-            let field_key = std::rc::Rc::as_ptr(field) as usize;
-            let current_proxy_data = field.borrow().as_ref().map(|callable| (&**callable as *const dyn FnMut($($arg),+) -> R) as *const () as usize);
-            let mut target = current_proxy_data.and_then(|proxy_data| go_fn_field_target::<std::cell::RefCell<Option<Self>>>(field_key, proxy_data));
-            if target.is_none() {
-                let original = field.borrow_mut().take();
-                let Some(original) = original else { return std::rc::Rc::new(std::cell::RefCell::new(None)); };
-                let shared = std::rc::Rc::new(std::cell::RefCell::new(Some(original)));
-                let source_target = shared.clone();
-                *field.borrow_mut() = Some(Box::new(move |$($arg),+| {
-                    let callable_ptr = { let mut callable = source_target.borrow_mut(); callable.as_mut().unwrap() as *mut Box<dyn FnMut($($arg),+) -> R> };
-                    unsafe { (&mut *callable_ptr)($($arg),+) }
-                }));
-                let proxy_data = field.borrow().as_ref().map(|callable| (&**callable as *const dyn FnMut($($arg),+) -> R) as *const () as usize).unwrap();
-                go_register_fn_field_target(field_key, proxy_data, field, &shared);
-                target = Some(shared);
-            }
-            let target = target.unwrap();
-            let copy_target = target.clone();
-            let copy = std::rc::Rc::new(std::cell::RefCell::new(Some(Box::new(move |$($arg),+| {
-                let callable_ptr = { let mut callable = copy_target.borrow_mut(); callable.as_mut().unwrap() as *mut Box<dyn FnMut($($arg),+) -> R> };
-                unsafe { (&mut *callable_ptr)($($arg),+) }
-            }) as Box<dyn FnMut($($arg),+) -> R>)));
-            let copy_key = std::rc::Rc::as_ptr(&copy) as usize;
-            let proxy_data = copy.borrow().as_ref().map(|callable| (&**callable as *const dyn FnMut($($arg),+) -> R) as *const () as usize).unwrap();
-            go_register_fn_field_target(copy_key, proxy_data, &copy, &target);
-            copy
+            std::rc::Rc::new(std::cell::RefCell::new(field.borrow().clone()))
         }
     })* };
 }
-impl_go_type_param_field_clone_fn!((A0), (A0, A1), (A0, A1, A2), (A0, A1, A2, A3), (A0, A1, A2, A3, A4), (A0, A1, A2, A3, A4, A5), (A0, A1, A2, A3, A4, A5, A6), (A0, A1, A2, A3, A4, A5, A6, A7));
+impl_go_type_param_field_clone_fn!((), (A0), (A0, A1), (A0, A1, A2), (A0, A1, A2, A3), (A0, A1, A2, A3, A4), (A0, A1, A2, A3, A4, A5), (A0, A1, A2, A3, A4, A5, A6), (A0, A1, A2, A3, A4, A5, A6, A7));
 `
 
 func generateGoConstStrEq(out *strings.Builder) {
@@ -1945,13 +2479,130 @@ fn go_any_value_metadata_key(value: &dyn Any) -> usize {
 `, visibility)
 }
 
-func generateAnyEquality(out *strings.Builder) {
+// generateGoAnyRuntimeOps emits a TypeId keyed registry of erased operations
+// for interface payloads whose concrete Rust type belongs to another generated
+// crate. The declaring crate registers non-capturing downcast functions before
+// boxing a value; consumers can then preserve Go formatting, copy, %T, and
+// error-assertion semantics without naming that concrete type.
+func generateGoAnyRuntimeOps(out *strings.Builder) {
+	TrackImport("Any")
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	if NeedsConcurrentWrapper() {
+		fmt.Fprintf(out, `
+#[derive(Clone, Copy)]
+%[1]sstruct GoAnyRuntimeOps {
+    format: fn(&(dyn Any + Send + Sync)) -> String,
+    clone_value: fn(&(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync>,
+    type_name: &'static str,
+    as_error: Option<fn(&(dyn Any + Send + Sync)) -> std::sync::Arc<dyn std::error::Error + Send + Sync>>,
+}
+
+fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::HashMap<std::any::TypeId, GoAnyRuntimeOps>> {
+    static REGISTRY: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<std::any::TypeId, GoAnyRuntimeOps>>> = std::sync::OnceLock::new();
+    REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+%[1]sfn go_register_any_runtime_type<T: Any + Send + Sync + 'static>(
+    type_name: &'static str,
+    format: fn(&(dyn Any + Send + Sync)) -> String,
+    clone_value: fn(&(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync>,
+    as_error: Option<fn(&(dyn Any + Send + Sync)) -> std::sync::Arc<dyn std::error::Error + Send + Sync>>,
+) {
+    go_any_runtime_ops_registry().lock().unwrap().entry(std::any::TypeId::of::<T>())
+        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error });
+}
+
+%[1]sfn go_format_registered_any(value: &(dyn Any + Send + Sync)) -> Option<String> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().map(|ops| ops.format);
+    op.map(|format| format(value))
+}
+
+%[1]sfn go_clone_registered_any(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Send + Sync>> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().map(|ops| ops.clone_value);
+    op.map(|clone_value| clone_value(value))
+}
+
+%[1]sfn go_registered_any_type_name(value: &(dyn Any + Send + Sync)) -> Option<&'static str> {
+    go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().map(|ops| ops.type_name)
+}
+
+%[1]sfn go_registered_any_is_error(value: &(dyn Any + Send + Sync)) -> bool {
+    go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().and_then(|ops| ops.as_error).is_some()
+}
+
+%[1]sfn go_registered_any_error(value: &(dyn Any + Send + Sync)) -> Option<std::sync::Arc<dyn std::error::Error + Send + Sync>> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().and_then(|ops| ops.as_error);
+    op.map(|as_error| as_error(value))
+}
+`, visibility)
+		return
+	}
+	fmt.Fprintf(out, `
+#[derive(Clone, Copy)]
+%[1]sstruct GoAnyRuntimeOps {
+    format: fn(&dyn Any) -> String,
+    clone_value: fn(&dyn Any) -> Box<dyn Any>,
+    type_name: &'static str,
+    as_error: Option<fn(&dyn Any) -> std::rc::Rc<dyn std::error::Error>>,
+}
+
+fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::HashMap<std::any::TypeId, GoAnyRuntimeOps>> {
+    static REGISTRY: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<std::any::TypeId, GoAnyRuntimeOps>>> = std::sync::OnceLock::new();
+    REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+%[1]sfn go_register_any_runtime_type<T: Any + 'static>(
+    type_name: &'static str,
+    format: fn(&dyn Any) -> String,
+    clone_value: fn(&dyn Any) -> Box<dyn Any>,
+    as_error: Option<fn(&dyn Any) -> std::rc::Rc<dyn std::error::Error>>,
+) {
+    go_any_runtime_ops_registry().lock().unwrap().entry(std::any::TypeId::of::<T>())
+        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error });
+}
+
+%[1]sfn go_format_registered_any(value: &dyn Any) -> Option<String> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().map(|ops| ops.format);
+    op.map(|format| format(value))
+}
+
+%[1]sfn go_clone_registered_any(value: &dyn Any) -> Option<Box<dyn Any>> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().map(|ops| ops.clone_value);
+    op.map(|clone_value| clone_value(value))
+}
+
+%[1]sfn go_registered_any_type_name(value: &dyn Any) -> Option<&'static str> {
+    go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().map(|ops| ops.type_name)
+}
+
+%[1]sfn go_registered_any_is_error(value: &dyn Any) -> bool {
+    go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().and_then(|ops| ops.as_error).is_some()
+}
+
+%[1]sfn go_registered_any_error(value: &dyn Any) -> Option<std::rc::Rc<dyn std::error::Error>> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().and_then(|ops| ops.as_error);
+    op.map(|as_error| as_error(value))
+}
+`, visibility)
+}
+
+func generateAnyEquality(out *strings.Builder, eqTypes map[string]string) {
 	TrackImport("Any")
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
 		out.WriteString(`
 fn go_any_eq(left: &Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>, right: &Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> bool {
+    if Arc::ptr_eq(left, right) {
+        let guard = left.lock().unwrap();
+        return match guard.as_ref() {
+            None => true,
+            Some(value) => go_any_values_eq(value.as_ref(), value.as_ref()),
+        };
+    }
     let left_guard = left.lock().unwrap();
     let right_guard = right.lock().unwrap();
     match (left_guard.as_ref(), right_guard.as_ref()) {
@@ -1981,15 +2632,27 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
-    panic!("interface comparison with uncomparable dynamic type")
+`)
+		usesProbe := writeAnyEqualityTypeArms(out, eqTypes, true)
+		out.WriteString(`    panic!("interface comparison with uncomparable dynamic type")
 }
 `)
+		if usesProbe {
+			writeAnyEqualityProbe(out)
+		}
 		return
 	}
 	TrackImport("Rc")
 	TrackImport("RefCell")
 	out.WriteString(`
 fn go_any_eq(left: &Rc<RefCell<Option<Box<dyn Any>>>>, right: &Rc<RefCell<Option<Box<dyn Any>>>>) -> bool {
+    if Rc::ptr_eq(left, right) {
+        let guard = left.borrow();
+        return match guard.as_ref() {
+            None => true,
+            Some(value) => go_any_values_eq(value.as_ref(), value.as_ref()),
+        };
+    }
     let left_guard = left.borrow();
     let right_guard = right.borrow();
     match (left_guard.as_ref(), right_guard.as_ref()) {
@@ -2019,7 +2682,76 @@ fn go_any_values_eq(left: &dyn Any, right: &dyn Any) -> bool {
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
-    panic!("interface comparison with uncomparable dynamic type")
+`)
+	usesProbe := writeAnyEqualityTypeArms(out, eqTypes, false)
+	out.WriteString(`    panic!("interface comparison with uncomparable dynamic type")
+}
+`)
+	if usesProbe {
+		writeAnyEqualityProbe(out)
+	}
+}
+
+// writeAnyEqualityTypeArms writes go_any_values_eq's arms for the program's
+// comparable types boxed into an interface (#423). A value compares with its
+// Go equality, through GoAnyEqProbe, which panics as Go does when the Rust
+// type has no equality to compare with; a pointer compares by address, and
+// two nil pointers of one type are equal. It reports whether an arm uses
+// GoAnyEqProbe.
+func writeAnyEqualityTypeArms(out *strings.Builder, eqTypes map[string]string, concurrent bool) bool {
+	names := make([]string, 0, len(eqTypes))
+	for rustType := range eqTypes {
+		names = append(names, rustType)
+	}
+	slices.Sort(names)
+	usesProbe := false
+	ptrEq, isNone := "Rc::ptr_eq", ".borrow().is_none()"
+	if concurrent {
+		// The cell a pointer points to can be one go_any_eq holds locked,
+		// x's own in x = &x: a cell that is locked is not looked into, and
+		// holds a value, as one being compared does.
+		ptrEq, isNone = "Arc::ptr_eq", ".try_lock().map_or(false, |__guard| __guard.is_none())"
+	}
+	for _, rustType := range names {
+		trackImportsForAnyPayloadType(rustType)
+		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { return right.downcast_ref::<" + rustType + ">().map_or(false, |r| ")
+		switch eqTypes[rustType] {
+		case "pointer":
+			out.WriteString(ptrEq + "(v, r) || (v" + isNone + " && r" + isNone + ")")
+		case "pointer-address":
+			out.WriteString(ptrEq + "(v, r)")
+		default:
+			out.WriteString("(&GoAnyEqProbe(v, r)).go_any_eq_probe()")
+			usesProbe = true
+		}
+		out.WriteString("); }\n")
+	}
+	return usesProbe
+}
+
+// writeAnyEqualityProbe writes GoAnyEqProbe, which compares two values of a
+// type with its PartialEq, the Go equality the type's declaration writes, or
+// panics as Go does for a type with none: method lookup takes the
+// PartialEq impl when there is one, and the impl on a reference otherwise.
+func writeAnyEqualityProbe(out *strings.Builder) {
+	out.WriteString(`
+struct GoAnyEqProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyEqByPartialEq {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T: PartialEq> GoAnyEqByPartialEq for GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { self.0 == self.1 }
+}
+
+#[allow(dead_code)]
+trait GoAnyEqUncomparable {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T> GoAnyEqUncomparable for &GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { panic!("interface comparison with uncomparable dynamic type") }
 }
 `)
 }
@@ -2172,11 +2904,24 @@ thread_local! {
 }
 
 func generateGoByteSequence(out *strings.Builder) {
+	// go_slice is s[start:end] of the sequence's own type: a substring of a
+	// string, and of a []byte a slice that shares its backing array.
+	byteSliceReslice := "self[start..end].to_vec()"
+	if goSliceModeEnabled() {
+		// s[i:j] may reach past len(s) up to cap(s): those bytes are
+		// zero, as reslice3_zeroed stores them.
+		byteSliceReslice = "self.reslice3_zeroed(start, end, self.capacity())"
+	}
+	// go_to_bytes is []byte(s): a string's bytes in a new slice, and a
+	// []byte itself, sharing its backing array.
+	stringToBytes := "self.as_bytes()" + sliceToVecMethod()
 	out.WriteString(`
 pub trait GoByteSequence: Clone {
     fn go_len(&self) -> usize;
     fn go_byte(&self, index: usize) -> u8;
     fn go_slice_to_string(&self, start: usize, end: Option<usize>) -> String;
+    fn go_slice(&self, start: usize, end: Option<usize>) -> Self;
+    fn go_to_bytes(&self) -> Vec<u8>;
 
     fn go_to_string(&self) -> String {
         self.go_slice_to_string(0, None)
@@ -2197,6 +2942,15 @@ impl GoByteSequence for String {
         self[start..end].to_string()
     }
 
+    fn go_slice(&self, start: usize, end: Option<usize>) -> Self {
+        let end = end.unwrap_or_else(|| self.len());
+        self[start..end].to_string()
+    }
+
+    fn go_to_bytes(&self) -> Vec<u8> {
+        ` + stringToBytes + `
+    }
+
     fn go_to_string(&self) -> String {
         self.clone()
     }
@@ -2214,6 +2968,15 @@ impl GoByteSequence for Vec<u8> {
     fn go_slice_to_string(&self, start: usize, end: Option<usize>) -> String {
         let end = end.unwrap_or_else(|| self.len());
         String::from_utf8(self[start..end].to_vec()).unwrap()
+    }
+
+    fn go_slice(&self, start: usize, end: Option<usize>) -> Self {
+        let end = end.unwrap_or_else(|| self.len());
+        ` + byteSliceReslice + `
+    }
+
+    fn go_to_bytes(&self) -> Vec<u8> {
+        self.clone()
     }
 
     fn go_to_string(&self) -> String {
@@ -2293,10 +3056,17 @@ func generateAnySliceFormatter(out *strings.Builder, nestedElements bool) {
 		nestedArg = ", format_any_nested"
 		topLevelArg = ", format_any"
 	}
+	// With GoSlice, the header is copied out and the guard released before
+	// any element prints, so an element's String method may read the same
+	// slice; the copy shares the elements, it does not clone them.
+	headerRead := "let guard = " + guard + ";\n    if let Some(ref s) = *guard {"
+	if goSliceModeEnabled() {
+		headerRead = "let __header = { let guard = " + guard + "; (*guard).clone() };\n    if let Some(ref s) = __header {"
+	}
 	out.WriteString(`
 fn format_any_slice_values(slice: ` + sliceType + valuesParams + `) -> String {
-    let guard = ` + guard + `;
-    if let Some(ref s) = *guard {
+    ` + headerRead)
+	out.WriteString(`
         let formatted: Vec<String> = s.iter().map(|v| ` + formatValue + `(v.as_ref())).collect();
         formatted.join(" ")
     } else {
@@ -2314,7 +3084,90 @@ fn format_any_variadic(slice: ` + sliceType + `) -> String {
 `)
 }
 
-func generateGoChannelHelper(out *strings.Builder, needsGoTypeParamFieldClone bool) {
+// generateAnyMapFormatter emits format_any_map, which prints a
+// map[K]interface{} as fmt does: its keys in order, and each value as a value
+// inside a collection, which matters only when nestedElements says
+// format_any_nested prints it differently from format_any.
+func generateAnyMapFormatter(out *strings.Builder, nestedElements bool) {
+	TrackImport("Any")
+	TrackImport("BTreeMap")
+	TrackImport("Display")
+	TrackImport("Ord")
+	mapType := "&Rc<RefCell<Option<BTreeMap<K, Rc<RefCell<Option<Box<dyn Any>>>>>>>>"
+	guard, valueGuard := "map.borrow()", "v.borrow()"
+	if NeedsConcurrentWrapper() {
+		TrackImport("Arc")
+		TrackImport("Mutex")
+		mapType = "&Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>>>>"
+		guard, valueGuard = "map.lock().unwrap()", "v.lock().unwrap()"
+	} else {
+		TrackImport("Rc")
+		TrackImport("RefCell")
+	}
+	formatValue := "format_any"
+	if nestedElements {
+		formatValue = "format_any_nested"
+	}
+	out.WriteString(`
+fn format_any_map<K: Display + Ord + Clone>(map: ` + mapType + `) -> String {
+    // The entries are taken out first, so a value's String method that
+    // reads this map does not wait on the lock printing it holds.
+    let entries = { let guard = ` + guard + `; guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<std::vec::Vec<_>>()) };
+    if let Some(entries) = entries {
+        let formatted: Vec<String> = entries
+            .iter()
+            .map(|(k, v)| {
+                // The value is copied out too, so its String method may
+                // read its own entry; one with no copy prints in place.
+                let copied = { let v_guard = ` + valueGuard + `; v_guard.as_ref().map(|val| go_any_try_clone(val.as_ref())) };
+                match copied {
+                    Some(Some(val)) => format!("{}:{}", go_display_value(k), ` + formatValue + `(val.as_ref())),
+                    Some(None) => {
+                        let v_guard = ` + valueGuard + `;
+                        match v_guard.as_ref() {
+                            Some(val) => format!("{}:{}", go_display_value(k), ` + formatValue + `(val.as_ref())),
+                            None => format!("{}:<nil>", go_display_value(k)),
+                        }
+                    }
+                    None => format!("{}:<nil>", go_display_value(k)),
+                }
+            })
+            .collect();
+        format!("map[{}]", formatted.join(" "))
+    } else {
+        "map[]".to_string()
+    }
+}
+`)
+}
+
+// Keep ownership of a pending send across polls, including non-Clone interface
+// values. A full channel gives the original Rust value back to the caller.
+const goSelectSendHelper = `
+impl<T> GoChannel<T> {
+    pub fn try_send_select(&self, pending: &mut Option<T>) -> bool {
+        if self.is_nil() {
+            return false;
+        }
+        let sender = self.tx.lock().unwrap().clone().expect("send on closed channel");
+        match sender.try_send(pending.take().unwrap()) {
+            Ok(()) => {
+                if self.capacity > 0 {
+                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                true
+            }
+            Err(std::sync::mpsc::TrySendError::Full(value)) => {
+                *pending = Some(value);
+                false
+            }
+            Err(std::sync::mpsc::TrySendError::Disconnected(_)) => panic!("send on closed channel"),
+        }
+    }
+}
+`
+
+func generateGoChannelHelper(out *strings.Builder, needsGoTypeParamFieldClone bool, needsIdentity bool) {
 	code := `
 struct GoChannel<T> {
     tx: std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::SyncSender<T>>>>,
@@ -2478,6 +3331,16 @@ impl<T> std::fmt::Debug for GoChannel<T> {
     }
 }
 
+// Two channels are equal when they are the same channel, as == compares
+// them in Go, or both nil.
+impl<T> PartialEq for GoChannel<T> {
+    fn eq(&self, other: &Self) -> bool {
+        (self.is_nil() && other.is_nil()) || std::sync::Arc::ptr_eq(&self.rx, &other.rx)
+    }
+}
+
+impl<T> Eq for GoChannel<T> {}
+
 impl<T> Iterator for GoChannel<T> {
     type Item = T;
     fn next(&mut self) -> Option<T> {
@@ -2485,7 +3348,23 @@ impl<T> Iterator for GoChannel<T> {
     }
 }
 `
+	if needsIdentity {
+		code += `
+impl<T> GoChannel<T> {
+    /// The address an unsafe.Pointer to this channel holds in Go: 0 for a
+    /// nil channel, otherwise one address that every handle shares.
+    fn go_identity(&self) -> usize {
+        if self.is_nil() {
+            0
+        } else {
+            std::sync::Arc::as_ptr(&self.rx) as *const () as usize
+        }
+    }
+}
+`
+	}
 	if generatingPublicHelpers {
+		code = strings.ReplaceAll(code, "    fn go_identity(", "    pub fn go_identity(")
 		code = strings.ReplaceAll(code, "struct GoChannel<T>", "pub struct GoChannel<T>")
 		code = strings.ReplaceAll(code, "    fn new(", "    pub fn new(")
 		code = strings.ReplaceAll(code, "    fn new_buffered(", "    pub fn new_buffered(")
@@ -2493,6 +3372,7 @@ impl<T> Iterator for GoChannel<T> {
 		code = strings.ReplaceAll(code, "    fn try_send(", "    pub fn try_send(")
 		code = strings.ReplaceAll(code, "    fn recv(", "    pub fn recv(")
 		code = strings.ReplaceAll(code, "    fn try_recv(", "    pub fn try_recv(")
+		code = strings.ReplaceAll(code, "    fn try_recv_select(", "    pub fn try_recv_select(")
 		code = strings.ReplaceAll(code, "    fn close(", "    pub fn close(")
 		code = strings.ReplaceAll(code, "    fn is_nil(", "    pub fn is_nil(")
 		code = strings.ReplaceAll(code, "    fn len(", "    pub fn len(")
@@ -2577,6 +3457,7 @@ func generateGoMutexHelper(out *strings.Builder) {
 	out.WriteString(`
 struct GoMutex {
     inner: std::sync::Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
+    is_nil: bool,
 }
 
 struct GoMutexGuard {
@@ -2588,10 +3469,26 @@ impl GoMutex {
     fn new() -> Self {
         GoMutex {
             inner: std::sync::Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new())),
+            is_nil: false,
         }
     }
 
+    fn nil() -> Self {
+        GoMutex {
+            inner: std::sync::Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new())),
+            is_nil: true,
+        }
+    }
+
+    fn go_ptr_eq(left: &Self, right: &Self) -> bool {
+        if left.is_nil || right.is_nil {
+            return left.is_nil && right.is_nil;
+        }
+        std::sync::Arc::ptr_eq(&left.inner, &right.inner)
+    }
+
     fn lock(&self) {
+        if self.is_nil { panic!("nil *sync.Mutex"); }
         let (state, ready) = &*self.inner;
         let mut locked = state.lock().unwrap();
         while *locked {
@@ -2601,6 +3498,7 @@ impl GoMutex {
     }
 
     fn unlock(&self) {
+        if self.is_nil { panic!("nil *sync.Mutex"); }
         let (state, ready) = &*self.inner;
         let mut locked = state.lock().unwrap();
         if !*locked {
@@ -2638,6 +3536,7 @@ impl Clone for GoMutex {
     fn clone(&self) -> Self {
         GoMutex {
             inner: self.inner.clone(),
+            is_nil: self.is_nil,
         }
     }
 }
@@ -2653,11 +3552,26 @@ impl std::fmt::Debug for GoMutex {
 func generateGoRWMutexHelper(out *strings.Builder) {
 	code := `
 // A readers-writer lock: any number of readers, or one writer. A clone is
-// the same lock, as a *sync.RWMutex is.
+// the same lock, as a *sync.RWMutex is. As in Go, a writer waiting for the
+// lock holds off readers that come after it, and the readers that were
+// waiting when a writer unlocks are admitted before the next writer.
 #[derive(Clone, Debug, Default)]
 pub struct GoRWMutex {
-    // (a writer holds it, how many readers hold it), and the waiters.
-    inner: std::sync::Arc<(std::sync::Mutex<(bool, usize)>, std::sync::Condvar)>,
+    inner: std::sync::Arc<(std::sync::Mutex<GoRWMutexState>, std::sync::Condvar)>,
+}
+
+#[derive(Debug, Default)]
+pub struct GoRWMutexState {
+    writer: bool,
+    readers: usize,
+    waiting_writers: usize,
+    // A reader that has to wait takes a ticket. A writer's unlock admits
+    // every ticket issued so far, and the next writer waits until the
+    // admitted readers have taken the lock.
+    waiting_readers: usize,
+    next_ticket: u64,
+    admit_below: u64,
+    admitted_waiting: usize,
 }
 
 impl GoRWMutex {
@@ -2668,39 +3582,54 @@ impl GoRWMutex {
     pub fn lock(&self) {
         let (state, ready) = &*self.inner;
         let mut held = state.lock().unwrap();
-        while held.0 || held.1 > 0 {
+        held.waiting_writers += 1;
+        while held.writer || held.readers > 0 || held.admitted_waiting > 0 {
             held = ready.wait(held).unwrap();
         }
-        held.0 = true;
+        held.waiting_writers -= 1;
+        held.writer = true;
     }
 
     pub fn unlock(&self) {
         let (state, ready) = &*self.inner;
         let mut held = state.lock().unwrap();
-        if !held.0 {
+        if !held.writer {
             panic!("sync: Unlock of unlocked RWMutex");
         }
-        held.0 = false;
+        held.writer = false;
+        held.admit_below = held.next_ticket;
+        held.admitted_waiting = held.waiting_readers;
         ready.notify_all();
     }
 
     pub fn r_lock(&self) {
         let (state, ready) = &*self.inner;
         let mut held = state.lock().unwrap();
-        while held.0 {
+        if !held.writer && held.waiting_writers == 0 {
+            held.readers += 1;
+            return;
+        }
+        let ticket = held.next_ticket;
+        held.next_ticket += 1;
+        held.waiting_readers += 1;
+        while held.writer || (held.waiting_writers > 0 && ticket >= held.admit_below) {
             held = ready.wait(held).unwrap();
         }
-        held.1 += 1;
+        held.waiting_readers -= 1;
+        if ticket < held.admit_below {
+            held.admitted_waiting -= 1;
+        }
+        held.readers += 1;
     }
 
     pub fn r_unlock(&self) {
         let (state, ready) = &*self.inner;
         let mut held = state.lock().unwrap();
-        if held.1 == 0 {
+        if held.readers == 0 {
             panic!("sync: RUnlock of unlocked RWMutex");
         }
-        held.1 -= 1;
-        if held.1 == 0 {
+        held.readers -= 1;
+        if held.readers == 0 {
             ready.notify_all();
         }
     }
@@ -2720,24 +3649,37 @@ func generateGoOnceHelper(out *strings.Builder) {
 		out.WriteString(`
 #[derive(Clone, Debug)]
 struct GoOnce {
-    done: std::sync::Arc<std::sync::Mutex<bool>>,
+    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    m: std::sync::Arc<std::sync::Mutex<()>>,
 }
 
 impl GoOnce {
     fn new() -> Self {
         GoOnce {
-            done: std::sync::Arc::new(std::sync::Mutex::new(false)),
+            done: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            m: std::sync::Arc::new(std::sync::Mutex::new(())),
         }
     }
 
+    // Go's Once: the first caller runs f while it holds m, so no call
+    // returns before f has finished, and f counts as done even if it
+    // panics.
     fn r#do<F>(&self, mut f: F)
     where
         F: FnMut(),
     {
-        let mut done = self.done.lock().unwrap();
-        if !*done {
-            *done = true;
-            drop(done);
+        if self.done.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
+        let _running = self.m.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !self.done.load(std::sync::atomic::Ordering::Acquire) {
+            struct MarkDone<'a>(&'a std::sync::atomic::AtomicBool);
+            impl Drop for MarkDone<'_> {
+                fn drop(&mut self) {
+                    self.0.store(true, std::sync::atomic::Ordering::Release);
+                }
+            }
+            let _mark = MarkDone(&self.done);
             f();
         }
     }
@@ -2771,7 +3713,7 @@ impl GoOnce {
         let mut done = self.done.borrow_mut();
         if !*done {
             *done = true;
-            drop(done);
+            std::mem::drop(done);
             f();
         }
     }
@@ -2950,14 +3892,19 @@ func isRustIdentPart(c byte) bool {
 	return isRustIdentStart(c) || (c >= '0' && c <= '9')
 }
 
-func generateGoTypeNameHelper(out *strings.Builder, anyTypeNames map[string]string) {
+func generateGoTypeNameHelper(out *strings.Builder, anyTypeNames map[string]string, runtimeOps bool) {
 	TrackImport("Any")
+	valueType := "&dyn Any"
+	if runtimeOps && NeedsConcurrentWrapper() {
+		valueType = "&(dyn Any + Send + Sync)"
+	}
 	out.WriteString(`
 fn `)
 	out.WriteString(goTypeNameHelperRustName)
-	out.WriteString(`(val: &dyn Any) -> &'static str {
+	out.WriteString("(val: " + valueType + `) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
+    if val.is::<char>() { return "int32" }
     if val.is::<i8>() { return "int8" }
     if val.is::<i16>() { return "int16" }
     if val.is::<u64>() { return "uint" }
@@ -2987,9 +3934,10 @@ fn `)
 		out.WriteString(strconv.Quote(anyTypeNames[rustType]))
 		out.WriteString(" }\n")
 	}
-	out.WriteString(`    std::any::type_name_of_val(val)
-}
-`)
+	if runtimeOps {
+		out.WriteString("    if let Some(__go_name) = go_registered_any_type_name(val) { return __go_name }\n")
+	}
+	out.WriteString("    std::any::type_name_of_val(val)\n}\n")
 }
 
 func generateBase64Helper(out *strings.Builder) {
@@ -3250,341 +4198,6 @@ fn go_url_parse(input: &str) -> GoUrl {
 `)
 }
 
-func generateRegexpHelper(out *strings.Builder) {
-	if NeedsConcurrentWrapper() {
-		TrackImport("Arc")
-		TrackImport("Mutex")
-		out.WriteString(`
-#[derive(Debug, Clone, Default)]
-struct GoRegexp {
-    pattern: Arc<Mutex<Option<String>>>,
-}
-
-impl GoRegexp {
-    fn find_all_string(&self, text: Arc<Mutex<Option<String>>>, n: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<Vec<String>>>> {
-        let pattern = (*self.pattern.lock().unwrap().as_ref().unwrap()).clone();
-        let text = (*text.lock().unwrap().as_ref().unwrap()).clone();
-        let limit = *n.lock().unwrap().as_ref().unwrap();
-        Arc::new(Mutex::new(Some(go_regexp_find_all_string(&pattern, &text, limit))))
-    }
-
-    fn match_string(&self, text: Arc<Mutex<Option<String>>>) -> bool {
-        let pattern = (*self.pattern.lock().unwrap().as_ref().unwrap()).clone();
-        let text = (*text.lock().unwrap().as_ref().unwrap()).clone();
-        go_regexp_match_string(&pattern, &text)
-    }
-
-    fn find_string_submatch(&self, text: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<Vec<String>>>> {
-        let pattern = (*self.pattern.lock().unwrap().as_ref().unwrap()).clone();
-        let text = (*text.lock().unwrap().as_ref().unwrap()).clone();
-        Arc::new(Mutex::new(Some(go_regexp_find_string_submatch(&pattern, &text))))
-    }
-
-    fn replace_all_string(&self, src: Arc<Mutex<Option<String>>>, repl: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
-        let pattern = (*self.pattern.lock().unwrap().as_ref().unwrap()).clone();
-        let src = (*src.lock().unwrap().as_ref().unwrap()).clone();
-        let repl = (*repl.lock().unwrap().as_ref().unwrap()).clone();
-        Arc::new(Mutex::new(Some(go_regexp_replace_all_string(&pattern, &src, &repl))))
-    }
-}
-
-fn go_regexp_find_all_string(pattern: &str, text: &str, limit: i64) -> Vec<String> {
-    if limit == 0 {
-        return Vec::new();
-    }
-
-    if pattern == r"\d+" {
-        let mut matches = Vec::new();
-        let mut current = String::new();
-        for ch in text.chars() {
-            if ch.is_ascii_digit() {
-                current.push(ch);
-            } else if !current.is_empty() {
-                matches.push(std::mem::take(&mut current));
-                if limit > 0 && matches.len() >= limit as usize {
-                    return matches;
-                }
-            }
-        }
-        if !current.is_empty() {
-            matches.push(current);
-        }
-        if limit > 0 {
-            matches.truncate(limit as usize);
-        }
-        return matches;
-    }
-
-    if pattern.is_empty() {
-        return Vec::new();
-    }
-
-    let mut matches = Vec::new();
-    let mut rest = text;
-    while let Some(index) = rest.find(pattern) {
-        matches.push(pattern.to_string());
-        if limit > 0 && matches.len() >= limit as usize {
-            break;
-        }
-        rest = &rest[index + pattern.len()..];
-    }
-    matches
-}
-
-fn go_regexp_match_string(pattern: &str, text: &str) -> bool {
-    !go_regexp_find_string_submatch(pattern, text).is_empty()
-}
-
-fn go_regexp_find_string_submatch(pattern: &str, text: &str) -> Vec<String> {
-    if pattern == r"-mod[ =](\w+)" {
-        for marker in ["-mod=", "-mod "] {
-            if let Some(start) = text.find(marker) {
-                let value_start = start + marker.len();
-                let value: String = text[value_start..].chars().take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_').collect();
-                if !value.is_empty() {
-                    return vec![format!("{}{}", marker, value), value];
-                }
-            }
-        }
-        return Vec::new();
-    }
-
-    if pattern == r"^go version (go\S+|devel \S+)" {
-        let prefix = "go version ";
-        if let Some(rest) = text.strip_prefix(prefix) {
-            if let Some(first) = rest.split_whitespace().next() {
-                if first.starts_with("go") {
-                    return vec![format!("{}{}", prefix, first), first.to_string()];
-                }
-                if first == "devel" {
-                    if let Some(second) = rest.split_whitespace().nth(1) {
-                        let capture = format!("devel {}", second);
-                        return vec![format!("{}{}", prefix, capture), capture];
-                    }
-                }
-            }
-        }
-        return Vec::new();
-    }
-
-    if pattern == r"go:.*go.mod.*contents have changed" {
-        if let Some(go_index) = text.find("go:") {
-            if let Some(mod_index) = text[go_index..].find("go.mod") {
-                let after_mod = go_index + mod_index;
-                if text[after_mod..].contains("contents have changed") {
-                    return vec![text.to_string()];
-                }
-            }
-        }
-        return Vec::new();
-    }
-
-    let matches = go_regexp_find_all_string(pattern, text, 1);
-    if matches.is_empty() {
-        Vec::new()
-    } else {
-        vec![matches[0].clone()]
-    }
-}
-
-fn go_regexp_replace_all_string(pattern: &str, text: &str, repl: &str) -> String {
-    if pattern == r"[$,]" {
-        let mut out = String::new();
-        for ch in text.chars() {
-            if ch == '$' || ch == ',' {
-                out.push_str(repl);
-            } else {
-                out.push(ch);
-            }
-        }
-        return out;
-    }
-    if pattern == r"[_]" {
-        return text.replace('_', repl);
-    }
-    if pattern == r"[USD\s]" {
-        let mut out = String::new();
-        for ch in text.chars() {
-            if ch == 'U' || ch == 'S' || ch == 'D' || ch.is_whitespace() {
-                out.push_str(repl);
-            } else {
-                out.push(ch);
-            }
-        }
-        return out;
-    }
-    text.replace(pattern, repl)
-}
-`)
-		return
-	}
-
-	TrackImport("Rc")
-	TrackImport("RefCell")
-	out.WriteString(`
-#[derive(Debug, Clone, Default)]
-struct GoRegexp {
-    pattern: Rc<RefCell<Option<String>>>,
-}
-
-impl GoRegexp {
-    fn find_all_string(&self, text: Rc<RefCell<Option<String>>>, n: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Vec<String>>>> {
-        let pattern = (*self.pattern.borrow().as_ref().unwrap()).clone();
-        let text = (*text.borrow().as_ref().unwrap()).clone();
-        let limit = *n.borrow().as_ref().unwrap();
-        Rc::new(RefCell::new(Some(go_regexp_find_all_string(&pattern, &text, limit))))
-    }
-
-    fn match_string(&self, text: Rc<RefCell<Option<String>>>) -> bool {
-        let pattern = (*self.pattern.borrow().as_ref().unwrap()).clone();
-        let text = (*text.borrow().as_ref().unwrap()).clone();
-        go_regexp_match_string(&pattern, &text)
-    }
-
-    fn find_string_submatch(&self, text: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<Vec<String>>>> {
-        let pattern = (*self.pattern.borrow().as_ref().unwrap()).clone();
-        let text = (*text.borrow().as_ref().unwrap()).clone();
-        Rc::new(RefCell::new(Some(go_regexp_find_string_submatch(&pattern, &text))))
-    }
-
-    fn replace_all_string(&self, src: Rc<RefCell<Option<String>>>, repl: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
-        let pattern = (*self.pattern.borrow().as_ref().unwrap()).clone();
-        let src = (*src.borrow().as_ref().unwrap()).clone();
-        let repl = (*repl.borrow().as_ref().unwrap()).clone();
-        Rc::new(RefCell::new(Some(go_regexp_replace_all_string(&pattern, &src, &repl))))
-    }
-}
-
-fn go_regexp_find_all_string(pattern: &str, text: &str, limit: i64) -> Vec<String> {
-    if limit == 0 {
-        return Vec::new();
-    }
-
-    if pattern == r"\d+" {
-        let mut matches = Vec::new();
-        let mut current = String::new();
-        for ch in text.chars() {
-            if ch.is_ascii_digit() {
-                current.push(ch);
-            } else if !current.is_empty() {
-                matches.push(std::mem::take(&mut current));
-                if limit > 0 && matches.len() >= limit as usize {
-                    return matches;
-                }
-            }
-        }
-        if !current.is_empty() {
-            matches.push(current);
-        }
-        if limit > 0 {
-            matches.truncate(limit as usize);
-        }
-        return matches;
-    }
-
-    if pattern.is_empty() {
-        return Vec::new();
-    }
-
-    let mut matches = Vec::new();
-    let mut rest = text;
-    while let Some(index) = rest.find(pattern) {
-        matches.push(pattern.to_string());
-        if limit > 0 && matches.len() >= limit as usize {
-            break;
-        }
-        rest = &rest[index + pattern.len()..];
-    }
-    matches
-}
-
-fn go_regexp_match_string(pattern: &str, text: &str) -> bool {
-    !go_regexp_find_string_submatch(pattern, text).is_empty()
-}
-
-fn go_regexp_find_string_submatch(pattern: &str, text: &str) -> Vec<String> {
-    if pattern == r"-mod[ =](\w+)" {
-        for marker in ["-mod=", "-mod "] {
-            if let Some(start) = text.find(marker) {
-                let value_start = start + marker.len();
-                let value: String = text[value_start..].chars().take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_').collect();
-                if !value.is_empty() {
-                    return vec![format!("{}{}", marker, value), value];
-                }
-            }
-        }
-        return Vec::new();
-    }
-
-    if pattern == r"^go version (go\S+|devel \S+)" {
-        let prefix = "go version ";
-        if let Some(rest) = text.strip_prefix(prefix) {
-            if let Some(first) = rest.split_whitespace().next() {
-                if first.starts_with("go") {
-                    return vec![format!("{}{}", prefix, first), first.to_string()];
-                }
-                if first == "devel" {
-                    if let Some(second) = rest.split_whitespace().nth(1) {
-                        let capture = format!("devel {}", second);
-                        return vec![format!("{}{}", prefix, capture), capture];
-                    }
-                }
-            }
-        }
-        return Vec::new();
-    }
-
-    if pattern == r"go:.*go.mod.*contents have changed" {
-        if let Some(go_index) = text.find("go:") {
-            if let Some(mod_index) = text[go_index..].find("go.mod") {
-                let after_mod = go_index + mod_index;
-                if text[after_mod..].contains("contents have changed") {
-                    return vec![text.to_string()];
-                }
-            }
-        }
-        return Vec::new();
-    }
-
-    let matches = go_regexp_find_all_string(pattern, text, 1);
-    if matches.is_empty() {
-        Vec::new()
-    } else {
-        vec![matches[0].clone()]
-    }
-}
-
-fn go_regexp_replace_all_string(pattern: &str, text: &str, repl: &str) -> String {
-    if pattern == r"[$,]" {
-        let mut out = String::new();
-        for ch in text.chars() {
-            if ch == '$' || ch == ',' {
-                out.push_str(repl);
-            } else {
-                out.push(ch);
-            }
-        }
-        return out;
-    }
-    if pattern == r"[_]" {
-        return text.replace('_', repl);
-    }
-    if pattern == r"[USD\s]" {
-        let mut out = String::new();
-        for ch in text.chars() {
-            if ch == 'U' || ch == 'S' || ch == 'D' || ch.is_whitespace() {
-                out.push_str(repl);
-            } else {
-                out.push(ch);
-            }
-        }
-        return out;
-    }
-    text.replace(pattern, repl)
-}
-`)
-}
-
 func generateJsonEscapeHelper(out *strings.Builder) {
 	out.WriteString(`
 fn go_json_escape(input: &str) -> String {
@@ -3657,6 +4270,66 @@ fn go_strconv_format_float(value: f64, fmt: char, precision: i32) -> String {
 `)
 }
 
+// writeSliceElemPtrConstructor writes GoSliceElemPtr::new, which checks the
+// index as &s[i] does, and identity, which pointer comparison uses.
+//
+// With GoSlice the pointer holds a copy of the slice's header in a cell of
+// its own: the copy shares the backing array, so writes through the pointer
+// reach every slice over that array, and a later assignment to the slice
+// variable (items = items[1:], or an append that grows it) leaves the
+// pointer on the element it was taken from, as in Go (DEV-149). Two
+// pointers are equal when they name the same element of the same array.
+// Without GoSlice each slice value is its own Vec, so the pointer holds the
+// variable's cell.
+func writeSliceElemPtrConstructor(out *strings.Builder, outer string, cell string, tryBorrow string) {
+	out.WriteString("    pub fn new(slice: " + outer + "<" + cell + "<Option<Vec<T>>>>, index: usize) -> Self {\n")
+	out.WriteString(`        // &s[i] panics, as indexing does, when i is not below len(s). A
+        // slice already borrowed for the expression is not checked.
+`)
+	out.WriteString("        if let Ok(__guard) = slice." + tryBorrow + "() {\n")
+	out.WriteString(`            let __len = __guard.as_ref().map_or(0, |__values| __values.len());
+            if index >= __len {
+                drop(__guard);
+                panic!("index out of bounds: the len is {} but the index is {}", __len, index);
+            }
+`)
+	if goSliceModeEnabled() {
+		out.WriteString(`            // Hold the backing array the slice has now, not the variable.
+            let __header = (*__guard).clone();
+            drop(__guard);
+            // The element's address, taken now: nothing else can lock
+            // the copy, and == need not wait for it.
+            let __id = __header.as_ref().map(|__slice| ((__slice.as_slice().as_ptr() as usize).wrapping_add(index.wrapping_mul(std::mem::size_of::<T>())), 0));
+`)
+		// Spelled with std paths: a package can declare a Mutex of its own.
+		cellPath := map[string]string{"Mutex": "std::sync::Mutex", "RefCell": "std::cell::RefCell"}[cell]
+		outerPath := map[string]string{"Arc": "std::sync::Arc", "Rc": "std::rc::Rc"}[outer]
+		out.WriteString("            return GoSliceElemPtr { slice: " + outerPath + "::new(" + cellPath + "::new(__header)), index, id: __id };\n")
+	}
+	out.WriteString(`        }
+        GoSliceElemPtr { slice, index, id: None }
+    }
+
+    /// The array and element the pointer names, for == between pointers.
+    pub fn identity(&self) -> (usize, usize) {
+        if let Some(__id) = self.id {
+            return __id;
+        }
+`)
+	if goSliceModeEnabled() {
+		out.WriteString("        if let Ok(__guard) = self.slice." + tryBorrow + "() {\n")
+		// The element's address in the backing array, which every header
+		// over that array shares.
+		out.WriteString(`            if let Some(__slice) = __guard.as_ref() {
+                let __base = __slice.as_slice().as_ptr() as usize;
+                return (__base.wrapping_add(self.index.wrapping_mul(std::mem::size_of::<T>())), 0);
+            }
+        }
+`)
+	}
+	out.WriteString("        (" + outer + "::as_ptr(&self.slice) as *const () as usize, self.index)\n    }\n\n")
+}
+
 func generateSliceElemPtrHelper(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
@@ -3666,6 +4339,9 @@ func generateSliceElemPtrHelper(out *strings.Builder) {
 pub struct GoSliceElemPtr<T> {
     slice: Arc<Mutex<Option<Vec<T>>>>,
     index: usize,
+    /// The element's identity when the pointer was made with the slice
+    /// free to borrow; otherwise identity reads it from the slice.
+    id: Option<(usize, usize)>,
 }
 
 pub struct GoSliceElemRef<T: Clone> {
@@ -3800,11 +4476,9 @@ pub struct GoArrayElemMutRef<T: Clone + Send + Sync + 'static, const N: usize> {
 }
 
 impl<T> GoSliceElemPtr<T> {
-    pub fn new(slice: Arc<Mutex<Option<Vec<T>>>>, index: usize) -> Self {
-        GoSliceElemPtr { slice, index }
-    }
-
-    pub fn slice_handle(&self) -> Arc<Mutex<Option<Vec<T>>>> {
+`)
+		writeSliceElemPtrConstructor(out, "Arc", "Mutex", "try_lock")
+		out.WriteString(`    pub fn slice_handle(&self) -> Arc<Mutex<Option<Vec<T>>>> {
         self.slice.clone()
     }
 
@@ -3872,6 +4546,13 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
             index: self.index,
             value: self.backing.borrow_at(self.index),
         }
+    }
+
+    /// The element as the guard of a cell, for code written against a
+    /// Mutex-held value: sync/atomic's Load and Store on &a[i].
+    #[allow(dead_code)]
+    pub fn lock(&self) -> Result<GoArrayElemMutRef<T, N>, std::convert::Infallible> {
+        Ok(self.borrow_mut())
     }
 
     pub fn with_mut<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
@@ -4010,7 +4691,7 @@ impl<T: Send + Sync + 'static> Clone for GoPtr<T> {
             GoPtr::Nil => GoPtr::Nil,
             GoPtr::Raw(addr) => GoPtr::Raw(*addr),
             GoPtr::Local(value) => GoPtr::Local(value.clone()),
-            GoPtr::SliceElem(value) => GoPtr::SliceElem(GoSliceElemPtr { slice: value.slice.clone(), index: value.index }),
+            GoPtr::SliceElem(value) => GoPtr::SliceElem(GoSliceElemPtr { slice: value.slice.clone(), index: value.index, id: value.id }),
             GoPtr::ArrayElem(value) => GoPtr::ArrayElem(value.clone()),
         }
     }
@@ -4123,7 +4804,7 @@ impl<T: Send + Sync + 'static> GoPtr<T> {
             (GoPtr::Raw(_), _) | (_, GoPtr::Raw(_)) => left.addr() == right.addr(),
             (GoPtr::Local(left), GoPtr::Local(right)) => Arc::ptr_eq(left, right),
             (GoPtr::SliceElem(left), GoPtr::SliceElem(right)) => {
-                Arc::ptr_eq(&left.slice_handle(), &right.slice_handle()) && left.index() == right.index()
+                left.identity() == right.identity()
             }
             (GoPtr::ArrayElem(left), GoPtr::ArrayElem(right)) => left.identity_dyn() == right.identity_dyn(),
             _ => false,
@@ -4135,7 +4816,10 @@ impl<T: Send + Sync + 'static> GoPtr<T> {
             GoPtr::Nil => 0,
             GoPtr::Raw(addr) => *addr,
             GoPtr::Local(value) => Arc::as_ptr(value) as usize,
-            GoPtr::SliceElem(value) => (Arc::as_ptr(&value.slice_handle()) as usize).wrapping_add(value.index()),
+            GoPtr::SliceElem(value) => {
+                let (base, index) = value.identity();
+                base.wrapping_add(index)
+            }
             GoPtr::ArrayElem(value) => {
                 let (base, index) = value.identity_dyn();
                 (base as usize).wrapping_add(index)
@@ -4145,6 +4829,13 @@ impl<T: Send + Sync + 'static> GoPtr<T> {
 }
 
 impl<T: Clone + Send + Sync + 'static> GoPtr<T> {
+    /// The pointee, read the way the generated code reads a cell in a
+    /// program with goroutines, ptr.lock().unwrap(), as borrow() is in one
+    /// without: a []*T or map[K]*T element read through the cell path.
+    pub fn lock(&self) -> Result<Option<T>, std::convert::Infallible> {
+        Ok(self.borrow())
+    }
+
     pub fn borrow(&self) -> Option<T> {
         match self {
             GoPtr::Nil => None,
@@ -4190,6 +4881,9 @@ impl<T: Send + Sync + 'static> std::fmt::Debug for GoPtr<T> {
 pub struct GoSliceElemPtr<T> {
     slice: Rc<RefCell<Option<Vec<T>>>>,
     index: usize,
+    /// The element's identity when the pointer was made with the slice
+    /// free to borrow; otherwise identity reads it from the slice.
+    id: Option<(usize, usize)>,
 }
 
 pub struct GoSliceElemRef<T: Clone> {
@@ -4324,11 +5018,9 @@ pub struct GoArrayElemMutRef<T: Clone + 'static, const N: usize> {
 }
 
 impl<T> GoSliceElemPtr<T> {
-    pub fn new(slice: Rc<RefCell<Option<Vec<T>>>>, index: usize) -> Self {
-        GoSliceElemPtr { slice, index }
-    }
-
-    pub fn slice_handle(&self) -> Rc<RefCell<Option<Vec<T>>>> {
+`)
+		writeSliceElemPtrConstructor(out, "Rc", "RefCell", "try_borrow")
+		out.WriteString(`    pub fn slice_handle(&self) -> Rc<RefCell<Option<Vec<T>>>> {
         self.slice.clone()
     }
 
@@ -4396,6 +5088,13 @@ impl<T: Clone + 'static, const N: usize> GoArrayElemPtr<T, N> {
             index: self.index,
             value: self.backing.borrow_at(self.index),
         }
+    }
+
+    /// The element as the guard of a cell, for code written against a
+    /// Mutex-held value: sync/atomic's Load and Store on &a[i].
+    #[allow(dead_code)]
+    pub fn lock(&self) -> Result<GoArrayElemMutRef<T, N>, std::convert::Infallible> {
+        Ok(self.borrow_mut())
     }
 
     pub fn with_mut<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
@@ -4534,7 +5233,7 @@ impl<T: 'static> Clone for GoPtr<T> {
             GoPtr::Nil => GoPtr::Nil,
             GoPtr::Raw(addr) => GoPtr::Raw(*addr),
             GoPtr::Local(value) => GoPtr::Local(value.clone()),
-            GoPtr::SliceElem(value) => GoPtr::SliceElem(GoSliceElemPtr { slice: value.slice.clone(), index: value.index }),
+            GoPtr::SliceElem(value) => GoPtr::SliceElem(GoSliceElemPtr { slice: value.slice.clone(), index: value.index, id: value.id }),
             GoPtr::ArrayElem(value) => GoPtr::ArrayElem(value.clone()),
         }
     }
@@ -4647,7 +5346,7 @@ impl<T: 'static> GoPtr<T> {
             (GoPtr::Raw(_), _) | (_, GoPtr::Raw(_)) => left.addr() == right.addr(),
             (GoPtr::Local(left), GoPtr::Local(right)) => Rc::ptr_eq(left, right),
             (GoPtr::SliceElem(left), GoPtr::SliceElem(right)) => {
-                Rc::ptr_eq(&left.slice_handle(), &right.slice_handle()) && left.index() == right.index()
+                left.identity() == right.identity()
             }
             (GoPtr::ArrayElem(left), GoPtr::ArrayElem(right)) => left.identity_dyn() == right.identity_dyn(),
             _ => false,
@@ -4659,7 +5358,10 @@ impl<T: 'static> GoPtr<T> {
             GoPtr::Nil => 0,
             GoPtr::Raw(addr) => *addr,
             GoPtr::Local(value) => Rc::as_ptr(value) as usize,
-            GoPtr::SliceElem(value) => (Rc::as_ptr(&value.slice_handle()) as usize).wrapping_add(value.index()),
+            GoPtr::SliceElem(value) => {
+                let (base, index) = value.identity();
+                base.wrapping_add(index)
+            }
             GoPtr::ArrayElem(value) => {
                 let (base, index) = value.identity_dyn();
                 (base as usize).wrapping_add(index)
@@ -5105,7 +5807,7 @@ struct GoContext {
 }
 
 type GoCancelFunc = std::sync::Arc<dyn Fn() + Send + Sync>;
-type GoCancelCauseFunc = Box<dyn FnMut(Arc<Mutex<Option<GO_ERROR_PAYLOAD>>>) -> () + Send + Sync>;
+type GoCancelCauseFunc = Arc<dyn Fn(Arc<Mutex<Option<GO_ERROR_PAYLOAD>>>) -> () + Send + Sync>;
 
 impl GoContext {
     fn background() -> GoContext {
@@ -5214,7 +5916,7 @@ impl GoContext {
         let cancel_done = done.clone();
         let cancel_err = err.clone();
         let cancel_cancelled = cancelled.clone();
-        let cancel: GoCancelCauseFunc = Box::new(move |_cause| {
+        let cancel: GoCancelCauseFunc = Arc::new(move |_cause| {
             if !cancel_cancelled.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 *cancel_err.lock().unwrap() = Some(GO_ERROR_FROM("context canceled".to_string()));
                 cancel_done.send(true);
@@ -5318,95 +6020,6 @@ fn go_os_args() -> std::rc::Rc<std::cell::RefCell<Option<Vec<String>>>> {
     __GO_OS_ARGS.with(|args| args.clone())
 }
 `)
-}
-
-func generateOsFileHelper(out *strings.Builder) {
-	if NeedsConcurrentWrapper() {
-		TrackImport("Arc")
-		TrackImport("Mutex")
-		out.WriteString(expandErrorRepr(`
-struct GoFile {
-    file: Option<std::fs::File>,
-}
-
-impl GoFile {
-    fn create(path: &str) -> Result<Self, std::io::Error> {
-        std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .open(path)
-            .map(|file| GoFile { file: Some(file) })
-    }
-
-    fn empty() -> Self {
-        GoFile { file: None }
-    }
-
-    fn write_string(&mut self, text: Arc<Mutex<Option<String>>>) -> (Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<GO_ERROR_PAYLOAD>>>) {
-        let text = (*text.lock().unwrap().as_ref().unwrap()).clone();
-        match self.file.as_mut() {
-            Some(file) => match std::io::Write::write_all(file, text.as_bytes()) {
-                Ok(()) => (Arc::new(Mutex::new(Some(text.len() as i64))), Arc::new(Mutex::new(None))),
-                Err(e) => (Arc::new(Mutex::new(Some(0))), Arc::new(Mutex::new(Some(GO_ERROR_FROM(e))))),
-            },
-            None => (
-                Arc::new(Mutex::new(Some(0))),
-                Arc::new(Mutex::new(Some(GO_ERROR_FROM(std::io::Error::new(std::io::ErrorKind::Other, "invalid file"))))),
-            ),
-        }
-    }
-
-    fn close(&mut self) -> Arc<Mutex<Option<GO_ERROR_PAYLOAD>>> {
-        self.file = None;
-        Arc::new(Mutex::new(None))
-    }
-}
-`, true))
-		return
-	}
-
-	TrackImport("Rc")
-	TrackImport("RefCell")
-	out.WriteString(expandErrorRepr(`
-struct GoFile {
-    file: Option<std::fs::File>,
-}
-
-impl GoFile {
-    fn create(path: &str) -> Result<Self, std::io::Error> {
-        std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .open(path)
-            .map(|file| GoFile { file: Some(file) })
-    }
-
-    fn empty() -> Self {
-        GoFile { file: None }
-    }
-
-    fn write_string(&mut self, text: Rc<RefCell<Option<String>>>) -> (Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<GO_ERROR_PAYLOAD>>>) {
-        let text = (*text.borrow().as_ref().unwrap()).clone();
-        match self.file.as_mut() {
-            Some(file) => match std::io::Write::write_all(file, text.as_bytes()) {
-                Ok(()) => (Rc::new(RefCell::new(Some(text.len() as i64))), Rc::new(RefCell::new(None))),
-                Err(e) => (Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some(GO_ERROR_FROM(e))))),
-            },
-            None => (
-                Rc::new(RefCell::new(Some(0))),
-                Rc::new(RefCell::new(Some(GO_ERROR_FROM(std::io::Error::new(std::io::ErrorKind::Other, "invalid file"))))),
-            ),
-        }
-    }
-
-    fn close(&mut self) -> Rc<RefCell<Option<GO_ERROR_PAYLOAD>>> {
-        self.file = None;
-        Rc::new(RefCell::new(None))
-    }
-}
-`, false))
 }
 
 func generateReflectHelper(out *strings.Builder) {
@@ -5720,4 +6333,165 @@ fn go_reflect_tag_get(raw: &str, key: &str) -> String {
     value
 }
 `)
+}
+
+// generateGoFloatStringHelper writes go_float_string, which prints a float
+// as fmt's %v does: strconv's shortest %g, with an exponent when the
+// exponent is below -4 or at least 6, and +Inf, -Inf and NaN. single prints
+// the shortest digits of the float32 the value was widened from.
+func generateGoFloatStringHelper(out *strings.Builder, complexDisplay bool, floatSliceDisplay bool) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_float_string(__value: f64, __single: bool) -> String {
+    // The names are prefixed: this helper is at the crate root, where a Go
+    // package variable of the same name would be a static it cannot shadow.
+    if __value.is_nan() {
+        return "NaN".to_string();
+    }
+    if __value.is_infinite() {
+        return if __value < 0.0 { "-Inf".to_string() } else { "+Inf".to_string() };
+    }
+    let __sign = if __value.is_sign_negative() { "-" } else { "" };
+    let __shortest = if __single { format!("{:e}", __value.abs() as f32) } else { format!("{:e}", __value.abs()) };
+    let (__mantissa, __exponent_text) = __shortest.split_once('e').unwrap();
+    let __digits: String = __mantissa.chars().filter(|__c| __c.is_ascii_digit()).collect();
+    let __exponent: i32 = __exponent_text.parse().unwrap();
+    if __exponent < -4 || __exponent >= 6 {
+        let mut __text = String::from(__sign);
+        __text.push_str(&__digits[..1]);
+        if __digits.len() > 1 {
+            __text.push('.');
+            __text.push_str(&__digits[1..]);
+        }
+        __text.push('e');
+        __text.push(if __exponent < 0 { '-' } else { '+' });
+        __text.push_str(&format!("{:02}", __exponent.abs()));
+        return __text;
+    }
+    if __exponent < 0 {
+        return format!("{}0.{}{}", __sign, "0".repeat((-__exponent - 1) as usize), __digits);
+    }
+    let __whole = (__exponent + 1) as usize;
+    if __digits.len() <= __whole {
+        return format!("{}{}{}", __sign, __digits, "0".repeat(__whole - __digits.len()));
+    }
+    format!("{}{}.{}", __sign, &__digits[..__whole], &__digits[__whole..])
+}
+`)
+	TrackImport("Display")
+	out.WriteString("\n// A value inside a slice or a map prints as fmt prints it: a float through\n")
+	out.WriteString("// go_float_string, anything else through its Display. The element type may\n")
+	out.WriteString("// borrow, so it is recognized by name rather than by TypeId.\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_display_value<T: Display>(__value: &T) -> String {
+    let __name = std::any::type_name::<T>();
+    if __name == "f64" {
+        // T is f64.
+        return go_float_string(unsafe { *(__value as *const T as *const f64) }, false);
+    }
+    if __name == "f32" {
+        // T is f32.
+        return go_float_string(unsafe { *(__value as *const T as *const f32) } as f64, true);
+    }
+`)
+	if floatSliceDisplay && goSliceModeEnabled() {
+		// A []float64 held as a map value prints its elements as floats,
+		// which GoSlice's own Display, for any element type, does not (#339).
+		out.WriteString(`    let __f64_slice = std::any::type_name::<GoSlice<f64>>();
+    let __f32_slice = std::any::type_name::<GoSlice<f32>>();
+    if __name == __f64_slice || __name == __f32_slice {
+        // T is GoSlice<f64> or GoSlice<f32>, the very type named here: a
+        // type of another path whose name ends the same way is not.
+        let __items: std::vec::Vec<String> = if __name == __f32_slice {
+            let __slice = unsafe { &*(__value as *const T as *const GoSlice<f32>) };
+            __slice.as_slice().iter().map(|__item| go_float_string(*__item as f64, true)).collect()
+        } else {
+            let __slice = unsafe { &*(__value as *const T as *const GoSlice<f64>) };
+            __slice.as_slice().iter().map(|__item| go_float_string(*__item, false)).collect()
+        };
+        return format!("[{}]", __items.join(" "));
+    }
+`)
+	}
+	if complexDisplay {
+		// num::Complex is #[repr(C)] with re and im, so it has the layout
+		// of a two-element array. fmt prints (1-2i).
+		out.WriteString(`    if __name == "num_complex::Complex<f64>" || __name == "num_complex::Complex<f32>" {
+        let __single = __name.ends_with("f32>");
+        let (__re, __im) = if __single {
+            let __parts = unsafe { &*(__value as *const T as *const [f32; 2]) };
+            (__parts[0] as f64, __parts[1] as f64)
+        } else {
+            let __parts = unsafe { &*(__value as *const T as *const [f64; 2]) };
+            (__parts[0], __parts[1])
+        };
+        let __im_text = go_float_string(__im, __single);
+        let __plus = if __im_text.starts_with('-') || __im_text.starts_with('+') { "" } else { "+" };
+        return format!("({}{}{}i)", go_float_string(__re, __single), __plus, __im_text);
+    }
+`)
+	}
+	out.WriteString(`    __value.to_string()
+}
+`)
+}
+
+// goNilAnyType is the payload of a bare Box<dyn Any> that holds a nil
+// interface value (see NeedGoNilAny).
+const goNilAnyType = "GoNilAny"
+
+func generateGoSliceAppendCopying(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	out.WriteString(`
+/// Runs an append, __store, for elements whose Go copy is not their Clone,
+/// such as a struct of cells. When the append moves the slice to a new
+/// backing array, the elements it carried over are replaced with __copy of
+/// them, so the old array and the new one share nothing.
+`)
+	out.WriteString(visibility)
+	out.WriteString(`trait GoSliceAppendCopying<T> {
+    fn go_append_copying(&mut self, __store: impl FnOnce(&mut Self), __copy: impl Fn(&T) -> T);
+}
+
+impl<T: Clone> GoSliceAppendCopying<T> for GoSlice<T> {
+    fn go_append_copying(&mut self, __store: impl FnOnce(&mut Self), __copy: impl Fn(&T) -> T) {
+        let __before = self.clone();
+        let __len = self.len();
+        __store(self);
+        if !self.shares_backing_with(&__before) {
+            for __i in 0..__len.min(self.len()) {
+                let __value = __copy(&self.as_slice()[__i]);
+                self.as_mut_slice()[__i] = __value;
+            }
+        }
+    }
+}
+`)
+}
+
+func generateGoNilAny(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	out.WriteString("\n/// A nil interface value in a slot that holds a Box<dyn Any>, such as a\n")
+	out.WriteString("/// []any element: it copies, prints and compares as nil.\n")
+	out.WriteString("#[derive(Clone, Copy, Debug, PartialEq)]\n")
+	out.WriteString(visibility)
+	out.WriteString("struct GoNilAny;\n")
+}
+
+// writeNilAnyBox writes a Box<dyn Any> holding a nil interface value.
+func writeNilAnyBox(out *strings.Builder) {
+	NeedGoNilAny()
+	TrackImport("Any")
+	out.WriteString("Box::new(GoNilAny) as ")
+	out.WriteString(rustAnyTraitObject())
 }

@@ -4,7 +4,7 @@ The last Go program you'll ever need!
 
 <p align="center">
   <img alt="gopher2ferris" src="gopher2ferris.png" /></a>
-    <i>Artwork by <a href="https://linktr.ee/bwh.art">Bonnie Hansen</a></i>
+    <i>Artwork by <a href="https://bwh-art.carrd.co/">Bonnie Hansen</a></i>
 </p>
 
 A conservative Go-to-Rust transpiler that prioritizes correctness over performance.
@@ -97,7 +97,7 @@ pub fn get_greeting() -> Rc<RefCell<Option<String>>> {
     Rc::new(RefCell::new(Some("Hello, World!".to_string())))
 }
 
-pub fn get_year() -> i32 {
+pub fn get_year() -> i64 {
     2024
 }
 
@@ -135,6 +135,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`chan` - Channel types** | ✅ |
 | └ Channel struct fields with nil checks, send/receive, `len`, and `cap` | ✅ |
 | └ Package-level channel globals initialized with `make` | ✅ |
+| └ Channels of funcs: send function literals, named functions, method values and nil; receive, range and select callable func values | ✅ |
+| └ Channels of maps carry the map itself: the receiver shares the sent map, and a nil map, or a receive from a closed channel once its buffer is drained, gives a nil map, through receives, comma-ok, `range`, `select` and every target a received map is stored in (#346) | ✅ |
 | **`const` - Constants** | |
 | └ Basic constants | ✅ |
 | └ Const string equality expressions | ✅ |
@@ -159,6 +161,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Deferred field writes honor capture renames | ✅ |
 | └ Deferred nested pointer field updates | ✅ |
 | └ Defer statements inside select case bodies | ✅ |
+| └ Slice arguments copied when the defer statement runs (GoSlice mode, the default) | ✅ |
 | **`else` - Else clauses** | ✅ |
 | **`fallthrough` - Fallthrough statements** | ✅ |
 | **`for` - For loops** | |
@@ -166,6 +169,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ While-style loops | ✅ |
 | └ Infinite loops | ✅ |
 | └ Range loops (slice/map/string/channel, nil slices) | ✅ |
+| └ Map ranges that assign existing variables (`for k, v = range m`), for scalar, struct and handle values (#367) | ✅ |
 | └ Range value field access for pointer slices | ✅ |
 | └ Range string values passed to string parameters, compared, used in string helpers, and appended | ✅ |
 | └ Range string values reused in `[]string` literals | ✅ |
@@ -194,6 +198,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Typed nil arguments passed to package functions | ✅ |
 | └ Function-valued struct field calls | ✅ |
 | └ Method selectors returning function values stay method calls | ✅ |
+| └ Named slice, array and map types with a String method print through it | ✅ |
+| └ Fields and methods of a parenthesized call, `(f()).s` and `(f()).m()` | ✅ |
 | └ Pointer-receiver method values returned or assigned as `func` values | ✅ |
 | └ Named function type conversions | ✅ |
 | └ Cross-package named function type conversions | ✅ |
@@ -202,7 +208,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Function literals/closures with scoped nested captures | ✅ |
 | └ Function literal named result parameters | ✅ |
 | └ Function variables and higher-order function values | ✅ |
-| └ Function values lower as `FnMut` and support recursive calls | ✅ |
+| └ Function values lower as shared `Fn` closures: copies are independent, and recursive calls work | ✅ |
 | └ Function parameters forwarded to function/method parameters | ✅ |
 | └ Function values stored in map literals | ✅ |
 | └ Package function selectors assigned to function fields | ✅ |
@@ -218,6 +224,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Worker pool pattern with channels | ✅ |
 | └ Method receiver captures with deferred receiver calls | ✅ |
 | └ Function-typed parameter captures | ✅ |
+| └ Slice arguments copied when the go statement runs (GoSlice mode, the default) | ✅ |
 | **`goto` - Goto statements** | ✅ (basic top-level and loop-body label patterns) |
 | **`if` - If statements** | |
 | └ Basic if | ✅ |
@@ -263,6 +270,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Concurrent `any` and local-interface fields/globals use `Send + Sync` trait objects | ✅ |
 | └ Local interface values clone, store, return, compare, and work with `slices.Contains` via generated trait-object helpers | ✅ |
 | └ Interface comparisons against concrete package-global pointers | ✅ |
+| └ Interface values holding structs, arrays, defined types or pointers compare their dynamic values | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |
 | └ Interface implementations | ✅ |
@@ -303,12 +311,17 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Wrapped call results as map lookup keys | ✅ |
 | └ Handle-shaped map lookup values passed as call arguments | ✅ |
 | └ Pointer keys in map literals and lookups | ✅ |
+| └ Unnamed struct keys (`map[struct{ x, y int }]bool`), including nested unnamed struct fields and keys typed through a package-level struct alias; not yet a struct alias used in a typed `var` or mixed with the same struct written inline (#332) | ✅ |
+| └ Struct keys with float fields, where `-0` and `+0` are one key (#349) | ✅ |
+| └ Array-of-struct keys (`map[[2]K]string`), including unnamed struct elements and arrays of arrays, printed element by element (#363) | ✅ |
 | └ Pointer keys and values in `make(map)`, address-of literal map writes, and slice-range pointer key lookups | ✅ |
+| └ Interface keys (`map[any]V`), keyed by the value the interface holds: plain values, complex numbers, structs, arrays of booleans, numbers and strings, pointers, channels and nil, in literals, lookups, writes, deletes and ranges; not yet arrays of pointers or structs (#470), nor `int` and `int64` holding one value as two keys (#459) | ✅ |
 | └ Pointer map values assigned from selector fields preserve handle aliasing | ✅ |
 | └ Concrete values in named-interface map literals box into interface value slots | ✅ |
 | └ Named integer values in map literals, writes, lookups, and comma-ok zero values | ✅ |
 | └ Range indexes assigned into Go `int` map values | ✅ |
 | └ Struct keys with named integer fields across split modules | ✅ |
+| └ Struct keys with a field of a defined array type (`type Pair [2]Point`), named or unnamed, including arrays of pointers compared by identity (#344). A field of a defined array of defined arrays, `type Grid [2]Pair`, needs #402 | ✅ |
 | └ Append results assigned into map slice values | ✅ |
 | └ Nested range over map slice values | ✅ |
 | └ Map range slice values assigned to local slices | ✅ |
@@ -339,6 +352,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Array/slice range, including nil slices | ✅ |
 | └ Map range | ✅ |
 | └ String range | ✅ |
+| └ String range over a struct field, an element, a map entry, a concatenation, an assertion or a pointee | ✅ |
 | └ String range runes in rune call arguments, switches, and integer comparisons | ✅ |
 | └ Range indexes assigned into Go `int` map values | ✅ |
 | └ Range indexes passed to Go `int` parameters | ✅ |
@@ -351,6 +365,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Range stdlib-interface slice values used in calls, assignments, type switches, and assertions | ✅ |
 | └ Stdlib-interface slice values compared with nil | ✅ |
 | └ Channel range | ✅ |
+| └ Assigning receives: `case x, ok = <-ch` and `for x = range ch` into variables, fields, elements and map entries | ✅ |
 | **`return` - Return statements** | |
 | └ Single return values | ✅ |
 | └ Multiple return values | ✅ |
@@ -364,6 +379,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Struct definitions | ✅ |
 | └ Struct literals | ✅ |
 | └ Comparable struct literals in equality expressions | ✅ |
+| └ Fields whose names differ only in case (`n` and `N`), except `main` and `init` beside `Main` and `Init` (#387) | ✅ |
 | └ Channel fields in struct literals | ✅ |
 | └ Selector-qualified struct literals (`pkg.Type{}`) | ✅ |
 | └ Stdlib struct field stubs from selector type information | ✅ |
@@ -389,6 +405,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Go type names that collide with Rust prelude types are escaped in generated Rust | ✅ |
 | └ Named scalar newtypes usable across generated modules | ✅ |
 | └ Named scalar equality comparisons | ✅ |
+| └ Scalar type definitions declared in a function | ✅ |
 | └ Instantiated generic function type aliases | ✅ |
 | └ Generic functions and types, written once per instantiation | ✅ |
 | └ Numeric conversions from literals and expressions | ✅ |
@@ -516,6 +533,9 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Dynamic-format `panic(fmt.Errorf(...))` | ✅ |
 | └ `%+v` debug and `%#x` alternate hex formatting | ✅ |
 | └ `%x`/`%X` byte formatting | ✅ |
+| └ Nil slice fields as `[]` (`%v`, `%d`, `%s`, `%q`, Print, Println, Sprint), read through a variable, a pointer, an element or a field; not yet a field promoted from an embedded struct, or one of a call's result or a map entry | ✅ |
+| └ Nil `[]byte` variables and fields under `%x`, `%s` and `string(b)` | ✅ |
+| └ Slices of errors, `[]error` | ✅ |
 | **`strings` package** | |
 | └ `strings.ToUpper` | ✅ |
 | └ `strings.ToLower` | ✅ |
@@ -602,6 +622,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Zero-value `sync.WaitGroup` struct fields | ✅ |
 | └ `sync.Mutex` | ✅ |
 | └ Direct `sync.Mutex.Unlock` after `Lock` | ✅ |
+| └ `sync` imported under another name (`import s "sync"`), and a local `*sync.Mutex` declared nil and assigned later (#398) | ✅ |
 | └ `sync.Once` | ✅ |
 | └ `sync.Once.Do` callbacks that initialize receiver fields | ✅ |
 | **`sync/atomic` package** | |

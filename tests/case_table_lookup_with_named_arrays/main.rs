@@ -4,24 +4,32 @@ macro_rules! vec {
     ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
     ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
+use std::any::Any;
 use std::cell::{RefCell};
 use std::fmt::{Display, Formatter};
 use std::rc::{Rc};
 
-#[allow(unused_macros)]
-macro_rules! vec {
-    () => (GoSlice::new());
-    ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
-    ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
-}
 /// A Go slice: an offset, a length and a capacity over a backing array that
 /// every slice made from it shares. Every name below that a binding uses
 /// starts with __, so no package-level variable of the program shadows it.
 pub struct GoSlice<T> {
-    backing: std::sync::Arc<std::cell::UnsafeCell<std::vec::Vec<T>>>,
+    backing: std::sync::Arc<std::cell::UnsafeCell<GoSliceStore<T>>>,
     off: usize,
     len: usize,
     cap: usize,
+    /// Whether this is the nil slice. A slice variable's nil is the None in
+    /// its cell; this one is for slices held bare, such as the elements of
+    /// a [][]byte, whose zero value is nil too.
+    nil: bool,
+}
+
+/// A slice's backing array: one the slices own, or the elements of a Go
+/// array held in a cell, which a[lo:hi] slices in place. The cell is kept
+/// alive by the slice, so the elements do not move while it is held.
+#[allow(dead_code)]
+pub enum GoSliceStore<T> {
+    Owned(std::vec::Vec<T>),
+    Array { ptr: *mut T, len: usize, owner: Box<dyn std::any::Any> },
 }
 
 unsafe impl<T: Send> Send for GoSlice<T> {}
@@ -34,7 +42,7 @@ impl<T> Clone for GoSlice<T> {
     /// Copies the header. The copy shares the elements, as a Go slice
     /// assignment does.
     fn clone(&self) -> Self {
-        GoSlice { backing: self.backing.clone(), off: self.off, len: self.len, cap: self.cap }
+        GoSlice { backing: self.backing.clone(), off: self.off, len: self.len, cap: self.cap, nil: self.nil }
     }
 }
 
@@ -44,16 +52,42 @@ impl<T> GoSlice<T> {
     }
 
     pub fn with_capacity(__cap: usize) -> Self {
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(std::vec::Vec::with_capacity(__cap))), off: 0, len: 0, cap: __cap }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(std::vec::Vec::with_capacity(__cap)))), off: 0, len: 0, cap: __cap, nil: false }
     }
 
-    fn backing_ref(&self) -> &std::vec::Vec<T> {
-        unsafe { &*self.backing.get() }
+    /// The nil slice: no elements, no backing array of its own.
+    pub fn nil() -> Self {
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(std::vec::Vec::new()))), off: 0, len: 0, cap: 0, nil: true }
+    }
+
+    /// Go's s == nil.
+    pub fn is_nil(&self) -> bool {
+        self.nil
+    }
+
+    fn backing_ref(&self) -> &[T] {
+        match unsafe { &*self.backing.get() } {
+            GoSliceStore::Owned(__elems) => __elems,
+            GoSliceStore::Array { ptr, len, .. } => unsafe { std::slice::from_raw_parts(*ptr, *len) },
+        }
     }
 
     #[allow(clippy::mut_from_ref)]
-    fn backing_mut(&self) -> &mut std::vec::Vec<T> {
-        unsafe { &mut *self.backing.get() }
+    fn backing_mut(&self) -> &mut [T] {
+        match unsafe { &mut *self.backing.get() } {
+            GoSliceStore::Owned(__elems) => __elems,
+            GoSliceStore::Array { ptr, len, .. } => unsafe { std::slice::from_raw_parts_mut(*ptr, *len) },
+        }
+    }
+
+    /// The backing Vec, which can grow; None for an array's elements, which
+    /// hold every element up to the capacity already.
+    #[allow(clippy::mut_from_ref)]
+    fn backing_vec(&self) -> Option<&mut std::vec::Vec<T>> {
+        match unsafe { &mut *self.backing.get() } {
+            GoSliceStore::Owned(__elems) => Some(__elems),
+            GoSliceStore::Array { .. } => None,
+        }
     }
 
     pub fn as_slice(&self) -> &[T] {
@@ -83,7 +117,7 @@ impl<T> GoSlice<T> {
         if self.off + __hi > self.backing_ref().len() {
             panic!("slice [{}:{}] reaches past the elements GoSlice has stored", __lo, __hi);
         }
-        GoSlice { backing: self.backing.clone(), off: self.off + __lo, len: __hi - __lo, cap: self.cap - __lo }
+        GoSlice { backing: self.backing.clone(), off: self.off + __lo, len: __hi - __lo, cap: self.cap - __lo, nil: self.nil }
     }
 
     /// Go's s[lo:hi:max].
@@ -130,7 +164,10 @@ impl<T> GoSlice<T> {
     fn take_unique(&mut self) -> Option<std::vec::Vec<T>> {
         let (__off, __len) = (self.off, self.len);
         let __backing = std::sync::Arc::get_mut(&mut self.backing)?;
-        let mut __elems = std::mem::take(__backing.get_mut());
+        let mut __elems = match __backing.get_mut() {
+            GoSliceStore::Owned(__elems) => std::mem::take(__elems),
+            GoSliceStore::Array { .. } => return None,
+        };
         __elems.truncate(__off + __len);
         __elems.drain(..__off);
         Some(__elems)
@@ -138,7 +175,7 @@ impl<T> GoSlice<T> {
 
     fn fresh(__elems: std::vec::Vec<T>, __cap: usize) -> Self {
         let __len = __elems.len();
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(__elems)), off: 0, len: __len, cap: __cap.max(__len) }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(__elems))), off: 0, len: __len, cap: __cap.max(__len), nil: false }
     }
 
     /// The capacity Go's append gives a slice that must grow to hold
@@ -168,9 +205,10 @@ impl<T> GoSlice<T> {
         if __at < __backing.len() {
             __backing[__at] = __value;
         } else {
-            __backing.push(__value);
+            self.backing_vec().expect("an array's slice stores within the array").push(__value);
         }
         self.len += 1;
+        self.nil = false;
     }
 
     /// append for elements that cannot be copied: when the slice is full and
@@ -189,6 +227,61 @@ impl<T> GoSlice<T> {
         }
         self.store_at_end(__value);
         self.cap = self.len;
+    }
+}
+
+impl<T: 'static> GoSlice<T> {
+    /// Go's a[lo:hi:max] of an array a held in a single-threaded cell: a
+    /// slice over a's own elements, so a write through either one is seen
+    /// through the other.
+    pub fn from_array_rc_cell<const N: usize>(__cell: &std::rc::Rc<std::cell::RefCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        let __ptr = match unsafe { &mut *__cell.as_ptr() } {
+            Some(__array) => __array.as_mut_ptr(),
+            None => panic!("runtime error: invalid memory address or nil pointer dereference"),
+        };
+        Self::over_array(__ptr, N, Box::new(__cell.clone()), __lo, __hi, __max)
+    }
+
+    /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
+            Some(__array) => __array.as_mut_ptr(),
+            None => panic!("runtime error: invalid memory address or nil pointer dereference"),
+        };
+        Self::over_array(__ptr, N, Box::new(__cell.clone()), __lo, __hi, __max)
+    }
+
+    fn over_array(__ptr: *mut T, __len: usize, __owner: Box<dyn std::any::Any>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        if __hi > __max || __max > __len {
+            panic!("runtime error: slice bounds out of range [:{}] with length {}", __hi.max(__max), __len);
+        }
+        if __lo > __hi {
+            panic!("runtime error: slice bounds out of range [{}:{}]", __lo, __hi);
+        }
+        GoSlice {
+            backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Array { ptr: __ptr, len: __len, owner: __owner })),
+            off: __lo,
+            len: __hi - __lo,
+            cap: __max - __lo,
+            nil: false,
+        }
+    }
+}
+
+impl<T: Clone + Default> GoSlice<T> {
+    /// Go's s[lo:hi:max] for an element type with a zero value. Up to the
+    /// capacity the backing array may not have stored the elements, after an
+    /// append grew it; in Go they are zero, so the zeros are stored first.
+    pub fn reslice3_zeroed(&self, __lo: usize, __hi: usize, __max: usize) -> Self {
+        if __hi <= self.cap && __max <= self.cap {
+            let __need = self.off + __hi;
+            if let Some(__backing) = self.backing_vec() {
+                if __need > __backing.len() {
+                    __backing.resize(__need, T::default());
+                }
+            }
+        }
+        self.reslice3(__lo, __hi, __max)
     }
 }
 
@@ -400,15 +493,16 @@ impl<T: Clone> GoSliceFromSlice<T> for [T] {
 }
 
 impl<T> Default for GoSlice<T> {
+    /// A slice's zero value is nil.
     fn default() -> Self {
-        Self::new()
+        Self::nil()
     }
 }
 
 impl<T> From<std::vec::Vec<T>> for GoSlice<T> {
     fn from(__elems: std::vec::Vec<T>) -> Self {
         let __len = __elems.len();
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(__elems)), off: 0, len: __len, cap: __len }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(__elems))), off: 0, len: __len, cap: __len, nil: false }
     }
 }
 
@@ -593,7 +687,7 @@ where
 {
     let guard = slice.borrow();
     if let Some(ref s) = *guard {
-        let formatted: Vec<String> = s.as_ref().iter().map(|v| v.to_string()).collect();
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
         "[]".to_string()
@@ -604,7 +698,7 @@ fn format_slice_values<T>(slice: &[T]) -> String
 where
     T: Display,
 {
-    let formatted: Vec<String> = slice.iter().map(|v| v.to_string()).collect();
+    let formatted: Vec<String> = slice.iter().map(|v| go_display_value(v)).collect();
     format!("[{}]", formatted.join(" "))
 }
 
@@ -628,10 +722,121 @@ where
     }
 }
 
+fn go_install_panic_exit() {
+    // Go lets a program call main again; the hook goes in once, so a
+    // later call keeps the hook that go_silence_panic_hook wrapped around it.
+    static __GO_PANIC_EXIT: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_EXIT.call_once(|| {
+        std::panic::set_hook(Box::new(|__info| {
+            let __text = go_panic_payload_text(__info.payload());
+            {
+                use std::io::Write;
+                std::io::stdout().flush().ok();
+            }
+            eprintln!("panic: {}", __text);
+            std::process::exit(2);
+        }));
+    });
+}
+
+fn go_panic_payload_text(__payload: &dyn Any) -> String {
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return go_runtime_error_text(__text.to_string());
+    }
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return go_runtime_error_text_of_string(__text.clone());
+    }
+    String::from(GO_UNPRINTABLE_PANIC_VALUE)
+}
+
+const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
+
+fn go_runtime_error_text(__text: String) -> String {
+    if __text == "attempt to divide by zero" || __text == "attempt to calculate the remainder with a divisor of zero" {
+        return "runtime error: integer divide by zero".to_string();
+    }
+    if let Some(__rest) = __text.strip_prefix("index out of bounds: the len is ") {
+        if let Some((__len, __index)) = __rest.split_once(" but the index is ") {
+            return format!("runtime error: index out of range [{}] with length {}", __index, __len);
+        }
+    }
+    // A nil pointer's cell is empty, so reading through it unwraps None.
+    if __text == "called `Option::unwrap()` on a `None` value" || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return "runtime error: invalid memory address or nil pointer dereference".to_string();
+    }
+    __text
+}
+
+fn go_runtime_error_text_of_string(__text: String) -> String {
+    // panic(s) in Go raises a String, and so does a runtime error whose text
+    // Rust formats: an index out of range, or a nil pointer read through
+    // expect(). The constant runtime errors arrive as a &'static str, so a
+    // Go string that reads like one keeps its text.
+    if __text.starts_with("index out of bounds: ") || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return go_runtime_error_text(__text);
+    }
+    __text
+}
+
+fn go_float_string(__value: f64, __single: bool) -> String {
+    // The names are prefixed: this helper is at the crate root, where a Go
+    // package variable of the same name would be a static it cannot shadow.
+    if __value.is_nan() {
+        return "NaN".to_string();
+    }
+    if __value.is_infinite() {
+        return if __value < 0.0 { "-Inf".to_string() } else { "+Inf".to_string() };
+    }
+    let __sign = if __value.is_sign_negative() { "-" } else { "" };
+    let __shortest = if __single { format!("{:e}", __value.abs() as f32) } else { format!("{:e}", __value.abs()) };
+    let (__mantissa, __exponent_text) = __shortest.split_once('e').unwrap();
+    let __digits: String = __mantissa.chars().filter(|__c| __c.is_ascii_digit()).collect();
+    let __exponent: i32 = __exponent_text.parse().unwrap();
+    if __exponent < -4 || __exponent >= 6 {
+        let mut __text = String::from(__sign);
+        __text.push_str(&__digits[..1]);
+        if __digits.len() > 1 {
+            __text.push('.');
+            __text.push_str(&__digits[1..]);
+        }
+        __text.push('e');
+        __text.push(if __exponent < 0 { '-' } else { '+' });
+        __text.push_str(&format!("{:02}", __exponent.abs()));
+        return __text;
+    }
+    if __exponent < 0 {
+        return format!("{}0.{}{}", __sign, "0".repeat((-__exponent - 1) as usize), __digits);
+    }
+    let __whole = (__exponent + 1) as usize;
+    if __digits.len() <= __whole {
+        return format!("{}{}{}", __sign, __digits, "0".repeat(__whole - __digits.len()));
+    }
+    format!("{}{}.{}", __sign, &__digits[..__whole], &__digits[__whole..])
+}
+
+// A value inside a slice or a map prints as fmt prints it: a float through
+// go_float_string, anything else through its Display. The element type may
+// borrow, so it is recognized by name rather than by TypeId.
+fn go_display_value<T: Display>(__value: &T) -> String {
+    let __name = std::any::type_name::<T>();
+    if __name == "f64" {
+        // T is f64.
+        return go_float_string(unsafe { *(__value as *const T as *const f64) }, false);
+    }
+    if __name == "f32" {
+        // T is f32.
+        return go_float_string(unsafe { *(__value as *const T as *const f32) } as f64, true);
+    }
+    __value.to_string()
+}
+
 #[derive(Clone)]
 pub struct GoSliceElemPtr<T> {
     slice: Rc<RefCell<Option<Vec<T>>>>,
     index: usize,
+    /// The element's identity when the pointer was made with the slice
+    /// free to borrow; otherwise identity reads it from the slice.
+    id: Option<(usize, usize)>,
 }
 
 pub struct GoSliceElemRef<T: Clone> {
@@ -767,7 +972,37 @@ pub struct GoArrayElemMutRef<T: Clone + 'static, const N: usize> {
 
 impl<T> GoSliceElemPtr<T> {
     pub fn new(slice: Rc<RefCell<Option<Vec<T>>>>, index: usize) -> Self {
-        GoSliceElemPtr { slice, index }
+        // &s[i] panics, as indexing does, when i is not below len(s). A
+        // slice already borrowed for the expression is not checked.
+        if let Ok(__guard) = slice.try_borrow() {
+            let __len = __guard.as_ref().map_or(0, |__values| __values.len());
+            if index >= __len {
+                drop(__guard);
+                panic!("index out of bounds: the len is {} but the index is {}", __len, index);
+            }
+            // Hold the backing array the slice has now, not the variable.
+            let __header = (*__guard).clone();
+            drop(__guard);
+            // The element's address, taken now: nothing else can lock
+            // the copy, and == need not wait for it.
+            let __id = __header.as_ref().map(|__slice| ((__slice.as_slice().as_ptr() as usize).wrapping_add(index.wrapping_mul(std::mem::size_of::<T>())), 0));
+            return GoSliceElemPtr { slice: std::rc::Rc::new(std::cell::RefCell::new(__header)), index, id: __id };
+        }
+        GoSliceElemPtr { slice, index, id: None }
+    }
+
+    /// The array and element the pointer names, for == between pointers.
+    pub fn identity(&self) -> (usize, usize) {
+        if let Some(__id) = self.id {
+            return __id;
+        }
+        if let Ok(__guard) = self.slice.try_borrow() {
+            if let Some(__slice) = __guard.as_ref() {
+                let __base = __slice.as_slice().as_ptr() as usize;
+                return (__base.wrapping_add(self.index.wrapping_mul(std::mem::size_of::<T>())), 0);
+            }
+        }
+        (Rc::as_ptr(&self.slice) as *const () as usize, self.index)
     }
 
     pub fn slice_handle(&self) -> Rc<RefCell<Option<Vec<T>>>> {
@@ -838,6 +1073,13 @@ impl<T: Clone + 'static, const N: usize> GoArrayElemPtr<T, N> {
             index: self.index,
             value: self.backing.borrow_at(self.index),
         }
+    }
+
+    /// The element as the guard of a cell, for code written against a
+    /// Mutex-held value: sync/atomic's Load and Store on &a[i].
+    #[allow(dead_code)]
+    pub fn lock(&self) -> Result<GoArrayElemMutRef<T, N>, std::convert::Infallible> {
+        Ok(self.borrow_mut())
     }
 
     pub fn with_mut<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
@@ -976,7 +1218,7 @@ impl<T: 'static> Clone for GoPtr<T> {
             GoPtr::Nil => GoPtr::Nil,
             GoPtr::Raw(addr) => GoPtr::Raw(*addr),
             GoPtr::Local(value) => GoPtr::Local(value.clone()),
-            GoPtr::SliceElem(value) => GoPtr::SliceElem(GoSliceElemPtr { slice: value.slice.clone(), index: value.index }),
+            GoPtr::SliceElem(value) => GoPtr::SliceElem(GoSliceElemPtr { slice: value.slice.clone(), index: value.index, id: value.id }),
             GoPtr::ArrayElem(value) => GoPtr::ArrayElem(value.clone()),
         }
     }
@@ -1089,7 +1331,7 @@ impl<T: 'static> GoPtr<T> {
             (GoPtr::Raw(_), _) | (_, GoPtr::Raw(_)) => left.addr() == right.addr(),
             (GoPtr::Local(left), GoPtr::Local(right)) => Rc::ptr_eq(left, right),
             (GoPtr::SliceElem(left), GoPtr::SliceElem(right)) => {
-                Rc::ptr_eq(&left.slice_handle(), &right.slice_handle()) && left.index() == right.index()
+                left.identity() == right.identity()
             }
             (GoPtr::ArrayElem(left), GoPtr::ArrayElem(right)) => left.identity_dyn() == right.identity_dyn(),
             _ => false,
@@ -1101,7 +1343,10 @@ impl<T: 'static> GoPtr<T> {
             GoPtr::Nil => 0,
             GoPtr::Raw(addr) => *addr,
             GoPtr::Local(value) => Rc::as_ptr(value) as usize,
-            GoPtr::SliceElem(value) => (Rc::as_ptr(&value.slice_handle()) as usize).wrapping_add(value.index()),
+            GoPtr::SliceElem(value) => {
+                let (base, index) = value.identity();
+                base.wrapping_add(index)
+            }
             GoPtr::ArrayElem(value) => {
                 let (base, index) = value.identity_dyn();
                 (base as usize).wrapping_add(index)
@@ -1158,21 +1403,21 @@ pub const UPPER_LOWER: i32 = MAX_RUNE + 1;
 
 
 #[derive(Debug, Clone)]
-pub struct d(pub Rc<RefCell<Option<[i32; 3]>>>);
+pub struct d_(pub Rc<RefCell<Option<[i32; 3]>>>);
 
-impl Default for d {
+impl Default for d_ {
     fn default() -> Self {
-        d(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))
+        d_(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))
     }
 }
 
-impl d {
+impl d_ {
     pub fn __go_value_clone(&self) -> Self {
-        d(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
+        d_(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
     }
 }
 
-impl PartialEq for d {
+impl PartialEq for d_ {
     fn eq(&self, other: &Self) -> bool {
         let __left = self.0.borrow().clone();
         let __right = other.0.borrow().clone();
@@ -1180,7 +1425,7 @@ impl PartialEq for d {
     }
 }
 
-impl Display for d {
+impl Display for d_ {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
         write!(f, "{}", format_slice(&self.0))
     }
@@ -1191,7 +1436,7 @@ impl Display for d {
 pub struct CaseRange {
     pub lo: Rc<RefCell<Option<u32>>>,
     pub hi: Rc<RefCell<Option<u32>>>,
-    pub delta: Rc<RefCell<Option<d>>>,
+    pub delta: Rc<RefCell<Option<d_>>>,
 }
 
 impl CaseRange {
@@ -1212,7 +1457,7 @@ impl Default for CaseRange {
     fn default() -> Self {
         let __go_default_0_0 = Rc::new(RefCell::new(Some(0)));
         let __go_default_1_0 = Rc::new(RefCell::new(Some(0)));
-        let __go_default_2_0 = Rc::new(RefCell::new(Some(d(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0))))))));
+        let __go_default_2_0 = Rc::new(RefCell::new(Some(d_(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0))))))));
         Self {
             lo: __go_default_0_0,
             hi: __go_default_1_0,
@@ -1232,21 +1477,27 @@ impl std::fmt::Display for CaseRange {
 
 
 pub(crate) struct GoGlobal<T> {
-    value: std::cell::UnsafeCell<Option<T>>,
+    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,
 }
 unsafe impl<T> Sync for GoGlobal<T> {}
 impl<T> GoGlobal<T> {
     pub(crate) const fn new() -> Self {
         Self { value: std::cell::UnsafeCell::new(None) }
     }
+    fn handle(&'static self) -> &'static std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        unsafe { (*self.value.get()).get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(None))) }
+    }
     pub(crate) fn borrow(&'static self) -> &'static Option<T> {
-        unsafe { &*self.value.get() }
+        unsafe { &*self.handle().as_ptr() }
     }
     pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {
-        unsafe { &mut *self.value.get() }
+        unsafe { &mut *self.handle().as_ptr() }
     }
     pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {
         std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))
+    }
+    pub(crate) fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        self.handle().clone()
     }
 }
 
@@ -1256,16 +1507,16 @@ pub static CaseRanges: GoGlobal<Vec<CaseRange>> = GoGlobal::new();
 
 
 fn __go_init_globals() {
-    *_CaseRanges.borrow_mut() = Some(vec![]);
-    *CaseRanges.borrow_mut() = Some(vec![]);
+    *_CaseRanges.borrow_mut() = Some(Vec::nil());
+    *CaseRanges.borrow_mut() = Some(Vec::nil());
     {
         let mut __go_slice = Vec::<CaseRange>::with_capacity(6);
-        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x0041 as u32))), hi: Rc::new(RefCell::new(Some(0x005A as u32))), delta: Rc::new(RefCell::new(Some(d(Rc::new(RefCell::new(Some([0 as i32, 32 as i32, 0 as i32]))))))), ..Default::default() });
-        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x0061 as u32))), hi: Rc::new(RefCell::new(Some(0x007A as u32))), delta: Rc::new(RefCell::new(Some(d(Rc::new(RefCell::new(Some([-32 as i32, 0 as i32, -32 as i32]))))))), ..Default::default() });
-        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x00C0 as u32))), hi: Rc::new(RefCell::new(Some(0x00D6 as u32))), delta: Rc::new(RefCell::new(Some(d(Rc::new(RefCell::new(Some([0 as i32, 32 as i32, 0 as i32]))))))), ..Default::default() });
-        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x00D8 as u32))), hi: Rc::new(RefCell::new(Some(0x00DE as u32))), delta: Rc::new(RefCell::new(Some(d(Rc::new(RefCell::new(Some([0 as i32, 32 as i32, 0 as i32]))))))), ..Default::default() });
-        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x00E0 as u32))), hi: Rc::new(RefCell::new(Some(0x00F6 as u32))), delta: Rc::new(RefCell::new(Some(d(Rc::new(RefCell::new(Some([-32 as i32, 0 as i32, -32 as i32]))))))), ..Default::default() });
-        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x0100 as u32))), hi: Rc::new(RefCell::new(Some(0x012F as u32))), delta: Rc::new(RefCell::new(Some(d(Rc::new(RefCell::new(Some([UPPER_LOWER as i32, UPPER_LOWER as i32, UPPER_LOWER as i32]))))))), ..Default::default() });
+        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x0041 as u32))), hi: Rc::new(RefCell::new(Some(0x005A as u32))), delta: Rc::new(RefCell::new(Some(d_(Rc::new(RefCell::new(Some([0 as i32, 32 as i32, 0 as i32]))))))), ..Default::default() });
+        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x0061 as u32))), hi: Rc::new(RefCell::new(Some(0x007A as u32))), delta: Rc::new(RefCell::new(Some(d_(Rc::new(RefCell::new(Some([-32 as i32, 0 as i32, -32 as i32]))))))), ..Default::default() });
+        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x00C0 as u32))), hi: Rc::new(RefCell::new(Some(0x00D6 as u32))), delta: Rc::new(RefCell::new(Some(d_(Rc::new(RefCell::new(Some([0 as i32, 32 as i32, 0 as i32]))))))), ..Default::default() });
+        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x00D8 as u32))), hi: Rc::new(RefCell::new(Some(0x00DE as u32))), delta: Rc::new(RefCell::new(Some(d_(Rc::new(RefCell::new(Some([0 as i32, 32 as i32, 0 as i32]))))))), ..Default::default() });
+        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x00E0 as u32))), hi: Rc::new(RefCell::new(Some(0x00F6 as u32))), delta: Rc::new(RefCell::new(Some(d_(Rc::new(RefCell::new(Some([-32 as i32, 0 as i32, -32 as i32]))))))), ..Default::default() });
+        __go_slice.push(CaseRange { lo: Rc::new(RefCell::new(Some(0x0100 as u32))), hi: Rc::new(RefCell::new(Some(0x012F as u32))), delta: Rc::new(RefCell::new(Some(d_(Rc::new(RefCell::new(Some([UPPER_LOWER as i32, UPPER_LOWER as i32, UPPER_LOWER as i32]))))))), ..Default::default() });
         let __go_slice = Vec::from(__go_slice.into_boxed_slice().into_vec());
         *_CaseRanges.borrow_mut() = Some(__go_slice);
     }
@@ -1275,14 +1526,14 @@ fn __go_init_globals() {
 
 pub fn lookup_case_range(r: Rc<RefCell<Option<i32>>>, caseRange: Rc<RefCell<Option<Vec<CaseRange>>>>) -> Option<GoSliceElemPtr<CaseRange>> {
     let mut lo = Rc::new(RefCell::new(Some(0i64)));
-    let mut hi = Rc::new(RefCell::new(Some((*caseRange.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0) as i64)));
+    let mut hi = Rc::new(RefCell::new(Some(({ let __len = (*caseRange.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
     while (*lo.borrow().as_ref().unwrap()) < (*hi.borrow().as_ref().unwrap()) {
         let mut m = Rc::new(RefCell::new(Some((((*Rc::new(RefCell::new(Some((((*lo.borrow().as_ref().unwrap()) + (*hi.borrow().as_ref().unwrap()))) as u64))).borrow().as_ref().unwrap()) >> 1)) as i64)));
         let mut cr: Option<GoSliceElemPtr<CaseRange>> = Some(GoSliceElemPtr::new(caseRange.clone(), ((*m.borrow().as_ref().unwrap())) as usize));
-        if (*Rc::new(RefCell::new(Some({ let __selector_holder = (*cr.as_ref().unwrap().borrow().as_ref().unwrap()).lo.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap()) <= (*r.borrow().as_ref().unwrap()) && (*r.borrow().as_ref().unwrap()) <= (*Rc::new(RefCell::new(Some({ let __selector_holder = (*cr.as_ref().unwrap().borrow().as_ref().unwrap()).hi.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap()) {
+        if (*Rc::new(RefCell::new(Some({ let __selector_holder = (*cr.as_ref().unwrap().borrow().as_ref().unwrap()).lo.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap()) <= (*r.borrow().as_ref().unwrap()) && (*r.borrow().as_ref().unwrap()) <= (*Rc::new(RefCell::new(Some({ let __selector_holder = (*cr.as_ref().unwrap().borrow().as_ref().unwrap()).hi.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap()) {
         return cr.clone();
     }
-        if (*r.borrow().as_ref().unwrap()) < (*Rc::new(RefCell::new(Some({ let __selector_holder = (*cr.as_ref().unwrap().borrow().as_ref().unwrap()).lo.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap()) {
+        if (*r.borrow().as_ref().unwrap()) < (*Rc::new(RefCell::new(Some({ let __selector_holder = (*cr.as_ref().unwrap().borrow().as_ref().unwrap()).lo.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap()) {
         { let new_val = m.borrow().as_ref().unwrap().clone(); *hi.borrow_mut() = Some(new_val); };
     } else {
         { let new_val = (*m.borrow().as_ref().unwrap()) + 1; *lo.borrow_mut() = Some(new_val); };
@@ -1294,7 +1545,7 @@ pub fn lookup_case_range(r: Rc<RefCell<Option<i32>>>, caseRange: Rc<RefCell<Opti
 pub fn convert_case(_case: Rc<RefCell<Option<i64>>>, r: Rc<RefCell<Option<i32>>>, cr: GoPtr<CaseRange>) -> i32 {
     let mut delta = Rc::new(RefCell::new(Some({ let __seq_holder = { let __named_array = (*{ let __ptr_value = cr.with_mut(|__ptr_value| __ptr_value.delta.clone()); __ptr_value }.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = ((*_case.borrow().as_ref().unwrap())) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() })));
     if (*delta.borrow().as_ref().unwrap()) > MAX_RUNE as i32 {
-        return (*Rc::new(RefCell::new(Some({ let __selector_holder = { let __ptr_value = cr.with_mut(|__ptr_value| __ptr_value.lo.clone()); __ptr_value }.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap()) + (((*r.borrow().as_ref().unwrap()) - (*Rc::new(RefCell::new(Some({ let __selector_holder = { let __ptr_value = cr.with_mut(|__ptr_value| __ptr_value.lo.clone()); __ptr_value }.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap())) & ! 1 as i32 | (*Rc::new(RefCell::new(Some((((*_case.borrow().as_ref().unwrap()) & 1)) as i32))).borrow().as_ref().unwrap()));
+        return (*Rc::new(RefCell::new(Some({ let __selector_holder = { let __ptr_value = cr.with_mut(|__ptr_value| __ptr_value.lo.clone()); __ptr_value }.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap()) + (((*r.borrow().as_ref().unwrap()) - (*Rc::new(RefCell::new(Some({ let __selector_holder = { let __ptr_value = cr.with_mut(|__ptr_value| __ptr_value.lo.clone()); __ptr_value }.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as i32))).borrow().as_ref().unwrap())) & ! 1 as i32 | (*Rc::new(RefCell::new(Some((((*_case.borrow().as_ref().unwrap()) & 1)) as i32))).borrow().as_ref().unwrap()));
     }
     return (*r.borrow().as_ref().unwrap()) + (*delta.borrow().as_ref().unwrap());
 }
@@ -1316,6 +1567,7 @@ pub fn to(_case: Rc<RefCell<Option<i64>>>, r: Rc<RefCell<Option<i32>>>, caseRang
 }
 
 fn main() {
+    go_install_panic_exit();
     __go_init_all();
     for r in vec![('a' as i32), ('Z' as i32), ('\u{f6}' as i32), ('\u{d6}' as i32), ('\u{101}' as i32), ('\u{100}' as i32), ('!' as i32)].iter().copied() {
         let (mut u, mut ok) = to(Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some(r.clone()))), CaseRanges.clone());
@@ -1326,5 +1578,8 @@ fn main() {
 }
 
 pub(crate) fn __go_init_all() {
-    self::__go_init_globals();
+    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    __GO_INIT_ONCE.call_once(|| {
+        self::__go_init_globals();
+    });
 }

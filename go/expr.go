@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -104,7 +105,8 @@ func writeNamedIntegerPrimitiveExpression(out *strings.Builder, expr ast.Expr) b
 		return true
 	}
 	if lit, ok := expr.(*ast.BasicLit); ok {
-		if lit.Kind == token.INT {
+		if lit.Kind == token.FLOAT && writeFloatLiteralAsInteger(out, lit) {
+		} else if lit.Kind == token.INT {
 			out.WriteString(RustIntegerLiteral(lit.Value))
 		} else {
 			out.WriteString(RustCharLiteral(lit.Value))
@@ -132,6 +134,13 @@ func writeNamedIntegerPrimitiveExpression(out *strings.Builder, expr ast.Expr) b
 		return true
 	}
 	if ident, ok := expr.(*ast.Ident); ok && isCurrentReceiverIdent(ident) && currentReceiverScalarTypeDefinition() {
+		if NeedsConcurrentWrapper() {
+			// As below: d - d%m reads the receiver's cell twice.
+			out.WriteString("{ let __named_value = ")
+			TranspileExpression(out, expr)
+			out.WriteString("; __named_value }")
+			return true
+		}
 		TranspileExpression(out, expr)
 		return true
 	}
@@ -143,6 +152,16 @@ func writeNamedIntegerPrimitiveExpression(out *strings.Builder, expr ast.Expr) b
 		value.WriteString(".as_ref().unwrap())")
 	} else {
 		TranspileExpression(&value, expr)
+	}
+	if NeedsConcurrentWrapper() {
+		// A let drops the guard at once: d - d%m locks d's cell twice in
+		// one expression, which a Mutex would wait on forever.
+		out.WriteString("{ let __named_value = (*")
+		out.WriteString(value.String())
+		out.WriteString(".0")
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()); __named_value }")
+		return true
 	}
 	out.WriteString("(*")
 	out.WriteString(value.String())
@@ -177,8 +196,11 @@ func writeNamedIntegerUnaryPrimitiveExpression(out *strings.Builder, expr *ast.U
 				return true
 			}
 		}
-		out.WriteString("-")
+		// -Duration(d) of a uint64 d negates the int64 the conversion
+		// gives, not d: "-(d) as i64" would negate the u64.
+		out.WriteString("-(")
 		writeNamedIntegerPrimitiveExpression(out, expr.X)
+		out.WriteString(")")
 		return true
 	default:
 		return false
@@ -204,6 +226,32 @@ func writeNamedIntegerBinaryPrimitiveExpressionForNamed(out *strings.Builder, ex
 	primitiveType := ""
 	if basic, ok := types.Unalias(named.Underlying()).(*types.Basic); ok {
 		primitiveType, _ = rustCastTypeForDefinedUnderlying(basic.Name())
+	}
+	if (expr.Op == token.SHL || expr.Op == token.SHR) && shiftNeedsGoCountCheck(named, expr.Y) {
+		writeGoShiftBlock(out, expr.Op, func(out *strings.Builder) {
+			out.WriteString("(")
+			writeNamedIntegerPrimitiveOperand(out, expr.X, primitiveType)
+			out.WriteString(")")
+			if primitiveType != "" {
+				out.WriteString(" as ")
+				out.WriteString(primitiveType)
+			}
+		}, func(out *strings.Builder) {
+			if !writeShiftCountPrimitiveOperand(out, expr.Y, expr) {
+				writeGoShiftCount(out, expr.Y)
+			}
+		})
+		return true
+	}
+	if isSignedRustIntegerType(primitiveType) && !isConstantExpression(expr) {
+		if _, method, ok := signedDivisionWrapFor(expr.Op, types.Typ[types.Int64], expr.Y); ok {
+			// MinInt64 / -1 wraps in Go, where Rust's / panics (#460).
+			var left, right strings.Builder
+			writeNamedIntegerPrimitiveOperand(&left, expr.X, primitiveType)
+			writeNamedIntegerPrimitiveOperand(&right, expr.Y, primitiveType)
+			out.WriteString(primitiveType + "::" + method + "(" + left.String() + ", " + right.String() + ")")
+			return true
+		}
 	}
 	out.WriteString("(")
 	var left strings.Builder
@@ -238,7 +286,8 @@ func writeNamedIntegerPrimitiveOperand(out *strings.Builder, expr ast.Expr, prim
 			out.WriteString(")")
 			return
 		}
-		if lit.Kind == token.INT {
+		if lit.Kind == token.FLOAT && writeFloatLiteralAsInteger(out, lit) {
+		} else if lit.Kind == token.INT {
 			out.WriteString(RustIntegerLiteral(lit.Value))
 		} else {
 			out.WriteString(RustCharLiteral(lit.Value))
@@ -517,11 +566,20 @@ func writeShiftCountPrimitiveOperand(out *strings.Builder, expr ast.Expr, shift 
 	if writeNamedIntegerShiftCountLiteral(out, expr, shift, typeInfo) {
 		return true
 	}
-	if !isConstantExpression(expr) {
-		return false
+	if isConstantExpression(expr) {
+		TranspileExpression(out, expr)
+		return true
 	}
-	TranspileExpression(out, expr)
-	return true
+	if call, ok := unwrapParens(expr).(*ast.CallExpr); ok && isUnwrappedBasicIntegerType(typeInfo.GetType(expr)) {
+		var value strings.Builder
+		if writeBareBasicNumericConversionValue(&value, call) {
+			out.WriteByte('(')
+			out.WriteString(value.String())
+			out.WriteByte(')')
+			return true
+		}
+	}
+	return false
 }
 
 func writeNamedIntegerShiftCountLiteral(out *strings.Builder, expr ast.Expr, shift *ast.BinaryExpr, typeInfo *TypeInfo) bool {
@@ -854,8 +912,9 @@ func writeRangeIndexForIntegerConstantPeer(out *strings.Builder, expr ast.Expr, 
 	if expressionsHaveTypeInfo(expr, peer) {
 		return false
 	}
+	out.WriteString("(")
 	out.WriteString(RustIdentForUse(ident))
-	out.WriteString(" as " + rustIntType())
+	out.WriteString(" as " + rustIntType() + ")")
 	return true
 }
 
@@ -866,8 +925,9 @@ func writeIntegerConstantForRangeIndexPeer(out *strings.Builder, expr ast.Expr, 
 	if expressionsHaveTypeInfo(expr, peer) {
 		return false
 	}
+	out.WriteString("(")
 	writeConstExpressionCastValue(out, expr)
-	out.WriteString(" as " + rustIntType())
+	out.WriteString(" as " + rustIntType() + ")")
 	return true
 }
 
@@ -942,7 +1002,7 @@ func isBareBuiltinCall(expr ast.Expr) bool {
 		return false
 	}
 	switch ident.Name {
-	case "len", "cap", "min", "max":
+	case "len", "cap", "min", "max", "real", "imag":
 		return isBuiltinIdent(ident)
 	default:
 		return false
@@ -1143,9 +1203,44 @@ func isExpressionResultBare(expr ast.Expr) bool {
 		// bare Rust value at the call site; their consumers must not wrap
 		// the result through .borrow().as_ref().unwrap().
 		return callReturnsBareScalar(e)
+	case *ast.UnaryExpr:
+		// A channel holds its slices and maps bare, so <-ch is one.
+		return e.Op == token.ARROW && channelElemIsBareCollection(e)
 	default:
 		return false
 	}
+}
+
+// channelElemIsBareCollection reports whether expr has an unnamed slice
+// type, which a channel holds as the bare collection. A map is sent as its
+// handle (#346).
+func channelElemIsBareCollection(expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	if t, ok := types.Unalias(typeInfo.GetType(expr)).(*types.Slice); ok {
+		return !isEmptyInterfaceType(t.Elem())
+	}
+	return false
+}
+
+// channelElemIsMapHandle reports whether ch is a channel of an unnamed map
+// type, which carries the maps' handles (#346).
+func channelElemIsMapHandle(ch ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	chanType, ok := types.Unalias(typeInfo.GetType(ch)).Underlying().(*types.Chan)
+	return ok && isUnnamedMapType(chanType.Elem())
+}
+
+// isMapHandleChannelReceive reports whether expr is <-ch from a channel of
+// maps, which gives the received map's handle (#346).
+func isMapHandleChannelReceive(expr ast.Expr) bool {
+	unary, ok := unwrapParens(expr).(*ast.UnaryExpr)
+	return ok && unary.Op == token.ARROW && channelElemIsMapHandle(unary.X)
 }
 
 func indexExpressionResultKeepsHandle(expr *ast.IndexExpr, typeInfo *TypeInfo) bool {
@@ -1155,10 +1250,15 @@ func indexExpressionResultKeepsHandle(expr *ast.IndexExpr, typeInfo *TypeInfo) b
 	if typeInfo.IsMap(expr.X) {
 		return mapValueTypeKeepsHandle(typeInfo.GetType(expr))
 	}
+	elemType, ok := sequenceElementTypeForIndexExpr(expr.X, typeInfo)
+	// An element of an unnamed map type is the map's handle in every array
+	// or slice, bare ones included, as s[0][0] of a [][]map (#318).
+	if ok && isUnnamedMapType(elemType) {
+		return true
+	}
 	if isExpressionResultBare(expr.X) {
 		return false
 	}
-	elemType, ok := sequenceElementTypeForIndexExpr(expr.X, typeInfo)
 	if !ok {
 		return mapValueTypeKeepsHandle(typeInfo.GetType(expr))
 	}
@@ -1172,6 +1272,11 @@ func sequenceElementTypeForIndexExpr(expr ast.Expr, typeInfo *TypeInfo) (types.T
 	typ := types.Unalias(typeInfo.GetType(expr))
 	if ptr, ok := typ.(*types.Pointer); ok {
 		typ = types.Unalias(ptr.Elem())
+	}
+	// A type parameter S ~[]map[string]int holds what its slice constraint's
+	// element is.
+	if elem, ok := goTypeParamSliceConstraintElem(typ); ok {
+		return elem, true
 	}
 	switch seq := types.Unalias(typ).Underlying().(type) {
 	case *types.Array:
@@ -1271,6 +1376,9 @@ func writePointerDerefSequenceIndexValue(out *strings.Builder, expr ast.Expr, in
 		return false
 	}
 	out.WriteString("{ let __seq = ")
+	// Only one element is read, and it must be the element itself: a
+	// pointer method called on (*a)[i] runs on (*a)[i], and a read of it
+	// as a value applies its own copy (isStorageDeref).
 	TranspileExpression(out, expr)
 	out.WriteString("; __seq[")
 	writeExpressionAsUsize(out, index)
@@ -1307,10 +1415,10 @@ func writePointerDerefSequenceSliceExpression(out *strings.Builder, slice *ast.S
 	out.WriteString(".clone(); let __slice_guard = __slice_holder")
 	WriteBorrowMethod(out, false)
 	if sequenceTypeIsArray(starType) {
-		out.WriteString("; let __source_cap = __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); let mut __seq = __slice_guard.as_ref().cloned().unwrap_or_default(); drop(__slice_guard)")
+		out.WriteString("; let __source_cap = __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); let mut __seq = __slice_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__slice_guard)")
 		writeSliceVecFromSeq(out, slice.Low, slice.High, nil, "__source_cap", false)
 	} else {
-		out.WriteString("; let __source_cap = __slice_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __slice_guard.as_ref().cloned().unwrap_or_default(); drop(__slice_guard)")
+		out.WriteString("; let __source_cap = __slice_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __slice_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__slice_guard)")
 		writeSliceVecFromSeq(out, slice.Low, slice.High, nil, "__source_cap", true)
 	}
 	WriteWrapperSuffix(out)
@@ -1323,10 +1431,10 @@ func writeGoByteSequenceToString(out *strings.Builder, expr ast.Expr) {
 	out.WriteString(".go_to_string()")
 }
 
-func writeGoByteSequenceSliceToString(out *strings.Builder, expr ast.Expr, low ast.Expr, high ast.Expr) {
+func writeGoByteSequenceSlice(out *strings.Builder, expr ast.Expr, low ast.Expr, high ast.Expr) {
 	NeedGoByteSequence()
 	writeGoByteSequenceReceiver(out, expr)
-	out.WriteString(".go_slice_to_string(")
+	out.WriteString(".go_slice(")
 	if low != nil {
 		writeExpressionAsUsize(out, low)
 	} else {
@@ -1407,6 +1515,48 @@ func writeSliceBoundValue(out *strings.Builder, expr ast.Expr, fallback string) 
 	writeExpressionAsUsize(out, expr)
 }
 
+// currentSliceElemZeroFillable reports, while a slice expression is
+// written, whether its elements are of a basic type, or are slices, which
+// have a zero value (Rust's Default: GoSlice's is the nil slice) to fill the
+// backing array with. text/tabwriter grows b.lines[:n] of a [][]cell.
+var currentSliceElemZeroFillable bool
+
+func sliceExprElemIsBasic(e *ast.SliceExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || e == nil {
+		return false
+	}
+	typ := typeInfo.GetType(e)
+	if typ == nil {
+		return false
+	}
+	slice, ok := types.Unalias(typ).Underlying().(*types.Slice)
+	if !ok {
+		return false
+	}
+	if _, isNamed := types.Unalias(slice.Elem()).(*types.Named); isNamed {
+		return false
+	}
+	switch types.Unalias(slice.Elem()).(type) {
+	case *types.Basic:
+		return true
+	case *types.Slice:
+		return goSliceModeEnabled()
+	}
+	return false
+}
+
+// resliceMethod is GoSlice's s[lo:hi:max]. Slicing up to the capacity
+// reaches elements an append's growth reserved but never stored, which in
+// Go are zero, as io.ReadAll's b[len(b):cap(b)] does: for basic elements
+// reslice3_zeroed stores those zeros first.
+func resliceMethod() string {
+	if currentSliceElemZeroFillable {
+		return "reslice3_zeroed"
+	}
+	return "reslice3"
+}
+
 func writeSliceVecFromSeq(out *strings.Builder, low ast.Expr, high ast.Expr, max ast.Expr, defaultMax string, canExtendWithinCapacity bool) {
 	out.WriteString("; let __low = ")
 	writeSliceBoundValue(out, low, "0")
@@ -1416,7 +1566,7 @@ func writeSliceVecFromSeq(out *strings.Builder, low ast.Expr, high ast.Expr, max
 	writeSliceBoundValue(out, max, defaultMax)
 	if canExtendWithinCapacity && goSliceModeEnabled() {
 		// The new header shares the backing array.
-		out.WriteString("; __seq.reslice3(__low, __high, __max) }")
+		out.WriteString("; __seq." + resliceMethod() + "(__low, __high, __max) }")
 		return
 	}
 	if canExtendWithinCapacity {
@@ -1441,7 +1591,7 @@ func writeSliceVecFromSeqMultiline(out *strings.Builder, low ast.Expr, high ast.
 	out.WriteString(";\n")
 	if canExtendWithinCapacity && goSliceModeEnabled() {
 		out.WriteString(indent)
-		out.WriteString("__seq.reslice3(__low, __high, __max)\n")
+		out.WriteString("__seq." + resliceMethod() + "(__low, __high, __max)\n")
 		out.WriteString(closeIndent)
 		out.WriteString("}")
 		return
@@ -1516,6 +1666,10 @@ func methodReceiverExpressionNeedsUnwrap(expr ast.Expr) bool {
 		return false
 	case *ast.TypeAssertExpr:
 		if typeInfo == nil {
+			return false
+		}
+		if _, _, ok := fmtStringerAssertionTarget(e); ok {
+			// writeFmtStringerAssertionValue yields the bare fmt_Stringer.
 			return false
 		}
 		if _, _, _, ok := anonInterfaceAssertionTarget(e); ok {
@@ -1659,6 +1813,45 @@ func writeBareMethodCallArgument(out *strings.Builder, sel *ast.SelectorExpr, ar
 	TranspileExpression(out, arg)
 }
 
+// writeBareRangeSliceArgument writes a range variable over a [][]T, held
+// bare as the element is, passed to a []T parameter, as bufio's
+// collectFragments passes each full buffer to buf.Write: the parameter
+// takes a cell of its own holding the slice header.
+func writeBareRangeSliceArgument(out *strings.Builder, arg ast.Expr, expected types.Type) bool {
+	ident, ok := arg.(*ast.Ident)
+	if !ok || expected == nil {
+		return false
+	}
+	varType, isRangeVar := rangeLoopVars[ident.Name]
+	if !isRangeVar || strings.HasPrefix(varType, GetOuterWrapperType()+"<") {
+		// A map's values come in cells of their own.
+		return false
+	}
+	goType := rangeLoopVarGoTypes[ident.Name]
+	if goType == nil {
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			goType = typeInfo.GetType(ident)
+		}
+	}
+	if goType == nil {
+		return false
+	}
+	if _, isSlice := types.Unalias(goType).Underlying().(*types.Slice); !isSlice {
+		return false
+	}
+	if _, isNamed := types.Unalias(goType).(*types.Named); isNamed {
+		return false
+	}
+	if _, wantsSlice := types.Unalias(expected).Underlying().(*types.Slice); !wantsSlice {
+		return false
+	}
+	WriteWrapperPrefix(out)
+	out.WriteString(RustLocalIdent(ident.Name))
+	out.WriteString(".clone()")
+	WriteWrapperSuffix(out)
+	return true
+}
+
 func writeRegularMethodCallArgument(out *strings.Builder, sel *ast.SelectorExpr, call *ast.CallExpr, arg ast.Expr, index int) {
 	typeInfo := GetTypeInfo()
 	expectedArgType := selectedMethodParamType(sel, index)
@@ -1681,6 +1874,9 @@ func writeRegularMethodCallArgument(out *strings.Builder, sel *ast.SelectorExpr,
 		return
 	}
 	if expectedArgType != nil && writeGoErrorCallArgument(out, arg, expectedArgType) {
+		return
+	}
+	if writeBareRangeSliceArgument(out, arg, expectedArgType) {
 		return
 	}
 	if typeInfo != nil && typeInfo.IsChannel(arg) {
@@ -1743,6 +1939,9 @@ func writeRegularMethodCallArgument(out *strings.Builder, sel *ast.SelectorExpr,
 		if writeAlreadyWrappedSelectorCallArgument(out, arg, expectedArgType) {
 			return
 		}
+		if writeReceivedMapCallArgument(out, arg, expectedArgType) {
+			return
+		}
 	}
 	if writeAlreadyWrappedCallArgument(out, arg) {
 		return
@@ -1775,6 +1974,10 @@ func writeRegularMethodCallArgument(out *strings.Builder, sel *ast.SelectorExpr,
 
 func writeVariadicPackedElementValue(out *strings.Builder, arg ast.Expr, elemType types.Type, elemTypeExpr ast.Expr, elemIsAny bool) {
 	if elemIsAny || isEmptyInterfaceTypeExpr(elemTypeExpr) {
+		if ident, ok := unwrapParens(arg).(*ast.Ident); ok && ident.Name == "nil" {
+			writeNilAnyBox(out)
+			return
+		}
 		if writeExistingAnyVariadicElementValue(out, arg) {
 			return
 		}
@@ -1798,6 +2001,11 @@ func writeVariadicPackedElementValue(out *strings.Builder, arg ast.Expr, elemTyp
 		if ident, ok := arg.(*ast.Ident); ok && isStdlibNamedInterfaceValueType(types.Unalias(elemType)) && writeOwnedRangeValue(out, ident) {
 			return
 		}
+	}
+	// A ...map[K]V parameter is a slice of maps, which holds the maps'
+	// handles (#318).
+	if writeMapHandleElementValue(out, arg, elemType) {
+		return
 	}
 	if elemType != nil {
 		if _, ok := types.Unalias(elemType).Underlying().(*types.Slice); ok {
@@ -1846,7 +2054,7 @@ func writeVariadicPackedElementValue(out *strings.Builder, arg ast.Expr, elemTyp
 	}
 	if call, ok := arg.(*ast.CallExpr); ok {
 		typeInfo := GetTypeInfo()
-		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !callReturnsBareChannelValue(call) && (!typeInfo.IsTypeConversion(call) || typeConversionEmitsWrappedValue(call)) {
+		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !callReturnsBareChannelValue(call) && !callOfTranslatedFuncReturnsChannel(call) && (!typeInfo.IsTypeConversion(call) || typeConversionEmitsWrappedValue(call)) {
 			out.WriteString("(*")
 			TranspileExpression(out, call)
 			WriteBorrowMethod(out, false)
@@ -1878,6 +2086,9 @@ func writeExistingAnyVariadicElementValue(out *strings.Builder, arg ast.Expr) bo
 }
 
 func writeExistingAnyBoxClone(out *strings.Builder, arg ast.Expr) bool {
+	if writeAnySliceElementBoxClone(out, arg) {
+		return true
+	}
 	if writeBareAnyReferenceBoxClone(out, arg) {
 		return true
 	}
@@ -1892,7 +2103,9 @@ func writeExistingAnyBoxClone(out *strings.Builder, arg ast.Expr) bool {
 	TranspileExpressionContext(out, arg, LValue)
 	out.WriteString(".clone(); let __any_guard = __any_holder")
 	WriteBorrowMethod(out, false)
-	out.WriteString("; go_any_clone(__any_guard.as_ref().expect(\"nil interface in variadic any argument\").as_ref()) }")
+	out.WriteString("; match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => ")
+	writeNilAnyBox(out)
+	out.WriteString(" } }")
 	return true
 }
 
@@ -1934,8 +2147,12 @@ func writeMethodCallArgumentsWithLayout(out *strings.Builder, sel *ast.SelectorE
 	variadicStart := sig.Params().Len() - 1
 	for i := 0; i < variadicStart && i < len(call.Args); i++ {
 		writeArgPrefix(i)
+		if !externalStdlibStubMethodCall && writeBareRangeSliceArgument(out, call.Args[i], selectedMethodParamType(sel, i)) {
+			writeArgSuffix()
+			continue
+		}
 		if externalStdlibStubMethodCall {
-			writeExternalStubCallArgument(out, call.Args[i], selectedMethodParamType(sel, i))
+			writeExternalStubMethodCallArgument(out, sel, call.Args[i], selectedMethodParamType(sel, i))
 		} else if bareArgumentMethodCall {
 			writeBareMethodCallArgument(out, sel, call.Args[i], i)
 		} else {
@@ -2307,6 +2524,58 @@ func writeSyncOnceDoFuncLitCall(out *strings.Builder, call *ast.CallExpr) bool {
 	if !ok {
 		return false
 	}
+	if sel, ok := syncOnceDoCurrentReceiverMethodValue(call.Args[0]); ok {
+		// once.Do(s.init) inside a pointer method: call the method on self.
+		// The method-value box would capture self.clone(), and a map or
+		// pointer field the method assigns would land on that copy instead
+		// of on s.
+		methodCall := &ast.CallExpr{Fun: sel, Lparen: sel.End(), Rparen: sel.End()}
+		if !receiver.wrapFuncArg {
+			// The GoOnce helper takes any FnMut, so the closure borrows self.
+			out.WriteString("{ let __once = ")
+			writeSyncOnceReceiverClone(out, receiver)
+			out.WriteString("; __once.r#do(|| { ")
+			TranspileExpression(out, methodCall)
+			out.WriteString("; }); }")
+			return true
+		}
+		if currentReceiverType != "" {
+			// A source-mapped sync.Once takes a boxed func; it runs it before
+			// Do returns, so the box reaches self through a pointer, as
+			// writeSourceSyncOnceDoPointerReceiverFuncLitCall does. A method
+			// that only reads the receiver leaves the caller with &self, so
+			// the pointer is a const one then.
+			ptrKind, refKind := "*const ", "&"
+			if methodCallNeedsMutableReceiver(sel) {
+				ptrKind, refKind = "*mut ", "&mut "
+			}
+			out.WriteString("{ let __once = ")
+			writeSyncOnceReceiverClone(out, receiver)
+			out.WriteString("; let __recv_ptr = self as ")
+			out.WriteString(ptrKind)
+			out.WriteString(currentReceiverType)
+			out.WriteString(" as usize; __once.r#do(")
+			WriteWrapperPrefix(out)
+			out.WriteString(funcValueConstructor() + "move || { let __recv_ref: ")
+			out.WriteString(refKind)
+			out.WriteString(currentReceiverType)
+			out.WriteString(" = unsafe { ")
+			out.WriteString(refKind)
+			out.WriteString("*(__recv_ptr as ")
+			out.WriteString(ptrKind)
+			out.WriteString(currentReceiverType)
+			out.WriteString(") }; ")
+			prevAlias := currentReceiverRustAlias
+			currentReceiverRustAlias = "__recv_ref"
+			TranspileExpression(out, methodCall)
+			currentReceiverRustAlias = prevAlias
+			out.WriteString("; }) as ")
+			out.WriteString(funcValueRustType("", "()"))
+			WriteWrapperSuffix(out)
+			out.WriteString(") }")
+			return true
+		}
+	}
 	if _, ok := call.Args[0].(*ast.FuncLit); !ok {
 		return false
 	}
@@ -2328,6 +2597,7 @@ func writeSyncOnceDoFuncLitCall(out *strings.Builder, call *ast.CallExpr) bool {
 	oldFunctionHasDefer := currentFunctionHasDefer
 	currentFunctionHasDefer = hasClosureDefer
 	defer func() { currentFunctionHasDefer = oldFunctionHasDefer }()
+	defer enterClosureBody()()
 
 	out.WriteString("{ let __once = ")
 	writeSyncOnceReceiverClone(out, receiver)
@@ -2364,6 +2634,36 @@ func writeSyncOnceDoFuncLitCall(out *strings.Builder, call *ast.CallExpr) bool {
 	return true
 }
 
+// syncOnceDoCurrentReceiverMethodValue reports the method value s.m when it
+// is the argument of once.Do inside a method whose pointer receiver is s, and
+// m has a pointer receiver too. Go runs the method on s itself.
+func syncOnceDoCurrentReceiverMethodValue(arg ast.Expr) (*ast.SelectorExpr, bool) {
+	sel, ok := unwrapParens(arg).(*ast.SelectorExpr)
+	if !ok {
+		return nil, false
+	}
+	ident, ok := unwrapParens(sel.X).(*ast.Ident)
+	if !ok || !isCurrentReceiverIdent(ident) || currentReceiverObject == nil {
+		return nil, false
+	}
+	if _, ok := currentReceiverObject.Type().(*types.Pointer); !ok {
+		return nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil, false
+	}
+	selection, ok := typeInfo.info.Selections[sel]
+	if !ok || selection.Kind() != types.MethodVal || !typeInfo.HasPointerReceiver(sel) {
+		return nil, false
+	}
+	sig, ok := signatureFromType(typeInfo.GetType(sel))
+	if !ok || sig.Params().Len() != 0 || sig.Results().Len() != 0 {
+		return nil, false
+	}
+	return sel, true
+}
+
 func writeSourceSyncOnceDoPointerReceiverFuncLitCall(out *strings.Builder, receiver syncOnceReceiverInfo, funcLit *ast.FuncLit) bool {
 	if !sourceSyncOnceFuncLitCapturesOnlyCurrentPointerReceiver(funcLit) || currentReceiverType == "" {
 		return false
@@ -2372,6 +2672,7 @@ func writeSourceSyncOnceDoPointerReceiverFuncLitCall(out *strings.Builder, recei
 	oldFunctionHasDefer := currentFunctionHasDefer
 	currentFunctionHasDefer = hasClosureDefer
 	defer func() { currentFunctionHasDefer = oldFunctionHasDefer }()
+	defer enterClosureBody()()
 
 	out.WriteString("{ let __once = ")
 	writeSyncOnceReceiverClone(out, receiver)
@@ -2379,7 +2680,7 @@ func writeSourceSyncOnceDoPointerReceiverFuncLitCall(out *strings.Builder, recei
 	out.WriteString(currentReceiverType)
 	out.WriteString(" as usize; __once.r#do(")
 	WriteWrapperPrefix(out)
-	out.WriteString("Box::new(move || {\n")
+	out.WriteString(funcValueConstructor() + "move || {\n")
 	out.WriteString("        let __recv_ref: &mut ")
 	out.WriteString(currentReceiverType)
 	out.WriteString(" = unsafe { &mut *(__recv_ptr as *mut ")
@@ -2421,7 +2722,8 @@ func writeSourceSyncOnceDoPointerReceiverFuncLitCall(out *strings.Builder, recei
 			}
 		}
 	}
-	out.WriteString("    }) as Box<dyn FnMut() -> () + Send + Sync>")
+	out.WriteString("    }) as ")
+	out.WriteString(funcValueRustType("", "()"))
 	WriteWrapperSuffix(out)
 	out.WriteString(") }")
 	return true
@@ -2458,10 +2760,14 @@ func writeSyncOnceDoFunctionValueCall(out *strings.Builder, call *ast.CallExpr) 
 	out.WriteString("; __once.r#do(")
 	if receiver.wrapFuncArg {
 		WriteWrapperPrefix(out)
-	}
-	out.WriteString(arg.String())
-	if receiver.wrapFuncArg {
+		out.WriteString(arg.String())
 		WriteWrapperSuffix(out)
+	} else {
+		// The runtime's Once runs a Rust closure; the func value is a
+		// shared closure that it calls.
+		out.WriteString("{ let __once_func = ")
+		out.WriteString(arg.String())
+		out.WriteString("; move || __once_func() }")
 	}
 	out.WriteString(") }")
 	return true
@@ -2708,9 +3014,25 @@ func writeNamedSliceInnerHandleCloneWithNilSlot(out *strings.Builder, expr ast.E
 		out.WriteString("; __named_slice.0.clone() }")
 		return true
 	}
+	// <-ch of a chan IDs receives the IDs value itself, with no cell
+	// around it (DEV-220).
+	if unary, ok := inner.(*ast.UnaryExpr); ok && unary.Op == token.ARROW {
+		out.WriteString("{ let __named_slice = ")
+		TranspileExpression(out, inner)
+		out.WriteString("; __named_slice.0.clone() }")
+		return true
+	}
 	if isExpressionResultBare(inner) {
 		out.WriteString("{ let __named_slice = ")
 		TranspileExpression(out, expr)
+		out.WriteString("; __named_slice.0.clone() }")
+		return true
+	}
+	if _, ok := inner.(*ast.CompositeLit); ok {
+		// IDs{} is the newtype value itself, with no cell around it:
+		// append(S{}, s...) in slices.Clone.
+		out.WriteString("{ let __named_slice = ")
+		TranspileExpressionContext(out, inner, LValue)
 		out.WriteString("; __named_slice.0.clone() }")
 		return true
 	}
@@ -2815,6 +3137,34 @@ func writeNamedMapCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) 
 	return true
 }
 
+// writeAliasCollectionCompositeLiteral writes counts{"n": 1}, with counts
+// an alias of an unnamed map type, as the map literal it names, and
+// pair{"a", "b"}, with pair an alias of an unnamed array type, as the
+// array's handle: the alias's Rust type is the collection's handle. Both
+// were written as struct literals, which did not build and dropped the
+// elements (#389). A slice alias's literal has a writer of its own.
+func writeAliasCollectionCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || lit == nil || lit.Type == nil {
+		return false
+	}
+	typ := typeInfo.GetType(lit)
+	if _, isAlias := typ.(*types.Alias); !isAlias {
+		return false
+	}
+	switch collection := types.Unalias(typ).(type) {
+	case *types.Map:
+		writeTypedMapLiteralHandle(out, collection, lit.Elts)
+		return true
+	case *types.Array:
+		WriteWrapperPrefix(out)
+		writeBareFixedArrayCompositeLiteral(out, lit, typ)
+		WriteWrapperSuffix(out)
+		return true
+	}
+	return false
+}
+
 func writeTypeParamSliceCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || lit == nil {
@@ -2842,7 +3192,7 @@ func writeTypeParamSliceCompositeLiteral(out *strings.Builder, lit *ast.Composit
 			out.WriteString(", ")
 		}
 		if elt == nil {
-			out.WriteString(zeroValueForTypesType(elemType))
+			out.WriteString(collectionElementZeroValue(elemType))
 			continue
 		}
 		if !writeArraySliceLiteralElementValue(out, elt, elemType) {
@@ -2888,12 +3238,88 @@ func writeNamedMapInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 			out.WriteString(".0.clone()")
 			return true
 		}
+		// *p for p a *Lists: p is the cell of the newtype.
+		if typeInfoIsPointerExpr(star.X) {
+			out.WriteString("{ let __named_map = (*")
+			writeMapPointerHandle(out, star.X)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap()).0.clone(); __named_map }")
+			return true
+		}
+	}
+	if index, ok := inner.(*ast.IndexExpr); ok {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsMap(index.X) {
+			// A missing entry m[k] is a nil map of the defined type, whose
+			// handle holds no map, so a write into it reports the nil map
+			// rather than dereferencing nothing (#434).
+			out.WriteString("{ let __named_map = ")
+			TranspileExpressionContext(out, expr, LValue)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| ")
+			WriteWrappedNone(out)
+			out.WriteString("); __named_map }")
+			return true
+		}
+	}
+	if isNamedMapConversion(inner) {
+		// counts(m) is the newtype around m's handle, written as it is.
+		out.WriteString("{ let __named_map = ")
+		TranspileExpression(out, inner)
+		out.WriteString("; __named_map.0.clone() }")
+		return true
 	}
 	out.WriteString("{ let __named_map = (*")
 	TranspileExpressionContext(out, expr, LValue)
 	WriteBorrowMethod(out, false)
 	out.WriteString(".as_ref().unwrap()).0.clone(); __named_map }")
 	return true
+}
+
+// writeMapPointerHandle writes the handle the pointer ptr to a map holds: the
+// cell of a defined map's newtype, or an unnamed map's handle. A package
+// global's slot holds the pointer, so its handle is read out of the slot.
+func writeMapPointerHandle(out *strings.Builder, ptr ast.Expr) {
+	if ident, ok := packageGlobalPointerIdent(unwrapParens(ptr)); ok {
+		writePackageGlobalPointerHandleClone(out, ident)
+		return
+	}
+	if writeSourceMappedPackageGlobalPointerHandleClone(out, unwrapParens(ptr)) {
+		return
+	}
+	TranspileExpressionContext(out, ptr, LValue)
+}
+
+// mapPointerIsPackageGlobal reports whether ptr is a package global, whose
+// slot holds the pointer rather than being its handle.
+func mapPointerIsPackageGlobal(ptr ast.Expr) bool {
+	if _, ok := packageGlobalPointerIdent(unwrapParens(ptr)); ok {
+		return true
+	}
+	_, _, ok := sourceMappedPackageGlobalPointerSelector(unwrapParens(ptr))
+	return ok
+}
+
+// writeNamedMapCell writes the cell of the defined map expr, the newtype's
+// cell a pointer to it holds for *p.
+func writeNamedMapCell(out *strings.Builder, expr ast.Expr) {
+	if star, ok := unwrapParens(expr).(*ast.StarExpr); ok && typeInfoIsPointerExpr(star.X) {
+		writeMapPointerHandle(out, star.X)
+		return
+	}
+	TranspileExpressionContext(out, expr, LValue)
+}
+
+// isNamedMapConversion reports whether expr converts a map to a defined
+// map type, T(m): the newtype around m's handle, which a lookup, a range
+// or an update reaches through the handle (#485).
+func isNamedMapConversion(expr ast.Expr) bool {
+	call, ok := unwrapParens(expr).(*ast.CallExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	_, _, named := namedMapTypeForExpr(call)
+	return named
 }
 
 // writeNilTolerantNamedMapInnerHandleClone emits the inner map handle for a
@@ -2904,16 +3330,16 @@ func writeNilTolerantNamedMapInnerHandleClone(out *strings.Builder, expr ast.Exp
 	if _, _, ok := namedMapTypeForExpr(expr); !ok {
 		return false
 	}
-	if isCurrentReceiverNamedCollectionExpr(expr) {
+	if isCurrentReceiverNamedCollectionExpr(expr) || isNamedMapConversion(expr) {
 		return writeNamedMapInnerHandleClone(out, expr)
 	}
 	out.WriteString("{ let __named_map_holder = ")
-	TranspileExpressionContext(out, expr, LValue)
+	writeNamedMapCell(out, expr)
 	out.WriteString(".clone(); let __named_map_guard = __named_map_holder")
 	WriteBorrowMethod(out, false)
 	out.WriteString("; let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| ")
 	WriteWrappedNone(out)
-	out.WriteString("); drop(__named_map_guard); __map_holder }")
+	out.WriteString("); std::mem::drop(__named_map_guard); __map_holder }")
 	return true
 }
 
@@ -2930,7 +3356,7 @@ func writeMapHandleForOp(out *strings.Builder, expr ast.Expr) {
 		return
 	}
 	if target, ok := pointerToMapDerefTarget(expr); ok {
-		TranspileExpressionContext(out, target, LValue)
+		writeMapPointerHandle(out, target)
 		return
 	}
 	if ident, ok := expr.(*ast.Ident); ok {
@@ -2950,7 +3376,7 @@ func writeOptionalClonedMapExpression(out *strings.Builder, expr ast.Expr) {
 	writeMapHandleCloneForOp(out, expr)
 	out.WriteString("; let __map_guard = __map_holder")
 	WriteBorrowMethod(out, false)
-	out.WriteString("; let __cloned = __map_guard.as_ref().cloned(); drop(__map_guard); __cloned }")
+	out.WriteString("; let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }")
 }
 
 func pointerToMapDerefTarget(expr ast.Expr) (ast.Expr, bool) {
@@ -2972,10 +3398,61 @@ func pointerToMapDerefTarget(expr ast.Expr) (ast.Expr, bool) {
 	return star.X, true
 }
 
+// pointerToEmptyInterfaceDerefTarget reports whether expr is *p for p a
+// pointer to an interface{}, and gives p. Such a pointer is the handle of
+// the variable it points at.
+func pointerToEmptyInterfaceDerefTarget(expr ast.Expr) (ast.Expr, bool) {
+	star, ok := unwrapParens(expr).(*ast.StarExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil {
+		return nil, false
+	}
+	ptr, ok := types.Unalias(typeInfo.GetType(star.X)).(*types.Pointer)
+	if !ok || !isEmptyInterfaceType(ptr.Elem()) {
+		return nil, false
+	}
+	if ident, ok := unwrapParens(star.X).(*ast.Ident); ok && (isGoPtrVar(ident.Name) || isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name)) {
+		return nil, false
+	}
+	return star.X, true
+}
+
+// pointerToUnnamedMapDerefTarget is pointerToMapDerefTarget for a pointer to
+// an unnamed map type, which is the map's handle. A pointer to a defined map
+// type is the cell of the newtype.
+func pointerToUnnamedMapDerefTarget(expr ast.Expr) (ast.Expr, bool) {
+	target, ok := pointerToMapDerefTarget(expr)
+	if !ok {
+		return nil, false
+	}
+	ptr, ok := types.Unalias(GetTypeInfo().GetType(target)).Underlying().(*types.Pointer)
+	if !ok {
+		return nil, false
+	}
+	if _, ok := types.Unalias(ptr.Elem()).(*types.Map); !ok {
+		return nil, false
+	}
+	return target, true
+}
+
 func writePointerToMapNilComparison(out *strings.Builder, expr ast.Expr, op token.Token) bool {
 	target, ok := pointerToMapDerefTarget(expr)
 	if !ok {
 		return false
+	}
+	if _, _, named := namedMapTypeForExpr(expr); !named && mapPointerIsPackageGlobal(target) {
+		// *p == nil asks whether the map p points at is nil.
+		out.WriteString("{ let __map_holder = ")
+		writeMapPointerHandle(out, target)
+		out.WriteString("; let __nil_result = __map_holder")
+		WriteBorrowMethod(out, false)
+		if op == token.EQL {
+			out.WriteString(".is_none()")
+		} else {
+			out.WriteString(".is_some()")
+		}
+		out.WriteString("; __nil_result }")
+		return true
 	}
 	writeWrappedHandleNilComparison(out, target, op)
 	return true
@@ -2999,10 +3476,10 @@ func writeNamedMapLen(out *strings.Builder, expr ast.Expr) bool {
 	}
 	if !isExpressionResultBare(expr) && !isCurrentReceiverNamedCollectionExpr(expr) {
 		out.WriteString("{ let __named_map_holder = ")
-		TranspileExpressionContext(out, expr, LValue)
+		writeNamedMapCell(out, expr)
 		out.WriteString(".clone(); let __named_map_guard = __named_map_holder")
 		WriteBorrowMethod(out, false)
-		out.WriteString("; let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder")
+		out.WriteString("; let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder")
 		WriteBorrowMethod(out, false)
 		out.WriteString("; __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }")
 		return true
@@ -3098,6 +3575,16 @@ func isCompositeLitSelfWrapping(expr ast.Expr) bool {
 	case *ast.ArrayType, *ast.MapType:
 		return true
 	}
+	// A literal of an alias of an unnamed map, slice or array type is the
+	// collection's handle (writeAliasCollectionCompositeLiteral, #389).
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if typ, isAlias := typeInfo.GetType(cl).(*types.Alias); isAlias {
+			switch types.Unalias(typ).(type) {
+			case *types.Map, *types.Slice, *types.Array:
+				return true
+			}
+		}
+	}
 	return false
 }
 
@@ -3152,6 +3639,19 @@ func TranspileExpression(out *strings.Builder, expr ast.Expr) {
 	TranspileExpressionContext(out, expr, RValue)
 }
 
+// isChannelOperand reports whether expr is a channel, not nil.
+func isChannelOperand(expr ast.Expr) bool {
+	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && ident.Name == "nil" {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	_, ok := types.Unalias(typeInfo.GetType(expr)).Underlying().(*types.Chan)
+	return ok
+}
+
 func writeChannelExpression(out *strings.Builder, expr ast.Expr) {
 	if ident, ok := expr.(*ast.Ident); ok && isPackageGlobalIdent(ident) {
 		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsChannel(ident) {
@@ -3161,6 +3661,16 @@ func writeChannelExpression(out *strings.Builder, expr ast.Expr) {
 			out.WriteString(".as_ref().unwrap().clone(); __channel }")
 			return
 		}
+	}
+	if index, ok := unwrapParens(expr).(*ast.IndexExpr); ok && mapIndexHoldsChannelCell(index) {
+		// A map stores a channel in its own cell. A missing key reads as
+		// the nil channel.
+		out.WriteString("{ let __channel_cell = ")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString("; let __channel = __channel_cell")
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().cloned().unwrap_or_default(); __channel }")
+		return
 	}
 	// The expression is written aside to see whether it locks. It starts
 	// with the current line, so multiline output keeps its indentation.
@@ -3550,6 +4060,31 @@ func writeRangeIndexForExpectedType(out *strings.Builder, arg ast.Expr, expected
 	return true
 }
 
+// writeRangeCharMapKey writes a rune from ranging over a string, which is a
+// Rust char, as the i32 key of a map[rune]V, between prefix and suffix. A
+// nil keyType is a map key whose type the caller did not look up: the rune
+// is then the key's type, as Go requires.
+func writeRangeCharMapKey(out *strings.Builder, key ast.Expr, keyType types.Type, prefix, suffix string) bool {
+	ident, ok := key.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	if varType, isRangeVar := rangeLoopVars[ident.Name]; !isRangeVar || varType != "char" {
+		return false
+	}
+	if keyType != nil {
+		basic, ok := types.Unalias(keyType).Underlying().(*types.Basic)
+		if !ok || basic.Kind() != types.Int32 {
+			return false
+		}
+	}
+	out.WriteString(prefix)
+	out.WriteString(RustIdentForUse(ident))
+	out.WriteString(" as i32")
+	out.WriteString(suffix)
+	return true
+}
+
 func writeRangeCharForExpectedType(out *strings.Builder, arg ast.Expr, expected types.Type) bool {
 	ident, ok := arg.(*ast.Ident)
 	if !ok || expected == nil {
@@ -3680,6 +4215,11 @@ func rustIdentForUseWithCapture(ident *ast.Ident) string {
 			}
 		}
 		return currentReceiverRustName()
+	}
+	if packageGlobalAnyReadsThroughCell(ident) {
+		// A package-level any is used through its cell, the handle a local
+		// any is, as in v.(string) and go_any_handle_copy(&v) (#435).
+		return RustIdentForUse(ident) + ".address()"
 	}
 	return RustIdentForUse(ident)
 }
@@ -3831,6 +4371,38 @@ func writeNoTypeInfoExternalStdlibSelectorBoundary(out *strings.Builder, sel *as
 	return true
 }
 
+// writeReceivedMapCallArgument passes <-ch from a channel of maps to a
+// parameter: the received map's handle for an unnamed map type, or the
+// handle inside a defined map type's newtype, in the parameter's cell, for
+// a parameter such as m M with type M map[int]int (#346).
+func writeReceivedMapCallArgument(out *strings.Builder, arg ast.Expr, expected types.Type) bool {
+	if !isMapHandleChannelReceive(arg) {
+		return false
+	}
+	if expected == nil || isUnnamedMapType(expected) {
+		TranspileExpression(out, arg)
+		return true
+	}
+	return writeReceivedMapInDefinedMapCell(out, arg, expected)
+}
+
+// writeReceivedMapInDefinedMapCell writes <-ch's map handle inside the
+// newtype of the defined map type typ, in a cell of its own, as a
+// parameter, a field or a variable of the type holds it.
+func writeReceivedMapInDefinedMapCell(out *strings.Builder, arg ast.Expr, typ types.Type) bool {
+	named, _, ok := namedMapTypeFromType(typ)
+	if !ok {
+		return false
+	}
+	WriteWrapperPrefix(out)
+	out.WriteString(goTypesNamedTypeToRust(named))
+	out.WriteString("(")
+	TranspileExpression(out, arg)
+	out.WriteString(")")
+	WriteWrapperSuffix(out)
+	return true
+}
+
 func writeAlreadyWrappedCallArgument(out *strings.Builder, arg ast.Expr) bool {
 	if unary, ok := arg.(*ast.UnaryExpr); ok && unary.Op == token.AND {
 		if ident, ok := unary.X.(*ast.Ident); ok && ident.Name != "_" && ident.Name != "nil" {
@@ -3889,6 +4461,11 @@ func writeAlreadyWrappedCallArgument(out *strings.Builder, arg ast.Expr) bool {
 		TranspileExpression(out, arg)
 		return true
 	}
+	// f(<-ch) passes the received map's handle (#346).
+	if isMapHandleChannelReceive(arg) {
+		TranspileExpression(out, arg)
+		return true
+	}
 	if writeAlreadyWrappedMapIndexCallArgument(out, arg, nil) {
 		return true
 	}
@@ -3905,13 +4482,39 @@ func writeAlreadyWrappedCallArgument(out *strings.Builder, arg ast.Expr) bool {
 }
 
 func writeAlreadyWrappedMapIndexCallArgument(out *strings.Builder, arg ast.Expr, expected types.Type) bool {
-	index, ok := arg.(*ast.IndexExpr)
+	index, ok := unwrapParens(arg).(*ast.IndexExpr)
 	if !ok {
 		return false
 	}
+	arg = index
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || !typeInfo.IsMap(index.X) {
+	if typeInfo == nil {
 		return false
+	}
+	if !typeInfo.IsMap(index.X) {
+		// take(s[0]) for a []map: the element is the map's handle (#318),
+		// which a map[K]V parameter takes as it is. A defined map
+		// parameter type is left to the conversion the call writes.
+		if !mapElementIndexExpression(index) {
+			return false
+		}
+		actual := typeInfo.GetType(index)
+		if named, ok := types.Unalias(expected).(*types.Named); ok && types.Identical(named.Underlying(), types.Unalias(actual)) {
+			// take(s[0]) for func take(m Counts): the newtype around the
+			// element's handle, as a return of s[0] as Counts is.
+			WriteWrapperPrefix(out)
+			out.WriteString(goTypesTypeToRust(named))
+			out.WriteString("(")
+			TranspileExpression(out, arg)
+			out.WriteString(")")
+			WriteWrapperSuffix(out)
+			return true
+		}
+		if expected != nil && !types.Identical(types.Unalias(actual), types.Unalias(expected)) {
+			return false
+		}
+		TranspileExpression(out, arg)
+		return true
 	}
 	actual := typeInfo.GetType(index)
 	if actual == nil || !mapValueTypeKeepsHandle(actual) {
@@ -4105,7 +4708,15 @@ func noEscapeElemPtrArgShouldUseMultiline(arg ast.Expr) bool {
 }
 
 func writeNoEscapeElemPtrCall(out *strings.Builder, call *ast.CallExpr) bool {
-	if call == nil || !sourceFunctionNoEscapeBodylessDecl(call) {
+	if call == nil {
+		return false
+	}
+	// A bodyless //go:noescape function keeps none of its pointers. A
+	// function of the program whose body only reads and writes through a
+	// pointer parameter keeps none either (DEV-229): the element is copied
+	// into a cell for the call and the cell's value written back after it.
+	bodylessNoEscape := sourceFunctionNoEscapeBodylessDecl(call)
+	if !bodylessNoEscape && !callTargetIsPlainSourceFunction(call) {
 		return false
 	}
 	sig, ok := sourceFunctionSignatureForCall(call)
@@ -4123,6 +4734,9 @@ func writeNoEscapeElemPtrCall(out *strings.Builder, call *ast.CallExpr) bool {
 			return false
 		}
 		if noEscapeElemPtrCallArgCompatible(arg, params.At(i).Type()) {
+			if !bodylessNoEscape && (!sourceFunctionPointerParamStaysLocal(call, i) || pointerElemIsInterface(params.At(i).Type())) {
+				return false
+			}
 			elemArgs = append(elemArgs, noEscapeElemPtrCallArg{index: i, arg: arg})
 			adapted[i] = true
 		}
@@ -4154,27 +4768,114 @@ func writeNoEscapeElemPtrCall(out *strings.Builder, call *ast.CallExpr) bool {
 			out.WriteString(" ")
 		}
 	}
-	for _, elemArg := range elemArgs {
+	// Go evaluates the arguments from left to right, and the callee reads
+	// the element only when it runs. When an argument runs a call, every
+	// argument is bound in order first, and the cells take the elements'
+	// values after all of them, so a call that changes the element is seen.
+	bindInOrder := false
+	for i, arg := range call.Args {
+		if !adapted[i] && binaryOperandHasCall(arg, true) {
+			bindInOrder = true
+		}
+	}
+	bound := make(map[int]bool)
+	for i, arg := range call.Args {
+		index := strconv.Itoa(i)
+		if !adapted[i] {
+			if bindInOrder {
+				writeStmtIndent()
+				out.WriteString("let __arg")
+				out.WriteString(index)
+				out.WriteString(" = ")
+				writeFunctionSignatureCallArgument(out, arg, params.At(i).Type())
+				out.WriteString(";")
+				finishStmt()
+				bound[i] = true
+			}
+			continue
+		}
 		writeStmtIndent()
-		index := strconv.Itoa(elemArg.index)
 		out.WriteString("let __elem_ptr_")
 		out.WriteString(index)
 		out.WriteString(" = ")
-		writeElemPtrNoEscapeOptionValue(out, elemArg.arg)
+		writeElemPtrNoEscapeOptionValue(out, arg)
 		out.WriteString(";")
 		finishStmt()
+	}
+	var earlierSliceElems []string
+	for _, elemArg := range elemArgs {
+		arg := elemArg.arg
 		writeStmtIndent()
+		index := strconv.Itoa(elemArg.index)
 		out.WriteString("let __arg")
 		out.WriteString(index)
 		out.WriteString(" = ")
+		// Two pointers to one element share one cell, so a write
+		// through either is seen through the other, as in Go.
+		_, isSliceElem := sliceElemPtrAddressElemRustType(arg)
+		if isSliceElem {
+			for _, earlier := range earlierSliceElems {
+				out.WriteString("if __elem_ptr_")
+				out.WriteString(index)
+				out.WriteString(".as_ref().zip(__elem_ptr_")
+				out.WriteString(earlier)
+				out.WriteString(".as_ref()).map_or(false, |(__a, __b)| __a.identity() == __b.identity()) { __arg")
+				out.WriteString(earlier)
+				out.WriteString(".clone() } else ")
+			}
+			if len(earlierSliceElems) > 0 {
+				out.WriteString("{ ")
+			}
+		}
 		out.WriteString(GetOuterWrapperType())
 		out.WriteString("::new(")
 		out.WriteString(GetInnerWrapperType())
 		out.WriteString("::new(__elem_ptr_")
 		out.WriteString(index)
-		out.WriteString(".as_ref().and_then(|__ptr| (*__ptr.borrow()).clone())));")
+		out.WriteString(".as_ref().and_then(|__ptr| (*__ptr.borrow()).clone())))")
+		if isSliceElem && len(earlierSliceElems) > 0 {
+			out.WriteString(" }")
+		}
+		out.WriteString(";")
 		finishStmt()
+		if isSliceElem {
+			earlierSliceElems = append(earlierSliceElems, index)
+		}
 	}
+	// The cells' values go back into the elements when the call returns
+	// and also when it panics, as a write through the pointer would stay
+	// in Go: a guard does the writes when it is dropped.
+	NeedGoWriteBack()
+	writeStmtIndent()
+	out.WriteString("let __write_back = GoWriteBack(|| {")
+	if multiline {
+		out.WriteString("\n")
+	} else {
+		out.WriteString(" ")
+	}
+	writeBackIndent := innerIndent + "    "
+	for _, elemArg := range elemArgs {
+		index := strconv.Itoa(elemArg.index)
+		if multiline {
+			out.WriteString(writeBackIndent)
+		}
+		out.WriteString("if let Some(__ptr) = __elem_ptr_")
+		out.WriteString(index)
+		out.WriteString(".as_ref() { *__ptr.borrow_mut() = (*__arg")
+		out.WriteString(index)
+		WriteBorrowMethod(out, false)
+		out.WriteString(").clone(); }")
+		if multiline {
+			out.WriteString("\n")
+		} else {
+			out.WriteString(" ")
+		}
+	}
+	if multiline {
+		out.WriteString(innerIndent)
+	}
+	out.WriteString("});")
+	finishStmt()
 	writeStmtIndent()
 	out.WriteString("let __result = ")
 	writeNoEscapeElemPtrCallTarget(out, call)
@@ -4198,6 +4899,11 @@ func writeNoEscapeElemPtrCall(out *strings.Builder, call *ast.CallExpr) bool {
 			out.WriteString(".clone()")
 			continue
 		}
+		if bound[i] {
+			out.WriteString("__arg")
+			out.WriteString(strconv.Itoa(i))
+			continue
+		}
 		writeFunctionSignatureCallArgument(out, arg, params.At(i).Type())
 	}
 	if multiline {
@@ -4206,43 +4912,9 @@ func writeNoEscapeElemPtrCall(out *strings.Builder, call *ast.CallExpr) bool {
 	}
 	out.WriteString(");")
 	finishStmt()
-	for _, elemArg := range elemArgs {
-		index := strconv.Itoa(elemArg.index)
-		writeStmtIndent()
-		out.WriteString("if let Some(__ptr) = __elem_ptr_")
-		out.WriteString(index)
-		out.WriteString(".as_ref() {")
-		if multiline {
-			out.WriteString("\n")
-			out.WriteString(innerIndent)
-			out.WriteString("    ")
-		} else {
-			out.WriteString(" ")
-		}
-		out.WriteString("let mut __elem_guard_")
-		out.WriteString(index)
-		out.WriteString(" = __ptr.borrow_mut();")
-		if multiline {
-			out.WriteString("\n")
-			out.WriteString(innerIndent)
-			out.WriteString("    ")
-		} else {
-			out.WriteString(" ")
-		}
-		out.WriteString("*__elem_guard_")
-		out.WriteString(index)
-		out.WriteString(" = (*__arg")
-		out.WriteString(index)
-		WriteBorrowMethod(out, false)
-		out.WriteString(").clone();")
-		if multiline {
-			out.WriteString("\n")
-			out.WriteString(innerIndent)
-			out.WriteString("};\n")
-		} else {
-			out.WriteString(" }; ")
-		}
-	}
+	writeStmtIndent()
+	out.WriteString("drop(__write_back);")
+	finishStmt()
 	if multiline {
 		out.WriteString(innerIndent)
 		out.WriteString("__result\n")
@@ -4252,6 +4924,194 @@ func writeNoEscapeElemPtrCall(out *strings.Builder, call *ast.CallExpr) bool {
 		out.WriteString("__result }")
 	}
 	return true
+}
+
+// pointerElemIsInterface reports whether typ is a pointer to an interface
+// type, whose element value has no Clone to copy it into a cell with.
+func pointerElemIsInterface(typ types.Type) bool {
+	ptr, ok := types.Unalias(typ).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	_, isInterface := ptr.Elem().Underlying().(*types.Interface)
+	return isInterface
+}
+
+// callTargetIsPlainSourceFunction reports whether call calls a function of
+// the program by its name, or a translated package's function by its
+// qualified name: a call whose arguments the element-pointer writer can
+// pass in place.
+func callTargetIsPlainSourceFunction(call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	var name *ast.Ident
+	switch fun := unwrapParens(call.Fun).(type) {
+	case *ast.Ident:
+		name = fun
+	case *ast.SelectorExpr:
+		pkg, ok := fun.X.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		if _, isPkg := typeInfo.info.Uses[pkg].(*types.PkgName); !isPkg {
+			return false
+		}
+		name = fun.Sel
+	default:
+		return false
+	}
+	fn, ok := typeInfo.info.Uses[name].(*types.Func)
+	if !ok {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Recv() != nil || sig.TypeParams().Len() > 0 {
+		return false
+	}
+	declInfo, ok := functionDeclInfo(fn)
+	return ok && declInfo.decl != nil && declInfo.decl.Body != nil && declInfo.info != nil
+}
+
+// sourceFunctionPointerParamStaysLocal reports whether the function that
+// call calls only reads and writes through its pointer parameter index:
+// every use of the parameter is *p, a field p.f, or a comparison with nil,
+// outside any function literal, and never under &. Such a function cannot
+// keep the pointer, so a pointer to a slice or array element can be passed
+// as a cell whose value is written back after the call.
+func sourceFunctionPointerParamStaysLocal(call *ast.CallExpr, index int) bool {
+	fn := sourceFunctionObjectForCall(call)
+	if fn == nil {
+		return false
+	}
+	declInfo, ok := functionDeclInfo(fn)
+	if !ok || declInfo.decl == nil || declInfo.decl.Body == nil || declInfo.info == nil {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || index >= sig.Params().Len() {
+		return false
+	}
+	param := sig.Params().At(index)
+	info := declInfo.info
+	isParam := func(expr ast.Expr) bool {
+		ident, ok := unwrapParens(expr).(*ast.Ident)
+		return ok && info.Uses[ident] == param
+	}
+	isNil := func(expr ast.Expr) bool {
+		ident, ok := unwrapParens(expr).(*ast.Ident)
+		return ok && info.Uses[ident] == types.Universe.Lookup("nil")
+	}
+	// rootedInPointee reports whether expr reaches into what the parameter
+	// points to: *p, p.f, (*p)[i] and what is selected or indexed from
+	// them. Its address, or a slice of it, would outlive the cell.
+	rootedInPointee := func(expr ast.Expr) bool {
+		for {
+			switch e := unwrapParens(expr).(type) {
+			case *ast.StarExpr:
+				if isParam(e.X) {
+					return true
+				}
+				expr = e.X
+			case *ast.IndexExpr:
+				if isParam(e.X) {
+					return true
+				}
+				expr = e.X
+			case *ast.SelectorExpr:
+				if isParam(e.X) {
+					return true
+				}
+				expr = e.X
+			case *ast.Ident:
+				return isParam(e)
+			default:
+				return false
+			}
+		}
+	}
+	allowed := map[*ast.Ident]bool{}
+	addressed := map[ast.Expr]bool{}
+	methodReceivers := map[ast.Expr]bool{}
+	local := true
+	ast.Inspect(declInfo.decl.Body, func(node ast.Node) bool {
+		if !local {
+			return false
+		}
+		switch n := node.(type) {
+		case *ast.FuncLit:
+			ast.Inspect(n, func(inner ast.Node) bool {
+				if ident, ok := inner.(*ast.Ident); ok && info.Uses[ident] == param {
+					local = false
+				}
+				return local
+			})
+			return false
+		case *ast.UnaryExpr:
+			if n.Op == token.AND {
+				addressed[unwrapParens(n.X)] = true
+				if rootedInPointee(n.X) {
+					local = false
+				}
+			}
+		case *ast.SliceExpr:
+			if rootedInPointee(n.X) {
+				local = false
+			}
+		case *ast.IndexExpr:
+			// p[i] through a pointer to an array reads or writes an element.
+			if isParam(n.X) && !addressed[n] {
+				allowed[unwrapParens(n.X).(*ast.Ident)] = true
+			}
+		case *ast.StarExpr:
+			if isParam(n.X) && !addressed[n] && !methodReceivers[n] {
+				allowed[unwrapParens(n.X).(*ast.Ident)] = true
+			}
+		case *ast.SelectorExpr:
+			// (*p).M() hands a pointer method &(*p), which is p.
+			if selection, ok := info.Selections[n]; ok && selection.Kind() == types.MethodVal {
+				if star, ok := unwrapParens(n.X).(*ast.StarExpr); ok {
+					methodReceivers[star] = true
+				}
+				// p.f.M() with a pointer receiver hands M &p.f.
+				if method, ok := selection.Obj().(*types.Func); ok {
+					if recvSig, ok := method.Type().(*types.Signature); ok && recvSig.Recv() != nil {
+						if _, ptrRecv := types.Unalias(recvSig.Recv().Type()).(*types.Pointer); ptrRecv {
+							if _, xIsPtr := types.Unalias(info.TypeOf(n.X)).Underlying().(*types.Pointer); !xIsPtr && rootedInPointee(n.X) {
+								local = false
+							}
+						}
+					}
+				}
+			}
+			if isParam(n.X) && !addressed[n] {
+				if selection, ok := info.Selections[n]; ok && selection.Kind() == types.FieldVal {
+					allowed[unwrapParens(n.X).(*ast.Ident)] = true
+				}
+			}
+		case *ast.BinaryExpr:
+			if n.Op == token.EQL || n.Op == token.NEQ {
+				if isParam(n.X) && isNil(n.Y) {
+					allowed[unwrapParens(n.X).(*ast.Ident)] = true
+				}
+				if isParam(n.Y) && isNil(n.X) {
+					allowed[unwrapParens(n.Y).(*ast.Ident)] = true
+				}
+			}
+		}
+		return true
+	})
+	if !local {
+		return false
+	}
+	ast.Inspect(declInfo.decl.Body, func(node ast.Node) bool {
+		if ident, ok := node.(*ast.Ident); ok && info.Uses[ident] == param && !allowed[ident] {
+			local = false
+		}
+		return local
+	})
+	return local
 }
 
 func noEscapeElemPtrCallArgCompatible(arg ast.Expr, expected types.Type) bool {
@@ -4925,10 +5785,95 @@ func writeLocalInterfaceWrappedConstructionInnerValue(out *strings.Builder, arg 
 		TranspileExpression(out, arg)
 		return
 	}
+	if !argIsPointer {
+		if value, ok := bareTypeConversionValue(arg); ok {
+			out.WriteString(value)
+			return
+		}
+	}
 	out.WriteString("(*")
 	TranspileExpressionContext(out, arg, LValue)
 	WriteBorrowMethod(out, false)
 	out.WriteString(".as_ref().unwrap()).clone()")
+}
+
+// writeNamedSliceCompositeLiteral writes a slice literal of a named slice
+// type: the elements in a cell, inside newtype when it is not empty.
+func writeNamedSliceCompositeLiteral(out *strings.Builder, e *ast.CompositeLit, sliceType *types.Slice, newtype string) {
+	if newtype != "" {
+		out.WriteString(newtype)
+		out.WriteString("(")
+	}
+	WriteWrapperPrefix(out)
+	values := orderedArrayLiteralValues(e.Elts)
+	if len(values) == 0 {
+		// An empty literal names its element type, as []int{} does:
+		// vec![] has none to infer from in len(ints{}).
+		out.WriteString("Vec::<")
+		out.WriteString(goTypesCollectionElemTypeToRust(sliceType.Elem()))
+		out.WriteString(">::new()")
+		WriteWrapperSuffix(out)
+		if newtype != "" {
+			out.WriteString(")")
+		}
+		return
+	}
+	multilineSliceLiteral := sliceLiteralShouldUseMultiline(values)
+	sliceLiteralIndent := ""
+	if multilineSliceLiteral {
+		sliceLiteralIndent = currentLineIndent(out)
+		out.WriteString("vec![\n")
+	} else {
+		out.WriteString("vec![")
+	}
+	for i, elt := range values {
+		if multilineSliceLiteral {
+			out.WriteString(sliceLiteralIndent)
+			out.WriteString("    ")
+		} else if i > 0 {
+			out.WriteString(", ")
+		}
+		if elt == nil {
+			out.WriteString(collectionElementZeroValue(sliceType.Elem()))
+		} else if !writeArraySliceLiteralElementValue(out, elt, sliceType.Elem()) && !writeOwnedExpressionValue(out, elt) {
+			TranspileExpression(out, elt)
+		}
+		if multilineSliceLiteral {
+			out.WriteString(",\n")
+		}
+	}
+	if multilineSliceLiteral {
+		out.WriteString(sliceLiteralIndent)
+	}
+	out.WriteString("]")
+	WriteWrapperSuffix(out)
+	if newtype != "" {
+		out.WriteString(")")
+	}
+}
+
+// bareTypeConversionValue returns the Rust of a conversion that is written
+// as the converted value itself, with no cell around it. A conversion to a
+// named slice of another package, sort.IntSlice(nums), is the IntSlice
+// newtype, though typeConversionEmitsWrappedValue, which knows the
+// package's own types, says it is wrapped.
+func bareTypeConversionValue(expr ast.Expr) (string, bool) {
+	call, ok := unwrapParens(expr).(*ast.CallExpr)
+	if !ok {
+		return "", false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+		return "", false
+	}
+	var value strings.Builder
+	TranspileExpression(&value, call)
+	var prefix strings.Builder
+	WriteWrapperPrefix(&prefix)
+	if strings.HasPrefix(value.String(), prefix.String()) {
+		return "", false
+	}
+	return value.String(), true
 }
 
 // writeBoxedInterfaceIndexCallArgument handles passing an indexed slice/array
@@ -5151,6 +6096,45 @@ type sourceFunctionParamKey struct {
 
 var sourceFunctionDeclsByFunc map[*types.Func]sourceFunctionDeclInfo
 var sourceFunctionReadOnlyParamCache map[sourceFunctionParamKey]bool
+
+// programFunctionDecls maps the functions of the program's main package to
+// their declarations, which sourceFunctionDeclsByFunc does not hold.
+var programFunctionDecls map[*types.Func]sourceFunctionDeclInfo
+
+func SetProgramFunctionDecls(decls map[*types.Func]sourceFunctionDeclInfo) {
+	programFunctionDecls = decls
+}
+
+// functionDeclsOfFiles maps each function and method declared in files to
+// its declaration.
+func functionDeclsOfFiles(files []*ast.File, info *types.Info) map[*types.Func]sourceFunctionDeclInfo {
+	decls := make(map[*types.Func]sourceFunctionDeclInfo)
+	if info == nil {
+		return decls
+	}
+	for _, file := range files {
+		for _, decl := range file.Decls {
+			fnDecl, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			if fn, ok := info.Defs[fnDecl.Name].(*types.Func); ok && fn != nil {
+				decls[fn] = sourceFunctionDeclInfo{decl: fnDecl, info: info}
+			}
+		}
+	}
+	return decls
+}
+
+// functionDeclInfo returns the declaration of fn, a function of the main
+// package or of a package translated from source.
+func functionDeclInfo(fn *types.Func) (sourceFunctionDeclInfo, bool) {
+	if info, ok := sourceFunctionDeclsByFunc[fn]; ok {
+		return info, true
+	}
+	info, ok := programFunctionDecls[fn]
+	return info, ok
+}
 
 func SetSourceFunctionDeclsByFunc(decls map[*types.Func]sourceFunctionDeclInfo) {
 	sourceFunctionDeclsByFunc = decls
@@ -5562,15 +6546,24 @@ func writeGoErrorConcreteEquality(out *strings.Builder, errorExpr ast.Expr, conc
 	WriteBorrowMethod(out, false)
 	out.WriteString("; let __matched = __err_guard.as_ref().and_then(|__e| __e.downcast_ref::<")
 	out.WriteString(goTypesNamedTypeToRust(named))
-	out.WriteString(">()).map(|__e| *__e.0")
-	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap() == (")
-	if !writeConstExpressionWithRustIntegerOperands(out, concreteExpr, rustType) {
-		TranspileConstExpr(out, concreteExpr, 0)
+	if _, stub := externalIntegerRustTypeForNamed(named); stub {
+		// A stub's named integer, such as syscall.Errno, holds its value
+		// bare, and its constants are values of the type: err !=
+		// syscall.ENOENT compares the two fields.
+		out.WriteString(">()).map(|__e| __e.0 == (")
+		TranspileExpression(out, concreteExpr)
+		out.WriteString(").0).unwrap_or(false); ")
+	} else {
+		out.WriteString(">()).map(|__e| *__e.0")
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap() == (")
+		if !writeConstExpressionWithRustIntegerOperands(out, concreteExpr, rustType) {
+			TranspileConstExpr(out, concreteExpr, 0)
+		}
+		out.WriteString(" as ")
+		out.WriteString(rustType)
+		out.WriteString(")).unwrap_or(false); ")
 	}
-	out.WriteString(" as ")
-	out.WriteString(rustType)
-	out.WriteString(")).unwrap_or(false); ")
 	if op == token.NEQ {
 		out.WriteString("!__matched")
 	} else {
@@ -5600,11 +6593,24 @@ func writeEmptyInterfaceEquality(out *strings.Builder, expr *ast.BinaryExpr) boo
 		out.WriteString("!")
 	}
 	out.WriteString("go_any_eq(&")
-	TranspileExpressionContext(out, expr.X, LValue)
+	writeAnyEqualityOperand(out, expr.X)
 	out.WriteString(", &")
-	TranspileExpressionContext(out, expr.Y, LValue)
+	writeAnyEqualityOperand(out, expr.Y)
 	out.WriteString(")")
 	return true
+}
+
+// writeAnyEqualityOperand writes an interface operand of go_any_eq as the
+// cell go_any_eq takes. A range value over a []any is the element's box
+// itself, so it compares through a cell holding a copy of it.
+func writeAnyEqualityOperand(out *strings.Builder, expr ast.Expr) {
+	if isBareAnyReferenceExpr(expr) {
+		WriteWrapperPrefix(out)
+		writeBareAnyReferenceBoxClone(out, expr)
+		WriteWrapperSuffix(out)
+		return
+	}
+	TranspileExpressionContext(out, expr, LValue)
 }
 
 func writeEmptyInterfaceConcreteEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
@@ -5628,14 +6634,14 @@ func writeEmptyInterfaceConcreteEquality(out *strings.Builder, expr *ast.BinaryE
 		out.WriteString("{ let __right_holder = ")
 		writeEmptyInterfaceCallArgumentValue(out, expr.Y)
 		out.WriteString("; go_any_eq(&")
-		TranspileExpressionContext(out, expr.X, LValue)
+		writeAnyEqualityOperand(out, expr.X)
 		out.WriteString(", &__right_holder) }")
 		return true
 	}
 	out.WriteString("{ let __left_holder = ")
 	writeEmptyInterfaceCallArgumentValue(out, expr.X)
 	out.WriteString("; go_any_eq(&__left_holder, &")
-	TranspileExpressionContext(out, expr.Y, LValue)
+	writeAnyEqualityOperand(out, expr.Y)
 	out.WriteString(") }")
 	return true
 }
@@ -6069,6 +7075,9 @@ func localConcreteToStdlibInterfaceConversion(arg ast.Expr, expectedType types.T
 }
 
 func writeLocalConcreteStdlibInterfaceConversion(out *strings.Builder, arg ast.Expr, targetRust string) {
+	if targetRust == fmtStringerStubName && writeFmtStringerConversion(out, arg) {
+		return
+	}
 	out.WriteString(targetRust)
 	out.WriteString("::__go_from(")
 	writeLocalConcreteStdlibInterfaceSource(out, arg)
@@ -6213,6 +7222,98 @@ func rustBinaryOp(op token.Token) string {
 		return "& !"
 	}
 	return op.String()
+}
+
+// signedDivisionWrap gives the Rust type and method a signed integer
+// division or remainder is written with: Go's MinInt64 / -1 wraps to
+// MinInt64, and MinInt64 % -1 is 0, where Rust's / and % panic even with
+// overflow checks off (#460). i64::wrapping_div still panics for a zero
+// divisor, with the message the runtime maps to Go's. A divisor that is a
+// constant other than -1 cannot overflow, so the operator stays.
+func signedDivisionWrap(e *ast.BinaryExpr) (string, string, bool) {
+	if e == nil || isConstantExpression(e) {
+		return "", "", false
+	}
+	return signedDivisionWrapFor(e.Op, divisionResultType(e), e.Y)
+}
+
+// divisionResultType is the type of x / y or x % y: the expression's, or
+// an operand's, as both operands have the result's type.
+func divisionResultType(e *ast.BinaryExpr) types.Type {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return nil
+	}
+	for _, expr := range []ast.Expr{e, e.X, e.Y} {
+		if typ := typeInfo.GetType(expr); typ != nil {
+			return typ
+		}
+	}
+	return nil
+}
+
+// divisionTypeRequired is written for a division whose type is unknown.
+const divisionTypeRequired = `unimplemented!("type info required for division")`
+
+// compoundDivisionTypeIsUnknown reports whether op is /= or %= of a target
+// whose type typ is unknown.
+func compoundDivisionTypeIsUnknown(op token.Token, typ types.Type) bool {
+	return (op == token.QUO_ASSIGN || op == token.REM_ASSIGN) && typ == nil
+}
+
+// divisionTypeIsUnknown reports whether e divides or takes a remainder with
+// no type for it or its operands: whether it can overflow is unknown, and
+// the operator is not written as if it couldn't.
+func divisionTypeIsUnknown(e *ast.BinaryExpr) bool {
+	return e != nil && (e.Op == token.QUO || e.Op == token.REM) && !isConstantExpression(e) && divisionResultType(e) == nil
+}
+
+// signedDivisionWrapFor is signedDivisionWrap for an operation op, / or %
+// or their assignments, whose result has type typ and whose divisor is
+// divisor.
+func signedDivisionWrapFor(op token.Token, typ types.Type, divisor ast.Expr) (string, string, bool) {
+	method := ""
+	switch op {
+	case token.QUO, token.QUO_ASSIGN:
+		method = "wrapping_div"
+	case token.REM, token.REM_ASSIGN:
+		method = "wrapping_rem"
+	default:
+		return "", "", false
+	}
+	if value, ok := constExpressionValue(divisor); ok {
+		if d, exact := constant.Int64Val(constant.ToInt(value)); !exact || d != -1 {
+			return "", "", false
+		}
+	}
+	// A defined integer type's Div and Rem impls take care of its own.
+	basic, ok := types.Unalias(typ).(*types.Basic)
+	if !ok {
+		return "", "", false
+	}
+	switch basic.Kind() {
+	case types.Int:
+		return rustIntType(), method, true
+	case types.Int8:
+		return "i8", method, true
+	case types.Int16:
+		return "i16", method, true
+	case types.Int32:
+		return "i32", method, true
+	case types.Int64:
+		return "i64", method, true
+	}
+	return "", "", false
+}
+
+// writeBinaryOperation writes x op y for e, whose operands are already
+// written as x and y, as signedDivisionWrap says.
+func writeBinaryOperation(out *strings.Builder, e *ast.BinaryExpr, x, y string) {
+	if rustType, method, ok := signedDivisionWrap(e); ok {
+		out.WriteString(rustType + "::" + method + "(" + x + ", " + y + ")")
+		return
+	}
+	out.WriteString(x + " " + rustBinaryOp(e.Op) + " " + y)
 }
 
 func concurrentBinaryTempBlockShouldUseMultiline(expr *ast.BinaryExpr) bool {
@@ -6436,6 +7537,63 @@ func writeBareStdlibInterfaceNilComparison(out *strings.Builder, expr ast.Expr, 
 	} else {
 		out.WriteString("false")
 	}
+	return true
+}
+
+// bareMutexPointerType reports whether typ is *sync.Mutex held as a bare
+// GoMutex, which has a nil of its own: GoMutex::nil(). A pointer to an
+// alias of sync.Mutex is a cell (#383), and keeps the cell's paths.
+func bareMutexPointerType(typ types.Type) bool {
+	ptr, ok := types.Unalias(typ).(*types.Pointer)
+	if !ok {
+		return false
+	}
+	if _, isAlias := ptr.Elem().(*types.Alias); isAlias {
+		return false
+	}
+	named, ok := ptr.Elem().(*types.Named)
+	return ok && isGoSyncNamedType(named) && !isSourceMappedGoSyncNamedType(named) && named.Obj() != nil && named.Obj().Name() == "Mutex"
+}
+
+// writeBareMutexNilComparison writes mu == nil for a *sync.Mutex held as a
+// bare GoMutex: its is_nil. The cell paths read it as an Option, which a
+// GoMutex is not (#377).
+func writeBareMutexNilComparison(out *strings.Builder, expr ast.Expr, op token.Token) bool {
+	if op != token.EQL && op != token.NEQ {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(expr)) {
+		return false
+	}
+	out.WriteString("{ let __mutex = ")
+	TranspileExpressionContext(out, expr, LValue)
+	out.WriteString(".clone(); ")
+	if op == token.NEQ {
+		out.WriteString("!")
+	}
+	out.WriteString("__mutex.is_nil }")
+	return true
+}
+
+// writeBareMutexPointerEquality writes a == b for two *sync.Mutex held as
+// bare GoMutex values: GoMutex::go_ptr_eq, which tells two nils equal and
+// two mutexes apart by their shared state. The cell paths borrowed them
+// as cells, which a GoMutex is not (#377).
+func writeBareMutexPointerEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(expr.X)) || !bareMutexPointerType(typeInfo.GetType(expr.Y)) {
+		return false
+	}
+	out.WriteString("{ let __left = ")
+	TranspileExpressionContext(out, expr.X, LValue)
+	out.WriteString(".clone(); let __right = ")
+	TranspileExpressionContext(out, expr.Y, LValue)
+	out.WriteString(".clone(); ")
+	if expr.Op == token.NEQ {
+		out.WriteString("!")
+	}
+	out.WriteString("GoMutex::go_ptr_eq(&__left, &__right) }")
 	return true
 }
 
@@ -6840,18 +7998,49 @@ func writeCurrentReceiverPointerComparison(out *strings.Builder, expr *ast.Binar
 		trackWrapperImports()
 		out.WriteString("{ let __peer = ")
 		writePointerHandleExpression(out, otherExpr)
+		if !currentReceiverRustAliasIsPointerHandle {
+			// The receiver is the struct inside the cell of the handle the
+			// method was called on, which that call holds: when the peer is
+			// that handle, the receiver lies in its cell, and locking it
+			// again would wait forever. That needs no lock to tell.
+			out.WriteString("; let __peer_cell = ")
+			out.WriteString(GetOuterWrapperType())
+			out.WriteString("::as_ptr(&__peer) as usize; let __self_addr = ")
+			out.WriteString(currentReceiverRustName())
+			out.WriteString(" as *const _ as usize; let __eq = (__self_addr >= __peer_cell && __self_addr < __peer_cell + std::mem::size_of_val(&*__peer)) || {")
+		}
 		out.WriteString("; let __peer_guard = __peer")
 		WriteBorrowMethod(out, false)
 		out.WriteString("; let __peer_ptr = __peer_guard.as_ref().map(|__v| __v as *const _ as usize); ")
+		identityField, hasIdentity := pointerIdentityField(typeInfo.GetType(receiverExpr))
+		if otherField, ok := pointerIdentityField(typeInfo.GetType(otherExpr)); !ok || otherField != identityField {
+			hasIdentity = false
+		}
 		if currentReceiverRustAliasIsPointerHandle {
 			out.WriteString("let __self_guard = ")
 			out.WriteString(currentReceiverRustName())
 			WriteBorrowMethod(out, false)
 			out.WriteString("; let __self_ptr = __self_guard.as_ref().map(|__v| __v as *const _ as usize); let __eq = __peer_ptr == __self_ptr; ")
+		} else if hasIdentity {
+			// A handle made from the receiver holds a copy that shares
+			// the receiver's field cells: it points at the same struct.
+			out.WriteString("let __peer_id = __peer_guard.as_ref().map(|__v| ")
+			out.WriteString(GetOuterWrapperType())
+			out.WriteString("::as_ptr(&__v.")
+			out.WriteString(identityField)
+			out.WriteString(") as *const () as usize); let __self_ptr = ")
+			out.WriteString(currentReceiverRustName())
+			out.WriteString(" as *const _ as usize; let __self_id = ")
+			out.WriteString(GetOuterWrapperType())
+			out.WriteString("::as_ptr(&")
+			out.WriteString(currentReceiverRustName())
+			out.WriteString(".")
+			out.WriteString(identityField)
+			out.WriteString(") as *const () as usize; __peer_ptr == Some(__self_ptr) || __peer_id == Some(__self_id) }; ")
 		} else {
 			out.WriteString("let __self_ptr = ")
 			out.WriteString(currentReceiverRustName())
-			out.WriteString(" as *const _ as usize; let __eq = __peer_ptr == Some(__self_ptr); ")
+			out.WriteString(" as *const _ as usize; __peer_ptr == Some(__self_ptr) }; ")
 		}
 		if expr.Op == token.NEQ {
 			out.WriteString("!")
@@ -6917,19 +8106,87 @@ func writePointerHandleExpression(out *strings.Builder, expr ast.Expr) {
 	}
 }
 
+// writeSliceElemPtrEquality writes p == q where both are pointers to slice
+// elements, held as Option<GoSliceElemPtr<T>>, or nil: they are equal when
+// both are nil or both name the same element of the same array.
+func writeSliceElemPtrEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
+	leftIsElem, rightIsElem := sliceElemPtrComparisonOperand(expr.X), sliceElemPtrComparisonOperand(expr.Y)
+	if !leftIsElem && !rightIsElem {
+		return false
+	}
+	var left, right strings.Builder
+	if !writeSliceElemPtrComparisonOperand(&left, expr.X) || !writeSliceElemPtrComparisonOperand(&right, expr.Y) {
+		return false
+	}
+	out.WriteString("{ let __left = ")
+	out.WriteString(left.String())
+	out.WriteString("; let __right = ")
+	out.WriteString(right.String())
+	out.WriteString("; let __eq = match (&__left, &__right) { (None, None) => true, (Some(__l), Some(__r)) => __l.identity() == __r.identity(), _ => false }; ")
+	if expr.Op == token.NEQ {
+		out.WriteString("!")
+	}
+	out.WriteString("__eq }")
+	return true
+}
+
+func sliceElemPtrComparisonOperand(expr ast.Expr) bool {
+	expr = unwrapParens(expr)
+	if ident, ok := expr.(*ast.Ident); ok {
+		return ident.Name != "nil" && isSliceElemPtrVar(ident.Name)
+	}
+	_, ok := sliceElemPtrAddressElemRustType(expr)
+	return ok
+}
+
+// writeSliceElemPtrComparisonOperand writes one side of a slice element
+// pointer comparison as an Option<GoSliceElemPtr<T>>.
+func writeSliceElemPtrComparisonOperand(out *strings.Builder, expr ast.Expr) bool {
+	expr = unwrapParens(expr)
+	if ident, ok := expr.(*ast.Ident); ok {
+		if ident.Name == "nil" {
+			out.WriteString("None")
+			return true
+		}
+		if !isSliceElemPtrVar(ident.Name) {
+			return false
+		}
+		out.WriteString(RustIdentForUse(ident))
+		out.WriteString(".clone()")
+		return true
+	}
+	if _, ok := sliceElemPtrAddressElemRustType(expr); !ok {
+		return false
+	}
+	unary := expr.(*ast.UnaryExpr)
+	indexExpr := unwrapParens(unary.X).(*ast.IndexExpr)
+	out.WriteString("Some(")
+	if !writeSliceElemPtrNewExpression(out, indexExpr) {
+		return false
+	}
+	out.WriteString(")")
+	return true
+}
+
 func writePointerEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
 	if expr == nil || expr.Op != token.EQL && expr.Op != token.NEQ {
 		return false
 	}
-	if sel, ok := expr.X.(*ast.SelectorExpr); ok && IsExternalStdlibPackageVariableSelector(sel) {
+	if sel, ok := expr.X.(*ast.SelectorExpr); ok && IsExternalStdlibPackageVariableSelector(sel) && !isSharedStdStreamSelector(sel) {
 		return false
 	}
-	if sel, ok := expr.Y.(*ast.SelectorExpr); ok && IsExternalStdlibPackageVariableSelector(sel) {
+	if sel, ok := expr.Y.(*ast.SelectorExpr); ok && IsExternalStdlibPackageVariableSelector(sel) && !isSharedStdStreamSelector(sel) {
 		return false
 	}
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || !typeInfo.IsPointer(expr.X) || !typeInfo.IsPointer(expr.Y) {
 		return false
+	}
+	if writeSliceElemPtrEquality(out, expr) {
+		return true
+	}
+	if writeBareMutexPointerEquality(out, expr) {
+		return true
 	}
 	trackWrapperImports()
 	var left strings.Builder
@@ -6939,7 +8196,7 @@ func writePointerEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
 	leftText := left.String()
 	rightText := right.String()
 	if pointerEqualityShouldUseMultiline(leftText, rightText) {
-		writeMultilinePointerEquality(out, leftText, rightText, expr.Op)
+		writeMultilinePointerEquality(out, leftText, rightText, expr.Op, typeInfo.GetType(expr.X), typeInfo.GetType(expr.Y))
 		return true
 	}
 	out.WriteString("{ let __left = ")
@@ -6952,12 +8209,110 @@ func writePointerEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
 	WriteBorrowMethod(out, false)
 	out.WriteString(").is_none(); let __eq = __both_nil || ")
 	out.WriteString(GetOuterWrapperType())
-	out.WriteString("::ptr_eq(&__left, &__right); ")
+	out.WriteString("::ptr_eq(&__left, &__right)")
+	writeSameStructObjectTerm(out, typeInfo.GetType(expr.X), typeInfo.GetType(expr.Y), "__left", "__right")
+	out.WriteString("; ")
 	if expr.Op == token.NEQ {
 		out.WriteString("!")
 	}
 	out.WriteString("__eq }")
 	return true
+}
+
+// pointerIdentityField names the field whose cell identifies the struct
+// that a pointer of type typ points at: the first field of a basic,
+// pointer, slice or map type, which is always held in a cell. A pointer
+// method's receiver is the struct, not its handle, so storing or returning
+// it makes a new handle around a copy that shares every field's cell: the
+// same Go pointer, but not the same handle. A Go copy of the struct has new
+// cells, and two allocations never share one.
+func pointerIdentityField(typ types.Type) (string, bool) {
+	ptr, ok := types.Unalias(typ).Underlying().(*types.Pointer)
+	if !ok {
+		return "", false
+	}
+	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return "", false
+	}
+	if args := named.TypeArgs(); args != nil && args.Len() > 0 {
+		return "", false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || (named.Obj().Pkg() != typeInfo.pkg && isStubBackedStdlibPackagePath(named.Obj().Pkg().Path())) {
+		return "", false
+	}
+	if _, ok := named.Underlying().(*types.Array); ok && named.Obj().Pkg() == typeInfo.pkg {
+		// A defined array's newtype holds the array's cell. A pointer
+		// converted from another defined array type, as (*B)(p), is a new
+		// handle around that same cell: the same Go pointer.
+		return "0", true
+	}
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return "", false
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		field := st.Field(i)
+		if field.Name() == "_" || field.Anonymous() {
+			continue
+		}
+		switch t := types.Unalias(field.Type()).(type) {
+		case *types.Basic:
+			if t.Kind() == types.UnsafePointer {
+				continue
+			}
+			return ToSnakeCase(field.Name()), true
+		case *types.Pointer, *types.Slice, *types.Map:
+			return ToSnakeCase(field.Name()), true
+		}
+	}
+	return "", false
+}
+
+// writeSameStructObjectTerm writes, after the ptr_eq of two pointer
+// handles left and right, " || " and whether they point at the same struct
+// by the cell of its identity field. Each handle is locked on its own, after
+// ptr_eq has found them to be different handles.
+func writeSameStructObjectTerm(out *strings.Builder, leftType, rightType types.Type, left, right string) {
+	field, ok := pointerIdentityField(leftType)
+	if !ok {
+		return
+	}
+	if rightField, ok := pointerIdentityField(rightType); !ok || rightField != field {
+		return
+	}
+	identity := func(handle string) string {
+		var b strings.Builder
+		b.WriteString(handle)
+		WriteBorrowMethod(&b, false)
+		b.WriteString(".as_ref().map(|__v| ")
+		b.WriteString(GetOuterWrapperType())
+		b.WriteString("::as_ptr(&__v.")
+		b.WriteString(field)
+		b.WriteString(") as *const () as usize)")
+		return b.String()
+	}
+	out.WriteString(" || { let __left_id = ")
+	out.WriteString(identity(left))
+	out.WriteString("; let __right_id = ")
+	out.WriteString(identity(right))
+	out.WriteString("; __left_id.is_some() && __left_id == __right_id }")
+}
+
+// isSharedStdStreamSelector reports whether sel is os.Stdout or os.Stderr.
+// The stub returns the same *File handle on every read of either, so two
+// reads are the same pointer and compare with ptr_eq, as in Go.
+func isSharedStdStreamSelector(sel *ast.SelectorExpr) bool {
+	if sel == nil || sel.Sel == nil || (sel.Sel.Name != "Stdout" && sel.Sel.Name != "Stderr") {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	obj, ok := typeInfo.info.Uses[sel.Sel].(*types.Var)
+	return ok && obj.Pkg() != nil && obj.Pkg().Path() == "os" && isStubBackedStdlibPackagePath("os")
 }
 
 func pointerEqualityShouldUseMultiline(leftText, rightText string) bool {
@@ -6971,7 +8326,7 @@ func pointerEqualityShouldUseMultiline(leftText, rightText string) bool {
 	return strings.Contains(leftText, "\n") || strings.Contains(rightText, "\n") || inlineLen > maxInlineWrappedSlotAssignmentLen
 }
 
-func writeMultilinePointerEquality(out *strings.Builder, leftText, rightText string, op token.Token) {
+func writeMultilinePointerEquality(out *strings.Builder, leftText, rightText string, op token.Token, leftType, rightType types.Type) {
 	indent := currentLineIndent(out)
 	out.WriteString("{\n")
 	out.WriteString(indent)
@@ -6991,7 +8346,9 @@ func writeMultilinePointerEquality(out *strings.Builder, leftText, rightText str
 	out.WriteString(indent)
 	out.WriteString("    let __eq = __both_nil || ")
 	out.WriteString(GetOuterWrapperType())
-	out.WriteString("::ptr_eq(&__left, &__right);\n")
+	out.WriteString("::ptr_eq(&__left, &__right)")
+	writeSameStructObjectTerm(out, leftType, rightType, "__left", "__right")
+	out.WriteString(";\n")
 	out.WriteString(indent)
 	out.WriteString("    ")
 	if op == token.NEQ {
@@ -7038,6 +8395,27 @@ func writeTypeParamHandleEquality(out *strings.Builder, expr *ast.BinaryExpr) bo
 	}
 	out.WriteString("__eq }")
 	return true
+}
+
+// wrappedSyncValueSharesStateOnClone reports whether ident is a variable
+// held in a cell whose type is sync.WaitGroup, sync.Mutex, sync.RWMutex or
+// sync.Map.
+// Their Rust values share one state between clones, so a method can be
+// called on a clone without holding the variable's cell.
+func wrappedSyncValueSharesStateOnClone(ident *ast.Ident) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || ident == nil {
+		return false
+	}
+	named, ok := types.Unalias(typeInfo.GetType(ident)).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != "sync" {
+		return false
+	}
+	switch named.Obj().Name() {
+	case "WaitGroup", "Mutex", "RWMutex", "Map":
+		return true
+	}
+	return false
 }
 
 func writeTypeParamHandleExpression(out *strings.Builder, expr ast.Expr) bool {
@@ -7158,9 +8536,9 @@ func writeSliceElemPointerEquality(out *strings.Builder, expr *ast.BinaryExpr) b
 	if !writeSliceElemPtrNewExpression(out, rightIndex) {
 		return false
 	}
-	out.WriteString("; let __eq = ")
-	out.WriteString(GetOuterWrapperType())
-	out.WriteString("::ptr_eq(&__left.slice, &__right.slice) && __left.index == __right.index; ")
+	// identity is the element's address in the backing array, which two
+	// headers over one array share; the header cells differ.
+	out.WriteString("; let __eq = __left.identity() == __right.identity(); ")
 	if expr.Op == token.NEQ {
 		out.WriteString("!")
 	}
@@ -7180,23 +8558,90 @@ func writeSliceElemPtrNewExpressionWithQualifier(out *strings.Builder, indexExpr
 	if helperQualifier == "" {
 		NeedSliceElemPtr()
 	}
+	// &p.Inst[p.Start]: the slice's handle comes out of p's cell, and so
+	// does the index. Read in one call's arguments, the first read's guard
+	// is still alive at the second, which with a Mutex waits on itself.
+	// For such an index the handle is read in a statement of its own, and
+	// then the index, in Go's left-to-right order.
+	separateIndex := !sliceElemPtrIndexIsPlain(indexExpr.Index)
+	writeHandle := func(handle *strings.Builder) {
+		writeSliceCellHandle(handle, indexExpr.X)
+	}
+	constructor := "GoSliceElemPtr::new("
 	if helperQualifier != "" {
-		out.WriteString(helperQualifier)
-		out.WriteString("::")
+		constructor = helperQualifier + "::" + constructor
 	}
-	out.WriteString("GoSliceElemPtr::new(")
-	if writeRangeSliceElemPtrSequenceHandle(out, indexExpr.X) {
-		// Range values for slice elements are bare references; wrap a temporary handle.
-	} else if _, _, ok := namedSliceTypeForExpr(indexExpr.X); ok {
-		writeNamedSliceInnerHandleClone(out, indexExpr.X)
-	} else {
-		TranspileExpressionContext(out, indexExpr.X, LValue)
-		out.WriteString(".clone()")
+	if separateIndex {
+		out.WriteString("{ let __elem_slice = ")
+		writeHandle(out)
+		out.WriteString("; let __elem_index = ")
+		writeExpressionAsUsize(out, indexExpr.Index)
+		out.WriteString("; ")
+		out.WriteString(constructor)
+		out.WriteString("__elem_slice, __elem_index) }")
+		return true
 	}
+	out.WriteString(constructor)
+	writeHandle(out)
 	out.WriteString(", ")
 	writeExpressionAsUsize(out, indexExpr.Index)
 	out.WriteString(")")
 	return true
+}
+
+// writeSliceCellHandle writes a handle to the cell of the slice operand x of
+// an index expression, whose elements the handle shares.
+func writeSliceCellHandle(handle *strings.Builder, x ast.Expr) {
+	if writeRangeSliceElemPtrSequenceHandle(handle, x) {
+		// Range values for slice elements are bare references; wrap a temporary handle.
+	} else if _, _, ok := namedSliceTypeForExpr(x); ok {
+		writeNamedSliceInnerHandleClone(handle, x)
+	} else if inner, ok := unwrapParens(x).(*ast.IndexExpr); ok && goSliceModeEnabled() && indexesSliceOrArray(inner) {
+		// &grid[i][j]: grid[i] is a GoSlice held bare in grid, with no
+		// cell of its own. A new cell around a copy of it shares its
+		// backing, so the element pointer writes into grid.
+		WriteWrapperPrefix(handle)
+		TranspileExpressionContext(handle, x, LValue)
+		handle.WriteString(".clone()")
+		WriteWrapperSuffix(handle)
+	} else {
+		TranspileExpressionContext(handle, x, LValue)
+		handle.WriteString(".clone()")
+	}
+}
+
+// sliceElemPtrIndexIsPlain reports whether an element pointer's index reads
+// no cell another operand of the call may hold: a constant or a local.
+func sliceElemPtrIndexIsPlain(index ast.Expr) bool {
+	switch e := unwrapParens(index).(type) {
+	case *ast.BasicLit:
+		return true
+	case *ast.Ident:
+		return !isPackageGlobalIdent(e)
+	}
+	return isConstantExpression(index)
+}
+
+// indexesSliceOrArray reports whether e indexes a slice or an array, whose
+// elements are held bare, not a map, whose lookup is a cell of its own.
+func indexesSliceOrArray(e *ast.IndexExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	t := typeInfo.GetType(e.X)
+	if t == nil {
+		return false
+	}
+	u := t.Underlying()
+	if ptr, ok := u.(*types.Pointer); ok {
+		u = ptr.Elem().Underlying()
+	}
+	switch u.(type) {
+	case *types.Slice, *types.Array:
+		return true
+	}
+	return false
 }
 
 func writeRangeSliceElemPtrSequenceHandle(out *strings.Builder, expr ast.Expr) bool {
@@ -7393,16 +8838,18 @@ func writeCurrentReceiverDerefRead(out *strings.Builder, expr ast.Expr, target a
 	if !ok || !isCurrentReceiverIdent(ident) {
 		return false
 	}
+	// (*s).f and (*s).M() read the receiver itself (isStorageDeref).
+	copies := expressionNeedsGoValueClone(expr) && !isStorageDeref(expr)
 	if currentReceiverRustAlias != "" {
 		out.WriteString(currentReceiverRustAlias)
-		if expressionNeedsGoValueClone(expr) {
+		if copies {
 			out.WriteString(".__go_value_clone()")
 		} else {
 			out.WriteString(".clone()")
 		}
 		return true
 	}
-	if expressionNeedsGoValueClone(expr) {
+	if copies {
 		out.WriteString("(*self).__go_value_clone()")
 	} else {
 		out.WriteString("(*self).clone()")
@@ -7523,7 +8970,7 @@ func writePackageGlobalPointerPointee(out *strings.Builder, ident *ast.Ident) {
 }
 
 func writePackageGlobalPointerDerefRead(out *strings.Builder, ident *ast.Ident, expr ast.Expr) {
-	if expressionNeedsGoValueClone(expr) {
+	if expressionNeedsGoValueClone(expr) && !isStorageDeref(expr) {
 		writePackageGlobalPointerPointee(out, ident)
 		out.WriteString(".__go_value_clone()")
 		return
@@ -7753,6 +9200,25 @@ func writeOwnedExpressionValue(out *strings.Builder, expr ast.Expr) bool {
 	return false
 }
 
+// isCurrentReceiverFieldSelector reports whether expr is r.f for the current
+// method's receiver r.
+func isCurrentReceiverFieldSelector(expr ast.Expr) bool {
+	sel, ok := unwrapParens(expr).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	ident, ok := unwrapParens(sel.X).(*ast.Ident)
+	if !ok || !isCurrentReceiverIdent(ident) {
+		return false
+	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil {
+		if selection, ok := typeInfo.info.Selections[sel]; ok {
+			return selection.Kind() == types.FieldVal
+		}
+	}
+	return false
+}
+
 func writeCopySelectorFieldArgumentValue(out *strings.Builder, arg ast.Expr) bool {
 	sel, ok := arg.(*ast.SelectorExpr)
 	if !ok || !selectorFieldCallArgumentCopiesInnerValue(sel) {
@@ -7901,6 +9367,11 @@ func writeFunctionValueHandle(out *strings.Builder, expr ast.Expr) bool {
 			writeWrappedFunctionValueBox(out, ident, sig)
 			return true
 		}
+		// A copy of the func value in a cell of its own: storing or
+		// passing f does not tie the copy to later assignments to f.
+		if writeFuncValueFreshCellFromStorage(out, ident, nil) {
+			return true
+		}
 		TranspileExpressionContext(out, ident, LValue)
 		out.WriteString(".clone()")
 		return true
@@ -7933,6 +9404,9 @@ func writeFunctionValueHandle(out *strings.Builder, expr ast.Expr) bool {
 			return true
 		}
 	}
+	if writeFuncValueFreshCellFromStorage(out, expr, nil) {
+		return true
+	}
 	switch expr.(type) {
 	case *ast.SelectorExpr, *ast.IndexExpr:
 		TranspileExpressionContext(out, expr, LValue)
@@ -7955,6 +9429,45 @@ func isFunctionSignatureExpression(expr ast.Expr) bool {
 	return typeInfo != nil && isFunctionSignatureType(typeInfo.GetType(expr))
 }
 
+// writeDefinedArrayCompositeLiteral writes a literal of a defined array
+// type, "type Row [3]int", elided as in Board{{1, 2, 3}} or written out as
+// in Board{Row{1, 2, 3}}, as the newtype over the array's cell that the
+// type's values are. A defined type over another defined array type is left
+// to the other writers.
+func writeDefinedArrayCompositeLiteral(out *strings.Builder, expr ast.Expr, expected types.Type) bool {
+	lit, ok := expr.(*ast.CompositeLit)
+	if !ok || expected == nil {
+		return false
+	}
+	named, ok := types.Unalias(expected).(*types.Named)
+	if !ok {
+		return false
+	}
+	if lit.Type != nil {
+		typeInfo := GetTypeInfo()
+		if typeInfo == nil || !types.Identical(typeInfo.GetType(lit), named) {
+			return false
+		}
+	}
+	if _, isArray := named.Underlying().(*types.Array); !isArray {
+		return false
+	}
+	if _, nested := zeroValueForNamedOverNamedArray(named); nested {
+		return false
+	}
+	var array strings.Builder
+	if !writeBareFixedArrayCompositeLiteral(&array, expr, expected) {
+		return false
+	}
+	out.WriteString(goTypesNamedTypeToRust(named))
+	out.WriteString("(")
+	WriteWrapperPrefix(out)
+	out.WriteString(array.String())
+	WriteWrapperSuffix(out)
+	out.WriteString(")")
+	return true
+}
+
 func writeBareFixedArrayCompositeLiteral(out *strings.Builder, expr ast.Expr, expected types.Type) bool {
 	lit, ok := expr.(*ast.CompositeLit)
 	if !ok || expected == nil {
@@ -7972,12 +9485,10 @@ func writeBareFixedArrayCompositeLiteral(out *strings.Builder, expr ast.Expr, ex
 			out.WriteString(", ")
 		}
 		if elt == nil {
-			out.WriteString(zeroValueForTypesType(elemType))
+			writeNestedCollectionLiteralZero(out, elemType)
 			continue
 		}
-		if !writeArraySliceLiteralElementValue(out, elt, elemType) {
-			TranspileExpression(out, elt)
-		}
+		writeNestedCollectionLiteralElement(out, elt, elemType)
 	}
 	out.WriteString("]")
 	return true
@@ -8076,9 +9587,9 @@ func writeBareSliceCompositeLiteral(out *strings.Builder, expr ast.Expr, expecte
 			out.WriteString(", ")
 		}
 		if elt == nil {
-			out.WriteString(zeroValueForTypesType(elemType))
-		} else if !writeArraySliceLiteralElementValue(out, elt, elemType) {
-			TranspileExpression(out, elt)
+			writeNestedCollectionLiteralZero(out, elemType)
+		} else {
+			writeNestedCollectionLiteralElement(out, elt, elemType)
 		}
 		if multilineSliceLiteral {
 			out.WriteString(",\n")
@@ -8096,6 +9607,150 @@ func writeBareSliceCompositeLiteral(out *strings.Builder, expr ast.Expr, expecte
 		out.WriteString("]")
 	}
 	return true
+}
+
+// writeNestedCollectionLiteralZero writes the element a keyed literal leaves
+// unset, as the slots before 2 in {2: "x"}: a nil interface for an element
+// of an empty interface type, which has no Default.
+func writeNestedCollectionLiteralZero(out *strings.Builder, elemType types.Type) {
+	if isEmptyInterfaceType(elemType) {
+		writeNilAnyBox(out)
+		return
+	}
+	// An element of an unnamed map type is a nil map's handle (#318).
+	out.WriteString(collectionElementZeroValue(elemType))
+}
+
+// writeNestedCollectionLiteralElement writes an element of a slice or array
+// literal nested in another literal, as {1, "a"} in [][]any{{1, "a"}}: an
+// element of an empty interface type is boxed, as in a []any literal of its
+// own (#343).
+func writeNestedCollectionLiteralElement(out *strings.Builder, elt ast.Expr, elemType types.Type) {
+	if isEmptyInterfaceType(elemType) {
+		TrackImport("Any")
+		writeInterfaceSliceLiteralElement(out, elt, elemType, "Any", false)
+		return
+	}
+	if !writeArraySliceLiteralElementValue(out, elt, elemType) {
+		TranspileExpression(out, elt)
+	}
+}
+
+// anyBoxedCallResultIsValue reports whether boxing call's result into an
+// interface boxes the value the call returns, not the cell it returns it
+// in: anything but a pointer, a channel or another type boxed as its
+// handle.
+func anyBoxedCallResultIsValue(call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(call)
+	if typ == nil || isEmptyInterfaceType(typ) || isGoErrorType(typ) {
+		return false
+	}
+	if _, isInterface := types.Unalias(typ).Underlying().(*types.Interface); isInterface {
+		return false
+	}
+	if _, isTuple := typ.(*types.Tuple); isTuple {
+		return false
+	}
+	return !anyBoxedConcreteValueKeepsHandle(typ)
+}
+
+// writeInterfaceSliceLiteralElement writes elt as an element of a slice or
+// array literal whose elements are interfaceName: boxed, or for a local named
+// interface wrapped, as every element of such a literal is.
+func writeInterfaceSliceLiteralElement(out *strings.Builder, elt ast.Expr, elemType types.Type, interfaceName string, wrapInterfaceElements bool) {
+	if wrapInterfaceElements {
+		if elemType == nil {
+			out.WriteString(`unimplemented!("type info required to lower local interface slice literal element")`)
+			return
+		}
+		if !writeArraySliceLiteralElementValue(out, elt, elemType) {
+			TranspileExpression(out, elt)
+		}
+		return
+	}
+	// An error goes into a []any literal the way it goes into
+	// any other interface value.
+	if isEmptyInterfaceType(elemType) && writeGoErrorInterfaceAnyBox(out, elt) {
+		return
+	}
+	// nil, and another interface value, nil or not, are boxed
+	// as every []any element is (GoNilAny for nil).
+	if isEmptyInterfaceType(elemType) {
+		if ident, ok := unwrapParens(elt).(*ast.Ident); (ok && ident.Name == "nil") || isEmptyInterfaceValueExpr(elt) {
+			writeBareAnyBox(out, elt)
+			return
+		}
+		// A fmt.Stringer goes in as the value it holds.
+		if writeFmtStringerAnyBox(out, elt) {
+			return
+		}
+		// A []any goes in as the owned copy of its elements
+		// it is boxed as everywhere else.
+		if writeAnySliceCloneValueBox(out, elt) {
+			return
+		}
+	}
+	out.WriteString("Box::new(")
+	elementKeepsAnyHandle := false
+	if isEmptyInterfaceType(elemType) {
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			RegisterAnyCloneType(typeInfo.GetType(elt))
+		}
+		// A value that keeps its handle when boxed keeps it
+		// here too, the same as everywhere else it is stored
+		// in an interface.
+		elementKeepsAnyHandle = writeIntegerConstForAnyBox(out, elt) || writeAnyHandleBoxInnerValue(out, elt) || writeDefinedCollectionOwnedValue(out, elt)
+	}
+	// If the element is already a wrapped variable, unwrap it first.
+	if elementKeepsAnyHandle {
+	} else if ident, ok := unwrapParens(elt).(*ast.Ident); ok && isEmptyInterfaceType(elemType) && isConstIdent(ident) {
+		// A constant goes in as a value of its type.
+		writeAnyBoxInnerValue(out, elt)
+	} else if ident, ok := elt.(*ast.Ident); ok && ident.Name != "nil" && ident.Name != "_" && ident.Name != "true" && ident.Name != "false" {
+		if _, isRangeVar := rangeLoopVars[ident.Name]; !isRangeVar {
+			if _, isLocalConst := localConstants[ident.Name]; !isLocalConst {
+				out.WriteString("(*")
+				out.WriteString(RustIdentForUse(ident))
+				WriteBorrowMethod(out, false)
+				out.WriteString(".as_ref().unwrap())")
+				// A struct goes in as Go's copy of it, which shares no
+				// field cell with the variable.
+				copyCall := ".clone()"
+				if typeInfo := GetTypeInfo(); typeInfo != nil && isEmptyInterfaceType(elemType) {
+					copyCall = goValueCopyCallForType(typeInfo.GetType(ident))
+				}
+				out.WriteString(copyCall)
+			} else {
+				TranspileExpression(out, elt)
+			}
+		} else {
+			TranspileExpression(out, elt)
+		}
+	} else if isEmptyInterfaceType(elemType) && isCurrentReceiverFieldSelector(elt) && writeOwnedExpressionValue(out, elt) {
+		// A field of the method's receiver goes in as its
+		// value, not as the field's cell.
+	} else if call, ok := unwrapParens(elt).(*ast.CallExpr); ok && isEmptyInterfaceType(elemType) && anyBoxedCallResultIsValue(call) {
+		// A call or a conversion returns its value in a cell; the box
+		// holds the value, as var x any = f() does (#371).
+		writeAnyBoxInnerValue(out, call)
+	} else {
+		TranspileExpression(out, elt)
+	}
+	if isEmptyInterfaceType(elemType) {
+		// In a program with goroutines an interface value is
+		// Box<dyn Any + Send + Sync>. Every element has to be
+		// that type, or the slice cannot be copied or ranged.
+		out.WriteString(") as ")
+		out.WriteString(rustAnyTraitObject())
+	} else {
+		out.WriteString(") as Box<dyn ")
+		out.WriteString(interfaceName)
+		out.WriteString(">")
+	}
 }
 
 func writeBareArraySliceCompositeLiteralWithSyntaxType(out *strings.Builder, expr ast.Expr, expected ast.Expr) bool {
@@ -8242,10 +9897,102 @@ func sliceLiteralNeedsExplicitElemType(elemType types.Type) bool {
 	return elemType != nil && isStdlibNamedInterfaceValueType(types.Unalias(elemType))
 }
 
+// collectionElementZeroValue writes the zero value of an element of type
+// elemType in an array or slice: a nil map's handle for an unnamed map type
+// (#318), and the type's zero value otherwise.
+func collectionElementZeroValue(elemType types.Type) string {
+	if isUnnamedMapType(elemType) {
+		var none strings.Builder
+		writeTypedWrappedNone(&none, goTypesTypeToRust(elemType))
+		return none.String()
+	}
+	return zeroValueForTypesType(elemType)
+}
+
+// isUnnamedMapType reports whether typ is an unnamed map type, whose values
+// as elements of an array or slice are the maps' handles (#318).
+func isUnnamedMapType(typ types.Type) bool {
+	_, ok := types.Unalias(typ).(*types.Map)
+	return typ != nil && ok
+}
+
+// writeMapHandleElementValue writes an element of an array or slice of an
+// unnamed map type, which is the map's handle (#318): nil is a nil map, a
+// literal is its map's handle, and any other map value gives its handle,
+// which the element then shares.
+func writeMapHandleElementValue(out *strings.Builder, expr ast.Expr, elemType types.Type) bool {
+	if elemType == nil {
+		return false
+	}
+	if _, ok := types.Unalias(elemType).(*types.Map); !ok {
+		return false
+	}
+	inner := unwrapParens(expr)
+	if ident, ok := inner.(*ast.Ident); ok && ident.Name == "nil" {
+		writeTypedWrappedNone(out, goTypesTypeToRust(elemType))
+		return true
+	}
+	if lit, ok := inner.(*ast.CompositeLit); ok {
+		if lit.Type == nil {
+			// An elided literal is the bare map; its element is a handle.
+			WriteWrapperPrefix(out)
+			TranspileExpression(out, lit)
+			WriteWrapperSuffix(out)
+		} else {
+			TranspileExpression(out, lit)
+		}
+		return true
+	}
+	// A map asserted out of an interface is the handle the interface holds
+	// where that is known, and otherwise comes out bare, as from a []any
+	// element, and is wrapped once.
+	if assertion, ok := inner.(*ast.TypeAssertExpr); ok {
+		var handle strings.Builder
+		if writeAnyHandleAssertionHandle(&handle, assertion) {
+			out.WriteString(handle.String())
+			return true
+		}
+		// values[0].(map[string]int) for a []any keeps the handle the
+		// element holds too, so the slice shares the map and a nil map
+		// stays nil.
+		if handleType, _, ok := typeAssertionAnyHandleTarget(assertion); ok && writeAnySliceElementPointerHandleAssertionValue(&handle, assertion, handleType) {
+			out.WriteString(handle.String())
+			return true
+		}
+		WriteWrapperPrefix(out)
+		TranspileExpression(out, assertion)
+		WriteWrapperSuffix(out)
+		return true
+	}
+	// A channel of maps carries the maps' handles: the element takes the
+	// received one (#346).
+	if isMapHandleChannelReceive(inner) {
+		TranspileExpression(out, inner)
+		return true
+	}
+	if _, isIdent := inner.(*ast.Ident); isIdent {
+		writeMapHandleCloneForOp(out, expr)
+		return true
+	}
+	// Any other map value, such as holder.M, is read in a block of its own,
+	// so the guard on holder is released before the next element locks it
+	// again: []map[string]int{holder.M, holder.M}.
+	out.WriteString("{ let __map_handle = ")
+	writeMapHandleCloneForOp(out, expr)
+	out.WriteString("; __map_handle }")
+	return true
+}
+
 func writeArraySliceLiteralElementValue(out *strings.Builder, expr ast.Expr, elemType types.Type) bool {
 	typeInfo := GetTypeInfo()
 	if isGoErrorType(elemType) {
 		return writeGoErrorHandleValue(out, expr)
+	}
+	if writeMapHandleElementValue(out, expr, elemType) {
+		return true
+	}
+	if writeChannelHandleCopy(out, expr, elemType) {
+		return true
 	}
 	if ident, ok := expr.(*ast.Ident); ok {
 		if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && varType == "usize" {
@@ -8260,6 +10007,9 @@ func writeArraySliceLiteralElementValue(out *strings.Builder, expr ast.Expr, ele
 		if elemType != nil && isStdlibNamedInterfaceValueType(types.Unalias(elemType)) && writeOwnedRangeValue(out, ident) {
 			return true
 		}
+	}
+	if writeDefinedArrayCompositeLiteral(out, expr, elemType) {
+		return true
 	}
 	if writeBareFixedArrayCompositeLiteral(out, expr, elemType) {
 		return true
@@ -8330,11 +10080,76 @@ func writeArraySliceLiteralElementValue(out *strings.Builder, expr ast.Expr, ele
 }
 
 func isErrorInterfaceType(typ types.Type) bool {
-	if typ == nil {
-		return false
+	return isGoErrorType(typ)
+}
+
+// goErrorAssertionCandidates are the concrete error implementations a value
+// of sourceType can carry in an interface box. Opaque errors such as the value
+// returned by errors.New use rustGoErrorHandleType instead; these candidates
+// cover user-defined value and pointer error types boxed under their own type.
+func goErrorAssertionCandidates(sourceType types.Type) []localInterfaceAssertionCandidate {
+	errorObj := types.Universe.Lookup("error")
+	if errorObj == nil {
+		return nil
 	}
-	named, ok := types.Unalias(typ).(*types.Named)
-	return ok && named.Obj() != nil && named.Obj().Pkg() == nil && named.Obj().Name() == "error"
+	errorIface, _ := errorObj.Type().Underlying().(*types.Interface)
+	candidates := localInterfaceAssertionCandidates(errorIface, sourceType)
+	if sourceType == nil || isEmptyInterfaceType(sourceType) {
+		// A value-receiver Error method belongs to both T and *T. The generic
+		// candidate collector deliberately chooses one implementing form per
+		// named type, but an any box uses distinct Rust payloads for T and *T,
+		// so error assertions must probe both.
+		baseCandidates := slices.Clone(candidates)
+		for _, candidate := range baseCandidates {
+			named, ok := types.Unalias(candidate.typ).(*types.Named)
+			if !ok {
+				continue
+			}
+			ptr := types.NewPointer(named)
+			if types.Implements(ptr, errorIface) {
+				candidates = append(candidates, localInterfaceAssertionCandidate{
+					external: candidate.external,
+					typ:      ptr,
+				})
+			}
+		}
+		seen := make(map[string]bool)
+		filtered := candidates[:0]
+		for i := range candidates {
+			if handleType, ok := anyBoxedHandleRustType(candidates[i].typ); ok {
+				candidates[i].rustType = handleType
+			}
+			if candidates[i].rustType == "" || seen[candidates[i].rustType] {
+				continue
+			}
+			seen[candidates[i].rustType] = true
+			filtered = append(filtered, candidates[i])
+		}
+		candidates = filtered
+	}
+	return candidates
+}
+
+func writeGoErrorPayloadFromAssertionCandidate(out *strings.Builder, candidate localInterfaceAssertionCandidate) {
+	if _, ok := types.Unalias(candidate.typ).(*types.Pointer); ok {
+		// Keep the pointer handle itself. Replacing *p after the assertion must
+		// be visible through the bound error, just as it is in Go. The adapter
+		// also retains the existing typed-nil behavior without dereferencing it.
+		NeedGoPointerError()
+		out.WriteString(rustErrorFromValueStart())
+		out.WriteString("GoPointerError::new(typed_val.clone())")
+		out.WriteString(rustErrorFromValueEnd())
+		return
+	}
+	out.WriteString(rustErrorFromValueStart())
+	out.WriteString("typed_val.clone()")
+	out.WriteString(rustErrorFromValueEnd())
+}
+
+func writeGoErrorHandleFromAssertionCandidate(out *strings.Builder, candidate localInterfaceAssertionCandidate) {
+	WriteWrapperPrefix(out)
+	writeGoErrorPayloadFromAssertionCandidate(out, candidate)
+	WriteWrapperSuffix(out)
 }
 
 func writeMaybeUnwrappedExpression(out *strings.Builder, expr ast.Expr) {
@@ -8461,12 +10276,175 @@ func writeOwnedNamedTypeDefinitionValue(out *strings.Builder, expr ast.Expr) {
 		writeIdentValueClone(out, ident)
 		return
 	}
+	if sel, ok := unwrapParens(expr).(*ast.SelectorExpr); ok && typeInfo != nil && typeInfo.info != nil {
+		// A struct field is a cell. Read the value out of it: a field of
+		// the method receiver reads as the cell itself (`self.state.clone()`),
+		// so cloning that boxed the cell, and printing it from an interface
+		// panicked.
+		if selection, ok := typeInfo.info.Selections[sel]; ok && selection.Kind() == types.FieldVal {
+			out.WriteString("(*")
+			TranspileExpressionContext(out, sel, LValue)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap()).clone()")
+			return
+		}
+	}
 	TranspileExpression(out, expr)
 	out.WriteString(".clone()")
 }
 
 func writeInterfaceBoxedValue(out *strings.Builder, expr ast.Expr) {
+	if writeRuntimeRegisteredAnyBox(out, expr) {
+		return
+	}
+	writeInterfaceBoxedValueRaw(out, expr)
+}
+
+// writeRuntimeRegisteredAnyBox gives a shared run-time registry the erased
+// operations for a package-local struct before the value crosses a crate
+// boundary in interface{}. The shared crate stores only TypeId and function
+// pointers; it never has to name the caller's concrete type.
+func writeRuntimeRegisteredAnyBox(out *strings.Builder, expr ast.Expr) bool {
+	if expr == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	var registration strings.Builder
+	if !writeRuntimeAnyTypeRegistration(&registration, typeInfo.GetType(expr)) {
+		return false
+	}
+	out.WriteString("{ ")
+	out.WriteString(registration.String())
+	out.WriteString("; ")
+	writeInterfaceBoxedValueRaw(out, expr)
+	out.WriteString(" }")
+	return true
+}
+
+// writeRuntimeAnyTypeRegistration publishes the erased operations for a
+// package-local named struct. It is deliberately separate from boxing so the
+// error-interface-to-any path can register the dynamic concrete type selected
+// from the error before it stores that value in the any box.
+func writeRuntimeAnyTypeRegistration(out *strings.Builder, typ types.Type) bool {
+	if !programAnyRuntimeOpsEnabled() || typ == nil {
+		return false
+	}
+	typ = types.Unalias(typ)
+	named, ok := typ.(*types.Named)
+	pointer := false
+	if ptr, isPointer := typ.(*types.Pointer); isPointer {
+		pointer = true
+		named, ok = types.Unalias(ptr.Elem()).(*types.Named)
+	}
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.TypeParams().Len() != 0 || named.TypeArgs().Len() != 0 {
+		return false
+	}
+	if _, ok := named.Underlying().(*types.Struct); !ok || !typeNeedsGoValueClone(named) {
+		return false
+	}
+	formatArm, ok := anyFormatArmForType(typ)
+	if !ok {
+		return false
+	}
+	goName, ok := goDynamicTypeName(typ)
+	if !ok {
+		return false
+	}
+	rustType, ok := anyCloneRustType(typ)
+	if !ok {
+		return false
+	}
+	NeedGoAnyRuntimeOps()
+	RegisterAnyCloneType(typ)
+	if helpers := activeHelperTracker(); helpers != nil {
+		// The registration formats the value with the arm's helpers, which
+		// this crate writes even when it has no format_any of its own.
+		helpers.needsAnyPointerFormatter = helpers.needsAnyPointerFormatter || formatArm.needsFormatPointer
+		helpers.needsFormatMap = helpers.needsFormatMap || formatArm.needsFormatMap
+		helpers.needsFormatSlice = helpers.needsFormatSlice || formatArm.needsFormatSlice
+	}
+	out.WriteString("go_register_any_runtime_type::<")
+	out.WriteString(rustType)
+	out.WriteString(">(")
+	out.WriteString(strconv.Quote(goName))
+	out.WriteString(", |__value| { let __typed = __value.downcast_ref::<")
+	out.WriteString(rustType)
+	out.WriteString(">().expect(\"registered interface formatter type mismatch\"); ")
+	formatExpr := formatArm.expr
+	if packageFormatsWithPlusV() {
+		// format_any hands a struct it has no arm for to this callback,
+		// which reads %+v's flag as the arm would (#330).
+		NeedFormatPlusFlag()
+		formatExpr = anyFormatArmExprUnderPlusFlag(formatArm)
+	}
+	formatExpr = replaceRustIdent(formatExpr, "v", "__typed")
+	formatExpr = replaceRustIdent(formatExpr, "nested", "false")
+	out.WriteString(formatExpr)
+	out.WriteString(" }, |__value| { let __typed = __value.downcast_ref::<")
+	out.WriteString(rustType)
+	out.WriteString(">().expect(\"registered interface clone type mismatch\"); Box::new(")
+	if pointer {
+		out.WriteString("__typed.clone()")
+	} else {
+		out.WriteString("__typed.__go_value_clone()")
+	}
+	out.WriteString(") as ")
+	out.WriteString(rustAnyTraitObject())
+	out.WriteString(" }, ")
+	if isConcreteGoErrorValue(typ) {
+		out.WriteString("Some(|__value| { let __typed = __value.downcast_ref::<")
+		out.WriteString(rustType)
+		out.WriteString(">().expect(\"registered interface error type mismatch\"); ")
+		out.WriteString(rustErrorFromValueStart())
+		if pointer {
+			NeedGoPointerError()
+			out.WriteString("GoPointerError::new(__typed.clone())")
+		} else {
+			out.WriteString("__typed.__go_value_clone()")
+		}
+		out.WriteString(rustErrorFromValueEnd())
+		out.WriteString(" })")
+	} else {
+		out.WriteString("None")
+	}
+	out.WriteString(")")
+	return true
+}
+
+func replaceRustIdent(expr, old, replacement string) string {
+	if old == "" || !strings.Contains(expr, old) {
+		return expr
+	}
+	var out strings.Builder
+	for at := 0; at < len(expr); {
+		next := strings.Index(expr[at:], old)
+		if next < 0 {
+			out.WriteString(expr[at:])
+			break
+		}
+		next += at
+		end := next + len(old)
+		leftBoundary := next == 0 || !isRustIdentPart(expr[next-1])
+		rightBoundary := end == len(expr) || !isRustIdentPart(expr[end])
+		out.WriteString(expr[at:next])
+		if leftBoundary && rightBoundary {
+			out.WriteString(replacement)
+		} else {
+			out.WriteString(old)
+		}
+		at = end
+	}
+	return out.String()
+}
+
+func writeInterfaceBoxedValueRaw(out *strings.Builder, expr ast.Expr) {
 	if writeGoErrorInterfaceAnyBox(out, expr) {
+		return
+	}
+	if writeFmtStringerAnyBox(out, expr) {
 		return
 	}
 	if call, ok := expr.(*ast.CallExpr); ok && writeTypedNilPointerAnyBox(out, call) {
@@ -8488,14 +10466,22 @@ func writeInterfaceBoxedValue(out *strings.Builder, expr ast.Expr) {
 		return
 	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if lit, ok := unwrapParens(expr).(*ast.CompositeLit); ok {
+			if st, ok := lit.Type.(*ast.StructType); ok {
+				// An anonymous struct gets its name when its literal is
+				// written; name it now so the boxed type is registered.
+				generateAnonymousStructType(st)
+			}
+		}
 		RegisterAnyCloneType(typeInfo.GetType(expr))
 	}
 	if writeFunctionValueAnyBox(out, expr) {
 		return
 	}
 	out.WriteString("Box::new(")
-	if writeNamedIntegerConstNewtypeValue(out, expr) || writeIntegerConstForAnyBox(out, expr) {
-		// A constant goes into the interface as a value of its type.
+	if writeNamedIntegerConstNewtypeValue(out, expr) || writeIntegerConstForAnyBox(out, expr) || writeRangeVarForAnyBox(out, expr) {
+		// A constant goes into the interface as a value of its type, and
+		// so does a range variable Rust holds as another type.
 		out.WriteString(") as ")
 		out.WriteString(rustAnyTraitObject())
 		return
@@ -8721,6 +10707,8 @@ func writeTypedNilPointerAnyBox(out *strings.Builder, call *ast.CallExpr) bool {
 		return false
 	}
 	NeedGoAnyTypeMetadata()
+	// A copy of the interface value copies the nil pointer, the handle.
+	RegisterAnyCloneType(targetType)
 	out.WriteString("{ let __boxed = Box::new(")
 	TranspileExpression(out, call)
 	out.WriteString(") as ")
@@ -8798,11 +10786,21 @@ func writeGoErrorInterfaceAnyBox(out *strings.Builder, expr ast.Expr) bool {
 		writeGoErrorInterfaceAnyBoxMultiline(out, expr, candidates)
 		return true
 	}
-	out.WriteString("{ let __err_holder = ")
-	TranspileExpressionContext(out, expr, LValue)
-	out.WriteString(".clone(); let __err_guard = __err_holder")
-	WriteBorrowMethod(out, false)
-	out.WriteString("; match __err_guard.as_ref() { None => panic!(\"nil error-to-any lowering requires nil interface representation\"), Some(__err) => ")
+	if isReceiveExpr(expr) {
+		// A channel holds its errors bare: the received Option is the
+		// error itself, with no cell to borrow.
+		out.WriteString("{ let __err_guard = ")
+		TranspileExpression(out, expr)
+		out.WriteString("; match __err_guard.as_ref() { None => ")
+	} else {
+		out.WriteString("{ let __err_holder = ")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone(); let __err_guard = __err_holder")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; match __err_guard.as_ref() { None => ")
+	}
+	writeNilAnyBox(out)
+	out.WriteString(", Some(__err) => ")
 	if len(candidates) == 0 {
 		writeOpaqueGoErrorAnyBox(out)
 	} else {
@@ -8851,17 +10849,26 @@ func writeGoErrorInterfaceAnyBoxMultiline(out *strings.Builder, expr ast.Expr, c
 	indent := currentLineIndent(out)
 	out.WriteString("{\n")
 	out.WriteString(indent)
-	out.WriteString("    let __err_holder = ")
-	TranspileExpressionContext(out, expr, LValue)
-	out.WriteString(".clone();\n")
-	out.WriteString(indent)
-	out.WriteString("    let __err_guard = __err_holder")
-	WriteBorrowMethod(out, false)
-	out.WriteString(";\n")
+	if isReceiveExpr(expr) {
+		// A received error is bare, as above.
+		out.WriteString("    let __err_guard = ")
+		TranspileExpression(out, expr)
+		out.WriteString(";\n")
+	} else {
+		out.WriteString("    let __err_holder = ")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone();\n")
+		out.WriteString(indent)
+		out.WriteString("    let __err_guard = __err_holder")
+		WriteBorrowMethod(out, false)
+		out.WriteString(";\n")
+	}
 	out.WriteString(indent)
 	out.WriteString("    match __err_guard.as_ref() {\n")
 	out.WriteString(indent)
-	out.WriteString("        None => panic!(\"nil error-to-any lowering requires nil interface representation\"),\n")
+	out.WriteString("        None => ")
+	writeNilAnyBox(out)
+	out.WriteString(",\n")
 	out.WriteString(indent)
 	out.WriteString("        Some(__err) => {\n")
 	for i, candidate := range candidates {
@@ -8934,6 +10941,14 @@ func goErrorAnyBoxValue(candidate localInterfaceAssertionCandidate) string {
 }
 
 func writeGoAnyMetadataBox(out *strings.Builder, valueExpr string, candidate localInterfaceAssertionCandidate) {
+	registered := false
+	var registration strings.Builder
+	if writeRuntimeAnyTypeRegistration(&registration, candidate.typ) {
+		registered = true
+		out.WriteString("{ ")
+		out.WriteString(registration.String())
+		out.WriteString("; ")
+	}
 	out.WriteString("go_box_any_with_metadata(")
 	out.WriteString(valueExpr)
 	out.WriteString(", \"")
@@ -8945,6 +10960,9 @@ func writeGoAnyMetadataBox(out *strings.Builder, valueExpr string, candidate loc
 		out.WriteString("false")
 	}
 	out.WriteString(")")
+	if registered {
+		out.WriteString(" }")
+	}
 }
 
 func goAnyMetadataKind(typ types.Type) string {
@@ -9099,10 +11117,6 @@ func writeInternalABIMapTypeValue(out *strings.Builder, mapType *types.Map) {
 	if mapType != nil && mapType.Key() != nil {
 		keyRustType = goTypesTypeToRust(mapType.Key())
 	}
-	traitSuffix := ""
-	if NeedsConcurrentWrapper() {
-		traitSuffix = " + Send + Sync"
-	}
 	NeedGoComparable()
 
 	indent := currentLineIndent(out)
@@ -9142,17 +11156,12 @@ func writeInternalABIMapTypeValue(out *strings.Builder, mapType *types.Map) {
 	WriteBorrowMethod(out, true)
 	out.WriteString(" = Some(__elem_type);\n")
 	out.WriteString(innerIndent)
-	out.WriteString("let __hasher: Box<dyn FnMut(")
-	out.WriteString(outer)
-	out.WriteString("<")
-	out.WriteString(inner)
-	out.WriteString("<Option<usize>>>, ")
-	out.WriteString(outer)
-	out.WriteString("<")
-	out.WriteString(inner)
-	out.WriteString("<Option<usize>>>) -> usize")
-	out.WriteString(traitSuffix)
-	out.WriteString("> = Box::new(|__key, __seed| {\n")
+	hasherPointer := outer + "<" + inner + "<Option<usize>>>"
+	out.WriteString("let __hasher: ")
+	out.WriteString(funcValueRustType(hasherPointer+", "+hasherPointer, "usize"))
+	out.WriteString(" = ")
+	out.WriteString(funcValueConstructor())
+	out.WriteString("|__key, __seed| {\n")
 	out.WriteString(innerIndent)
 	out.WriteString("    let __key_value = __key")
 	WriteBorrowMethod(out, false)
@@ -9212,6 +11221,14 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 	if typ == nil || !anyBoxedConcreteValueKeepsHandle(typ) {
 		return false
 	}
+	RegisterAnyEqType(typ)
+	if assertion, ok := unwrapParens(expr).(*ast.TypeAssertExpr); ok {
+		if _, isElement := anySliceElementAssertionSource(assertion.X); isElement && writeAnyHandleAssertionHandle(out, assertion) {
+			// s[0].([]int) of a []any boxed again: the handle the
+			// element's box holds, which the new box shares (#429).
+			return true
+		}
+	}
 	if anyBoxedCollectionExprIsBare(expr, typ) {
 		// Not every slice or map expression has a handle to clone. An
 		// element of a [][]int or of a []map[string]int, and the loop
@@ -9227,6 +11244,11 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 			out.WriteString(".clone()")
 		}
 		WriteWrapperSuffix(out)
+		return true
+	}
+	// An interface value holds a copy of a func value: assigning the
+	// variable afterwards does not change it.
+	if isFunctionSignatureType(typ) && writeFuncValueFreshCellFromStorage(out, expr, typ) {
 		return true
 	}
 	TranspileExpressionContext(out, expr, LValue)
@@ -9259,15 +11281,17 @@ func anyBoxedCollectionExprIsBare(expr ast.Expr, typ types.Type) bool {
 		}
 		switch c := types.Unalias(container).Underlying().(type) {
 		case *types.Slice:
-			return arraySliceElementExpectedStoresBareCollection(c.Elem())
+			return arraySliceElementExpectedStoresBareCollection(c.Elem()) && !isUnnamedMapType(c.Elem())
 		case *types.Array:
-			return arraySliceElementExpectedStoresBareCollection(c.Elem())
+			return arraySliceElementExpectedStoresBareCollection(c.Elem()) && !isUnnamedMapType(c.Elem())
 		}
 	case *ast.TypeAssertExpr:
 		// "x.([]int)" read for its handle is the handle the interface value
 		// holds (writeAnyHandleAssertionHandle), so boxing it again shares
-		// the slice or map, as Go does. Only an element of a []any, which
-		// that helper leaves alone, is taken out as the bare slice or map.
+		// the slice or map, as Go does. Only an element of a []any is
+		// taken out as the bare slice or map where a value is read, as
+		// string(a[0].([]byte)) reads it; writeAnyHandleBoxInnerValue
+		// boxes its handle instead.
 		if _, _, ok := typeAssertionAnyHandleTarget(e); !ok {
 			return false
 		}
@@ -9406,7 +11430,9 @@ func writeAnyHandleAssertionHandle(out *strings.Builder, expr ast.Expr) bool {
 		return false
 	}
 	if _, isElement := anySliceElementAssertionSource(e.X); isElement {
-		return false
+		// s[0].(map[string]int) of a []any: the element's box holds the
+		// map's handle too, which the assertion takes in place (#429).
+		return writeAnySliceElementPointerHandleAssertionValue(out, e, handleType)
 	}
 	out.WriteString("({ let val = ")
 	if ident, ok := e.X.(*ast.Ident); ok && ident.Name != "nil" {
@@ -9440,12 +11466,50 @@ func writeAnyHandleAssertionExpectBareValue(out *strings.Builder, receiver strin
 }
 
 func writeBareAnyReferenceWrappedClone(out *strings.Builder, expr ast.Expr) bool {
+	var value strings.Builder
+	if writeAnySliceElementBoxClone(&value, expr) {
+		WriteWrapperPrefix(out)
+		out.WriteString(value.String())
+		WriteWrapperSuffix(out)
+		return true
+	}
 	if !isBareAnyReferenceExpr(expr) {
 		return false
 	}
 	WriteWrapperPrefix(out)
 	writeBareAnyReferenceBoxClone(out, expr)
 	WriteWrapperSuffix(out)
+	return true
+}
+
+// writeAnySliceElementBoxClone clones the dynamic value in items[i], where
+// items is []any. Its element is a bare Box<dyn Any>, not an interface cell,
+// so callers must keep the slice guard alive and clone through go_any_clone.
+// writeAnyElementOperandBindings orders items and i; the slice is borrowed
+// after both, since i may read it too.
+func writeAnySliceElementBoxClone(out *strings.Builder, expr ast.Expr) bool {
+	index, ok := anySliceElementAssertionSource(expr)
+	if !ok {
+		return false
+	}
+	NeedAnyClone()
+	out.WriteString("{ ")
+	writeAnyElementOperandBindings(out, index, func(name string, value func()) {
+		out.WriteString("let ")
+		out.WriteString(name)
+		out.WriteString(" = ")
+		value()
+		out.WriteString("; ")
+	}, func() {
+		writeAnySliceAssertionHolder(out, index.X)
+	}, func() {
+		out.WriteString("(")
+		TranspileExpression(out, index.Index)
+		out.WriteString(") as usize")
+	})
+	out.WriteString("let __seq_guard = __seq_holder")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) }")
 	return true
 }
 
@@ -9479,6 +11543,26 @@ func rangeVarIsAnyBoxRef(ident *ast.Ident) bool {
 	return typeInfo != nil && isEmptyInterfaceType(typeInfo.GetType(ident))
 }
 
+// rustAnyValueRefType is the type of a reference to an interface{} value
+// itself: &dyn Any, with Send and Sync in goroutine mode.
+func rustAnyValueRefType() string {
+	TrackImport("Any")
+	if NeedsConcurrentWrapper() {
+		return "&(dyn Any + Send + Sync)"
+	}
+	return "&dyn Any"
+}
+
+// writeBareAnyReferenceValue writes the value an interface{} the
+// isBareAnyReferenceExpr way holds, as a reference to it: a range value over
+// a []any is its box, and other such bindings refer to the value already.
+func writeBareAnyReferenceValue(out *strings.Builder, ident *ast.Ident) {
+	out.WriteString(rustIdentForUseWithCapture(ident))
+	if rangeVarIsAnyBoxRef(ident) {
+		out.WriteString(".as_ref()")
+	}
+}
+
 func isBareAnyReferenceExpr(expr ast.Expr) bool {
 	ident, ok := unwrapParens(expr).(*ast.Ident)
 	if !ok || ident.Name == "nil" {
@@ -9508,11 +11592,14 @@ func writeAnySliceCloneValueBox(out *strings.Builder, expr ast.Expr) bool {
 	if typ == nil {
 		return false
 	}
-	slice, ok := types.Unalias(typ).Underlying().(*types.Slice)
+	// A value of a defined slice type is boxed as that type, as its own
+	// value, not as a []any.
+	slice, ok := types.Unalias(typ).(*types.Slice)
 	if !ok || !isEmptyInterfaceType(slice.Elem()) {
 		return false
 	}
 	NeedAnyClone()
+	RegisterAnySliceOfAnyPayload()
 	out.WriteString("Box::new(")
 	writeAnySliceCloneValue(out, expr)
 	out.WriteString(") as ")
@@ -9525,10 +11612,29 @@ func writeAnySliceCloneValue(out *strings.Builder, expr ast.Expr) {
 		out.WriteString("Vec::new()")
 		return
 	}
+	// An element of a [][]any, and a slice asserted out of an interface,
+	// x.([]any), are the slice itself, not a cell around it.
+	_, isAssertion := unwrapParens(expr).(*ast.TypeAssertExpr)
+	if _, ok := unwrapParens(expr).(*ast.IndexExpr); isAssertion || ok && isExpressionResultBare(unwrapParens(expr)) {
+		out.WriteString("{ let __slice_value = ")
+		TranspileExpression(out, expr)
+		if goSliceModeEnabled() {
+			out.WriteString("; __slice_value }")
+			return
+		}
+		out.WriteString("; __slice_value.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>() }")
+		return
+	}
 	out.WriteString("{ let __slice_holder = ")
 	TranspileExpressionContext(out, expr, LValue)
 	out.WriteString(".clone(); let __slice_guard = __slice_holder")
 	WriteBorrowMethod(out, false)
+	if goSliceModeEnabled() {
+		// The interface holds a copy of the slice's header, which shares
+		// its elements, as in Go.
+		out.WriteString("; __slice_guard.as_ref().cloned().unwrap_or_default() }")
+		return
+	}
 	out.WriteString("; __slice_guard.as_ref().map(|__v| __v.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>()).unwrap_or_default() }")
 }
 
@@ -9553,13 +11659,32 @@ func isEmptyInterfaceValueExpr(expr ast.Expr) bool {
 }
 
 func writeEmptyInterfaceHandleClone(out *strings.Builder, expr ast.Expr) bool {
+	return writeEmptyInterfaceHandle(out, expr, false)
+}
+
+// writeEmptyInterfaceHandleShare writes the handle of an interface{} value
+// for a reader that only looks at it, such as a switch tag: no copy.
+func writeEmptyInterfaceHandleShare(out *strings.Builder, expr ast.Expr) bool {
+	return writeEmptyInterfaceHandle(out, expr, true)
+}
+
+func writeEmptyInterfaceHandle(out *strings.Builder, expr ast.Expr, shareOnly bool) bool {
 	if !isEmptyInterfaceValueExpr(expr) {
 		return false
+	}
+	if writeBareAnyReferenceWrappedClone(out, expr) {
+		return true
 	}
 	if writeEmptyInterfacePointerConversionDerefHandle(out, expr) {
 		return true
 	}
-	if writeBareAnyReferenceWrappedClone(out, expr) {
+	if interfaceValueIsStoredInPlace(expr) && !shareOnly {
+		// Go copies the interface value: the copy must not share the cell
+		// that a later assignment to the source overwrites.
+		NeedAnyHandleCopy()
+		out.WriteString("go_any_handle_copy(&")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(")")
 		return true
 	}
 	TranspileExpressionContext(out, expr, LValue)
@@ -9652,9 +11777,31 @@ func writeEmptyInterfaceIdentAssignment(out *strings.Builder, lhs ast.Expr, rhs 
 		return false
 	}
 	if _, ok := lhs.(*ast.Ident); ok {
-		TranspileExpressionContext(out, lhs, LValue)
-		out.WriteString(" = ")
+		// The value goes into the variable's own cell, which a closure that
+		// captured the variable shares; only a value with no copy replaces
+		// the cell.
+		NeedAnyHandleCopy()
+		var target strings.Builder
+		TranspileExpressionContext(&target, lhs, LValue)
+		out.WriteString("if let Some(__shared) = go_any_store(&")
+		out.WriteString(target.String())
+		out.WriteString(", ")
 		writeEmptyInterfaceHandleClone(out, rhs)
+		out.WriteString(") { ")
+		if ident, ok := lhs.(*ast.Ident); ok && packageGlobalAnyReadsThroughCell(ident) {
+			// A package-level any takes the shared cell into its GoGlobal.
+			out.WriteString(rustPackageGlobalName(ident.Name))
+			out.WriteString(".rebind(__shared); }")
+			return true
+		}
+		if ident, ok := lhs.(*ast.Ident); ok && NeedsConcurrentWrapper() && isPackageGlobalIdent(ident) {
+			// A package-level variable in goroutine mode is a static cell
+			// that can't be replaced: a value with no copy can't go in.
+			out.WriteString("let _ = __shared; panic!(\"go2rust: a package-level interface variable cannot share a value with no copy\"); }")
+			return true
+		}
+		out.WriteString(target.String())
+		out.WriteString(" = __shared; }")
 		return true
 	}
 	if sel, ok := lhs.(*ast.SelectorExpr); ok {
@@ -9726,6 +11873,15 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 	if isUnnamedSliceType(fieldType) && writeGoSliceFreshCellFromVariable(out, value) {
 		return
 	}
+	// Row{M: s[0]} for a []map: the field shares the element's map, whose
+	// handle the element is (#318).
+	if index, ok := unwrapParens(value).(*ast.IndexExpr); ok && isUnnamedMapType(fieldType) && mapElementIndexExpression(index) {
+		TranspileExpression(out, value)
+		return
+	}
+	if isFunctionSignatureType(fieldType) && writeFuncValueFreshCellFromStorage(out, value, fieldType) {
+		return
+	}
 	var expectedFieldType types.Type
 	if fieldType != nil {
 		expectedFieldType = fieldType
@@ -9758,6 +11914,12 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 	}
 
 	if (fieldExpr != nil && isEmptyInterfaceExpr(fieldExpr)) || isEmptyInterfaceType(expectedFieldType) {
+		if isNilIdentExpr(value) {
+			// R{nil}: a nil interface field is a cell that holds nothing.
+			// go/types says which nil: a variable that shadows it is a value.
+			WriteWrappedNone(out)
+			return
+		}
 		if writeEmptyInterfaceHandleClone(out, value) {
 			return
 		}
@@ -9769,6 +11931,12 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 
 	if (fieldExpr != nil && isPointerFieldExpr(fieldExpr)) || isPointerFieldType(expectedFieldType) {
 		if ident, ok := value.(*ast.Ident); ok && ident.Name == "nil" {
+			// A *sync.Mutex field is a bare GoMutex, whose Default is a
+			// usable mutex rather than nil (#377).
+			if bareMutexPointerType(expectedFieldType) && (fieldExpr == nil || isSyncParam(fieldExpr)) {
+				out.WriteString("GoMutex::nil()")
+				return
+			}
 			out.WriteString("Default::default()")
 			return
 		}
@@ -9796,6 +11964,9 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 	if (fieldExpr != nil && isChannelFieldExpr(fieldExpr)) || isChannelFieldType(expectedFieldType) {
 		if ident, ok := value.(*ast.Ident); ok && ident.Name == "nil" {
 			out.WriteString("Default::default()")
+			return
+		}
+		if writeChannelHandleCopy(out, value, nil) {
 			return
 		}
 		TranspileExpression(out, value)
@@ -9830,6 +12001,15 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 	if ident, ok := value.(*ast.Ident); ok && ident.Name == "nil" && expectedFieldType != nil && structFieldHasNilZero(expectedFieldType) {
 		out.WriteString("Default::default()")
 		return
+	}
+
+	// A field of map type holds the map's handle, and *p for p a pointer to
+	// a map is that handle: the field shares the map p points at.
+	if _, ok := pointerToUnnamedMapDerefTarget(value); ok && expectedFieldType != nil {
+		if _, isMap := types.Unalias(expectedFieldType).(*types.Map); isMap {
+			writeMapHandleCloneForOp(out, value)
+			return
+		}
 	}
 
 	if writeUnknownExpectedSelectorHandleFieldValue(out, value, fieldExpr, expectedFieldType) {
@@ -9915,6 +12095,12 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 	} else if isCompositeLitSelfWrapping(value) {
 		// Slice/map literals already wrap themselves.
 		TranspileExpression(out, value)
+	} else if isMapHandleChannelReceive(value) && isUnnamedMapType(expectedFieldType) {
+		// T{m: <-ch} takes the received map's handle (#346).
+		TranspileExpression(out, value)
+	} else if isMapHandleChannelReceive(value) && writeReceivedMapInDefinedMapCell(out, value, expectedFieldType) {
+		// T{v: <-ch} for a field of a defined map type holds the handle in
+		// the newtype.
 	} else if call, ok := value.(*ast.CallExpr); ok {
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !isBareBuiltinReturn(call) && !callReturnsBareChannelValue(call) && (!typeInfo.IsTypeConversion(call) || typeConversionEmitsWrappedValue(call)) {
@@ -10412,8 +12598,10 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 		return false
 	}
 	// A non-constant value already of the same named type evaluates to the
-	// named Rust type — emit it directly without wrapping or casting.
-	if !isConstantExpression(value) {
+	// named Rust type — emit it directly without wrapping or casting. A
+	// comparison is a bare bool in Rust whatever bool type Go gives it, so
+	// var on Flag = total > 10 wraps one.
+	if !isConstantExpression(value) && !(namedTypeIsBool(named) && boolOperationExpr(value)) {
 		if typeInfo := GetTypeInfo(); typeInfo != nil {
 			if valueNamed, ok := types.Unalias(typeInfo.GetType(value)).(*types.Named); ok && sameNamedTypeDefinition(valueNamed, named) {
 				if !writeNamedIntegerValueForExpected(out, value, named) {
@@ -10423,32 +12611,12 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 			}
 		}
 	}
-	// A stdlib-stub-qualified constant of the same named type (e.g.
-	// `types.Int`, `token.ILLEGAL`) is emitted with the named Rust type by
-	// the external stub generator, so it doesn't need the constructor +
-	// `as <int>` rewrap. User package constants are emitted as the bare
-	// underlying type, so they still need wrapping below.
-	if sel, ok := value.(*ast.SelectorExpr); ok {
-		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil {
-			if xIdent, ok := sel.X.(*ast.Ident); ok {
-				if pkgName, isPkg := typeInfo.info.Uses[xIdent].(*types.PkgName); isPkg && pkgName.Imported() != nil {
-					pkgPath := pkgName.Imported().Path()
-					if isStdlibPackage(pkgPath) && !isSourceMappedPackagePath(pkgPath) {
-						if valueNamed, ok := types.Unalias(typeInfo.GetType(value)).(*types.Named); ok && sameNamedTypeDefinition(valueNamed, named) {
-							TranspileExpression(out, value)
-							return true
-						}
-					}
-				}
-			}
-		}
+	if stdlibStubSelectorConstHasNamedType(value, named) {
+		TranspileExpression(out, value)
+		return true
 	}
 	if timeDurationUsesStdTimeDuration(named) {
 		writeTimeDurationValue(out, value)
-		return true
-	}
-	if stdlibStubSelectorConstHasNamedType(value, named) {
-		TranspileExpression(out, value)
 		return true
 	}
 	if expressionHasSameExternalNamedIntegerType(value, named) {
@@ -10483,6 +12651,9 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 	if writeNamedFloatValueForExpected(out, value, named) {
 		return true
 	}
+	if writeNamedBoolConstantForExpected(out, value, named) {
+		return true
+	}
 	out.WriteString(goTypesNamedTypeToRust(named))
 	out.WriteString("(")
 	WriteWrapperPrefix(out)
@@ -10494,6 +12665,25 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 	WriteWrapperSuffix(out)
 	out.WriteString(")")
 	return true
+}
+
+// namedTypeIsBool reports whether named is a defined bool type.
+func namedTypeIsBool(named *types.Named) bool {
+	basic, ok := named.Underlying().(*types.Basic)
+	return ok && basic.Info()&types.IsBoolean != 0
+}
+
+// boolOperationExpr reports whether e is a comparison, which Rust evaluates
+// to a bare bool. An && or || and a ! of a defined bool give the defined
+// type already.
+func boolOperationExpr(e ast.Expr) bool {
+	if t, ok := unwrapParens(e).(*ast.BinaryExpr); ok {
+		switch t.Op {
+		case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+			return true
+		}
+	}
+	return false
 }
 
 func arrayLiteralIndex(expr ast.Expr) (int64, bool) {
@@ -10604,6 +12794,35 @@ func writeInstantiatedStructCompositeLiteral(out *strings.Builder, lit *ast.Comp
 	return true
 }
 
+// typesStructFieldRustName is the Rust name of field i of structUnder, the
+// struct of structType: its snake_case name, or for a blank field the name
+// the struct's declaration gives it, as a positional literal sets one
+// (#415).
+func typesStructFieldRustName(structType types.Type, structUnder *types.Struct, i int) string {
+	field := structUnder.Field(i)
+	if field.Name() != "_" {
+		return ToSnakeCase(field.Name())
+	}
+	if named, ok := types.Unalias(structType).(*types.Named); ok && named.Obj() != nil {
+		if decl, ok := packageTypeDefinitionTypeExprs[named.Obj()].(*ast.StructType); ok && decl != nil {
+			flat := 0
+			for fieldIndex, astField := range decl.Fields.List {
+				if len(astField.Names) == 0 {
+					flat++
+					continue
+				}
+				for nameIndex, name := range astField.Names {
+					if flat == i {
+						return rustStructFieldName(name, fieldIndex, nameIndex)
+					}
+					flat++
+				}
+			}
+		}
+	}
+	return fmt.Sprintf("__blank_%d_0", i)
+}
+
 func writeTypesStructCompositeLiteral(out *strings.Builder, structTypeName string, structType types.Type, structUnder *types.Struct, elts []ast.Expr) {
 	registerExternalStructCompositeLiteralFields(structType, structUnder, elts)
 	multilineStructLiteral := typesStructCompositeLiteralShouldUseMultiline(elts, structUnder)
@@ -10638,7 +12857,7 @@ func writeTypesStructCompositeLiteral(out *strings.Builder, structTypeName strin
 				out.WriteString(", ")
 			}
 			wroteFields = true
-			out.WriteString(ToSnakeCase(field.Name()))
+			out.WriteString(typesStructFieldRustName(structType, structUnder, i))
 			out.WriteString(": ")
 			writeTypesStructCompositeLiteralFieldValue(out, elt, structType, field)
 			if multilineStructLiteral {
@@ -11378,6 +13597,29 @@ func functionValueSelectorCallShouldUseMultiline(call *ast.CallExpr) bool {
 	return len(call.Args) >= 4 || callArgumentsShouldUseMultiline(call.Args)
 }
 
+// writeAnonymousStructSliceElemPtrFieldValue writes the value of a field of
+// an anonymous struct literal that holds a pointer to a slice element: the
+// generated struct gives the field a GoPtr, as for a named struct.
+func writeAnonymousStructSliceElemPtrFieldValue(out *strings.Builder, lit *ast.CompositeLit, field *types.Var, value ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || field == nil {
+		return false
+	}
+	structType := typeInfo.GetType(lit)
+	if structType == nil {
+		return false
+	}
+	fieldInfo, ok := sliceElemPtrFieldInfoForOwnerStructField(structType, field)
+	if !ok {
+		return false
+	}
+	if writeSliceElemPtrFieldValueWithInfo(out, value, fieldInfo) {
+		return true
+	}
+	out.WriteString(`unimplemented!("GoPtr struct literal field requires compatible pointer value")`)
+	return true
+}
+
 func writeTypesStructCompositeLiteralFieldValue(out *strings.Builder, value ast.Expr, structType types.Type, field *types.Var) {
 	if fieldInfo, ok := sliceElemPtrFieldInfoForOwnerStructField(structType, field); ok {
 		if writeSliceElemPtrFieldValueWithInfo(out, value, fieldInfo) {
@@ -11500,6 +13742,17 @@ func writeWrappedMapValue(out *strings.Builder, value ast.Expr, valueExpr ast.Ex
 	if isUnnamedSliceType(valueType) && writeGoSliceFreshCellFromVariable(out, value) {
 		return
 	}
+	if isFunctionSignatureType(valueType) && writeFuncValueFreshCellFromStorage(out, value, valueType) {
+		return
+	}
+	if lenCapCallNeedsExpectedIntCast(value, valueType) {
+		// map[string]int{k: len(k)}: len is a usize, the value an int.
+		WriteWrapperPrefix(out)
+		TranspileExpression(out, value)
+		out.WriteString(" as " + rustIntType())
+		WriteWrapperSuffix(out)
+		return
+	}
 	if lit, ok := value.(*ast.CompositeLit); ok && lit.Type == nil {
 		if named, sliceType, ok := namedSliceTypeFromType(valueType); ok {
 			// The map stores the defined slice in its own cell. The slice
@@ -11518,11 +13771,24 @@ func writeWrappedMapValue(out *strings.Builder, value ast.Expr, valueExpr ast.Ex
 	if isGoErrorMapValueType(valueExpr, valueType) && writeGoErrorHandleValue(out, value) {
 		return
 	}
+	if valueType != nil {
+		if _, isChan := types.Unalias(valueType).Underlying().(*types.Chan); isChan {
+			var channel strings.Builder
+			if writeChannelHandleCopy(&channel, value, valueType) {
+				WriteWrapperPrefix(out)
+				out.WriteString(channel.String())
+				WriteWrapperSuffix(out)
+				return
+			}
+		}
+	}
 	if ident, ok := value.(*ast.Ident); ok && ident.Name == "nil" && isNilableWrappedMapValueType(valueType) {
 		WriteWrappedNone(out)
 		return
 	}
-	if isNilableWrappedMapValueType(valueType) && isTypedAssignmentSelfWrappingExpression(value) {
+	// A value that wraps itself goes in as it is, unless the map holds
+	// interfaces: map[string]any{"b": []int{1, 2}} boxes the slice below.
+	if isNilableWrappedMapValueType(valueType) && !types.IsInterface(valueType) && isTypedAssignmentSelfWrappingExpression(value) {
 		TranspileExpression(out, value)
 		return
 	}
@@ -11565,17 +13831,90 @@ func writeWrappedMapValue(out *strings.Builder, value ast.Expr, valueExpr ast.Ex
 			}
 		}
 	}
+	// A call that returns a struct, array or slice returns it in a cell of
+	// its own, which the map keeps, as "m[k] = f()" does.
+	if call, ok := unwrapParens(value).(*ast.CallExpr); ok {
+		if info := GetTypeInfo(); info != nil && info.ReturnsWrappedValue(call) && !isBareBuiltinReturn(call) && !callReturnsBareChannelValue(call) {
+			TranspileExpression(out, call)
+			return
+		}
+	}
 	WriteWrapperPrefix(out)
 	if isEmptyInterfaceExpr(valueExpr) || isEmptyInterfaceType(valueType) {
 		writeInterfaceBoxedValue(out, value)
 	} else if valueType != nil && writeConstExpressionForExpectedNamedInteger(out, value, valueType) {
 		// The map cell holds the defined integer type.
+	} else if valueType != nil && writeRangeIndexForExpectedType(out, value, valueType) {
+		// map[string]int{"i": i} for a range index: the index is a usize.
 	} else if ident, ok := value.(*ast.Ident); ok && writeOwnedRangeValue(out, ident) {
 		// range value cloned above
+	} else if copyCall, ok := mapLiteralValueGoCopyCall(value); ok {
+		// map[K]T{k: v} for a struct variable v stores Go's copy of v.
+		writeExpressionWithGoCopy(out, value, copyCall)
+	} else if mapLiteralValueIsDefinedCollectionVariable(value, valueType) {
+		// map[string]M{k: m} for a variable m of a defined map or slice
+		// type: the newtype holds the collection's handle, which the copy
+		// shares, as Go's copy of the header does.
+		TranspileExpression(out, value)
+		out.WriteString(".clone()")
 	} else {
 		TranspileExpression(out, value)
 	}
 	WriteWrapperSuffix(out)
+}
+
+// mapLiteralValueIsDefinedCollectionVariable reports whether value is a
+// variable or field of a defined map, slice or scalar type, whose Rust value is read
+// out of its cell and must be cloned for the map to hold one of its own.
+func mapLiteralValueIsDefinedCollectionVariable(value ast.Expr, valueType types.Type) bool {
+	switch unwrapParens(value).(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+	default:
+		return false
+	}
+	if valueType == nil {
+		return false
+	}
+	if _, isNamed := types.Unalias(valueType).(*types.Named); !isNamed {
+		return false
+	}
+	switch underlying := valueType.Underlying().(type) {
+	case *types.Map, *types.Slice:
+	case *types.Basic:
+		// A defined scalar is a newtype over its own cell, so reading the
+		// variable gives the newtype by place and the map needs a copy. A
+		// constant is a fresh value already.
+		if underlying.Kind() == types.UnsafePointer || underlying.Info()&types.IsUntyped != 0 || isConstantExpression(value) {
+			return false
+		}
+	default:
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	actual := typeInfo.GetType(value)
+	return actual != nil && types.Identical(actual, valueType)
+}
+
+// mapLiteralValueGoCopyCall returns the call that makes Go's copy of value, a
+// variable or field whose type's Go copy is not Clone, such as a struct. Its
+// Rust value is read out of a cell, and the map needs a value of its own.
+func mapLiteralValueGoCopyCall(value ast.Expr) (string, bool) {
+	switch unwrapParens(value).(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+	default:
+		return "", false
+	}
+	if !expressionNeedsGoValueClone(value) {
+		return "", false
+	}
+	copyCall, known := goValueCopyCallForExpr(value)
+	if !known || copyCall == ".clone()" {
+		return "", false
+	}
+	return copyCall, true
 }
 
 func writeTranspiledInterfaceMapValue(out *strings.Builder, value ast.Expr, valueType types.Type) bool {
@@ -11687,6 +14026,10 @@ func typesStructFieldOwnerPackagePath(field *types.Var, structType types.Type) s
 
 func writeMapKeyForExpectedType(out *strings.Builder, key ast.Expr, keyType types.Type) bool {
 	if writeStringValueForExpectedBasicType(out, key, keyType) {
+		return true
+	}
+	// An array literal key, m[[2]int{1, 2}], is the array, not a handle.
+	if writeBareFixedArrayCompositeLiteral(out, key, keyType) {
 		return true
 	}
 	if writeLenCapCallArgumentForExpectedType(out, key, keyType) {
@@ -12010,10 +14353,7 @@ func writeMapLookupKeyWithRustType(out *strings.Builder, mapExpr ast.Expr, index
 		}
 	}
 	out.WriteString("&")
-	out.WriteString(mapPointerKeyHelperForMapExpr(keyHelper, mapExpr))
-	out.WriteString("::new(")
-	TranspileExpressionContext(out, index, LValue)
-	out.WriteString(".clone())")
+	writePointerKeyFromCell(out, mapPointerKeyHelperForMapExpr(keyHelper, mapExpr), index)
 	return true
 }
 
@@ -12039,7 +14379,12 @@ func writeInterfaceMapLookupKeyWithType(out *strings.Builder, mapExpr ast.Expr, 
 		out.WriteString(".clone())")
 		return true
 	}
-	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(keyType); !ok && !isEmptyInterfaceType(keyType) {
+	if isEmptyInterfaceType(keyType) {
+		out.WriteString("&")
+		writeAnyMapKey(out, index)
+		return true
+	}
+	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(keyType); !ok {
 		return false
 	}
 	NeedGoPtrKey()
@@ -12067,15 +14412,20 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 	if writeInterfaceMapLookupKeyWithType(out, mapExpr, index, keyType) {
 		return
 	}
+	if ident, ok := unwrapParens(index).(*ast.Ident); ok && ident.Name == "nil" && keyType != nil {
+		if _, isPointer := types.Unalias(keyType).Underlying().(*types.Pointer); isPointer {
+			// m[nil] and delete(m, nil): the nil pointer's key (#441).
+			out.WriteString("&")
+			writePointerKeyFromCell(out, mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(keyType), mapExpr, keyType), index)
+			return
+		}
+	}
 	if ident, ok := index.(*ast.Ident); ok {
 		if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
 			if typeInfoIsPointerExpr(index) && !isPointerKeyRangeVarType(varType) {
 				out.WriteString("&")
 				typeInfo := GetTypeInfo()
-				out.WriteString(mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(typeInfo.GetType(index)), mapExpr, keyType))
-				out.WriteString("::new(")
-				TranspileExpressionContext(out, index, LValue)
-				out.WriteString(".clone())")
+				writePointerKeyFromCell(out, mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(typeInfo.GetType(index)), mapExpr, keyType), index)
 				return
 			}
 			if isWrappedRangeVarType(varType) {
@@ -12092,11 +14442,14 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 					return
 				}
 			}
+			if writeRangeCharMapKey(out, ident, keyType, "&(", ")") {
+				return
+			}
 			if varType == "ref_value" || strings.HasPrefix(varType, "&") {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			} else {
 				out.WriteString("&")
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			}
 			return
 		}
@@ -12107,10 +14460,7 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 		if writeSliceElemPtrMapKeyExpression(out, index) {
 			return
 		}
-		out.WriteString(mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(typeInfo.GetType(index)), mapExpr, keyType))
-		out.WriteString("::new(")
-		TranspileExpressionContext(out, index, LValue)
-		out.WriteString(".clone())")
+		writePointerKeyFromCell(out, mapPointerKeyHelperForMapExprAndType(goPtrKeyHelperNameForType(typeInfo.GetType(index)), mapExpr, keyType), index)
 	} else if keyType != nil {
 		if _, ok := transpiledNamedInterfaceTypeNameFromTypes(keyType); ok {
 			NeedGoPtrKey()
@@ -12122,26 +14472,33 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 			return
 		}
 		if isEmptyInterfaceType(keyType) {
-			NeedGoPtrKey()
 			out.WriteString("&")
-			out.WriteString(localMapPointerKeyHelperForMapExpr(mapExpr))
-			out.WriteString("::new(")
-			TranspileExpressionContext(out, index, LValue)
-			out.WriteString(".clone())")
+			writeAnyMapKey(out, index)
 			return
 		}
 		var key strings.Builder
-		if !writeMapKeyForExpectedType(&key, index, keyType) && !writeOwnedMapKeyExpression(&key, index) {
+		if !writeMapKeyForExpectedType(&key, index, keyType) && !writeOwnedMapKeyExpression(&key, index) && !writeFieldMapKeyValue(&key, index) {
 			TranspileExpression(&key, index)
 		}
 		writeBorrowedMapKey(out, key.String())
 	} else {
 		var key strings.Builder
-		if !writeOwnedMapKeyExpression(&key, index) {
+		if !writeOwnedMapKeyExpression(&key, index) && !writeFieldMapKeyValue(&key, index) {
 			TranspileExpression(&key, index)
 		}
 		writeBorrowedMapKey(out, key.String())
 	}
+}
+
+// writeFieldMapKeyValue writes a struct field of a copy type used as a map
+// key as the field's value. A field is a cell, so writing it bare, as in
+// ops[b.Op] inside a method of b, would look the map up by the cell.
+func writeFieldMapKeyValue(out *strings.Builder, index ast.Expr) bool {
+	sel, ok := unwrapParens(index).(*ast.SelectorExpr)
+	if !ok || !isStructFieldSelection(sel) || !isCopyTypeExpression(sel) {
+		return false
+	}
+	return writeOwnedExpressionValue(out, sel)
 }
 
 // writeBorrowedMapKey writes &key for a map lookup. `&` binds tighter than
@@ -12258,8 +14615,7 @@ func rustMapValueTypeKeepsHandle(rustType string) bool {
 			return true
 		}
 	}
-	return strings.HasPrefix(rustType, "Rc<RefCell<Option<Box<dyn Fn") ||
-		strings.HasPrefix(rustType, "Arc<Mutex<Option<Box<dyn Fn") ||
+	return wrappedFuncValueRustType(rustType) ||
 		strings.HasPrefix(rustType, "Rc<RefCell<Option<Vec<") ||
 		strings.HasPrefix(rustType, "Arc<Mutex<Option<Vec<") ||
 		strings.HasPrefix(rustType, "Rc<RefCell<Option<BTreeMap<") ||
@@ -12320,7 +14676,10 @@ func writeOwnedRangeValue(out *strings.Builder, ident *ast.Ident) bool {
 			capturedClone = true
 		}
 	}
-	if varType == "ref_value" || strings.HasPrefix(varType, "&") {
+	// A wrapped value is a handle, owned when the loop clones its elements
+	// because the body assigns the variable, and borrowed otherwise.
+	// name.clone() gives the handle either way.
+	if (varType == "ref_value" || strings.HasPrefix(varType, "&")) && !isWrappedRangeVarType(varType) {
 		if isCopyTypeForRangeRef(ident) {
 			out.WriteString("*")
 			out.WriteString(name)
@@ -12355,14 +14714,8 @@ func writeOwnedRangeValue(out *strings.Builder, ident *ast.Ident) bool {
 			out.WriteString(copyCall)
 			return true
 		}
-		if strings.HasPrefix(varType, "&") {
-			out.WriteString("(*")
-			out.WriteString(name)
-			out.WriteString(").clone()")
-		} else {
-			out.WriteString(name)
-			out.WriteString(".clone()")
-		}
+		out.WriteString(name)
+		out.WriteString(".clone()")
 		return true
 	}
 	if bareRangeVarNeedsClone(varType) {
@@ -12499,15 +14852,18 @@ func writeMapLiteralKeyWithOwnerPackage(out *strings.Builder, key ast.Expr, keyT
 		out.WriteString(".clone())")
 		return
 	}
+	if keyType != nil && isEmptyInterfaceType(keyType) {
+		// map[any]string{1: "one", "two": "2"}: each key is the value the
+		// interface holds (#440).
+		writeAnyMapKey(out, key)
+		return
+	}
 	if typeInfoIsPointerExpr(key) {
 		typeInfo := GetTypeInfo()
 		if writeSliceElemPtrMapKeyExpression(out, key) {
 			return
 		}
-		out.WriteString(mapPointerKeyHelperForOwnerPackageAndType(goPtrKeyHelperNameForType(typeInfo.GetType(key)), ownerPkgPath, keyType))
-		out.WriteString("::new(")
-		TranspileExpressionContext(out, key, LValue)
-		out.WriteString(".clone())")
+		writePointerKeyFromCell(out, mapPointerKeyHelperForOwnerPackageAndType(goPtrKeyHelperNameForType(typeInfo.GetType(key)), ownerPkgPath, keyType), key)
 		return
 	}
 	if keyType != nil && writeMapKeyForExpectedType(out, key, keyType) {
@@ -12516,6 +14872,64 @@ func writeMapLiteralKeyWithOwnerPackage(out *strings.Builder, key ast.Expr, keyT
 	if !writeOwnedMapKeyExpression(out, key) {
 		TranspileExpression(out, key)
 	}
+}
+
+// writePointerKeyFromCell writes a pointer map key of helper's type, made
+// from the pointer's own handle, or for nil from a cell that holds
+// nothing, which the key takes for its nil form (#441).
+//
+// helper's new looks into the cell, so a cell reached through a field or
+// an element is taken in a let of its own first: the guard taken on the
+// way is released before new locks the cell, which can be that guard's
+// own (m[n.next] with n.next == n). A pointer to a variable whose zero
+// value is a cell that holds nothing, a nil slice, map, interface or
+// func, isn't nil when the variable is, so its key is made with of_cell,
+// which keeps the cell's identity and doesn't look into it.
+func writePointerKeyFromCell(out *strings.Builder, helper string, expr ast.Expr) {
+	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && ident.Name == "nil" {
+		out.WriteString(helper)
+		out.WriteString("::new(")
+		WriteWrappedNone(out)
+		out.WriteString(")")
+		return
+	}
+	if strings.HasSuffix(helper, "GoLocalPtrKey") && pointeeZeroIsEmptyCell(expr) {
+		out.WriteString(helper)
+		out.WriteString("::of_cell(")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone())")
+		return
+	}
+	if _, bare := unwrapParens(expr).(*ast.Ident); bare {
+		out.WriteString(helper)
+		out.WriteString("::new(")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone())")
+		return
+	}
+	out.WriteString("{ let __key_cell = ")
+	TranspileExpressionContext(out, expr, LValue)
+	out.WriteString(".clone(); ")
+	out.WriteString(helper)
+	out.WriteString("::new(__key_cell) }")
+}
+
+// pointeeZeroIsEmptyCell reports whether expr is a pointer to a type
+// whose zero value is a cell that holds nothing.
+func pointeeZeroIsEmptyCell(expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return false
+	}
+	ptr, ok := types.Unalias(typ).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	return structFieldHasNilZero(ptr.Elem())
 }
 
 func writeClonedWrappedExpression(out *strings.Builder, expr ast.Expr, holderName string, guardName string) {
@@ -12530,7 +14944,7 @@ func writeClonedWrappedExpression(out *strings.Builder, expr ast.Expr, holderNam
 	WriteBorrowMethod(out, false)
 	out.WriteString("; let __cloned = ")
 	writeClonedValueFromGuard(out, expr, guardName)
-	out.WriteString("; drop(")
+	out.WriteString("; std::mem::drop(")
 	out.WriteString(guardName)
 	out.WriteString("); __cloned }")
 }
@@ -12577,6 +14991,29 @@ func expressionNeedsGoValueClone(expr ast.Expr) bool {
 		return false
 	}
 	return typeNeedsGoValueClone(typeInfo.GetType(expr))
+}
+
+// unnamedArrayLiteral reports whether lit is a literal of an unnamed array
+// type, [N]T{...}, which translates to its handle. A defined array type's
+// literal is its newtype, which a pointer wraps.
+// unnamedMapLiteral reports whether lit is a literal of an unnamed map type,
+// map[string]int{...}.
+func unnamedMapLiteral(lit *ast.CompositeLit) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || lit == nil {
+		return false
+	}
+	_, ok := types.Unalias(typeInfo.GetType(lit)).(*types.Map)
+	return ok
+}
+
+func unnamedArrayLiteral(lit *ast.CompositeLit) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	_, ok := types.Unalias(typeInfo.GetType(lit)).(*types.Array)
+	return ok
 }
 
 func writeEmbeddedOwnerPointerCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) bool {
@@ -12670,8 +15107,14 @@ func writeIdentExpression(out *strings.Builder, e *ast.Ident, ctx ExprContext, v
 			out.WriteString(".as_ref().unwrap())")
 		case AddressOf, LValue:
 			out.WriteString(rustPackageGlobalName(e.Name))
+			if packageGlobalAnyReadsThroughCell(e) {
+				// A package-level any is read through its cell, the handle
+				// a local any is: go_any_handle_copy(&v) and v.(string)
+				// take it as they take a local's (#435).
+				out.WriteString(".address()")
+			}
 		}
-	} else if e.Name == "true" || e.Name == "false" || e.Name == "_" {
+	} else if ((e.Name == "true" || e.Name == "false") && isPredeclaredBoolConstant(e)) || e.Name == "_" {
 		out.WriteString(e.Name)
 	} else if isLocalConstantIdent(e) {
 		if ctx != RValue || !writeNamedScalarConstValue(out, e, varName) {
@@ -12953,7 +15396,7 @@ func writeNamedIntegerValueReceiverMethodCall(out *strings.Builder, sel *ast.Sel
 				args.WriteString(", ")
 			}
 			if externalStdlibStubMethodCall {
-				writeExternalStubCallArgument(&args, arg, selectedMethodParamType(sel, i))
+				writeExternalStubMethodCallArgument(&args, sel, arg, selectedMethodParamType(sel, i))
 			} else if bareArgumentMethodCall {
 				writeBareMethodCallArgument(&args, sel, arg, i)
 			} else {
@@ -13145,6 +15588,17 @@ func writePackageGlobalSelectorMethodReceiver(out *strings.Builder, receiver *as
 	if !isPackageVarSelector(receiver) {
 		return false, false
 	}
+	if isSharedStdStreamSelector(receiver) {
+		// os.Stdout and os.Stderr are one shared handle. Call the method on
+		// a copy of the File, which shares its state, so the handle is not
+		// locked while the arguments run: os.Stdout.WriteString(
+		// os.Stdout.Name()) reads the same handle again.
+		out.WriteString("{ let __std_stream = (*")
+		TranspileExpressionContext(out, receiver, LValue)
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()).clone(); __std_stream }.")
+		return true, false
+	}
 	typeInfo := GetTypeInfo()
 	needsMut := methodCallNeedsMutableReceiver(method)
 	isStdlibReceiver := false
@@ -13216,7 +15670,17 @@ func writePackageGlobalIdentMethodReceiver(out *strings.Builder, receiver *ast.I
 
 // TranspileExpressionContext transpiles an expression with context about how it's used
 func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprContext) {
+	if name, ok := stagedOperandBindings[expr]; ok && ctx != AddressOf {
+		out.WriteString(name)
+		return
+	}
 	if ctx != AddressOf && writeWideIntConstant(out, expr) {
+		return
+	}
+	if ctx != AddressOf && writeFloatContextIntConstant(out, expr) {
+		return
+	}
+	if ctx != AddressOf && writeComplexConstant(out, expr) {
 		return
 	}
 	if lit, ok := expr.(*ast.CompositeLit); ok {
@@ -13264,7 +15728,10 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			}
 			out.WriteString(RustIntegerLiteral(e.Value))
 		case token.FLOAT:
-			if value, ok := rustFloatLiteral(e); ok {
+			if writeFloatLiteralAsInteger(out, e) {
+				// d / 1e9 for an integer d: the constant is the integer
+				// 1000000000.
+			} else if value, ok := rustFloatLiteral(e); ok {
 				out.WriteString(value)
 			} else {
 				out.WriteString(e.Value)
@@ -13278,7 +15745,13 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		// Check if this variable has been renamed (captured in closure)
 		varName := RustIdentForUse(e)
 		renamedReceiver := ""
-		if renamed, exists := captureRenameForIdent(e); exists {
+		isDefinition := false
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil {
+			isDefinition = typeInfo.info.Defs[e] != nil
+		}
+		// A declaration inside the closure may shadow a captured outer name.
+		// Capture aliases apply to uses, never to the defining identifier itself.
+		if renamed, exists := captureRenameForIdent(e); exists && !isDefinition {
 			varName = RustLocalIdent(renamed)
 			if isCurrentReceiverIdent(e) {
 				renamedReceiver = varName
@@ -13287,6 +15760,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 
 		if identName == "nil" {
 			out.WriteString("None")
+			return
+		}
+		if writeNamedBoolConstantValue(out, e) {
 			return
 		}
 		if isCurrentReceiverIdent(e) {
@@ -13342,6 +15818,14 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		}
 
 		if isPackageSelector {
+			if typeInfo != nil {
+				obj, _ := typeInfo.GetObject(e.Sel).(*types.Const)
+				if crate, name, ok := sourceReexportedIntegerConst(obj); ok {
+					TrackGeneratedCrateDependency(crate)
+					out.WriteString(crate + "::" + name)
+					break
+				}
+			}
 			// Package/type selector
 			// Check if this is an external package that needs mapping
 			if ident, ok := e.X.(*ast.Ident); ok {
@@ -13668,7 +16152,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					if ctx == RValue {
 						out.WriteString("(*")
 						out.WriteString("(*")
-						TranspileExpressionContext(out, e.X, LValue)
+						writeSelectorPointerBase(out, e.X)
 						WriteBorrowMethod(out, false)
 						out.WriteString(".as_ref().unwrap())")
 						for _, embedded := range fieldInfo.EmbeddedPath {
@@ -13684,7 +16168,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 						writeSelectorRValueClose(out, e)
 					} else {
 						out.WriteString("(*")
-						TranspileExpressionContext(out, e.X, LValue)
+						writeSelectorPointerBase(out, e.X)
 						WriteBorrowMethod(out, false)
 						out.WriteString(".as_ref().unwrap())")
 						for _, embedded := range fieldInfo.EmbeddedPath {
@@ -13779,7 +16263,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				if typeInfo != nil && typeInfo.IsPointer(e.X) {
 					if ctx == RValue {
 						out.WriteString("(*(*")
-						TranspileExpressionContext(out, e.X, LValue)
+						writeSelectorPointerBase(out, e.X)
 						WriteBorrowMethod(out, false)
 						out.WriteString(".as_ref().unwrap()).")
 						out.WriteString(fieldInfo.FieldName)
@@ -13788,7 +16272,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 						writeSelectorRValueClose(out, e)
 					} else {
 						out.WriteString("(*")
-						TranspileExpressionContext(out, e.X, LValue)
+						writeSelectorPointerBase(out, e.X)
 						WriteBorrowMethod(out, false)
 						out.WriteString(".as_ref().unwrap()).")
 						out.WriteString(fieldInfo.FieldName)
@@ -13888,7 +16372,13 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 
 			// Check if we're taking address of a struct literal
 			if compositeLit, isCompositeLit := e.X.(*ast.CompositeLit); isCompositeLit {
-				if !writeEmbeddedOwnerPointerCompositeLiteral(out, compositeLit) {
+				if unnamedArrayLiteral(compositeLit) || unnamedMapLiteral(compositeLit) {
+					// A pointer to an array is the array's handle, as p := &arr
+					// shares arr's: the new array's handle is the pointer. A
+					// pointer to a map is the map's handle the same way, as
+					// &m is and a *map[K]V parameter takes (#321).
+					TranspileExpression(out, compositeLit)
+				} else if !writeEmbeddedOwnerPointerCompositeLiteral(out, compositeLit) {
 					// For struct literals, wrap the whole thing
 					WriteWrapperPrefix(out)
 					TranspileExpressionContext(out, compositeLit, AddressOf)
@@ -13898,6 +16388,13 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				// Addressing a pointer variable or field produces a slot that stores the pointer handle.
 			} else if writeBareIdentAddress(out, e.X) {
 				// Bare locals need a pointer handle when their address is taken.
+			} else if packageGlobalAddressExpr(e.X) {
+				// A package-level variable's address is its own cell,
+				// which a package-level any is already written as.
+				TranspileExpressionContext(out, e.X, AddressOf)
+				if ident, ok := unwrapParens(e.X).(*ast.Ident); !ok || !packageGlobalAnyReadsThroughCell(ident) {
+					out.WriteString(".address()")
+				}
 			} else {
 				// Taking address of existing value just clones the Arc
 				TranspileExpressionContext(out, e.X, AddressOf)
@@ -13906,7 +16403,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		case token.MUL: // * - dereference
 			if ident, ok := e.X.(*ast.Ident); ok && isSliceElemPtrVar(ident.Name) {
 				if ctx == RValue {
-					writeSliceElemPtrDerefRead(out, ident)
+					writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { writeSliceElemPtrDerefRead(b, ident); return true })
 				} else {
 					writeSliceElemPtrDerefLValue(out, ident)
 				}
@@ -13914,7 +16411,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			}
 			if ident, ok := e.X.(*ast.Ident); ok && isArrayElemPtrVar(ident.Name) {
 				if ctx == RValue {
-					writeArrayElemPtrDerefRead(out, ident)
+					writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { writeArrayElemPtrDerefRead(b, ident); return true })
 				} else {
 					writeArrayElemPtrDerefLValue(out, ident)
 				}
@@ -13922,7 +16419,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			}
 			if ident, ok := e.X.(*ast.Ident); ok && isGoPtrVar(ident.Name) {
 				if ctx == RValue {
-					writeGoPtrDerefRead(out, ident)
+					writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { writeGoPtrDerefRead(b, ident); return true })
 				} else {
 					out.WriteString(`unimplemented!("GoPtr dereference assignment should be lowered by statement assignment")`)
 				}
@@ -13939,16 +16436,13 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					writePackageGlobalPointerDerefRead(out, ident, e)
 					break
 				}
-				if writeGoPtrCallDerefRead(out, e.X) {
+				if writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { return writeGoPtrCallDerefRead(b, e.X) }) {
 					break
 				}
-				if writeGoPtrFieldDerefRead(out, e.X) {
+				if writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { return writeGoPtrFieldDerefRead(b, e.X) }) {
 					break
 				}
-				out.WriteString("{ let __v = (*")
-				TranspileExpressionContext(out, e.X, LValue)
-				WriteBorrowMethod(out, false)
-				out.WriteString(".as_ref().unwrap()).clone(); __v }")
+				writePointeeValueCopy(out, e, e.X)
 				break
 			}
 			out.WriteString("(*")
@@ -14003,7 +16497,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 	case *ast.StarExpr:
 		if ident, ok := e.X.(*ast.Ident); ok && isSliceElemPtrVar(ident.Name) {
 			if ctx == RValue {
-				writeSliceElemPtrDerefRead(out, ident)
+				writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { writeSliceElemPtrDerefRead(b, ident); return true })
 			} else {
 				writeSliceElemPtrDerefLValue(out, ident)
 			}
@@ -14011,7 +16505,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		}
 		if ident, ok := e.X.(*ast.Ident); ok && isArrayElemPtrVar(ident.Name) {
 			if ctx == RValue {
-				writeArrayElemPtrDerefRead(out, ident)
+				writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { writeArrayElemPtrDerefRead(b, ident); return true })
 			} else {
 				writeArrayElemPtrDerefLValue(out, ident)
 			}
@@ -14019,13 +16513,40 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		}
 		if ident, ok := e.X.(*ast.Ident); ok && isGoPtrVar(ident.Name) {
 			if ctx == RValue {
-				writeGoPtrDerefRead(out, ident)
+				writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { writeGoPtrDerefRead(b, ident); return true })
 			} else {
 				out.WriteString(`unimplemented!("GoPtr dereference assignment should be lowered by statement assignment")`)
 			}
 			break
 		}
-		if writeGoPtrSlotDerefRead(out, e) {
+		if ctx == RValue && writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { return writeGoPtrSlotDerefRead(b, e) }) {
+			break
+		}
+		if ctx != RValue && writeGoPtrSlotDerefRead(out, e) {
+			break
+		}
+		// A pointer to a map is the map's handle, as &m is and a *map[K]V
+		// parameter takes (#321): *p is that handle, a copy of it when read
+		// as a value.
+		if target, ok := pointerToUnnamedMapDerefTarget(e); ok {
+			writeMapPointerHandle(out, target)
+			if ctx == RValue {
+				out.WriteString(".clone()")
+			}
+			break
+		}
+		// A pointer to an interface{} variable is the variable's handle, as
+		// &x is: *p is that handle, and Go's copy of the value it holds when
+		// read as a value (#454).
+		if target, ok := pointerToEmptyInterfaceDerefTarget(e); ok {
+			if ctx == RValue {
+				NeedAnyHandleCopy()
+				out.WriteString("go_any_handle_copy(&")
+				TranspileExpressionContext(out, target, LValue)
+				out.WriteString(")")
+			} else {
+				TranspileExpressionContext(out, target, LValue)
+			}
 			break
 		}
 		// Dereference pointer - unwrap the wrapper to get T
@@ -14040,10 +16561,10 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				writePackageGlobalPointerDerefRead(out, ident, e)
 				break
 			}
-			if writeGoPtrCallDerefRead(out, e.X) {
+			if writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { return writeGoPtrCallDerefRead(b, e.X) }) {
 				break
 			}
-			if writeGoPtrFieldDerefRead(out, e.X) {
+			if writeDerefReadAsGoCopy(out, e, func(b *strings.Builder) bool { return writeGoPtrFieldDerefRead(b, e.X) }) {
 				break
 			}
 			if writeUnsafePointerFunctionDerefValue(out, e) {
@@ -14055,10 +16576,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			if writeUnsafeScalarReinterpretValue(out, e) {
 				break
 			}
-			out.WriteString("{ let __v = (*")
-			TranspileExpressionContext(out, e.X, LValue)
-			WriteBorrowMethod(out, false)
-			out.WriteString(".as_ref().unwrap()).clone(); __v }")
+			writePointeeValueCopy(out, e, e.X)
 			break
 		}
 		out.WriteString("(*")
@@ -14067,15 +16585,46 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		WriteBorrowMethod(out, true)
 		out.WriteString(".as_mut().unwrap())")
 	case *ast.BinaryExpr:
+		if divisionTypeIsUnknown(e) {
+			// Whether x / y can overflow depends on its type (#460).
+			out.WriteString(divisionTypeRequired)
+			return
+		}
+		if writeFoldedFloatConstant(out, e) {
+			return
+		}
+		if binaryNeedsRightOperandFirst(e) {
+			writeBinaryWithRightOperandFirst(out, e, ctx)
+			return
+		}
+		if binaryNeedsLeftOperandFirst(e) {
+			writeBinaryWithLeftOperandFirst(out, e, ctx)
+			return
+		}
+		if writeFoldedConstantComparisonOrShift(out, e) {
+			return
+		}
+		if writeGoSemanticsShift(out, e) {
+			return
+		}
 		if writeNamedFloatArithmeticValue(out, e) {
 			return
 		}
 		if writeRangeRuneArithmetic(out, e) {
 			return
 		}
+		if isNilIdentExpr(e.Y) && writeSliceElemPtrMapNilComparison(out, e.X, e.Op) {
+			return
+		}
+		if isNilIdentExpr(e.X) && writeSliceElemPtrMapNilComparison(out, e.Y, e.Op) {
+			return
+		}
 		// Special handling for comparisons with nil
 		if ident, ok := e.Y.(*ast.Ident); ok && ident.Name == "nil" {
 			typeInfo := GetTypeInfo()
+			if writeBareSliceElementNilComparison(out, e.X, e.Op) {
+				return
+			}
 			if typeInfo != nil && typeInfo.IsChannel(e.X) {
 				if e.Op.String() == "!=" {
 					out.WriteString("!")
@@ -14121,6 +16670,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				return
 			}
 
+			if writeEmptyInterfaceNilComparison(out, e.X, e.Op) {
+				return
+			}
 			if writePointerDerefLocalInterfaceNilComparison(out, e.X, e.Op) {
 				return
 			}
@@ -14153,6 +16705,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				return
 			}
 			if writeGoPtrNilComparison(out, e.X, e.Op) {
+				return
+			}
+			if writeBareMutexNilComparison(out, e.X, e.Op) {
 				return
 			}
 			if writeSelectorNilComparison(out, e.X, e.Op) {
@@ -14226,6 +16781,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		if writeStatementBuiltLogicalExpressionValue(out, e) {
 			return
 		}
+		if writeComplexConstantOperandBinary(out, e) {
+			return
+		}
 
 		// Special handling for string concatenation
 		if e.Op == token.ADD {
@@ -14283,6 +16841,13 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			writeIdentValueClone(out, ident)
 			out.WriteString("; ")
 			out.WriteString(tempName)
+			// A named integer is a newtype without Copy, and its operators
+			// take their operands by value: d + d uses a clone on the left.
+			if typeInfo := GetTypeInfo(); typeInfo != nil {
+				if _, named := types.Unalias(typeInfo.GetType(ident)).(*types.Named); named {
+					out.WriteString(".clone()")
+				}
+			}
 			out.WriteString(" ")
 			out.WriteString(rustBinaryOp(e.Op))
 			out.WriteString(" ")
@@ -14302,6 +16867,23 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			if lit, ok := e.Y.(*ast.BasicLit); ok && lit.Kind == token.STRING {
 				yIsStringLit = true
 			}
+		}
+		writeConstOperand := func(write func(*strings.Builder, ast.Expr, ast.Expr) bool, expr ast.Expr, other ast.Expr, isLeft bool) bool {
+			var rendered strings.Builder
+			if !write(&rendered, expr, other) {
+				return false
+			}
+			// Rust parses `LIMIT as i32 < value` as generic arguments on
+			// `i32`, not as a comparison. A cast on the left of an ordered
+			// comparison therefore needs explicit grouping.
+			if isComparison && isLeft && strings.Contains(rendered.String(), " as ") {
+				out.WriteString("(")
+				out.WriteString(rendered.String())
+				out.WriteString(")")
+			} else {
+				out.WriteString(rendered.String())
+			}
+			return true
 		}
 
 		// Helper to write an operand, using bare &str for string literals in comparisons
@@ -14345,10 +16927,10 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			if writeConstShiftLeftOperandForResult(out, expr, e) {
 				return
 			}
-			if writeConstExpressionForSyntaxPeer(out, expr, other) {
+			if writeConstOperand(writeConstExpressionForSyntaxPeer, expr, other, expr == e.X) {
 				return
 			}
-			if writeConstExpressionForBinaryPeer(out, expr, other) {
+			if writeConstOperand(writeConstExpressionForBinaryPeer, expr, other, expr == e.X) {
 				return
 			}
 			if writeLenCapBinaryOperand(out, expr, other) {
@@ -14408,13 +16990,21 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 
 		if NeedsConcurrentWrapper() && e.Op != token.LAND && e.Op != token.LOR {
 			writeTempOperand := func(expr ast.Expr, other ast.Expr, isStringLit bool, needsUnwrap bool) {
+				// A channel compares by identity, as the channel itself.
+				if isComparison && isChannelOperand(expr) && isChannelOperand(other) {
+					writeChannelExpression(out, expr)
+					if ident, ok := unwrapParens(expr).(*ast.Ident); ok && !isPackageGlobalIdent(ident) {
+						out.WriteString(".clone()")
+					}
+					return
+				}
 				if writeShiftCountPrimitiveOperand(out, expr, e) {
 					return
 				}
 				if writeConstShiftLeftOperandForResult(out, expr, e) {
 					return
 				}
-				if writeConstExpressionForBinaryPeer(out, expr, other) {
+				if writeConstOperand(writeConstExpressionForBinaryPeer, expr, other, expr == e.X) {
 					return
 				}
 				if lit, ok := expr.(*ast.BasicLit); ok && lit.Kind == token.INT && isFloatExpression(other) {
@@ -14449,9 +17039,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				writeTempAssignment("__tmp_x", e.X, e.Y, xIsStringLit, needsUnwrapX)
 				writeTempAssignment("__tmp_y", e.Y, e.X, yIsStringLit, needsUnwrapY)
 				out.WriteString(indent)
-				out.WriteString("    __tmp_x ")
-				out.WriteString(rustBinaryOp(e.Op))
-				out.WriteString(" __tmp_y\n")
+				out.WriteString("    ")
+				writeBinaryOperation(out, e, "__tmp_x", "__tmp_y")
+				out.WriteString("\n")
 				out.WriteString(indent)
 				out.WriteString("}")
 				return
@@ -14460,31 +17050,42 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			writeTempOperand(e.X, e.Y, xIsStringLit, needsUnwrapX)
 			out.WriteString("; let __tmp_y = ")
 			writeTempOperand(e.Y, e.X, yIsStringLit, needsUnwrapY)
-			out.WriteString("; __tmp_x ")
-			out.WriteString(rustBinaryOp(e.Op))
-			out.WriteString(" __tmp_y }")
+			out.WriteString("; ")
+			writeBinaryOperation(out, e, "__tmp_x", "__tmp_y")
+			out.WriteString(" }")
 			return
 		}
 
+		wrapType, wrapMethod, wraps := signedDivisionWrap(e)
+		if wraps {
+			out.WriteString(wrapType + "::" + wrapMethod + "(")
+		}
+		writeOperator := func() {
+			if wraps {
+				out.WriteString(", ")
+				return
+			}
+			out.WriteString(" ")
+			out.WriteString(rustBinaryOp(e.Op))
+			out.WriteString(" ")
+		}
 		if needsUnwrapX || needsUnwrapY || xIsStringLit || yIsStringLit {
 			// At least one operand needs special handling
 			// Handle X operand
 			if writeConstShiftLeftOperandForResult(out, e.X, e) {
 				// Left operand of a shift uses the shift result type, not the count type.
-			} else if writeConstExpressionForBinaryPeer(out, e.X, e.Y) {
+			} else if writeConstOperand(writeConstExpressionForBinaryPeer, e.X, e.Y, true) {
 				// Constant emitted in the peer's expected representation.
 			} else if xLit, ok := e.X.(*ast.BasicLit); ok && xLit.Kind == token.INT && isFloatExpression(e.Y) {
 				out.WriteString(RustFloatFromIntegerLiteral(xLit.Value))
 			} else {
 				writeOperand(e.X, e.Y, xIsStringLit, needsUnwrapX)
 			}
-			out.WriteString(" ")
-			out.WriteString(rustBinaryOp(e.Op))
-			out.WriteString(" ")
+			writeOperator()
 			// Handle Y operand
 			if writeShiftCountPrimitiveOperand(out, e.Y, e) {
 				// Shift counts stay primitive; they do not adopt the left operand's named type.
-			} else if writeConstExpressionForBinaryPeer(out, e.Y, e.X) {
+			} else if writeConstOperand(writeConstExpressionForBinaryPeer, e.Y, e.X, false) {
 				// Constant emitted in the peer's expected representation.
 			} else if yLit, ok := e.Y.(*ast.BasicLit); ok && yLit.Kind == token.INT && isFloatExpression(e.X) {
 				out.WriteString(RustFloatFromIntegerLiteral(yLit.Value))
@@ -14519,9 +17120,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				// Character literal emitted as byte.
 			} else if writeConstShiftLeftOperandForResult(out, e.X, e) {
 				// Left operand of a shift uses the shift result type, not the count type.
-			} else if writeConstExpressionForSyntaxPeer(out, e.X, e.Y) {
+			} else if writeConstOperand(writeConstExpressionForSyntaxPeer, e.X, e.Y, true) {
 				// Constant emitted in the peer's syntax-proven representation.
-			} else if writeConstExpressionForBinaryPeer(out, e.X, e.Y) {
+			} else if writeConstOperand(writeConstExpressionForBinaryPeer, e.X, e.Y, true) {
 				// Constant emitted in the peer's expected representation.
 			} else if isComparison && writeReferenceRangeValue(out, e.X) {
 				// Reference-style range value cloned or copied for comparison.
@@ -14540,9 +17141,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				TranspileExpression(out, e.X)
 			}
 
-			out.WriteString(" ")
-			out.WriteString(rustBinaryOp(e.Op))
-			out.WriteString(" ")
+			writeOperator()
 
 			if typeInfo != nil && writeStdlibInterfaceComparableConversion(out, e.Y, typeInfo.GetType(e.X)) {
 				// Concrete stdlib value converted for comparison with stdlib interface.
@@ -14569,9 +17168,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				// Character literal emitted as byte.
 			} else if writeShiftCountPrimitiveOperand(out, e.Y, e) {
 				// Shift counts stay primitive; they do not adopt the left operand's named type.
-			} else if writeConstExpressionForSyntaxPeer(out, e.Y, e.X) {
+			} else if writeConstOperand(writeConstExpressionForSyntaxPeer, e.Y, e.X, false) {
 				// Constant emitted in the peer's syntax-proven representation.
-			} else if writeConstExpressionForBinaryPeer(out, e.Y, e.X) {
+			} else if writeConstOperand(writeConstExpressionForBinaryPeer, e.Y, e.X, false) {
 				// Constant emitted in the peer's expected representation.
 			} else if isComparison && writeReferenceRangeValue(out, e.Y) {
 				// Reference-style range value cloned or copied for comparison.
@@ -14589,6 +17188,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			} else {
 				TranspileExpression(out, e.Y)
 			}
+		}
+		if wraps {
+			out.WriteString(")")
 		}
 
 	case *ast.IndexExpr:
@@ -14629,7 +17231,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				keyType, valueType = typeInfo.GetMapTypes(e.X)
 				defaultValue = zeroValueForTypesType(valueType)
 			}
-			if isExpressionResultBare(e.X) || (!NeedsConcurrentWrapper() && isBareMapSelectorExpression(e.X)) {
+			if isExpressionResultBare(e.X) && !isNamedMapConversion(e.X) {
 				// e.X is a bare value (e.g., result of another index/map access)
 				// Use RValue context to get the bare map value, then .get() directly
 				TranspileExpression(out, e.X)
@@ -14713,7 +17315,18 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				if isExpressionResultBare(e.X) {
 					// e.X is a bare value (e.g., result of another index, range var)
 					// Don't add borrow/unwrap - just index directly
+					start := out.Len()
 					TranspileExpressionContext(out, e.X, LValue)
+					if written := out.String(); strings.HasPrefix(written[start:], "{") {
+						// A block followed by "[i]" at the start of a
+						// statement parses as two statements, so the
+						// block goes in parentheses.
+						out.Reset()
+						out.WriteString(written[:start])
+						out.WriteString("(")
+						out.WriteString(written[start:])
+						out.WriteString(")")
+					}
 					out.WriteString("[")
 					writeExpressionAsUsize(out, e.Index)
 					out.WriteString("]")
@@ -14742,6 +17355,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 	case *ast.SliceExpr:
 		// Slice expressions like arr[1:] or s[0:5] or s[0:5:7]
 		// The array/slice is wrapped, so we need to unwrap it first
+		previousZeroFillable := currentSliceElemZeroFillable
+		currentSliceElemZeroFillable = sliceExprElemIsBasic(e)
+		defer func() { currentSliceElemZeroFillable = previousZeroFillable }()
 		isStringSlice := false
 		isGoByteSequenceSlice := false
 		if typeInfo := GetTypeInfo(); typeInfo != nil {
@@ -14754,11 +17370,15 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		subjectIsArray := sliceExpressionSubjectIsArray(e.X)
 
 		if isGoByteSequenceSlice {
+			// s[i:j] of a []byte | string type parameter has the type
+			// parameter's type, not string (DEV-29).
 			WriteWrapperPrefix(out)
-			writeGoByteSequenceSliceToString(out, e.X, e.Low, e.High)
+			writeGoByteSequenceSlice(out, e.X, e.Low, e.High)
 			WriteWrapperSuffix(out)
 		} else if writeGoPtrPointedArraySliceExpression(out, e) {
 			// GoPtr pointer-to-array helper slice.
+		} else if !isStringSlice && writeArrayCellSliceExpression(out, e) {
+			// A slice of an array in a cell shares the array's elements.
 		} else if e.Slice3 && e.Max != nil && !isStringSlice {
 			// Three-index slice: s[low:high:max] → cap = max - low
 			WriteWrapperPrefix(out)
@@ -14790,7 +17410,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			writeNamedSliceInnerHandleClone(out, sliceSubject)
 			out.WriteString("; let __slice_guard = __slice_holder")
 			WriteBorrowMethod(out, false)
-			out.WriteString("; let __source_cap = __slice_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __slice_guard.as_ref().cloned().unwrap_or_default(); drop(__slice_guard)")
+			out.WriteString("; let __source_cap = __slice_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __slice_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__slice_guard)")
 			writeSliceVecFromSeq(out, e.Low, e.High, nil, "__source_cap", true)
 			WriteWrapperSuffix(out)
 			out.WriteString(")")
@@ -14845,7 +17465,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				writeClonedValueFromGuard(out, e.X, "__seq_guard")
 				out.WriteString(";\n")
 				out.WriteString(indent)
-				out.WriteString("drop(__seq_guard)")
+				out.WriteString("std::mem::drop(__seq_guard)")
 				writeSliceVecFromSeqMultiline(out, e.Low, e.High, nil, "__source_cap", !subjectIsArray, indent, closeIndent)
 			} else {
 				out.WriteString("{ let __seq_holder = ")
@@ -14858,7 +17478,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					out.WriteString("; let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = ")
 				}
 				writeClonedValueFromGuard(out, e.X, "__seq_guard")
-				out.WriteString("; drop(__seq_guard)")
+				out.WriteString("; std::mem::drop(__seq_guard)")
 				writeSliceVecFromSeq(out, e.Low, e.High, nil, "__source_cap", !subjectIsArray)
 			}
 			WriteWrapperSuffix(out)
@@ -14866,6 +17486,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 
 	case *ast.CompositeLit:
 		if writeNamedMapCompositeLiteral(out, e) {
+			return
+		}
+		if writeAliasCollectionCompositeLiteral(out, e) {
 			return
 		}
 		if writeTypeParamSliceCompositeLiteral(out, e) {
@@ -14884,14 +17507,27 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 						// composite literal (Go spec: elided type). Don't wrap - the
 						// outer container provides the type (e.g., Vec<Vec<i32>>).
 						out.WriteString("vec![")
-						for i, elt := range e.Elts {
+						// Keyed elements, {2: "x"}, take their positions,
+						// and the positions before them are zero values.
+						for i, elt := range orderedArrayLiteralValues(e.Elts) {
 							if i > 0 {
 								out.WriteString(", ")
 							}
-							// Recursively transpile elements.
-							if !writeArraySliceLiteralElementValue(out, elt, typ.Underlying().(*types.Slice).Elem()) {
-								TranspileExpression(out, elt)
+							// A nil element of map type is a nil map: the
+							// map's handle (#318) or a defined map type's.
+							elemType := typ.Underlying().(*types.Slice).Elem()
+							if elt == nil {
+								writeNestedCollectionLiteralZero(out, elemType)
+								continue
 							}
+							if ident, ok := unwrapParens(elt).(*ast.Ident); ok && ident.Name == "nil" {
+								if _, isMap := types.Unalias(elemType).Underlying().(*types.Map); isMap {
+									out.WriteString(collectionElementZeroValue(elemType))
+									continue
+								}
+							}
+							// Recursively transpile elements.
+							writeNestedCollectionLiteralElement(out, elt, elemType)
 						}
 						out.WriteString("]")
 						return
@@ -14922,6 +17558,17 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 						}
 						out.WriteString("])")
 						return
+					case *types.Array:
+						// An elided array, as a map value ("map[string][2]int{"a":
+						// {1, 2}}"): the bare array, which the container wraps.
+						if _, isNamed := types.Unalias(typ).(*types.Named); !isNamed && writeBareFixedArrayCompositeLiteral(out, e, typ) {
+							return
+						}
+						// An elided literal of a defined array type, as an
+						// element of []Row: the newtype over the array's cell.
+						if writeDefinedArrayCompositeLiteral(out, e, typ) {
+							return
+						}
 					case *types.Struct:
 						// Handle struct literal with inferred type
 						structUnder := typ.Underlying().(*types.Struct)
@@ -14965,6 +17612,20 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				!isSourceMappedStringsBuilderReceiverType(named) {
 				out.WriteString("String::new()")
 				return
+			}
+			// sort.Float64Slice{2.5, 1.5}: the package's newtype over the
+			// slice, as for the program's own named slices.
+			if typeInfo := GetTypeInfo(); typeInfo != nil {
+				if typ := typeInfo.GetType(e); typ != nil {
+					// An alias of the type, which Rust cannot call as a
+					// constructor, is written as the type it names.
+					if named, isNamed := types.Unalias(typ).(*types.Named); isNamed {
+						if sliceType, ok := typ.Underlying().(*types.Slice); ok {
+							writeNamedSliceCompositeLiteral(out, e, sliceType, goTypesNamedTypeToRust(named))
+							return
+						}
+					}
+				}
 			}
 			if ident, ok := sel.X.(*ast.Ident); ok && isStdlibPackage(goPackageImports[ident.Name]) && len(e.Elts) == 0 {
 				rustName := goTypeToRustBase(sel)
@@ -15083,68 +17744,22 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				}
 				if elt == nil {
 					if elemType != nil {
-						out.WriteString(zeroValueForTypesType(elemType))
+						out.WriteString(collectionElementZeroValue(elemType))
 					} else {
 						out.WriteString(zeroValueForGoType(arrayType.Elt))
 					}
 					continue
 				}
+				// A nil element of map type is a nil map, as the zero
+				// element of make([]map[K]V, n) is.
+				if ident, ok := unwrapParens(elt).(*ast.Ident); ok && ident.Name == "nil" && elemType != nil {
+					if _, isMap := types.Unalias(elemType).Underlying().(*types.Map); isMap && !isInterfaceSlice {
+						out.WriteString(collectionElementZeroValue(elemType))
+						continue
+					}
+				}
 				if isInterfaceSlice {
-					if wrapInterfaceElements {
-						if elemType == nil {
-							out.WriteString(`unimplemented!("type info required to lower local interface slice literal element")`)
-							continue
-						}
-						if !writeArraySliceLiteralElementValue(out, elt, elemType) {
-							TranspileExpression(out, elt)
-						}
-						continue
-					}
-					// An error goes into a []any literal the way it goes into
-					// any other interface value.
-					if isEmptyInterfaceType(elemType) && writeGoErrorInterfaceAnyBox(out, elt) {
-						continue
-					}
-					out.WriteString("Box::new(")
-					elementKeepsAnyHandle := false
-					if isEmptyInterfaceType(elemType) {
-						if typeInfo := GetTypeInfo(); typeInfo != nil {
-							RegisterAnyCloneType(typeInfo.GetType(elt))
-						}
-						// A value that keeps its handle when boxed keeps it
-						// here too, the same as everywhere else it is stored
-						// in an interface.
-						elementKeepsAnyHandle = writeIntegerConstForAnyBox(out, elt) || writeAnyHandleBoxInnerValue(out, elt) || writeDefinedCollectionOwnedValue(out, elt)
-					}
-					// If the element is already a wrapped variable, unwrap it first.
-					if elementKeepsAnyHandle {
-					} else if ident, ok := elt.(*ast.Ident); ok && ident.Name != "nil" && ident.Name != "_" && ident.Name != "true" && ident.Name != "false" {
-						if _, isRangeVar := rangeLoopVars[ident.Name]; !isRangeVar {
-							if _, isLocalConst := localConstants[ident.Name]; !isLocalConst {
-								out.WriteString("(*")
-								out.WriteString(ident.Name)
-								WriteBorrowMethod(out, false)
-								out.WriteString(".as_ref().unwrap()).clone()")
-							} else {
-								TranspileExpression(out, elt)
-							}
-						} else {
-							TranspileExpression(out, elt)
-						}
-					} else {
-						TranspileExpression(out, elt)
-					}
-					if isEmptyInterfaceType(elemType) {
-						// In a program with goroutines an interface value is
-						// Box<dyn Any + Send + Sync>. Every element has to be
-						// that type, or the slice cannot be copied or ranged.
-						out.WriteString(") as ")
-						out.WriteString(rustAnyTraitObject())
-					} else {
-						out.WriteString(") as Box<dyn ")
-						out.WriteString(interfaceName)
-						out.WriteString(">")
-					}
+					writeInterfaceSliceLiteralElement(out, elt, elemType, interfaceName, wrapInterfaceElements)
 				} else {
 					if elemType == nil && writeArraySliceLiteralElementValueWithSyntaxType(out, elt, arrayType.Elt) {
 						continue
@@ -15251,45 +17866,11 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 						}
 					}
 					if sliceType, ok := typ.Underlying().(*types.Slice); ok {
-						wrapInTypeDefinition := !IsTypeAlias(ident.Name)
-						if wrapInTypeDefinition {
-							out.WriteString(RustTypeNameForUse(ident.Name))
-							out.WriteString("(")
+						newtype := ""
+						if !IsTypeAlias(ident.Name) {
+							newtype = RustTypeNameForUse(ident.Name)
 						}
-						WriteWrapperPrefix(out)
-						values := orderedArrayLiteralValues(e.Elts)
-						multilineSliceLiteral := sliceLiteralShouldUseMultiline(values)
-						sliceLiteralIndent := ""
-						if multilineSliceLiteral {
-							sliceLiteralIndent = currentLineIndent(out)
-							out.WriteString("vec![\n")
-						} else {
-							out.WriteString("vec![")
-						}
-						for i, elt := range values {
-							if multilineSliceLiteral {
-								out.WriteString(sliceLiteralIndent)
-								out.WriteString("    ")
-							} else if i > 0 {
-								out.WriteString(", ")
-							}
-							if elt == nil {
-								out.WriteString(zeroValueForTypesType(sliceType.Elem()))
-							} else if !writeArraySliceLiteralElementValue(out, elt, sliceType.Elem()) && !writeOwnedExpressionValue(out, elt) {
-								TranspileExpression(out, elt)
-							}
-							if multilineSliceLiteral {
-								out.WriteString(",\n")
-							}
-						}
-						if multilineSliceLiteral {
-							out.WriteString(sliceLiteralIndent)
-						}
-						out.WriteString("]")
-						WriteWrapperSuffix(out)
-						if wrapInTypeDefinition {
-							out.WriteString(")")
-						}
+						writeNamedSliceCompositeLiteral(out, e, sliceType, newtype)
 						return
 					}
 				}
@@ -15513,6 +18094,16 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					}
 				}
 			}
+			// A struct with a struct-typed field has a Default of its own,
+			// which gives every field its zero value: an int 0, an array its
+			// zeros, a struct field its own zero. Listing the omitted fields
+			// with Default::default() gave each other field the zero of its
+			// cell, None, as if it were nil.
+			if hasStructFields {
+				if sd, exists := structDefs[ident.Name]; exists && sd.ASTType != nil && structNeedsCustomDefault(sd.ASTType) {
+					hasStructFields = false
+				}
+			}
 			if hasStructFields {
 				// Explicitly initialize struct-typed fields with Some(T::default())
 				if sd, exists := structDefs[ident.Name]; exists && sd.ASTType != nil {
@@ -15559,7 +18150,10 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 								writeLocalStructFieldPrefix()
 								out.WriteString(ToSnakeCase(typeName))
 								out.WriteString(": ")
-								if _, isStruct := structDefs[typeName]; isStruct {
+								// An embedded *T left out is a nil pointer.
+								if _, isPointer := field.Type.(*ast.StarExpr); isPointer {
+									WriteWrappedNone(out)
+								} else if _, isStruct := structDefs[typeName]; isStruct {
 									WriteWrapperPrefix(out)
 									out.WriteString(RustTypeNameForUse(typeName))
 									out.WriteString("::default()")
@@ -15660,7 +18254,13 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 						if typedStructUnder != nil && eltIndex < typedStructUnder.NumFields() {
 							typedFieldType = typedStructUnder.Field(eltIndex).Type()
 						}
-						writeWrappedStructFieldValue(out, e.Elts[eltIndex], field.Type, typedFieldType)
+						var typedField *types.Var
+						if typedStructUnder != nil && eltIndex < typedStructUnder.NumFields() {
+							typedField = typedStructUnder.Field(eltIndex)
+						}
+						if !writeAnonymousStructSliceElemPtrFieldValue(out, e, typedField, e.Elts[eltIndex]) {
+							writeWrappedStructFieldValue(out, e.Elts[eltIndex], field.Type, typedFieldType)
+						}
 						writeAnonymousStructFieldSuffix()
 						eltIndex++
 					}
@@ -15680,33 +18280,51 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 							if typedStructUnder != nil {
 								typedFieldType = findTypesStructFieldType(typedStructUnder, key.Name)
 							}
-							writeWrappedStructFieldValue(out, kv.Value, findStructFieldExpr(structType, key.Name), typedFieldType)
+							var typedField *types.Var
+							if typedStructUnder != nil {
+								typedField = findTypesStructField(typedStructUnder, key.Name)
+							}
+							if !writeAnonymousStructSliceElemPtrFieldValue(out, e, typedField, kv.Value) {
+								writeWrappedStructFieldValue(out, kv.Value, findStructFieldExpr(structType, key.Name), typedFieldType)
+							}
 							writeAnonymousStructFieldSuffix()
 						}
 					}
 				}
 			}
 
-			// Add default values for uninitialized fields
+			// The fields the literal leaves out take their values from the
+			// struct's own Default, Go's zero values: a zero-filled array or 0
+			// where a field cell's Default would be empty, so
+			// struct{ x, y int }{x: 1} equals struct{ x, y int }{1, 0}, as a map
+			// key too. The update syntax builds that Default once.
+			omitsFields := false
 			for fieldIndex, field := range structType.Fields.List {
-				for nameIndex, name := range field.Names {
-					rustFieldName := rustStructFieldName(name, fieldIndex, nameIndex)
-					if !initializedFields[rustFieldName] {
-						writeAnonymousStructFieldPrefix()
-						out.WriteString(rustFieldName)
-						out.WriteString(": ")
-						if nestedStruct, ok := field.Type.(*ast.StructType); ok {
-							// Nested struct field needs Some(StructName::default())
-							nestedName := generateAnonymousStructType(nestedStruct)
-							WriteWrapperPrefix(out)
-							out.WriteString(nestedName)
-							out.WriteString("::default()")
-							WriteWrapperSuffix(out)
-						} else {
-							out.WriteString("Default::default()")
-						}
-						writeAnonymousStructFieldSuffix()
+				if len(field.Names) == 0 {
+					if !initializedFields[ToSnakeCase(getEmbeddedFieldName(field.Type))] {
+						omitsFields = true
 					}
+					continue
+				}
+				for nameIndex, name := range field.Names {
+					if !initializedFields[rustStructFieldName(name, fieldIndex, nameIndex)] {
+						omitsFields = true
+					}
+				}
+			}
+			if omitsFields {
+				if multilineStructLiteral {
+					out.WriteString(structLiteralIndent)
+					out.WriteString("    ..")
+					out.WriteString(typeName)
+					out.WriteString("::default()\n")
+				} else {
+					if needComma {
+						out.WriteString(", ")
+					}
+					out.WriteString("..")
+					out.WriteString(typeName)
+					out.WriteString("::default()")
 				}
 			}
 
@@ -15733,12 +18351,17 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			return
 		}
 		if e.Type != nil {
+			defer enterTypeAssertionCopy(e.Type)()
 			if ifaceName, ok := staticallyKnownInterfaceAssertionRewrapTarget(e); ok {
 				writeStaticallyKnownInterfaceAssertionValue(out, e, ifaceName)
 				return
 			}
 			if ifaceName, _, sourceType, candidates, ok := localInterfaceAssertionTarget(e); ok {
 				writeLocalInterfaceAssertionValue(out, e, ifaceName, sourceType, candidates)
+				return
+			}
+			if iface, sourceType, ok := fmtStringerAssertionTarget(e); ok {
+				writeFmtStringerAssertionValue(out, e, iface, sourceType)
 				return
 			}
 			if sourceType, iface, candidates, ok := anonInterfaceAssertionTarget(e); ok {
@@ -15800,7 +18423,8 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				case "float64":
 					rustType = "f64"
 				default:
-					rustType = ident.Name
+					// A type named Vec or Box is Vec_ or Box_ in Rust.
+					rustType = RustTypeNameForUse(ident.Name)
 				}
 			} else if star, ok := e.Type.(*ast.StarExpr); ok {
 				assertionReturnsPointer = true
@@ -15811,6 +18435,12 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			}
 			if aliasRustType, ok := typeAssertionAliasConcreteRustType(e.Type); ok {
 				rustType = aliasRustType
+			}
+			if typeInfo := GetTypeInfo(); typeInfo != nil && isGoErrorType(typeInfo.GetType(e.Type)) {
+				TrackImport("Error")
+				rustType = "std::string::String"
+				targetIsError = true
+				assertionReturnsPointer = false
 			}
 
 			// Generate type assertion that panics on failure (for single-value context)
@@ -15861,6 +18491,29 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			if writeAnySliceElementAssertionValue(out, e, rustType, assertionReturnsPointer, targetIsError) {
 				return
 			}
+			if !targetKeepsAnyHandle && isBareAnyReferenceExpr(e.X) {
+				// A range value over a []any is the box itself, not a cell,
+				// and a bare interface{} binding refers to the value.
+				out.WriteString("({\n")
+				out.WriteString("        let any_val: ")
+				out.WriteString(rustAnyValueRefType())
+				out.WriteString(" = ")
+				writeBareAnyReferenceValue(out, unwrapParens(e.X).(*ast.Ident))
+				out.WriteString(";\n")
+				out.WriteString("        ")
+				if assertionReturnsPointer {
+					WriteWrapperPrefix(out)
+				}
+				withTypeAssertionFailure(e, "any_val", func() {
+					writeTypeAssertionExpectBareValue(out, "any_val", rustType, targetIsError, targetIsError && typeAssertionSourceIsEmptyInterface(e.X))
+				})
+				if assertionReturnsPointer {
+					WriteWrapperSuffix(out)
+				}
+				out.WriteString("\n")
+				out.WriteString("    })")
+				return
+			}
 			out.WriteString("({\n")
 			out.WriteString("        let val = ")
 			// Check if e.X is an identifier (simple variable)
@@ -15886,7 +18539,14 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				if targetKeepsAnyHandle {
 					writeAnyHandleAssertionExpectBareValue(out, "any_val", anyHandleType)
 				} else {
-					writeTypeAssertionExpectBareValue(out, "any_val", rustType, targetIsError, targetIsError && typeAssertionSourceIsEmptyInterface(e.X))
+					holdsErrorHandle := targetIsError && typeAssertionSourceIsEmptyInterface(e.X)
+					receiver := "any_val"
+					if holdsErrorHandle && programAnyRuntimeOpsEnabled() {
+						// The registry keys the payload by TypeId. A reference to
+						// its Box would identify the container as the dynamic type.
+						receiver = "any_val.as_ref()"
+					}
+					writeTypeAssertionExpectBareValue(out, receiver, rustType, targetIsError, holdsErrorHandle)
 				}
 			})
 			if assertionReturnsPointer {
@@ -16088,13 +18748,21 @@ func writePointerMethodValueBox(out *strings.Builder, sel *ast.SelectorExpr, sig
 	goPtrReceiver := !rawReceiver && methodValueReceiverIsGoPtr(sel.X)
 	goPtrReceiverNeedsMut := goPtrReceiver && methodCallNeedsMutableReceiver(sel)
 	receiverCallSuffix := ""
+	forwardedMutex := isForwardedRWMutexMethodCall(sel)
 	out.WriteString("{ let ")
-	if rawReceiver {
+	if rawReceiver && !forwardedMutex {
 		out.WriteString("mut ")
 	}
 	out.WriteString("__recv = ")
 	writePointerHandleExpression(out, sel.X)
-	out.WriteString("; Box::new(move |")
+	if forwardedMutex {
+		// Go follows the embedded fields to the mutex when the method value
+		// is made, so the value keeps that mutex when one of those fields is
+		// reassigned afterwards: the closure holds the mutex, not the struct.
+		out.WriteString("; let __recv = ")
+		writeForwardedRWMutexFromHandle(out, sel.X, "__recv")
+	}
+	out.WriteString("; " + funcValueConstructor() + "move |")
 	params := sig.Params()
 	for i := 0; i < params.Len(); i++ {
 		if i > 0 {
@@ -16120,14 +18788,35 @@ func writePointerMethodValueBox(out *strings.Builder, sel *ast.SelectorExpr, sig
 		}
 	}
 
-	if rawReceiver {
+	if forwardedMutex {
 		out.WriteString(" { __recv.")
+	} else if rawReceiver {
+		// The closure is Fn: it calls the method on a copy of the
+		// receiver, which shares the receiver's field cells.
+		out.WriteString(" { let mut __recv = __recv.clone(); __recv.")
 	} else if goPtrReceiverNeedsMut {
 		out.WriteString(" { __recv.with_mut(|__recv_value| __recv_value.")
 		receiverCallSuffix = ")"
 	} else if goPtrReceiver {
 		out.WriteString(" { { let __recv_value = __recv.borrow(); (*__recv_value.as_ref().unwrap()).")
 		receiverCallSuffix = " }"
+	} else if methodTakesReceiverHandle(methodFn) {
+		// The method takes the handle it is called on; the call holds no
+		// borrow of it, which the method's own use would conflict with.
+		out.WriteString(" { ")
+		writeReceiverHandleHintedPointer(out, "__recv", true)
+		out.WriteString("unsafe { &mut *__recv_ptr }.")
+	} else if recvType, ok := methodValueReceiverPointeeRustType(sel); ok {
+		// The call holds no borrow of the receiver while the method runs,
+		// as a direct call holds none: the method may run code that reads
+		// the receiver, a callback it is passed, say.
+		out.WriteString(" { let __recv_ptr: *mut ")
+		out.WriteString(recvType)
+		out.WriteString(" = { let mut __recv_guard = __recv")
+		WriteBorrowMethod(out, true)
+		out.WriteString("; __recv_guard.as_mut().unwrap() as *mut ")
+		out.WriteString(recvType)
+		out.WriteString(" }; unsafe { &mut *__recv_ptr }.")
 	} else {
 		out.WriteString(" { (*__recv")
 		WriteBorrowMethod(out, true)
@@ -16154,7 +18843,7 @@ func writeMethodExpressionValueBox(out *strings.Builder, sel *ast.SelectorExpr, 
 		writeMultilineMethodExpressionValueBox(out, sel, sig, boxType)
 		return
 	}
-	out.WriteString("Box::new(move |")
+	out.WriteString(funcValueConstructor() + "move |")
 	params := sig.Params()
 	for i := 0; i < params.Len(); i++ {
 		if i > 0 {
@@ -16204,7 +18893,12 @@ func writeMethodExpressionValueBox(out *strings.Builder, sel *ast.SelectorExpr, 
 				out.WriteString("; __recv_guard.as_ref().unwrap() as *const ")
 			}
 			out.WriteString(recvType)
-			out.WriteString(" }; let __result = unsafe { ")
+			out.WriteString(" }; ")
+			if methodExpressionTakesReceiverHandle(sel) {
+				NeedReceiverHandles()
+				out.WriteString("go_set_receiver_handle(&__recv, __recv_ptr as *const () as usize); ")
+			}
+			out.WriteString("let __result = unsafe { ")
 			if needsMut {
 				out.WriteString("&mut *__recv_ptr")
 			} else {
@@ -16241,7 +18935,7 @@ func methodExpressionValueBoxShouldUseMultiline(sig *types.Signature) bool {
 func writeMultilineMethodExpressionValueBox(out *strings.Builder, sel *ast.SelectorExpr, sig *types.Signature, boxType string) {
 	indent := currentLineIndent(out)
 	params := sig.Params()
-	out.WriteString("Box::new(move |")
+	out.WriteString(funcValueConstructor() + "move |")
 	if params.Len() > 0 {
 		out.WriteString("\n")
 		for i := 0; i < params.Len(); i++ {
@@ -16295,6 +18989,13 @@ func writeMultilineMethodExpressionValueBox(out *strings.Builder, sel *ast.Selec
 		out.WriteString("\n")
 		out.WriteString(indent)
 		out.WriteString("        };\n")
+		if methodExpressionTakesReceiverHandle(sel) {
+			// The method takes the handle it is called on
+			// (receiver_handle.go).
+			NeedReceiverHandles()
+			out.WriteString(indent)
+			out.WriteString("        go_set_receiver_handle(&__recv, __recv_ptr as *const () as usize);\n")
+		}
 		out.WriteString(indent)
 		out.WriteString("        let __result = unsafe { ")
 		if needsMut {
@@ -16360,12 +19061,24 @@ func writeBorrowedMethodExpressionCall(out *strings.Builder, sel *ast.SelectorEx
 	needsMut := methodCallNeedsMutableReceiver(sel)
 	// The result is bound before the block ends: a borrow of __recv in the
 	// block's last expression would outlive __recv (E0597).
-	out.WriteString("{ let __recv = __arg0.clone(); let __result = (*__recv")
-	WriteBorrowMethod(out, needsMut)
-	if needsMut {
-		out.WriteString(".as_mut().unwrap()).")
+	if methodExpressionTakesReceiverHandle(sel) {
+		// The method takes the handle it is called on, and the call holds
+		// no borrow of it (receiver_handle.go).
+		out.WriteString("{ let __recv = __arg0.clone(); ")
+		writeReceiverHandleHintedPointer(out, "__recv", needsMut)
+		if needsMut {
+			out.WriteString("let __result = unsafe { &mut *__recv_ptr }.")
+		} else {
+			out.WriteString("let __result = unsafe { &*__recv_ptr }.")
+		}
 	} else {
-		out.WriteString(".as_ref().unwrap()).")
+		out.WriteString("{ let __recv = __arg0.clone(); let __result = (*__recv")
+		WriteBorrowMethod(out, needsMut)
+		if needsMut {
+			out.WriteString(".as_mut().unwrap()).")
+		} else {
+			out.WriteString(".as_ref().unwrap()).")
+		}
 	}
 	out.WriteString(rustMethodSelectorName(sel))
 	out.WriteString("(")
@@ -16380,7 +19093,17 @@ func writeBorrowedMethodExpressionCall(out *strings.Builder, sel *ast.SelectorEx
 
 func writeFunctionValueBox(out *strings.Builder, ident *ast.Ident, sig *types.Signature) {
 	boxType := signatureToGoParamBoxDynFn(sig)
-	out.WriteString("Box::new(move |")
+	globalFuncVar := isPackageGlobalIdent(ident)
+	if globalFuncVar {
+		// A func-typed package variable is copied where it is read: the
+		// closure calls the func value the variable held then.
+		NeedGoFuncValue()
+		out.WriteString("{ let __global_func = GoFuncValue::go_func_value(&(*")
+		out.WriteString(rustPackageGlobalName(ident.Name))
+		WriteBorrowMethod(out, false)
+		out.WriteString(")); ")
+	}
+	out.WriteString(funcValueConstructor() + "move |")
 	params := sig.Params()
 	for i := 0; i < params.Len(); i++ {
 		if i > 0 {
@@ -16407,15 +19130,8 @@ func writeFunctionValueBox(out *strings.Builder, ident *ast.Ident, sig *types.Si
 	}
 
 	out.WriteString(" { ")
-	if isPackageGlobalIdent(ident) {
-		out.WriteString("{ let __f_ptr: *mut ")
-		out.WriteString(boxType)
-		out.WriteString(" = { let mut __f_guard = ")
-		out.WriteString(rustPackageGlobalName(ident.Name))
-		WriteBorrowMethod(out, true)
-		out.WriteString("; __f_guard.as_mut().unwrap() as *mut ")
-		out.WriteString(boxType)
-		out.WriteString(" }; let __f = unsafe { &mut *__f_ptr }; (*__f)(")
+	if globalFuncVar {
+		out.WriteString("(__global_func.as_ref().expect(\"runtime error: invalid memory address or nil pointer dereference\"))(")
 	} else {
 		out.WriteString(rustFunctionNameForUse(ident.Name))
 		out.WriteString("(")
@@ -16430,11 +19146,11 @@ func writeFunctionValueBox(out *strings.Builder, ident *ast.Ident, sig *types.Si
 		out.WriteString(fmt.Sprintf("__arg%d", i))
 	}
 	out.WriteString(")")
-	if isPackageGlobalIdent(ident) {
-		out.WriteString(" }")
-	}
 	out.WriteString(" }) as ")
 	out.WriteString(boxType)
+	if globalFuncVar {
+		out.WriteString(" }")
+	}
 }
 
 func writeFunctionValueBoxArgument(out *strings.Builder, ident *ast.Ident, paramIndex int) bool {
@@ -16472,7 +19188,7 @@ func writeFunctionValueExpressionBox(out *strings.Builder, expr ast.Expr, sig *t
 		return
 	}
 	boxType := signatureToGoParamBoxDynFn(sig)
-	out.WriteString("Box::new(move |")
+	out.WriteString(funcValueConstructor() + "move |")
 	params := sig.Params()
 	for i := 0; i < params.Len(); i++ {
 		if i > 0 {
@@ -16515,7 +19231,7 @@ func writeMethodValueExpressionBox(out *strings.Builder, sel *ast.SelectorExpr, 
 	boxType := signatureToGoParamBoxDynFn(sig)
 	out.WriteString("{ let mut __recv = ")
 	writeMethodValueReceiverSnapshot(out, sel.X)
-	out.WriteString("; Box::new(move |")
+	out.WriteString("; " + funcValueConstructor() + "move |")
 	params := sig.Params()
 	for i := 0; i < params.Len(); i++ {
 		if i > 0 {
@@ -16541,7 +19257,9 @@ func writeMethodValueExpressionBox(out *strings.Builder, sel *ast.SelectorExpr, 
 		}
 	}
 
-	out.WriteString(" { __recv.")
+	// The closure is Fn: it calls the method on a copy of the receiver
+	// value, as Go's method value does.
+	out.WriteString(" { let mut __recv = __recv.clone(); __recv.")
 	out.WriteString(rustMethodSelectorName(sel))
 	out.WriteString("(")
 	for i := 0; i < params.Len(); i++ {
@@ -16565,6 +19283,11 @@ func writeMethodValueReceiverSnapshot(out *strings.Builder, expr ast.Expr) {
 	}
 	if isExpressionResultBare(expr) {
 		TranspileExpression(out, expr)
+		return
+	}
+	// Rect{2, 5}.Area binds a new value, which has no cell to read.
+	if lit, ok := unwrapParens(expr).(*ast.CompositeLit); ok {
+		TranspileExpression(out, lit)
 		return
 	}
 	out.WriteString("(*")
@@ -16631,6 +19354,65 @@ func isPredeclaredTypeConversionTarget(fun ast.Expr) bool {
 	return obj == nil || isTypeName
 }
 
+// blockEndsDiverging reports whether the last statement of block never
+// finishes: a call to panic, os.Exit or log.Fatal*, or a for loop with no
+// condition and no break.
+func blockEndsDiverging(block *ast.BlockStmt) bool {
+	if block == nil || len(block.List) == 0 {
+		return false
+	}
+	switch last := block.List[len(block.List)-1].(type) {
+	case *ast.ExprStmt:
+		call, ok := unwrapParens(last.X).(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		switch fun := unwrapParens(call.Fun).(type) {
+		case *ast.Ident:
+			return fun.Name == "panic" && isBuiltinIdent(fun)
+		case *ast.SelectorExpr:
+			pkg, ok := fun.X.(*ast.Ident)
+			if !ok {
+				return false
+			}
+			typeInfo := GetTypeInfo()
+			if typeInfo == nil || typeInfo.info == nil {
+				return false
+			}
+			pkgName, ok := typeInfo.info.Uses[pkg].(*types.PkgName)
+			if !ok || pkgName.Imported() == nil {
+				return false
+			}
+			switch pkgName.Imported().Path() {
+			case "os":
+				return fun.Sel.Name == "Exit"
+			case "log":
+				return strings.HasPrefix(fun.Sel.Name, "Fatal") || strings.HasPrefix(fun.Sel.Name, "Panic")
+			}
+		}
+	case *ast.ForStmt:
+		if last.Cond != nil {
+			return false
+		}
+		hasBreak := false
+		ast.Inspect(last.Body, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.BranchStmt:
+				if n.Tok == token.BREAK || n.Tok == token.GOTO {
+					hasBreak = true
+				}
+			}
+			return !hasBreak
+		})
+		return !hasBreak
+	case *ast.BlockStmt:
+		return blockEndsDiverging(last)
+	}
+	return false
+}
+
 // TranspileFuncLit transpiles a function literal (closure)
 func TranspileFuncLit(out *strings.Builder, funcLit *ast.FuncLit) {
 	// Wrap the closure in Arc<Mutex<Option<Box<dyn Fn>>>
@@ -16672,6 +19454,7 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 	oldFunctionHasDefer := currentFunctionHasDefer
 	currentFunctionHasDefer = hasClosureDefer
 	defer func() { currentFunctionHasDefer = oldFunctionHasDefer }()
+	defer enterClosureBody()()
 
 	// Find captured variables
 	captured := capturedVarsForFuncLit(funcLit)
@@ -16766,17 +19549,21 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 	defer func() { currentCaptureRenames = oldCaptureRenames }()
 
 	// Generate the closure wrapped in Box
-	out.WriteString("Box::new(move |")
+	out.WriteString(funcValueConstructor() + "move |")
 
 	// Parameters
 	if funcLit.Type.Params != nil {
 		var params []string
 		paramIndex := 0
 		for _, field := range funcLit.Type.Params.List {
+			_, interfaceRef := funcLitParamInterfaceRef(funcLit, field.Type)
 			for _, name := range field.Names {
 				paramType := funcLitParamTypeToRust(funcLit, field.Type, paramIndex)
 				paramName := RustLocalIdent(name.Name)
-				if blockIdentAssigned(funcLit.Body, name.Name) {
+				if interfaceRef && name.Name != "_" {
+					// The body rebinds the reference as the parameter.
+					paramName = RustLocalIdent(funcLitInterfaceRefParamName(name.Name))
+				} else if blockIdentAssigned(funcLit.Body, name.Name) {
 					paramName = "mut " + paramName
 				}
 				params = append(params, paramName+": "+paramType)
@@ -16816,6 +19603,11 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 			out.WriteString("(" + strings.Join(retTypes, ", ") + ")")
 		}
 		out.WriteString(" ")
+	} else if blockEndsDiverging(funcLit.Body) {
+		// A body that ends in panic has type !, and since Rust 1.100 a
+		// closure with no annotation infers ! as its return type, which is
+		// not FnMut(). The annotation keeps it a closure returning ().
+		out.WriteString("-> () ")
 	}
 
 	if vt := GetVarTable(); vt != nil {
@@ -16882,6 +19674,8 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 
 	// Body
 	out.WriteString("{\n")
+	writeFuncLitInterfaceRefRebinds(out, funcLit)
+	writeFuncLitMutableCaptureShadows(out, funcLit, captured, captureRenames, assignedInlineCaptures)
 	if hasClosureDefer {
 		out.WriteString("        " + deferStackDecl() + "\n")
 	}
@@ -16915,6 +19709,7 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 		beginPanicRecoverCatch(out, "        ")
 	}
 	if funcLit.Body != nil {
+		var restoreCaptureShadows []func()
 		for i, stmt := range funcLit.Body.List {
 			out.WriteString("        ") // Indent for closure body
 			if i == len(funcLit.Body.List)-1 {
@@ -16923,6 +19718,10 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 				TranspileStatementSimple(out, stmt, funcLit.Type, nil)
 			}
 			out.WriteString("\n")
+			restoreCaptureShadows = append(restoreCaptureShadows, suppressCaptureRenamesDeclaredBy(stmt))
+		}
+		for i := len(restoreCaptureShadows) - 1; i >= 0; i-- {
+			restoreCaptureShadows[i]()
 		}
 		writeFuncLitReceiverCaptureStateWritebacks(out, captureRenames, assignedInlineCaptures)
 		if hasClosureDefer {
@@ -16998,7 +19797,144 @@ func funcLitParamTypeToRust(funcLit *ast.FuncLit, defaultType ast.Expr, paramInd
 		NeedSliceElemPtr()
 		return "GoPtr<" + goPtrResultElemRustType(info) + ">"
 	}
+	if ifaceName, ok := funcLitParamInterfaceRef(funcLit, defaultType); ok {
+		return rustLocalInterfaceParamBare(ifaceName)
+	}
 	return GoTypeToRustParam(defaultType)
+}
+
+// funcLitParamInterfaceRef reports whether a function literal's parameter of
+// type paramType is a reference to the trait object of an interface another
+// package translated, as context.Context: a func type takes such a parameter
+// by reference (goTypesFunctionParamTypeToRust), so the literal does too, and
+// its body rebinds the parameter to a copy of the interface value
+// (writeFuncLitInterfaceRefRebinds).
+func funcLitParamInterfaceRef(funcLit *ast.FuncLit, paramType ast.Expr) (string, bool) {
+	declPkg, ok := funcLitsOfImportedFuncTypes[funcLit]
+	if !ok {
+		return "", false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || paramType == nil {
+		return "", false
+	}
+	typ := typeInfo.GetType(paramType)
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Pkg() == declPkg {
+		// The func type's own package takes its own interfaces as their
+		// handles.
+		return "", false
+	}
+	if _, isLocal := localNamedInterfaceTypeNameFromTypes(typ); isLocal {
+		return "", false
+	}
+	return transpiledNamedInterfaceTypeNameFromTypes(typ)
+}
+
+// funcLitsOfImportedFuncTypes are the function literals of the file being
+// written that become a value of a named func type another translated
+// package declares, such as event.Exporter for func(context.Context)
+// context.Context, with the package that declares it. That package writes
+// the type with go/types, taking an interface of a third package by
+// reference (goTypesFunctionParamTypeToRust).
+var funcLitsOfImportedFuncTypes = map[*ast.FuncLit]*types.Package{}
+
+// registerFuncLitsOfImportedFuncTypes finds them: a literal passed as an
+// argument, or assigned, where such a type is expected.
+func registerFuncLitsOfImportedFuncTypes(file *ast.File) {
+	funcLitsOfImportedFuncTypes = map[*ast.FuncLit]*types.Package{}
+	typeInfo := GetTypeInfo()
+	if file == nil || typeInfo == nil || typeInfo.pkg == nil {
+		return
+	}
+	record := func(expr ast.Expr, expected types.Type) {
+		funcLit, ok := unwrapParens(expr).(*ast.FuncLit)
+		if !ok || expected == nil {
+			return
+		}
+		named, ok := types.Unalias(expected).(*types.Named)
+		if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Pkg() == typeInfo.pkg {
+			return
+		}
+		if _, ok := named.Underlying().(*types.Signature); !ok {
+			return
+		}
+		if isStubBackedStdlibPackagePath(named.Obj().Pkg().Path()) {
+			return
+		}
+		funcLitsOfImportedFuncTypes[funcLit] = named.Obj().Pkg()
+	}
+	ast.Inspect(file, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.CallExpr:
+			// A call into a stubbed external package has no type.
+			funType := typeInfo.GetType(n.Fun)
+			if funType == nil {
+				return true
+			}
+			sig, ok := funType.Underlying().(*types.Signature)
+			if !ok {
+				return true
+			}
+			for i, arg := range n.Args {
+				var param types.Type
+				switch {
+				case sig.Variadic() && i >= sig.Params().Len()-1:
+					if slice, ok := sig.Params().At(sig.Params().Len() - 1).Type().(*types.Slice); ok {
+						param = slice.Elem()
+					}
+				case i < sig.Params().Len():
+					param = sig.Params().At(i).Type()
+				}
+				record(arg, param)
+			}
+		case *ast.AssignStmt:
+			if len(n.Lhs) == len(n.Rhs) {
+				for i, rhs := range n.Rhs {
+					record(rhs, typeInfo.GetType(n.Lhs[i]))
+				}
+			}
+		}
+		return true
+	})
+}
+
+// funcLitInterfaceRefParamName is the name of the reference parameter that a
+// function literal's body rebinds as the parameter name.
+func funcLitInterfaceRefParamName(name string) string {
+	return "__go_ref_" + name
+}
+
+// writeFuncLitInterfaceRefRebinds rebinds each parameter of funcLit that it
+// takes by reference to a new interface value holding a copy of the value
+// the reference reaches, the parameter's own handle.
+func writeFuncLitInterfaceRefRebinds(out *strings.Builder, funcLit *ast.FuncLit) {
+	if funcLit == nil || funcLit.Type == nil || funcLit.Type.Params == nil {
+		return
+	}
+	for _, field := range funcLit.Type.Params.List {
+		ifaceName, ok := funcLitParamInterfaceRef(funcLit, field.Type)
+		if !ok {
+			continue
+		}
+		for _, name := range field.Names {
+			if name.Name == "_" {
+				continue
+			}
+			rustName := RustLocalIdent(name.Name)
+			out.WriteString("        let mut ")
+			out.WriteString(rustName)
+			out.WriteString(" = ")
+			out.WriteString(GetOuterWrapperType())
+			out.WriteString("::new(")
+			out.WriteString(GetInnerWrapperType())
+			out.WriteString("::new(Some(")
+			out.WriteString(RustLocalIdent(funcLitInterfaceRefParamName(name.Name)))
+			out.WriteString(".__go_clone_box_")
+			out.WriteString(traitMethodSuffix(ifaceName))
+			out.WriteString("())));\n")
+		}
+	}
 }
 
 func funcLitReturnTypeForSlot(defaultType ast.Expr, slot int, overrides map[int]funcLitReturnOverride) string {
@@ -17081,10 +20017,7 @@ func funcLitResultTypes(funcLit *ast.FuncLit) []types.Type {
 
 func generateFuncLitClosureType(funcLit *ast.FuncLit) string {
 	if funcLit == nil || funcLit.Type == nil {
-		if NeedsConcurrentWrapper() {
-			return "Box<dyn FnMut() -> () + Send + Sync>"
-		}
-		return "Box<dyn FnMut() -> ()>"
+		return funcValueRustType("", "()")
 	}
 	funcType := funcLit.Type
 	var paramTypes []string
@@ -17123,10 +20056,7 @@ func generateFuncLitClosureType(funcLit *ast.FuncLit) string {
 	}
 
 	paramsStr := strings.Join(paramTypes, ", ")
-	if NeedsConcurrentWrapper() {
-		return fmt.Sprintf("Box<dyn FnMut(%s) -> %s + Send + Sync>", paramsStr, returnType)
-	}
-	return fmt.Sprintf("Box<dyn FnMut(%s) -> %s>", paramsStr, returnType)
+	return funcValueRustType(paramsStr, returnType)
 }
 
 func generateFuncLitClosureTypeWithResultOverrides(funcLit *ast.FuncLit, overrides map[int]funcLitReturnOverride) string {
@@ -17178,10 +20108,7 @@ func generateFuncLitClosureTypeWithResultOverrides(funcLit *ast.FuncLit, overrid
 	}
 
 	paramsStr := strings.Join(paramTypes, ", ")
-	if NeedsConcurrentWrapper() {
-		return fmt.Sprintf("Box<dyn FnMut(%s) -> %s + Send + Sync>", paramsStr, returnType)
-	}
-	return fmt.Sprintf("Box<dyn FnMut(%s) -> %s>", paramsStr, returnType)
+	return funcValueRustType(paramsStr, returnType)
 }
 
 func functionBoxTypeForCallTarget(expr ast.Expr) string {
@@ -17195,6 +20122,11 @@ func functionBoxTypeForCallTarget(expr ast.Expr) string {
 		if vt := GetVarTable(); vt != nil {
 			if info := vt.Lookup(ident.Name); info != nil {
 				rustType := strings.TrimPrefix(info.RustType, "&")
+				// A named function type ("type Op func(*Bank) error") is
+				// the wrapped cell; the call goes through the Box inside.
+				if boxType, ok := FunctionTypeAliasBox(rustType); ok {
+					return boxType
+				}
 				if isFunctionValueRustType(rustType) {
 					return rustType
 				}
@@ -17251,7 +20183,7 @@ func functionBoxTypeFromTrackedMapValueRustType(rustType string) (string, bool) 
 			return name, true
 		}
 	}
-	if start := strings.Index(rustType, "Box<dyn Fn"); start >= 0 {
+	if start := funcValueRustTypeIndex(rustType); start >= 0 {
 		return balancedRustTypeAt(rustType, start)
 	}
 	return "", false
@@ -17294,13 +20226,15 @@ func writeFunctionPointerDerefCallTarget(out *strings.Builder, star *ast.StarExp
 	boxType := functionBoxTypeForCallTarget(star)
 	out.WriteString("{ let __f_holder = ")
 	TranspileExpressionContext(out, star.X, LValue)
-	out.WriteString(".clone(); let __f_ptr: *mut ")
-	out.WriteString(boxType)
-	out.WriteString(" = { let mut __f_guard = __f_holder")
-	WriteBorrowMethod(out, true)
-	out.WriteString("; __f_guard.as_mut().unwrap() as *mut ")
-	out.WriteString(boxType)
-	out.WriteString(" }; let __f = unsafe { &mut *__f_ptr }; (*__f)")
+	if ident, ok := unwrapParens(star.X).(*ast.Ident); ok && isGoPtrIdent(ident) {
+		// A GoPtr to the function's cell, as from (*F)(unsafe.Pointer):
+		// the call goes through the cell it points to.
+		out.WriteString(".borrow().expect(\"invalid memory address or nil pointer dereference\")")
+	} else {
+		out.WriteString(".clone()")
+	}
+	out.WriteString("; ")
+	writeFuncValueCallTarget(out, "__f_holder", boxType)
 	return true
 }
 
@@ -17318,6 +20252,11 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 	if writeNamedPointerNilConversion(out, call) {
 		return
 	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if named, ok := types.Unalias(typeInfo.GetType(call.Fun)).(*types.Named); ok && writeNamedBoolConstantForExpected(out, call.Args[0], named) {
+			return
+		}
+	}
 
 	if target, ok := typedPointerTypeConversionTarget(call); ok {
 		writePointerTypeConversion(out, target, call.Args[0])
@@ -17334,13 +20273,28 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 	if writeNamedSliceNilConversion(out, call) {
 		return
 	}
+	if writeNamedMapNilConversion(out, call) {
+		return
+	}
+	if writeNamedMapTypeConversion(out, call) {
+		return
+	}
 	if writeNamedSliceTypeConversion(out, call) {
+		return
+	}
+	if writeNamedArrayTypeConversion(out, call) {
 		return
 	}
 	if writeUnnamedSliceTypeConversionFromNamedSlice(out, call) {
 		return
 	}
+	if writeUnnamedMapTypeConversionFromNamedMap(out, call) {
+		return
+	}
 	if writeTypedNilConversion(out, call) {
+		return
+	}
+	if writeInterfaceNilConversion(out, call) {
 		return
 	}
 	if writeTranspiledInterfaceTypeConversion(out, call) {
@@ -17365,6 +20319,15 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 
 			switch elemType {
 			case "byte", "uint8":
+				if typeInfo := GetTypeInfo(); typeInfo != nil && goTypeParamHasStringByteSliceConstraint(typeInfo.GetType(call.Args[0])) {
+					// []byte(s) of a []byte | string type parameter.
+					NeedGoByteSequence()
+					WriteWrapperPrefix(out)
+					writeGoByteSequenceReceiver(out, call.Args[0])
+					out.WriteString(".go_to_bytes()")
+					WriteWrapperSuffix(out)
+					return
+				}
 				// []byte(string) conversion
 				WriteWrapperPrefix(out)
 				writeStringConversionSource(out, call.Args[0])
@@ -17488,13 +20451,19 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 			}
 		}
 		WriteWrapperPrefix(out)
+		if writeFmtStringerAnyBox(out, arg) {
+			WriteWrapperSuffix(out)
+			return
+		}
 		out.WriteString("Box::new(")
 		if typeInfo != nil {
 			RegisterAnyCloneType(typeInfo.GetType(arg))
 		}
 		// any(x) boxes x the way every other conversion to an interface
 		// does: a value that keeps its handle when boxed keeps it here too.
-		if writeAnyHandleBoxInnerValue(out, arg) || writeDefinedCollectionOwnedValue(out, arg) {
+		if writeAnyHandleBoxInnerValue(out, arg) || writeDefinedCollectionOwnedValue(out, arg) || writeIntegerConstForAnyBox(out, arg) || writeRangeVarForAnyBox(out, arg) {
+		} else if ident, ok := arg.(*ast.Ident); ok && rangeVarIsUncelled(ident) && writeOwnedRangeValue(out, ident) {
+			// A range variable that has no cell is copied as it is.
 		} else if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
 			out.WriteString("(*")
 			out.WriteString(RustIdentForUse(ident))
@@ -17543,7 +20512,16 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 							// []byte to string
 							WriteWrapperPrefix(out)
 							out.WriteString(stringFromUTF8Open())
-							writeUnwrappedSliceClone(out, arg)
+							if isNamedSliceExpression(arg) {
+								// A defined []byte type holds the slice inside it.
+								out.WriteString("{ let __bytes = ")
+								writeNamedSliceInnerHandleClone(out, arg)
+								out.WriteString("; let __bytes_guard = __bytes")
+								WriteBorrowMethod(out, false)
+								out.WriteString("; let __bytes_value = __bytes_guard.as_ref().cloned().unwrap_or_default(); __bytes_value }")
+							} else {
+								writeUnwrappedSliceCloneOrEmpty(out, arg)
+							}
 							out.WriteString(stringFromUTF8Close())
 							WriteWrapperSuffix(out)
 							return
@@ -17589,7 +20567,7 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 				out.WriteString("(*")
 				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
-				out.WriteString(".as_ref().unwrap()).iter().map(|&c| char::from_u32(c as u32).unwrap()).collect::<String>()")
+				out.WriteString(".as_ref().unwrap()).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\\u{FFFD}')).collect::<String>()")
 				WriteWrapperSuffix(out)
 				return
 			case "u8":
@@ -17748,6 +20726,115 @@ func writeComplexToComplexConversion(out *strings.Builder, arg ast.Expr, targetC
 	return true
 }
 
+// writeComplexConstant writes a constant of a complex type, such as 1i,
+// 3+4i or a constant 1 that go/types converts for a complex operand, as a
+// num::Complex: Rust has no imaginary literals.
+func writeComplexConstant(out *strings.Builder, expr ast.Expr) bool {
+	// complex(1, 2) is a call, whose result is written in a cell; a
+	// constant's name is the Rust constant.
+	switch expr.(type) {
+	case *ast.BasicLit, *ast.BinaryExpr, *ast.UnaryExpr, *ast.ParenExpr:
+	default:
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.GetType(expr) == nil {
+		return false
+	}
+	basic, ok := types.Unalias(typeInfo.GetType(expr)).Underlying().(*types.Basic)
+	if !ok {
+		return false
+	}
+	component := ""
+	switch basic.Kind() {
+	case types.Complex64:
+		component = "f32"
+	case types.Complex128, types.UntypedComplex:
+		component = "f64"
+	default:
+		return false
+	}
+	value, ok := constExpressionValue(expr)
+	if !ok {
+		return false
+	}
+	var re, im strings.Builder
+	if !writeRustFloatLiteral(&re, constant.Real(value)) || !writeRustFloatLiteral(&im, constant.Imag(value)) {
+		return false
+	}
+	TrackImport("num::Complex")
+	out.WriteString("num::Complex::<" + component + ">::new(" + re.String() + " as " + component + ", " + im.String() + " as " + component + ")")
+	return true
+}
+
+// writeComplexConstantOperandBinary writes arithmetic or a comparison of
+// complex numbers with a constant operand. go/types gives the constant the
+// complex type, but it is written as the number it is: z + 1 is
+// z + num::Complex::new(1.0, 0.0), as num::Complex adds only a Complex.
+func writeComplexConstantOperandBinary(out *strings.Builder, e *ast.BinaryExpr) bool {
+	switch e.Op {
+	case token.ADD, token.SUB, token.MUL, token.QUO, token.EQL, token.NEQ:
+	default:
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	_, xConst := constExpressionValue(e.X)
+	_, yConst := constExpressionValue(e.Y)
+	if xConst == yConst {
+		return false
+	}
+	component := ""
+	for _, operand := range []ast.Expr{e.X, e.Y} {
+		if typeInfo.GetType(operand) == nil {
+			continue
+		}
+		basic, ok := types.Unalias(typeInfo.GetType(operand)).Underlying().(*types.Basic)
+		if !ok {
+			continue
+		}
+		switch basic.Kind() {
+		case types.Complex64:
+			component = "f32"
+		case types.Complex128:
+			component = "f64"
+		}
+	}
+	if component == "" {
+		return false
+	}
+	TrackImport("num::Complex")
+	writeOperand := func(w *strings.Builder, operand ast.Expr) bool {
+		value, ok := constExpressionValue(operand)
+		if !ok {
+			w.WriteString("(")
+			writeComplexConversionSourceValue(w, operand)
+			w.WriteString(")")
+			return true
+		}
+		var re, im strings.Builder
+		if !writeRustFloatLiteral(&re, constant.Real(value)) || !writeRustFloatLiteral(&im, constant.Imag(value)) {
+			return false
+		}
+		w.WriteString("num::Complex::<" + component + ">::new(" + re.String() + " as " + component + ", " + im.String() + " as " + component + ")")
+		return true
+	}
+	var written strings.Builder
+	written.WriteString("(")
+	if !writeOperand(&written, e.X) {
+		return false
+	}
+	written.WriteString(" " + e.Op.String() + " ")
+	if !writeOperand(&written, e.Y) {
+		return false
+	}
+	written.WriteString(")")
+	out.WriteString(written.String())
+	return true
+}
+
 func writeComplexConversionSourceValue(out *strings.Builder, arg ast.Expr) {
 	typeInfo := GetTypeInfo()
 	if typeInfo != nil && typeInfo.ReturnsWrappedValue(arg) {
@@ -17841,6 +20928,24 @@ func writeTypedNilConversion(out *strings.Builder, call *ast.CallExpr) bool {
 	return true
 }
 
+// writeInterfaceNilConversion writes error(nil) and any(nil): the cell of
+// an interface value that holds nothing.
+func writeInterfaceNilConversion(out *strings.Builder, call *ast.CallExpr) bool {
+	targetType, ok := typedNilConversionTargetType(call)
+	if !ok {
+		return false
+	}
+	if isEmptyInterfaceType(targetType) {
+		writeEmptyInterfaceCallArgumentValue(out, call.Args[0])
+		return true
+	}
+	if types.Identical(targetType, types.Universe.Lookup("error").Type()) {
+		writeTypedWrappedNone(out, goTypesTypeToRust(targetType))
+		return true
+	}
+	return false
+}
+
 func writeNamedPointerNilConversion(out *strings.Builder, call *ast.CallExpr) bool {
 	if call == nil || len(call.Args) != 1 {
 		return false
@@ -17902,6 +21007,116 @@ func writeNamedSliceNilConversion(out *strings.Builder, call *ast.CallExpr) bool
 	return true
 }
 
+// writeNamedMapNilConversion writes M(nil) of a named map type M: the
+// newtype around a nil map handle.
+func writeNamedMapNilConversion(out *strings.Builder, call *ast.CallExpr) bool {
+	targetType, ok := typedNilConversionType(call)
+	if !ok {
+		return false
+	}
+	named, mapType, ok := namedMapTypeFromType(targetType)
+	if !ok {
+		return false
+	}
+	out.WriteString(goTypesNamedTypeToRust(named))
+	out.WriteString("(")
+	writeTypedWrappedNone(out, goTypesTypeToRust(mapType))
+	out.WriteString(")")
+	return true
+}
+
+// writeNamedMapTypeConversion writes Lists(o), for a map type Lists defined
+// in this package and o a map of another type with the same underlying type,
+// as a Lists holding o's own map handle: the two share the map, as they do
+// in Go.
+func writeNamedMapTypeConversion(out *strings.Builder, call *ast.CallExpr) bool {
+	if call == nil || len(call.Args) != 1 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	targetNamed, _, ok := namedMapTypeFromType(typeInfo.GetType(call))
+	if !ok || targetNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	sourceType := typeInfo.GetType(call.Args[0])
+	if sourceType == nil {
+		out.WriteString("unimplemented!(\"type info required for named map conversion\")")
+		return true
+	}
+	if _, ok := types.Unalias(sourceType).Underlying().(*types.Map); !ok {
+		return false
+	}
+	out.WriteString(goTypesNamedTypeToRust(targetNamed))
+	out.WriteString("(")
+	if !writeNamedMapInnerHandleClone(out, call.Args[0]) {
+		writePlainMapHandleForNamedMapConversion(out, call.Args[0], typeInfo)
+	}
+	out.WriteString(")")
+	return true
+}
+
+// writePlainMapHandleForNamedMapConversion writes the handle of the map expr
+// of an unnamed map type, shared with expr.
+func writePlainMapHandleForNamedMapConversion(out *strings.Builder, expr ast.Expr, typeInfo *TypeInfo) {
+	expr = unwrapParens(expr)
+	if _, ok := pointerToMapDerefTarget(expr); ok {
+		// M(*p) for a *map[K]V: the map p points at.
+		writeMapHandleCloneForOp(out, expr)
+		return
+	}
+	switch expr.(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone()")
+		return
+	}
+	if index, ok := expr.(*ast.IndexExpr); ok && isExpressionResultBare(index) && !indexExpressionResultKeepsHandle(index, typeInfo) {
+		// An array or slice of maps holds them bare (#318): the map
+		// goes into a cell of its own.
+		WriteWrapperPrefix(out)
+		TranspileExpression(out, expr)
+		WriteWrapperSuffix(out)
+		return
+	}
+	TranspileExpression(out, expr)
+}
+
+// writeNamedArrayTypeConversion writes T(x) for T a defined array type
+// of this package and x a value of another defined array type: a new cell
+// holding a copy of the array x holds, as T is the array's cell (#393).
+func writeNamedArrayTypeConversion(out *strings.Builder, call *ast.CallExpr) bool {
+	if call == nil || len(call.Args) != 1 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	targetNamed, _, ok := namedArrayTypeFromType(typeInfo.GetType(call))
+	if !ok || targetNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	sourceNamed, sourceArray, ok := namedArrayTypeFromType(typeInfo.GetType(call.Args[0]))
+	if !ok || sourceNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	out.WriteString(goTypesNamedTypeToRust(targetNamed))
+	out.WriteString("(")
+	WriteWrapperPrefix(out)
+	out.WriteString("{ let __array_holder = ")
+	writeNamedArrayInnerHandleClone(out, call.Args[0])
+	out.WriteString("; let __array_value = (*__array_holder")
+	WriteBorrowMethod(out, false)
+	// Go's copy of each element: a struct's fields are copied, not shared.
+	out.WriteString(".as_ref().unwrap())" + goValueCopyCallForType(sourceArray) + "; __array_value }")
+	WriteWrapperSuffix(out)
+	out.WriteString(")")
+	return true
+}
+
 func writeNamedSliceTypeConversion(out *strings.Builder, call *ast.CallExpr) bool {
 	if call == nil || len(call.Args) != 1 {
 		return false
@@ -17917,6 +21132,38 @@ func writeNamedSliceTypeConversion(out *strings.Builder, call *ast.CallExpr) boo
 	sourceType := typeInfo.GetType(call.Args[0])
 	if sourceType == nil {
 		out.WriteString("unimplemented!(\"type info required for named slice conversion\")")
+		return true
+	}
+	if basic, ok := types.Unalias(sourceType).Underlying().(*types.Basic); ok && basic.Info()&types.IsString != 0 {
+		// Bytes("xyz") for type Bytes []byte, or Runes("xyz") for a []rune:
+		// the string's bytes or runes, as []byte(s) and []rune(s) give them.
+		elem, ok := targetNamed.Underlying().(*types.Slice)
+		if !ok {
+			return false
+		}
+		elemBasic, ok := types.Unalias(elem.Elem()).(*types.Basic)
+		if !ok {
+			return false
+		}
+		var conversion string
+		switch elemBasic.Kind() {
+		case types.Byte:
+			conversion = ".as_bytes()" + sliceToVecMethod()
+		case types.Rune:
+			conversion = ".chars().map(|c| c as i32).collect::<Vec<_>>()"
+		default:
+			return false
+		}
+		out.WriteString(goTypesNamedTypeToRust(targetNamed))
+		out.WriteString("(")
+		WriteWrapperPrefix(out)
+		// A defined string type ("type Text string") holds its String.
+		if !writeNamedStringNewtypeInnerValue(out, call.Args[0]) {
+			writeStringConversionSource(out, call.Args[0])
+		}
+		out.WriteString(conversion)
+		WriteWrapperSuffix(out)
+		out.WriteString(")")
 		return true
 	}
 	if _, ok := types.Unalias(sourceType).Underlying().(*types.Slice); !ok {
@@ -17961,6 +21208,34 @@ func writeUnnamedSliceTypeConversionFromNamedSlice(out *strings.Builder, call *a
 	}
 	writeNamedSliceInnerHandleClone(out, call.Args[0])
 	return true
+}
+
+// writeUnnamedMapTypeConversionFromNamedMap writes map[K]V(o), for o of a
+// defined map type, as o's own map handle, which the result shares with o.
+func writeUnnamedMapTypeConversionFromNamedMap(out *strings.Builder, call *ast.CallExpr) bool {
+	if call == nil || len(call.Args) != 1 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	targetType := typeInfo.GetType(call)
+	if targetType == nil {
+		return false
+	}
+	if _, ok := types.Unalias(targetType).(*types.Map); !ok {
+		return false
+	}
+	sourceType := typeInfo.GetType(call.Args[0])
+	if sourceType == nil {
+		out.WriteString("unimplemented!(\"type info required for unnamed map conversion\")")
+		return true
+	}
+	if _, _, ok := namedMapTypeFromType(sourceType); !ok {
+		return false
+	}
+	return writeNamedMapInnerHandleClone(out, call.Args[0])
 }
 
 func writePlainSliceHandleForNamedSliceConversion(out *strings.Builder, expr ast.Expr) {
@@ -18152,8 +21427,14 @@ func writePointerTypeConversion(out *strings.Builder, target ast.Expr, source as
 	if typeInfo != nil && writeNamedScalarPointerTypeConversion(out, target, source, typeInfo) {
 		return
 	}
+	if typeInfo != nil && writeNamedArrayPointerTypeConversion(out, target, source, typeInfo) {
+		return
+	}
 	if typeInfo != nil && source != nil && isUnsafePointerLikeType(typeInfo.GetType(source)) {
 		writePointerTypeConversionFromUnsafePointer(out, target, source)
+		return
+	}
+	if writeSamePointeePointerConversion(out, target, source) {
 		return
 	}
 	WriteWrapperPrefix(out)
@@ -18162,20 +21443,56 @@ func writePointerTypeConversion(out *strings.Builder, target ast.Expr, source as
 	WriteWrapperSuffix(out)
 }
 
+// writeNamedArrayPointerTypeConversion writes (*T)(p) for T and the type
+// p points at two defined array types over one array type, as the runtime's
+// (*pageBits)(b) of a b *pallocBits: a pointer to a T around the array cell
+// p's value holds, so a write through either pointer reaches the other.
+func writeNamedArrayPointerTypeConversion(out *strings.Builder, target ast.Expr, source ast.Expr, typeInfo *TypeInfo) bool {
+	targetType, ok := typeInfoTypeForTypeExpr(target)
+	if !ok {
+		return false
+	}
+	targetNamed, targetArray, ok := namedArrayTypeFromType(targetType)
+	if !ok || targetNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	sourcePtr, ok := types.Unalias(typeInfo.GetType(source)).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	sourceNamed, sourceArray, ok := namedArrayTypeFromType(sourcePtr.Elem())
+	if !ok || sourceNamed.Obj().Pkg() != typeInfo.pkg || types.Identical(sourceNamed, targetNamed) || !types.Identical(sourceArray, targetArray) {
+		return false
+	}
+	writeResult := func(inner func()) {
+		WriteWrapperPrefix(out)
+		out.WriteString(goTypesNamedTypeToRust(targetNamed))
+		out.WriteString("(")
+		inner()
+		out.WriteString(")")
+		WriteWrapperSuffix(out)
+	}
+	if ident, ok := unwrapParens(source).(*ast.Ident); ok && isCurrentReceiverIdent(ident) && !currentReceiverRustAliasIsPointerHandle {
+		// A pointer method's receiver is the array's newtype itself.
+		writeResult(func() { writeNamedArrayInnerHandleClone(out, source) })
+		return true
+	}
+	// A nil p converts to a nil pointer without reading through p.
+	out.WriteString("{ let __named_array_source = ")
+	writePointerHandleExpression(out, source)
+	out.WriteString("; let __named_array_guard = __named_array_source")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; match __named_array_guard.as_ref() { Some(__named_array_value) => ")
+	writeResult(func() { out.WriteString("__named_array_value.0.clone()") })
+	out.WriteString(", None => ")
+	writeTypedWrappedNone(out, goTypesNamedTypeToRust(targetNamed))
+	out.WriteString(" } }")
+	return true
+}
+
 func writeNamedScalarPointerTypeConversion(out *strings.Builder, target ast.Expr, source ast.Expr, typeInfo *TypeInfo) bool {
 	targetType, ok := typeInfoTypeForTypeExpr(target)
 	if !ok || targetType == nil {
-		return false
-	}
-	targetNamed, ok := types.Unalias(targetType).(*types.Named)
-	if !ok || targetNamed.Obj() == nil {
-		return false
-	}
-	if _, ok := LookupTypeDefinition(targetNamed.Obj().Name()); !ok {
-		return false
-	}
-	targetBasic, ok := types.Unalias(targetNamed.Underlying()).(*types.Basic)
-	if !ok || targetBasic.Kind() == types.Invalid {
 		return false
 	}
 	sourceType := typeInfo.GetType(source)
@@ -18186,18 +21503,92 @@ func writeNamedScalarPointerTypeConversion(out *strings.Builder, target ast.Expr
 	if !ok {
 		return false
 	}
-	sourceBasic, ok := types.Unalias(sourcePtr.Elem()).(*types.Basic)
+	targetNamed, targetIsNewtype := namedBasicCellNewtype(targetType)
+	sourceNamed, sourceIsNewtype := namedBasicCellNewtype(sourcePtr.Elem())
+	if !targetIsNewtype && !sourceIsNewtype {
+		return false
+	}
+	targetBasic, ok := types.Unalias(targetType).Underlying().(*types.Basic)
+	if !ok || targetBasic.Kind() == types.Invalid {
+		return false
+	}
+	sourceBasic, ok := types.Unalias(sourcePtr.Elem()).Underlying().(*types.Basic)
 	if !ok || !types.Identical(targetBasic, sourceBasic) {
 		return false
 	}
+	if sourceNamed != nil && targetNamed != nil && types.Identical(sourceNamed, targetNamed) {
+		return false
+	}
 
-	WriteWrapperPrefix(out)
-	out.WriteString(goTypesNamedTypeToRust(targetNamed))
-	out.WriteString("(")
+	if !sourceIsNewtype {
+		// (*intValue)(p) for a p of type *int: the newtype holds p's cell.
+		WriteWrapperPrefix(out)
+		out.WriteString(goTypesNamedTypeToRust(targetNamed))
+		out.WriteString("(")
+		writePointerHandleExpression(out, source)
+		out.WriteString(")")
+		WriteWrapperSuffix(out)
+		return true
+	}
+	// (*durationValue)(p) for a p of type *time.Duration, and back: both
+	// newtypes hold a cell of the same number, so the result holds p's.
+	// (*int64)(d) is that cell itself.
+	writeResult := func(cell string) {
+		if !targetIsNewtype {
+			out.WriteString(cell)
+			return
+		}
+		WriteWrapperPrefix(out)
+		out.WriteString(goTypesNamedTypeToRust(targetNamed))
+		out.WriteString("(")
+		out.WriteString(cell)
+		out.WriteString(")")
+		WriteWrapperSuffix(out)
+	}
+	if ident, ok := unwrapParens(source).(*ast.Ident); ok && isCurrentReceiverIdent(ident) && !currentReceiverRustAliasIsPointerHandle {
+		// A pointer method's receiver is the newtype itself.
+		writeResult(currentReceiverRustName() + ".0.clone()")
+		return true
+	}
+	out.WriteString("{ let __newtype_source = ")
 	writePointerHandleExpression(out, source)
-	out.WriteString(")")
-	WriteWrapperSuffix(out)
+	out.WriteString("; let __newtype_guard = __newtype_source")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; match __newtype_guard.as_ref() { Some(__newtype_value) => ")
+	writeResult("__newtype_value.0.clone()")
+	out.WriteString(", None => ")
+	if targetIsNewtype {
+		writeTypedWrappedNone(out, goTypesNamedTypeToRust(targetNamed))
+	} else {
+		writeTypedWrappedNone(out, goTypesTypeToRust(targetBasic))
+	}
+	out.WriteString(" } }")
 	return true
+}
+
+// namedBasicCellNewtype reports whether typ is a named number, string or bool
+// whose Rust type is a newtype holding a cell of that basic value: one
+// declared in this package or translated from source, as time.Duration is.
+func namedBasicCellNewtype(typ types.Type) (*types.Named, bool) {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.TypeArgs().Len() > 0 {
+		return nil, false
+	}
+	basic, ok := named.Underlying().(*types.Basic)
+	if !ok || basic.Kind() == types.Invalid || basic.Kind() == types.UnsafePointer {
+		return nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo != nil && named.Obj().Pkg() == typeInfo.pkg {
+		if _, ok := LookupTypeDefinition(named.Obj().Name()); !ok {
+			return nil, false
+		}
+		return named, true
+	}
+	if isStubBackedStdlibPackagePath(named.Obj().Pkg().Path()) {
+		return nil, false
+	}
+	return named, true
 }
 
 func writePointerTypeConversionFromUnsafePointer(out *strings.Builder, target ast.Expr, source ast.Expr) {
@@ -18205,6 +21596,12 @@ func writePointerTypeConversionFromUnsafePointer(out *strings.Builder, target as
 		return
 	}
 	if writeEmbeddedOwnerPointerConversion(out, target, source) {
+		return
+	}
+	if writeLayoutCompatibleStructPointerConversion(out, target, source) {
+		return
+	}
+	if writeChannelWordPointerConversion(out, target, source) {
 		return
 	}
 	targetType := pointerConversionTargetTypeToRust(target)
@@ -18426,8 +21823,8 @@ func writeReflectStringHeaderPointerConversion(out *strings.Builder, call *ast.C
 		return false
 	}
 	targetType := goTypeToRustBase(target)
-	RegisterExternalTypeStubFieldByRustType(targetType, "data", goTypesTypeToRustWrapped(types.Typ[types.Uintptr]))
-	RegisterExternalTypeStubFieldByRustType(targetType, "len", goTypesTypeToRustWrapped(types.Typ[types.Int]))
+	RegisterExternalTypeStubScalarField(targetType, "data", types.Typ[types.Uintptr])
+	RegisterExternalTypeStubScalarField(targetType, "len", types.Typ[types.Int])
 	WriteWrapperPrefix(out)
 	out.WriteString(targetType)
 	out.WriteString(" { data: ")
@@ -18531,7 +21928,7 @@ func writeUnsafePointerTypeDefinitionConversion(out *strings.Builder, call *ast.
 	if typeInfo == nil || !isNamedUnsafePointerTypeDefinition(typeInfo.GetType(call)) {
 		return false
 	}
-	out.WriteString(targetType)
+	out.WriteString(RustTypeNameForUse(targetType))
 	out.WriteString("(")
 	WriteWrapperPrefix(out)
 	writeUnsafePointerConversionValue(out, call.Args[0])
@@ -18679,7 +22076,7 @@ func externalIntegerConversionTarget(call *ast.CallExpr) (*types.Named, string, 
 	if !typeInfo.IsTypeConversion(call) {
 		return nil, "", false
 	}
-	named, ok := typeInfo.GetType(call).(*types.Named)
+	named, ok := types.Unalias(typeInfo.GetType(call)).(*types.Named)
 	if !ok {
 		return nil, "", false
 	}
@@ -18765,11 +22162,36 @@ func namedIntegerTypeDefinitionStoresExternalIntegerValue(named *types.Named) bo
 }
 
 func writeUnwrappedSliceClone(out *strings.Builder, arg ast.Expr) {
+	writeUnwrappedSliceCloneOf(out, arg, false)
+}
+
+// writeUnwrappedSliceCloneOrEmpty writes a copy of a slice's elements in
+// which a nil slice, a cell that holds nothing, is no elements, as string(b)
+// and the %s and %x verbs read it.
+func writeUnwrappedSliceCloneOrEmpty(out *strings.Builder, arg ast.Expr) {
+	writeUnwrappedSliceCloneOf(out, arg, true)
+}
+
+func writeUnwrappedSliceCloneOf(out *strings.Builder, arg ast.Expr, nilIsEmpty bool) {
+	unwrapClone := ".as_ref().unwrap()).clone()"
+	if nilIsEmpty {
+		unwrapClone = ".as_ref().cloned().unwrap_or_default())"
+	}
+	if sliceConversionSourceIsBare(arg) {
+		out.WriteString("(")
+		TranspileExpression(out, arg)
+		out.WriteString(").clone()")
+		return
+	}
+	open := "(*"
+	if nilIsEmpty {
+		open = "("
+	}
 	if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
-		out.WriteString("(*")
+		out.WriteString(open)
 		out.WriteString(RustIdentForUse(ident))
 		WriteBorrowMethod(out, false)
-		out.WriteString(".as_ref().unwrap()).clone()")
+		out.WriteString(unwrapClone)
 		return
 	}
 	if _, ok := arg.(*ast.SelectorExpr); ok {
@@ -18777,16 +22199,39 @@ func writeUnwrappedSliceClone(out *strings.Builder, arg ast.Expr) {
 		TranspileExpressionContext(out, arg, LValue)
 		out.WriteString(".clone(); let __slice_guard = __slice_holder")
 		WriteBorrowMethod(out, false)
-		out.WriteString("; (*__slice_guard.as_ref().unwrap()).clone() }")
+		out.WriteString("; ")
+		out.WriteString(open)
+		out.WriteString("__slice_guard")
+		out.WriteString(unwrapClone)
+		out.WriteString(" }")
 		return
 	}
-	out.WriteString("(*")
+	out.WriteString(open)
 	TranspileExpression(out, arg)
 	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()).clone()")
+	out.WriteString(unwrapClone)
 }
 
 func writeRuneSliceStringValue(out *strings.Builder, arg ast.Expr) {
+	if isNamedSliceExpression(arg) {
+		// A defined []rune type holds the slice inside it.
+		out.WriteString("{ let __rune_slice_holder = ")
+		writeNamedSliceInnerHandleClone(out, arg)
+		out.WriteString("; let __rune_slice_guard = __rune_slice_holder")
+		WriteBorrowMethod(out, false)
+		// A nil slice converts to "".
+		out.WriteString("; match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes)")
+		writeRuneSliceIteratorToString(out)
+		out.WriteString(", None => String::new() } }")
+		return
+	}
+	if sliceConversionSourceIsBare(arg) {
+		out.WriteString("(")
+		TranspileExpression(out, arg)
+		out.WriteString(")")
+		writeRuneSliceIteratorToString(out)
+		return
+	}
 	if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
 		out.WriteString("(*")
 		out.WriteString(RustIdentForUse(ident))
@@ -18812,8 +22257,23 @@ func writeRuneSliceStringValue(out *strings.Builder, arg ast.Expr) {
 	writeRuneSliceIteratorToString(out)
 }
 
+// sliceConversionSourceIsBare reports whether arg, the operand of
+// string(arg) for a []byte or []rune, is a bare slice rather than a cell: a
+// row of a [][]rune, as board[i] or the value of "for _, row := range board".
+func sliceConversionSourceIsBare(arg ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	argType := typeInfo.GetType(arg)
+	if argType == nil {
+		return false
+	}
+	return anyBoxedCollectionExprIsBare(arg, argType.Underlying())
+}
+
 func writeRuneSliceIteratorToString(out *strings.Builder) {
-	out.WriteString(".iter().map(|&c| char::from_u32(c as u32).unwrap()).collect::<String>()")
+	out.WriteString(".iter().map(|&c| char::from_u32(c as u32).unwrap_or('\\u{FFFD}')).collect::<String>()")
 }
 
 func writeSliceCloneOrEmpty(out *strings.Builder, arg ast.Expr) {
@@ -18911,7 +22371,7 @@ func writeStringTypeDefinitionInnerValue(out *strings.Builder, arg ast.Expr) boo
 				switch basic.Kind() {
 				case types.Uint8:
 					out.WriteString(stringFromUTF8Open())
-					writeUnwrappedSliceClone(out, arg)
+					writeUnwrappedSliceCloneOrEmpty(out, arg)
 					out.WriteString(stringFromUTF8Close())
 					return true
 				case types.Int32:
@@ -19292,6 +22752,30 @@ func writeConstNumericConversionOperand(out *strings.Builder, arg ast.Expr, rust
 	writeConstExpressionOperandAsRustInteger(out, arg, operandRustType)
 }
 
+// writeFloatLiteralAsInteger writes a float literal that the type checker
+// gave an integer type, as 1e9 in d / 1e9 for a Duration d, as the integer
+// it denotes. Written as a float, Rust cannot combine it with the integer.
+func writeFloatLiteralAsInteger(out *strings.Builder, lit *ast.BasicLit) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || lit == nil {
+		return false
+	}
+	tv, ok := typeInfo.info.Types[lit]
+	if !ok || tv.Value == nil || tv.Type == nil {
+		return false
+	}
+	basic, ok := tv.Type.Underlying().(*types.Basic)
+	if !ok || basic.Info()&types.IsInteger == 0 {
+		return false
+	}
+	value := constant.ToInt(tv.Value)
+	if value.Kind() != constant.Int {
+		return false
+	}
+	out.WriteString(value.ExactString())
+	return true
+}
+
 func writeBareBasicNumericConversionValue(out *strings.Builder, call *ast.CallExpr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || call == nil || len(call.Args) != 1 || !typeInfo.IsTypeConversion(call) {
@@ -19647,6 +23131,16 @@ func writeUnsafePointerConversion(out *strings.Builder, arg ast.Expr) {
 				WriteWrapperSuffix(out)
 				return
 			}
+			// The receiver of a method that took its handle is the struct in
+			// that handle's cell, the address self has (receiver_handle.go).
+			if isCurrentReceiverHandleVar(ident) {
+				out.WriteString("{ let __self_guard = ")
+				out.WriteString(RustIdentForUse(ident))
+				WriteBorrowMethod(out, false)
+				out.WriteString("; __self_guard.as_ref().map(|__v| __v as *const _ as usize).unwrap_or(0) }")
+				WriteWrapperSuffix(out)
+				return
+			}
 			if isGoPtrVar(ident.Name) {
 				out.WriteString(RustIdentForUse(ident))
 				out.WriteString(".addr()")
@@ -19915,6 +23409,11 @@ func staticallyKnownAnyInterfaceAssertionSource(e *ast.TypeAssertExpr) (ast.Expr
 	if targetType == nil {
 		return nil, false
 	}
+	// fmt.Stringer is a stub type: writeFmtStringerAssertionCommaOk builds
+	// its value from the operand.
+	if isFmtStringerType(targetType) {
+		return nil, false
+	}
 	targetInterface, ok := targetType.Underlying().(*types.Interface)
 	if !ok || targetInterface.NumMethods() == 0 {
 		return nil, false
@@ -20071,6 +23570,17 @@ func writeTypeAssertionInputClone(out *strings.Builder, expr ast.Expr) {
 				return
 			}
 		}
+	}
+	if isBareAnyReferenceExpr(expr) {
+		// A range value over a []any is the box itself, not a cell: the
+		// assertion opens a cell holding a copy of it.
+		NeedAnyClone()
+		WriteWrapperPrefix(out)
+		out.WriteString("go_any_clone(")
+		writeBareAnyReferenceValue(out, unwrapParens(expr).(*ast.Ident))
+		out.WriteString(")")
+		WriteWrapperSuffix(out)
+		return
 	}
 	if ident, ok := expr.(*ast.Ident); ok && ident.Name != "nil" {
 		out.WriteString(rustIdentForUseWithCapture(ident))
@@ -20250,7 +23760,7 @@ func writeTypeAssertionSuccessBareValue(out *strings.Builder, targetIsError bool
 	if targetIsError {
 		out.WriteString(rustErrorFromText("typed_val.clone()"))
 	} else {
-		out.WriteString("typed_val.clone()")
+		out.WriteString(assertedValueCopy())
 	}
 }
 
@@ -20260,12 +23770,19 @@ func writeAnySliceElementAssertionValue(out *strings.Builder, e *ast.TypeAssertE
 		return false
 	}
 	out.WriteString("({\n")
-	out.WriteString("        let __idx = (")
-	TranspileExpression(out, index.Index)
-	out.WriteString(") as usize;\n")
-	out.WriteString("        let __seq_holder = ")
-	TranspileExpressionContext(out, index.X, LValue)
-	out.WriteString(".clone();\n")
+	writeAnyElementOperandBindings(out, index, func(name string, value func()) {
+		out.WriteString("        let ")
+		out.WriteString(name)
+		out.WriteString(" = ")
+		value()
+		out.WriteString(";\n")
+	}, func() {
+		writeAnySliceAssertionHolder(out, index.X)
+	}, func() {
+		out.WriteString("(")
+		TranspileExpression(out, index.Index)
+		out.WriteString(") as usize")
+	})
 	out.WriteString("        let __seq_guard = __seq_holder")
 	WriteBorrowMethod(out, false)
 	out.WriteString(";\n")
@@ -20287,6 +23804,62 @@ func writeAnySliceElementAssertionValue(out *strings.Builder, e *ast.TypeAssertE
 	out.WriteString("\n")
 	out.WriteString("    })")
 	return true
+}
+
+// writeAnySliceElementAssertionCommaOk writes "v, ok := items[i].(T)" for
+// an ordinary value stored in []any. The slice element is a bare Box<dyn Any>,
+// not an interface cell, so it must be downcast in place rather than cloned.
+func writeAnySliceElementAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr, rustType string, defaultValue string, targetIsPointer bool, targetIsInterface bool, targetIsError bool) bool {
+	index, ok := anySliceElementAssertionSource(e.X)
+	if !ok {
+		return false
+	}
+	out.WriteString("({\n")
+	writeAnyElementOperandBindings(out, index, func(name string, value func()) {
+		out.WriteString("        let ")
+		out.WriteString(name)
+		out.WriteString(" = ")
+		value()
+		out.WriteString(";\n")
+	}, func() {
+		writeAnySliceAssertionHolder(out, index.X)
+	}, func() {
+		out.WriteString("(")
+		TranspileExpression(out, index.Index)
+		out.WriteString(") as usize")
+	})
+	out.WriteString("        let __seq_guard = __seq_holder")
+	WriteBorrowMethod(out, false)
+	out.WriteString(";\n")
+	out.WriteString("        let any_val = __seq_guard.as_ref().expect(\"nil []any in type assertion\")[__idx].as_ref();\n")
+	out.WriteString("        if let Some(typed_val) = any_val.downcast_ref::<")
+	out.WriteString(rustType)
+	out.WriteString(">() {\n")
+	out.WriteString("            (")
+	writeTypeAssertionSuccessWrappedValue(out, rustType, targetIsError)
+	out.WriteString(", true)\n")
+	out.WriteString("        } else {\n")
+	out.WriteString("            (")
+	writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+	out.WriteString(", false)\n")
+	out.WriteString("        }\n")
+	out.WriteString("    })")
+	return true
+}
+
+// writeAnySliceAssertionHolder writes the handle of the []any an element is
+// read from. A []any held bare, as rows[0] of a [][]any, goes in a handle of
+// its own.
+func writeAnySliceAssertionHolder(out *strings.Builder, x ast.Expr) {
+	if formatSliceArgumentIsBareValue(x) {
+		WriteWrapperPrefix(out)
+		TranspileExpression(out, x)
+		out.WriteString(".clone()")
+		WriteWrapperSuffix(out)
+		return
+	}
+	TranspileExpressionContext(out, x, LValue)
+	out.WriteString(".clone()")
 }
 
 func anySliceElementAssertionSource(expr ast.Expr) (*ast.IndexExpr, bool) {
@@ -20321,13 +23894,35 @@ func writeTypeAssertionExpectBareValue(out *strings.Builder, receiver string, ru
 	if targetIsError {
 		out.WriteString("{ ")
 		if holdsErrorHandle {
+			useRegisteredError := programAnyRuntimeOpsEnabled()
+			if useRegisteredError {
+				NeedGoAnyRuntimeOps()
+			}
 			out.WriteString("if let Some(__err_handle) = ")
 			out.WriteString(receiver)
 			out.WriteString(".downcast_ref::<")
 			out.WriteString(rustGoErrorHandleType())
 			out.WriteString(">() { (*__err_handle")
 			WriteBorrowMethod(out, false)
-			out.WriteString(").clone().expect(\"type assertion failed\") } else { ")
+			out.WriteString(").clone().expect(\"type assertion failed\") }")
+			for _, candidate := range goErrorAssertionCandidates(nil) {
+				out.WriteString(" else if let Some(typed_val) = ")
+				out.WriteString(receiver)
+				out.WriteString(".downcast_ref::<")
+				out.WriteString(candidate.rustType)
+				out.WriteString(">() { ")
+				writeGoErrorPayloadFromAssertionCandidate(out, candidate)
+				out.WriteString(" }")
+			}
+			if useRegisteredError {
+				out.WriteString(" else if let Some(__registered_error) = go_registered_any_error(")
+				out.WriteString(receiver)
+				out.WriteString(") { __registered_error }")
+			}
+			out.WriteString(" else { ")
+			writeTypeAssertionFailurePanic(out)
+			out.WriteString(" } }")
+			return
 		}
 		out.WriteString("let typed_val = ")
 		out.WriteString(receiver)
@@ -20343,12 +23938,16 @@ func writeTypeAssertionExpectBareValue(out *strings.Builder, receiver string, ru
 		out.WriteString(" }")
 		return
 	}
+	if !currentTypeAssertionCopyKnown {
+		out.WriteString(goValueCopyNeedsTypeInfo)
+		return
+	}
 	out.WriteString(receiver)
 	out.WriteString(".downcast_ref::<")
 	out.WriteString(rustType)
 	out.WriteString(">()")
 	writeTypeAssertionFailedUnwrap(out)
-	out.WriteString(".clone()")
+	out.WriteString(currentTypeAssertionCopyCall)
 }
 
 // typeAssertionFailure is what the one-value form "x.(T)" being written
@@ -20412,6 +24011,24 @@ func writeTypeAssertionFailedUnwrap(out *strings.Builder) {
 	out.WriteString("), ")
 	out.WriteString(RustStringLiteral(strconv.Quote(failure.target)))
 	out.WriteString("))")
+}
+
+func writeTypeAssertionFailurePanic(out *strings.Builder) {
+	failure := currentTypeAssertionFailure
+	if failure == nil {
+		out.WriteString("panic!(\"type assertion failed\")")
+		return
+	}
+	NeedGoTypeName()
+	out.WriteString("panic!(\"interface conversion: {} is {}, not {}\", ")
+	out.WriteString(RustStringLiteral(strconv.Quote(failure.source)))
+	out.WriteString(", ")
+	out.WriteString(goTypeNameHelperRustName)
+	out.WriteString("(")
+	out.WriteString(failure.dynamicValue)
+	out.WriteString("), ")
+	out.WriteString(RustStringLiteral(strconv.Quote(failure.target)))
+	out.WriteString(")")
 }
 
 // typeAssertionNilPanic is the panic of "x.(T)" when x is a nil interface.
@@ -20601,12 +24218,19 @@ func writeAnySliceElementPointerHandleAssertionValue(out *strings.Builder, e *as
 		return false
 	}
 	out.WriteString("({\n")
-	out.WriteString("        let __idx = (")
-	TranspileExpression(out, index.Index)
-	out.WriteString(") as usize;\n")
-	out.WriteString("        let __seq_holder = ")
-	TranspileExpressionContext(out, index.X, LValue)
-	out.WriteString(".clone();\n")
+	writeAnyElementOperandBindings(out, index, func(name string, value func()) {
+		out.WriteString("        let ")
+		out.WriteString(name)
+		out.WriteString(" = ")
+		value()
+		out.WriteString(";\n")
+	}, func() {
+		writeAnySliceAssertionHolder(out, index.X)
+	}, func() {
+		out.WriteString("(")
+		TranspileExpression(out, index.Index)
+		out.WriteString(") as usize")
+	})
 	out.WriteString("        let __seq_guard = __seq_holder")
 	WriteBorrowMethod(out, false)
 	out.WriteString(";\n")
@@ -20630,12 +24254,19 @@ func writeAnySliceElementHandleAssertionCommaOk(out *strings.Builder, e *ast.Typ
 		return false
 	}
 	out.WriteString("({\n")
-	out.WriteString("        let __idx = (")
-	TranspileExpression(out, index.Index)
-	out.WriteString(") as usize;\n")
-	out.WriteString("        let __seq_holder = ")
-	TranspileExpressionContext(out, index.X, LValue)
-	out.WriteString(".clone();\n")
+	writeAnyElementOperandBindings(out, index, func(name string, value func()) {
+		out.WriteString("        let ")
+		out.WriteString(name)
+		out.WriteString(" = ")
+		value()
+		out.WriteString(";\n")
+	}, func() {
+		writeAnySliceAssertionHolder(out, index.X)
+	}, func() {
+		out.WriteString("(")
+		TranspileExpression(out, index.Index)
+		out.WriteString(") as usize")
+	})
 	out.WriteString("        let __seq_guard = __seq_holder")
 	WriteBorrowMethod(out, false)
 	out.WriteString(";\n")
@@ -21120,7 +24751,7 @@ func writePointerHandleTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAss
 			out.WriteString("({\n")
 			out.WriteString("        if let Some(__v) = (*")
 			if ident, ok := indexExpr.X.(*ast.Ident); ok {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			} else {
 				TranspileExpression(out, indexExpr.X)
 			}
@@ -21128,7 +24759,7 @@ func writePointerHandleTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAss
 			out.WriteString(".as_ref().unwrap()).get(")
 			if ident, ok := indexExpr.Index.(*ast.Ident); ok {
 				if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
-					out.WriteString(ident.Name)
+					out.WriteString(RustIdentForUse(ident))
 				} else {
 					out.WriteString("&")
 					TranspileExpression(out, indexExpr.Index)
@@ -21284,8 +24915,40 @@ func writePointerHandleTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAss
 }
 
 // TranspileTypeAssertionCommaOk generates code for type assertion with comma-ok form
+// writeChannelTypeAssertionCommaOk writes v, ok := x.(chan T). A channel is
+// its own handle, held bare in a variable, so v is the channel x holds, or
+// a nil channel when x holds something else.
+func writeChannelTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || e.Type == nil {
+		return false
+	}
+	if _, ok := types.Unalias(typeInfo.GetType(e.Type)).(*types.Chan); !ok {
+		return false
+	}
+	if !isEmptyInterfaceType(typeInfo.GetType(e.X)) {
+		return false
+	}
+	rustType := goTypesTypeToRust(typeInfo.GetType(e.Type))
+	out.WriteString("({ let val = ")
+	writeTypeAssertionInputClone(out, e.X)
+	out.WriteString("; let guard = val")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; match guard.as_ref().and_then(|any_val| any_val.downcast_ref::<")
+	out.WriteString(rustType)
+	out.WriteString(">()) { Some(typed_val) => (typed_val.clone(), true), None => (<")
+	out.WriteString(rustType)
+	out.WriteString(">::default(), false) } })")
+	return true
+}
+
 func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) {
 	if e.Type == nil {
+		return
+	}
+	defer enterTypeAssertionCopy(e.Type)()
+
+	if writeChannelTypeAssertionCommaOk(out, e) {
 		return
 	}
 
@@ -21328,6 +24991,10 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 		return
 	}
 
+	if iface, sourceType, ok := fmtStringerAssertionTarget(e); ok {
+		writeFmtStringerAssertionCommaOk(out, e, iface, sourceType)
+		return
+	}
 	if sourceType, iface, candidates, ok := anonInterfaceAssertionTarget(e); ok {
 		writeAnonInterfaceAssertionCommaOk(out, e, sourceType, iface, candidates)
 		return
@@ -21434,6 +25101,16 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 	if aliasRustType, ok := typeAssertionAliasConcreteRustType(e.Type); ok {
 		rustType = aliasRustType
 	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil && isGoErrorType(typeInfo.GetType(e.Type)) {
+		TrackImport("Error")
+		rustType = "std::string::String"
+		defaultValue = rustErrorFromText("std::string::String::new()")
+		targetIsError = true
+		targetIsInterface = false
+	}
+	if writeAnySliceElementAssertionCommaOk(out, e, rustType, defaultValue, targetIsPointer, targetIsInterface, targetIsError) {
+		return
+	}
 
 	if indexExpr, ok := e.X.(*ast.IndexExpr); ok {
 		typeInfo := GetTypeInfo()
@@ -21441,7 +25118,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString("({\n")
 			out.WriteString("        if let Some(__v) = (*")
 			if ident, ok := indexExpr.X.(*ast.Ident); ok {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			} else {
 				TranspileExpression(out, indexExpr.X)
 			}
@@ -21449,7 +25126,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString(".as_ref().unwrap()).get(")
 			if ident, ok := indexExpr.Index.(*ast.Ident); ok {
 				if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
-					out.WriteString(ident.Name)
+					out.WriteString(RustIdentForUse(ident))
 				} else {
 					out.WriteString("&")
 					TranspileExpression(out, indexExpr.Index)
@@ -21468,7 +25145,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString(">() {\n")
 			out.WriteString("                    (")
 			WriteWrapperPrefix(out)
-			out.WriteString("typed_val.clone()")
+			out.WriteString(assertedValueCopy())
 			WriteWrapperSuffix(out)
 			out.WriteString(", ")
 			out.WriteString("true")
@@ -21534,7 +25211,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 		if targetIsError {
 			out.WriteString(rustErrorFromText("typed_val.clone()"))
 		} else {
-			out.WriteString("typed_val.clone()")
+			out.WriteString(assertedValueCopy())
 		}
 		WriteWrapperSuffix(out)
 		out.WriteString(", ")
@@ -21588,7 +25265,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 		if targetIsError {
 			out.WriteString(rustErrorFromText("typed_val.clone()"))
 		} else {
-			out.WriteString("typed_val.clone()")
+			out.WriteString(assertedValueCopy())
 		}
 		WriteWrapperSuffix(out)
 		out.WriteString(", ")
@@ -21621,6 +25298,10 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 	out.WriteString("        if let Some(ref any_val) = *guard {\n")
 	out.WriteString("            ")
 	if targetIsError && typeAssertionSourceIsEmptyInterface(e.X) {
+		useRegisteredError := programAnyRuntimeOpsEnabled()
+		if useRegisteredError {
+			NeedGoAnyRuntimeOps()
+		}
 		// An error whose dynamic type cannot be named sits in the box as its
 		// own handle (see writeOpaqueGoErrorAnyBox). Asserting it back to
 		// error gives the result a handle of its own to the same error: it
@@ -21632,7 +25313,37 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 		out.WriteString("                (")
 		writeErrorHandleCopy(out, func() { out.WriteString("typed_val") })
 		out.WriteString(", true)\n")
-		out.WriteString("            } else ")
+		out.WriteString("            }")
+		var assertionSourceType types.Type
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			assertionSourceType = typeInfo.GetType(e.X)
+		}
+		for _, candidate := range goErrorAssertionCandidates(assertionSourceType) {
+			out.WriteString(" else if let Some(typed_val) = any_val.downcast_ref::<")
+			out.WriteString(candidate.rustType)
+			out.WriteString(">() {\n")
+			out.WriteString("                (")
+			writeGoErrorHandleFromAssertionCandidate(out, candidate)
+			out.WriteString(", true)\n")
+			out.WriteString("            }")
+		}
+		if useRegisteredError {
+			out.WriteString(" else if let Some(__registered_error) = go_registered_any_error(any_val.as_ref()) {\n                (")
+			writeErrorHandleFromOptionValue(out, "Some(__registered_error)")
+			out.WriteString(", true)\n            }")
+		}
+		out.WriteString(" else {\n")
+		out.WriteString("                (")
+		writeEmptyErrorHandle(out)
+		out.WriteString(", false)\n")
+		out.WriteString("            }\n")
+		out.WriteString("        } else {\n")
+		out.WriteString("            (")
+		writeEmptyErrorHandle(out)
+		out.WriteString(", false)\n")
+		out.WriteString("        }\n")
+		out.WriteString("    })")
+		return
 	}
 	out.WriteString("if let Some(typed_val) = any_val.downcast_ref::<")
 	out.WriteString(rustType)
@@ -21642,7 +25353,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 	if targetIsError {
 		out.WriteString(rustErrorFromText("typed_val.clone()"))
 	} else {
-		out.WriteString("typed_val.clone()")
+		out.WriteString(assertedValueCopy())
 	}
 	WriteWrapperSuffix(out)
 	out.WriteString(", ")
@@ -21767,7 +25478,7 @@ func writeStringsBuilderMethodCall(out *strings.Builder, sel *ast.SelectorExpr, 
 		writeStringsBuilderReceiverHandle(out, sel.X)
 		out.WriteString(".clone(); let __guard = __builder")
 		WriteBorrowMethod(out, false)
-		out.WriteString("; let __value = (*__guard.as_ref().unwrap()).clone(); drop(__guard); __value }")
+		out.WriteString("; let __value = (*__guard.as_ref().unwrap()).clone(); std::mem::drop(__guard); __value }")
 		WriteWrapperSuffix(out)
 		return true
 	case "Len":
@@ -22235,7 +25946,7 @@ func writeElemPtrCallResultFieldMethodCall(out *strings.Builder, fieldSel *ast.S
 				args.WriteString(", ")
 			}
 			if externalStdlibStubMethodCall {
-				writeExternalStubCallArgument(&args, arg, selectedMethodParamType(sel, i))
+				writeExternalStubMethodCallArgument(&args, sel, arg, selectedMethodParamType(sel, i))
 			} else if bareArgumentMethodCall {
 				writeBareMethodCallArgument(&args, sel, arg, i)
 			} else {
@@ -22272,7 +25983,7 @@ func writeGoPtrFieldMethodCall(out *strings.Builder, fieldSel *ast.SelectorExpr,
 				out.WriteString(", ")
 			}
 			if externalStdlibStubMethodCall {
-				writeExternalStubCallArgument(out, arg, selectedMethodParamType(sel, i))
+				writeExternalStubMethodCallArgument(out, sel, arg, selectedMethodParamType(sel, i))
 			} else if bareArgumentMethodCall {
 				writeBareMethodCallArgument(out, sel, arg, i)
 			} else {
@@ -22309,8 +26020,148 @@ func promotedMethodCallInfo(sel *ast.SelectorExpr) ([]string, *types.Func, bool)
 	if !ok {
 		return nil, nil, false
 	}
+	// An embedded sync.RWMutex is held bare, not in a cell; its methods are
+	// called through the forwarders every struct that has them by embedding
+	// gets (embeddedRWMutexPromotedMethods), on the receiver itself. Those
+	// reach the mutex holding no guard of a struct on the way, which a
+	// promoted call would hold while the lock waits.
+	if isEmbeddedRWMutexMethod(fn) {
+		return nil, nil, false
+	}
 	return fields, fn, true
 }
+
+// isForwardedRWMutexMethodCall reports whether sel calls a sync.RWMutex
+// method that a struct of the package has by embedding one, directly or
+// through embedded structs of the package, so the struct has the forwarder
+// and the __go_rw_mutex accessor (collectExternalPromotedMethods).
+func isForwardedRWMutexMethodCall(sel *ast.SelectorExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil {
+		return false
+	}
+	selection, ok := typeInfo.info.Selections[sel]
+	if !ok || selection.Kind() != types.MethodVal || len(selection.Index()) < 2 {
+		return false
+	}
+	fn, ok := selection.Obj().(*types.Func)
+	if !ok || !isEmbeddedRWMutexMethod(fn) {
+		return false
+	}
+	typ := selection.Recv()
+	path := selection.Index()
+	for _, index := range path[:len(path)-1] {
+		if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+			typ = ptr.Elem()
+		}
+		named, ok := types.Unalias(typ).(*types.Named)
+		if !ok || named.Obj() == nil || named.Obj().Pkg() != typeInfo.pkg {
+			return false
+		}
+		st, ok := named.Underlying().(*types.Struct)
+		if !ok || index >= st.NumFields() {
+			return false
+		}
+		typ = st.Field(index).Type()
+	}
+	named, ok := types.Unalias(typ).(*types.Named)
+	return ok && named.Obj() != nil && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "sync" && named.Obj().Name() == "RWMutex"
+}
+
+// writeForwardedRWMutexReceiver writes the receiver of r.Lock() and the other
+// sync.RWMutex methods a struct in the cell r has by embedding one: the
+// mutex, taken out of the struct in a block of its own, so the call waits
+// for the lock holding none of the cells on the way. Holding r's cell while
+// Lock waited kept the goroutine that held the lock from reaching r.Unlock().
+func writeForwardedRWMutexReceiver(out *strings.Builder, cell string) {
+	var borrow strings.Builder
+	WriteBorrowMethod(&borrow, false)
+	writeForwardedRWMutexAccessor(out, cell, borrow.String())
+	out.WriteString(".")
+}
+
+// writeForwardedRWMutexCallOnPointerResult writes get().Lock() or
+// items[0].Lock(), a sync.RWMutex method through an embedded mutex on a
+// pointer read from a call or an index: the mutex is taken out of the
+// pointee first, so the call waits holding none of its guards, as a call on
+// a variable or a field does.
+func writeForwardedRWMutexCallOnPointerResult(out *strings.Builder, call *ast.CallExpr, sel *ast.SelectorExpr) bool {
+	if len(call.Args) != 0 || !isForwardedRWMutexMethodCall(sel) || !typeInfoIsPointerExpr(sel.X) {
+		return false
+	}
+	switch unwrapParens(sel.X).(type) {
+	case *ast.CallExpr, *ast.IndexExpr:
+	default:
+		return false
+	}
+	writeForwardedRWMutexOf(out, sel.X)
+	out.WriteString("." + rustMethodSelectorName(sel) + "()")
+	return true
+}
+
+// writeForwardedRWMutexOf writes, as a block, the sync.RWMutex that recv has
+// by embedding one, as Go selects it now: for a method value, a deferred
+// call or a go statement, which follow the embedded fields when they are
+// made, not when they run.
+func writeForwardedRWMutexOf(out *strings.Builder, recv ast.Expr) {
+	out.WriteString("{ let __recv = ")
+	writePointerHandleExpression(out, recv)
+	out.WriteString("; ")
+	writeForwardedRWMutexFromHandle(out, recv, "__recv")
+	out.WriteString(" }")
+}
+
+// writeForwardedRWMutexFromHandle writes the sync.RWMutex of recv, written
+// by writePointerHandleExpression and bound to handle.
+func writeForwardedRWMutexFromHandle(out *strings.Builder, recv ast.Expr, handle string) {
+	if ident, ok := unwrapParens(recv).(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
+		// The method's own receiver is the bare struct.
+		out.WriteString(handle + "." + rwMutexAccessorName + "()")
+		return
+	}
+	if methodValueReceiverIsGoPtr(recv) {
+		writeForwardedRWMutexAccessor(out, handle, ".borrow()")
+		return
+	}
+	var borrow strings.Builder
+	WriteBorrowMethod(&borrow, false)
+	writeForwardedRWMutexAccessor(out, handle, borrow.String())
+}
+
+// writeForwardedRWMutexAccessor writes the sync.RWMutex that the struct in
+// cell has by embedding one, borrowed with borrow and let go of before the
+// block ends.
+func writeForwardedRWMutexAccessor(out *strings.Builder, cell string, borrow string) {
+	out.WriteString("{ let __sync_value = (*")
+	out.WriteString(cell)
+	out.WriteString(borrow)
+	out.WriteString(".as_ref().unwrap())." + rwMutexAccessorName + "(); __sync_value }")
+}
+
+// isEmbeddedRWMutexMethod reports whether fn is a method of sync.RWMutex
+// that a struct embedding one gets a forwarder for.
+func isEmbeddedRWMutexMethod(fn *types.Func) bool {
+	if fn == nil {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil {
+		return false
+	}
+	recv := sig.Recv().Type()
+	if ptr, ok := types.Unalias(recv).(*types.Pointer); ok {
+		recv = ptr.Elem()
+	}
+	named, ok := types.Unalias(recv).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != "sync" || named.Obj().Name() != "RWMutex" {
+		return false
+	}
+	_, forwarded := rwMutexForwardedMethods[fn.Name()]
+	return forwarded
+}
+
+// rwMutexForwardedMethods are the sync.RWMutex methods GoRWMutex has.
+var rwMutexForwardedMethods = map[string]bool{"Lock": true, "Unlock": true, "RLock": true, "RUnlock": true}
 
 func writeElemPtrPromotedMethodCall(out *strings.Builder, sel *ast.SelectorExpr, call *ast.CallExpr) bool {
 	recvIdent, ok := sel.X.(*ast.Ident)
@@ -22428,7 +26279,23 @@ func writeElemPtrPromotedMethodCall(out *strings.Builder, sel *ast.SelectorExpr,
 	return true
 }
 
+// atomicValueLoadsCopied holds the atomic.Value Load calls being written
+// inside their copy, so the copy wraps each one once.
+var atomicValueLoadsCopied = map[*ast.CallExpr]bool{}
+
 func TranspileCall(out *strings.Builder, call *ast.CallExpr) {
+	// atomic.Value.Load gives the caller its own interface value, a copy of
+	// the one stored, as Go's does: assigning to it leaves the stored value
+	// alone.
+	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Load" && !atomicValueLoadsCopied[call] && isAtomicValueMethodSelector(sel) {
+		NeedAnyHandleCopy()
+		atomicValueLoadsCopied[call] = true
+		out.WriteString("go_any_handle_copy(&")
+		TranspileCall(out, call)
+		out.WriteString(")")
+		delete(atomicValueLoadsCopied, call)
+		return
+	}
 	if sel, arity, ok := methodCallArgsReadReceiver(call); ok {
 		var inner strings.Builder
 		transpileCallInOrder(&inner, call)
@@ -22452,6 +26319,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 
 	// Check if this is a stdlib function we need to replace
 	if handler := GetStdlibHandler(call); handler != nil {
+		if writeFmtCallWithCallOperandsFirst(out, call, handler) {
+			return
+		}
 		handler(out, call)
 		return
 	}
@@ -22528,13 +26398,21 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			WriteWrapperPrefix(out)
 			out.WriteString("format!(\"{}\", ")
 			receiverExpr := sel.X
-			if ident, ok := sel.X.(*ast.Ident); ok && isPackageGlobalObjectIdent(ident) {
-				out.WriteString(rustPackageGlobalName(ident.Name))
+			if asserted, ok := unwrapParens(sel.X).(*ast.TypeAssertExpr); ok && typeInfo != nil && isGoErrorType(typeInfo.GetType(asserted)) {
+				// The one-value form x.(error) yields the error payload;
+				// unlike an error variable it has no outer variable handle
+				// to borrow before invoking Error.
+				TranspileExpression(out, receiverExpr)
 			} else {
-				TranspileExpressionContext(out, receiverExpr, LValue)
+				if ident, ok := sel.X.(*ast.Ident); ok && isPackageGlobalObjectIdent(ident) {
+					out.WriteString(rustPackageGlobalName(ident.Name))
+				} else {
+					TranspileExpressionContext(out, receiverExpr, LValue)
+				}
+				WriteBorrowMethod(out, false)
+				out.WriteString(".as_ref().unwrap()")
 			}
-			WriteBorrowMethod(out, false)
-			out.WriteString(".as_ref().unwrap())")
+			out.WriteString(")")
 			WriteWrapperSuffix(out)
 			return
 		}
@@ -22593,13 +26471,37 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			if !isExternalStdlibStubCall {
 				goPtrHelperQualifier = packageSelectorCrateName(sel)
 			}
+			// As in the loop below for the package's own functions, each
+			// argument is read before the call (scopeCallArgumentGuards).
+			pkgCallOut := out
+			var pkgArgOut *strings.Builder
+			pkgArgSeed := 0
+			pkgArgIsFuncLit := false
+			flushPkgArg := func() {
+				if pkgArgOut != nil {
+					text := pkgArgOut.String()[pkgArgSeed:]
+					if !pkgArgIsFuncLit {
+						text = scopeCallArgumentGuards(text)
+					}
+					pkgCallOut.WriteString(text)
+					pkgArgOut = nil
+				}
+			}
 			for i, arg := range call.Args {
+				flushPkgArg()
+				out = pkgCallOut
 				if i > 0 {
 					out.WriteString(", ")
 				}
+				seed := currentLineText(pkgCallOut)
+				pkgArgOut = &strings.Builder{}
+				pkgArgOut.WriteString(seed)
+				pkgArgSeed = len(seed)
+				_, pkgArgIsFuncLit = arg.(*ast.FuncLit)
+				out = pkgArgOut
 				expectedArgType := callParamTypeFromTypeInfo(call, i)
 				if isExternalStdlibStubCall {
-					writeExternalStubCallArgument(out, arg, expectedArgType)
+					writeExternalStubMethodCallArgument(out, sel, arg, expectedArgType)
 					continue
 				}
 				if expectedArgType != nil {
@@ -22663,6 +26565,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					if writeAlreadyWrappedSelectorCallArgument(out, arg, expectedArgType) {
 						continue
 					}
+					if writeReceivedMapCallArgument(out, arg, expectedArgType) {
+						continue
+					}
 				}
 				if writeAlreadyWrappedCallArgument(out, arg) {
 					continue
@@ -22696,6 +26601,8 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				}
 				out.WriteString(")))")
 			}
+			flushPkgArg()
+			out = pkgCallOut
 			out.WriteString(")")
 			return
 		}
@@ -22714,10 +26621,21 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		if writeNilPointerReceiverMethodCall(out, sel, call) {
 			return
 		}
+		// After the nil-receiver helpers, which take the receiver's handle
+		// as a parameter already.
+		if writeReceiverHandleMethodCall(out, sel, call) {
+			return
+		}
+		if writeSyncFieldMethodCall(out, sel, call) {
+			return
+		}
 		if writeCurrentReceiverPromotedMethodCall(out, sel, call) {
 			return
 		}
 		if writeElemPtrPromotedMethodCall(out, sel, call) {
+			return
+		}
+		if writeSliceElementMethodCall(out, sel, call) {
 			return
 		}
 
@@ -22753,6 +26671,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			}
 		}
 		if writeNamedIntegerValueReceiverMethodCall(out, sel, call) {
+			return
+		}
+		if writeForwardedRWMutexCallOnPointerResult(out, call, sel) {
 			return
 		}
 
@@ -22854,7 +26775,19 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					}
 				}
 
-				if needsUnwrap {
+				if needsUnwrap && wrappedSyncValueSharesStateOnClone(ident) {
+					// A sync.WaitGroup, Mutex, RWMutex or Map in a cell: call
+					// the method on a copy of the handle, which shares its
+					// state. Holding the variable's own lock across wg.Wait()
+					// kept every goroutine's wg.Done() waiting for it, and a
+					// Range callback that changed the map waited for it too.
+					out.WriteString("{ let __sync_value = (*")
+					out.WriteString(receiverName)
+					WriteBorrowMethod(out, false)
+					out.WriteString(".as_ref().unwrap()).clone(); __sync_value }.")
+				} else if needsUnwrap && isForwardedRWMutexMethodCall(sel) {
+					writeForwardedRWMutexReceiver(out, receiverName)
+				} else if needsUnwrap {
 					// Wrapped type - need to unwrap
 					// Use mutable borrow only for pointer receiver methods
 					needsMut := methodCallNeedsMutableReceiver(sel)
@@ -22935,6 +26868,13 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				out.WriteString(".")
 				out.WriteString(ToSnakeCase(fieldSel.Sel.Name))
 				out.WriteString(".")
+			} else if isForwardedRWMutexMethodCall(sel) {
+				// A pointer field holds its pointee's handle, as a struct
+				// field holds its cell: either way the mutex is taken out
+				// before the call waits, holding no guard on the way.
+				var field strings.Builder
+				TranspileExpressionContext(&field, fieldSel, LValue)
+				writeForwardedRWMutexReceiver(out, field.String())
 			} else {
 				// Method call on a field (e.g., s.Counter.Value())
 				// The field is wrapped in Rc<RefCell<Option<T>>>, so unwrap it.
@@ -23109,43 +27049,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			out.WriteString(".")
 		}
 
-		// Bare sync helpers have Rust-native method signatures; generated Go
-		// methods still take wrapped Go parameters even when the receiver is bare.
-		bareArgumentMethodCall := methodCallUsesBareArguments(sel)
-		externalStdlibStubMethodCall := IsExternalStdlibSelectorMethod(sel)
-
-		out.WriteString(rustMethodSelectorName(sel))
-		multilineMethodArgs := forceMultilineMethodArgs || methodCallArgumentsShouldUseMultiline(call)
-		methodArgIndent := ""
-		out.WriteString("(")
-		if multilineMethodArgs {
-			methodArgIndent = currentLineIndent(out)
-			out.WriteString("\n")
-		}
-		if !writeMethodCallArgumentsWithLayout(out, sel, call, externalStdlibStubMethodCall, bareArgumentMethodCall, multilineMethodArgs, methodArgIndent) {
-			for i, arg := range call.Args {
-				if multilineMethodArgs {
-					out.WriteString(methodArgIndent)
-					out.WriteString("    ")
-				} else if i > 0 {
-					out.WriteString(", ")
-				}
-				if externalStdlibStubMethodCall {
-					writeExternalStubCallArgument(out, arg, selectedMethodParamType(sel, i))
-				} else if bareArgumentMethodCall {
-					writeBareMethodCallArgument(out, sel, arg, i)
-				} else {
-					writeRegularMethodCallArgument(out, sel, call, arg, i)
-				}
-				if multilineMethodArgs {
-					out.WriteString(",\n")
-				}
-			}
-		}
-		if multilineMethodArgs {
-			out.WriteString(methodArgIndent)
-		}
-		out.WriteString(")")
+		writeMethodCallSelectorAndArguments(out, sel, call, forceMultilineMethodArgs)
 		if closeReceiverBlock {
 			out.WriteString(receiverBlockSuffix)
 		}
@@ -23179,35 +27083,13 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				indent := currentLineIndent(out)
 				out.WriteString("{\n")
 				out.WriteString(indent)
-				out.WriteString("    let __f_ptr: *mut ")
-				out.WriteString(boxType)
-				out.WriteString(" = {\n")
-				out.WriteString(indent)
-				out.WriteString("        let mut __f_guard = ")
-				out.WriteString(varName)
-				WriteBorrowMethod(out, true)
-				out.WriteString(";\n")
-				out.WriteString(indent)
-				out.WriteString("        __f_guard.as_mut().unwrap() as *mut ")
-				out.WriteString(boxType)
-				out.WriteString("\n")
-				out.WriteString(indent)
-				out.WriteString("    };\n")
-				out.WriteString(indent)
-				out.WriteString("    let __f = unsafe { &mut *__f_ptr };\n")
-				out.WriteString(indent)
-				out.WriteString("    (*__f)")
+				out.WriteString("    ")
+				writeFuncValueCallTargetLines(out, varName, boxType, indent+"    ")
 				closureCallSuffix = "\n" + indent + "}"
 				forceMultilineFunctionArgs = true
 			} else {
-				out.WriteString("{ let __f_ptr: *mut ")
-				out.WriteString(boxType)
-				out.WriteString(" = { let mut __f_guard = ")
-				out.WriteString(varName)
-				WriteBorrowMethod(out, true)
-				out.WriteString("; __f_guard.as_mut().unwrap() as *mut ")
-				out.WriteString(boxType)
-				out.WriteString(" }; let __f = unsafe { &mut *__f_ptr }; (*__f)")
+				out.WriteString("{ ")
+				writeFuncValueCallTarget(out, varName, boxType)
 				closureCallSuffix = " }"
 			}
 		}
@@ -23222,13 +27104,8 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		out.WriteString("{ let __f_holder = ")
 		TranspileExpression(out, call.Fun)
 		boxType := functionBoxTypeForCallTarget(call.Fun)
-		out.WriteString("; let __f_ptr: *mut ")
-		out.WriteString(boxType)
-		out.WriteString(" = { let mut __f_guard = __f_holder")
-		WriteBorrowMethod(out, true)
-		out.WriteString("; __f_guard.as_mut().unwrap() as *mut ")
-		out.WriteString(boxType)
-		out.WriteString(" }; let __f = unsafe { &mut *__f_ptr }; (*__f)")
+		out.WriteString("; ")
+		writeFuncValueCallTarget(out, "__f_holder", boxType)
 		closureCallSuffix = " }"
 	}
 
@@ -23266,7 +27143,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				out.WriteString(", ")
 			}
 			expectedArgType := callParamTypeFromTypeInfo(call, i)
-			writeFunctionSignatureCallArgumentForCall(out, call, i, call.Args[i], expectedArgType)
+			writeScopedCallArgument(out, call.Args[i], scopeCallArgumentGuards, func(b *strings.Builder) {
+				writeFunctionSignatureCallArgumentForCall(b, call, i, call.Args[i], expectedArgType)
+			})
 		}
 
 		// Now handle variadic args
@@ -23274,17 +27153,16 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			out.WriteString(", ")
 		}
 		if variadicStart > 0 && variadicStart == len(call.Args) {
-			// No variadic args provided, pass empty vec
+			// No variadic arguments: the parameter is a nil slice, as Go's
+			// spec says (#369).
 			out.WriteString(", ")
-			WriteWrapperPrefix(out)
-			out.WriteString("vec![]")
-			WriteWrapperSuffix(out)
+			WriteWrappedNone(out)
 		} else if call.Ellipsis.IsValid() {
 			// Slice expansion: sum(slice...) — pass the slice directly
 			// The last arg is already a slice, just clone it
 			lastArg := call.Args[len(call.Args)-1]
 			if ident, ok := lastArg.(*ast.Ident); ok {
-				out.WriteString(EscapeRustIdent(ident.Name))
+				out.WriteString(RustIdentForUse(ident))
 				out.WriteString(".clone()")
 			} else if _, ok := lastArg.(*ast.SelectorExpr); ok {
 				TranspileExpressionContext(out, lastArg, LValue)
@@ -23303,15 +27181,15 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				if i > variadicStart {
 					out.WriteString(", ")
 				}
-				writeVariadicPackedElementValue(out, call.Args[i], variadicElemType, variadicElemTypeExpr, variadicElemIsAny)
+				writeScopedCallArgument(out, call.Args[i], scopeCallArgumentValue, func(b *strings.Builder) {
+					writeVariadicPackedElementValue(b, call.Args[i], variadicElemType, variadicElemTypeExpr, variadicElemIsAny)
+				})
 			}
 			out.WriteString("]")
 			WriteWrapperSuffix(out)
 		} else {
-			// No variadic args at all — pass empty vec
-			WriteWrapperPrefix(out)
-			out.WriteString("vec![]")
-			WriteWrapperSuffix(out)
+			// No variadic arguments at all: a nil slice (#369).
+			WriteWrappedNone(out)
 		}
 
 		closeFunctionCall()
@@ -23329,7 +27207,28 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		functionArgIndent = currentLineIndent(out)
 		out.WriteString("\n")
 	}
+	// Each argument is written into a builder of its own, seeded with the
+	// current line for the writers that look at it, so that a cell the
+	// argument borrows to read its value is free before the call
+	// (scopeCallArgumentGuards).
+	callOut := out
+	var argOut *strings.Builder
+	argSeed := 0
+	argIsFuncLit := false
+	flushArg := func() {
+		if argOut != nil {
+			text := argOut.String()[argSeed:]
+			// A function literal runs nothing until it is called.
+			if !argIsFuncLit {
+				text = scopeCallArgumentGuards(text)
+			}
+			callOut.WriteString(text)
+			argOut = nil
+		}
+	}
 	for i, arg := range call.Args {
+		flushArg()
+		out = callOut
 		if multilineFunctionArgs {
 			if i > 0 {
 				out.WriteString(",\n")
@@ -23339,6 +27238,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		} else if i > 0 {
 			out.WriteString(", ")
 		}
+		seed := currentLineText(callOut)
+		argOut = &strings.Builder{}
+		argOut.WriteString(seed)
+		argSeed = len(seed)
+		_, argIsFuncLit = arg.(*ast.FuncLit)
+		out = argOut
 
 		// Check if this parameter expects an interface type
 		needsInterfaceBoxing := false
@@ -23422,6 +27327,11 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 
 			// Check if this parameter expects interface{} (Box<dyn Any>)
 			if expectsEmptyInterface {
+				if ident, ok := arg.(*ast.Ident); ok && ident.Name == "nil" {
+					writeEmptyInterfaceCallArgumentValue(out, arg)
+					continue
+				}
+
 				// Check if the argument already has type interface{} (Box<dyn Any>)
 				argIsInterface := isEmptyInterfaceValueExpr(arg)
 				typeInfo := GetTypeInfo()
@@ -23633,13 +27543,13 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 								// It's a reference from a range loop over interface slice
 								// The value is already &Box<dyn Interface>, just clone it
 								WriteWrapperPrefix(out)
-								out.WriteString(EscapeRustIdent(ident.Name))
+								out.WriteString(RustIdentForUse(ident))
 								out.WriteString(".clone()))")
 							} else {
 								// Regular variable needs boxing
 								WriteWrapperPrefix(out)
 								out.WriteString("Box::new((*")
-								out.WriteString(EscapeRustIdent(ident.Name))
+								out.WriteString(RustIdentForUse(ident))
 								WriteBorrowMethod(out, false)
 								out.WriteString(".as_ref().unwrap()).clone()) as Box<dyn ")
 								out.WriteString(interfaceName)
@@ -23684,12 +27594,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 							WriteWrapperPrefix(out)
 							// This will still fail because shape.clone() clones the reference, not the Box
 							// We need a different approach - maybe pass as is without Some()
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							WriteWrapperSuffix(out)
 						} else {
 							// Not an interface parameter, just wrap the reference
 							WriteWrapperPrefix(out)
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							WriteWrapperSuffix(out)
 						}
 					} else if varType == "ref_value" {
@@ -23698,7 +27608,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 							// It's already a &Box<dyn Interface>
 							// We can't clone Box<dyn Trait> directly, so just clone the reference
 							WriteWrapperPrefix(out)
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(".clone())))")
 						} else {
 							// Regular ref value. Copy scalars can be dereferenced, but owned
@@ -23716,10 +27626,10 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					} else if isWrappedRangeVarType(varType) {
 						if strings.HasPrefix(varType, "&") {
 							out.WriteString("(*")
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(").clone()")
 						} else {
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(".clone()")
 						}
 					} else if strings.HasPrefix(varType, "&") {
@@ -23782,6 +27692,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			} else if unary, isUnary := arg.(*ast.UnaryExpr); isUnary && unary.Op == token.AND {
 				// Address-of (&var) — produces a clone of the Rc, already wrapped
 				TranspileExpression(out, arg)
+			} else if isMapHandleChannelReceive(arg) && (expectedArgType == nil || isUnnamedMapType(expectedArgType)) {
+				// f(<-ch) passes the received map's handle (#346).
+				TranspileExpression(out, arg)
 			} else if isFunctionSignatureDerefExpression(arg) ||
 				(isPointerDerefExpression(arg) && (isFunctionSignatureTypeExpr(paramTypeForArg) || (expectedArgType != nil && isFunctionSignatureType(expectedArgType)))) {
 				// Dereferencing *FuncAlias yields the alias value, which is already
@@ -23813,11 +27726,55 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			TranspileExpression(out, arg)
 		}
 	}
+	flushArg()
+	out = callOut
 	if multilineFunctionArgs {
 		out.WriteString("\n")
 		out.WriteString(functionArgIndent)
 	}
 	closeFunctionCall()
+}
+
+// writeMethodCallSelectorAndArguments writes the method name of a method
+// call and its parenthesized arguments, after the receiver.
+func writeMethodCallSelectorAndArguments(out *strings.Builder, sel *ast.SelectorExpr, call *ast.CallExpr, forceMultilineMethodArgs bool) {
+	// Bare sync helpers have Rust-native method signatures; generated Go
+	// methods still take wrapped Go parameters even when the receiver is bare.
+	bareArgumentMethodCall := methodCallUsesBareArguments(sel)
+	externalStdlibStubMethodCall := IsExternalStdlibSelectorMethod(sel)
+
+	out.WriteString(rustMethodSelectorName(sel))
+	multilineMethodArgs := forceMultilineMethodArgs || methodCallArgumentsShouldUseMultiline(call)
+	methodArgIndent := ""
+	out.WriteString("(")
+	if multilineMethodArgs {
+		methodArgIndent = currentLineIndent(out)
+		out.WriteString("\n")
+	}
+	if !writeMethodCallArgumentsWithLayout(out, sel, call, externalStdlibStubMethodCall, bareArgumentMethodCall, multilineMethodArgs, methodArgIndent) {
+		for i, arg := range call.Args {
+			if multilineMethodArgs {
+				out.WriteString(methodArgIndent)
+				out.WriteString("    ")
+			} else if i > 0 {
+				out.WriteString(", ")
+			}
+			if externalStdlibStubMethodCall {
+				writeExternalStubMethodCallArgument(out, sel, arg, selectedMethodParamType(sel, i))
+			} else if bareArgumentMethodCall {
+				writeBareMethodCallArgument(out, sel, arg, i)
+			} else {
+				writeRegularMethodCallArgument(out, sel, call, arg, i)
+			}
+			if multilineMethodArgs {
+				out.WriteString(",\n")
+			}
+		}
+	}
+	if multilineMethodArgs {
+		out.WriteString(methodArgIndent)
+	}
+	out.WriteString(")")
 }
 
 func writeIdentFunctionCallWithExpandedMultiResultArg(out *strings.Builder, call *ast.CallExpr) bool {
@@ -24040,7 +27997,9 @@ func writeVariadicCallArgumentsFromTypes(out *strings.Builder, call *ast.CallExp
 		if i > 0 {
 			out.WriteString(", ")
 		}
-		writeFunctionSignatureCallArgumentForCall(out, call, i, call.Args[i], params.At(i).Type())
+		writeScopedCallArgument(out, call.Args[i], scopeCallArgumentGuards, func(b *strings.Builder) {
+			writeFunctionSignatureCallArgumentForCall(b, call, i, call.Args[i], params.At(i).Type())
+		})
 	}
 
 	if variadicStart > 0 {
@@ -24068,13 +28027,20 @@ func writeVariadicCallArgumentsFromTypes(out *strings.Builder, call *ast.CallExp
 		variadicElemType = slice.Elem()
 	}
 	variadicElemIsAny := isEmptyInterfaceType(variadicElemType)
+	if variadicStart >= len(call.Args) {
+		// No variadic arguments: a nil slice (#369).
+		WriteWrappedNone(out)
+		return
+	}
 	WriteWrapperPrefix(out)
 	out.WriteString("vec![")
 	for i := variadicStart; i < len(call.Args); i++ {
 		if i > variadicStart {
 			out.WriteString(", ")
 		}
-		writeVariadicPackedElementValue(out, call.Args[i], variadicElemType, nil, variadicElemIsAny)
+		writeScopedCallArgument(out, call.Args[i], scopeCallArgumentValue, func(b *strings.Builder) {
+			writeVariadicPackedElementValue(b, call.Args[i], variadicElemType, nil, variadicElemIsAny)
+		})
 	}
 	out.WriteString("]")
 	WriteWrapperSuffix(out)
@@ -24261,34 +28227,16 @@ func writeFunctionValueSelectorCall(out *strings.Builder, sel *ast.SelectorExpr,
 	if multiline {
 		out.WriteString(";\n")
 		out.WriteString(indent)
-		out.WriteString("    let __f_ptr: *mut ")
-		out.WriteString(boxType)
-		out.WriteString(" = {\n")
-		out.WriteString(indent)
-		out.WriteString("        let mut __f_guard = __f_holder")
-		WriteBorrowMethod(out, true)
-		out.WriteString(";\n")
-		out.WriteString(indent)
-		out.WriteString("        __f_guard.as_mut().unwrap() as *mut ")
-		out.WriteString(boxType)
-		out.WriteString("\n")
-		out.WriteString(indent)
-		out.WriteString("    };\n")
-		out.WriteString(indent)
-		out.WriteString("    let __f = unsafe { &mut *__f_ptr };\n")
-		out.WriteString(indent)
-		out.WriteString("    (*__f)(")
+		out.WriteString("    ")
+		writeFuncValueCallTargetLines(out, "__f_holder", boxType, indent+"    ")
+		out.WriteString("(")
 		if len(call.Args) > 0 {
 			out.WriteString("\n")
 		}
 	} else {
-		out.WriteString("; let __f_ptr: *mut ")
-		out.WriteString(boxType)
-		out.WriteString(" = { let mut __f_guard = __f_holder")
-		WriteBorrowMethod(out, true)
-		out.WriteString("; __f_guard.as_mut().unwrap() as *mut ")
-		out.WriteString(boxType)
-		out.WriteString(" }; let __f = unsafe { &mut *__f_ptr }; (*__f)(")
+		out.WriteString("; ")
+		writeFuncValueCallTarget(out, "__f_holder", boxType)
+		out.WriteString("(")
 	}
 	writeArgPrefix := func(i int) {
 		if multiline {
@@ -24378,6 +28326,9 @@ func writeFunctionSignatureCallArgument(out *strings.Builder, arg ast.Expr, expe
 	if writeAlreadyWrappedSelectorCallArgument(out, arg, expected) {
 		return
 	}
+	if writeReceivedMapCallArgument(out, arg, expected) {
+		return
+	}
 	if writeAlreadyWrappedCallArgument(out, arg) {
 		return
 	}
@@ -24387,23 +28338,213 @@ func writeFunctionSignatureCallArgument(out *strings.Builder, arg ast.Expr, expe
 	if writeOrderedTypeParamCallArgument(out, nil, 0, arg, expected) {
 		return
 	}
-	WriteWrapperPrefix(out)
-	if writeConstExpressionForExpectedGoType(out, arg, expected) {
-		// Constant emitted in the parameter's expected representation.
-	} else if expected == nil && writeConstExpressionForTypeInfoType(out, arg) {
-		// Constant emitted in its contextual go/types representation.
-	} else if writeRangeStringCallArgumentValue(out, arg, expected) {
-		// Range string reference cloned for an owned string parameter.
-	} else if writeRangeCharForExpectedType(out, arg, expected) {
-		// String range runes are represented as Rust char but Go rune parameters use i32.
-	} else if writeLenCapCallArgumentForExpectedType(out, arg, expected) {
-		// len/cap emits usize, but Go int parameters use i32.
-	} else if writeRangeIndexForExpectedType(out, arg, expected) {
-		// Range indexes emit usize, but Go int parameters use i32.
-	} else if !writeCallArgumentValue(out, arg) {
-		TranspileExpression(out, arg)
+	if ident, ok := arg.(*ast.Ident); ok && isChannelFieldType(expected) {
+		if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && !identShadowsRangeVar(ident) && writeOwnedRangeValue(out, ident) {
+			return
+		}
 	}
+	// A map, slice or array literal is its own cell, as in the argument
+	// loop of a call by name; a struct literal is wrapped below.
+	if lit, ok := arg.(*ast.CompositeLit); ok {
+		switch lit.Type.(type) {
+		case *ast.MapType, *ast.ArrayType:
+			TranspileExpression(out, arg)
+			return
+		}
+	}
+	WriteWrapperPrefix(out)
+	var value strings.Builder
+	if writeConstExpressionForExpectedGoType(&value, arg, expected) {
+		// Constant emitted in the parameter's expected representation.
+	} else if expected == nil && writeConstExpressionForTypeInfoType(&value, arg) {
+		// Constant emitted in its contextual go/types representation.
+	} else if writeRangeStringCallArgumentValue(&value, arg, expected) {
+		// Range string reference cloned for an owned string parameter.
+	} else if writeRangeCharForExpectedType(&value, arg, expected) {
+		// String range runes are represented as Rust char but Go rune parameters use i32.
+	} else if writeLenCapCallArgumentForExpectedType(&value, arg, expected) {
+		// len/cap emits usize, but Go int parameters use i32.
+	} else if writeRangeIndexForExpectedType(&value, arg, expected) {
+		// Range indexes emit usize, but Go int parameters use i32.
+	} else if !writeCallArgumentValue(&value, arg) {
+		TranspileExpression(&value, arg)
+	}
+	writeCallArgumentValueScoped(out, value.String())
 	WriteWrapperSuffix(out)
+}
+
+// writeCallArgumentValueScoped writes an argument's value so that a cell it
+// borrows or locks to read is free again before the call. A guard made
+// inside an argument lives as long as the statement, so f(s, s[0]) would
+// still be borrowing s while f writes to it (DEV-218); the block ends the
+// guard with the value.
+func writeCallArgumentValueScoped(out *strings.Builder, value string) {
+	// A block's guards end inside it, but those of its tail expression
+	// live to the end of the statement the block is in.
+	if !rustTextTakesGuard(value) || (rustTextIsOneBlock(value) && !rustTextTakesGuard(rustBlockTail(value))) {
+		out.WriteString(value)
+		return
+	}
+	out.WriteString("{ let __arg_value = ")
+	out.WriteString(value)
+	out.WriteString("; __arg_value }")
+}
+
+// rustTextTakesGuard reports whether generated Rust borrows or locks a cell.
+func rustTextTakesGuard(value string) bool {
+	return strings.Contains(value, ".borrow()") || strings.Contains(value, ".borrow_mut()") || strings.Contains(value, ".lock()")
+}
+
+// scopeCallArgumentGuards rewrites an argument written as a new cell around
+// a value, Rc::new(RefCell::new(Some(v))), so that the value is read in a
+// block of its own (writeCallArgumentValueScoped). Any other argument is
+// returned as it is.
+func scopeCallArgumentGuards(arg string) string {
+	var prefix strings.Builder
+	WriteWrapperPrefix(&prefix)
+	if !strings.HasPrefix(arg, prefix.String()) || !strings.HasSuffix(arg, ")))") {
+		return arg
+	}
+	value := arg[prefix.Len() : len(arg)-len(")))")]
+	if !rustParensBalanced(value) {
+		return arg
+	}
+	var out strings.Builder
+	out.WriteString(prefix.String())
+	writeCallArgumentValueScoped(&out, value)
+	out.WriteString(")))")
+	return out.String()
+}
+
+// scopeCallArgumentValue is scopeCallArgumentGuards for an argument that
+// may be a bare value, such as an element packed into a variadic slice.
+func scopeCallArgumentValue(arg string) string {
+	if scoped := scopeCallArgumentGuards(arg); scoped != arg {
+		return scoped
+	}
+	var out strings.Builder
+	writeCallArgumentValueScoped(&out, arg)
+	return out.String()
+}
+
+// writeScopedCallArgument writes an argument of a call with write and has
+// the guards it takes end before the call, unless it is a function literal,
+// which runs nothing until it is called. scope is scopeCallArgumentGuards
+// or scopeCallArgumentValue.
+func writeScopedCallArgument(out *strings.Builder, arg ast.Expr, scope func(string) string, write func(*strings.Builder)) {
+	if _, ok := unwrapParens(arg).(*ast.FuncLit); ok {
+		write(out)
+		return
+	}
+	seed := currentLineText(out)
+	var b strings.Builder
+	b.WriteString(seed)
+	write(&b)
+	out.WriteString(scope(b.String()[len(seed):]))
+}
+
+// rustBlockTail returns the tail expression of a block, { ...; tail }: the
+// text after its last statement.
+func rustBlockTail(text string) string {
+	last := 0
+	depth := 0
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '"':
+			for i++; i < len(text) && text[i] != '"'; i++ {
+				if text[i] == '\\' {
+					i++
+				}
+			}
+		case '\'':
+			if i+2 < len(text) && text[i+2] == '\'' {
+				i += 2
+			} else if i+3 < len(text) && text[i+1] == '\\' && text[i+3] == '\'' {
+				i += 3
+			}
+		case '{', '(', '[':
+			depth++
+		case '}', ')', ']':
+			depth--
+		case ';':
+			if depth == 1 {
+				last = i
+			}
+		}
+	}
+	if len(text) < 2 {
+		return text
+	}
+	return text[last+1 : len(text)-1]
+}
+
+// rustTextIsOneBlock reports whether generated Rust is a single block,
+// { ... }, whose guards end inside it. { m[k] } + s[0] starts with a block
+// but borrows s after it.
+func rustTextIsOneBlock(text string) bool {
+	if !strings.HasPrefix(text, "{") || !strings.HasSuffix(text, "}") {
+		return false
+	}
+	depth := 0
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '"':
+			for i++; i < len(text) && text[i] != '"'; i++ {
+				if text[i] == '\\' {
+					i++
+				}
+			}
+		case '\'':
+			if i+2 < len(text) && text[i+2] == '\'' {
+				i += 2
+			} else if i+3 < len(text) && text[i+1] == '\\' && text[i+3] == '\'' {
+				i += 3
+			}
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 && i != len(text)-1 {
+				return false
+			}
+		}
+	}
+	return depth == 0
+}
+
+// rustParensBalanced reports whether the parentheses of generated Rust
+// pair up, ignoring those in string and character literals, so that a
+// trailing ")))" is known to close the cell around the whole text.
+func rustParensBalanced(text string) bool {
+	depth := 0
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '"':
+			for i++; i < len(text) && text[i] != '"'; i++ {
+				if text[i] == '\\' {
+					i++
+				}
+			}
+			if i >= len(text) {
+				return false
+			}
+		case '\'':
+			// A character literal: '(' or '\''; a lifetime has no closing quote.
+			if i+2 < len(text) && text[i+2] == '\'' {
+				i += 2
+			} else if i+3 < len(text) && text[i+1] == '\\' && text[i+3] == '\'' {
+				i += 3
+			}
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0
 }
 
 func writeFunctionSignatureCallArgumentForCall(out *strings.Builder, call *ast.CallExpr, paramIndex int, arg ast.Expr, expected types.Type) {
@@ -24987,6 +29128,11 @@ func writeNamedSliceValueForExpectedType(out *strings.Builder, arg ast.Expr, exp
 	if !ok {
 		return false
 	}
+	// size([]byte("four")) for a Bytes parameter: an unnamed slice goes
+	// into the defined type.
+	if writeUnnamedSliceToNamedSliceInitializer(out, arg, expected) {
+		return true
+	}
 	if _, ok := unwrapParens(arg).(*ast.SliceExpr); !ok {
 		return false
 	}
@@ -25126,6 +29272,37 @@ func writeFunctionValueArgument(out *strings.Builder, arg ast.Expr) {
 // interface with its type spelled out, 5i64 for an int. Nothing else fixes
 // the type of a literal boxed as Box<dyn Any>, and Rust's default is i32, so
 // the value would not be an int when it is asserted or printed with %T.
+// writeRangeVarForAnyBox writes a range index, which Rust holds as a
+// usize, or a rune from ranging over a string, a char, as the int or rune
+// it is in Go: an interface holds a value of the Go type, which == and a
+// type switch compare by (#482).
+func writeRangeVarForAnyBox(out *strings.Builder, expr ast.Expr) bool {
+	ident, ok := unwrapParens(expr).(*ast.Ident)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || identShadowsRangeVar(ident) {
+		return false
+	}
+	basic, isBasic := types.Unalias(typeInfo.GetType(ident)).(*types.Basic)
+	if !isBasic {
+		return false
+	}
+	switch rangeLoopVars[ident.Name] {
+	case "usize":
+		if basic.Kind() != types.Int {
+			return false
+		}
+		out.WriteString(RustIdentForUse(ident) + " as " + rustIntType())
+	case "char":
+		if basic.Kind() != types.Int32 {
+			return false
+		}
+		out.WriteString(RustIdentForUse(ident) + " as i32")
+	default:
+		return false
+	}
+	return true
+}
+
 func writeIntegerConstForAnyBox(out *strings.Builder, expr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil || expr == nil {
@@ -25157,6 +29334,85 @@ func writeIntegerConstForAnyBox(out *strings.Builder, expr ast.Expr) bool {
 // writeWideIntConstant writes an int constant outside the i32 range, 1 << 40
 // or math.MaxInt, as its value with an i64 suffix. An unsuffixed Rust
 // literal with nothing else to fix its type is an i32, which cannot hold it.
+// writeFloatContextIntConstant writes an integer-valued constant expression
+// that Go converts to float32 or float64, such as the -1 in []float64{-1},
+// the -3 in map[string]float64{"x": -3} or a named untyped constant k in
+// var f float64 = k, as a float literal. go/types records the float type on
+// the whole constant expression but leaves its operands untyped, so writing
+// the parts would give a Rust integer. A bare literal already takes its
+// recorded type in the BasicLit case; a rune literal does not.
+func writeFloatContextIntConstant(out *strings.Builder, expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.UnaryExpr, *ast.BinaryExpr, *ast.ParenExpr, *ast.Ident, *ast.SelectorExpr:
+	case *ast.BasicLit:
+		// var f float64 = 'a' is the float 97.
+		if e.Kind != token.CHAR {
+			return false
+		}
+	default:
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	tv, ok := typeInfo.info.Types[expr]
+	if !ok || tv.Value == nil {
+		return false
+	}
+	basic, ok := types.Unalias(tv.Type).(*types.Basic)
+	if !ok || (basic.Kind() != types.Float32 && basic.Kind() != types.Float64) {
+		return false
+	}
+	// The recorded value is already a float; what matters is that the
+	// parts would be written as integers.
+	if !constExprHasIntegerOperands(expr, typeInfo) {
+		return false
+	}
+	rustType := "f64"
+	if basic.Kind() == types.Float32 {
+		rustType = "f32"
+	}
+	lit, ok := constFloatLiteralForRustType(tv.Value, rustType)
+	if !ok {
+		return false
+	}
+	if strings.HasPrefix(lit, "-") {
+		lit = "(" + lit + ")"
+	}
+	out.WriteString(lit)
+	return true
+}
+
+// constExprHasIntegerOperands reports whether every operand of the constant
+// expression is an integer or rune literal or a constant of integer type.
+func constExprHasIntegerOperands(expr ast.Expr, typeInfo *TypeInfo) bool {
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		return e.Kind == token.INT || e.Kind == token.CHAR
+	case *ast.ParenExpr:
+		return constExprHasIntegerOperands(e.X, typeInfo)
+	case *ast.UnaryExpr:
+		return constExprHasIntegerOperands(e.X, typeInfo)
+	case *ast.BinaryExpr:
+		return constExprHasIntegerOperands(e.X, typeInfo) && constExprHasIntegerOperands(e.Y, typeInfo)
+	case *ast.Ident:
+		return constObjectHasIntegerType(typeInfo.GetObject(e))
+	case *ast.SelectorExpr:
+		return constObjectHasIntegerType(typeInfo.GetObject(e.Sel))
+	}
+	return false
+}
+
+func constObjectHasIntegerType(obj types.Object) bool {
+	c, ok := obj.(*types.Const)
+	if !ok {
+		return false
+	}
+	basic, ok := types.Unalias(c.Type()).(*types.Basic)
+	return ok && basic.Info()&types.IsInteger != 0
+}
+
 func writeWideIntConstant(out *strings.Builder, expr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil || expr == nil {
@@ -25178,18 +29434,27 @@ func writeWideIntConstant(out *strings.Builder, expr ast.Expr) bool {
 	if !exact || (n >= -2147483648 && n <= 2147483647 && !declaredIntConstants[expr] && !runeAsInt) {
 		return false
 	}
-	if n == -9223372036854775808 {
-		out.WriteString("i64::MIN")
-		return true
+	// int(^uint32(0)) is a conversion, whose value is in a cell like every
+	// other basic conversion's: written bare, Println took a lock on it.
+	wrap := false
+	if call, ok := unwrapParens(expr).(*ast.CallExpr); ok && typeInfo.IsTypeConversion(call) && typeConversionEmitsWrappedValue(call) {
+		wrap = true
+		WriteWrapperPrefix(out)
 	}
-	if n < 0 {
+	switch {
+	case n == -9223372036854775808:
+		out.WriteString("i64::MIN")
+	case n < 0:
 		out.WriteString("(")
 		out.WriteString(strconv.FormatInt(n, 10))
 		out.WriteString("i64)")
-		return true
+	default:
+		out.WriteString(strconv.FormatInt(n, 10))
+		out.WriteString("i64")
 	}
-	out.WriteString(strconv.FormatInt(n, 10))
-	out.WriteString("i64")
+	if wrap {
+		WriteWrapperSuffix(out)
+	}
 	return true
 }
 
@@ -25268,4 +29533,77 @@ func writeIntConstantWithSuffix(out *strings.Builder, expr ast.Expr, expected ty
 		out.WriteString("i64")
 	}
 	return true
+}
+
+// writeEmptyInterfaceNilComparison writes x == nil (or !=) for an
+// interface{} value. It is nil when its cell is empty or when it holds
+// GoNilAny, the nil a []any element or a ...any argument carries.
+func writeEmptyInterfaceNilComparison(out *strings.Builder, expr ast.Expr, op token.Token) bool {
+	if op != token.EQL && op != token.NEQ {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !isEmptyInterfaceType(typeInfo.GetType(expr)) {
+		return false
+	}
+	NeedGoNilAny()
+	if op == token.NEQ {
+		out.WriteString("!")
+	}
+	if ident, ok := unwrapParens(expr).(*ast.Ident); ok {
+		if varType, isRange := rangeLoopVars[ident.Name]; isRange && strings.Contains(varType, "Box<dyn Any") && !strings.HasPrefix(varType, GetOuterWrapperType()+"<") {
+			// A range variable over a []any is the element's own box.
+			out.WriteString("(**&")
+			out.WriteString(RustIdentForUse(ident))
+			out.WriteString(").is::<GoNilAny>()")
+			return true
+		}
+	}
+	out.WriteString("{ let __nil_result = (*")
+	TranspileExpressionContext(out, expr, LValue)
+	WriteBorrowMethod(out, false)
+	out.WriteString(").as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }")
+	return true
+}
+
+// writeSelectorPointerBase writes the handle of x, a pointer a selector
+// reads a field through, for the selector to borrow or lock. A pointer read
+// out of a field, kid.parent, is read in a block of its own, so the borrow
+// or lock its read takes ends before the pointee is borrowed: with
+// parent.left == kid, kid.parent.left.val would otherwise lock kid twice and
+// wait for itself, and kid.parent.left.parent = nil would borrow kid
+// mutably while it is borrowed.
+func writeSelectorPointerBase(out *strings.Builder, x ast.Expr) {
+	if sel, ok := unwrapParens(x).(*ast.SelectorExpr); ok && isStructFieldSelection(sel) {
+		out.WriteString("{ let __base = ")
+		TranspileExpressionContext(out, x, LValue)
+		out.WriteString(".clone(); __base }")
+		return
+	}
+	TranspileExpressionContext(out, x, LValue)
+}
+
+// methodValueReceiverPointeeRustType returns the Rust type of the struct a
+// pointer method value is bound to, for a raw pointer to it.
+func methodValueReceiverPointeeRustType(sel *ast.SelectorExpr) (string, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || sel == nil {
+		return "", false
+	}
+	typ := typeInfo.GetType(sel.X)
+	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || typeMentionsTypeParam(named) {
+		return "", false
+	}
+	if _, isStruct := named.Underlying().(*types.Struct); !isStruct {
+		return "", false
+	}
+	rustType := goTypesTypeToRust(named)
+	if rustType == "" {
+		return "", false
+	}
+	return rustType, true
 }

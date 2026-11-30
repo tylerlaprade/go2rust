@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 )
 
 var externalTypeStubs = make(map[string]bool)
@@ -37,6 +39,17 @@ type externalPromotedMethod struct {
 	MutableReceiver    bool
 	RawEmbeddedField   bool
 	GoPtrEmbeddedField bool
+	// RWMutexAccessor marks __go_rw_mutex, which gives a clone of the
+	// embedded sync.RWMutex, the same lock, with no guard held.
+	RWMutexAccessor bool
+	// ThroughRWMutexAccessor marks a forwarder of a sync.RWMutex method
+	// that reaches the mutex through __go_rw_mutex, so it waits for the
+	// lock holding no guard of the struct the mutex is embedded in.
+	ThroughRWMutexAccessor bool
+	// Unimplemented, when set, is the message of the unimplemented! body a
+	// sync.RWMutex forwarder or accessor gets when go/types could not say
+	// which embedded field the method is promoted through.
+	Unimplemented string
 }
 
 type externalPackageStub struct {
@@ -47,6 +60,7 @@ type externalPackageStub struct {
 }
 
 type externalPackageStubFunction struct {
+	ImportPath        string
 	ParamCount        int
 	ParamTypes        []string
 	GenericParamNames []string
@@ -215,11 +229,39 @@ func RegisterExternalTypeStubField(typeName string, fieldName string, fieldType 
 	RegisterExternalTypeStub(typeName)
 	trackWrapperImports()
 	fieldTypeRust := canonicalPackageExternalStubRustType(goTypesFieldTypeToRustForOwnerPackage(fieldType, ownerPkgPath))
+	if bridge := stubIoFieldBridgeType(fieldType); bridge != "" {
+		fieldTypeRust = wrappedExternalStubType(bridge)
+	}
 	fields := currentExternalTypeStubFields()
 	if fields[typeName] == nil {
 		fields[typeName] = make(map[string]string)
 	}
 	fields[typeName][fieldName] = fieldTypeRust
+	if _, scalar := types.Unalias(fieldType).Underlying().(*types.Basic); scalar {
+		markExternalStubScalarField(typeName, fieldName)
+	}
+}
+
+// externalStubScalarFields records, from go/types, the stub struct fields
+// whose Go type is a string, number or bool, or a defined type over one.
+// The Rust field type does not say: an int field and a *int field are both
+// a cell that holds an i64, and only the first starts at 0. The fact is
+// about the Go type, so one record serves every package that registers it.
+var externalStubScalarFields = struct {
+	sync.Mutex
+	fields map[string]bool
+}{fields: map[string]bool{}}
+
+func markExternalStubScalarField(typeName, fieldName string) {
+	externalStubScalarFields.Lock()
+	defer externalStubScalarFields.Unlock()
+	externalStubScalarFields.fields[typeName+"."+fieldName] = true
+}
+
+func externalStubFieldIsScalar(typeName, fieldName string) bool {
+	externalStubScalarFields.Lock()
+	defer externalStubScalarFields.Unlock()
+	return externalStubScalarFields.fields[typeName+"."+fieldName]
 }
 
 func goTypesFieldTypeToRust(t types.Type) string {
@@ -414,13 +456,40 @@ func collectExternalPromotedMethods(ownerTypeName string, structDef *StructDef, 
 	}
 
 	var promoted []externalPromotedMethod
+	// sync.RWMutex methods are forwarded only through the embedded field Go
+	// selects them through: the shallowest one, whatever the field order.
+	// Directly embedded ones are written first, then the rest in field order.
+	embeddedFieldIndex := make(map[*ast.Field]int)
+	fieldIndex := 0
+	for _, field := range structDef.ASTType.Fields.List {
+		if len(field.Names) > 0 {
+			fieldIndex += len(field.Names)
+			continue
+		}
+		embeddedFieldIndex[field] = fieldIndex
+		fieldIndex++
+		selected, known := promotedThroughField(structDef.ASTType, embeddedFieldIndex[field])
+		if methods, ok := embeddedRWMutexPromotedMethods(field, selected, existingRustNames); ok {
+			promoted = append(promoted, rwMutexForwardersForSelection(methods, known)...)
+		}
+	}
 	for _, field := range structDef.ASTType.Fields.List {
 		if len(field.Names) > 0 {
 			continue
 		}
-		named, ok := externalEmbeddedNamed(field.Type)
-		if !ok {
+		if isSyncRWMutexField(field) {
 			continue
+		}
+		selected, known := promotedThroughField(structDef.ASTType, embeddedFieldIndex[field])
+		promoted = append(promoted, rwMutexForwardersForSelection(embeddedStructRWMutexPromotedMethods(field, selected, existingRustNames), known)...)
+		named, ok := externalEmbeddedNamed(field.Type)
+		local := false
+		if !ok {
+			named, ok = localEmbeddedNamedWithInterfaceMethods(field.Type)
+			if !ok {
+				continue
+			}
+			local = true
 		}
 
 		rustTypeName := goTypesNamedTypeToRust(named)
@@ -432,16 +501,24 @@ func collectExternalPromotedMethods(ownerTypeName string, structDef *StructDef, 
 		methodSet := types.NewMethodSet(methodSetType)
 		for i := 0; i < methodSet.Len(); i++ {
 			fn, ok := methodSet.At(i).Obj().(*types.Func)
-			if !ok || !fn.Exported() {
+			if !ok || (!fn.Exported() && !local) {
 				continue
 			}
 			methodName := fn.Name()
 			rustMethodName := ToSnakeCase(methodName)
+			if local {
+				rustMethodName = rustMethodNameForTypesFunc(fn)
+			}
 			if existingRustNames[rustMethodName] {
 				continue
 			}
 			sig, ok := fn.Type().(*types.Signature)
 			if !ok {
+				continue
+			}
+			if local && !signatureIsInterfaceMethod(sig) {
+				// A method declared on a struct of the package has a
+				// FuncDecl, and collectPromotedMethods forwards it.
 				continue
 			}
 
@@ -479,6 +556,46 @@ func collectExternalPromotedMethods(ownerTypeName string, structDef *StructDef, 
 
 func promotedExternalFieldUsesRawStorage(expr ast.Expr) bool {
 	return isSourceMappedSyncParam(expr)
+}
+
+// localEmbeddedNamedWithInterfaceMethods reports an embedded field whose
+// type is declared in the package being translated and is an interface, or
+// is a struct that has methods of an interface it embeds itself. Those
+// methods have no FuncDecls for collectPromotedMethods to forward. Without a
+// forwarder, a promoted call on the outer struct, and the outer struct's impl
+// of the interface, resolved to the trait method itself and recursed until
+// the stack overflowed.
+func localEmbeddedNamedWithInterfaceMethods(expr ast.Expr) (*types.Named, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil || expr == nil {
+		return nil, false
+	}
+	if star, ok := expr.(*ast.StarExpr); ok {
+		expr = star.X
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return nil, false
+	}
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() != typeInfo.pkg || named.TypeParams().Len() > 0 || named.TypeArgs().Len() > 0 {
+		return nil, false
+	}
+	switch named.Underlying().(type) {
+	case *types.Interface, *types.Struct:
+		return named, true
+	}
+	return nil, false
+}
+
+// signatureIsInterfaceMethod reports whether sig is the signature of a method
+// of an interface, rather than of a method declared on a type.
+func signatureIsInterfaceMethod(sig *types.Signature) bool {
+	if sig == nil || sig.Recv() == nil {
+		return false
+	}
+	_, ok := sig.Recv().Type().Underlying().(*types.Interface)
+	return ok
 }
 
 func externalEmbeddedNamed(expr ast.Expr) (*types.Named, bool) {
@@ -563,7 +680,7 @@ func RegisterExternalPackageSelector(sel *ast.SelectorExpr) {
 		if !ok {
 			return
 		}
-		RegisterExternalPackageStubFunction(pkgName, ToSnakeCase(sel.Sel.Name), sig)
+		RegisterExternalPackageStubFunction(pkgName, obj.Pkg().Path(), ToSnakeCase(obj.Name()), sig)
 	case *types.Const:
 		RegisterExternalPackageStubConstantValue(pkgName, rustConstName(sel.Sel.Name), obj.Type(), obj.Val())
 	case *types.Var:
@@ -630,7 +747,7 @@ func RegisterExternalPackageFunctionFallback(sel *ast.SelectorExpr, argCount int
 	pkg.Functions[funcName] = fn
 }
 
-func RegisterExternalPackageStubFunction(pkgName string, funcName string, sig *types.Signature) {
+func RegisterExternalPackageStubFunction(pkgName string, importPath string, funcName string, sig *types.Signature) {
 	if pkgName == "" || funcName == "" || sig == nil {
 		return
 	}
@@ -642,6 +759,7 @@ func RegisterExternalPackageStubFunction(pkgName string, funcName string, sig *t
 		return
 	}
 	fn := externalPackageStubFunction{
+		ImportPath: importPath,
 		ParamCount: sig.Params().Len(),
 	}
 	typeParams := sig.TypeParams()
@@ -662,6 +780,16 @@ func RegisterExternalPackageStubFunction(pkgName string, funcName string, sig *t
 	}
 	pkg := ensureExternalPackageStub(pkgName)
 	pkg.Functions[funcName] = fn
+}
+
+// RegisterExternalTypeStubScalarField registers a stub field of the basic
+// Go type basic, such as reflect.StringHeader's Data, which starts at its
+// zero value.
+func RegisterExternalTypeStubScalarField(typeName string, fieldName string, basic *types.Basic) {
+	RegisterExternalTypeStubFieldByRustType(typeName, fieldName, goTypesTypeToRustWrapped(basic))
+	if canDefineExternalTypeStub(typeName) && fieldName != "" {
+		markExternalStubScalarField(typeName, fieldName)
+	}
 }
 
 func RegisterExternalTypeStubFieldByRustType(typeName string, fieldName string, fieldTypeRust string) {
@@ -892,6 +1020,10 @@ func isKnownStdlibHelperType(pkgPath string, name string) bool {
 	case "sync/atomic":
 		return name == "Pointer"
 	case "time":
+		// time translated from source has its own Time and Duration.
+		if isSourceMappedPackagePath(pkgPath) {
+			return false
+		}
 		return name == "Time" || name == "Duration" || name == "Timer" || name == "Ticker"
 	case "unsafe":
 		return name == "Pointer"
@@ -1091,7 +1223,7 @@ path = "lib.rs"
 gosyn = "0.2.9"
 `, sharedStdlibStubCrateName, sharedStdlibStubCrateName)
 	if strings.Contains(stubCode, "serde_json::") || strings.Contains(stubCode, "pub use serde_json") {
-		cargoToml += "serde_json = \"1\"\n"
+		cargoToml += "serde_json = { version = \"1\", features = [\"raw_value\"] }\n"
 	}
 	for _, depCrate := range sourceMappedDeps {
 		cargoToml += fmt.Sprintf("%s = { path = \"../%s\" }\n", depCrate, depCrate)
@@ -1210,20 +1342,47 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsFormatNestedPointerSliceWrapped = dst.needsFormatNestedPointerSliceWrapped || src.needsFormatNestedPointerSliceWrapped
 	dst.needsFormatAny = dst.needsFormatAny || src.needsFormatAny
 	dst.needsFormatAnySlice = dst.needsFormatAnySlice || src.needsFormatAnySlice
+	dst.needsFormatAnyMap = dst.needsFormatAnyMap || src.needsFormatAnyMap
 	dst.needsFormatAnyNested = dst.needsFormatAnyNested || src.needsFormatAnyNested
 	dst.needsAnyEq = dst.needsAnyEq || src.needsAnyEq
+	dst.needsGoAnyKey = dst.needsGoAnyKey || src.needsGoAnyKey
+	for rustType := range src.anyChanTypes {
+		if dst.anyChanTypes == nil {
+			dst.anyChanTypes = make(map[string]bool)
+		}
+		dst.anyChanTypes[rustType] = true
+	}
+	for rustType, goName := range src.anyUnhashableTypes {
+		if dst.anyUnhashableTypes == nil {
+			dst.anyUnhashableTypes = make(map[string]string)
+		}
+		dst.anyUnhashableTypes[rustType] = goName
+	}
 	dst.needsAnyClone = dst.needsAnyClone || src.needsAnyClone
+	dst.needsAnyHandleCopy = dst.needsAnyHandleCopy || src.needsAnyHandleCopy
 	dst.needsGoValueClone = dst.needsGoValueClone || src.needsGoValueClone
 	dst.needsGoTypeParamFieldClone = dst.needsGoTypeParamFieldClone || src.needsGoTypeParamFieldClone
 	dst.needsGoComparable = dst.needsGoComparable || src.needsGoComparable
+	dst.needsGoAnyRuntimeOps = dst.needsGoAnyRuntimeOps || src.needsGoAnyRuntimeOps
+	dst.needsFormatPlusFlag = dst.needsFormatPlusFlag || src.needsFormatPlusFlag
+	dst.needsAnyPointerFormatter = dst.needsAnyPointerFormatter || src.needsAnyPointerFormatter
 	dst.needsGoAnyTypeMetadata = dst.needsGoAnyTypeMetadata || src.needsGoAnyTypeMetadata
 	dst.needsEmbeddedOwnerRegistry = dst.needsEmbeddedOwnerRegistry || src.needsEmbeddedOwnerRegistry
+	dst.needsReceiverHandles = dst.needsReceiverHandles || src.needsReceiverHandles
 	if len(src.anyCloneTypes) > 0 {
 		if dst.anyCloneTypes == nil {
 			dst.anyCloneTypes = make(map[string]bool)
 		}
 		for rustType := range src.anyCloneTypes {
 			dst.anyCloneTypes[rustType] = true
+		}
+	}
+	if len(src.anyEqTypes) > 0 {
+		if dst.anyEqTypes == nil {
+			dst.anyEqTypes = make(map[string]string)
+		}
+		for rustType, kind := range src.anyEqTypes {
+			dst.anyEqTypes[rustType] = kind
 		}
 	}
 	if len(src.anyFormatArms) > 0 {
@@ -1245,24 +1404,33 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 		}
 	}
 	dst.needsGoByteSequence = dst.needsGoByteSequence || src.needsGoByteSequence
+	dst.needsGoTimeRuntime = dst.needsGoTimeRuntime || src.needsGoTimeRuntime
+	dst.needsGoChannelIdentity = dst.needsGoChannelIdentity || src.needsGoChannelIdentity
 	dst.needsGoChannel = dst.needsGoChannel || src.needsGoChannel
+	dst.needsGoSelectSend = dst.needsGoSelectSend || src.needsGoSelectSend
 	dst.needsWaitGroup = dst.needsWaitGroup || src.needsWaitGroup
 	dst.needsGoMutex = dst.needsGoMutex || src.needsGoMutex
 	dst.needsGoRWMutex = dst.needsGoRWMutex || src.needsGoRWMutex
 	dst.needsGoOnce = dst.needsGoOnce || src.needsGoOnce
 	dst.needsGoAtomicPointer = dst.needsGoAtomicPointer || src.needsGoAtomicPointer
 	dst.needsGoTypeName = dst.needsGoTypeName || src.needsGoTypeName
+	dst.needsGoFloatString = dst.needsGoFloatString || src.needsGoFloatString
+	dst.needsGoDisplayValue = dst.needsGoDisplayValue || src.needsGoDisplayValue
+	dst.needsGoComplexDisplay = dst.needsGoComplexDisplay || src.needsGoComplexDisplay
+	dst.needsGoFloatSliceDisplay = dst.needsGoFloatSliceDisplay || src.needsGoFloatSliceDisplay
 	dst.needsGoErrorChain = dst.needsGoErrorChain || src.needsGoErrorChain
 	dst.needsGoSprintf = dst.needsGoSprintf || src.needsGoSprintf
+	dst.needsGoFmtScan = dst.needsGoFmtScan || src.needsGoFmtScan
 	dst.needsGoSprintfSpread = dst.needsGoSprintfSpread || src.needsGoSprintfSpread
 	dst.needsBase64 = dst.needsBase64 || src.needsBase64
 	dst.needsSha256 = dst.needsSha256 || src.needsSha256
 	dst.needsHexFormat = dst.needsHexFormat || src.needsHexFormat
 	dst.needsStrconvFormat = dst.needsStrconvFormat || src.needsStrconvFormat
 	dst.needsUrl = dst.needsUrl || src.needsUrl
-	dst.needsRegexp = dst.needsRegexp || src.needsRegexp
 	dst.needsJsonEscape = dst.needsJsonEscape || src.needsJsonEscape
-	dst.needsOsFile = dst.needsOsFile || src.needsOsFile
+	dst.needsGoNilAny = dst.needsGoNilAny || src.needsGoNilAny
+	dst.needsGoSliceAppendCopying = dst.needsGoSliceAppendCopying || src.needsGoSliceAppendCopying
+	dst.needsGoFuncValue = dst.needsGoFuncValue || src.needsGoFuncValue
 	dst.needsSliceElemPtr = dst.needsSliceElemPtr || src.needsSliceElemPtr
 	dst.needsGoTime = dst.needsGoTime || src.needsGoTime
 	dst.needsGoTimer = dst.needsGoTimer || src.needsGoTimer
@@ -1396,6 +1564,9 @@ func externalStubsNeedJsonSupport(stubs map[string]bool, packageStubs map[string
 			return true
 		}
 		if _, ok := pkg.Functions["unmarshal"]; ok {
+			return true
+		}
+		if _, ok := pkg.Functions["valid"]; ok {
 			return true
 		}
 	}
@@ -1574,13 +1745,13 @@ where
     }
 }
 
-impl<V> GoJsonDecode for BTreeMap<String, V>
+impl<V> GoJsonDecode for std::collections::BTreeMap<String, V>
 where
     V: GoJsonDecode,
 {
     fn go_json_decode(value: &serde_json::Value) -> Result<Self, String> {
         let object = value.as_object().ok_or_else(|| go_json_expected(value, "object"))?;
-        let mut out = BTreeMap::new();
+        let mut out = std::collections::BTreeMap::new();
         for (key, value) in object {
             out.insert(key.clone(), V::go_json_decode(value)?);
         }
@@ -1704,6 +1875,9 @@ func generateExternalStubs(stubs map[string]bool, interfaceTypes map[string]bool
 }
 
 func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[string]bool, integerTypes map[string]string, tupleTypes map[string]string, fieldsByType map[string]map[string]string, methodsByType map[string]map[string]externalTypeStubMethod, conversions map[string]map[string]bool, packageStubs map[string]*externalPackageStub, jsonDecodeSupportNeeded bool) string {
+	if osStubReturnsPathError(packageStubs["os"]) {
+		stubs["fs_PathError"] = true
+	}
 	if methodsByType["exec_Cmd"] != nil {
 		if _, ok := methodsByType["exec_Cmd"]["stderr_pipe"]; ok {
 			stubs["os_File"] = true
@@ -1737,6 +1911,9 @@ func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[s
 	if externalPackageStubsNeedGoTimer(packageStubs) {
 		generateGoTimerHelper(&out)
 	}
+	if writer, reader := externalStubsNeedIoFieldBridges(fieldsByType); writer || reader {
+		writeStubIoFieldBridges(&out, writer, reader)
+	}
 	for i, name := range names {
 		if i > 0 || out.Len() > 0 {
 			out.WriteString("\n\n")
@@ -1765,12 +1942,36 @@ func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[s
 			writeAtomicUint64Stub(&out)
 			continue
 		}
+		if name == "atomic_Int64" {
+			writeAtomicIntegerTypeStub(&out, name, "AtomicI64", "i64")
+			continue
+		}
+		if name == "atomic_Uint32" {
+			writeAtomicIntegerTypeStub(&out, name, "AtomicU32", "u32")
+			continue
+		}
+		if name == "atomic_Bool" {
+			writeAtomicBoolStub(&out)
+			continue
+		}
+		if name == "atomic_Value" {
+			writeAtomicValueStub(&out)
+			continue
+		}
+		if name == "sync_Map" {
+			writeSyncMapStub(&out)
+			continue
+		}
 		if name == "fs_FileInfo" {
 			writeFsFileInfoStub(&out, name, methodsByType[name])
 			continue
 		}
 		if name == "fs_DirEntry" {
 			writeFsDirEntryStub(&out, name, methodsByType[name])
+			continue
+		}
+		if name == "fs_PathError" {
+			writeFsPathErrorStub(&out, methodsByType[name])
 			continue
 		}
 		if interfaceTypes[name] {
@@ -1801,7 +2002,7 @@ func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[s
 				out.WriteString(";\n\n")
 			}
 		} else {
-			customDefault := externalStubStructNeedsCustomDefault(name)
+			customDefault := externalStubStructNeedsCustomDefault(name) || externalStubFieldsHaveScalarZero(name, fields, integerTypes)
 			if externalStubFieldsCanDeriveDebug(fields) {
 				if customDefault {
 					out.WriteString("#[derive(Debug, Clone)]\n")
@@ -1832,7 +2033,7 @@ func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[s
 			}
 			out.WriteString("}\n\n")
 			if customDefault {
-				writeExternalStubStructDefault(&out, name, fields)
+				writeExternalStubStructDefault(&out, name, fields, integerTypes)
 			}
 		}
 		out.WriteString("impl std::fmt::Display for ")
@@ -1872,8 +2073,9 @@ func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[s
 			}
 			if name == "fs_FileMode" && methodName == "is_dir" {
 				writeFsFileModeIsDirMethod(&out)
-			} else if name == "fs_FileMode" && methodName == "r#type" {
-				writeFsFileModeTypeMethod(&out, method)
+			} else if name == "fs_FileMode" && methodName == "perm" {
+				writeFsFileModePermMethod(&out, method)
+			} else if name == "sync_Pool" && writeSyncPoolMethod(&out, methodName, method, fieldsByType[name]) {
 			} else {
 				writeExternalTypeStubMethod(&out, name, methodName, method)
 			}
@@ -2027,6 +2229,193 @@ impl Ord for io_Writer {
     }
 }
 `)
+}
+
+// PERMANENT: not scaffold — sync/atomic is in the hand-written tier, and a
+// Value holds the interface value last stored in it behind a lock.
+//
+// The value is kept as the interface value's cell, as the caller passes it:
+// Load gives that cell, since this crate cannot copy a value of a type it does
+// not know. A Store of nil panics, as does a Store of a value of another
+// dynamic type than the first, with Go's messages. CompareAndSwap swaps when
+// old is the value stored, the same cell, or both are nil.
+func writeAtomicValueStub(out *strings.Builder) {
+	handle := "std::rc::Rc<std::cell::RefCell<Option<Box<dyn std::any::Any>>>>"
+	slot := "std::rc::Rc<std::cell::RefCell<Option<" + handle + ">>>"
+	newHandle := "std::rc::Rc::new(std::cell::RefCell::new(None))"
+	newSlot := "std::rc::Rc::new(std::cell::RefCell::new(None))"
+	read, write := ".borrow()", ".borrow_mut()"
+	ptrEq := "std::rc::Rc::ptr_eq"
+	anyBound, anyObject := "std::any::Any", "dyn std::any::Any"
+	newHandleOf := "std::rc::Rc::new(std::cell::RefCell::new(Some(value)))"
+	newSlotOf := "std::rc::Rc::new(std::cell::RefCell::new(stored))"
+	if NeedsConcurrentWrapper() {
+		newSlotOf = "std::sync::Arc::new(std::sync::Mutex::new(stored))"
+		anyBound, anyObject = "std::any::Any + Send + Sync", "dyn std::any::Any + Send + Sync"
+		newHandleOf = "std::sync::Arc::new(std::sync::Mutex::new(Some(value)))"
+		handle = "std::sync::Arc<std::sync::Mutex<Option<Box<dyn std::any::Any + Send + Sync>>>>"
+		slot = "std::sync::Arc<std::sync::Mutex<Option<" + handle + ">>>"
+		newHandle = "std::sync::Arc::new(std::sync::Mutex::new(None))"
+		newSlot = "std::sync::Arc::new(std::sync::Mutex::new(None))"
+		read, write = ".lock().unwrap()", ".lock().unwrap()"
+		ptrEq = "std::sync::Arc::ptr_eq"
+	}
+	out.WriteString(strings.NewReplacer(
+		"ANY_BOUND", anyBound,
+		"ANY_OBJECT", anyObject,
+		"NEW_HANDLE_OF(value)", newHandleOf,
+		"NEW_SLOT_OF(stored)", newSlotOf,
+		"HANDLE", handle,
+		"SLOT", slot,
+		"NEW_HANDLE", newHandle,
+		"NEW_SLOT", newSlot,
+		".READ", read,
+		".WRITE", write,
+		"PTR_EQ", ptrEq,
+	).Replace(`pub struct atomic_Value {
+    __go_slot: SLOT,
+}
+
+// A copy of a Value is a Value of its own that starts with the value stored
+// when it was copied, as Go copies the struct: storing into one does not
+// change the other.
+impl Clone for atomic_Value {
+    fn clone(&self) -> Self {
+        let stored = self.__go_slot.READ.clone();
+        Self { __go_slot: NEW_SLOT_OF(stored) }
+    }
+}
+
+impl Default for atomic_Value {
+    fn default() -> Self {
+        Self { __go_slot: NEW_SLOT }
+    }
+}
+
+impl std::fmt::Display for atomic_Value {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "<atomic_Value>")
+    }
+}
+
+impl atomic_Value {
+    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
+        None
+    }
+
+    // The interface value of an argument: the cell an interface variable
+    // passes, or a new one around a value passed as it is, such as a
+    // channel.
+    fn __go_handle<T0: ANY_BOUND>(arg0: T0) -> HANDLE {
+        let any: Box<ANY_OBJECT> = Box::new(arg0);
+        let any = match any.downcast::<HANDLE>() {
+            Ok(handle) => return *handle,
+            Err(any) => any,
+        };
+        // An interface value passed as its box.
+        match any.downcast::<Box<ANY_OBJECT>>() {
+            Ok(boxed) => { let value = *boxed; NEW_HANDLE_OF(value) }
+            Err(value) => NEW_HANDLE_OF(value),
+        }
+    }
+
+    // The type check Store and Swap make: nil is not stored, and every
+    // value has the dynamic type of the first.
+    fn __go_check(&self, handle: &HANDLE) {
+        let new_type = match handle.READ.as_ref() {
+            Some(value) => (**value).type_id(),
+            None => panic!("sync/atomic: store of nil value into Value"),
+        };
+        if let Some(stored) = self.__go_slot.READ.as_ref() {
+            if let Some(value) = stored.READ.as_ref() {
+                if (**value).type_id() != new_type {
+                    panic!("sync/atomic: store of inconsistently typed value into Value");
+                }
+            }
+        }
+    }
+
+    // Go's == on two interface values' payloads: false for different
+    // dynamic types. A comparable type the stub cannot name, such as a
+    // channel or a pointer, stops the program rather than report a mismatch.
+    fn __go_values_eq(__go_left: &(ANY_OBJECT), __go_right: &(ANY_OBJECT)) -> bool {
+        if __go_left.type_id() != __go_right.type_id() {
+            return false;
+        }
+        macro_rules! __go_eq_as {
+            ($($__go_t:ty),*) => {
+                $(
+                    if let (Some(__go_l), Some(__go_r)) = (__go_left.downcast_ref::<$__go_t>(), __go_right.downcast_ref::<$__go_t>()) {
+                        return __go_l == __go_r;
+                    }
+                )*
+            };
+        }
+        __go_eq_as!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, char, String, &'static str);
+        panic!("go2rust: atomic.Value.CompareAndSwap cannot compare values of this type yet")
+    }
+
+    pub fn load(&self) -> HANDLE {
+        match self.__go_slot.READ.as_ref() {
+            Some(stored) => stored.clone(),
+            None => NEW_HANDLE,
+        }
+    }
+
+    pub fn store<T0: ANY_BOUND>(&self, arg0: T0) {
+        let handle = Self::__go_handle(arg0);
+        self.__go_check(&handle);
+        *self.__go_slot.WRITE = Some(handle);
+    }
+
+    pub fn swap<T0: ANY_BOUND>(&self, arg0: T0) -> HANDLE {
+        let handle = Self::__go_handle(arg0);
+        self.__go_check(&handle);
+        let old = self.__go_slot.WRITE.replace(handle);
+        old.unwrap_or_else(|| NEW_HANDLE)
+    }
+
+    // Go's checks come first: new must not be nil, old and new must have
+    // one dynamic type, and new must have the stored value's type.
+    pub fn compare_and_swap<T0: ANY_BOUND, T1: ANY_BOUND>(&self, old: T0, new: T1) -> bool {
+        let old = Self::__go_handle(old);
+        let new = Self::__go_handle(new);
+        let new_type = match new.READ.as_ref() {
+            Some(value) => (**value).type_id(),
+            None => panic!("sync/atomic: compare and swap of nil value into Value"),
+        };
+        if let Some(value) = old.READ.as_ref() {
+            if (**value).type_id() != new_type {
+                panic!("sync/atomic: compare and swap of inconsistently typed values");
+            }
+        }
+        let mut slot = self.__go_slot.WRITE;
+        let matches = match slot.as_ref() {
+            // An empty Value swaps only for a nil old.
+            None => old.READ.is_none(),
+            Some(stored) => {
+                if let Some(value) = stored.READ.as_ref() {
+                    if (**value).type_id() != new_type {
+                        panic!("sync/atomic: compare and swap of inconsistently typed value into Value");
+                    }
+                }
+                // The stored value and old compare as Go compares two
+                // interface values: equal dynamic types and values, with a
+                // panic for a type that is not comparable.
+                PTR_EQ(stored, &old) || match (stored.READ.as_ref(), old.READ.as_ref()) {
+                    (Some(stored), Some(old)) => Self::__go_values_eq(stored.as_ref(), old.as_ref()),
+                    _ => false,
+                }
+            }
+        };
+        if matches {
+            *slot = Some(new);
+        }
+        matches
+    }
+}
+
+`))
 }
 
 // PERMANENT: not scaffold — Rust std::sync::atomic is the long-term implementation;
@@ -2183,14 +2572,323 @@ impl atomic_Uint64 {
 
 // PERMANENT: not scaffold — Rust std::fs::File is the long-term implementation;
 // os.File wraps OS file handles, no transpilable Go source equivalent.
+// osFileStubCoreMethods are os_File's writes, reads and Close. The
+// upper-case names are replaced with the program's types.
+const osFileStubCoreMethods = `    pub fn __go_write_bytes(&self, data: &[u8]) {
+        let _ = self.__go_write_bytes_result(data);
+    }
+
+    /// Go's text for an I/O error: the C library's text with a lowercase
+    /// first letter, without Rust's " (os error N)".
+    fn __go_io_text(err: &std::io::Error) -> String {
+        let mut text = err.to_string();
+        if let Some(code) = err.raw_os_error() {
+            let suffix = format!(" (os error {})", code);
+            if text.ends_with(&suffix) {
+                text.truncate(text.len() - suffix.len());
+            }
+            let mut chars = text.chars();
+            if let Some(first) = chars.next() {
+                text = first.to_lowercase().collect::<String>() + chars.as_str();
+            }
+        }
+        text
+    }
+
+    fn __go_op_error(&self, op: &str, err: std::io::Error) -> std::io::Error {
+        std::io::Error::new(err.kind(), format!("{} {}: {}", op, self.__go_name, Self::__go_io_text(&err)))
+    }
+
+    fn __go_closed_error(&self, op: &str) -> std::io::Error {
+        std::io::Error::new(std::io::ErrorKind::Other, format!("{} {}: file already closed", op, self.__go_name))
+    }
+
+    /// Writes data to the disk file os.Create or os.OpenFile opened, or
+    /// else to the File's bytes, and reports how many bytes it wrote. A
+    /// closed File takes no writes, as in Go. The disk lock is held from
+    /// the closed check to the write, so Close cannot come in between.
+    pub fn __go_write_counted(&self, data: &[u8]) -> (usize, Option<std::io::Error>) {
+        let mut __disk = self.__go_disk.lock().unwrap();
+        if self.__go_handle_closed.load(std::sync::atomic::Ordering::SeqCst) {
+            return (0, Some(self.__go_closed_error("write")));
+        }
+        if self.__go_std_stream != 0 {
+            drop(__disk);
+            // os.Stdout is not buffered in Go: each write reaches it.
+            let __result = if self.__go_std_stream == 1 {
+                let mut __out = std::io::stdout().lock();
+                std::io::Write::write_all(&mut __out, data).and_then(|_| std::io::Write::flush(&mut __out))
+            } else {
+                let mut __out = std::io::stderr().lock();
+                std::io::Write::write_all(&mut __out, data)
+            };
+            return match __result {
+                Ok(()) => (data.len(), None),
+                Err(__err) => (0, Some(self.__go_op_error("write", __err))),
+            };
+        }
+        if let Some(__file) = __disk.as_mut() {
+            let mut __done = 0usize;
+            while __done < data.len() {
+                match std::io::Write::write(__file, &data[__done..]) {
+                    Ok(0) => return (__done, Some(std::io::Error::new(std::io::ErrorKind::WriteZero, format!("write {}: short write", self.__go_name)))),
+                    Ok(__count) => __done += __count,
+                    Err(__err) if __err.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(__err) => return (__done, Some(self.__go_op_error("write", __err))),
+                }
+            }
+            return (__done, None);
+        }
+        drop(__disk);
+        self.__go_data.lock().unwrap().extend_from_slice(data);
+        (data.len(), None)
+    }
+
+    pub fn __go_write_bytes_result(&self, data: &[u8]) -> std::io::Result<()> {
+        match self.__go_write_counted(data) {
+            (_, None) => Ok(()),
+            (_, Some(__err)) => Err(__err),
+        }
+    }
+
+    pub fn __go_read_all(&self) -> Vec<u8> {
+        self.__go_data.lock().unwrap().clone()
+    }
+
+    /// File.Name: the name the File was opened with (part of the
+    /// os-file-create shim).
+    pub fn name(&self) -> STRING_TYPE {
+        NAME_VALUE
+    }
+
+    pub fn close(&self) -> ERROR_TYPE {
+        let mut __disk = self.__go_disk.lock().unwrap();
+        if self.__go_handle_closed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            drop(__disk);
+            let __err = self.__go_closed_error("close");
+            return WRITE_ERROR;
+        }
+        self.__go_closed.store(true, std::sync::atomic::Ordering::SeqCst);
+        // Dropping a File closes it and discards the result. Go's Close
+        // reports a failed close(2), so on Unix close the descriptor
+        // directly. The handle stays closed either way.
+        if let Some(__file) = __disk.take() {
+            drop(__disk);
+            #[cfg(unix)]
+            {
+                let __fd = std::os::fd::IntoRawFd::into_raw_fd(__file);
+                unsafe extern "C" {
+                    fn close(fd: i32) -> i32;
+                }
+                if unsafe { close(__fd) } != 0 {
+                    let __err = self.__go_op_error("close", std::io::Error::last_os_error());
+                    return WRITE_ERROR;
+                }
+            }
+            #[cfg(not(unix))]
+            drop(__file);
+        }
+        NONE_ERROR
+    }
+
+    pub fn write<T0: 'static>(&self, arg0: T0) -> (INT_TYPE, ERROR_TYPE) {
+        let bytes = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Vec<u8>>() {
+            v.clone()
+        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<VEC_TYPE>() {
+            VEC_BORROW.as_ref().cloned().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let (__count, __failure) = self.__go_write_counted(&bytes);
+        let n = __count as i64;
+        match __failure {
+            Some(__err) => (n as INT_TYPE, WRITE_ERROR),
+            None => (n as INT_TYPE, NONE_ERROR),
+        }
+    }
+
+    pub fn write_string<T0: 'static>(&self, arg0: T0) -> (INT_TYPE, ERROR_TYPE) {
+        let value = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<String>() {
+            v.clone()
+        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<&str>() {
+            (*v).to_string()
+        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<STRING_TYPE>() {
+            STRING_BORROW.as_ref().cloned().unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let (__count, __failure) = self.__go_write_counted(value.as_bytes());
+        let n = __count as i64;
+        match __failure {
+            Some(__err) => (n as INT_TYPE, WRITE_ERROR),
+            None => (n as INT_TYPE, NONE_ERROR),
+        }
+    }
+
+    pub fn read<T0: 'static>(&self, arg0: T0) -> (INT_TYPE, ERROR_TYPE) {
+        // Go's Read: fill as much of p as the input has, or report the end
+        // of the input with no bytes read. The destination is locked before
+        // the disk file, as in ReadAt.
+        enum __ReadOutcome { Bytes(usize), End, Failed(std::io::Error) }
+        // Close sets the closed flag while it holds the disk lock, so the
+        // flag is read under that lock: a Close that lands between the check
+        // and the read cannot turn a closed-file error into EOF. Go checks
+        // for a closed file before the buffer length, nil buffers included.
+        let __outcome = if let Some(__buf) = (&arg0 as &dyn std::any::Any).downcast_ref::<VEC_TYPE>() {
+            let mut __guard = __buf VEC_MUT_BORROW;
+            let mut __disk = self.__go_disk.lock().unwrap();
+            if self.__go_handle_closed.load(std::sync::atomic::Ordering::SeqCst) {
+                __ReadOutcome::Failed(self.__go_closed_error("read"))
+            } else {
+                match __guard.as_mut() {
+                    Some(__dst) => {
+                        let __dst = __dst.as_mut_slice();
+                        if __dst.is_empty() {
+                            __ReadOutcome::Bytes(0)
+                        } else if self.__go_stdin {
+                            match std::io::Read::read(&mut std::io::stdin(), __dst) {
+                                Ok(0) | Err(_) => __ReadOutcome::End,
+                                Ok(__count) => __ReadOutcome::Bytes(__count),
+                            }
+                        } else if let Some(__disk) = __disk.as_mut() {
+                            match std::io::Read::read(__disk, __dst) {
+                                Ok(0) => __ReadOutcome::End,
+                                Ok(__count) => __ReadOutcome::Bytes(__count),
+                                Err(__err) => __ReadOutcome::Failed(self.__go_op_error("read", __err)),
+                            }
+                        } else {
+                            let __data = self.__go_data.lock().unwrap();
+                            let __pos = self.__go_read_pos.load(std::sync::atomic::Ordering::SeqCst).min(__data.len());
+                            let __count = (__data.len() - __pos).min(__dst.len());
+                            __dst[..__count].copy_from_slice(&__data[__pos..__pos + __count]);
+                            self.__go_read_pos.store(__pos + __count, std::sync::atomic::Ordering::SeqCst);
+                            if __count == 0 { __ReadOutcome::End } else { __ReadOutcome::Bytes(__count) }
+                        }
+                    }
+                    None => __ReadOutcome::Bytes(0),
+                }
+            }
+        } else {
+            __ReadOutcome::Bytes(0)
+        };
+        match __outcome {
+            __ReadOutcome::Bytes(__n) => {
+                let n = __n;
+                (n as INT_TYPE, NONE_ERROR)
+            }
+            __ReadOutcome::End => (0, EOF_ERROR),
+            __ReadOutcome::Failed(__err) => (0, WRITE_ERROR),
+        }
+    }
+
+    pub fn read_at<T0: 'static, T1: 'static>(&self, arg0: T0, arg1: T1) -> (INT_TYPE, ERROR_TYPE) {
+        let offset = if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<i64>() {
+            *v
+        } else if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<INT64_TYPE>() {
+            v INT64_BORROW.as_ref().copied().unwrap_or_default()
+        } else {
+            0
+        };
+        if offset < 0 {
+            let __err = std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("readat {}: negative offset", self.__go_name));
+            return (0, WRITE_ERROR);
+        }
+        let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<VEC_TYPE>() else {
+            return (0, NONE_ERROR);
+        };
+        // The destination first, then the disk file, as in Read.
+        let mut guard = v VEC_MUT_BORROW;
+        let Some(target) = guard.as_mut() else {
+            return (0, NONE_ERROR);
+        };
+        // Go's ReadAt reads nothing into an empty p, so it succeeds even on
+        // a closed file.
+        if target.is_empty() {
+            return (0, NONE_ERROR);
+        }
+        let mut __done = 0usize;
+        let mut __failure: Option<std::io::Error> = None;
+        // The closed flag is read under the disk lock, as in Read.
+        let mut __disk = self.__go_disk.lock().unwrap();
+        if self.__go_handle_closed.load(std::sync::atomic::Ordering::SeqCst) {
+            drop(__disk);
+            let __err = self.__go_closed_error("read");
+            return (0, WRITE_ERROR);
+        }
+        if let Some(__file) = __disk.as_mut() {
+            // ReadAt reads at offset without moving the File's own position.
+            #[cfg(unix)]
+            while __done < target.len() {
+                match std::os::unix::fs::FileExt::read_at(&*__file, &mut target[__done..], offset as u64 + __done as u64) {
+                    Ok(0) => break,
+                    Ok(__count) => __done += __count,
+                    Err(__err) if __err.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(__err) => {
+                        __failure = Some(self.__go_op_error("read", __err));
+                        break;
+                    }
+                }
+            }
+            #[cfg(not(unix))]
+            {
+                // ReadAt must leave the File's position where it was: without
+                // the saved position, do not seek; a failed restore is the
+                // call's error.
+                match std::io::Seek::stream_position(__file) {
+                    Err(__err) => __failure = Some(self.__go_op_error("read", __err)),
+                    Ok(__saved) => {
+                        if let Err(__err) = std::io::Seek::seek(__file, std::io::SeekFrom::Start(offset as u64)) {
+                            __failure = Some(self.__go_op_error("read", __err));
+                        } else {
+                            while __done < target.len() {
+                                match std::io::Read::read(__file, &mut target[__done..]) {
+                                    Ok(0) => break,
+                                    Ok(__count) => __done += __count,
+                                    Err(__err) if __err.kind() == std::io::ErrorKind::Interrupted => {}
+                                    Err(__err) => {
+                                        __failure = Some(self.__go_op_error("read", __err));
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if let Err(__err) = std::io::Seek::seek(__file, std::io::SeekFrom::Start(__saved)) {
+                            __failure.get_or_insert(self.__go_op_error("read", __err));
+                        }
+                    }
+                }
+            }
+        } else {
+            drop(__disk);
+            let data = self.__go_read_all();
+            let start = offset as usize;
+            if start < data.len() {
+                __done = std::cmp::min(target.len(), data.len() - start);
+                target[..__done].copy_from_slice(&data[start..start + __done]);
+            }
+        }
+        let n = __done as i64;
+        match __failure {
+            Some(__err) => (n as INT_TYPE, WRITE_ERROR),
+            // Go's ReadAt reports the end of the file when it cannot fill p.
+            None if __done < target.len() => (n as INT_TYPE, EOF_ERROR),
+            None => (n as INT_TYPE, NONE_ERROR),
+        }
+    }
+}
+`
+
 func writeOsFileStub(out *strings.Builder) {
 	vecType := wrappedExternalStubType("Vec<u8>")
 	int64Type := wrappedExternalStubType("i64")
 	stringType := wrappedExternalStubType("String")
-	intType := wrappedExternalStubType(rustIntType())
+	// An int result is bare, as a stub function's is (callReturnsBareScalar):
+	// n, err := f.Read(buf) binds n as an int.
+	intType := rustIntType()
 	errorInnerType := externalStubErrorInnerType()
 	errorType := wrappedExternalStubType(errorInnerType)
 	noneError := wrappedExternalStubNoneExpr(errorInnerType)
+	writeError := wrappedExternalStubExpr(errorInnerType, rustErrorFromValueFor("std::error::Error", NeedsConcurrentWrapper(), "__err"))
 	vecBorrow := externalStubBorrowExpr("v")
 	stringBorrow := externalStubBorrowExpr("v")
 	int64Borrow := ".borrow()"
@@ -2204,6 +2902,21 @@ pub struct os_File {
     pub __go_data: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
     pub __go_closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub __go_wait_for_close: bool,
+    /// How far Read has read __go_data; shared by every copy of the File.
+    pub __go_read_pos: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// os.Stdin: Read reads the process's standard input.
+    pub __go_stdin: bool,
+    /// os.Stdout (1) or os.Stderr (2): writes go to the process's standard
+    /// output or error, through the same handle as print!.
+    pub __go_std_stream: u8,
+    /// The file os.Create opened: reads and writes go to it, and Close
+    /// closes it.
+    pub __go_disk: std::sync::Arc<std::sync::Mutex<Option<std::fs::File>>>,
+    /// The name the File was opened with, for its errors.
+    pub __go_name: String,
+    /// This File was closed: shared by its copies, but not by the other
+    /// end of a pipe, which __go_closed is.
+    pub __go_handle_closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Default for os_File {
@@ -2212,9 +2925,28 @@ impl Default for os_File {
             __go_data: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
             __go_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             __go_wait_for_close: false,
+            __go_read_pos: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            __go_stdin: false,
+            __go_std_stream: 0,
+            __go_disk: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            __go_name: String::new(),
+            __go_handle_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 }
+
+/// The end of a File's input until a source-translated io registers its
+/// io.EOF (__go_register_io_eof), the value callers compare with.
+#[derive(Debug)]
+pub struct GoStubEOF;
+
+impl std::fmt::Display for GoStubEOF {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "EOF")
+    }
+}
+
+impl std::error::Error for GoStubEOF {}
 
 impl std::fmt::Display for os_File {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -2235,84 +2967,23 @@ impl os_File {
         None
     }
 
-    pub fn __go_write_bytes(&self, data: &[u8]) {
-        self.__go_data.lock().unwrap().extend_from_slice(data);
-    }
-
-    pub fn __go_read_all(&self) -> Vec<u8> {
-        self.__go_data.lock().unwrap().clone()
-    }
-
-    pub fn close(&self) -> %s {
-        self.__go_closed.store(true, std::sync::atomic::Ordering::SeqCst);
-        %s
-    }
-
-    pub fn write<T0: 'static>(&self, arg0: T0) -> (%s, %s) {
-        let bytes = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Vec<u8>>() {
-            v.clone()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<%s>() {
-            %s.as_ref().cloned().unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        let n = bytes.len() as i64;
-        self.__go_write_bytes(&bytes);
-        (%s, %s)
-    }
-
-    pub fn write_string<T0: 'static>(&self, arg0: T0) -> (%s, %s) {
-        let value = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<String>() {
-            v.clone()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<&str>() {
-            (*v).to_string()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<%s>() {
-            %s.as_ref().cloned().unwrap_or_default()
-        } else {
-            String::new()
-        };
-        let bytes = value.into_bytes();
-        let n = bytes.len() as i64;
-        self.__go_write_bytes(&bytes);
-        (%s, %s)
-    }
-
-    pub fn read<T0>(&self, _arg0: T0) -> (%s, %s) {
-        (%s, %s)
-    }
-
-    pub fn read_at<T0: 'static, T1: 'static>(&self, arg0: T0, arg1: T1) -> (%s, %s) {
-        let offset = if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<i64>() {
-            *v
-        } else if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<%s>() {
-            v%s.as_ref().copied().unwrap_or_default()
-        } else {
-            0
-        };
-        let data = self.__go_read_all();
-        let mut n = 0i64;
-        if offset >= 0 {
-            let start = offset as usize;
-            if start < data.len() {
-                if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<%s>() {
-                    let mut guard = v%s;
-                    if let Some(target) = guard.as_mut() {
-                        let count = std::cmp::min(target.len(), data.len() - start);
-                        target[..count].copy_from_slice(&data[start..start + count]);
-                        n = count as i64;
-                    }
-                }
-            }
-        }
-        (%s, %s)
-    }
-}
-`,
-		errorType, noneError,
-		intType, errorType, vecType, vecBorrow, wrappedExternalStubExpr(rustIntType(), "n"), noneError,
-		intType, errorType, stringType, stringBorrow, wrappedExternalStubExpr(rustIntType(), "n"), noneError,
-		intType, errorType, wrappedExternalStubExpr(rustIntType(), "0"), noneError,
-		intType, errorType, int64Type, int64Borrow, vecType, vecMutBorrow, wrappedExternalStubExpr(rustIntType(), "n"), noneError)
+`)
+	out.WriteString(strings.NewReplacer(
+		"ERROR_TYPE", errorType,
+		"NONE_ERROR", noneError,
+		"WRITE_ERROR", writeError,
+		"EOF_ERROR", stubEOFError(errorInnerType),
+		"INT_TYPE", intType,
+		"INT64_TYPE", int64Type,
+		"INT64_BORROW", int64Borrow,
+		"VEC_TYPE", vecType,
+		"VEC_BORROW", vecBorrow,
+		"VEC_MUT_BORROW", vecMutBorrow,
+		"STRING_TYPE", stringType,
+		"STRING_BORROW", stringBorrow,
+		"NAME_VALUE", wrappedExternalStubExpr("String", "self.__go_name.clone()"),
+	).Replace(osFileStubCoreMethods))
+	writeStubIoEOFRegistry(out, errorInnerType, errorType)
 }
 
 // PERMANENT: not scaffold — Rust std::process::Command is the long-term implementation;
@@ -2381,6 +3052,14 @@ impl exec_Cmd {
 	        %s
 	    }
 
+    /// Go's ExitError text: "exit status 3", not Rust's "exit status: 3".
+    fn __go_exit_message(status: &std::process::ExitStatus) -> String {
+        match status.code() {
+            Some(code) => format!("exit status {}", code),
+            None => status.to_string(),
+        }
+    }
+
     fn __go_run_output(&self) -> Result<std::process::Output, std::io::Error> {
         let args = %s.as_ref().cloned().unwrap_or_default();
         if args.is_empty() {
@@ -2407,6 +3086,21 @@ impl exec_Cmd {
         }
 `, externalStubBorrowExpr("self.env"))
 	}
+	if fields["stdin"] == wrappedExternalStubType(stubReaderTypeName) {
+		fmt.Fprintf(out, `        if let Some(stdin) = %s.as_ref() {
+            let data = stdin.__go_read_all();
+            command.stdin(std::process::Stdio::piped());
+            command.stdout(std::process::Stdio::piped());
+            command.stderr(std::process::Stdio::piped());
+            let mut child = command.spawn()?;
+            if let Some(mut pipe) = child.stdin.take() {
+                use std::io::Write;
+                let _ = pipe.write_all(&data);
+            }
+            return child.wait_with_output();
+        }
+`, externalStubBorrowExpr("self.stdin"))
+	}
 	out.WriteString(`        command.output()
     }
 
@@ -2432,7 +3126,7 @@ impl exec_Cmd {
                 let err = if output.status.success() {
                     %s
                 } else {
-                    Self::__go_error(format!("exit status {}", output.status))
+                    Self::__go_error(Self::__go_exit_message(&output.status))
                 };
                 (%s, err)
             }
@@ -2451,7 +3145,7 @@ impl exec_Cmd {
                 if output.status.success() {
                     %s
                 } else {
-                    Self::__go_error(format!("exit status {}", output.status))
+                    Self::__go_error(Self::__go_exit_message(&output.status))
                 }
             }
             Err(err) => Self::__go_error(err.to_string()),
@@ -2532,6 +3226,10 @@ func writeExternalIntegerStubOps(out *strings.Builder, name string, integerType 
 
 // MACHINERY: generic interface-stub emitter framework, not a stdlib shim.
 func writeExternalInterfaceStub(out *strings.Builder, name string, methods map[string]externalTypeStubMethod) {
+	if name == fmtStringerStubName {
+		writeFmtStringerStub(out, methods)
+		return
+	}
 	holderType := "Rc<dyn std::any::Any>"
 	fromBound := "T: 'static"
 	newValue := "Rc::new(value)"
@@ -2833,6 +3531,13 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 		pkgNames = append(pkgNames, pkgName)
 	}
 	slices.Sort(pkgNames)
+	if packageStubsUseFilesystemSentinel(packageStubs) {
+		if needsSeparator || out.Len() > 0 {
+			out.WriteString("\n\n")
+		}
+		needsSeparator = true
+		writeStubFilesystemSentinels(out)
+	}
 	for _, pkgName := range pkgNames {
 		pkg := packageStubs[pkgName]
 		if pkg == nil || (len(pkg.Functions) == 0 && len(pkg.Constants) == 0 && len(pkg.Variables) == 0) {
@@ -2859,9 +3564,14 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 			continue
 		}
 		out.WriteString("pub mod ")
-		out.WriteString(ToSnakeCase(pkgName))
+		out.WriteString(snakeCaseModuleName(pkgName))
 		out.WriteString(" {\n")
 		out.WriteString("    use super::*;\n")
+		if _, ok := pkg.Functions["look_path"]; ok {
+			// An aliased os/exec import is keyed by its local package name, so it
+			// takes this generic package path rather than writeExecPackageStub.
+			writeGoStringArgTrait(out)
+		}
 		constNames := make([]string, 0, len(pkg.Constants))
 		for constName := range pkg.Constants {
 			constNames = append(constNames, constName)
@@ -2888,7 +3598,7 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 			if i > 0 {
 				out.WriteString("\n")
 			}
-			writeExternalPackageStubVariable(out, varName, pkg.Variables[varName])
+			writeExternalPackageStubVariable(out, pkgName, varName, pkg.Variables[varName])
 		}
 		if len(varNames) > 0 && len(pkg.Functions) > 0 {
 			out.WriteString("\n")
@@ -2961,6 +3671,8 @@ pub struct %s {
     pub name: String,
     pub is_dir: bool,
     pub size: i64,
+    /// The modification time: seconds and nanoseconds since the Unix epoch.
+    pub mod_time: (i64, i64),
 }
 
 impl std::fmt::Display for %s {
@@ -2996,9 +3708,19 @@ impl %s {
 			wrappedExternalStubExpr("fs_FileMode", "fs_FileMode(1u32 << 31)"),
 			wrappedExternalStubExpr("fs_FileMode", "fs_FileMode(0)"))
 	}
+	// Part of the os-file-create shim (docs/bridge_debt.md). ModTime gives the
+	// time Stat read from the file's metadata.
+	modTime, hasModTime := methods["mod_time"]
+	hasModTime = hasModTime && len(modTime.ReturnTypes) == 1 && strings.Contains(modTime.ReturnTypes[0], "GoTime")
+	if hasModTime {
+		fmt.Fprintf(out, `    pub fn mod_time(&self) -> %s {
+        %s
+    }
+`, modTime.ReturnTypes[0], wrappedExternalStubExpr("GoTime", "GoTime::from_unix(self.mod_time.0, self.mod_time.1)"))
+	}
 	methodNames := make([]string, 0, len(methods))
 	for methodName := range methods {
-		if methodName == "name" || methodName == "size" || methodName == "is_dir" || methodName == "mode" {
+		if methodName == "name" || methodName == "size" || methodName == "is_dir" || methodName == "mode" || (methodName == "mod_time" && hasModTime) {
 			continue
 		}
 		methodNames = append(methodNames, methodName)
@@ -3010,6 +3732,78 @@ impl %s {
 	out.WriteString("}\n")
 }
 
+// PERMANENT: sync is native tier (docs/stdlib_boundary.md), so hand-written
+// Rust is its implementation and not bridge debt.
+//
+// writeSyncPoolMethod writes sync.Pool's Get and Put and reports whether
+// methodName is one of them. A Pool may drop any value put in it at any
+// time, so a Pool that keeps nothing is a correct one: Get returns what New
+// makes, or nil without New, and Put drops its value. regexp's pools have
+// no New and make a new machine when Get gives nil. A program that never
+// names New gets a Pool stub without the field, whose Get is always nil.
+//
+// Get takes New out of its cell before calling it, so New may use the
+// field. (The receiver's own cell is the caller's to hold; New that calls
+// Get or Put on the same pool still waits on it.)
+func writeSyncPoolMethod(out *strings.Builder, methodName string, method externalTypeStubMethod, fields map[string]string) bool {
+	switch methodName {
+	case "get":
+		if len(method.ReturnTypes) != 1 {
+			return false
+		}
+		result := method.ReturnTypes[0]
+		outer, inner, ok := externalStubWrapperNames(result)
+		if !ok {
+			return false
+		}
+		nilValue := outer + "::new(" + inner + "::new(None))"
+		newField, hasNew := fields["new"]
+		if !hasNew {
+			fmt.Fprintf(out, "    pub fn get(&self) -> %s {\n        %s\n    }\n", result, nilValue)
+			return true
+		}
+		readNew := "self.new.lock().unwrap().clone()"
+		if fieldOuter, _, ok := externalStubWrapperNames(newField); ok && fieldOuter == "Rc" {
+			readNew = "self.new.borrow().clone()"
+		}
+		fmt.Fprintf(out, `    pub fn get(&self) -> %s {
+        let __new = %s;
+        match __new {
+            Some(__new) => __new(),
+            None => %s,
+        }
+    }
+`, result, readNew, nilValue)
+		return true
+	case "put":
+		if method.ParamCount != 1 || len(method.ReturnTypes) != 0 {
+			return false
+		}
+		out.WriteString("    pub fn put<T0>(&self, _arg0: T0) {}\n")
+		return true
+	}
+	return false
+}
+
+// externalStubWrapperNames returns the outer and inner wrapper of a stub
+// cell type: Arc and Mutex for Arc<Mutex<Option<T>>>, Rc and RefCell for
+// Rc<RefCell<Option<T>>>, or the name a program's own Mutex leaves the
+// standard one (StdMutex).
+func externalStubWrapperNames(typ string) (outer string, inner string, ok bool) {
+	for _, candidate := range []string{"Arc", "Rc"} {
+		rest, found := strings.CutPrefix(typ, candidate+"<")
+		if !found {
+			continue
+		}
+		end := strings.Index(rest, "<")
+		if end <= 0 {
+			return "", "", false
+		}
+		return candidate, rest[:end], true
+	}
+	return "", "", false
+}
+
 // PERMANENT: not scaffold — io/fs.FileMode is OS-tied; Rust std::fs::Metadata is the long-term implementation.
 func writeFsFileModeIsDirMethod(out *strings.Builder) {
 	out.WriteString(`    pub fn is_dir(&self) -> bool {
@@ -3018,13 +3812,13 @@ func writeFsFileModeIsDirMethod(out *strings.Builder) {
 `)
 }
 
-// TEMPORARY: fs-filemode-type — remove when ordinary io/fs.FileMode callers use the source method.
-func writeFsFileModeTypeMethod(out *strings.Builder, method externalTypeStubMethod) {
-	out.WriteString("    pub fn r#type(&self) -> ")
+// TEMPORARY: fs-filemode-perm — remove when ordinary io/fs.FileMode callers use the source method.
+func writeFsFileModePermMethod(out *strings.Builder, method externalTypeStubMethod) {
+	out.WriteString("    pub fn perm(&self) -> ")
 	writeExternalStubReturnType(out, method.ReturnTypes)
 	out.WriteString(" {\n")
 	out.WriteString("        ")
-	out.WriteString(wrappedExternalStubExpr("fs_FileMode", "fs_FileMode(self.0 & 0x8f28_0000)"))
+	out.WriteString(wrappedExternalStubExpr("fs_FileMode", "fs_FileMode(self.0 & 0o777)"))
 	out.WriteString("\n")
 	out.WriteString("    }\n")
 }
@@ -3083,6 +3877,65 @@ impl %s {
 	out.WriteString("}\n")
 }
 
+// TEMPORARY: io-fs-path-error in docs/bridge_debt.md. Remove when io/fs.PathError
+// is source-transpiled for ordinary callers instead of emitted as a stub.
+func writeFsPathErrorStub(out *strings.Builder, methods map[string]externalTypeStubMethod) {
+	borrow := ".borrow()"
+	if NeedsConcurrentWrapper() {
+		borrow = ".lock().unwrap()"
+	}
+	stringType := wrappedExternalStubType("String")
+	errorType := wrappedExternalStubType(externalStubErrorInnerType())
+	fmt.Fprintf(out, `#[derive(Debug, Clone, Default)]
+pub struct fs_PathError {
+    pub err: %s,
+    pub op: %s,
+    pub path: %s,
+}
+
+impl std::fmt::Display for fs_PathError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __op_guard = self.op%s;
+        let __path_guard = self.path%s;
+        let __err_guard = self.err%s;
+        let __op = __op_guard.as_deref().unwrap_or("");
+        let __path = __path_guard.as_deref().unwrap_or("");
+        let __err = __err_guard.as_ref().map(|e| e.to_string()).unwrap_or_default();
+        if __op.is_empty() {
+            write!(f, "{}: {}", __path, __err)
+        } else {
+            write!(f, "{} {}: {}", __op, __path, __err)
+        }
+    }
+}
+
+impl std::error::Error for fs_PathError {}
+
+impl fs_PathError {
+    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
+        None
+    }
+    pub fn error(&self) -> %s {
+        %s
+    }
+    pub fn unwrap(&self) -> %s {
+        self.err.clone()
+    }
+`, errorType, stringType, stringType, borrow, borrow, borrow, stringType, wrappedExternalStubExpr("String", "self.to_string()"), errorType)
+	methodNames := make([]string, 0, len(methods))
+	for methodName := range methods {
+		if methodName == "error" || methodName == "unwrap" {
+			continue
+		}
+		methodNames = append(methodNames, methodName)
+	}
+	slices.Sort(methodNames)
+	for _, methodName := range methodNames {
+		writeExternalTypeStubMethod(out, "fs_PathError", methodName, methods[methodName])
+	}
+	out.WriteString("}\n")
+}
+
 // TEMPORARY: hand-written Rust shim for encoding/json package.
 // Long-term fix: transpile encoding/json source.
 func writeJsonPackageStub(out *strings.Builder, pkg *externalPackageStub) {
@@ -3120,6 +3973,36 @@ func writeJsonPackageStub(out *strings.Builder, pkg *externalPackageStub) {
 			out.WriteString("            Err(err) => go_json_error(err.to_string()),\n")
 			out.WriteString("        }\n")
 			out.WriteString("    }\n")
+		case "valid":
+			out.WriteString("    pub fn valid<T0: GoJsonInputArg>(_arg0: T0) -> bool {\n")
+			out.WriteString("        let bytes = _arg0.into_go_json_bytes();\n")
+			out.WriteString("        let mut depth = 0usize;\n")
+			out.WriteString("        let mut in_string = false;\n")
+			out.WriteString("        let mut escaped = false;\n")
+			out.WriteString("        for byte in &bytes {\n")
+			out.WriteString("            if in_string {\n")
+			out.WriteString("                if escaped {\n")
+			out.WriteString("                    escaped = false;\n")
+			out.WriteString("                } else if *byte == b'\\\\' {\n")
+			out.WriteString("                    escaped = true;\n")
+			out.WriteString("                } else if *byte == b'\"' {\n")
+			out.WriteString("                    in_string = false;\n")
+			out.WriteString("                }\n")
+			out.WriteString("            } else {\n")
+			out.WriteString("                match *byte {\n")
+			out.WriteString("                    b'\"' => in_string = true,\n")
+			out.WriteString("                    b'{' | b'[' => {\n")
+			out.WriteString("                        depth += 1;\n")
+			out.WriteString("                        if depth > 10_000 { return false; }\n")
+			out.WriteString("                    }\n")
+			out.WriteString("                    b'}' | b']' => depth = depth.saturating_sub(1),\n")
+			out.WriteString("                    _ => {}\n")
+			out.WriteString("                }\n")
+			out.WriteString("            }\n")
+			out.WriteString("        }\n")
+			out.WriteString("        let text = String::from_utf8_lossy(&bytes);\n")
+			out.WriteString("        serde_json::from_str::<Box<serde_json::value::RawValue>>(&text).is_ok()\n")
+			out.WriteString("    }\n")
 		default:
 			writeExternalPackageStubFunction(out, "json", funcName, pkg.Functions[funcName])
 		}
@@ -3132,13 +4015,17 @@ func writeOsPackageStub(out *strings.Builder, pkg *externalPackageStub, integerT
 	out.WriteString("pub mod os {\n")
 	out.WriteString("    use super::*;\n")
 	needsFilesystemHelpers := osPackageStubNeedsFilesystemHelpers(pkg)
+	_, needsExecutable := pkg.Functions["executable"]
+	_, needsHostname := pkg.Functions["hostname"]
 	if needsFilesystemHelpers {
 		out.WriteString("    use std::path::Path;\n\n")
 		writeGoStringArgTrait(out)
 		if _, ok := pkg.Functions["write_file"]; ok {
 			writeGoBytesArgTrait(out)
 		}
-		writeOsErrorHelpers(out)
+	}
+	if needsFilesystemHelpers || needsExecutable || needsHostname {
+		writeOsErrorHelpers(out, osStubReturnsPathError(pkg))
 	}
 
 	constNames := make([]string, 0, len(pkg.Constants))
@@ -3165,7 +4052,35 @@ func writeOsPackageStub(out *strings.Builder, pkg *externalPackageStub, integerT
 	}
 	slices.Sort(varNames)
 	for _, varName := range varNames {
-		writeExternalPackageStubVariable(out, varName, pkg.Variables[varName])
+		if varName == "Stdin" && strings.Contains(pkg.Variables[varName], "os_File") {
+			// os.Stdin reads the process's standard input.
+			out.WriteString("    pub fn Stdin() -> ")
+			out.WriteString(pkg.Variables[varName])
+			out.WriteString(" {\n        ")
+			out.WriteString(wrappedExternalStubExpr("os_File", "os_File { __go_stdin: true, ..Default::default() }"))
+			out.WriteString("\n    }\n")
+		} else if stream, isStd := map[string]string{"Stdout": "1", "Stderr": "2"}[varName]; isStd && strings.Contains(pkg.Variables[varName], "os_File") {
+			// TEMPORARY: os-std-streams in docs/bridge_debt.md. Remove when os
+			// translates from source with syscall.Write as the bridge.
+			// os.Stdout and os.Stderr write to the process's streams. Every
+			// read of the variable is the same *File, as in Go, so
+			// out == os.Stdout compares equal.
+			handleType := pkg.Variables[varName]
+			file := wrappedExternalStubExpr("os_File", "os_File { __go_std_stream: "+stream+", __go_name: \"/dev/"+strings.ToLower(varName)+"\".to_string(), ..Default::default() }")
+			out.WriteString("    pub fn " + varName + "() -> ")
+			out.WriteString(handleType)
+			out.WriteString(" {\n")
+			if NeedsConcurrentWrapper() {
+				out.WriteString("        static __GO_FILE: std::sync::OnceLock<" + handleType + "> = std::sync::OnceLock::new();\n")
+				out.WriteString("        __GO_FILE.get_or_init(|| " + file + ").clone()\n")
+			} else {
+				out.WriteString("        thread_local! { static __GO_FILE: " + handleType + " = " + file + "; }\n")
+				out.WriteString("        __GO_FILE.with(|__file| __file.clone())\n")
+			}
+			out.WriteString("    }\n")
+		} else {
+			writeExternalPackageStubVariable(out, "os", varName, pkg.Variables[varName])
+		}
 		out.WriteString("\n")
 	}
 
@@ -3180,16 +4095,26 @@ func writeOsPackageStub(out *strings.Builder, pkg *externalPackageStub, integerT
 		}
 		if funcName == "exit" {
 			writeOsExitFunction(out)
+		} else if funcName == "executable" {
+			writeOsExecutableFunction(out, pkg.Functions[funcName])
 		} else if funcName == "getwd" {
 			writeOsGetwdFunction(out, pkg.Functions[funcName])
 		} else if funcName == "getenv" {
 			writeOsGetenvFunction(out, pkg.Functions[funcName])
+		} else if funcName == "hostname" {
+			writeOsHostnameFunction(out, pkg.Functions[funcName])
 		} else if funcName == "is_path_separator" {
 			writeOsIsPathSeparatorFunction(out, pkg.Functions[funcName])
 		} else if funcName == "lstat" {
 			writeOsLstatFunction(out, pkg.Functions[funcName])
 		} else if funcName == "mkdir_all" {
 			writeOsMkdirAllFunction(out, pkg.Functions[funcName])
+		} else if funcName == "create" {
+			writeOsCreateFunction(out, pkg.Functions[funcName])
+		} else if funcName == "open_file" {
+			writeOsOpenFileFunction(out, pkg.Functions[funcName])
+		} else if funcName == "is_not_exist" || funcName == "is_exist" || funcName == "is_permission" {
+			writeOsIsErrorKindFunction(out, funcName, osStubReturnsPathError(pkg) || currentExternalTypeStubs()["fs_PathError"])
 		} else if funcName == "open" {
 			writeOsOpenFunction(out, pkg.Functions[funcName])
 		} else if funcName == "read_file" {
@@ -3207,6 +4132,18 @@ func writeOsPackageStub(out *strings.Builder, pkg *externalPackageStub, integerT
 	out.WriteString("}\n")
 }
 
+// osStubReturnsPathError reports whether the os stub has a function that
+// returns an *fs.PathError: os.Open and os.Create.
+func osStubReturnsPathError(pkg *externalPackageStub) bool {
+	if pkg == nil {
+		return false
+	}
+	_, open := pkg.Functions["open"]
+	_, create := pkg.Functions["create"]
+	_, openFile := pkg.Functions["open_file"]
+	return open || create || openFile
+}
+
 func osPackageStubNeedsFilesystemHelpers(pkg *externalPackageStub) bool {
 	if pkg == nil {
 		return false
@@ -3214,16 +4151,17 @@ func osPackageStubNeedsFilesystemHelpers(pkg *externalPackageStub) bool {
 	_, needsStat := pkg.Functions["stat"]
 	_, needsMkdirAll := pkg.Functions["mkdir_all"]
 	_, needsOpen := pkg.Functions["open"]
+	_, needsCreate := pkg.Functions["create"]
+	_, needsOpenFile := pkg.Functions["open_file"]
 	_, needsReadDir := pkg.Functions["read_dir"]
 	_, needsReadFile := pkg.Functions["read_file"]
 	_, needsWriteFile := pkg.Functions["write_file"]
 	_, needsGetwd := pkg.Functions["getwd"]
 	_, needsLstat := pkg.Functions["lstat"]
-	return needsStat || needsMkdirAll || needsOpen || needsReadDir || needsReadFile || needsWriteFile || needsGetwd || needsLstat
+	return needsStat || needsMkdirAll || needsOpen || needsCreate || needsOpenFile || needsReadDir || needsReadFile || needsWriteFile || needsGetwd || needsLstat
 }
 
-// PERMANENT: not scaffold — OS error types map to Rust std::io::Error, no transpilable Go source.
-func writeOsErrorHelpers(out *strings.Builder) {
+func writeOsErrorHelpers(out *strings.Builder, includeOpenPathError bool) {
 	errorType := wrappedExternalStubType(rustErrorPayloadTypeFor("std::error::Error", NeedsConcurrentWrapper()))
 	fmt.Fprintf(out, `    type GoError = %s;
 
@@ -3236,6 +4174,21 @@ func writeOsErrorHelpers(out *strings.Builder) {
     }
 
 `, errorType, GetOuterWrapperType(), externalStubInnerWrapperType(), GetOuterWrapperType(), externalStubInnerWrapperType(), rustErrorFromValueFor("std::error::Error", NeedsConcurrentWrapper(), "err"))
+	if !includeOpenPathError {
+		return
+	}
+
+	// TEMPORARY: os-open-path-error in docs/bridge_debt.md. Remove when os.Open
+	// and io/fs.PathError share the source-transpiled stdlib path.
+	pathError := "fs_PathError { err: " + wrappedExternalStubExpr(externalStubErrorInnerType(), rustErrorFromValueFor("std::error::Error", NeedsConcurrentWrapper(), "err")) +
+		", op: " + wrappedExternalStubExpr("String", "op.to_string()") +
+		", path: " + wrappedExternalStubExpr("String", "path") + " }"
+	fmt.Fprintf(out, `    fn path_error(op: &str, path: String, err: std::io::Error) -> GoError {
+        let path_error = %s;
+        %s::new(%s::new(Some(%s)))
+    }
+
+`, pathError, GetOuterWrapperType(), externalStubInnerWrapperType(), rustErrorFromValueFor("std::error::Error", NeedsConcurrentWrapper(), "path_error"))
 }
 
 // PERMANENT: not scaffold — os.Exit maps to std::process::exit, runtime-tied.
@@ -3253,9 +4206,9 @@ func writeOsGetenvFunction(out *strings.Builder, fn externalPackageStubFunction)
 	out.WriteString("    pub fn getenv<T0: 'static>(_arg0: T0) -> ")
 	writeExternalStubReturnType(out, fn.ReturnTypes)
 	out.WriteString(" {\n")
-	out.WriteString("        let key = if let Some(v) = (&_arg0 as &dyn Any).downcast_ref::<String>() {\n")
+	out.WriteString("        let key = if let Some(v) = (&_arg0 as &dyn std::any::Any).downcast_ref::<String>() {\n")
 	out.WriteString("            v.clone()\n")
-	out.WriteString("        } else if let Some(v) = (&_arg0 as &dyn Any).downcast_ref::<")
+	out.WriteString("        } else if let Some(v) = (&_arg0 as &dyn std::any::Any).downcast_ref::<")
 	out.WriteString(stringType)
 	out.WriteString(">() {\n")
 	out.WriteString("            ")
@@ -3267,6 +4220,22 @@ func writeOsGetenvFunction(out *strings.Builder, fn externalPackageStubFunction)
 	out.WriteString("        ")
 	out.WriteString(wrappedExternalStubExpr("String", "std::env::var(key).unwrap_or_default()"))
 	out.WriteString("\n")
+	out.WriteString("    }\n")
+}
+
+// PERMANENT: not scaffold — os.Executable is a host OS/runtime query.
+func writeOsExecutableFunction(out *strings.Builder, fn externalPackageStubFunction) {
+	out.WriteString("    pub fn executable() -> ")
+	writeExternalStubReturnType(out, fn.ReturnTypes)
+	out.WriteString(" {\n")
+	out.WriteString("        match std::env::current_exe() {\n")
+	out.WriteString("            Ok(path) => (")
+	out.WriteString(wrappedExternalStubExpr("String", "path.to_string_lossy().into_owned()"))
+	out.WriteString(", no_error()),\n")
+	out.WriteString("            Err(err) => (")
+	out.WriteString(wrappedExternalStubExpr("String", "String::new()"))
+	out.WriteString(", io_error(err)),\n")
+	out.WriteString("        }\n")
 	out.WriteString("    }\n")
 }
 
@@ -3284,6 +4253,53 @@ func writeOsGetwdFunction(out *strings.Builder, fn externalPackageStubFunction) 
 	out.WriteString(", io_error(err)),\n")
 	out.WriteString("        }\n")
 	out.WriteString("    }\n")
+}
+
+// PERMANENT: not scaffold — os.Hostname is a host OS/runtime query.
+// Linux reads the kernel's node name from /proc/sys/kernel/hostname, the same
+// value Go's uname and /proc lookups return. Windows reads COMPUTERNAME. Other
+// systems ask the host's hostname command.
+func writeOsHostnameFunction(out *strings.Builder, fn externalPackageStubFunction) {
+	out.WriteString("    pub fn hostname() -> ")
+	writeExternalStubReturnType(out, fn.ReturnTypes)
+	out.WriteString(` {
+        #[cfg(windows)]
+        let bytes = std::env::var("COMPUTERNAME")
+            .map(String::into_bytes)
+            .map_err(|err| std::io::Error::new(std::io::ErrorKind::NotFound, err.to_string()));
+
+        #[cfg(target_os = "linux")]
+        let bytes = std::fs::read("/proc/sys/kernel/hostname");
+
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let bytes = std::process::Command::new("hostname").output().and_then(|output| {
+            if !output.status.success() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    format!("hostname exited with {}", output.status),
+                ));
+            }
+            Ok(output.stdout)
+        });
+
+        let result = bytes.and_then(|mut bytes| {
+            while matches!(bytes.last(), Some(b'\n' | b'\r')) {
+                bytes.pop();
+            }
+            String::from_utf8(bytes)
+                .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))
+        });
+
+        match result {
+            Ok(value) => (`)
+	out.WriteString(wrappedExternalStubExpr("String", "value"))
+	out.WriteString(`, no_error()),
+            Err(err) => (`)
+	out.WriteString(wrappedExternalStubExpr("String", "String::new()"))
+	out.WriteString(`, io_error(err)),
+        }
+    }
+`)
 }
 
 // PERMANENT: not scaffold — os.IsPathSeparator follows host OS path separator rules.
@@ -3345,7 +4361,7 @@ func writeOsStatFunction(out *strings.Builder, fn externalPackageStubFunction) {
 	out.WriteString("            Ok(metadata) => {\n")
 	out.WriteString("                let name = Path::new(&path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());\n")
 	out.WriteString("                (")
-	out.WriteString(wrappedExternalStubExpr("fs_FileInfo", "fs_FileInfo { name, is_dir: metadata.is_dir(), size: metadata.len() as i64 }"))
+	out.WriteString(wrappedExternalStubExpr("fs_FileInfo", "fs_FileInfo { name, is_dir: metadata.is_dir(), size: metadata.len() as i64, mod_time: metadata.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| (d.as_secs() as i64, d.subsec_nanos() as i64)).unwrap_or((0, 0)) }"))
 	out.WriteString(", no_error())\n")
 	out.WriteString("            }\n")
 	out.WriteString("            Err(err) => (")
@@ -3365,7 +4381,7 @@ func writeOsLstatFunction(out *strings.Builder, fn externalPackageStubFunction) 
 	out.WriteString("            Ok(metadata) => {\n")
 	out.WriteString("                let name = Path::new(&path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());\n")
 	out.WriteString("                (")
-	out.WriteString(wrappedExternalStubExpr("fs_FileInfo", "fs_FileInfo { name, is_dir: metadata.is_dir(), size: metadata.len() as i64 }"))
+	out.WriteString(wrappedExternalStubExpr("fs_FileInfo", "fs_FileInfo { name, is_dir: metadata.is_dir(), size: metadata.len() as i64, mod_time: metadata.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| (d.as_secs() as i64, d.subsec_nanos() as i64)).unwrap_or((0, 0)) }"))
 	out.WriteString(", no_error())\n")
 	out.WriteString("            }\n")
 	out.WriteString("            Err(err) => (")
@@ -3383,16 +4399,141 @@ func writeOsOpenFunction(out *strings.Builder, fn externalPackageStubFunction) {
 	out.WriteString("        let path = _arg0.into_go_string();\n")
 	out.WriteString("        match std::fs::read(&path) {\n")
 	out.WriteString("            Ok(data) => {\n")
-	out.WriteString("                let file = os_File { __go_data: std::sync::Arc::new(std::sync::Mutex::new(data)), __go_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), __go_wait_for_close: false };\n")
+	out.WriteString("                let file = os_File { __go_data: std::sync::Arc::new(std::sync::Mutex::new(data)), __go_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), __go_wait_for_close: false, __go_name: path.clone(), ..Default::default() };\n")
 	out.WriteString("                (")
 	out.WriteString(wrappedExternalStubExpr("os_File", "file"))
 	out.WriteString(", no_error())\n")
 	out.WriteString("            }\n")
 	out.WriteString("            Err(err) => (")
 	out.WriteString(wrappedExternalStubNoneExpr("os_File"))
-	out.WriteString(", io_error(err)),\n")
+	out.WriteString(", path_error(\"open\", path, err)),\n")
 	out.WriteString("        }\n")
 	out.WriteString("    }\n")
+}
+
+// TEMPORARY: os-file-create in docs/bridge_debt.md. os.Create maps to
+// std::fs::File::create for the os.File stub, which writes through to the
+// file on disk, until os translates from source over syscall.Open.
+func writeOsCreateFunction(out *strings.Builder, fn externalPackageStubFunction) {
+	out.WriteString("    pub fn create<T0: GoStringArg>(_arg0: T0) -> ")
+	writeExternalStubReturnType(out, fn.ReturnTypes)
+	out.WriteString(" {\n")
+	out.WriteString("        let path = _arg0.into_go_string();\n")
+	out.WriteString("        match std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path) {\n")
+	out.WriteString("            Ok(disk) => {\n")
+	out.WriteString("                let file = os_File { __go_disk: std::sync::Arc::new(std::sync::Mutex::new(Some(disk))), __go_name: path.clone(), ..Default::default() };\n")
+	out.WriteString("                (")
+	out.WriteString(wrappedExternalStubExpr("os_File", "file"))
+	out.WriteString(", no_error())\n")
+	out.WriteString("            }\n")
+	out.WriteString("            Err(err) => (")
+	out.WriteString(wrappedExternalStubNoneExpr("os_File"))
+	out.WriteString(", path_error(\"open\", path, err)),\n")
+	out.WriteString("        }\n")
+	out.WriteString("    }\n")
+}
+
+// Part of the os-file-create shim (docs/bridge_debt.md). os.OpenFile opens the
+// file with std::fs::OpenOptions set from Go's flags, which the type checker
+// has folded to this platform's values, for the os.File stub.
+func writeOsOpenFileFunction(out *strings.Builder, fn externalPackageStubFunction) {
+	intType := wrappedExternalStubType("i64")
+	intBorrow := ".borrow()"
+	if NeedsConcurrentWrapper() {
+		intBorrow = ".lock().unwrap()"
+	}
+	out.WriteString("    pub fn open_file<T0: GoStringArg, T1: 'static, T2: 'static>(_arg0: T0, _arg1: T1, _arg2: T2) -> ")
+	writeExternalStubReturnType(out, fn.ReturnTypes)
+	out.WriteString(" {\n")
+	out.WriteString("        let path = _arg0.into_go_string();\n")
+	out.WriteString("        let flag: i64 = if let Some(v) = (&_arg1 as &dyn std::any::Any).downcast_ref::<i64>() {\n")
+	out.WriteString("            *v\n")
+	out.WriteString("        } else if let Some(v) = (&_arg1 as &dyn std::any::Any).downcast_ref::<i32>() {\n")
+	out.WriteString("            *v as i64\n")
+	out.WriteString("        } else if let Some(v) = (&_arg1 as &dyn std::any::Any).downcast_ref::<" + intType + ">() {\n")
+	out.WriteString("            v" + intBorrow + ".as_ref().copied().unwrap_or_default()\n")
+	out.WriteString("        } else {\n")
+	out.WriteString("            0\n")
+	out.WriteString("        };\n")
+	fmt.Fprintf(out, "        let access = flag & %d;\n", syscall.O_RDONLY|syscall.O_WRONLY|syscall.O_RDWR)
+	out.WriteString("        let mut options = std::fs::OpenOptions::new();\n")
+	fmt.Fprintf(out, "        options.read(access == %d || access == %d).write(access == %d || access == %d);\n", syscall.O_RDONLY, syscall.O_RDWR, syscall.O_WRONLY, syscall.O_RDWR)
+	fmt.Fprintf(out, "        if flag & %d != 0 { options.append(true); }\n", syscall.O_APPEND)
+	fmt.Fprintf(out, "        if flag & %d != 0 { if flag & %d != 0 { options.create_new(true); } else { options.create(true); } }\n", syscall.O_CREAT, syscall.O_EXCL)
+	// Rust refuses append with truncate; on Unix the truncation goes in as
+	// the open flag Go passes, so both hold in one open. O_SYNC has no
+	// OpenOptions setter and goes in the same way. custom_flags replaces
+	// the mask, so both share one call.
+	fmt.Fprintf(out, "        #[cfg(unix)]\n")
+	fmt.Fprintf(out, "        {\n")
+	fmt.Fprintf(out, "            let mut native = flag & %d;\n", syscall.O_SYNC)
+	fmt.Fprintf(out, "            if flag & %d != 0 { if flag & %d != 0 { native |= %d; } else { options.truncate(true); } }\n", syscall.O_TRUNC, syscall.O_APPEND, syscall.O_TRUNC)
+	fmt.Fprintf(out, "            if native != 0 { std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, native as i32); }\n")
+	fmt.Fprintf(out, "        }\n")
+	fmt.Fprintf(out, "        #[cfg(not(unix))]\n")
+	fmt.Fprintf(out, "        if flag & %d != 0 { options.truncate(true); }\n", syscall.O_TRUNC)
+	// The permission bits a created file gets, before the umask, as Go's.
+	if currentExternalTypeStubs()["fs_FileMode"] {
+		out.WriteString("        let perm: Option<u32> = if let Some(v) = (&_arg2 as &dyn std::any::Any).downcast_ref::<fs_FileMode>() { Some(v.0 & 0o777) } else if let Some(v) = (&_arg2 as &dyn std::any::Any).downcast_ref::<u32>() { Some(*v & 0o777) } else { None };\n")
+	} else {
+		out.WriteString("        let perm: Option<u32> = if let Some(v) = (&_arg2 as &dyn std::any::Any).downcast_ref::<u32>() { Some(*v & 0o777) } else { None };\n")
+	}
+	out.WriteString("        #[cfg(unix)]\n")
+	out.WriteString("        if let Some(perm) = perm { std::os::unix::fs::OpenOptionsExt::mode(&mut options, perm); }\n")
+	out.WriteString("        #[cfg(not(unix))]\n")
+	out.WriteString("        let _ = perm;\n")
+	out.WriteString("        match options.open(&path) {\n")
+	out.WriteString("            Ok(disk) => {\n")
+	out.WriteString("                let file = os_File { __go_disk: std::sync::Arc::new(std::sync::Mutex::new(Some(disk))), __go_name: path.clone(), ..Default::default() };\n")
+	out.WriteString("                (")
+	out.WriteString(wrappedExternalStubExpr("os_File", "file"))
+	out.WriteString(", no_error())\n")
+	out.WriteString("            }\n")
+	out.WriteString("            Err(err) => (")
+	out.WriteString(wrappedExternalStubNoneExpr("os_File"))
+	out.WriteString(", path_error(\"open\", path, err)),\n")
+	out.WriteString("        }\n")
+	out.WriteString("    }\n")
+}
+
+// Part of the os-file-create shim (docs/bridge_debt.md). os.IsNotExist,
+// os.IsExist and os.IsPermission look at the kind of the Rust I/O error
+// that the os stub's functions return, through an *fs.PathError as Go's
+// do, until os translates from source and they compare syscall errnos.
+func writeOsIsErrorKindFunction(out *strings.Builder, funcName string, unwrapPathError bool) {
+	kind := map[string]string{
+		"is_not_exist":  "NotFound",
+		"is_exist":      "AlreadyExists",
+		"is_permission": "PermissionDenied",
+	}[funcName]
+	errorType := wrappedExternalStubType(rustErrorPayloadTypeFor("std::error::Error", NeedsConcurrentWrapper()))
+	borrow := ".borrow()"
+	if NeedsConcurrentWrapper() {
+		borrow = ".lock().unwrap()"
+	}
+	fmt.Fprintf(out, "    pub fn %s<T0: 'static>(_arg0: T0) -> bool {\n", funcName)
+	fmt.Fprintf(out, "        fn kind_is(err: &(dyn std::error::Error + 'static)) -> bool {\n")
+	fmt.Fprintf(out, "            if let Some(io) = err.downcast_ref::<std::io::Error>() {\n")
+	fmt.Fprintf(out, "                return io.kind() == std::io::ErrorKind::%s;\n", kind)
+	fmt.Fprintf(out, "            }\n")
+	if unwrapPathError {
+		// Go's underlyingError unwraps one *PathError and classifies its
+		// cause; a PathError inside a PathError is not looked through.
+		fmt.Fprintf(out, "            if let Some(path_error) = err.downcast_ref::<fs_PathError>() {\n")
+		fmt.Fprintf(out, "                if let Some(inner) = path_error.err%s.as_ref() {\n", borrow)
+		fmt.Fprintf(out, "                    return inner.downcast_ref::<std::io::Error>().map_or(false, |io| io.kind() == std::io::ErrorKind::%s);\n", kind)
+		fmt.Fprintf(out, "                }\n")
+		fmt.Fprintf(out, "            }\n")
+	}
+	fmt.Fprintf(out, "            false\n")
+	fmt.Fprintf(out, "        }\n")
+	fmt.Fprintf(out, "        let Some(err) = (&_arg0 as &dyn std::any::Any).downcast_ref::<%s>() else { return false; };\n", errorType)
+	fmt.Fprintf(out, "        let guard = err%s;\n", borrow)
+	fmt.Fprintf(out, "        match guard.as_ref() {\n")
+	fmt.Fprintf(out, "            Some(err) => kind_is(&**err),\n")
+	fmt.Fprintf(out, "            None => false,\n")
+	fmt.Fprintf(out, "        }\n")
+	fmt.Fprintf(out, "    }\n")
 }
 
 // PERMANENT: not scaffold — os.ReadFile maps to std::fs::read, syscall-tied.
@@ -3666,14 +4807,139 @@ func writeFilepathEvalSymlinksFunction(out *strings.Builder, fn externalPackageS
 }
 
 // MACHINERY: variable-declaration emitter for stub packages.
-func writeExternalPackageStubVariable(out *strings.Builder, varName string, rustType string) {
+// stubEOFError is the error handle a File's Read returns at the end of its
+// input: io.EOF's value once a source-translated io registered it.
+func stubEOFError(errorInnerType string) string {
+	return "__go_stub_eof()"
+}
+
+// TEMPORARY: os-file-read — remove when os translates from source with syscall.Read as the bridge.
+// writeStubIoEOFRegistry writes where a source-translated io registers
+// io.EOF, so a File's end of input is the value callers compare with,
+// read directly (n, err := f.Read(buf)) or through io.Reader. The stub
+// crate cannot name io's EOF: io depends on it. Until io registers, the end
+// of input is GoStubEOF, which prints as EOF.
+func writeStubIoEOFRegistry(out *strings.Builder, errorInnerType string, errorType string) {
+	pointer := "std::rc::Rc"
+	if strings.HasPrefix(errorInnerType, "Arc<") || strings.HasPrefix(errorInnerType, "std::sync::Arc<") {
+		pointer = "std::sync::Arc"
+	}
+	fallback := wrappedExternalStubExpr(errorInnerType, pointer+"::new(GoStubEOF) as "+errorInnerType)
+	registered := wrappedExternalStubExpr(errorInnerType, "__eof.clone()")
+	if NeedsConcurrentWrapper() {
+		fmt.Fprintf(out, `
+static __GO_STUB_IO_EOF: std::sync::OnceLock<%s> = std::sync::OnceLock::new();
+
+/// io's init hands over io.EOF's value.
+pub fn __go_register_io_eof(eof: Option<%s>) {
+    if let Some(eof) = eof {
+        let _ = __GO_STUB_IO_EOF.set(eof);
+    }
+}
+
+fn __go_stub_eof() -> %s {
+    match __GO_STUB_IO_EOF.get() {
+        Some(__eof) => %s,
+        None => %s,
+    }
+}
+`, errorInnerType, errorInnerType, errorType, registered, fallback)
+		return
+	}
+	fmt.Fprintf(out, `
+thread_local! {
+    static __GO_STUB_IO_EOF: std::cell::RefCell<Option<%s>> = std::cell::RefCell::new(None);
+}
+
+/// io's init hands over io.EOF's value.
+pub fn __go_register_io_eof(eof: Option<%s>) {
+    if eof.is_some() {
+        __GO_STUB_IO_EOF.with(|__slot| *__slot.borrow_mut() = eof);
+    }
+}
+
+fn __go_stub_eof() -> %s {
+    __GO_STUB_IO_EOF.with(|__slot| match __slot.borrow().as_ref() {
+        Some(__eof) => %s,
+        None => %s,
+    })
+}
+`, errorInnerType, errorInnerType, errorType, registered, fallback)
+}
+
+// stubFilesystemSentinels are io/fs's ErrNotExist, ErrExist and
+// ErrPermission, which os also exports: each one's Rust I/O error kind and
+// Go's text.
+var stubFilesystemSentinels = []struct{ name, kind, text string }{
+	{"ErrNotExist", "NotFound", "file does not exist"},
+	{"ErrExist", "AlreadyExists", "file already exists"},
+	{"ErrPermission", "PermissionDenied", "permission denied"},
+}
+
+// stubFilesystemSentinelIndex returns the index in stubFilesystemSentinels
+// of the fs or os variable varName.
+func stubFilesystemSentinelIndex(pkgName, varName string) (int, bool) {
+	if pkgName != "fs" && pkgName != "os" {
+		return 0, false
+	}
+	for i, sentinel := range stubFilesystemSentinels {
+		if sentinel.name == varName {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// packageStubsUseFilesystemSentinel reports whether the fs or os stub has a
+// variable that is one of stubFilesystemSentinels.
+func packageStubsUseFilesystemSentinel(packageStubs map[string]*externalPackageStub) bool {
+	for _, pkgName := range []string{"fs", "os"} {
+		if pkg := packageStubs[pkgName]; pkg != nil {
+			for varName := range pkg.Variables {
+				if _, ok := stubFilesystemSentinelIndex(pkgName, varName); ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// Part of the io-fs-err-not-exist shim in docs/bridge_debt.md. The filesystem
+// sentinels, made once, so that every read of one is the same error.
+func writeStubFilesystemSentinels(out *strings.Builder) {
+	errorType := externalStubErrorInnerType()
+	values := make([]string, len(stubFilesystemSentinels))
+	for i, sentinel := range stubFilesystemSentinels {
+		values[i] = rustErrorFromValueFor("std::error::Error", NeedsConcurrentWrapper(), "std::io::Error::new(std::io::ErrorKind::"+sentinel.kind+", \""+sentinel.text+"\")")
+	}
+	list := strings.Join(values, ", ")
+	n := len(stubFilesystemSentinels)
+	if NeedsConcurrentWrapper() {
+		fmt.Fprintf(out, "static __GO_FS_SENTINELS: std::sync::OnceLock<[%s; %d]> = std::sync::OnceLock::new();\n\n", errorType, n)
+		fmt.Fprintf(out, "/// fs.ErrNotExist, ErrExist and ErrPermission, and os's names for them.\npub fn __go_fs_sentinel(index: usize) -> %s {\n    __GO_FS_SENTINELS.get_or_init(|| [%s])[index].clone()\n}\n", errorType, list)
+		return
+	}
+	fmt.Fprintf(out, "thread_local! {\n    static __GO_FS_SENTINELS: [%s; %d] = [%s];\n}\n\n", errorType, n, list)
+	fmt.Fprintf(out, "/// fs.ErrNotExist, ErrExist and ErrPermission, and os's names for them.\npub fn __go_fs_sentinel(index: usize) -> %s {\n    __GO_FS_SENTINELS.with(|__sentinels| __sentinels[index].clone())\n}\n", errorType)
+}
+
+func writeExternalPackageStubVariable(out *strings.Builder, pkgName string, varName string, rustType string) {
 	out.WriteString("    pub fn ")
 	out.WriteString(varName)
 	out.WriteString("() -> ")
 	out.WriteString(rustType)
 	out.WriteString(" {\n")
 	out.WriteString("        ")
-	writeExternalStubDefaultValue(out, rustType)
+	if index, ok := stubFilesystemSentinelIndex(pkgName, varName); ok {
+		// TEMPORARY: io-fs-err-not-exist in docs/bridge_debt.md. Remove when the
+		// source-transpiled io/fs sentinels are available to ordinary callers.
+		// os.ErrNotExist is fs.ErrNotExist in Go, and so on for the others:
+		// each read is the same error, so == compares them as Go does.
+		out.WriteString(wrappedExternalStubExpr(externalStubErrorInnerType(), fmt.Sprintf("crate::__go_fs_sentinel(%d)", index)))
+	} else {
+		writeExternalStubDefaultValue(out, rustType)
+	}
 	out.WriteString("\n")
 	out.WriteString("    }\n")
 }
@@ -3712,7 +4978,7 @@ func writeExecPackageStub(out *strings.Builder, pkg *externalPackageStub, intege
 		if i > 0 {
 			out.WriteString("\n")
 		}
-		writeExternalPackageStubVariable(out, varName, pkg.Variables[varName])
+		writeExternalPackageStubVariable(out, "exec", varName, pkg.Variables[varName])
 	}
 	if len(varNames) > 0 && len(pkg.Functions) > 0 {
 		out.WriteString("\n")
@@ -3741,6 +5007,13 @@ func writeExecPackageStub(out *strings.Builder, pkg *externalPackageStub, intege
 // generic body has no implementation — calling it at runtime is a bug
 // to be fixed at the call site or by adding a custom emitter.
 func writeExternalPackageStubFunction(out *strings.Builder, pkgName string, funcName string, fn externalPackageStubFunction) {
+	// internal/bytealg supplies this entry point in assembly. Its stdlib callers
+	// have already converted both arguments to ordinary Rust values here.
+	if fn.ImportPath == "internal/bytealg" && funcName == "index_byte_string" {
+		fmt.Fprintf(out, "    pub fn index_byte_string(s: impl AsRef<str>, c: u8) -> %s {\n", rustIntType())
+		fmt.Fprintf(out, "        %s\n    }\n", rustIndexByteStringExpr("s.as_ref()", "c"))
+		return
+	}
 	if funcName == "command" && len(fn.ReturnTypes) == 1 {
 		writeExecCommandStub(out, fn, false)
 		return
@@ -3760,6 +5033,12 @@ func writeExternalPackageStubFunction(out *strings.Builder, pkgName string, func
 	if funcName == "g_o_m_a_x_p_r_o_c_s" && len(fn.ReturnTypes) == 1 {
 		writeRuntimeGOMAXPROCSStub(out, fn)
 		return
+	}
+	if pkgName == "runtime" {
+		if body, ok := runtimeStubBodies[funcName]; ok && len(fn.ReturnTypes) <= 1 {
+			writeRuntimeStubFunction(out, fn, funcName, body)
+			return
+		}
 	}
 	if funcName == "g_o_r_o_o_t" && len(fn.ReturnTypes) == 1 {
 		writeRuntimeGOROOTStub(out, fn)
@@ -3857,6 +5136,62 @@ func writeRuntimeGOMAXPROCSStub(out *strings.Builder, fn externalPackageStubFunc
 	out.WriteString("\n    }\n")
 }
 
+// runtimeStubBodies are the bodies of runtime functions an ordinary program
+// calls. runtime is in the native tier (stdlib_boundary.go), so these are
+// its permanent implementation; without them the calls panicked. A
+// goroutine is a thread, so Gosched yields the thread; memory is freed when
+// its last handle goes, so GC has nothing to do; KeepAlive only takes its
+// argument.
+var runtimeStubBodies = map[string]string{
+	"gosched":    "std::thread::yield_now();",
+	"g_c":        "",
+	"keep_alive": "",
+	"num_c_p_u":  "std::thread::available_parallelism().map(|n| n.get() as i64).unwrap_or(1).max(1)",
+}
+
+// PERMANENT: not scaffold — runtime is in the native tier; see runtimeStubBodies.
+func writeRuntimeStubFunction(out *strings.Builder, fn externalPackageStubFunction, funcName string, body string) {
+	out.WriteString("    pub fn ")
+	out.WriteString(funcName)
+	if fn.ParamCount > 0 {
+		out.WriteString("<")
+		for i := 0; i < fn.ParamCount; i++ {
+			if i > 0 {
+				out.WriteString(", ")
+			}
+			out.WriteString("T")
+			out.WriteString(strconv.Itoa(i))
+		}
+		out.WriteString(">")
+	}
+	out.WriteString("(")
+	for i := 0; i < fn.ParamCount; i++ {
+		if i > 0 {
+			out.WriteString(", ")
+		}
+		out.WriteString("_arg")
+		out.WriteString(strconv.Itoa(i))
+		out.WriteString(": T")
+		out.WriteString(strconv.Itoa(i))
+	}
+	out.WriteString(")")
+	if len(fn.ReturnTypes) == 1 {
+		out.WriteString(" -> ")
+		writeExternalStubReturnType(out, fn.ReturnTypes)
+		out.WriteString(" {\n        ")
+		writeExternalStubReturnValue(out, fn.ReturnTypes[0], rustIntType(), body)
+		out.WriteString("\n    }\n")
+		return
+	}
+	out.WriteString(" {\n")
+	if body != "" {
+		out.WriteString("        ")
+		out.WriteString(body)
+		out.WriteString("\n")
+	}
+	out.WriteString("    }\n")
+}
+
 // PERMANENT: not scaffold — runtime.GOROOT is runtime-tied; use the host Go toolchain root.
 func writeRuntimeGOROOTStub(out *strings.Builder, fn externalPackageStubFunction) {
 	out.WriteString("    pub fn g_o_r_o_o_t() -> ")
@@ -3890,8 +5225,8 @@ func writeOsPipeStub(out *strings.Builder, fn externalPackageStubFunction) {
 	out.WriteString(" {\n")
 	out.WriteString(`        let data = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let closed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let read = os_File { __go_data: data.clone(), __go_closed: closed.clone(), __go_wait_for_close: true };
-        let write = os_File { __go_data: data, __go_closed: closed, __go_wait_for_close: true };
+        let read = os_File { __go_data: data.clone(), __go_closed: closed.clone(), __go_wait_for_close: true, ..Default::default() };
+        let write = os_File { __go_data: data, __go_closed: closed, __go_wait_for_close: true, ..Default::default() };
         (`)
 	out.WriteString(wrappedExternalStubExpr("os_File", "read"))
 	out.WriteString(", ")
@@ -3991,7 +5326,9 @@ func writeExecCommandArgsTrait(out *strings.Builder) {
 `, sliceType, borrow)
 }
 
-// PERMANENT: not scaffold — exec.LookPath walks $PATH, syscall/env-tied.
+// TEMPORARY: exec-lookpath-path-search — source-transpiled os/exec still
+// reaches an unimplemented native Eaccess hook and internal/godebug methods;
+// remove this emitter when those paths compile and run. See bridge_debt.md.
 func writeExecLookPathStub(out *strings.Builder, fn externalPackageStubFunction) {
 	out.WriteString("    pub fn look_path")
 	if fn.ParamCount > 0 {
@@ -4002,6 +5339,7 @@ func writeExecLookPathStub(out *strings.Builder, fn externalPackageStubFunction)
 			}
 			out.WriteString("T")
 			out.WriteString(strconv.Itoa(i))
+			out.WriteString(": GoStringArg")
 		}
 		out.WriteString(">")
 	}
@@ -4017,10 +5355,90 @@ func writeExecLookPathStub(out *strings.Builder, fn externalPackageStubFunction)
 	}
 	out.WriteString(") -> ")
 	writeExternalStubReturnType(out, fn.ReturnTypes)
-	out.WriteString(" {\n        (")
+	errorType := rustErrorPayloadTypeFor("std::error::Error", NeedsConcurrentWrapper())
+	out.WriteString(" {\n")
+	out.WriteString("        let file = _arg0.into_go_string();\n")
+	out.WriteString("        let file_path = std::path::PathBuf::from(&file);\n")
+	out.WriteString("        let has_separator = {\n")
+	out.WriteString("            #[cfg(unix)]\n")
+	out.WriteString("            { file.as_bytes().contains(&b'/') }\n")
+	out.WriteString("            #[cfg(windows)]\n")
+	out.WriteString("            { file.contains('\\\\') || file.contains('/') || file.as_bytes().get(1) == Some(&b':') }\n")
+	out.WriteString("            #[cfg(not(any(unix, windows)))]\n")
+	out.WriteString("            { file_path.components().count() > 1 }\n")
+	out.WriteString("        };\n")
+	out.WriteString("        let candidates: std::vec::Vec<(std::path::PathBuf, bool)> = if has_separator {\n")
+	out.WriteString("            std::vec![(file_path, false)]\n")
+	out.WriteString("        } else {\n")
+	out.WriteString("            let clean_path = |path: std::path::PathBuf| {\n")
+	out.WriteString("                let mut cleaned = std::path::PathBuf::new();\n")
+	out.WriteString("                for component in path.components() {\n")
+	out.WriteString("                    match component {\n")
+	out.WriteString("                        std::path::Component::CurDir => {}\n")
+	out.WriteString("                        std::path::Component::ParentDir => match cleaned.components().next_back() {\n")
+	out.WriteString("                            Some(std::path::Component::Normal(_)) => { cleaned.pop(); }\n")
+	out.WriteString("                            Some(std::path::Component::ParentDir) | None => cleaned.push(\"..\"),\n")
+	out.WriteString("                            _ => {}\n")
+	out.WriteString("                        },\n")
+	out.WriteString("                        other => cleaned.push(other.as_os_str()),\n")
+	out.WriteString("                    }\n")
+	out.WriteString("                }\n")
+	out.WriteString("                cleaned\n")
+	out.WriteString("            };\n")
+	out.WriteString("            std::env::var_os(\"PATH\").map(|path| {\n")
+	out.WriteString("                if path.is_empty() { return std::vec![]; }\n")
+	out.WriteString("                std::env::split_paths(&path).map(|dir| {\n")
+	out.WriteString("                    let relative = !dir.is_absolute();\n")
+	out.WriteString("                    (clean_path(dir.join(&file)), relative)\n")
+	out.WriteString("                }).collect()\n")
+	out.WriteString("            }).unwrap_or_default()\n")
+	out.WriteString("        };\n")
+	out.WriteString("        for (candidate, from_relative_path) in candidates {\n")
+	out.WriteString("            let Ok(metadata) = std::fs::metadata(&candidate) else { continue; };\n")
+	out.WriteString("            if !metadata.is_file() { continue; }\n")
+	out.WriteString("            #[cfg(target_os = \"linux\")]\n")
+	out.WriteString("            {\n")
+	out.WriteString("                use std::os::unix::ffi::OsStrExt;\n")
+	out.WriteString("                let Ok(path) = std::ffi::CString::new(candidate.as_os_str().as_bytes()) else { continue; };\n")
+	out.WriteString("                unsafe extern \"C\" {\n")
+	out.WriteString("                    fn faccessat(dirfd: i32, path: *const std::os::raw::c_char, mode: i32, flags: i32) -> i32;\n")
+	out.WriteString("                    fn __errno_location() -> *mut i32;\n")
+	out.WriteString("                }\n")
+	out.WriteString("                if unsafe { faccessat(-100, path.as_ptr(), 1, 0x200) } != 0 {\n")
+	out.WriteString("                    let errno = unsafe { *__errno_location() };\n")
+	out.WriteString("                    if errno != 1 && errno != 38 { continue; }\n")
+	out.WriteString("                    use std::os::unix::fs::PermissionsExt;\n")
+	out.WriteString("                    if metadata.permissions().mode() & 0o111 == 0 { continue; }\n")
+	out.WriteString("                }\n")
+	out.WriteString("            }\n")
+	out.WriteString("            #[cfg(all(unix, not(target_os = \"linux\")))]\n")
+	out.WriteString("            {\n")
+	out.WriteString("                use std::os::unix::fs::PermissionsExt;\n")
+	out.WriteString("                if metadata.permissions().mode() & 0o111 == 0 { continue; }\n")
+	out.WriteString("            }\n")
+	out.WriteString("            let Some(candidate_text) = candidate.to_str() else {\n")
+	out.WriteString("                return (")
+	out.WriteString(wrappedExternalStubExpr("String", "String::new()"))
+	out.WriteString(", ")
+	out.WriteString(wrappedExternalStubExpr(errorType, rustErrorFromTextFor("std::error::Error", NeedsConcurrentWrapper(), "\"executable path is not valid UTF-8\"")))
+	out.WriteString(");\n")
+	out.WriteString("            };\n")
+	out.WriteString("            if from_relative_path {\n")
+	out.WriteString("                return (")
+	out.WriteString(wrappedExternalStubExpr("String", "candidate_text.to_owned()"))
+	out.WriteString(", ")
+	out.WriteString(wrappedExternalStubExpr(errorType, rustErrorFromTextFor("std::error::Error", NeedsConcurrentWrapper(), "\"cannot run executable found relative to current directory\"")))
+	out.WriteString(");\n")
+	out.WriteString("            }\n")
+	out.WriteString("            return (")
+	out.WriteString(wrappedExternalStubExpr("String", "candidate_text.to_owned()"))
+	out.WriteString(", ")
+	out.WriteString(wrappedExternalStubNoneExpr(errorType))
+	out.WriteString(");\n")
+	out.WriteString("        }\n")
+	out.WriteString("        (")
 	writeExternalStubDefaultValue(out, fn.ReturnTypes[0])
 	out.WriteString(", ")
-	errorType := rustErrorPayloadTypeFor("std::error::Error", NeedsConcurrentWrapper())
 	out.WriteString(wrappedExternalStubExpr(errorType, rustErrorFromTextFor("std::error::Error", NeedsConcurrentWrapper(), "\"executable file not found\"")))
 	out.WriteString(")\n    }\n")
 }
@@ -4039,7 +5457,7 @@ func externalStubStructNeedsCustomDefault(name string) bool {
 }
 
 // MACHINERY: Default impl emitter for stub structs.
-func writeExternalStubStructDefault(out *strings.Builder, name string, fields map[string]string) {
+func writeExternalStubStructDefault(out *strings.Builder, name string, fields map[string]string, integerTypes map[string]string) {
 	out.WriteString("impl Default for ")
 	out.WriteString(name)
 	out.WriteString(" {\n")
@@ -4054,7 +5472,7 @@ func writeExternalStubStructDefault(out *strings.Builder, name string, fields ma
 		out.WriteString("            ")
 		out.WriteString(fieldName)
 		out.WriteString(": ")
-		out.WriteString(externalStubStructFieldDefault(name, fieldName))
+		out.WriteString(externalStubStructFieldDefault(name, fieldName, fields[fieldName], integerTypes))
 		out.WriteString(",\n")
 	}
 	out.WriteString("        }\n")
@@ -4062,7 +5480,7 @@ func writeExternalStubStructDefault(out *strings.Builder, name string, fields ma
 	out.WriteString("}\n\n")
 }
 
-func externalStubStructFieldDefault(typeName, fieldName string) string {
+func externalStubStructFieldDefault(typeName, fieldName, fieldType string, integerTypes map[string]string) string {
 	if typeName == "types_Config" {
 		switch fieldName {
 		case "fake_import_c", "ignore_func_bodies":
@@ -4071,7 +5489,66 @@ func externalStubStructFieldDefault(typeName, fieldName string) string {
 			return "Arc::new(Mutex::new(Some(String::new())))"
 		}
 	}
+	if !externalStubFieldIsScalar(typeName, fieldName) {
+		return "Default::default()"
+	}
+	if cell, zero, ok := externalStubScalarFieldZero(fieldType, integerTypes); ok {
+		return cell + "::new(" + zero + ")"
+	}
 	return "Default::default()"
+}
+
+// externalStubScalarFieldZero reports, for a stub field of type
+// Rc<RefCell<Option<T>>> or Arc<Mutex<Option<T>>> with T a string, a
+// number, a bool or one of integerTypes, the stub's named integers, the
+// cell constructors and the Go zero value they hold:
+// ast.Ident{}'s Name is "", not a cell that holds nothing (#420).
+func externalStubScalarFieldZero(fieldType string, integerTypes map[string]string) (string, string, bool) {
+	for _, wrapper := range [][3]string{
+		{"Rc<RefCell<Option<", "Rc::new(RefCell", "))"},
+		{"Arc<Mutex<Option<", "Arc::new(Mutex", "))"},
+		{"std::rc::Rc<std::cell::RefCell<Option<", "std::rc::Rc::new(std::cell::RefCell", "))"},
+		{"std::sync::Arc<std::sync::Mutex<Option<", "std::sync::Arc::new(std::sync::Mutex", "))"},
+	} {
+		if !strings.HasPrefix(fieldType, wrapper[0]) || !strings.HasSuffix(fieldType, ">>>") {
+			continue
+		}
+		inner := strings.TrimSuffix(strings.TrimPrefix(fieldType, wrapper[0]), ">>>")
+		var zero string
+		switch inner {
+		case "String":
+			zero = "String::new()"
+		case "bool":
+			zero = "false"
+		case "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize":
+			zero = "0"
+		case "f32", "f64":
+			zero = "0.0"
+		default:
+			// A stub's named integer, token.Pos, is a value too.
+			if integerTypes[inner] == "" {
+				return "", "", false
+			}
+			zero = inner + "::default()"
+		}
+		return wrapper[1], "Some(" + zero + ")" + ")", true
+	}
+	return "", "", false
+}
+
+// externalStubFieldsHaveScalarZero reports whether a stub struct has a
+// scalar field, by go/types, that externalStubScalarFieldZero gives a zero
+// value, which a derived Default would leave empty.
+func externalStubFieldsHaveScalarZero(typeName string, fields map[string]string, integerTypes map[string]string) bool {
+	for fieldName, fieldType := range fields {
+		if !externalStubFieldIsScalar(typeName, fieldName) {
+			continue
+		}
+		if _, _, ok := externalStubScalarFieldZero(fieldType, integerTypes); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // MACHINERY: return-type signature emitter.
@@ -4229,4 +5706,167 @@ func writeExternalStubConstDefaultValue(out *strings.Builder, rustType string, i
 	default:
 		out.WriteString(rustType)
 	}
+}
+
+// embeddedRWMutexPromotedMethods returns the forwarders of an embedded
+// sync.RWMutex's methods. The field is the bare GoRWMutex, so each one calls
+// the helper's own method on it: t.RLock() on a struct embedding one is
+// t.r_w_mutex.r_lock().
+func embeddedRWMutexPromotedMethods(field *ast.Field, selected func(string) bool, existingRustNames map[string]bool) ([]externalPromotedMethod, bool) {
+	if !isSyncRWMutexField(field) {
+		return nil, false
+	}
+	named := types.Unalias(GetTypeInfo().GetType(field.Type)).(*types.Named)
+	var promoted []externalPromotedMethod
+	// The accessor is written whenever Go selects the mutex through this
+	// field, even when every method name is already taken, as by forwarders
+	// of methods of the same names promoted from deeper in the struct: the
+	// calls on a struct variable reach the mutex through it.
+	mutexSelected := false
+	methodSet := types.NewMethodSet(types.NewPointer(named))
+	for i := 0; i < methodSet.Len(); i++ {
+		fn, ok := methodSet.At(i).Obj().(*types.Func)
+		if !ok || !isEmbeddedRWMutexMethod(fn) || !selected(fn.Name()) {
+			continue
+		}
+		mutexSelected = true
+		rustMethodName := ToSnakeCase(fn.Name())
+		if existingRustNames[rustMethodName] {
+			continue
+		}
+		sig, ok := fn.Type().(*types.Signature)
+		if !ok {
+			continue
+		}
+		existingRustNames[rustMethodName] = true
+		promoted = append(promoted, externalPromotedMethod{
+			EmbeddedFieldName: ToSnakeCase(getEmbeddedFieldName(field.Type)),
+			MethodName:        fn.Name(),
+			RustMethodName:    rustMethodName,
+			Func:              fn,
+			Signature:         sig,
+			RawEmbeddedField:  true,
+		})
+	}
+	if mutexSelected && !existingRustNames[rwMutexAccessorName] {
+		existingRustNames[rwMutexAccessorName] = true
+		promoted = append(promoted, externalPromotedMethod{
+			EmbeddedFieldName: ToSnakeCase(getEmbeddedFieldName(field.Type)),
+			RustMethodName:    rwMutexAccessorName,
+			RawEmbeddedField:  true,
+			RWMutexAccessor:   true,
+		})
+	}
+	return promoted, true
+}
+
+const rwMutexAccessorName = "__go_rw_mutex"
+
+// promotedThroughField returns a check of whether Go selects a method name
+// on the struct through its field at fieldIndex. With Outer{ *A; *B }, A
+// embedding a struct that embeds sync.RWMutex and B embedding one directly,
+// Outer.Lock is B's: the shallower one wins. The second result is false when
+// go/types has no type for the struct, and the check then takes every name
+// as selected.
+func promotedThroughField(structType *ast.StructType, fieldIndex int) (func(string) bool, bool) {
+	all := func(string) bool { return true }
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || structType == nil {
+		return all, false
+	}
+	st, ok := types.Unalias(typeInfo.GetType(structType)).(*types.Struct)
+	if !ok {
+		return all, false
+	}
+	return func(name string) bool {
+		obj, index, _ := types.LookupFieldOrMethod(st, true, typeInfo.pkg, name)
+		_, isFunc := obj.(*types.Func)
+		return isFunc && len(index) > 1 && index[0] == fieldIndex
+	}, true
+}
+
+// rwMutexForwardersForSelection returns the sync.RWMutex forwarders as they
+// are when go/types said which field each is promoted through, and with an
+// unimplemented! body when it could not, so a wrong mutex is never locked.
+func rwMutexForwardersForSelection(methods []externalPromotedMethod, known bool) []externalPromotedMethod {
+	if known {
+		return methods
+	}
+	for i := range methods {
+		methods[i].Unimplemented = "type info required for promoting sync.RWMutex methods"
+	}
+	return methods
+}
+
+// embeddedStructRWMutexPromotedMethods returns forwarders, through an
+// embedded struct of the package, of the sync.RWMutex methods that struct
+// has by embedding one itself: with Registry embedding *Table and Table
+// embedding sync.RWMutex, r.RLock() is Table's forwarder called on r's
+// Table.
+func embeddedStructRWMutexPromotedMethods(field *ast.Field, selected func(string) bool, existingRustNames map[string]bool) []externalPromotedMethod {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || field == nil {
+		return nil
+	}
+	typ := typeInfo.GetType(field.Type)
+	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() != typeInfo.pkg {
+		return nil
+	}
+	if _, isStruct := named.Underlying().(*types.Struct); !isStruct {
+		return nil
+	}
+	var promoted []externalPromotedMethod
+	// The accessor is written whenever Go selects the mutex through this
+	// field, even when every method name is already taken, as by forwarders
+	// of methods of the same names promoted from deeper in the struct: the
+	// calls on a struct variable reach the mutex through it.
+	mutexSelected := false
+	methodSet := types.NewMethodSet(types.NewPointer(named))
+	for i := 0; i < methodSet.Len(); i++ {
+		fn, ok := methodSet.At(i).Obj().(*types.Func)
+		if !ok || !isEmbeddedRWMutexMethod(fn) || !selected(fn.Name()) {
+			continue
+		}
+		mutexSelected = true
+		rustMethodName := ToSnakeCase(fn.Name())
+		if existingRustNames[rustMethodName] {
+			continue
+		}
+		sig, ok := fn.Type().(*types.Signature)
+		if !ok {
+			continue
+		}
+		existingRustNames[rustMethodName] = true
+		promoted = append(promoted, externalPromotedMethod{
+			EmbeddedFieldName:      ToSnakeCase(getEmbeddedFieldName(field.Type)),
+			MethodName:             fn.Name(),
+			RustMethodName:         rustMethodName,
+			Func:                   fn,
+			Signature:              sig,
+			ThroughRWMutexAccessor: true,
+		})
+	}
+	if mutexSelected && !existingRustNames[rwMutexAccessorName] {
+		existingRustNames[rwMutexAccessorName] = true
+		promoted = append(promoted, externalPromotedMethod{
+			EmbeddedFieldName: ToSnakeCase(getEmbeddedFieldName(field.Type)),
+			RustMethodName:    rwMutexAccessorName,
+			RWMutexAccessor:   true,
+		})
+	}
+	return promoted
+}
+
+// isSyncRWMutexField reports whether field embeds a sync.RWMutex value.
+func isSyncRWMutexField(field *ast.Field) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || field == nil {
+		return false
+	}
+	named, ok := types.Unalias(typeInfo.GetType(field.Type)).(*types.Named)
+	return ok && named.Obj() != nil && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "sync" && named.Obj().Name() == "RWMutex"
 }
