@@ -194,7 +194,7 @@ func main() {
 	_ = m[Object{"a", 1}]
 }
 `)
-	if !strings.Contains(rust, "(Some(__left), Some(__right)) => std::any::Any::type_id(__left.as_ref()).cmp(&std::any::Any::type_id(__right.as_ref())).then_with(|| format_any(__left.as_ref()).cmp(&format_any(__right.as_ref()))),") {
+	if !strings.Contains(rust, `let __left = { let __guard = self.decl.borrow(); __guard.as_ref().map(|__value| { let __text = format_any(__value.as_ref()); (std::any::Any::type_id(__value.as_ref()), if __text == "-0" { "0".to_string() } else { __text }) }) };`) {
 		t.Fatalf("the interface field should order by its text:\n%s", rust)
 	}
 	if strings.Contains(rust, "let __left = { self.decl.borrow().as_ref().cloned() };") {

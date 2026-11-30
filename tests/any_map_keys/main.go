@@ -164,6 +164,13 @@ func main() {
 	holders[Holder{"a", 1}]++
 	holders[Holder{"a", "1"}] = 5
 	fmt.Println(holders[Holder{"a", 1}], holders[Holder{"a", "1"}], len(holders))
+	// A key looked up with the same boxed value it was stored with, whose
+	// copies share the field, and -0 and +0 in the field are one key.
+	var boxedHolder any = Holder{"z", 1}
+	holders[boxedHolder] = 3
+	holders[Holder{"n", negZero}] = 1
+	holders[Holder{"n", 0.0}]++
+	fmt.Println(holders[boxedHolder], holders[Holder{"n", 0.0}], len(holders))
 	// A pointer to a slice is a key, though the slice it points at isn't.
 	sl := []int{1}
 	var boxedSlice any = sl
