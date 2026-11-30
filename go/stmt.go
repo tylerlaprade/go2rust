@@ -9210,6 +9210,13 @@ func writePointerShortDeclRhsValue(out *strings.Builder, rhs ast.Expr) {
 }
 
 func tempHoldsWrappedValue(rhs ast.Expr) bool {
+	// A channel variable is the bare channel, and its temporary a copy of
+	// the handle.
+	if ident, ok := unwrapParens(rhs).(*ast.Ident); ok && isVarBare(ident.Name) {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsChannel(ident) {
+			return false
+		}
+	}
 	if isAssignmentSelfWrappingExpression(rhs) {
 		return true
 	}
@@ -15460,6 +15467,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "v", fnType, fileSet) {
 							writeReceivedMapHandleTarget(out, s.Lhs[0], "v")
 						}
+					} else if valueTarget && parallelAssignTargetIsBareChannel(s.Lhs[0]) {
+						// A bare channel variable takes the received channel.
+						out.WriteString(" " + rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)) + " = v;")
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
@@ -15478,6 +15488,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "Default::default()", fnType, fileSet) {
 							writeReceivedMapHandleTarget(out, s.Lhs[0], "Default::default()")
 						}
+					} else if valueTarget && parallelAssignTargetIsBareChannel(s.Lhs[0]) {
+						// A closed channel of channels gives the nil channel.
+						out.WriteString(" " + rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)) + " = Default::default();")
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
@@ -15842,7 +15855,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						} else if preparedIndexTargets[i].indexExpr != nil {
 							writeParallelAssignmentPreparedIndexTargetLine(out, preparedIndexTargets[i], fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						} else if parallelAssignTargetIsBareChannel(lhs) {
-							out.WriteString(indent + "    " + RustIdentForUse(lhs.(*ast.Ident)) + fmt.Sprintf(" = __tmp_%d;\n", i))
+							out.WriteString(indent + "    " + rustIdentForUseWithCapture(lhs.(*ast.Ident)) + fmt.Sprintf(" = __tmp_%d;\n", i))
 						} else {
 							writeParallelAssignmentTargetLine(out, lhs, fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						}
@@ -16995,7 +17008,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								isLocalInterface = true
 							}
 							if valueSpec.Type != nil && name.Name != "_" && !isSyncType && !isSyncPointer && !isSliceElemPtr && !isArrayElemPtr && !isGoPtr && !isGoPtrArrayLocal && !isLocalInterface {
-								if _, isFunctionType := functionTypeRustNameFromTypeExpr(valueSpec.Type); !isFunctionType {
+								// A channel variable is registered bare once its
+								// initializer, which can read a name it shadows, is
+								// written.
+								if _, isFunctionType := functionTypeRustNameFromTypeExpr(valueSpec.Type); !isFunctionType && !declaresChannelVar(name) {
 									if vt := GetVarTable(); vt != nil {
 										vt.Register(name.Name, &VarInfo{
 											WrapLevel: WrapFull,

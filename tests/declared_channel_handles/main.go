@@ -119,6 +119,17 @@ func reassigned() {
 	}
 	x++
 	fmt.Println(x)
+	// A typed declaration reads the c it shadows, and a comma-ok receive
+	// assigns a received channel.
+	{
+		var c chan int = c
+		go use(c)
+		fmt.Println(<-c)
+	}
+	chans <- make(chan int, 1)
+	var ok bool
+	c, ok = <-chans
+	fmt.Println(ok, n)
 }
 
 func main() {
