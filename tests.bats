@@ -2624,6 +2624,10 @@ run_xfail_test() {
     run_test "tests/local_const_string_slice"
 }
 
+@test "local_constant_named_like_binding" {
+    run_test "tests/local_constant_named_like_binding"
+}
+
 @test "local_interface_concrete_return" {
     run_test "tests/local_interface_concrete_return"
 }

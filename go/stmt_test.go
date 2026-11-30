@@ -10576,7 +10576,10 @@ func main() {
 		"ints.send((*true_.lock().unwrap().as_ref().unwrap()))",
 		"bools.send(false)",
 		"seen_thread.send((*value_thread.lock().unwrap().as_ref().unwrap()))",
-		"seen_thread.send(value)",
+		// The constant value shares its name with the variable value, so
+		// it is value_const (#494).
+		"const value_const: i64 = 9;",
+		"seen_thread.send(value_const)",
 		"seen_thread.send((*variable_thread.lock().unwrap().as_ref().unwrap()))",
 		"let mut variable =",
 		"seen_thread.send((*variable.lock().unwrap().as_ref().unwrap()))",
