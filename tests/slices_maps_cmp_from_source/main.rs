@@ -1837,7 +1837,7 @@ pub fn lower(s: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
         { let __idx = (i) as usize; let __rhs = c + ('a' as u8) - ('A' as u8); (*b.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     } }
-    return Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*b.borrow().as_ref().unwrap()).clone())).unwrap())));
+    return Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((b.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
 }
 
 fn main() {

@@ -863,7 +863,7 @@ fn main() {
     for (_, r) in { let __range_string: String = format!("{}{}", "a".to_string(), (*(*j.borrow().as_ref().unwrap()).data.borrow().as_ref().unwrap()).clone()); __range_string }.char_indices() {
         { let __rhs = (*Rc::new(RefCell::new(Some(((((r as i32) % 13))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in { let __range_string = (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*bs.borrow().as_ref().unwrap()).clone())).unwrap()))).borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (_, r) in { let __range_string = (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((bs.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         { let __rhs = (*Rc::new(RefCell::new(Some(((((r as i32) % 17))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     let mut ps = (*j.borrow().as_ref().unwrap()).data.clone();

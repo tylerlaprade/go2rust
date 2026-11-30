@@ -1095,7 +1095,7 @@ fn main() {
     for (_, r) in { let __range_string: String = format!("{}{}", "a".to_string(), (*{ let __field = (*j.lock().unwrap().as_ref().unwrap()).data.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()); __range_string }.char_indices() {
         { let __rhs = (*Arc::new(Mutex::new(Some(((((r as i32) % 13))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in { let __range_string = (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*bs.lock().unwrap().as_ref().unwrap()).clone())).unwrap()))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (_, r) in { let __range_string = (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((bs.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         { let __rhs = (*Arc::new(Mutex::new(Some(((((r as i32) % 17))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     let mut ps = (*j.lock().unwrap().as_ref().unwrap()).data.clone();

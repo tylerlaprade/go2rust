@@ -57,11 +57,11 @@ where
 }
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -1905,7 +1905,7 @@ pub fn lower(s: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
         { let __idx = (i) as usize; let __rhs = { let __tmp_x = { let __tmp_x = c; let __tmp_y = ('a' as u8) as u8; __tmp_x + __tmp_y }; let __tmp_y = ('A' as u8) as u8; __tmp_x - __tmp_y }; (*b.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     } }
-    return Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*b.lock().unwrap().as_ref().unwrap()).clone())).unwrap())));
+    return Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((b.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
 }
 
 fn main() {

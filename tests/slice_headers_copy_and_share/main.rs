@@ -1049,7 +1049,7 @@ fn main() {
     let mut it = (*bg.borrow().as_ref().unwrap()).all();
     let mut it = { let __slice_header = GoSliceHeader::go_slice_header(&it); Rc::new(RefCell::new(__slice_header)) };
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = it.clone(); let __append_value = 6; let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *it.borrow_mut() = __slice_header; };
-    println!("{} {} {} {}", format!("{}", "struct field copy:".to_string()), format!("{}", format_slice_values(&(*(*bg.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())), format!("{}", format_slice(&it)), format!("{}", { let __nil_result = (*base.borrow()).is_none(); __nil_result }));
+    println!("{} {} {} {}", format!("{}", "struct field copy:".to_string()), format!("{}", { let __slice_field = (*bg.borrow().as_ref().unwrap()).items.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*bg.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())) } }), format!("{}", format_slice(&it)), format!("{}", { let __nil_result = (*base.borrow()).is_none(); __nil_result }));
 
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<i64>>>>>::from([]))));
     let mut ms = Rc::new(RefCell::new(Some(vec![7i64])));

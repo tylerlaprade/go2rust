@@ -20,11 +20,11 @@ macro_rules! print {
 }
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -1057,7 +1057,7 @@ fn main() {
     (*buf.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some(("bytes".to_string()).as_bytes().to_go_slice()))));
     { let __s = format!(" {}", 42); (*buf.clone().lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     println!("{} {} {}", format!("{}", (*(*buf.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())), format!("{}", (*buf.lock().unwrap().as_ref().unwrap()).len()), format!("{}", bytes::contains((*buf.lock().unwrap().as_ref().unwrap()).bytes(), Arc::new(Mutex::new(Some(("byte".to_string()).as_bytes().to_go_slice()))))));
-    println!("{} {}", format!("{}", format_slice(&bytes::to_upper(Arc::new(Mutex::new(Some(("abc".to_string()).as_bytes().to_go_slice())))))), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*bytes::trim_space(Arc::new(Mutex::new(Some(("  x  ".to_string()).as_bytes().to_go_slice())))).lock().unwrap().as_ref().unwrap()).clone())).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", format_slice(&bytes::to_upper(Arc::new(Mutex::new(Some(("abc".to_string()).as_bytes().to_go_slice())))))), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((bytes::trim_space(Arc::new(Mutex::new(Some(("  x  ".to_string()).as_bytes().to_go_slice())))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
     let mut w = bufio::new_writer(Arc::new(Mutex::new(Some(Box::new(bytes::buffer::BufferPtr(buf.clone().clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))));
     { let __s = format!("{}", format!("{}", " buffered".to_string())); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     { let __recv = w.clone(); let __recv_ptr: *mut bufio::r#mod::Writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bufio::r#mod::Writer }; let __result = unsafe { &mut *__recv_ptr }.flush(); __result };

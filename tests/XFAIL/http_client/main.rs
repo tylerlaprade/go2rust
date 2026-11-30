@@ -249,7 +249,7 @@ fn main() {
     }));
         let (mut body, _) = io::read_all(Arc::new(Mutex::new(Some({ let __arg_value = Box::new((*(*resp.lock().unwrap().as_ref().unwrap()).body.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn io::r#mod::Reader + Send + Sync>; __arg_value }))));
         let mut body = { let __slice_header = GoSliceHeader::go_slice_header(&body); Arc::new(Mutex::new(__slice_header)) };
-        let mut text = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*body.lock().unwrap().as_ref().unwrap()).clone())).unwrap())));
+        let mut text = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((body.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
         if { let __tmp_x = (({ let __len = (*text.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); let __tmp_y = 100; __tmp_x > __tmp_y } {
         { let new_val = Arc::new(Mutex::new(Some({ let __s = &((*text.lock().unwrap().as_ref().unwrap()).clone()); let __high = (100) as usize; __s[..__high].to_string() }))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *text.lock().unwrap() = __moved_val; };
     }
