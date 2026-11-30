@@ -136,7 +136,7 @@ fn main() {
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     requests.close();
-    let mut limiter = time::tick(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));
+    let mut limiter = time::tick(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));
     for req in requests.clone() {
         limiter.recv().unwrap_or_default();
         println!("{} {}", format!("{}", "regular request".to_string()), format!("{}", req));
@@ -149,7 +149,7 @@ fn main() {
     }
     let burstyLimiter_thread = burstyLimiter.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        for t in time::tick(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((100 as i64 * time::MILLISECOND) as i64)))))))).clone() {
+        for t in time::tick(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((100 as i64 * time::MILLISECOND) as i64)))))))).clone() {
         burstyLimiter_thread.send(t.clone());
     };;
     })) {

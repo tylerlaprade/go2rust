@@ -4471,6 +4471,9 @@ func registerPackageTypeModuleNamesForFile(pkgState *PackageState, file *ast.Fil
 		pkgState.MethodDeclModuleNames = make(map[*ast.FuncDecl]string)
 	}
 	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok {
+			registerFunctionLocalTypeModuleNames(pkgState, fn, moduleName)
+		}
 		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv != nil {
 			pkgState.MethodDeclModuleNames[fn] = moduleName
 			continue
@@ -4487,6 +4490,32 @@ func registerPackageTypeModuleNamesForFile(pkgState *PackageState, file *ast.Fil
 			pkgState.TypeModuleNames[typeSpec.Name.Name] = moduleName
 		}
 	}
+}
+
+// registerFunctionLocalTypeModuleNames records the module of the file a
+// function is in for each type declared in its body: a defined basic type
+// declared there whose name is the package's only one is hoisted to the
+// top level of that module, where the package helpers name it by its path,
+// as they do a package-level type.
+func registerFunctionLocalTypeModuleNames(pkgState *PackageState, fn *ast.FuncDecl, moduleName string) {
+	if fn.Body == nil {
+		return
+	}
+	if pkgState.LocalTypeModuleNames == nil {
+		pkgState.LocalTypeModuleNames = make(map[string]string)
+	}
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		genDecl, ok := n.(*ast.GenDecl)
+		if !ok || genDecl.Tok != token.TYPE {
+			return true
+		}
+		for _, spec := range genDecl.Specs {
+			if typeSpec, ok := spec.(*ast.TypeSpec); ok && typeSpec.Name != nil {
+				pkgState.LocalTypeModuleNames[typeSpec.Name.Name] = moduleName
+			}
+		}
+		return true
+	})
 }
 
 func rustImplTypeNameForUse(typeName string) string {
@@ -4567,6 +4596,25 @@ func recordHelperBindingTypeRenames(renames map[string]map[string]string, files 
 				recordHelperBindingTypeRename(renames, typeName, used)
 			}
 		}
+	}
+	// A defined basic type declared in a function whose name is the
+	// package's only one is hoisted to the top level, where the helpers'
+	// bindings meet it as they do a package-level type.
+	for _, def := range info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Parent() == nil || typeName.Pkg() == nil || typeName.Parent() == typeName.Pkg().Scope() {
+			continue
+		}
+		if _, basic := typeName.Type().Underlying().(*types.Basic); !basic || !helperBindingTypeNeedsRename(typeName) {
+			continue
+		}
+		if !localTypeNameIsUnique(typeName, info, typeName.Pkg()) {
+			continue
+		}
+		if used == nil {
+			used = helperBindingRenameUsedNames(info)
+		}
+		recordHelperBindingTypeRename(renames, typeName, used)
 	}
 }
 
@@ -8390,8 +8438,9 @@ func transpileConstDeclWithCase(out *strings.Builder, genDecl *ast.GenDecl, toUp
 					registerPackageConstant(name.Name, constType)
 					registerPackageConstantTypeName(name.Name, constTypeName)
 				} else {
-					// Keep original name for local constants
-					constName = name.Name
+					// A local constant takes the name its uses write,
+					// s_local_local for a constant named s_local.
+					constName = RustLocalIdent(name.Name)
 					// Track local constants with their actual type
 					localConstants[name.Name] = constType
 				}
