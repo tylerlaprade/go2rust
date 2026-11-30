@@ -2724,6 +2724,22 @@ run_xfail_test() {
     run_test "tests/local_large_fixed_array_zero"
 }
 
+@test "local_scalar_types_in_var_initializers_dependency" {
+    run_test "tests/local_scalar_types_in_var_initializers_dependency"
+}
+
+@test "local_scalar_types_sharing_names" {
+    run_test "tests/local_scalar_types_sharing_names"
+}
+
+@test "local_scalar_types_sharing_names_dependency" {
+    run_test "tests/local_scalar_types_sharing_names_dependency"
+}
+
+@test "local_scalar_types_sharing_names_goroutines" {
+    run_test "tests/local_scalar_types_sharing_names_goroutines"
+}
+
 @test "local_shadows_package_constant" {
     run_test "tests/local_shadows_package_constant"
 }
@@ -2742,6 +2758,10 @@ run_xfail_test() {
 
 @test "local_type_named_like_runtime_helper" {
     run_test "tests/local_type_named_like_runtime_helper"
+}
+
+@test "local_types_declared_after_uses" {
+    run_test "tests/local_types_declared_after_uses"
 }
 
 @test "local_var_multi_names" {

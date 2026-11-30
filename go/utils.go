@@ -638,6 +638,12 @@ func isTakenTypeNameSpelling(s string) bool {
 // uint32`. Renaming the binding to <name>_local — the same scheme used for
 // package-global collisions — sidesteps it; type references keep the bare name.
 func isPackageTupleStructTypeName(s string) bool {
+	// A function's defined basic type declared in a module of its own is
+	// imported into its block as a tuple struct, which a binding there
+	// can't shadow (#507).
+	if shadowedPackageTypeNames[s] > 0 {
+		return true
+	}
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
 		return false

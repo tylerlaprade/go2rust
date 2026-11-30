@@ -1,0 +1,11 @@
+[package]
+name = "local_types_declared_after_uses"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "local_types_declared_after_uses"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

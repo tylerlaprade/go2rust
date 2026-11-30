@@ -43,6 +43,16 @@ func rustFunctionName(fn *ast.FuncDecl) string {
 }
 
 func rustFunctionNameForUse(name string) string {
+	rustName := rustFunctionNameForUseUnqualified(name)
+	if shadowedPackageTypeNames[rustName] > 0 {
+		// A local type named read_value, imported into the block, would
+		// take the call to readValue: the function is the module's (#507).
+		return "self::" + rustName
+	}
+	return rustName
+}
+
+func rustFunctionNameForUseUnqualified(name string) string {
 	if functionNameOverridesByGoName != nil {
 		if rustName, ok := functionNameOverridesByGoName[name]; ok {
 			return rustName
