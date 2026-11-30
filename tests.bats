@@ -2552,6 +2552,10 @@ run_xfail_test() {
     run_test "tests/interfaces_named_like_rust_imports_goroutines"
 }
 
+@test "interfaces_named_like_rust_imports_transitive" {
+    run_test "tests/interfaces_named_like_rust_imports_transitive"
+}
+
 @test "interfaces_named_with_trailing_underscores" {
     run_test "tests/interfaces_named_with_trailing_underscores"
 }

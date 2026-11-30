@@ -250,13 +250,26 @@ func renamedInterfaceTraitGoName(trait, crate string) (string, bool) {
 	if typeInfo == nil || typeInfo.pkg == nil {
 		return "", false
 	}
-	crateName := strings.NewReplacer("/", "_", ".", "_", "-", "_")
-	for _, imported := range typeInfo.pkg.Imports() {
-		if crateName.Replace(imported.Path()) != crate {
-			continue
-		}
-		if packageTypeIsInterface(imported.Path(), goName) && rustTakenTypeName(imported.Path(), goName) == trait {
-			return goName, true
+	// The owning package can be one this package reaches only through
+	// another, as the result of factory.New() can be, and its crate is
+	// named as every imported crate is.
+	seen := map[*types.Package]bool{typeInfo.pkg: true}
+	queue := []*types.Package{typeInfo.pkg}
+	for len(queue) > 0 {
+		pkg := queue[0]
+		queue = queue[1:]
+		for _, imported := range pkg.Imports() {
+			if seen[imported] {
+				continue
+			}
+			seen[imported] = true
+			queue = append(queue, imported)
+			if RustCrateNameForGoImportPath(imported.Path()) != crate {
+				continue
+			}
+			if packageTypeIsInterface(imported.Path(), goName) && rustTakenTypeName(imported.Path(), goName) == trait {
+				return goName, true
+			}
 		}
 	}
 	return "", false
