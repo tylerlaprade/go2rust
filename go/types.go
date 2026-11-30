@@ -228,6 +228,30 @@ func rustInterfaceTraitName(name string) string {
 	return name
 }
 
+// renamedInterfaceTraitGoName gives the Go name of an interface whose trait
+// took the name trait, Display for Display_, in the package being written
+// or one it imports. An interface the package itself names Display_ keeps
+// its name, and so does its suffix.
+func renamedInterfaceTraitGoName(trait string) (string, bool) {
+	goName := strings.TrimRight(trait, "_")
+	if goName == trait || !isRustImportedTypeName(goName) {
+		return "", false
+	}
+	if packageTypeIsInterface("", goName) && rustTakenTypeName("", goName) == trait {
+		return goName, true
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return "", false
+	}
+	for _, imported := range typeInfo.pkg.Imports() {
+		if packageTypeIsInterface(imported.Path(), goName) && rustTakenTypeName(imported.Path(), goName) == trait {
+			return goName, true
+		}
+	}
+	return "", false
+}
+
 func rustLocalInterfaceTraitObject(name string) string {
 	name = rustInterfaceTraitName(name)
 	if NeedsConcurrentWrapper() {
@@ -283,7 +307,7 @@ func traitMethodSuffix(ifaceName string) string {
 	// An interface's trait that took another name, Display_ for Display,
 	// in this package or another, keeps the suffix of its Go name, which
 	// its impls are written with.
-	if goName := strings.TrimRight(name, "_"); goName != name && isRustImportedTypeName(goName) {
+	if goName, ok := renamedInterfaceTraitGoName(name); ok {
 		name = goName
 	}
 	suffix := strings.TrimPrefix(ToSnakeCase(name), "r#")

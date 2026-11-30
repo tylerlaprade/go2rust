@@ -67,3 +67,47 @@ func main() {
 		t.Fatalf("a variable of an empty interface holds a boxed Any:\n%s", rust)
 	}
 }
+
+// TestInterfaceNamedWithTrailingUnderscoreKeepsItsSuffix checks that only
+// a trait that took another name gets its Go name's suffix back: Debug_ and
+// Debug__ that the package declares keep suffixes of their own, so a trait
+// and its supertrait never share a helper method's name.
+func TestInterfaceNamedWithTrailingUnderscoreKeepsItsSuffix(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type Debug_ interface{ A() string }
+
+type Debug__ interface {
+	Debug_
+	B() string
+}
+
+type Display interface{ Show() string }
+
+type Display_ interface{ Show2() string }
+
+type v struct{}
+
+func (v) A() string     { return "a" }
+func (v) B() string     { return "b" }
+func (v) Show() string  { return "show" }
+func (v) Show2() string { return "show2" }
+
+func main() {
+	var d Debug__ = v{}
+	var s Display = v{}
+	var s2 Display_ = v{}
+	_, _, _ = d, s, s2
+}
+`)
+	for _, want := range []string{
+		"fn __go_eq_debug_(&self, other: &dyn Debug_) -> bool;",
+		"fn __go_eq_debug__(&self, other: &dyn Debug__) -> bool;",
+		"pub trait Display__: std::fmt::Display + Any {\n    fn __go_clone_box_display(&self)",
+		"pub trait Display_: std::fmt::Display + Any {\n    fn __go_clone_box_display_(&self)",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}
