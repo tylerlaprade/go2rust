@@ -424,11 +424,34 @@ func rustTypeNameIsTaken(pkgPath, s string) bool {
 	if pkgPath == "" && (isGeneratedHelperTypeName(s) || s == "Mutex") && isHoistedLocalScalarTypeName(s) {
 		return true
 	}
+	// One named like a constant's Rust name, FOO for a constant foo, meets
+	// the constant in the value namespace, where the tuple struct's
+	// constructor is.
+	if pkgPath == "" && isHoistedLocalScalarTypeName(s) && packageConstantHasRustName(s) {
+		return true
+	}
 	switch s {
 	case "Box", "Option", "Result", "String", "Vec":
 		return true
 	case "Any", "Arc", "BTreeMap", "Complex", "Debug", "Display", "Duration", "Formatter", "Ord", "Rc", "RefCell":
 		return !packageTypeIsInterface(pkgPath, s)
+	}
+	return false
+}
+
+// packageConstantHasRustName reports whether a constant of the package
+// being written is written as s in Rust under another Go name, as foo is
+// FOO.
+func packageConstantHasRustName(s string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	scope := typeInfo.pkg.Scope()
+	for _, name := range scope.Names() {
+		if _, isConst := scope.Lookup(name).(*types.Const); isConst && name != s && rustConstName(name) == s {
+			return true
+		}
 	}
 	return false
 }
@@ -529,7 +552,7 @@ func rustTakenTypeName(pkgPath, s string) string {
 		// A function's type hoisted to the top level is beside the
 		// package's types too, and a function's own type would shadow
 		// the name inside that function.
-		if !declared && !packageDeclaresLocalTypeName(pkgPath, name) && (pkgPath != "" || !isHoistedLocalScalarTypeName(name)) {
+		if !declared && !packageDeclaresLocalTypeName(pkgPath, name) && (pkgPath != "" || (!isHoistedLocalScalarTypeName(name) && !packageConstantHasRustName(name))) {
 			return name
 		}
 		name += "_"

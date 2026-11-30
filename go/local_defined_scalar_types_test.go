@@ -465,6 +465,24 @@ func main() {
 	}
 }
 
+func TestHoistedTypeSkipsConstantRustName(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+const foo = 2
+
+func main() {
+	type FOO int
+	var x FOO = 3
+	fmt.Println(x, foo)
+}
+`)
+	if !strings.Contains(rust, "\npub struct FOO_(") {
+		t.Fatalf("the hoisted FOO should move past the constant foo, written FOO:\n%s", rust)
+	}
+}
+
 func TestLocalTypeNamedLikeRuntimeHelperIsRenamed(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
