@@ -360,3 +360,30 @@ func main() {
 		t.Fatalf("the binding should not meet the type Display_:\n%s", rust)
 	}
 }
+
+// A taken name moves past the names of hoisted function types too: Display
+// is Display__ next to another function's hoisted Display_.
+func TestTakenNameSkipsHoistedLocalTypes(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func a() {
+	type Display int
+	fmt.Println(Display(1))
+}
+
+func b() {
+	type Display_ string
+	fmt.Println(Display_("x"))
+}
+
+func main() {
+	a()
+	b()
+}
+`)
+	if !strings.Contains(rust, "\npub struct Display__(") || !strings.Contains(rust, "\npub struct Display_(") {
+		t.Fatalf("the two hoisted types should have two names:\n%s", rust)
+	}
+}

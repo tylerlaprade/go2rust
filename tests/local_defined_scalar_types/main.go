@@ -16,6 +16,13 @@ type Duration int
 
 type Duration_ string
 
+// label's Display_ is hoisted beside main's Display, which takes another
+// name than Display_ for it.
+func label() string {
+	type Display_ string
+	return string(Display_("shown"))
+}
+
 func main() {
 	type Celsius float64
 	type Name string
@@ -51,7 +58,7 @@ func main() {
 	type Display int
 	var shown Display = 7
 	Display_ := 1
-	fmt.Println(shown+1, Formatter{Width: int(shown)}, Display_)
+	fmt.Println(shown+1, Formatter{Width: int(shown)}, Display_, label())
 	fmt.Printf("%v %T %+v\n", shown, shown, Formatter{3})
 
 	// A range over a defined integer gives keys of that type.

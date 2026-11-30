@@ -481,7 +481,10 @@ func packageTypeIsInterface(pkgPath, s string) bool {
 func rustTakenTypeName(pkgPath, s string) string {
 	name := s + "_"
 	for {
-		if _, declared := packageTypeName(pkgPath, name); !declared {
+		_, declared := packageTypeName(pkgPath, name)
+		// A function's type hoisted to the top level is beside the
+		// package's types too.
+		if !declared && (pkgPath != "" || !isHoistedLocalScalarTypeName(name)) {
 			return name
 		}
 		name += "_"
