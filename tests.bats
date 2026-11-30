@@ -2692,6 +2692,18 @@ run_xfail_test() {
     run_test "tests/local_large_fixed_array_zero"
 }
 
+@test "local_scalar_types_sharing_names" {
+    run_test "tests/local_scalar_types_sharing_names"
+}
+
+@test "local_scalar_types_sharing_names_dependency" {
+    run_test "tests/local_scalar_types_sharing_names_dependency"
+}
+
+@test "local_scalar_types_sharing_names_goroutines" {
+    run_test "tests/local_scalar_types_sharing_names_goroutines"
+}
+
 @test "local_shadows_package_constant" {
     run_test "tests/local_shadows_package_constant"
 }
