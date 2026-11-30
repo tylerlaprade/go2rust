@@ -18,6 +18,22 @@ type counts map[string]int
 
 type moreCounts counts
 
+type pageBits [2]uint64
+
+func (b *pageBits) set(i uint) { b[i/64] |= 1 << (i % 64) }
+
+func (b *pageBits) get(i uint) uint { return uint((b[i/64] >> (i % 64)) & 1) }
+
+// pallocBits uses pageBits' methods through a pointer conversion, which
+// shares its array, as the runtime's does.
+type pallocBits pageBits
+
+func (b *pallocBits) mark(i uint) { (*pageBits)(b).set(i) }
+
+func (b *pallocBits) has(i uint) bool { return (*pageBits)(b).get(i) == 1 }
+
+type bitsHolder struct{ Bits pallocBits }
+
 func main() {
 	c := copied{1, 2}
 	c[1] = 5
@@ -33,4 +49,14 @@ func main() {
 	cm := counts(m)
 	cm["z"] = 3
 	fmt.Println(m, len(m), cm["y"])
+	var p pallocBits
+	p.mark(3)
+	p.mark(70)
+	fmt.Println(p.has(3), p.has(4), p.has(70), p, p[1])
+	h := &bitsHolder{}
+	h.Bits.mark(1)
+	fmt.Println(h.Bits[0], h.Bits)
+	q := pageBits(p)
+	q.set(5)
+	fmt.Println(q, p)
 }

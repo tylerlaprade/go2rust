@@ -968,6 +968,120 @@ impl Display for moreCounts {
 }
 
 
+#[derive(Debug, Clone)]
+pub struct pageBits(pub Rc<RefCell<Option<[u64; 2]>>>);
+
+impl Default for pageBits {
+    fn default() -> Self {
+        pageBits(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))
+    }
+}
+
+impl pageBits {
+    pub fn __go_value_clone(&self) -> Self {
+        pageBits(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl PartialEq for pageBits {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = self.0.borrow().clone();
+        let __right = other.0.borrow().clone();
+        __left == __right
+    }
+}
+
+impl Display for pageBits {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
+/// pallocBits uses pageBits' methods through a pointer conversion, which
+/// shares its array, as the runtime's does.
+#[derive(Debug, Clone)]
+pub struct pallocBits(pub Rc<RefCell<Option<[u64; 2]>>>);
+
+impl Default for pallocBits {
+    fn default() -> Self {
+        pallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))
+    }
+}
+
+impl pallocBits {
+    pub fn __go_value_clone(&self) -> Self {
+        pallocBits(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl PartialEq for pallocBits {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = self.0.borrow().clone();
+        let __right = other.0.borrow().clone();
+        __left == __right
+    }
+}
+
+impl Display for pallocBits {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct bitsHolder {
+    pub bits: Rc<RefCell<Option<pallocBits>>>,
+}
+
+impl bitsHolder {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.bits.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        Self {
+            bits: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for bitsHolder {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(pallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0))))))));
+        Self {
+            bits: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for bitsHolder {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.bits.borrow().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
+impl pageBits {
+    pub fn set(&mut self, i: Rc<RefCell<Option<u64>>>) {
+        { let __idx = ((*i.borrow().as_ref().unwrap()) / 64 as u64) as usize; let __rhs = { let __shift_x = 1u64; let __shift_c = ((((*i.borrow().as_ref().unwrap()) % 64 as u64))) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }; let __seq_holder = self.0.clone(); let mut __seq_guard = __seq_holder.borrow_mut(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx] | __rhs; };
+    }
+
+    pub fn get(&self, i: Rc<RefCell<Option<u64>>>) -> u64 {
+        (*Rc::new(RefCell::new(Some(((({ let __shift_x = ({ let __seq_holder = self.0.clone(); let __seq_index = ((*i.borrow().as_ref().unwrap()) / 64 as u64) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }) as u64; let __shift_c = ((((*i.borrow().as_ref().unwrap()) % 64 as u64))) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }) & 1 as u64)) as u64))).borrow().as_ref().unwrap())
+    }
+}
+
+impl pallocBits {
+    pub fn mark(&self, i: Rc<RefCell<Option<u64>>>) {
+        { let __recv = Rc::new(RefCell::new(Some(pageBits(self.0.clone())))); let __result = (*__recv.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
+    }
+
+    pub fn has(&self, i: Rc<RefCell<Option<u64>>>) -> bool {
+        ({ let __recv = Rc::new(RefCell::new(Some(pageBits(self.0.clone())))); let __result = (*__recv.borrow().as_ref().unwrap()).get(Rc::new(RefCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result } == 1 as u64)
+    }
+}
+
 fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(copied_(Rc::new(RefCell::new(Some([1i64, 2i64])))))));
@@ -984,4 +1098,14 @@ fn main() {
     let mut cm = Rc::new(RefCell::new(Some(counts({ let __named_map = (*m.borrow().as_ref().unwrap()).0.clone(); __named_map }))));
     { let __map_key = "z".to_string(); let __map_value = Rc::new(RefCell::new(Some(3))); (*{ let __named_map = (*cm.borrow().as_ref().unwrap()).0.clone(); __named_map }.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {}", format!("{}", format_map(&{ let __named_map = (*m.borrow().as_ref().unwrap()).0.clone(); __named_map })), format!("{}", { let __named_map_holder = m.clone(); let __named_map_guard = __named_map_holder.borrow(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }), format!("{}", { let __map_holder = { let __named_map = (*cm.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"y".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    let mut p: Rc<RefCell<Option<pallocBits>>> = Rc::new(RefCell::new(Some(pallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0))))))));
+    (*p.borrow().as_ref().unwrap()).mark(Rc::new(RefCell::new(Some(3 as u64))));
+    (*p.borrow().as_ref().unwrap()).mark(Rc::new(RefCell::new(Some(70 as u64))));
+    println!("{} {} {} {} {}", format!("{}", (*p.borrow().as_ref().unwrap()).has(Rc::new(RefCell::new(Some(3 as u64))))), format!("{}", (*p.borrow().as_ref().unwrap()).has(Rc::new(RefCell::new(Some(4 as u64))))), format!("{}", (*p.borrow().as_ref().unwrap()).has(Rc::new(RefCell::new(Some(70 as u64))))), format!("{}", (*p.borrow().as_ref().unwrap())), format!("{}", { let __seq_holder = { let __named_array = (*p.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
+    let mut h = Rc::new(RefCell::new(Some(bitsHolder { bits: Rc::new(RefCell::new(Some(pallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))))) })));
+    (*(*h.borrow().as_ref().unwrap()).bits.borrow().as_ref().unwrap()).mark(Rc::new(RefCell::new(Some(1 as u64))));
+    println!("{} {}", format!("{}", { let __seq_holder = { let __named_array = (*(*h.borrow().as_ref().unwrap()).bits.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", (*(*h.borrow().as_ref().unwrap()).bits.borrow().as_ref().unwrap()).clone()));
+    let mut q = Rc::new(RefCell::new(Some(pageBits(Rc::new(RefCell::new(Some({ let __array_holder = { let __named_array = (*p.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __array_value = (*__array_holder.borrow().as_ref().unwrap()).clone(); __array_value })))))));
+    (*q.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some(5 as u64))));
+    println!("{} {}", format!("{}", (*q.borrow().as_ref().unwrap())), format!("{}", (*p.borrow().as_ref().unwrap())));
 }

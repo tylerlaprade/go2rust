@@ -21193,6 +21193,9 @@ func writePointerTypeConversion(out *strings.Builder, target ast.Expr, source as
 	if typeInfo != nil && writeNamedScalarPointerTypeConversion(out, target, source, typeInfo) {
 		return
 	}
+	if typeInfo != nil && writeNamedArrayPointerTypeConversion(out, target, source, typeInfo) {
+		return
+	}
 	if typeInfo != nil && source != nil && isUnsafePointerLikeType(typeInfo.GetType(source)) {
 		writePointerTypeConversionFromUnsafePointer(out, target, source)
 		return
@@ -21204,6 +21207,36 @@ func writePointerTypeConversion(out *strings.Builder, target ast.Expr, source as
 	out.WriteString(goTypeToRustBase(target))
 	out.WriteString("::default()")
 	WriteWrapperSuffix(out)
+}
+
+// writeNamedArrayPointerTypeConversion writes (*T)(p) for T and the type
+// p points at two defined array types over one array type, as the runtime's
+// (*pageBits)(b) of a b *pallocBits: a pointer to a T around the array cell
+// p's value holds, so a write through either pointer reaches the other.
+func writeNamedArrayPointerTypeConversion(out *strings.Builder, target ast.Expr, source ast.Expr, typeInfo *TypeInfo) bool {
+	targetType, ok := typeInfoTypeForTypeExpr(target)
+	if !ok {
+		return false
+	}
+	targetNamed, targetArray, ok := namedArrayTypeFromType(targetType)
+	if !ok || targetNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	sourcePtr, ok := types.Unalias(typeInfo.GetType(source)).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	sourceNamed, sourceArray, ok := namedArrayTypeFromType(sourcePtr.Elem())
+	if !ok || sourceNamed.Obj().Pkg() != typeInfo.pkg || types.Identical(sourceNamed, targetNamed) || !types.Identical(sourceArray, targetArray) {
+		return false
+	}
+	WriteWrapperPrefix(out)
+	out.WriteString(goTypesNamedTypeToRust(targetNamed))
+	out.WriteString("(")
+	writeNamedArrayInnerHandleClone(out, source)
+	out.WriteString(")")
+	WriteWrapperSuffix(out)
+	return true
 }
 
 func writeNamedScalarPointerTypeConversion(out *strings.Builder, target ast.Expr, source ast.Expr, typeInfo *TypeInfo) bool {

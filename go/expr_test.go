@@ -2085,11 +2085,13 @@ func pick(h *Holder, i int) int {
 }
 `)
 
-	if strings.Contains(rust, "let __seq = __seq_guard.as_ref().unwrap(); __seq[") {
-		t.Fatalf("named array over named array field index should not index the intermediate named wrapper:\n%s", rust)
+	// flags holds the array's cell, as words does (#393), so the field is
+	// indexed as a field of any defined array type is.
+	if strings.Contains(rust, "Option<words>") {
+		t.Fatalf("named array over named array should not nest the other type's newtype:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __seq_inner_holder_0 = __seq.0.clone()") {
-		t.Fatalf("named array over named array field index should peel the nested named array handle:\n%s", rust)
+	if strings.Contains(rust, "__seq_inner_holder_0") {
+		t.Fatalf("named array over named array field index has no nested handle to peel:\n%s", rust)
 	}
 }
 
