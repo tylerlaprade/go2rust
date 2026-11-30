@@ -682,11 +682,11 @@ impl std::io::Write for GoSlice<u8> {
 
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -2098,5 +2098,5 @@ fn main() {
         { let __method_args = (Arc::new(Mutex::new(Some({ let __tmp_x = (*st.lock().unwrap().as_ref().unwrap()).len(); let __tmp_y = 10; __tmp_x * __tmp_y }))),); (*st.lock().unwrap().as_mut().unwrap()).push(__method_args.0) };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    println!("{}", format!("{}", format_slice_values(&(*{ let __field = (*st.lock().unwrap().as_ref().unwrap()).items.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
+    println!("{}", format!("{}", { let __slice_field = (*st.lock().unwrap().as_ref().unwrap()).items.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*st.lock().unwrap().as_ref().unwrap()).items.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }));
 }

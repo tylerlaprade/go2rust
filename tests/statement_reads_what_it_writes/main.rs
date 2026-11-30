@@ -994,7 +994,7 @@ fn main() {
     let mut b = Rc::new(RefCell::new(Some(Box_ { items: Rc::new(RefCell::new(Some(vec![1i64, 2i64]))), ..Default::default() })));
     { let __idx = ((({ let __len_target = { let __field = (*b.borrow().as_ref().unwrap()).items.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as i64) - (1 as i64)) as usize; let __rhs = 9; (*(*b.borrow().as_ref().unwrap()).items.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     { let __idx = (0) as usize; let __rhs = (*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap())[(1) as usize].clone(); (*(*b.borrow().as_ref().unwrap()).items.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-    println!("{} {}", format!("{}", "slice in a field".to_string()), format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())));
+    println!("{} {}", format!("{}", "slice in a field".to_string()), format!("{}", { let __slice_field = (*b.borrow().as_ref().unwrap()).items.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())) } }));
 
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(1i64)))), ("b".to_string(), Rc::new(RefCell::new(Some(2i64))))]))));
     { let __map_holder = m.clone(); let __key = "a".to_string(); let __rhs = { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
@@ -1013,7 +1013,7 @@ fn main() {
 
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*b.borrow().as_ref().unwrap()).items.clone(); let __append_value = (*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap())[(0) as usize].clone(); let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *(*b.borrow().as_ref().unwrap()).items.borrow_mut() = __slice_header; };
     (*b.borrow_mut().as_mut().unwrap()).dup();
-    println!("{} {}", format!("{}", "append to a field".to_string()), format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())));
+    println!("{} {}", format!("{}", "append to a field".to_string()), format!("{}", { let __slice_field = (*b.borrow().as_ref().unwrap()).items.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())) } }));
 
     let n_closure_clone = n.clone(); let mut total = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
         return ({ let __len = (*n_closure_clone.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;

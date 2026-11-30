@@ -20284,7 +20284,7 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 								WriteBorrowMethod(out, false)
 								out.WriteString("; let __bytes_value = __bytes_guard.as_ref().cloned().unwrap_or_default(); __bytes_value }")
 							} else {
-								writeUnwrappedSliceClone(out, arg)
+								writeUnwrappedSliceCloneOrEmpty(out, arg)
 							}
 							out.WriteString(stringFromUTF8Close())
 							WriteWrapperSuffix(out)
@@ -21843,17 +21843,36 @@ func namedIntegerTypeDefinitionStoresExternalIntegerValue(named *types.Named) bo
 }
 
 func writeUnwrappedSliceClone(out *strings.Builder, arg ast.Expr) {
+	writeUnwrappedSliceCloneOf(out, arg, false)
+}
+
+// writeUnwrappedSliceCloneOrEmpty writes a copy of a slice's elements in
+// which a nil slice, a cell that holds nothing, is no elements, as string(b)
+// and the %s and %x verbs read it.
+func writeUnwrappedSliceCloneOrEmpty(out *strings.Builder, arg ast.Expr) {
+	writeUnwrappedSliceCloneOf(out, arg, true)
+}
+
+func writeUnwrappedSliceCloneOf(out *strings.Builder, arg ast.Expr, nilIsEmpty bool) {
+	unwrapClone := ".as_ref().unwrap()).clone()"
+	if nilIsEmpty {
+		unwrapClone = ".as_ref().cloned().unwrap_or_default())"
+	}
 	if sliceConversionSourceIsBare(arg) {
 		out.WriteString("(")
 		TranspileExpression(out, arg)
 		out.WriteString(").clone()")
 		return
 	}
+	open := "(*"
+	if nilIsEmpty {
+		open = "("
+	}
 	if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
-		out.WriteString("(*")
+		out.WriteString(open)
 		out.WriteString(RustIdentForUse(ident))
 		WriteBorrowMethod(out, false)
-		out.WriteString(".as_ref().unwrap()).clone()")
+		out.WriteString(unwrapClone)
 		return
 	}
 	if _, ok := arg.(*ast.SelectorExpr); ok {
@@ -21861,13 +21880,17 @@ func writeUnwrappedSliceClone(out *strings.Builder, arg ast.Expr) {
 		TranspileExpressionContext(out, arg, LValue)
 		out.WriteString(".clone(); let __slice_guard = __slice_holder")
 		WriteBorrowMethod(out, false)
-		out.WriteString("; (*__slice_guard.as_ref().unwrap()).clone() }")
+		out.WriteString("; ")
+		out.WriteString(open)
+		out.WriteString("__slice_guard")
+		out.WriteString(unwrapClone)
+		out.WriteString(" }")
 		return
 	}
-	out.WriteString("(*")
+	out.WriteString(open)
 	TranspileExpression(out, arg)
 	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()).clone()")
+	out.WriteString(unwrapClone)
 }
 
 func writeRuneSliceStringValue(out *strings.Builder, arg ast.Expr) {
@@ -22029,7 +22052,7 @@ func writeStringTypeDefinitionInnerValue(out *strings.Builder, arg ast.Expr) boo
 				switch basic.Kind() {
 				case types.Uint8:
 					out.WriteString(stringFromUTF8Open())
-					writeUnwrappedSliceClone(out, arg)
+					writeUnwrappedSliceCloneOrEmpty(out, arg)
 					out.WriteString(stringFromUTF8Close())
 					return true
 				case types.Int32:

@@ -950,7 +950,7 @@ fn main() {
     for i in 0..(({ let __range_holder = (*b.borrow().as_ref().unwrap()).cells.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
         { let new_val = i as i64 * i as i64; *(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(i) as usize].clone().val.borrow_mut() = Some(new_val); };
     }
-    println!("{}", format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap()).clone())));
+    println!("{}", format!("{}", { let __slice_field = (*b.borrow().as_ref().unwrap()).cells.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap()).clone())) } }));
 
     let mut n = Rc::new(RefCell::new(Some(2i64)));
     let mut r#dyn: Rc<RefCell<Option<Vec<Cell>>>> = Rc::new(RefCell::new(Some((0..((*n.borrow().as_ref().unwrap()) + 1) as usize).map(|_| Default::default()).collect::<Vec<Cell>>())));

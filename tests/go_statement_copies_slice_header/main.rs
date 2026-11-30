@@ -683,11 +683,11 @@ impl std::io::Write for GoSlice<u8> {
 
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -1364,6 +1364,17 @@ pub fn keep(xs: Arc<Mutex<Option<Vec<i64>>>>) -> Arc<Mutex<Option<Vec<i64>>>> {
     return xs.clone();
 }
 
+pub fn sink(start: GoChannel<bool>, done: GoChannel<bool>, xs: Arc<Mutex<Option<Vec<i64>>>>, f: Arc<Mutex<Option<Arc<dyn Fn(Arc<Mutex<Option<Vec<i64>>>>) -> () + Send + Sync>>>>) {
+    start.recv().unwrap_or_default();
+    {
+        let __f: Arc<dyn Fn(Arc<Mutex<Option<Vec<i64>>>>) -> () + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+            xs.clone()
+        )
+    };
+    done.send(true);
+}
+
 pub fn mark(start: GoChannel<bool>, done: GoChannel<bool>, xs: Arc<Mutex<Option<Vec<i64>>>>) {
     start.recv().unwrap_or_default();
     { let __idx = (0) as usize; let __rhs = 100; (*xs.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
@@ -1444,6 +1455,48 @@ fn main() {
     start.send(true);
     done.recv().unwrap_or_default();
     println!("{} {}", format!("{}", format_slice(&view)), format!("{}", { let __nil_result = (*shared.lock().unwrap()).is_none(); __nil_result }));
+
+        // A goroutine literal's slice argument is copied too, and a callback
+        // whose parameter has the slice's name doesn't use the slice.
+    let mut lit = Arc::new(Mutex::new(Some(vec![4i64, 5i64])));
+    let done_thread = done.clone(); let start_thread = start.clone(); let __go_arg_0 = Arc::new(Mutex::new((*lit.lock().unwrap()).clone())); std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let __closure = move |w: Arc<Mutex<Option<Vec<i64>>>>| {
+            start_thread.recv().unwrap_or_default();;
+            println!("{} {}", format!("{}", "literal".to_string()), format!("{}", format_slice(&w)));;
+            done_thread.send(true);;
+        };
+        __closure(__go_arg_0);
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
+    { let __slice_header = None; *lit.lock().unwrap() = __slice_header; };
+    start.send(true);
+    done.recv().unwrap_or_default();
+    let mut xs = Arc::new(Mutex::new(Some(vec![6i64])));
+    let done_thread = done.clone(); let start_thread = start.clone(); let xs_thread = Arc::new(Mutex::new((*xs.lock().unwrap()).clone())); std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        sink(
+            start_thread.clone(),
+            done_thread.clone(),
+            xs_thread.clone(),
+            Arc::new(Mutex::new(Some(Arc::new(move |xs: Arc<Mutex<Option<Vec<i64>>>>| {
+        println!("{} {}", format!("{}", "callback".to_string()), format!("{}", format_slice(&xs)));
+    }) as Arc<dyn Fn(Arc<Mutex<Option<Vec<i64>>>>) -> () + Send + Sync>)))
+        );
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
+    { let __slice_header = None; *xs.lock().unwrap() = __slice_header; };
+    start.send(true);
+    done.recv().unwrap_or_default();
+    println!("{} {}", format!("{}", { let __nil_result = (*lit.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*xs.lock().unwrap()).is_none(); __nil_result }));
 
     let mut a = Arc::new(Mutex::new(Some(vec![1i64, 2i64])));
     let mut b = keep(a.clone());

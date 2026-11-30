@@ -690,11 +690,11 @@ impl std::io::Write for GoSlice<u8> {
 
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -2983,7 +2983,7 @@ fn main() {
     })));
     println!("{}", format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
     print!("{:#}\n", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
-    println!("{} {} {}", format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).hidden.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).levels.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).grid.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
+    println!("{} {} {}", format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).hidden.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __slice_field = (*p.lock().unwrap().as_ref().unwrap()).levels.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).levels.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).grid.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
     let mut w = Arc::new(Mutex::new(Some(wrapper { inside: Arc::new(Mutex::new(Some({ let __arg_holder = p.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), mode: Arc::new(Mutex::new(Some(level(Arc::new(Mutex::new(Some(2 as i64))))))), ..Default::default() })));
     println!("{} {}", format!("{}", (*{ let __field = (*w.lock().unwrap().as_ref().unwrap()).mode.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*(*w.lock().unwrap().as_ref().unwrap()).inside.lock().unwrap().as_ref().unwrap()).hidden.lock().unwrap().as_ref().unwrap()).clone()));
     print!("{}\n{}\n", format!("{}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{:#}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));

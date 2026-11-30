@@ -747,7 +747,7 @@ fn main() {
         }
         Rc::new(RefCell::new(Some(_n as i64)))
     };
-    println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*buf.borrow().as_ref().unwrap()).clone())).unwrap()))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((buf.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
 
     let mut buf2 = Rc::new(RefCell::new(Some(vec![0u8; (3) as usize])));
     let mut n2 = {
@@ -758,7 +758,7 @@ fn main() {
         }
         Rc::new(RefCell::new(Some(_n as i64)))
     };
-    println!("{} {}", format!("{}", { let __v = (*n2.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*buf2.borrow().as_ref().unwrap()).clone())).unwrap()))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", { let __v = (*n2.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((buf2.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
 
     let mut fingerprint: Rc<RefCell<Option<[u8; 3]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 3, _>(|_| 0))));
     let mut input = Rc::new(RefCell::new(Some("abcdef".to_string())));
@@ -772,7 +772,7 @@ fn main() {
         }
         Rc::new(RefCell::new(Some(_n as i64)))
     };
-    println!("{} {}", format!("{}", { let __v = (*n3.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*Rc::new(RefCell::new(Some({ let __array_cell = fingerprint.clone(); GoSlice::from_array_rc_cell(&__array_cell, 0, 3, 3) }))).borrow().as_ref().unwrap()).clone())).unwrap()))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", { let __v = (*n3.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((Rc::new(RefCell::new(Some({ let __array_cell = fingerprint.clone(); GoSlice::from_array_rc_cell(&__array_cell, 0, 3, 3) }))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
 
     let mut buf3 = Rc::new(RefCell::new(Some(vec![0u8; (4) as usize])));
     {
@@ -793,5 +793,5 @@ fn main() {
         }
         Rc::new(RefCell::new(Some(_n as i64)))
     };
-    println!("{} {}", format!("{}", { let __v = (*n4.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((*buf3.borrow().as_ref().unwrap()).clone())).unwrap()))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", { let __v = (*n4.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((buf3.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
 }

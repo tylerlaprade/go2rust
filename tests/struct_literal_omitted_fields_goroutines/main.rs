@@ -720,11 +720,11 @@ where
 }
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -1280,5 +1280,5 @@ fn main() {
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*p.lock().unwrap().as_ref().unwrap()).tags.clone(); let __append_value = "x".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *(*p.lock().unwrap().as_ref().unwrap()).tags.lock().unwrap() = __slice_header; };
     { let __target = (*(*p.lock().unwrap().as_ref().unwrap()).stats.lock().unwrap().as_ref().unwrap()).count.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     { let __idx = (0) as usize; let __rhs = 7; (*(*q.lock().unwrap().as_ref().unwrap()).score.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    println!("{} {} {} {} {}", format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).h_p.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).score.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).tags.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())), format!("{}", (*(*(*p.lock().unwrap().as_ref().unwrap()).stats.lock().unwrap().as_ref().unwrap()).count.lock().unwrap().as_ref().unwrap())), format!("{}", format_slice_values(&(*{ let __field = (*q.lock().unwrap().as_ref().unwrap()).score.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
+    println!("{} {} {} {} {}", format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).h_p.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).score.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())), format!("{}", { let __slice_field = (*p.lock().unwrap().as_ref().unwrap()).tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).tags.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", (*(*(*p.lock().unwrap().as_ref().unwrap()).stats.lock().unwrap().as_ref().unwrap()).count.lock().unwrap().as_ref().unwrap())), format!("{}", format_slice_values(&(*{ let __field = (*q.lock().unwrap().as_ref().unwrap()).score.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
 }

@@ -59,11 +59,11 @@ where
 }
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -1930,7 +1930,7 @@ fn main() {
         }
     }
     }
-    { let __go_print_arg_1 = (*(*m.lock().unwrap().as_ref().unwrap()).log.lock().unwrap().as_ref().unwrap()).string(); let __go_print_value = println!("{} {} {}", format!("{}", (*{ let __field = (*m.lock().unwrap().as_ref().unwrap()).state.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", format_slice_values(&(*{ let __field = (*m.lock().unwrap().as_ref().unwrap()).history.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    { let __go_print_arg_1 = (*(*m.lock().unwrap().as_ref().unwrap()).log.lock().unwrap().as_ref().unwrap()).string(); let __go_print_value = println!("{} {} {}", format!("{}", (*{ let __field = (*m.lock().unwrap().as_ref().unwrap()).state.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __slice_field = (*m.lock().unwrap().as_ref().unwrap()).history.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*m.lock().unwrap().as_ref().unwrap()).history.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
     let mut st = { let __recv = m.clone(); let __recv_ptr: *const Machine = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Machine }; let __result = unsafe { &*__recv_ptr }.stats(); __result };
     let mut keys = Arc::new(Mutex::new(Some({ let mut v: Vec<State> = (0..(({ let __len = ({ let __len_target = { let __field = (*st.lock().unwrap().as_ref().unwrap()).counts.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })) as usize).map(|_| State(Arc::new(Mutex::new(Some(0))))).collect(); v.truncate((0) as usize); v })));
     for (k, _) in { let __range_holder = (*st.lock().unwrap().as_ref().unwrap()).counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {

@@ -875,5 +875,5 @@ fn main() {
     go_install_panic_exit();
     let mut b = Rc::new(RefCell::new(Some(buf { dst: Default::default() })));
     (*b.borrow_mut().as_mut().unwrap()).fill(Rc::new(RefCell::new(Some(("hello".to_string()).as_bytes().to_go_slice()))));
-    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from({ let __slice_holder = (*b.borrow().as_ref().unwrap()).dst.clone(); let __slice_guard = __slice_holder.borrow(); (*__slice_guard.as_ref().unwrap()).clone() })).unwrap()))).borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from({ let __slice_holder = (*b.borrow().as_ref().unwrap()).dst.clone(); let __slice_guard = __slice_holder.borrow(); (__slice_guard.as_ref().cloned().unwrap_or_default()) })).unwrap()))).borrow().as_ref().unwrap())));
 }

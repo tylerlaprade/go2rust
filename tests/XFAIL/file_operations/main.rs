@@ -283,7 +283,7 @@ fn main() {
         return;
     }
     }
-        print!("File contents:\n{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*data.lock().unwrap().as_ref().unwrap()).clone())).unwrap()))).lock().unwrap().as_ref().unwrap()));
+        print!("File contents:\n{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((data.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap()));
         println!("{}", format!("{}", "\n--- Reading file line by line ---".to_string()));
         { let (__tmp_0, __tmp_1) = os::open({ let __arg_holder = filename.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }); file = __tmp_0.clone(); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
@@ -360,7 +360,7 @@ fn main() {
         return;
     }
     }
-        print!("Updated file contents:\n{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*data.lock().unwrap().as_ref().unwrap()).clone())).unwrap()))).lock().unwrap().as_ref().unwrap()));
+        print!("Updated file contents:\n{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((data.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap()));
         println!("{}", format!("{}", "\n--- File information ---".to_string()));
         let (mut fileInfo, __tmp_1) = os::stat({ let __arg_holder = filename.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
@@ -488,7 +488,7 @@ fn main() {
         return;
     }
     }
-        print!("Data file contents:\n{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((*data.lock().unwrap().as_ref().unwrap()).clone())).unwrap()))).lock().unwrap().as_ref().unwrap()));
+        print!("Data file contents:\n{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((data.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap()));
         println!("{}", format!("{}", "\n--- Checking file existence ---".to_string()));
         let mut files = Arc::new(Mutex::new(Some(vec![({ let __v = (*filename.lock().unwrap().as_ref().unwrap()).clone(); __v }), ({ let __v = (*copyFilename.lock().unwrap().as_ref().unwrap()).clone(); __v }), ({ let __v = (*dataFile.lock().unwrap().as_ref().unwrap()).clone(); __v }), "nonexistent.txt".to_string()])));
         { let __range_holder = files.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for f in __range_values.iter() {

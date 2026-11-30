@@ -683,11 +683,11 @@ impl std::io::Write for GoSlice<u8> {
 
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
@@ -1154,7 +1154,7 @@ fn main() {
     for i in 0..(({ let __range_holder = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
         { let new_val = { let __tmp_x = i as i64; let __tmp_y = i as i64; __tmp_x * __tmp_y }; *{ let __seq = { let __seq_holder = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.val.lock().unwrap() = Some(new_val); };
     }
-    println!("{}", format!("{}", format_slice_values(&(*{ let __field = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
+    println!("{}", format!("{}", { let __slice_field = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }));
 
     let mut n = Arc::new(Mutex::new(Some(2i64)));
     let mut r#dyn: Arc<Mutex<Option<Vec<Cell>>>> = Arc::new(Mutex::new(Some((0..({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y }) as usize).map(|_| Default::default()).collect::<Vec<Cell>>())));
