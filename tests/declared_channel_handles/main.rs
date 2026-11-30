@@ -1232,6 +1232,39 @@ pub fn declared() {
     }
     });
     println!("{} {}", format!("{}", typed.recv().unwrap_or_default()), format!("{}", untyped.recv().unwrap_or_default()));
+
+        // The initializer reads the c it shadows.
+    let mut c = Arc::new(Mutex::new(Some(2i64)));
+    {
+        let mut c = GoChannel::<i64>::new_buffered(({ let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize);
+        println!("{}", format!("{}", c.capacity()));
+    }
+    let mut chans = GoChannel::<GoChannel<i64>>::new_buffered(1 as usize);
+    chans.send(GoChannel::<i64>::new_buffered(1 as usize));
+    let mut got = chans.recv().unwrap_or_default();
+    let mut copiedGot = got.clone();
+    let copiedGot_thread = copiedGot.clone(); std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        r#use(copiedGot_thread.clone());
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
+    println!("{}", format!("{}", got.recv().unwrap_or_default()));
+    let got_thread = got.clone(); std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        r#use(got_thread.clone());
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
+    println!("{}", format!("{}", copiedGot.recv().unwrap_or_default()));
+    let mut none: GoChannel<i64> = Default::default();
+    println!("{}", format!("{}", none.is_nil()));
 }
 
 fn main() {

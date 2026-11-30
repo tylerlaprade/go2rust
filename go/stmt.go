@@ -331,23 +331,31 @@ func registerBareShortDecl(lhs ast.Expr) {
 	}
 }
 
+// declaresChannelVar reports whether name, which a var declaration
+// declares, is a variable of a channel type.
+func declaresChannelVar(name *ast.Ident) bool {
+	typeInfo := GetTypeInfo()
+	if name == nil || name.Name == "_" || typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	obj := typeInfo.info.Defs[name]
+	if obj == nil {
+		return false
+	}
+	_, isChan := types.Unalias(obj.Type()).Underlying().(*types.Chan)
+	return isChan
+}
+
 // registerDeclaredChannelVar registers name, which a var declaration
 // declares, as the bare channel the declaration writes when its type is a
 // channel type.
 func registerDeclaredChannelVar(name *ast.Ident) {
-	typeInfo := GetTypeInfo()
 	vt := GetVarTable()
-	if name == nil || name.Name == "_" || typeInfo == nil || typeInfo.info == nil || vt == nil {
+	if vt == nil || !declaresChannelVar(name) {
 		return
 	}
-	obj := typeInfo.info.Defs[name]
-	if obj == nil {
-		return
-	}
-	if _, isChan := types.Unalias(obj.Type()).Underlying().(*types.Chan); !isChan {
-		return
-	}
-	vt.Register(name.Name, &VarInfo{WrapLevel: WrapNone, RustType: goTypesTypeToRust(obj.Type()), Source: SourceLocal})
+	typ := GetTypeInfo().info.Defs[name].Type()
+	vt.Register(name.Name, &VarInfo{WrapLevel: WrapNone, RustType: goTypesTypeToRust(typ), Source: SourceLocal})
 }
 
 // parallelShortDeclDefinesChannel reports whether lhs, a name a, b := x, y
@@ -16981,10 +16989,6 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									}
 								}
 							}
-							// A channel variable is the bare GoChannel, nil or made, as
-							// start := make(chan bool) gives: a go statement, a closure or
-							// another declaration copies its handle.
-							registerDeclaredChannelVar(name)
 							if valueSpec.Type != nil && !isSyncType && !isLocalInterface {
 								out.WriteString(": ")
 								if isSliceElemPtr {
@@ -17026,6 +17030,14 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									if !writeGoPtrCallArgumentForInfo(out, valueSpec.Values[i], goPtrInfo) {
 										out.WriteString(`unimplemented!("GoPtr initializer requires compatible pointer value")`)
 									}
+								} else if declaresChannelVar(name) {
+									// A channel variable is the bare GoChannel its initializer
+									// gives, as in start := make(chan bool): a go statement, a
+									// closure or another declaration copies its handle. It is
+									// registered bare once the initializer, which can read a name
+									// it shadows, is written.
+									writeChannelAssignmentValue(out, valueSpec.Values[i])
+									registerDeclaredChannelVar(name)
 								} else if ident, ok := valueSpec.Values[i].(*ast.Ident); ok && ident.Name == "nil" {
 									// Initializing with nil
 									WriteWrappedNone(out)
@@ -17268,6 +17280,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									writeGoPtrArrayFieldDefaultValue(out, goPtrArrayLocalInfo)
 								} else if valueSpec.Type != nil && writeNilZeroValueInitializerFromTypeInfo(out, valueSpec.Type) {
 									// nil zero value supplied from go/types
+									registerDeclaredChannelVar(name)
 								} else if valueSpec.Type != nil && !isSyncType && writeWrappedZeroValueInitializerFromTypeInfo(out, valueSpec.Type) {
 									// non-nil zero value supplied from go/types
 								} else if valueSpec.Type != nil {

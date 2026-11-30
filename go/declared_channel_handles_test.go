@@ -62,3 +62,44 @@ func main() {
 		t.Fatalf("a channel declared with var should be the bare channel:\n%s", rust)
 	}
 }
+
+func TestVarDeclaredChannelFromReceiveIsBare(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	chans := make(chan chan int, 1)
+	chans <- make(chan int, 1)
+	var got = <-chans
+	copied := got
+	go func() { copied <- 1 }()
+	<-got
+}
+`)
+	if !strings.Contains(rust, "let mut copied = got.clone();") {
+		t.Fatalf("the received channel should be the bare channel:\n%s", rust)
+	}
+	for _, line := range strings.Split(rust, "\n") {
+		if strings.Contains(line, "let mut got") && strings.Contains(line, "Some(") {
+			t.Fatalf("the received channel should not go into a cell:\n%s", line)
+		}
+	}
+}
+
+func TestVarDeclaredChannelInitializerReadsTheNameItShadows(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	c := 2
+	{
+		var c = make(chan int, c)
+		fmt.Println(cap(c))
+	}
+	fmt.Println(c)
+}
+`)
+	if !strings.Contains(rust, "new_buffered(((*c.borrow().as_ref().unwrap())) as usize)") {
+		t.Fatalf("the capacity should read the outer c's cell:\n%s", rust)
+	}
+}

@@ -78,6 +78,23 @@ func declared() {
 	go use(c2)
 	go use(c3)
 	fmt.Println(<-typed, <-untyped)
+
+	// The initializer reads the c it shadows.
+	c := 2
+	{
+		var c = make(chan int, c)
+		fmt.Println(cap(c))
+	}
+	chans := make(chan chan int, 1)
+	chans <- make(chan int, 1)
+	var got = <-chans
+	copiedGot := got
+	go use(copiedGot)
+	fmt.Println(<-got)
+	go use(got)
+	fmt.Println(<-copiedGot)
+	var none chan int = nil
+	fmt.Println(none == nil)
 }
 
 func main() {
