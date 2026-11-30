@@ -33,7 +33,8 @@ func registerAnyChanKeyType(typ types.Type) {
 	if typ == nil {
 		return
 	}
-	if _, isChan := types.Unalias(typ).(*types.Chan); !isChan || typeMentionsTypeParam(typ) {
+	// A defined channel type, type C chan int, is a channel too.
+	if _, isChan := types.Unalias(typ).Underlying().(*types.Chan); !isChan || typeMentionsTypeParam(typ) {
 		return
 	}
 	helpers := activeHelperTracker()
@@ -71,10 +72,13 @@ func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 			// m[[]int{1}] panics as Go's hash of the slice does, whether
 			// or not the map has a key it would be compared with, after
 			// the key is evaluated, as m[key()] runs key() first.
-			name := types.TypeString(typ, func(pkg *types.Package) string { return pkg.Name() })
+			name, ok := goStaticTypeName(typ)
+			if !ok {
+				name = types.TypeString(typ, func(pkg *types.Package) string { return pkg.Name() })
+			}
 			out.WriteString("{ let _ = ")
 			writeCell()
-			out.WriteString("; let __unhashable: GoAnyKey = panic!(" + strconv.Quote("runtime error: hash of unhashable type "+name) + "); #[allow(unreachable_code)] __unhashable }")
+			out.WriteString("; let __unhashable: GoAnyKey = panic!(\"{}\", " + strconv.Quote("runtime error: hash of unhashable type "+name) + "); #[allow(unreachable_code)] __unhashable }")
 			return
 		}
 		if typ := typeInfo.GetType(key); typ != nil {
@@ -137,7 +141,7 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashabl
 	slices.Sort(unhashableNames)
 	for _, rustType := range unhashableNames {
 		trackImportsForAnyPayloadType(rustType)
-		unhashableArms.WriteString("    if value.is::<" + rustType + ">() { panic!(" + strconv.Quote("runtime error: hash of unhashable type "+unhashable[rustType]) + "); }\n")
+		unhashableArms.WriteString("    if value.is::<" + rustType + ">() { panic!(\"{}\", " + strconv.Quote("runtime error: hash of unhashable type "+unhashable[rustType]) + "); }\n")
 	}
 	// An array of floats holding a NaN is equal to no key, as a NaN is.
 	var nanArrays strings.Builder
@@ -316,9 +320,9 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 }
 
 /// The order of keys that are floats, or arrays of them. -0 and +0 are one
-/// key; a NaN orders after the numbers, or before them with its sign bit
-/// set, and an array element by element. This is a total order, so a key
-/// holding a NaN is found where the map put it.
+/// key, and a NaN orders before the numbers, as fmt sorts a map's keys to
+/// print it; an array orders element by element. This is a total order, so
+/// a key holding a NaN is found where the map put it.
 trait GoAnyKeyFloats {
     fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering;
     #[allow(dead_code)]
@@ -326,12 +330,26 @@ trait GoAnyKeyFloats {
 }
 
 impl GoAnyKeyFloats for f64 {
-    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering { self.partial_cmp(other).unwrap_or_else(|| self.total_cmp(other)) }
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (self.is_nan(), other.is_nan()) {
+            (true, true) => std::cmp::Ordering::Equal,
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            (false, false) => self.partial_cmp(other).unwrap(),
+        }
+    }
     fn go_key_has_nan(&self) -> bool { self.is_nan() }
 }
 
 impl GoAnyKeyFloats for f32 {
-    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering { self.partial_cmp(other).unwrap_or_else(|| self.total_cmp(other)) }
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (self.is_nan(), other.is_nan()) {
+            (true, true) => std::cmp::Ordering::Equal,
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            (false, false) => self.partial_cmp(other).unwrap(),
+        }
+    }
     fn go_key_has_nan(&self) -> bool { self.is_nan() }
 }
 `)

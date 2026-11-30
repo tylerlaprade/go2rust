@@ -14,6 +14,8 @@ type Count int
 
 type Bag struct{ Items []int }
 
+type Signal chan int
+
 var keyCalls int
 
 func sliceKey() []int {
@@ -140,6 +142,16 @@ func main() {
 	fmt.Println(cx[complex(1, 2)], cx[complex64(complex(3, 4))], len(cx))
 	var held any = complex(5, -6)
 	fmt.Println(held, map[any]bool{held: true})
+	// A defined channel type is a key by identity too, a struct holding a
+	// slice panics with the name Go gives it, and fmt prints a NaN key
+	// first.
+	sig1, sig2 := make(Signal), make(Signal)
+	signals := map[any]int{sig1: 1}
+	signals[sig2] = 2
+	signals[sig1]++
+	fmt.Println(signals[sig1], signals[sig2], len(signals))
+	try(func() { unhashable[struct{ X []int }{}] = 1 })
+	fmt.Println(map[any]int{1.5: 1, math.NaN(): 2, -2.0: 3})
 	// A pointer to a slice is a key, though the slice it points at isn't.
 	sl := []int{1}
 	var boxedSlice any = sl

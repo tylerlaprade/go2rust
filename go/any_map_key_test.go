@@ -62,8 +62,8 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		`panic!("runtime error: hash of unhashable type []int")`,
-		`panic!("runtime error: hash of unhashable type map[string]int")`,
+		`panic!("{}", "runtime error: hash of unhashable type []int")`,
+		`panic!("{}", "runtime error: hash of unhashable type map[string]int")`,
 		"go_any_key_check(",
 	} {
 		if !strings.Contains(rust, want) {
@@ -142,7 +142,7 @@ func main() {
 	_ = m[&s]
 }
 `)
-	if strings.Contains(rust, `panic!("runtime error: hash of unhashable type []int")`) {
+	if strings.Contains(rust, `panic!("{}", "runtime error: hash of unhashable type []int")`) {
 		t.Fatalf("a pointer to a slice must not be rejected as the slice:\n%s", rust)
 	}
 	if !strings.Contains(rust, "struct GoAnyKey(") {

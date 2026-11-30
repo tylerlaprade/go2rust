@@ -206,9 +206,9 @@ fn go_any_key_cmp(left: &dyn Any, right: &dyn Any) -> std::cmp::Ordering {
 }
 
 /// The order of keys that are floats, or arrays of them. -0 and +0 are one
-/// key; a NaN orders after the numbers, or before them with its sign bit
-/// set, and an array element by element. This is a total order, so a key
-/// holding a NaN is found where the map put it.
+/// key, and a NaN orders before the numbers, as fmt sorts a map's keys to
+/// print it; an array orders element by element. This is a total order, so
+/// a key holding a NaN is found where the map put it.
 trait GoAnyKeyFloats {
     fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering;
     #[allow(dead_code)]
@@ -216,12 +216,26 @@ trait GoAnyKeyFloats {
 }
 
 impl GoAnyKeyFloats for f64 {
-    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering { self.partial_cmp(other).unwrap_or_else(|| self.total_cmp(other)) }
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (self.is_nan(), other.is_nan()) {
+            (true, true) => std::cmp::Ordering::Equal,
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            (false, false) => self.partial_cmp(other).unwrap(),
+        }
+    }
     fn go_key_has_nan(&self) -> bool { self.is_nan() }
 }
 
 impl GoAnyKeyFloats for f32 {
-    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering { self.partial_cmp(other).unwrap_or_else(|| self.total_cmp(other)) }
+    fn go_key_cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (self.is_nan(), other.is_nan()) {
+            (true, true) => std::cmp::Ordering::Equal,
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            (false, false) => self.partial_cmp(other).unwrap(),
+        }
+    }
     fn go_key_has_nan(&self) -> bool { self.is_nan() }
 }
 
