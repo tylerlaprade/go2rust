@@ -2287,9 +2287,25 @@ func writeUnwrappedRangeTarget(out *strings.Builder, expr ast.Expr) {
 	}
 }
 
+// definedIntegerIsNewtype reports whether typ, a defined integer type, is a
+// Rust newtype: one declared in a package, or in a function and hoisted out
+// of it. A function's type that is not hoisted, as one named like a package
+// function, is an alias of the integer.
+func definedIntegerIsNewtype(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil {
+		return false
+	}
+	obj := named.Obj()
+	if obj.Pkg() == nil || obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope() {
+		return true
+	}
+	return localScalarTypeIsHoisted(obj)
+}
+
 func writeIntegerRangeLimit(out *strings.Builder, expr ast.Expr) {
 	typeInfo := GetTypeInfo()
-	if !isConstantExpression(expr) {
+	if !isConstantExpression(expr) && typeInfo != nil && definedIntegerIsNewtype(typeInfo.GetType(expr)) {
 		// A defined integer, n of type Count, is a newtype: the bound is
 		// the integer inside it.
 		var primitive strings.Builder
@@ -18228,7 +18244,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString("_")
 				}
 				named, _ := types.Unalias(GetTypeInfo().GetType(s.X)).(*types.Named)
-				if named != nil && !isNamedIntegerType(named) {
+				if named != nil && (!isNamedIntegerType(named) || !definedIntegerIsNewtype(named)) {
 					named = nil
 				}
 				if named != nil && s.Key != nil {

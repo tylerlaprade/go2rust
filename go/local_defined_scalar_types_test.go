@@ -317,3 +317,27 @@ func main() {
 		t.Fatalf("the width should be read out of the newtype:\n%s", rust)
 	}
 }
+
+// A function's integer type that is not hoisted, named like a package
+// function, is an alias of the integer: a range over it reads the integer,
+// with no newtype to look inside or to make keys of.
+func TestRangeOverAliasBackedLocalIntegerReadsTheInteger(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func Steps() {}
+
+func main() {
+	type Steps int
+	var n Steps
+	for i := range n {
+		_ = i
+	}
+}
+`)
+	if !strings.Contains(rust, "for i in 0..({ let __range_len = (*n.borrow().as_ref().unwrap()); __range_len })") {
+		t.Fatalf("the bound should be n's integer:\n%s", rust)
+	}
+	if strings.Contains(rust, ".map(|__range_value|") {
+		t.Fatalf("an alias makes no newtype keys:\n%s", rust)
+	}
+}
