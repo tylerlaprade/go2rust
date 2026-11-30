@@ -242,3 +242,78 @@ func main() {
 		t.Fatalf("Count should get the generic field copy trait:\n%s", rust)
 	}
 }
+
+// A range over a defined integer bounds the loop by the integer inside the
+// newtype, and its key is the newtype.
+func TestRangeOverDefinedIntegerKeyIsTheNewtype(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Steps int
+
+func main() {
+	var n Steps = 3
+	sum := Steps(0)
+	for i := range n {
+		sum += i
+	}
+	fmt.Println(sum)
+}
+`)
+	if !strings.Contains(rust, ".map(|__range_value| Steps(Rc::new(RefCell::new(Some(__range_value)))))") {
+		t.Fatalf("the key should be a Steps:\n%s", rust)
+	}
+	if strings.Contains(rust, "__range_len = (*n.borrow().as_ref().unwrap())") {
+		t.Fatalf("the bound should be the integer inside n:\n%s", rust)
+	}
+}
+
+// A taken name moves to the first spelling no type of the package has:
+// Duration is Duration__ next to a Duration_ of the program's own. A local
+// whose name ends in _local takes another _local, apart from a binding
+// renamed for a type.
+func TestTakenNamesStayApartFromTheProgramsNames(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Duration int
+
+type Duration_ string
+
+type Count int
+
+func main() {
+	var d Duration = 1
+	e := Duration_("x")
+	Count := 1
+	Count_local := 2
+	fmt.Println(d, e, Count, Count_local)
+}
+`)
+	for _, want := range []string{"\npub struct Duration__(", "\npub struct Duration_(", "let mut Count_local = ", "let mut Count_local_local = "} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in:\n%s", want, rust)
+		}
+	}
+}
+
+// A * width that is a defined integer is the integer inside its newtype, as
+// fmt takes a width of any integer type.
+func TestRuntimeFormatWidthUnwrapsDefinedInteger(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Count int
+
+func main() {
+	format := "%*d|"
+	fmt.Println(fmt.Sprintf(format, Count(4), 7))
+}
+`)
+	if !strings.Contains(rust, "let __named_basic = go_format_named_basic_value(arg);") {
+		t.Fatalf("the width should be read out of the newtype:\n%s", rust)
+	}
+}

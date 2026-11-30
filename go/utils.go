@@ -426,12 +426,12 @@ func rustTypeNameIsTaken(pkgPath, s string) bool {
 	return false
 }
 
-// packageTypeIsInterface reports whether the package at pkgPath declares an
-// interface type named s.
-func packageTypeIsInterface(pkgPath, s string) bool {
+// packageTypeName finds the type named s that the package at pkgPath
+// declares, the package being written for an empty pkgPath.
+func packageTypeName(pkgPath, s string) (*types.TypeName, bool) {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil {
-		return false
+		return nil, false
 	}
 	pkg := typeInfo.pkg
 	if pkgPath != "" && pkg.Path() != pkgPath {
@@ -443,10 +443,17 @@ func packageTypeIsInterface(pkgPath, s string) bool {
 			}
 		}
 		if pkg == nil {
-			return false
+			return nil, false
 		}
 	}
 	typeName, ok := pkg.Scope().Lookup(s).(*types.TypeName)
+	return typeName, ok
+}
+
+// packageTypeIsInterface reports whether the package at pkgPath declares an
+// interface type named s.
+func packageTypeIsInterface(pkgPath, s string) bool {
+	typeName, ok := packageTypeName(pkgPath, s)
 	if !ok {
 		return false
 	}
@@ -454,10 +461,22 @@ func packageTypeIsInterface(pkgPath, s string) bool {
 	return isInterface
 }
 
+// rustTakenTypeName is the name a type named s takes when s is taken: s_, or
+// s__ when the package has a type named s_ too, and so on.
+func rustTakenTypeName(pkgPath, s string) string {
+	name := s + "_"
+	for {
+		if _, declared := packageTypeName(pkgPath, name); !declared {
+			return name
+		}
+		name += "_"
+	}
+}
+
 func RustTypeNameForUse(s string) string {
 	switch {
 	case rustTypeNameIsTaken("", s):
-		return s + "_"
+		return rustTakenTypeName("", s)
 	default:
 		// A tuple struct named like a binding in a generated helper, such as
 		// type count int, is one the helper's let count = ... cannot shadow
@@ -479,7 +498,7 @@ func RustTypeNameForPackageUse(pkgPath, s string) string {
 		return renamed
 	}
 	if rustTypeNameIsTaken(pkgPath, s) {
-		return s + "_"
+		return rustTakenTypeName(pkgPath, s)
 	}
 	return EscapeRustIdent(s)
 }
@@ -493,7 +512,10 @@ func helperBindingTypeRename(pkgPath, s string) (string, bool) {
 }
 
 func RustLocalIdent(s string) string {
-	if isPackageGlobalName(s) || isPackageTupleStructTypeName(s) {
+	// A binding renamed to <name>_local must not meet one the program gave
+	// that name, so a name that ends in _local takes another _local too:
+	// Count_local is Count_local_local next to a Count renamed Count_local.
+	if isPackageGlobalName(s) || isPackageTupleStructTypeName(s) || strings.HasSuffix(s, "_local") {
 		return EscapeRustIdent(s + "_local")
 	}
 	return EscapeRustIdent(s)

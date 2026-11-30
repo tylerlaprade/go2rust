@@ -8,6 +8,14 @@ import "fmt"
 
 type Formatter struct{ Width int }
 
+// Steps is ranged over. Duration takes another name in Rust, and Duration_
+// is a type of the program's own beside it.
+type Steps int
+
+type Duration int
+
+type Duration_ string
+
 func main() {
 	type Celsius float64
 	type Name string
@@ -44,4 +52,26 @@ func main() {
 	var shown Display = 7
 	fmt.Println(shown+1, Formatter{Width: int(shown)})
 	fmt.Printf("%v %T %+v\n", shown, shown, Formatter{3})
+
+	// A range over a defined integer gives keys of that type.
+	var steps Steps = 3
+	for i := range steps {
+		fmt.Print(i*2, " ")
+	}
+	sum := Count(0)
+	for i := range total {
+		sum += i
+	}
+	fmt.Println(sum)
+	fmt.Println(fmt.Sprintf("%*d|%-*d|", total, 7, Count(3), 1))
+	var d Duration = 5
+	fmt.Println(d+1, Duration_("x"))
+
+	// A binding renamed for the hoisted type it shares a name with stays
+	// apart from one the program named with the suffix.
+	Count_local := 2
+	{
+		Count := 1
+		fmt.Println(Count, Count_local)
+	}
 }

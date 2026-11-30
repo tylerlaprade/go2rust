@@ -2289,6 +2289,15 @@ func writeUnwrappedRangeTarget(out *strings.Builder, expr ast.Expr) {
 
 func writeIntegerRangeLimit(out *strings.Builder, expr ast.Expr) {
 	typeInfo := GetTypeInfo()
+	if !isConstantExpression(expr) {
+		// A defined integer, n of type Count, is a newtype: the bound is
+		// the integer inside it.
+		var primitive strings.Builder
+		if writeNamedIntegerPrimitiveExpression(&primitive, expr) {
+			out.WriteString(primitive.String())
+			return
+		}
+	}
 	if isConstantExpression(expr) {
 		if typeInfo != nil {
 			if expected := typeInfo.GetType(expr); expected != nil && writeConstExpressionForExpectedGoType(out, expr, expected) {
@@ -18218,11 +18227,30 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				} else {
 					out.WriteString("_")
 				}
-				out.WriteString(" in 0..(")
+				named, _ := types.Unalias(GetTypeInfo().GetType(s.X)).(*types.Named)
+				if named != nil && !isNamedIntegerType(named) {
+					named = nil
+				}
+				if named != nil && s.Key != nil {
+					// The key of a range over a defined integer, n of type
+					// Count, is a Count, the newtype around each integer.
+					out.WriteString(" in (0..(")
+				} else {
+					out.WriteString(" in 0..(")
+				}
 				var rangeLimit strings.Builder
 				writeIntegerRangeLimit(&rangeLimit, s.X)
 				writeRangeLengthDroppingTemporaries(out, rangeLimit.String())
 				out.WriteString(")")
+				if named != nil && s.Key != nil {
+					out.WriteString(").map(|__range_value| ")
+					out.WriteString(goTypesNamedTypeToRust(named))
+					out.WriteString("(")
+					WriteWrapperPrefix(out)
+					out.WriteString("__range_value")
+					WriteWrapperSuffix(out)
+					out.WriteString("))")
+				}
 			}
 		} else if isString {
 			// String iteration - iterate over chars

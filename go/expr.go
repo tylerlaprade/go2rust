@@ -13718,7 +13718,7 @@ func mapLiteralValueIsDefinedCollectionVariable(value ast.Expr, valueType types.
 	if valueType == nil {
 		return false
 	}
-	if _, isNamed := valueType.(*types.Named); !isNamed {
+	if _, isNamed := types.Unalias(valueType).(*types.Named); !isNamed {
 		return false
 	}
 	switch underlying := valueType.Underlying().(type) {
