@@ -741,7 +741,7 @@ pub fn divide(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) -> (i64,
     if (*b.borrow().as_ref().unwrap()) == 0 {
         return (0, Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("division by zero".to_string()))))));
     }
-    ((*a.borrow().as_ref().unwrap()) / (*b.borrow().as_ref().unwrap()), Rc::new(RefCell::new(None)))
+    (i64::wrapping_div((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap())), Rc::new(RefCell::new(None)))
 }
 
 fn main() {

@@ -958,21 +958,21 @@ impl std::ops::Mul<tally> for i64 {
 impl std::ops::Div for tally {
     type Output = tally;
     fn div(self, other: Self) -> tally {
-        tally(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        tally(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for tally {
     type Output = tally;
     fn div(self, other: i64) -> tally {
-        tally(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        tally(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<tally> for i64 {
     type Output = tally;
     fn div(self, other: tally) -> tally {
-        tally(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        tally(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -986,21 +986,21 @@ impl std::ops::Neg for tally {
 impl std::ops::Rem for tally {
     type Output = tally;
     fn rem(self, other: Self) -> tally {
-        tally(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        tally(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for tally {
     type Output = tally;
     fn rem(self, other: i64) -> tally {
-        tally(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        tally(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<tally> for i64 {
     type Output = tally;
     fn rem(self, other: tally) -> tally {
-        tally(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        tally(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

@@ -882,21 +882,21 @@ impl std::ops::Mul<int64Val> for i64 {
 impl std::ops::Div for int64Val {
     type Output = int64Val;
     fn div(self, other: Self) -> int64Val {
-        int64Val(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        int64Val(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for int64Val {
     type Output = int64Val;
     fn div(self, other: i64) -> int64Val {
-        int64Val(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        int64Val(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<int64Val> for i64 {
     type Output = int64Val;
     fn div(self, other: int64Val) -> int64Val {
-        int64Val(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        int64Val(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -910,21 +910,21 @@ impl std::ops::Neg for int64Val {
 impl std::ops::Rem for int64Val {
     type Output = int64Val;
     fn rem(self, other: Self) -> int64Val {
-        int64Val(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        int64Val(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for int64Val {
     type Output = int64Val;
     fn rem(self, other: i64) -> int64Val {
-        int64Val(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        int64Val(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<int64Val> for i64 {
     type Output = int64Val;
     fn rem(self, other: int64Val) -> int64Val {
-        int64Val(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        int64Val(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

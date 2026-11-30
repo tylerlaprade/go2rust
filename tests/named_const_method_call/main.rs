@@ -872,21 +872,21 @@ impl std::ops::Mul<Tok> for i64 {
 impl std::ops::Div for Tok {
     type Output = Tok;
     fn div(self, other: Self) -> Tok {
-        Tok(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        Tok(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for Tok {
     type Output = Tok;
     fn div(self, other: i64) -> Tok {
-        Tok(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        Tok(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Tok> for i64 {
     type Output = Tok;
     fn div(self, other: Tok) -> Tok {
-        Tok(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        Tok(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -900,21 +900,21 @@ impl std::ops::Neg for Tok {
 impl std::ops::Rem for Tok {
     type Output = Tok;
     fn rem(self, other: Self) -> Tok {
-        Tok(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        Tok(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for Tok {
     type Output = Tok;
     fn rem(self, other: i64) -> Tok {
-        Tok(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        Tok(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Tok> for i64 {
     type Output = Tok;
     fn rem(self, other: Tok) -> Tok {
-        Tok(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        Tok(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

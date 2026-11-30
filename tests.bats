@@ -4724,6 +4724,10 @@ run_xfail_test() {
     run_test "tests/shift_count_semantics_goroutines"
 }
 
+@test "signed_division_wraps" {
+    run_test "tests/signed_division_wraps"
+}
+
 @test "simple_embedding" {
     run_test "tests/simple_embedding"
 }

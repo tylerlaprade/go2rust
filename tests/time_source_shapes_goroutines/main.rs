@@ -1183,21 +1183,21 @@ impl std::ops::Mul<Duration_> for i64 {
 impl std::ops::Div for Duration_ {
     type Output = Duration_;
     fn div(self, other: Self) -> Duration_ {
-        Duration_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Duration_(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for Duration_ {
     type Output = Duration_;
     fn div(self, other: i64) -> Duration_ {
-        Duration_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
+        Duration_(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Duration_> for i64 {
     type Output = Duration_;
     fn div(self, other: Duration_) -> Duration_ {
-        Duration_(Arc::new(Mutex::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Duration_(Arc::new(Mutex::new(Some(i64::wrapping_div(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
@@ -1211,21 +1211,21 @@ impl std::ops::Neg for Duration_ {
 impl std::ops::Rem for Duration_ {
     type Output = Duration_;
     fn rem(self, other: Self) -> Duration_ {
-        Duration_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % *other.0.lock().unwrap().as_ref().unwrap()))))
+        Duration_(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for Duration_ {
     type Output = Duration_;
     fn rem(self, other: i64) -> Duration_ {
-        Duration_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % other))))
+        Duration_(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Duration_> for i64 {
     type Output = Duration_;
     fn rem(self, other: Duration_) -> Duration_ {
-        Duration_(Arc::new(Mutex::new(Some(self % *other.0.lock().unwrap().as_ref().unwrap()))))
+        Duration_(Arc::new(Mutex::new(Some(i64::wrapping_rem(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 

@@ -1092,21 +1092,21 @@ impl std::ops::Mul<Mode> for i64 {
 impl std::ops::Div for Mode {
     type Output = Mode;
     fn div(self, other: Self) -> Mode {
-        Mode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        Mode(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for Mode {
     type Output = Mode;
     fn div(self, other: i64) -> Mode {
-        Mode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        Mode(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Mode> for i64 {
     type Output = Mode;
     fn div(self, other: Mode) -> Mode {
-        Mode(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        Mode(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -1120,21 +1120,21 @@ impl std::ops::Neg for Mode {
 impl std::ops::Rem for Mode {
     type Output = Mode;
     fn rem(self, other: Self) -> Mode {
-        Mode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        Mode(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for Mode {
     type Output = Mode;
     fn rem(self, other: i64) -> Mode {
-        Mode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        Mode(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Mode> for i64 {
     type Output = Mode;
     fn rem(self, other: Mode) -> Mode {
-        Mode(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        Mode(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

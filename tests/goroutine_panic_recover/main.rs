@@ -1237,7 +1237,7 @@ pub fn safe_div(a: Arc<Mutex<Option<i64>>>, b: Arc<Mutex<Option<i64>>>, results:
     }
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-        results.send((*Arc::new(Mutex::new(Some(format!("{}", format!("{}", { let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x / __tmp_y }))))).lock().unwrap().as_ref().unwrap()).clone());
+        results.send((*Arc::new(Mutex::new(Some(format!("{}", format!("{}", { let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }))))).lock().unwrap().as_ref().unwrap()).clone());
 
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {

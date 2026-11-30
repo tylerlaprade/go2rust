@@ -243,6 +243,16 @@ func writeNamedIntegerBinaryPrimitiveExpressionForNamed(out *strings.Builder, ex
 		})
 		return true
 	}
+	if isSignedRustIntegerType(primitiveType) && !isConstantExpression(expr) {
+		if _, method, ok := signedDivisionWrapFor(expr.Op, types.Typ[types.Int64], expr.Y); ok {
+			// MinInt64 / -1 wraps in Go, where Rust's / panics (#460).
+			var left, right strings.Builder
+			writeNamedIntegerPrimitiveOperand(&left, expr.X, primitiveType)
+			writeNamedIntegerPrimitiveOperand(&right, expr.Y, primitiveType)
+			out.WriteString(primitiveType + "::" + method + "(" + left.String() + ", " + right.String() + ")")
+			return true
+		}
+	}
 	out.WriteString("(")
 	var left strings.Builder
 	writeNamedIntegerPrimitiveOperand(&left, expr.X, primitiveType)
@@ -7173,6 +7183,98 @@ func rustBinaryOp(op token.Token) string {
 		return "& !"
 	}
 	return op.String()
+}
+
+// signedDivisionWrap gives the Rust type and method a signed integer
+// division or remainder is written with: Go's MinInt64 / -1 wraps to
+// MinInt64, and MinInt64 % -1 is 0, where Rust's / and % panic even with
+// overflow checks off (#460). i64::wrapping_div still panics for a zero
+// divisor, with the message the runtime maps to Go's. A divisor that is a
+// constant other than -1 cannot overflow, so the operator stays.
+func signedDivisionWrap(e *ast.BinaryExpr) (string, string, bool) {
+	if e == nil || isConstantExpression(e) {
+		return "", "", false
+	}
+	return signedDivisionWrapFor(e.Op, divisionResultType(e), e.Y)
+}
+
+// divisionResultType is the type of x / y or x % y: the expression's, or
+// an operand's, as both operands have the result's type.
+func divisionResultType(e *ast.BinaryExpr) types.Type {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return nil
+	}
+	for _, expr := range []ast.Expr{e, e.X, e.Y} {
+		if typ := typeInfo.GetType(expr); typ != nil {
+			return typ
+		}
+	}
+	return nil
+}
+
+// divisionTypeRequired is written for a division whose type is unknown.
+const divisionTypeRequired = `unimplemented!("type info required for division")`
+
+// compoundDivisionTypeIsUnknown reports whether op is /= or %= of a target
+// whose type typ is unknown.
+func compoundDivisionTypeIsUnknown(op token.Token, typ types.Type) bool {
+	return (op == token.QUO_ASSIGN || op == token.REM_ASSIGN) && typ == nil
+}
+
+// divisionTypeIsUnknown reports whether e divides or takes a remainder with
+// no type for it or its operands: whether it can overflow is unknown, and
+// the operator is not written as if it couldn't.
+func divisionTypeIsUnknown(e *ast.BinaryExpr) bool {
+	return e != nil && (e.Op == token.QUO || e.Op == token.REM) && !isConstantExpression(e) && divisionResultType(e) == nil
+}
+
+// signedDivisionWrapFor is signedDivisionWrap for an operation op, / or %
+// or their assignments, whose result has type typ and whose divisor is
+// divisor.
+func signedDivisionWrapFor(op token.Token, typ types.Type, divisor ast.Expr) (string, string, bool) {
+	method := ""
+	switch op {
+	case token.QUO, token.QUO_ASSIGN:
+		method = "wrapping_div"
+	case token.REM, token.REM_ASSIGN:
+		method = "wrapping_rem"
+	default:
+		return "", "", false
+	}
+	if value, ok := constExpressionValue(divisor); ok {
+		if d, exact := constant.Int64Val(constant.ToInt(value)); !exact || d != -1 {
+			return "", "", false
+		}
+	}
+	// A defined integer type's Div and Rem impls take care of its own.
+	basic, ok := types.Unalias(typ).(*types.Basic)
+	if !ok {
+		return "", "", false
+	}
+	switch basic.Kind() {
+	case types.Int:
+		return rustIntType(), method, true
+	case types.Int8:
+		return "i8", method, true
+	case types.Int16:
+		return "i16", method, true
+	case types.Int32:
+		return "i32", method, true
+	case types.Int64:
+		return "i64", method, true
+	}
+	return "", "", false
+}
+
+// writeBinaryOperation writes x op y for e, whose operands are already
+// written as x and y, as signedDivisionWrap says.
+func writeBinaryOperation(out *strings.Builder, e *ast.BinaryExpr, x, y string) {
+	if rustType, method, ok := signedDivisionWrap(e); ok {
+		out.WriteString(rustType + "::" + method + "(" + x + ", " + y + ")")
+		return
+	}
+	out.WriteString(x + " " + rustBinaryOp(e.Op) + " " + y)
 }
 
 func concurrentBinaryTempBlockShouldUseMultiline(expr *ast.BinaryExpr) bool {
@@ -16407,6 +16509,11 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		WriteBorrowMethod(out, true)
 		out.WriteString(".as_mut().unwrap())")
 	case *ast.BinaryExpr:
+		if divisionTypeIsUnknown(e) {
+			// Whether x / y can overflow depends on its type (#460).
+			out.WriteString(divisionTypeRequired)
+			return
+		}
 		if writeFoldedFloatConstant(out, e) {
 			return
 		}
@@ -16856,9 +16963,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				writeTempAssignment("__tmp_x", e.X, e.Y, xIsStringLit, needsUnwrapX)
 				writeTempAssignment("__tmp_y", e.Y, e.X, yIsStringLit, needsUnwrapY)
 				out.WriteString(indent)
-				out.WriteString("    __tmp_x ")
-				out.WriteString(rustBinaryOp(e.Op))
-				out.WriteString(" __tmp_y\n")
+				out.WriteString("    ")
+				writeBinaryOperation(out, e, "__tmp_x", "__tmp_y")
+				out.WriteString("\n")
 				out.WriteString(indent)
 				out.WriteString("}")
 				return
@@ -16867,12 +16974,25 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			writeTempOperand(e.X, e.Y, xIsStringLit, needsUnwrapX)
 			out.WriteString("; let __tmp_y = ")
 			writeTempOperand(e.Y, e.X, yIsStringLit, needsUnwrapY)
-			out.WriteString("; __tmp_x ")
-			out.WriteString(rustBinaryOp(e.Op))
-			out.WriteString(" __tmp_y }")
+			out.WriteString("; ")
+			writeBinaryOperation(out, e, "__tmp_x", "__tmp_y")
+			out.WriteString(" }")
 			return
 		}
 
+		wrapType, wrapMethod, wraps := signedDivisionWrap(e)
+		if wraps {
+			out.WriteString(wrapType + "::" + wrapMethod + "(")
+		}
+		writeOperator := func() {
+			if wraps {
+				out.WriteString(", ")
+				return
+			}
+			out.WriteString(" ")
+			out.WriteString(rustBinaryOp(e.Op))
+			out.WriteString(" ")
+		}
 		if needsUnwrapX || needsUnwrapY || xIsStringLit || yIsStringLit {
 			// At least one operand needs special handling
 			// Handle X operand
@@ -16885,9 +17005,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			} else {
 				writeOperand(e.X, e.Y, xIsStringLit, needsUnwrapX)
 			}
-			out.WriteString(" ")
-			out.WriteString(rustBinaryOp(e.Op))
-			out.WriteString(" ")
+			writeOperator()
 			// Handle Y operand
 			if writeShiftCountPrimitiveOperand(out, e.Y, e) {
 				// Shift counts stay primitive; they do not adopt the left operand's named type.
@@ -16947,9 +17065,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				TranspileExpression(out, e.X)
 			}
 
-			out.WriteString(" ")
-			out.WriteString(rustBinaryOp(e.Op))
-			out.WriteString(" ")
+			writeOperator()
 
 			if typeInfo != nil && writeStdlibInterfaceComparableConversion(out, e.Y, typeInfo.GetType(e.X)) {
 				// Concrete stdlib value converted for comparison with stdlib interface.
@@ -16996,6 +17112,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			} else {
 				TranspileExpression(out, e.Y)
 			}
+		}
+		if wraps {
+			out.WriteString(")")
 		}
 
 	case *ast.IndexExpr:

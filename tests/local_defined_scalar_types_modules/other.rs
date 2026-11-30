@@ -332,21 +332,21 @@ impl std::ops::Mul<v_> for i64 {
 impl std::ops::Div for v_ {
     type Output = v_;
     fn div(self, other: Self) -> v_ {
-        v_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        v_(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for v_ {
     type Output = v_;
     fn div(self, other: i64) -> v_ {
-        v_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        v_(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<v_> for i64 {
     type Output = v_;
     fn div(self, other: v_) -> v_ {
-        v_(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        v_(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -360,21 +360,21 @@ impl std::ops::Neg for v_ {
 impl std::ops::Rem for v_ {
     type Output = v_;
     fn rem(self, other: Self) -> v_ {
-        v_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        v_(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for v_ {
     type Output = v_;
     fn rem(self, other: i64) -> v_ {
-        v_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        v_(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<v_> for i64 {
     type Output = v_;
     fn rem(self, other: v_) -> v_ {
-        v_(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        v_(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

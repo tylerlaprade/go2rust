@@ -1237,21 +1237,21 @@ impl std::ops::Mul<GoChannel_> for i64 {
 impl std::ops::Div for GoChannel_ {
     type Output = GoChannel_;
     fn div(self, other: Self) -> GoChannel_ {
-        GoChannel_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
+        GoChannel_(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for GoChannel_ {
     type Output = GoChannel_;
     fn div(self, other: i64) -> GoChannel_ {
-        GoChannel_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
+        GoChannel_(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<GoChannel_> for i64 {
     type Output = GoChannel_;
     fn div(self, other: GoChannel_) -> GoChannel_ {
-        GoChannel_(Arc::new(Mutex::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
+        GoChannel_(Arc::new(Mutex::new(Some(i64::wrapping_div(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
@@ -1265,21 +1265,21 @@ impl std::ops::Neg for GoChannel_ {
 impl std::ops::Rem for GoChannel_ {
     type Output = GoChannel_;
     fn rem(self, other: Self) -> GoChannel_ {
-        GoChannel_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % *other.0.lock().unwrap().as_ref().unwrap()))))
+        GoChannel_(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for GoChannel_ {
     type Output = GoChannel_;
     fn rem(self, other: i64) -> GoChannel_ {
-        GoChannel_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % other))))
+        GoChannel_(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<GoChannel_> for i64 {
     type Output = GoChannel_;
     fn rem(self, other: GoChannel_) -> GoChannel_ {
-        GoChannel_(Arc::new(Mutex::new(Some(self % *other.0.lock().unwrap().as_ref().unwrap()))))
+        GoChannel_(Arc::new(Mutex::new(Some(i64::wrapping_rem(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
@@ -1632,21 +1632,21 @@ impl std::ops::Mul<Mutex_> for i64 {
 impl std::ops::Div for Mutex_ {
     type Output = Mutex_;
     fn div(self, other: Self) -> Mutex_ {
-        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Mutex_(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for Mutex_ {
     type Output = Mutex_;
     fn div(self, other: i64) -> Mutex_ {
-        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
+        Mutex_(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Mutex_> for i64 {
     type Output = Mutex_;
     fn div(self, other: Mutex_) -> Mutex_ {
-        Mutex_(Arc::new(Mutex::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Mutex_(Arc::new(Mutex::new(Some(i64::wrapping_div(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
@@ -1660,21 +1660,21 @@ impl std::ops::Neg for Mutex_ {
 impl std::ops::Rem for Mutex_ {
     type Output = Mutex_;
     fn rem(self, other: Self) -> Mutex_ {
-        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % *other.0.lock().unwrap().as_ref().unwrap()))))
+        Mutex_(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for Mutex_ {
     type Output = Mutex_;
     fn rem(self, other: i64) -> Mutex_ {
-        Mutex_(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % other))))
+        Mutex_(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Mutex_> for i64 {
     type Output = Mutex_;
     fn rem(self, other: Mutex_) -> Mutex_ {
-        Mutex_(Arc::new(Mutex::new(Some(self % *other.0.lock().unwrap().as_ref().unwrap()))))
+        Mutex_(Arc::new(Mutex::new(Some(i64::wrapping_rem(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
@@ -2027,21 +2027,21 @@ impl std::ops::Mul<Display__> for i64 {
 impl std::ops::Div for Display__ {
     type Output = Display__;
     fn div(self, other: Self) -> Display__ {
-        Display__(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Display__(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for Display__ {
     type Output = Display__;
     fn div(self, other: i64) -> Display__ {
-        Display__(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
+        Display__(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Display__> for i64 {
     type Output = Display__;
     fn div(self, other: Display__) -> Display__ {
-        Display__(Arc::new(Mutex::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Display__(Arc::new(Mutex::new(Some(i64::wrapping_div(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
@@ -2055,21 +2055,21 @@ impl std::ops::Neg for Display__ {
 impl std::ops::Rem for Display__ {
     type Output = Display__;
     fn rem(self, other: Self) -> Display__ {
-        Display__(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % *other.0.lock().unwrap().as_ref().unwrap()))))
+        Display__(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for Display__ {
     type Output = Display__;
     fn rem(self, other: i64) -> Display__ {
-        Display__(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % other))))
+        Display__(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Display__> for i64 {
     type Output = Display__;
     fn rem(self, other: Display__) -> Display__ {
-        Display__(Arc::new(Mutex::new(Some(self % *other.0.lock().unwrap().as_ref().unwrap()))))
+        Display__(Arc::new(Mutex::new(Some(i64::wrapping_rem(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 

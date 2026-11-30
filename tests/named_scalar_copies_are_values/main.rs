@@ -959,21 +959,21 @@ impl std::ops::Mul<Counter> for i64 {
 impl std::ops::Div for Counter {
     type Output = Counter;
     fn div(self, other: Self) -> Counter {
-        Counter(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        Counter(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for Counter {
     type Output = Counter;
     fn div(self, other: i64) -> Counter {
-        Counter(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        Counter(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Counter> for i64 {
     type Output = Counter;
     fn div(self, other: Counter) -> Counter {
-        Counter(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        Counter(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -987,21 +987,21 @@ impl std::ops::Neg for Counter {
 impl std::ops::Rem for Counter {
     type Output = Counter;
     fn rem(self, other: Self) -> Counter {
-        Counter(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        Counter(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for Counter {
     type Output = Counter;
     fn rem(self, other: i64) -> Counter {
-        Counter(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        Counter(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Counter> for i64 {
     type Output = Counter;
     fn rem(self, other: Counter) -> Counter {
-        Counter(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        Counter(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

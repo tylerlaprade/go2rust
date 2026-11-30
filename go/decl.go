@@ -8016,6 +8016,22 @@ func writeScalarTypeDefinitionOrd(out *strings.Builder, typeName string) {
 }
 
 func writeScalarTypeDefinitionBinaryOp(out *strings.Builder, rustTypeName string, rustType string, traitName string, methodName string, op string, sameTypeOutput bool) {
+	var borrow strings.Builder
+	WriteBorrowMethod(&borrow, false)
+	selfValue := "*self.0" + borrow.String() + ".as_ref().unwrap()"
+	otherValue := "*other.0" + borrow.String() + ".as_ref().unwrap()"
+	writeOperation := func(left, right string) {
+		// MinInt64 / -1 wraps in Go, where Rust's / panics (#460).
+		if (op == "/" || op == "%") && isSignedRustIntegerType(rustType) {
+			method := "wrapping_div"
+			if op == "%" {
+				method = "wrapping_rem"
+			}
+			out.WriteString(rustType + "::" + method + "(" + left + ", " + right + ")")
+			return
+		}
+		out.WriteString(left + " " + op + " " + right)
+	}
 	out.WriteString("\nimpl std::ops::")
 	out.WriteString(traitName)
 	out.WriteString(" for ")
@@ -8043,13 +8059,7 @@ func writeScalarTypeDefinitionBinaryOp(out *strings.Builder, rustTypeName string
 		out.WriteString("(")
 		WriteWrapperPrefix(out)
 	}
-	out.WriteString("*self.0")
-	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap() ")
-	out.WriteString(op)
-	out.WriteString(" *other.0")
-	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()")
+	writeOperation(selfValue, otherValue)
 	if sameTypeOutput {
 		WriteWrapperSuffix(out)
 		out.WriteString(")")
@@ -8089,11 +8099,7 @@ func writeScalarTypeDefinitionBinaryOp(out *strings.Builder, rustTypeName string
 		out.WriteString("(")
 		WriteWrapperPrefix(out)
 	}
-	out.WriteString("*self.0")
-	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap() ")
-	out.WriteString(op)
-	out.WriteString(" other")
+	writeOperation(selfValue, "other")
 	if sameTypeOutput {
 		WriteWrapperSuffix(out)
 		out.WriteString(")")
@@ -8133,11 +8139,7 @@ func writeScalarTypeDefinitionBinaryOp(out *strings.Builder, rustTypeName string
 		out.WriteString("(")
 		WriteWrapperPrefix(out)
 	}
-	out.WriteString("self ")
-	out.WriteString(op)
-	out.WriteString(" *other.0")
-	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()")
+	writeOperation("self", otherValue)
 	if sameTypeOutput {
 		WriteWrapperSuffix(out)
 		out.WriteString(")")
@@ -8145,6 +8147,16 @@ func writeScalarTypeDefinitionBinaryOp(out *strings.Builder, rustTypeName string
 	out.WriteString("\n")
 	out.WriteString("    }\n")
 	out.WriteString("}\n")
+}
+
+// isSignedRustIntegerType reports whether rustType is one of Rust's
+// signed integer types.
+func isSignedRustIntegerType(rustType string) bool {
+	switch rustType {
+	case "i8", "i16", "i32", "i64", "i128", "isize":
+		return true
+	}
+	return false
 }
 
 func writeScalarTypeDefinitionUnaryOp(out *strings.Builder, rustTypeName string, traitName string, methodName string, op string) {
