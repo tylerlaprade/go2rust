@@ -39,9 +39,15 @@ func interfaceValueIsStoredInPlace(expr ast.Expr) bool {
 		return isVariable
 	case *ast.IndexExpr:
 		return true
+	case *ast.StarExpr:
+		// A pointer to an interface{} is the handle of the variable it
+		// points at, which *p = v overwrites.
+		_, ok := pointerToEmptyInterfaceDerefTarget(e)
+		return ok
 	}
-	// "*p" is left out: a pointer to an interface keeps the box itself, not
-	// a handle that a later assignment through the variable could overwrite.
+	// Any other "*p" is left out: a pointer to a named interface keeps the
+	// box itself, not a handle that a later assignment through the variable
+	// could overwrite.
 	return false
 }
 
