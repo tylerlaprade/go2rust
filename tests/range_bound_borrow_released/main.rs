@@ -902,7 +902,7 @@ fn main() {
 
     let mut n = Rc::new(RefCell::new(Some(3i64)));
     let mut total = Rc::new(RefCell::new(Some(0i64)));
-    for i in 0..({ let __range_len = (*n.borrow().as_ref().unwrap()); __range_len }) {
+    for i in 0..(({ let __range_len = (*n.borrow().as_ref().unwrap()); __range_len }) as i64) {
         { let new_val = 1; *n.borrow_mut() = Some(new_val); };
         { let __rhs = i; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
