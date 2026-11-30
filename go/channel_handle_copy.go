@@ -84,5 +84,5 @@ func writeCommaOkBindingName(out *strings.Builder, expr ast.Expr) {
 		return
 	}
 	out.WriteString("mut ")
-	out.WriteString(EscapeRustIdent(ident.Name))
+	out.WriteString(RustIdentForUse(ident))
 }

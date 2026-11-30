@@ -26871,7 +26871,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			// The last arg is already a slice, just clone it
 			lastArg := call.Args[len(call.Args)-1]
 			if ident, ok := lastArg.(*ast.Ident); ok {
-				out.WriteString(EscapeRustIdent(ident.Name))
+				out.WriteString(RustIdentForUse(ident))
 				out.WriteString(".clone()")
 			} else if _, ok := lastArg.(*ast.SelectorExpr); ok {
 				TranspileExpressionContext(out, lastArg, LValue)
@@ -27252,13 +27252,13 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 								// It's a reference from a range loop over interface slice
 								// The value is already &Box<dyn Interface>, just clone it
 								WriteWrapperPrefix(out)
-								out.WriteString(EscapeRustIdent(ident.Name))
+								out.WriteString(RustIdentForUse(ident))
 								out.WriteString(".clone()))")
 							} else {
 								// Regular variable needs boxing
 								WriteWrapperPrefix(out)
 								out.WriteString("Box::new((*")
-								out.WriteString(EscapeRustIdent(ident.Name))
+								out.WriteString(RustIdentForUse(ident))
 								WriteBorrowMethod(out, false)
 								out.WriteString(".as_ref().unwrap()).clone()) as Box<dyn ")
 								out.WriteString(interfaceName)
@@ -27303,12 +27303,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 							WriteWrapperPrefix(out)
 							// This will still fail because shape.clone() clones the reference, not the Box
 							// We need a different approach - maybe pass as is without Some()
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							WriteWrapperSuffix(out)
 						} else {
 							// Not an interface parameter, just wrap the reference
 							WriteWrapperPrefix(out)
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							WriteWrapperSuffix(out)
 						}
 					} else if varType == "ref_value" {
@@ -27317,7 +27317,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 							// It's already a &Box<dyn Interface>
 							// We can't clone Box<dyn Trait> directly, so just clone the reference
 							WriteWrapperPrefix(out)
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(".clone())))")
 						} else {
 							// Regular ref value. Copy scalars can be dereferenced, but owned
@@ -27335,10 +27335,10 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					} else if isWrappedRangeVarType(varType) {
 						if strings.HasPrefix(varType, "&") {
 							out.WriteString("(*")
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(").clone()")
 						} else {
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(".clone()")
 						}
 					} else if strings.HasPrefix(varType, "&") {

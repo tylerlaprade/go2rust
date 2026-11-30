@@ -7371,7 +7371,7 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 					return
 				}
 				if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
-					out.WriteString(EscapeRustIdent(ident.Name))
+					out.WriteString(RustIdentForUse(ident))
 					out.WriteString(".clone()")
 					return
 				}

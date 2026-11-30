@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -404,5 +405,29 @@ func main() {
 `)
 	if !strings.Contains(rust, "\npub struct Duration__(") {
 		t.Fatalf("the type should move past the variable named Duration_:\n%s", rust)
+	}
+}
+
+func TestStringRangeSourceNamedLocalUsesItsRename(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func count(s_local string) int {
+	n := 0
+	for _, r := range s_local {
+		if r != ' ' {
+			n++
+		}
+	}
+	return n
+}
+
+func main() {
+	fmt.Println(count("a b"))
+}
+`)
+	if regexp.MustCompile(`\bs_local\b`).MatchString(rust) {
+		t.Fatalf("every use of s_local should be its rename, s_local_local:\n%s", rust)
 	}
 }

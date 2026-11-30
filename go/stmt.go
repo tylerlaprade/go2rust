@@ -1175,7 +1175,7 @@ func writeAnyBoxInnerValue(out *strings.Builder, expr ast.Expr) {
 			if _, isConst := localConstants[ident.Name]; !isConst {
 				if _, isRange := rangeLoopVars[ident.Name]; !isRange {
 					out.WriteString("(*")
-					out.WriteString(EscapeRustIdent(ident.Name))
+					out.WriteString(RustIdentForUse(ident))
 					WriteBorrowMethod(out, false)
 					out.WriteString(".as_ref().unwrap()).clone()")
 					return
@@ -14824,9 +14824,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									WriteWrapperPrefix(out)
 									// Cast usize range index to i32 when wrapping
 									if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && varType == "usize" {
-										out.WriteString(EscapeRustIdent(ident.Name) + " as " + rustIntType())
+										out.WriteString(RustIdentForUse(ident) + " as " + rustIntType())
 									} else if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && varType == "ref_value" {
-										out.WriteString(EscapeRustIdent(ident.Name))
+										out.WriteString(RustIdentForUse(ident))
 										out.WriteString(".clone()")
 									} else {
 										TranspileExpression(out, result)
@@ -15479,7 +15479,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					// First variable for value
 					if ident, ok := s.Lhs[0].(*ast.Ident); ok && ident.Name != "_" {
 						out.WriteString("mut ")
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						out.WriteString("_")
 					}
@@ -15487,7 +15487,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					// Second variable for ok
 					if ident, ok := s.Lhs[1].(*ast.Ident); ok && ident.Name != "_" {
 						out.WriteString("mut ")
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						out.WriteString("_")
 					}
@@ -15523,7 +15523,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					// First variable for value
 					if ident, ok := s.Lhs[0].(*ast.Ident); ok && ident.Name != "_" {
 						out.WriteString("mut ")
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						out.WriteString("_")
 					}
@@ -15531,7 +15531,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					// Second variable for existence
 					if ident, ok := s.Lhs[1].(*ast.Ident); ok && ident.Name != "_" {
 						out.WriteString("mut ")
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						out.WriteString("_")
 					}
@@ -18321,7 +18321,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(") in { let __range_string = (*")
 					// Use raw identifier to avoid double-unwrapping
 					if ident, ok := s.X.(*ast.Ident); ok {
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						TranspileExpression(out, s.X)
 					}
@@ -18339,7 +18339,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(" in { let __range_string = (*")
 					// Use raw identifier to avoid double-unwrapping
 					if ident, ok := s.X.(*ast.Ident); ok {
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						TranspileExpression(out, s.X)
 					}
@@ -18357,7 +18357,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				} else {
 					out.WriteString("{ let __range_string = (*")
 					if ident, ok := s.X.(*ast.Ident); ok {
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						TranspileExpression(out, s.X)
 					}
@@ -18373,7 +18373,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				} else {
 					out.WriteString("{ let __range_string = (*")
 					if ident, ok := s.X.(*ast.Ident); ok {
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						TranspileExpression(out, s.X)
 					}
@@ -19055,7 +19055,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						out.WriteString("            let __select_ok = __select_recv.is_some();\n")
 						if ident, ok := comm.Lhs[0].(*ast.Ident); ok && ident.Name != "_" {
 							out.WriteString("            let ")
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(" = match __select_recv { Some(__v) => __v, None => ")
 							out.WriteString(selectReceiveZeroValue(unary.X))
 							out.WriteString(" };\n")
@@ -19067,7 +19067,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						if len(comm.Lhs) == 2 {
 							if okIdent, ok := comm.Lhs[1].(*ast.Ident); ok && okIdent.Name != "_" {
 								out.WriteString("            let mut ")
-								out.WriteString(EscapeRustIdent(okIdent.Name))
+								out.WriteString(RustIdentForUse(okIdent))
 								out.WriteString(" = ")
 								WriteWrapperPrefix(out)
 								out.WriteString("__select_ok")
@@ -19080,17 +19080,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						if len(comm.Lhs) >= 1 {
 							if ident, ok := comm.Lhs[0].(*ast.Ident); ok && ident.Name != "_" {
 								out.WriteString("            let mut ")
-								out.WriteString(EscapeRustIdent(ident.Name))
+								out.WriteString(RustIdentForUse(ident))
 								out.WriteString(" = ")
 								if channelElementIsHandleOption(unary.X) {
-									writeErrorHandleFromOptionValue(out, EscapeRustIdent(ident.Name))
+									writeErrorHandleFromOptionValue(out, RustIdentForUse(ident))
 								} else if channelElemIsMapHandle(unary.X) {
 									// A channel of maps gives the map's handle,
 									// and a closed one a nil map's (#346).
-									out.WriteString(EscapeRustIdent(ident.Name))
+									out.WriteString(RustIdentForUse(ident))
 								} else {
 									WriteWrapperPrefix(out)
-									out.WriteString(EscapeRustIdent(ident.Name))
+									out.WriteString(RustIdentForUse(ident))
 									WriteWrapperSuffix(out)
 								}
 								out.WriteString(";\n")
