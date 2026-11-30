@@ -1744,6 +1744,13 @@ func isGoSyncOnceNamedType(typ types.Type) bool {
 // goTypesTypeToRust converts a go/types.Type to the base Rust type string (unwrapped)
 func goTypesTypeToRust(t types.Type) string {
 	_, isAlias := t.(*types.Alias)
+	if isAlias {
+		// An alias of a program's defined type is that type: an alias of a
+		// defined scalar is its newtype, not the scalar's basic type (#475).
+		if named, ok := types.Unalias(t).(*types.Named); ok && named.Obj() != nil && named.Obj().Pkg() != nil {
+			return goTypesTypeToRust(named)
+		}
+	}
 	if !isAlias && isGoErrorType(t) {
 		return rustErrorPayloadType()
 	}
