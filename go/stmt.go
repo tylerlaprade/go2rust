@@ -331,6 +331,55 @@ func registerBareShortDecl(lhs ast.Expr) {
 	}
 }
 
+// registerDeclaredChannelVar registers name, which a var declaration
+// declares, as the bare channel the declaration writes when its type is a
+// channel type.
+func registerDeclaredChannelVar(name *ast.Ident) {
+	typeInfo := GetTypeInfo()
+	vt := GetVarTable()
+	if name == nil || name.Name == "_" || typeInfo == nil || typeInfo.info == nil || vt == nil {
+		return
+	}
+	obj := typeInfo.info.Defs[name]
+	if obj == nil {
+		return
+	}
+	if _, isChan := types.Unalias(obj.Type()).Underlying().(*types.Chan); !isChan {
+		return
+	}
+	vt.Register(name.Name, &VarInfo{WrapLevel: WrapNone, RustType: goTypesTypeToRust(obj.Type()), Source: SourceLocal})
+}
+
+// parallelShortDeclDefinesChannel reports whether lhs, a name a, b := x, y
+// defines, is a channel variable with rhs its initializer.
+func parallelShortDeclDefinesChannel(lhs, rhs ast.Expr) bool {
+	ident, ok := lhs.(*ast.Ident)
+	typeInfo := GetTypeInfo()
+	return ok && ident.Name != "_" && typeInfo != nil && typeInfo.IsChannel(rhs)
+}
+
+// registerParallelShortDeclChannels registers each channel a, b := x, y
+// defines as the bare channel its initializer is written as, as a single
+// short declaration of a channel does. existing marks the names the
+// statement assigns rather than defines.
+func registerParallelShortDeclChannels(lhs, rhs []ast.Expr, existing []bool) {
+	typeInfo := GetTypeInfo()
+	vt := GetVarTable()
+	if typeInfo == nil || vt == nil || len(lhs) != len(rhs) {
+		return
+	}
+	for i, expr := range lhs {
+		if existing[i] || !parallelShortDeclDefinesChannel(expr, rhs[i]) {
+			continue
+		}
+		info := &VarInfo{WrapLevel: WrapNone, Source: SourceLocal}
+		if typ := typeInfo.GetType(rhs[i]); typ != nil {
+			info.RustType = goTypesTypeToRust(typ)
+		}
+		vt.Register(expr.(*ast.Ident).Name, info)
+	}
+}
+
 func registerDefaultShortDeclBindings(lhs []ast.Expr) {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
@@ -15695,12 +15744,20 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The existing variable takes the element's map
 							// handle, as m = s[0] does.
 							writeParallelAssignmentTempValueForTarget(&value, s.Lhs[i], rhs)
+						} else if !existingShortDeclLHS[i] && parallelShortDeclDefinesChannel(s.Lhs[i], rhs) {
+							// A new channel variable is the bare channel, as
+							// start := make(chan bool) gives.
+							writeChannelAssignmentValue(&value, rhs)
 						} else {
 							writeMultiRhsShortDeclInitializer(&value, s.Lhs[i], rhs, !existingShortDeclLHS[i])
 						}
 						writeTupleElementDroppingGuards(out, value.String())
 					}
 					out.WriteString(")")
+					// The channels it defines are registered bare once their
+					// initializers are written, which read the names
+					// before the statement.
+					registerParallelShortDeclChannels(s.Lhs, s.Rhs, existingShortDeclLHS)
 					if anyExistingShortDeclLHS {
 						out.WriteString(";")
 						for i, lhs := range s.Lhs {
@@ -16913,6 +16970,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									}
 								}
 							}
+							// A channel variable is the bare GoChannel, nil or made, as
+							// start := make(chan bool) gives: a go statement, a closure or
+							// another declaration copies its handle.
+							registerDeclaredChannelVar(name)
 							if valueSpec.Type != nil && !isSyncType && !isLocalInterface {
 								out.WriteString(": ")
 								if isSliceElemPtr {

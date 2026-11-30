@@ -1,0 +1,86 @@
+// A channel declared beside another name, a, b := make(chan T), x, or with
+// var is the bare channel a single := gives, so a go statement, a closure
+// or another declaration copies its handle (#481).
+package main
+
+import "fmt"
+
+func mark(start chan bool, done chan bool, xs []int) {
+	<-start
+	xs[0] = 9
+	done <- true
+}
+
+func source() chan int {
+	c := make(chan int, 1)
+	c <- 5
+	return c
+}
+
+func use(c chan int) { c <- 3 }
+
+func together() {
+	xs := []int{1, 2}
+	start, done := make(chan bool), make(chan bool)
+	go mark(start, done, xs)
+	start <- true
+	<-done
+	fmt.Println(xs)
+
+	results, n := make(chan int, 3), 3
+	for i := 0; i < n; i++ {
+		go func(v int) { results <- v * v }(i)
+	}
+	sum := 0
+	for i := 0; i < n; i++ {
+		sum += <-results
+	}
+	fmt.Println(sum)
+
+	other := make(chan string, 1)
+	alias, fresh := other, source()
+	go func() { alias <- "via alias" }()
+	fmt.Println(<-other, <-fresh)
+
+	var outer chan int
+	inner, label := outer, "nil chan"
+	fmt.Println(inner == nil, label)
+
+	chans := make(chan chan int, 1)
+	chans <- make(chan int, 1)
+	got, ok := <-chans, true
+	go func() { got <- 7 }()
+	fmt.Println(<-got, ok)
+
+	a := make(chan int, 1)
+	a, b := make(chan int, 1), 2
+	go func() { a <- b }()
+	fmt.Println(<-a)
+}
+
+func declared() {
+	var outer chan int
+	inner := outer
+	fmt.Println(inner == nil, outer == nil)
+	var typed chan int = make(chan int, 1)
+	var untyped = make(chan int, 1)
+	go use(typed)
+	go use(untyped)
+	fmt.Println(<-typed, <-untyped)
+	copied := typed
+	go use(copied)
+	fmt.Println(<-typed)
+	outer = make(chan int, 1)
+	go use(outer)
+	fmt.Println(<-outer)
+	var c2 = typed
+	var c3 chan int = untyped
+	go use(c2)
+	go use(c3)
+	fmt.Println(<-typed, <-untyped)
+}
+
+func main() {
+	together()
+	declared()
+}
