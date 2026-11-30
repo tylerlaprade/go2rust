@@ -980,6 +980,10 @@ run_xfail_test() {
     run_test "tests/channel_interface_values"
 }
 
+@test "channel_nil_and_closed_operations" {
+    run_test "tests/channel_nil_and_closed_operations"
+}
+
 @test "channel_of_map_handles" {
     run_test "tests/channel_of_map_handles"
 }
