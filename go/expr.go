@@ -12645,6 +12645,35 @@ func writeInstantiatedStructCompositeLiteral(out *strings.Builder, lit *ast.Comp
 	return true
 }
 
+// typesStructFieldRustName is the Rust name of field i of structUnder, the
+// struct of structType: its snake_case name, or for a blank field the name
+// the struct's declaration gives it, as a positional literal sets one
+// (#415).
+func typesStructFieldRustName(structType types.Type, structUnder *types.Struct, i int) string {
+	field := structUnder.Field(i)
+	if field.Name() != "_" {
+		return ToSnakeCase(field.Name())
+	}
+	if named, ok := types.Unalias(structType).(*types.Named); ok && named.Obj() != nil {
+		if decl, ok := packageTypeDefinitionTypeExprs[named.Obj()].(*ast.StructType); ok && decl != nil {
+			flat := 0
+			for fieldIndex, astField := range decl.Fields.List {
+				if len(astField.Names) == 0 {
+					flat++
+					continue
+				}
+				for nameIndex, name := range astField.Names {
+					if flat == i {
+						return rustStructFieldName(name, fieldIndex, nameIndex)
+					}
+					flat++
+				}
+			}
+		}
+	}
+	return fmt.Sprintf("__blank_%d_0", i)
+}
+
 func writeTypesStructCompositeLiteral(out *strings.Builder, structTypeName string, structType types.Type, structUnder *types.Struct, elts []ast.Expr) {
 	registerExternalStructCompositeLiteralFields(structType, structUnder, elts)
 	multilineStructLiteral := typesStructCompositeLiteralShouldUseMultiline(elts, structUnder)
@@ -12679,7 +12708,7 @@ func writeTypesStructCompositeLiteral(out *strings.Builder, structTypeName strin
 				out.WriteString(", ")
 			}
 			wroteFields = true
-			out.WriteString(ToSnakeCase(field.Name()))
+			out.WriteString(typesStructFieldRustName(structType, structUnder, i))
 			out.WriteString(": ")
 			writeTypesStructCompositeLiteralFieldValue(out, elt, structType, field)
 			if multilineStructLiteral {
