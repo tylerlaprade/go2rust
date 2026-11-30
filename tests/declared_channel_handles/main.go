@@ -130,6 +130,21 @@ func reassigned() {
 	var ok bool
 	c, ok = <-chans
 	fmt.Println(ok, n)
+	// A block's c, n := c, 2 reads the c it shadows.
+	{
+		c, n := c, 2
+		go use(c)
+		fmt.Println(<-c, n)
+	}
+	// A channel declared from a map lookup is the channel the map holds,
+	// and a missing key reads as the nil channel.
+	byName := map[string]chan int{"c": make(chan int, 1)}
+	var got = byName["c"]
+	copied := got
+	copied <- 4
+	fmt.Println(<-byName["c"])
+	var missing = byName["x"]
+	fmt.Println(missing == nil)
 }
 
 func main() {

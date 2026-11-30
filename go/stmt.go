@@ -15789,8 +15789,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						} else if parallelShortDeclDefinesChannel(s.Lhs[i], rhs) && (!existingShortDeclLHS[i] || isVarBare(s.Lhs[i].(*ast.Ident).Name)) {
 							// A channel variable is the bare channel, as
 							// start := make(chan bool) gives, whether the
-							// statement defines it or assigns it.
-							writeChannelAssignmentValue(&value, rhs)
+							// statement defines it or assigns it. The
+							// initializer reads the names it shadows.
+							withShortDeclOuterRhsBindings(s.Lhs, rhs, func() {
+								writeChannelAssignmentValue(&value, rhs)
+							})
 						} else {
 							writeMultiRhsShortDeclInitializer(&value, s.Lhs[i], rhs, !existingShortDeclLHS[i])
 						}
@@ -20431,6 +20434,12 @@ func writeChannelAssignmentTarget(out *strings.Builder, lhs ast.Expr) {
 func writeChannelAssignmentValue(out *strings.Builder, rhs ast.Expr) {
 	if ident, ok := rhs.(*ast.Ident); ok && ident.Name == "nil" {
 		out.WriteString("Default::default()")
+		return
+	}
+	if index, ok := unwrapParens(rhs).(*ast.IndexExpr); ok && mapIndexHoldsChannelCell(index) {
+		// A map holds each channel in a cell of its own. The variable is
+		// the channel, which a missing key reads as nil.
+		writeChannelExpression(out, rhs)
 		return
 	}
 	TranspileExpression(out, rhs)

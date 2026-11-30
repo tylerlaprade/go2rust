@@ -142,3 +142,40 @@ func main() {
 		t.Fatalf("the channel should be assigned bare:\n%s", rust)
 	}
 }
+
+func TestParallelShortDeclChannelReadsTheChannelItShadows(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	c := make(chan int, 1)
+	{
+		c, n := c, 1
+		c <- n
+		fmt.Println(<-c)
+	}
+}
+`)
+	if !strings.Contains(rust, "let (mut c, mut n) = (c.clone(), ") || strings.Contains(rust, "c.borrow()") {
+		t.Fatalf("the initializer should read the outer bare c:\n%s", rust)
+	}
+}
+
+func TestVarDeclaredChannelFromMapLookupIsTheChannel(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	m := map[string]chan int{"c": make(chan int, 1)}
+	var got = m["c"]
+	copied := got
+	copied <- 1
+	fmt.Println(<-m["c"])
+}
+`)
+	if !strings.Contains(rust, "let mut got = { let __channel_cell = ") || !strings.Contains(rust, "let mut copied = got.clone();") {
+		t.Fatalf("got should be the channel the map holds, not its cell:\n%s", rust)
+	}
+}
