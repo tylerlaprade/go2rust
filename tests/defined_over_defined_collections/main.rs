@@ -1062,6 +1062,82 @@ impl std::fmt::Display for bitsHolder {
 }
 
 
+#[derive(Debug, Clone)]
+pub struct cell {
+    pub n: Rc<RefCell<Option<i64>>>,
+}
+
+impl cell {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.n.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            n: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for cell {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(0)));
+        Self {
+            n: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for cell {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.n.borrow().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct cells(pub Rc<RefCell<Option<[cell; 1]>>>);
+
+impl Default for cells {
+    fn default() -> Self {
+        cells(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))
+    }
+}
+
+impl cells {
+    pub fn __go_value_clone(&self) -> Self {
+        cells(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.each_ref().map(|__go_elem| __go_elem.__go_value_clone())))))
+    }
+}
+
+impl Display for cells {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct moreCells(pub Rc<RefCell<Option<[cell; 1]>>>);
+
+impl Default for moreCells {
+    fn default() -> Self {
+        moreCells(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Default::default())))))
+    }
+}
+
+impl moreCells {
+    pub fn __go_value_clone(&self) -> Self {
+        moreCells(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.each_ref().map(|__go_elem| __go_elem.__go_value_clone())))))
+    }
+}
+
+impl Display for moreCells {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
 impl pageBits {
     pub fn set(&mut self, i: Rc<RefCell<Option<u64>>>) {
         { let __idx = ((*i.borrow().as_ref().unwrap()) / 64 as u64) as usize; let __rhs = { let __shift_x = 1u64; let __shift_c = ((((*i.borrow().as_ref().unwrap()) % 64 as u64))) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }; let __seq_holder = self.0.clone(); let mut __seq_guard = __seq_holder.borrow_mut(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx] | __rhs; };
@@ -1108,4 +1184,10 @@ fn main() {
     let mut q = Rc::new(RefCell::new(Some(pageBits(Rc::new(RefCell::new(Some({ let __array_holder = { let __named_array = (*p.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __array_value = (*__array_holder.borrow().as_ref().unwrap()).clone(); __array_value })))))));
     (*q.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some(5 as u64))));
     println!("{} {}", format!("{}", (*q.borrow().as_ref().unwrap())), format!("{}", (*p.borrow().as_ref().unwrap())));
+
+        // A conversion copies each struct element.
+    let mut a = Rc::new(RefCell::new(Some(cells(Rc::new(RefCell::new(Some([cell { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }])))))));
+    let mut b = Rc::new(RefCell::new(Some(moreCells(Rc::new(RefCell::new(Some({ let __array_holder = { let __named_array = (*a.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __array_value = (*__array_holder.borrow().as_ref().unwrap()).each_ref().map(|__go_elem| __go_elem.__go_value_clone()); __array_value })))))));
+    { let new_val = 9; *{ let __seq_holder = { let __named_array = (*b.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.n.borrow_mut() = Some(new_val); };
+    println!("{} {}", format!("{}", (*a.borrow().as_ref().unwrap())), format!("{}", (*b.borrow().as_ref().unwrap())));
 }

@@ -34,6 +34,12 @@ func (b *pallocBits) has(i uint) bool { return (*pageBits)(b).get(i) == 1 }
 
 type bitsHolder struct{ Bits pallocBits }
 
+type cell struct{ N int }
+
+type cells [1]cell
+
+type moreCells cells
+
 func main() {
 	c := copied{1, 2}
 	c[1] = 5
@@ -59,4 +65,9 @@ func main() {
 	q := pageBits(p)
 	q.set(5)
 	fmt.Println(q, p)
+	// A conversion copies each struct element.
+	a := cells{{1}}
+	b := moreCells(a)
+	b[0].N = 9
+	fmt.Println(a, b)
 }

@@ -20873,7 +20873,7 @@ func writeNamedArrayTypeConversion(out *strings.Builder, call *ast.CallExpr) boo
 	if !ok || targetNamed.Obj().Pkg() != typeInfo.pkg {
 		return false
 	}
-	sourceNamed, _, ok := namedArrayTypeFromType(typeInfo.GetType(call.Args[0]))
+	sourceNamed, sourceArray, ok := namedArrayTypeFromType(typeInfo.GetType(call.Args[0]))
 	if !ok || sourceNamed.Obj().Pkg() != typeInfo.pkg {
 		return false
 	}
@@ -20884,7 +20884,8 @@ func writeNamedArrayTypeConversion(out *strings.Builder, call *ast.CallExpr) boo
 	writeNamedArrayInnerHandleClone(out, call.Args[0])
 	out.WriteString("; let __array_value = (*__array_holder")
 	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()).clone(); __array_value }")
+	// Go's copy of each element: a struct's fields are copied, not shared.
+	out.WriteString(".as_ref().unwrap())" + goValueCopyCallForType(sourceArray) + "; __array_value }")
 	WriteWrapperSuffix(out)
 	out.WriteString(")")
 	return true
