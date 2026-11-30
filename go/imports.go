@@ -451,7 +451,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		// pointer case makes that differ from format_any.
 		needsNestedEntry := ht.needsFormatAnyNested || (needsFormatAnyPointer && (ht.needsFormatAnySlice || ht.needsFormatAnyMap))
 		plusFlag := ht.needsFormatPlusFlag || ht.formatPlusFlagShared
-		generateAnyFormatter(&result, anyFormatArms, needsFormatAnyPointer, needsNestedEntry, programAnyRuntimeOpsEnabled(), plusFlag)
+		generateAnyFormatter(&result, anyFormatArms, needsFormatAnyPointer, needsNestedEntry, programAnyRuntimeOpsEnabled(), plusFlag, ht.needsGoComplexDisplay)
 	}
 
 	if ht.needsFormatAnySlice {
@@ -471,7 +471,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsGoAnyKey {
-		generateGoAnyKey(&result, eqTypes, ht.anyUnhashableTypes, ht.anyChanTypes)
+		generateGoAnyKey(&result, eqTypes, ht.anyUnhashableTypes, ht.anyChanTypes, ht.needsGoComplexDisplay)
 	}
 
 	if ht.needsGoNilAny {
@@ -487,7 +487,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsAnyClone || ht.needsAnyHandleCopy {
-		generateAnyClone(&result, anyCloneTypes, ht.needsAnyHandleCopy)
+		generateAnyClone(&result, anyCloneTypes, ht.needsAnyHandleCopy, ht.needsGoComplexDisplay)
 	}
 
 	if ht.needsPanicRecover {
@@ -1357,7 +1357,7 @@ fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce()
 // that prints says which of the two it is, and nothing is remembered between
 // calls: a String or Error method that prints starts at the top level again,
 // as it does in Go.
-func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyFormatArm, pointerArms bool, nestedEntry bool, runtimeOps bool, plusFlag bool) {
+func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyFormatArm, pointerArms bool, nestedEntry bool, runtimeOps bool, plusFlag bool, complexValues bool) {
 	TrackImport("Any")
 	valueType := "&dyn Any"
 	if NeedsConcurrentWrapper() {
@@ -1386,6 +1386,13 @@ func generateAnyFormatter(out *strings.Builder, anyFormatArms map[string]anyForm
 	out.WriteString("        go_float_string(*v, false)\n")
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<f32>() {\n")
 	out.WriteString("        go_float_string(*v as f64, true)\n")
+	if complexValues {
+		// (1+2i), as fmt prints a complex number.
+		for _, complex := range []string{"num::Complex<f64>", "num::Complex<f32>"} {
+			out.WriteString("    } else if let Some(v) = value.downcast_ref::<" + complex + ">() {\n")
+			out.WriteString("        go_display_value(v)\n")
+		}
+	}
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<String>() {\n")
 	out.WriteString("        v.clone()\n")
 	out.WriteString("    } else if let Some(v) = value.downcast_ref::<&str>() {\n")
@@ -1529,7 +1536,7 @@ func writeAnyCloneTypeArms(out *strings.Builder, anyCloneTypes map[string]bool, 
 // go_any_store give a variable Go's copy of an interface value, the same
 // dynamic value in a cell of its own; a value whose type has no copy keeps
 // sharing the source's cell, as every interface copy did before.
-func generateAnyClone(out *strings.Builder, anyCloneTypes map[string]bool, withHandles bool) {
+func generateAnyClone(out *strings.Builder, anyCloneTypes map[string]bool, withHandles bool, complexValues bool) {
 	TrackImport("Any")
 	visibility := ""
 	if generatingPublicHelpers {
@@ -1563,6 +1570,13 @@ func generateAnyClone(out *strings.Builder, anyCloneTypes map[string]bool, withH
 		out.WriteString("    if let Some(v) = value.downcast_ref::<" + primitive + ">() { return Some(Box::new(*v) as " + traitObject + "); }\n")
 	}
 	out.WriteString("    if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as " + traitObject + "); }\n")
+	if complexValues {
+		// A complex number is a value as a float is, in a program that has
+		// them.
+		for _, complex := range []string{"num::Complex<f64>", "num::Complex<f32>"} {
+			out.WriteString("    if let Some(v) = value.downcast_ref::<" + complex + ">() { return Some(Box::new(*v) as " + traitObject + "); }\n")
+		}
+	}
 	writeAnyCloneTypeArms(out, anyCloneTypes, traitObject)
 	if programAnyRuntimeOpsEnabled() {
 		out.WriteString("    go_clone_registered_any(value)\n}\n\n")

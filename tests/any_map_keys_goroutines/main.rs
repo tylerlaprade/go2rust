@@ -5,6 +5,7 @@ macro_rules! vec {
     ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
 use go2rust_stdlib_stubs::*;
+use num::Complex;
 use std::any::Any;
 use std::cell::{RefCell};
 use std::cmp::Ord;
@@ -100,6 +101,10 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         go_float_string(*v, false)
     } else if let Some(v) = value.downcast_ref::<f32>() {
         go_float_string(*v as f64, true)
+    } else if let Some(v) = value.downcast_ref::<num::Complex<f64>>() {
+        go_display_value(v)
+    } else if let Some(v) = value.downcast_ref::<num::Complex<f32>>() {
+        go_display_value(v)
     } else if let Some(v) = value.downcast_ref::<String>() {
         v.clone()
     } else if let Some(v) = value.downcast_ref::<&str>() {
@@ -163,7 +168,7 @@ impl GoAnyKey {
             go_any_key_check(__value.as_ref());
         }
         let __nan = __value.as_ref().map_or(false, |__value| {
-            __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<[f64; 1]>().map_or(false, |__a| __a.go_key_has_nan()) || __value.downcast_ref::<[f64; 2]>().map_or(false, |__a| __a.go_key_has_nan())
+            __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<[f64; 1]>().map_or(false, |__a| __a.go_key_has_nan()) || __value.downcast_ref::<[f64; 2]>().map_or(false, |__a| __a.go_key_has_nan()) || __value.downcast_ref::<num::Complex<f64>>().map_or(false, |__c| __c.re.is_nan() || __c.im.is_nan()) || __value.downcast_ref::<num::Complex<f32>>().map_or(false, |__c| __c.re.is_nan() || __c.im.is_nan())
         });
         if !__nan {
             return GoAnyKey(__value, 0);
@@ -252,6 +257,8 @@ fn go_any_key_cmp(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sync
     if let Some(v) = left.downcast_ref::<char>() { return v.cmp(right.downcast_ref::<char>().unwrap()); }
     if let Some(v) = left.downcast_ref::<f64>() { return v.go_key_cmp(right.downcast_ref::<f64>().unwrap()); }
     if let Some(v) = left.downcast_ref::<f32>() { return v.go_key_cmp(right.downcast_ref::<f32>().unwrap()); }
+    if let Some(v) = left.downcast_ref::<num::Complex<f64>>() { let r = right.downcast_ref::<num::Complex<f64>>().unwrap(); return v.re.go_key_cmp(&r.re).then_with(|| v.im.go_key_cmp(&r.im)); }
+    if let Some(v) = left.downcast_ref::<num::Complex<f32>>() { let r = right.downcast_ref::<num::Complex<f32>>().unwrap(); return v.re.go_key_cmp(&r.re).then_with(|| v.im.go_key_cmp(&r.im)); }
     if let Some(v) = left.downcast_ref::<GoChannel<i64>>() { return v.go_identity().cmp(&right.downcast_ref::<GoChannel<i64>>().unwrap().go_identity()); }
     if let Some(v) = left.downcast_ref::<AnonymousStruct1>() { let r = right.downcast_ref::<AnonymousStruct1>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
     if let Some(v) = left.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>() { let r = right.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>().unwrap(); return { let __key = |__p: &Arc<Mutex<Option<Vec<i64>>>>| (Arc::as_ptr(__p) as *const () as usize); __key(v).cmp(&__key(r)) }; }
@@ -345,6 +352,8 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<bool>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<num::Complex<f64>>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<num::Complex<f32>>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<AnonymousStruct1>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
@@ -654,6 +663,19 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     if __name == "f32" {
         // T is f32.
         return go_float_string(unsafe { *(__value as *const T as *const f32) } as f64, true);
+    }
+    if __name == "num_complex::Complex<f64>" || __name == "num_complex::Complex<f32>" {
+        let __single = __name.ends_with("f32>");
+        let (__re, __im) = if __single {
+            let __parts = unsafe { &*(__value as *const T as *const [f32; 2]) };
+            (__parts[0] as f64, __parts[1] as f64)
+        } else {
+            let __parts = unsafe { &*(__value as *const T as *const [f64; 2]) };
+            (__parts[0], __parts[1])
+        };
+        let __im_text = go_float_string(__im, __single);
+        let __plus = if __im_text.starts_with('-') || __im_text.starts_with('+') { "" } else { "+" };
+        return format!("({}{}{}i)", go_float_string(__re, __single), __plus, __im_text);
     }
     __value.to_string()
 }
@@ -1322,6 +1344,15 @@ fn main() {
         let _ = { let __map = { let __map_holder = unhashable_closure_clone.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let _ = Arc::new(Mutex::new(Some(Box::new(slice_key().clone()) as Box<dyn Any + Send + Sync>))); let __unhashable: GoAnyKey = panic!("runtime error: hash of unhashable type []int"); #[allow(unreachable_code)] __unhashable })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) };
     }) as Arc<dyn Fn() -> () + Send + Sync>))));
     println!("{}", format!("{}", { let __v = (*keyCalls.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let mut cx = Arc::new(Mutex::new(Some(BTreeMap::<GoAnyKey, Arc<Mutex<Option<i64>>>>::from([]))));
+    { let __map_key = GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new({ let __v = Arc::new(Mutex::new(Some(num::Complex::new(1 as f64, 2 as f64)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)))); let __map_value = Arc::new(Mutex::new(Some(7))); (*cx.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_holder = cx.clone(); let __key = GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new({ let __v = Arc::new(Mutex::new(Some(num::Complex::new(1 as f64, 2 as f64)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)))); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+    { let __map_key = GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new({ let __v = Arc::new(Mutex::new(Some({ let __z = (*Arc::new(Mutex::new(Some(num::Complex::new(3 as f32, 4 as f32)))).lock().unwrap().as_ref().unwrap()); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)))); let __map_value = Arc::new(Mutex::new(Some(9))); (*cx.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new({ let __v = Arc::new(Mutex::new(Some(num::Complex::new(math::na_n() as f64, 0.0 as f64)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)))); let __map_value = Arc::new(Mutex::new(Some(1))); (*cx.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new({ let __v = Arc::new(Mutex::new(Some(num::Complex::new(math::na_n() as f64, 0.0 as f64)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)))); let __map_value = Arc::new(Mutex::new(Some(2))); (*cx.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {} {}", format!("{}", { let __map = { let __map_holder = cx.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new({ let __v = Arc::new(Mutex::new(Some(num::Complex::new(1 as f64, 2 as f64)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)))))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = cx.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Arc::new(Mutex::new(Some(Box::new({ let __v = Arc::new(Mutex::new(Some({ let __z = (*Arc::new(Mutex::new(Some(num::Complex::new(3 as f32, 4 as f32)))).lock().unwrap().as_ref().unwrap()); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)))))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*cx.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    let mut held: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new({ let __v = Arc::new(Mutex::new(Some(num::Complex::new(5 as f64, -(6) as f64)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)));
+    println!("{} {}", format!("{}", { let __text = match held.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", format_map(&Arc::new(Mutex::new(Some(BTreeMap::<GoAnyKey, Arc<Mutex<Option<bool>>>>::from([(GoAnyKey::new(go_any_handle_copy(&held)), Arc::new(Mutex::new(Some(true))))])))))));
     let mut sl = Arc::new(Mutex::new(Some(vec![1i64])));
     let mut boxedSlice: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(sl.clone()) as Box<dyn Any + Send + Sync>)));
     let _ = &boxedSlice;

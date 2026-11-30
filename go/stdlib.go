@@ -8431,6 +8431,11 @@ func transpileComplex(out *strings.Builder, call *ast.CallExpr) {
 	}
 
 	componentType := complexBuiltinComponentRustType(call)
+	// The program has complex numbers: the helpers that print, copy and
+	// compare a value held in an interface get their complex cases.
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoComplexDisplay = true
+	}
 	WriteWrapperPrefix(out)
 	out.WriteString("num::Complex::new(")
 	writeNumericConversionValue(out, call.Args[0])

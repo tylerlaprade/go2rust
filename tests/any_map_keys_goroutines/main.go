@@ -130,6 +130,17 @@ func main() {
 	// The key is evaluated before its hash panics.
 	try(func() { _ = unhashable[sliceKey()] })
 	fmt.Println(keyCalls)
+	// A complex number is a key by its value, and one with a NaN part is
+	// equal to no key.
+	cx := map[any]int{}
+	cx[complex(1, 2)] = 7
+	cx[complex(1, 2)]++
+	cx[complex64(complex(3, 4))] = 9
+	cx[complex(math.NaN(), 0)] = 1
+	cx[complex(math.NaN(), 0)] = 2
+	fmt.Println(cx[complex(1, 2)], cx[complex64(complex(3, 4))], len(cx))
+	var held any = complex(5, -6)
+	fmt.Println(held, map[any]bool{held: true})
 	// A pointer to a slice is a key, though the slice it points at isn't.
 	sl := []int{1}
 	var boxedSlice any = sl

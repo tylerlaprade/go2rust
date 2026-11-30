@@ -739,6 +739,10 @@ fn format_any(value: &dyn Any) -> String {
         go_float_string(*v, false)
     } else if let Some(v) = value.downcast_ref::<f32>() {
         go_float_string(*v as f64, true)
+    } else if let Some(v) = value.downcast_ref::<num::Complex<f64>>() {
+        go_display_value(v)
+    } else if let Some(v) = value.downcast_ref::<num::Complex<f32>>() {
+        go_display_value(v)
     } else if let Some(v) = value.downcast_ref::<String>() {
         v.clone()
     } else if let Some(v) = value.downcast_ref::<&str>() {

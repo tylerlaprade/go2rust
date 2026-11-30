@@ -20,6 +20,8 @@ recovered: runtime error: hash of unhashable type main.Bag
 0
 recovered: runtime error: hash of unhashable type []int
 1
+8 9 4
+(5-6i) map[(5-6i):true]
 7 1
 7 7 8 9 3
 2 1 2

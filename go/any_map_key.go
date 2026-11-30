@@ -92,7 +92,7 @@ func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 // pointer by address, with every nil pointer of a type one key, and a
 // comparable value with its Ord, as a map key of its type has. A value of
 // a type with no order panics, as Go's hash of an unhashable type does.
-func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashable map[string]string, chans map[string]bool) {
+func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashable map[string]string, chans map[string]bool, complexKeys bool) {
 	TrackImport("Any")
 	visibility := ""
 	if generatingPublicHelpers {
@@ -153,6 +153,12 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashabl
 		}
 		floatArrays = true
 		nanArrays.WriteString(" || __value.downcast_ref::<" + rustType + ">().map_or(false, |__a| __a.go_key_has_nan())")
+	}
+	if complexKeys {
+		// A complex number with a NaN part is equal to no key either.
+		for _, complex := range []string{"num::Complex<f64>", "num::Complex<f32>"} {
+			nanArrays.WriteString(" || __value.downcast_ref::<" + complex + ">().map_or(false, |__c| __c.re.is_nan() || __c.im.is_nan())")
+		}
 	}
 	replacer := strings.NewReplacer(
 		"%UNHASHABLE%", unhashableArms.String(),
@@ -262,6 +268,13 @@ fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {
 		// -0 and +0 are one key; a NaN orders apart from the numbers, and
 		// two NaNs by the numbers GoAnyKey gives them.
 		out.WriteString("    if let Some(v) = left.downcast_ref::<" + float + ">() { return v.go_key_cmp(right.downcast_ref::<" + float + ">().unwrap()); }\n")
+	}
+	if complexKeys {
+		// A complex number orders by its real part, then its imaginary
+		// part, each as a float key does.
+		for _, complex := range []string{"num::Complex<f64>", "num::Complex<f32>"} {
+			out.WriteString("    if let Some(v) = left.downcast_ref::<" + complex + ">() { let r = right.downcast_ref::<" + complex + ">().unwrap(); return v.re.go_key_cmp(&r.re).then_with(|| v.im.go_key_cmp(&r.im)); }\n")
+		}
 	}
 	chanNames := make([]string, 0, len(chans))
 	for rustType := range chans {

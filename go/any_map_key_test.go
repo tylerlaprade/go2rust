@@ -149,3 +149,30 @@ func main() {
 		t.Fatalf("missing GoAnyKey:\n%s", rust)
 	}
 }
+
+// A complex number is a comparable key: it orders by its real part, then its
+// imaginary part, one with a NaN part is a key of its own, and the copy a key
+// keeps and the text it prints come from complex cases of go_any_try_clone
+// and format_any.
+func TestAnyMapKeyOfComplexNumber(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	m := map[any]int{}
+	m[complex(1, 2)] = 7
+	fmt.Println(m)
+}
+`)
+	for _, want := range []string{
+		"if let Some(v) = left.downcast_ref::<num::Complex<f64>>() { let r = right.downcast_ref::<num::Complex<f64>>().unwrap(); return v.re.go_key_cmp(&r.re).then_with(|| v.im.go_key_cmp(&r.im)); }",
+		"|| __value.downcast_ref::<num::Complex<f64>>().map_or(false, |__c| __c.re.is_nan() || __c.im.is_nan())",
+		"if let Some(v) = value.downcast_ref::<num::Complex<f64>>() { return Some(Box::new(*v) as Box<dyn Any>); }",
+		"} else if let Some(v) = value.downcast_ref::<num::Complex<f64>>() {\n        go_display_value(v)\n",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in:\n%s", want, rust)
+		}
+	}
+}
