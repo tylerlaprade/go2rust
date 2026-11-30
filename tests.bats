@@ -2448,6 +2448,10 @@ run_xfail_test() {
     run_test "tests/interface_range_print_and_row_compare_goroutines"
 }
 
+@test "interface_read_through_pointer" {
+    run_test "tests/interface_read_through_pointer"
+}
+
 @test "interface_slice_element_argument" {
     run_test "tests/interface_slice_element_argument"
 }

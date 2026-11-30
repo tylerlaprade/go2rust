@@ -3398,6 +3398,25 @@ func pointerToMapDerefTarget(expr ast.Expr) (ast.Expr, bool) {
 	return star.X, true
 }
 
+// pointerToEmptyInterfaceDerefTarget reports whether expr is *p for p a
+// pointer to an interface{}, and gives p. Such a pointer is the handle of
+// the variable it points at.
+func pointerToEmptyInterfaceDerefTarget(expr ast.Expr) (ast.Expr, bool) {
+	star, ok := unwrapParens(expr).(*ast.StarExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil {
+		return nil, false
+	}
+	ptr, ok := types.Unalias(typeInfo.GetType(star.X)).(*types.Pointer)
+	if !ok || !isEmptyInterfaceType(ptr.Elem()) {
+		return nil, false
+	}
+	if ident, ok := unwrapParens(star.X).(*ast.Ident); ok && (isGoPtrVar(ident.Name) || isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name)) {
+		return nil, false
+	}
+	return star.X, true
+}
+
 // pointerToUnnamedMapDerefTarget is pointerToMapDerefTarget for a pointer to
 // an unnamed map type, which is the map's handle. A pointer to a defined map
 // type is the cell of the newtype.
@@ -16497,6 +16516,20 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			writeMapPointerHandle(out, target)
 			if ctx == RValue {
 				out.WriteString(".clone()")
+			}
+			break
+		}
+		// A pointer to an interface{} variable is the variable's handle, as
+		// &x is: *p is that handle, and Go's copy of the value it holds when
+		// read as a value (#454).
+		if target, ok := pointerToEmptyInterfaceDerefTarget(e); ok {
+			if ctx == RValue {
+				NeedAnyHandleCopy()
+				out.WriteString("go_any_handle_copy(&")
+				TranspileExpressionContext(out, target, LValue)
+				out.WriteString(")")
+			} else {
+				TranspileExpressionContext(out, target, LValue)
 			}
 			break
 		}
