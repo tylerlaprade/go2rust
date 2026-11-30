@@ -132,6 +132,8 @@ func main() {
 	try(func() { _ = unhashable[mk] })
 	var bag any = Bag{}
 	try(func() { unhashable[bag]++ })
+	var anys any = []any{1}
+	try(func() { unhashable[anys] = 7 })
 	fmt.Println(len(unhashable))
 	// The key is evaluated before its hash panics.
 	try(func() { _ = unhashable[sliceKey()] })

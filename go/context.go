@@ -1151,9 +1151,16 @@ func RegisterAnySliceOfAnyPayload() {
 		helpers.anyTypeNames = make(map[string]string)
 	}
 	helpers.anyTypeNames[rustType] = "[]interface {}"
-	// Another package of the program may be the one that prints or copies
-	// the slice.
+	// A map[any] key of it panics with its name, as one of any other slice
+	// does.
+	if helpers.anyUnhashableTypes == nil {
+		helpers.anyUnhashableTypes = make(map[string]string)
+	}
+	helpers.anyUnhashableTypes[rustType] = "[]interface {}"
+	// Another package of the program may be the one that prints, copies or
+	// keys a map with the slice.
 	recordProgramAnyCase(rustType, arm, true, "[]interface {}")
+	recordProgramAnyUnhashableType(rustType, "[]interface {}")
 }
 
 // RegisterOpaqueErrorAnyPayload records that the program boxes an error
