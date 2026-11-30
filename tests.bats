@@ -1396,6 +1396,10 @@ run_xfail_test() {
     run_test "tests/current_receiver_selector_struct_field"
 }
 
+@test "declared_channel_handles" {
+    run_test "tests/declared_channel_handles"
+}
+
 @test "declared_slice_elem_pointer" {
     run_test "tests/declared_slice_elem_pointer"
 }
@@ -1414,6 +1418,10 @@ run_xfail_test() {
 
 @test "defer_closure_return_scope" {
     run_test "tests/defer_closure_return_scope"
+}
+
+@test "defer_copies_slice_header" {
+    run_test "tests/defer_copies_slice_header"
 }
 
 @test "defer_field_capture_rename" {
@@ -2198,6 +2206,10 @@ run_xfail_test() {
 
 @test "go_statement_any_capture" {
     run_test "tests/go_statement_any_capture"
+}
+
+@test "go_statement_copies_slice_header" {
+    run_test "tests/go_statement_copies_slice_header"
 }
 
 @test "goroutine_capture_rust_keyword" {

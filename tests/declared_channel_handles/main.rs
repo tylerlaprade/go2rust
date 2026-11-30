@@ -1081,7 +1081,7 @@ pub fn r#use(c: GoChannel<i64>) {
 pub fn together() {
     let mut xs = Arc::new(Mutex::new(Some(vec![1i64, 2i64])));
     let (mut start, mut done) = (GoChannel::<bool>::new(), GoChannel::<bool>::new());
-    let done_thread = done.clone(); let start_thread = start.clone(); let xs_thread = xs.clone(); std::thread::spawn(move || {
+    let done_thread = done.clone(); let start_thread = start.clone(); let xs_thread = Arc::new(Mutex::new((*xs.lock().unwrap()).clone())); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         mark(start_thread.clone(), done_thread.clone(), xs_thread.clone());
     })) {
