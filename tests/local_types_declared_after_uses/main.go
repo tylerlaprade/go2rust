@@ -26,6 +26,18 @@ func (c Code) Error() string { return fmt.Sprint("code ", int(c)) }
 
 func measure(n int) int { return n + 100 }
 
+func readValue() int { return 5 }
+
+type Holder struct{ n int }
+
+// A local type named like a function's Rust name, read_value for
+// readValue, leaves calls to the function to the function.
+func (h Holder) get() int {
+	type read_value int
+	v := read_value(h.n)
+	return int(v) + readValue()
+}
+
 func Run() {}
 
 var count = 7
@@ -171,4 +183,8 @@ func main() {
 	redeclare()
 	syntax()
 	fmt.Println(T(true))
+	type read_value int
+	var r read_value = 2
+	f := func() int { return readValue() * 2 }
+	fmt.Println(r, readValue(), Holder{3}.get(), f())
 }

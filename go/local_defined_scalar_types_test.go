@@ -219,6 +219,9 @@ func main() {
 	if strings.Count(rust, "pub mod __go_local_type_") != 3 || strings.Count(rust, "use self::__go_local_type_") != 3 {
 		t.Fatalf("each type sharing a package-level name is declared in a module that main imports:\n%s", rust)
 	}
+	if !strings.Contains(rust, "self::read_value()") {
+		t.Fatalf("readValue() is the function, not the local read_value type:\n%s", rust)
+	}
 	if !strings.Contains(rust, "\npub struct unique(") {
 		t.Fatalf("a name nothing else has is hoisted:\n%s", rust)
 	}
