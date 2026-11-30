@@ -19396,7 +19396,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString("; let __go_arg_value = __go_arg_cell")
 					WriteBorrowMethod(out, true)
 					out.WriteString(".take().unwrap(); __go_arg_value }")
-				} else {
+				} else if !writeSliceArgumentHeaderCopy(out, arg) {
 					writeFunctionSignatureCallArgument(out, arg, funcLiteralParamType(funcLit, i))
 				}
 				out.WriteString("; ")
@@ -20398,7 +20398,7 @@ func capturedNameCopiesValue(name string, loopVarNodes []ast.Node, argNodes []as
 			return false
 		}
 		for _, arg := range argNodes {
-			if expr, ok := arg.(ast.Expr); ok && sliceUseNeedsVariable(expr, name) {
+			if expr, ok := arg.(ast.Expr); ok && sliceUseNeedsVariable(expr, obj) {
 				return false
 			}
 		}
@@ -20571,29 +20571,60 @@ func goStmtCopiesSliceHeader(call *ast.CallExpr, name string) bool {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	direct := false
+	var slice types.Object
 	for _, arg := range call.Args {
 		ident, ok := unwrapParens(arg).(*ast.Ident)
-		if ok && ident.Name == name {
-			obj, isVar := typeInfo.info.Uses[ident].(*types.Var)
-			if !isVar {
-				return false
-			}
-			if _, isSlice := types.Unalias(obj.Type()).(*types.Slice); !isSlice {
-				return false
-			}
-			direct = true
+		if !ok || ident.Name != name {
 			continue
 		}
+		obj, isVar := typeInfo.info.Uses[ident].(*types.Var)
+		if !isVar {
+			return false
+		}
+		if _, isSlice := types.Unalias(obj.Type()).(*types.Slice); !isSlice {
+			return false
+		}
+		slice = obj
+	}
+	if slice == nil {
+		return false
+	}
+	for _, arg := range call.Args {
 		// Another argument may read the slice, len(s): the goroutine
 		// reads it from the copy, which holds what s held when the
 		// statement ran. A function literal that uses the slice, or &s,
 		// needs the variable itself.
-		if sliceUseNeedsVariable(arg, name) {
+		if sliceUseNeedsVariable(arg, slice) {
 			return false
 		}
 	}
-	return direct
+	return true
+}
+
+// writeSliceArgumentHeaderCopy writes, for arg a slice variable passed to a
+// goroutine literal, a new cell holding a copy of its header, taken when the
+// go statement runs, as Go passes the argument. The copy shares the
+// elements.
+func writeSliceArgumentHeaderCopy(out *strings.Builder, arg ast.Expr) bool {
+	ident, ok := unwrapParens(arg).(*ast.Ident)
+	if !ok || !goSliceModeEnabled() || isVarBare(ident.Name) || isRangeLoopVarName(ident.Name) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	obj, isVar := typeInfo.info.Uses[ident].(*types.Var)
+	if !isVar {
+		return false
+	}
+	if _, isSlice := types.Unalias(obj.Type()).(*types.Slice); !isSlice {
+		return false
+	}
+	var source strings.Builder
+	writeCollectionFormatHandleIdent(&source, ident)
+	writeCapturedValueCopy(out, source.String())
+	return true
 }
 
 // isRangeLoopVarName reports whether name is a range loop's variable, which
@@ -20603,10 +20634,16 @@ func isRangeLoopVarName(name string) bool {
 	return isRangeVar
 }
 
-// sliceUseNeedsVariable reports whether expr uses the variable name as a
+// sliceUseNeedsVariable reports whether expr uses the variable obj as a
 // variable rather than for its value: inside a function literal, which
-// keeps the variable, or with its address taken.
-func sliceUseNeedsVariable(expr ast.Expr, name string) bool {
+// keeps the variable, or with its address taken. A literal's parameter or
+// local of the same name is another variable.
+func sliceUseNeedsVariable(expr ast.Expr, obj types.Object) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || obj == nil {
+		return false
+	}
+	uses := func(ident *ast.Ident) bool { return typeInfo.info.Uses[ident] == obj }
 	needs := false
 	ast.Inspect(expr, func(n ast.Node) bool {
 		if needs {
@@ -20615,14 +20652,14 @@ func sliceUseNeedsVariable(expr ast.Expr, name string) bool {
 		switch node := n.(type) {
 		case *ast.FuncLit:
 			ast.Inspect(node.Body, func(inner ast.Node) bool {
-				if ident, ok := inner.(*ast.Ident); ok && ident.Name == name {
+				if ident, ok := inner.(*ast.Ident); ok && uses(ident) {
 					needs = true
 				}
 				return !needs
 			})
 			return false
 		case *ast.UnaryExpr:
-			if ident, ok := unwrapParens(node.X).(*ast.Ident); ok && node.Op == token.AND && ident.Name == name {
+			if ident, ok := unwrapParens(node.X).(*ast.Ident); ok && node.Op == token.AND && uses(ident) {
 				needs = true
 			}
 		}

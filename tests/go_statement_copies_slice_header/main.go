@@ -30,6 +30,12 @@ func flush(wg *sync.WaitGroup, start chan bool, batch []int, n int) {
 
 func keep(xs []int) []int { return xs }
 
+func sink(start, done chan bool, xs []int, f func([]int)) {
+	<-start
+	f(xs)
+	done <- true
+}
+
 func mark(start, done chan bool, xs []int) {
 	<-start
 	xs[0] = 100
@@ -72,6 +78,24 @@ func main() {
 	start <- true
 	<-done
 	fmt.Println(view, shared == nil)
+
+	// A goroutine literal's slice argument is copied too, and a callback
+	// whose parameter has the slice's name doesn't use the slice.
+	lit := []int{4, 5}
+	go func(w []int) {
+		<-start
+		fmt.Println("literal", w)
+		done <- true
+	}(lit)
+	lit = nil
+	start <- true
+	<-done
+	xs := []int{6}
+	go sink(start, done, xs, func(xs []int) { fmt.Println("callback", xs) })
+	xs = nil
+	start <- true
+	<-done
+	fmt.Println(lit == nil, xs == nil)
 
 	a := []int{1, 2}
 	b := keep(a)

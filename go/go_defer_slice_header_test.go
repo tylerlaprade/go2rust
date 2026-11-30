@@ -73,3 +73,33 @@ func main() {
 		}
 	}
 }
+
+// A goroutine literal's slice argument is a copy of the header, and a
+// callback whose parameter is named like the slice doesn't keep the slice's
+// variable.
+func TestGoroutineLiteralSliceArgumentIsCopied(t *testing.T) {
+	t.Setenv("GO2RUST_GOSLICE", "1")
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func sink(xs []int, f func([]int)) { f(xs) }
+
+func main() {
+	s := []int{1}
+	go func(w []int) { fmt.Println(w) }(s)
+	xs := []int{2}
+	go sink(xs, func(xs []int) { fmt.Println(xs) })
+	s = nil
+	xs = nil
+}
+`)
+	for _, want := range []string{
+		"let __go_arg_0 = Rc::new(RefCell::new((*s.borrow()).clone()));",
+		"let xs_thread = Rc::new(RefCell::new((*xs.borrow()).clone()));",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in:\n%s", want, rust)
+		}
+	}
+}

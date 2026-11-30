@@ -1,4 +1,7 @@
 55
 [100 2 3] true
+literal [4 5]
+callback [6]
+true true
 [1 2] true
 [y] []
