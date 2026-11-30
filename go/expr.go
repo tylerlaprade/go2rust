@@ -9984,6 +9984,11 @@ func writeMapHandleElementValue(out *strings.Builder, expr ast.Expr, elemType ty
 }
 
 func writeArraySliceLiteralElementValue(out *strings.Builder, expr ast.Expr, elemType types.Type) bool {
+	if elemType != nil {
+		// An element of an alias type is one of the aliased type: a
+		// constant in a []Alias of a defined scalar is that newtype (#475).
+		elemType = types.Unalias(elemType)
+	}
 	typeInfo := GetTypeInfo()
 	if isGoErrorType(elemType) {
 		return writeGoErrorHandleValue(out, expr)

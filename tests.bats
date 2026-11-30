@@ -448,6 +448,10 @@ run_xfail_test() {
     run_test "tests/alias_collection_literals_goroutines"
 }
 
+@test "alias_of_defined_scalar_types" {
+    run_test "tests/alias_of_defined_scalar_types"
+}
+
 @test "aliasing_mutation" {
     run_test "tests/aliasing_mutation"
 }
