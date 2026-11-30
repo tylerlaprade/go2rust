@@ -203,7 +203,7 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 	for _, pkg := range pl.allPackages {
 		// A program may name a variable nil, shadowing the predeclared nil.
 		if pkg != nil {
-			renameShadowingNilBindings(pkg.TypesInfo)
+			renameShadowingNilBindings(pkg.TypesInfo, pkg.Syntax)
 		}
 	}
 	pl.monomorphizeMainPackage()

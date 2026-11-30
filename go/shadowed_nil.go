@@ -18,7 +18,7 @@ const shadowedNilName = "__go_shadowed_nil"
 // not its name, so the information stays with it. A field or a method named
 // nil is reached through a selector, where nil can't be meant, and keeps its
 // name.
-func renameShadowingNilBindings(info *types.Info) {
+func renameShadowingNilBindings(info *types.Info, files []*ast.File) {
 	if info == nil {
 		return
 	}
@@ -59,5 +59,32 @@ func renameShadowingNilBindings(info *types.Info) {
 	}
 	for ident, obj := range info.Uses {
 		rename(ident, obj)
+	}
+	// switch nil := x.(type) declares a variable in each case, which
+	// Implicits records; the header's identifier has no object of its own.
+	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			ts, ok := n.(*ast.TypeSwitchStmt)
+			if !ok {
+				return true
+			}
+			assign, ok := ts.Assign.(*ast.AssignStmt)
+			if !ok || len(assign.Lhs) != 1 {
+				return true
+			}
+			ident, ok := assign.Lhs[0].(*ast.Ident)
+			if !ok || ident.Name != "nil" {
+				return true
+			}
+			for _, stmt := range ts.Body.List {
+				if clause, ok := stmt.(*ast.CaseClause); ok {
+					if obj := info.Implicits[clause]; obj != nil && obj.Name() == "nil" {
+						ident.Name = name
+						break
+					}
+				}
+			}
+			return true
+		})
 	}
 }

@@ -83,7 +83,7 @@ func NewTypeInfoWithImporter(path string, files []*ast.File, fset *token.FileSet
 		return nil, fmt.Errorf("type check produced no package for %s: %w", label, errors.Join(checkErrors...))
 	}
 
-	renameShadowingNilBindings(info)
+	renameShadowingNilBindings(info, files)
 	typeInfo := &TypeInfo{
 		info: info,
 		pkg:  pkg,

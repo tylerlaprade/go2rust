@@ -6,3 +6,4 @@ nil pointer
 0 a
 1
 1 2
+int 5 other s

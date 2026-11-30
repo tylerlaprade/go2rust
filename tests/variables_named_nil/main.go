@@ -7,6 +7,16 @@ import "fmt"
 
 var nilCount int
 
+// kind names its type switch's variable nil.
+func kind(x any) string {
+	switch nil := x.(type) {
+	case int:
+		return fmt.Sprint("int ", nil+1)
+	default:
+		return fmt.Sprint("other ", nil)
+	}
+}
+
 // pair has a variable named as go2rust would name nil.
 func pair() (int, int) {
 	__go_shadowed_nil := 1
@@ -41,4 +51,5 @@ func main() {
 	nilCount++
 	fmt.Println(nilCount)
 	fmt.Println(pair())
+	fmt.Println(kind(4), kind("s"))
 }

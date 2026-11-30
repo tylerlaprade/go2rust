@@ -41,3 +41,26 @@ func main() {
 		t.Fatalf("the binding named nil should take a name the program doesn't use:\n%s", rust)
 	}
 }
+
+func TestTypeSwitchVariableNamedNilIsRenamed(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func kind(x any) string {
+	switch nil := x.(type) {
+	case int:
+		return fmt.Sprint(nil + 1)
+	default:
+		return fmt.Sprint(nil)
+	}
+}
+
+func main() {
+	fmt.Println(kind(4))
+}
+`)
+	if strings.Contains(rust, "let None") || strings.Contains(rust, "let mut None") || !strings.Contains(rust, shadowedNilName) {
+		t.Fatalf("the type switch's variable named nil should take another name:\n%s", rust)
+	}
+}
