@@ -8943,7 +8943,8 @@ func (v Value) Seq2() func(func(Value, Value) bool) {
 	if strings.Contains(rust, "Box::new(v_closure_clone)") {
 		t.Fatalf("range value shadowing a captured receiver should not use the receiver capture rename:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new(v) as Box<dyn Any") {
+	// The rune goes into the interface as a rune (#482).
+	if !strings.Contains(rust, "Box::new(v as i32) as Box<dyn Any") {
 		t.Fatalf("range value shadowing a captured receiver should box the range binding:\n%s", rust)
 	}
 }

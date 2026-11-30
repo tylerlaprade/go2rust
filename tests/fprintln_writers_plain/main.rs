@@ -1741,7 +1741,7 @@ fn main() {
     { let __s = format!("\n"); (*l.borrow_mut().as_mut().unwrap()).write(Rc::new(RefCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     println!("{} {} {} {}", format!("{}", n), format!("{}", { let __text = match err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", ({ let __len_target = { let __field = (*l.borrow().as_ref().unwrap()).got.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })), format!("{}", (*(*l.borrow().as_ref().unwrap()).bytes.borrow().as_ref().unwrap())));
     { let __range_holder = (*l.borrow().as_ref().unwrap()).got.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, s) in __range_values.iter().enumerate() {
-        print!("{}", go_sprintf(&"%d %q\n".to_string(), &[Box::new(i) as Box<dyn Any>, Box::new((*s).clone()) as Box<dyn Any>], false));
+        print!("{}", go_sprintf(&"%d %q\n".to_string(), &[Box::new(i as i64) as Box<dyn Any>, Box::new((*s).clone()) as Box<dyn Any>], false));
     } }
     let mut lg = Rc::new(RefCell::new(Some(Logger { out: l.clone(), prefix: Rc::new(RefCell::new(Some("[app]".to_string()))), ..Default::default() })));
     (*lg.borrow().as_ref().unwrap()).log(Rc::new(RefCell::new(Some(vec![Box::new("started".to_string()) as Box<dyn Any>, Box::new(3i64) as Box<dyn Any>]))));

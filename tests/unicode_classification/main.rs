@@ -980,7 +980,7 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     for (_, r) in "aZ9 \t!\u{e9}\u{6f22}\u{df}\u{663}\u{a0}".to_string().char_indices() {
-        print!("{}", go_sprintf(&"%q %s %q %q\n".to_string(), &[{ let __go_format_arg = Box::new(r) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __v = classify(Arc::new(Mutex::new(Some(r as i32)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(unicode::to_upper(Arc::new(Mutex::new(Some(r as i32))))) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(unicode::to_lower(Arc::new(Mutex::new(Some(r as i32))))) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+        print!("{}", go_sprintf(&"%q %s %q %q\n".to_string(), &[{ let __go_format_arg = Box::new(r as i32) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __v = classify(Arc::new(Mutex::new(Some(r as i32)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(unicode::to_upper(Arc::new(Mutex::new(Some(r as i32))))) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(unicode::to_lower(Arc::new(Mutex::new(Some(r as i32))))) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
     }
     let mut words = Arc::new(Mutex::new(Some(0i64)));
     let mut inWord = Arc::new(Mutex::new(Some(false)));

@@ -1,0 +1,4 @@
+true int
+int rune true
+[0 1 0] int int
+int 0

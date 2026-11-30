@@ -2123,6 +2123,6 @@ fn main() {
     } }
         // Two calls on one interface value in one Printf.
     for (i, row) in vec![vec![1.0, 2.5], vec![10.25, 300.0]].iter().enumerate() {
-        print!("{}", go_sprintf(&"row %d: %7.2f %7.2f\n".to_string(), &[{ let __go_format_arg = Box::new(i) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(row[(0) as usize].clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(row[(1) as usize].clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+        print!("{}", go_sprintf(&"row %d: %7.2f %7.2f\n".to_string(), &[{ let __go_format_arg = Box::new(i as i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(row[(0) as usize].clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(row[(1) as usize].clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
     }
 }
