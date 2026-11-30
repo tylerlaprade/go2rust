@@ -855,7 +855,7 @@ pub fn gcd(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) -> i64 {
     if (*b.borrow().as_ref().unwrap()) == 0 {
         return (*a.borrow().as_ref().unwrap());
     }
-    gcd(Rc::new(RefCell::new(Some({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_value = (*a.borrow().as_ref().unwrap()) % (*b.borrow().as_ref().unwrap()); __arg_value }))))
+    gcd(Rc::new(RefCell::new(Some({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_value = i64::wrapping_rem((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap())); __arg_value }))))
 }
 
 pub fn power(base: Rc<RefCell<Option<i64>>>, exp: Rc<RefCell<Option<i64>>>) -> i64 {

@@ -4272,6 +4272,24 @@ func main() {
 	}
 }
 
+func TestNoTypeInfoDivisionRequiresTypeInfo(t *testing.T) {
+	rust := transpileNoTypeInfoRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	x, y := 7, 2
+	fmt.Println(x/y, x%y)
+	x /= y
+	fmt.Println(x)
+}`)
+
+	want := `unimplemented!("type info required for division")`
+	if got := strings.Count(rust, want); got < 3 {
+		t.Fatalf("x / y, x %% y and x /= y without type info must each emit %q, as Rust's / panics where Go wraps; got %d:\n%s", want, got, rust)
+	}
+}
+
 func TestNoTypeInfoIoMultiWriterRequiresTypeInfo(t *testing.T) {
 	rust := transpileNoTypeInfoRegression(t, `package main
 

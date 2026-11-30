@@ -991,21 +991,21 @@ impl std::ops::Mul<level> for i64 {
 impl std::ops::Div for level {
     type Output = level;
     fn div(self, other: Self) -> level {
-        level(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        level(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for level {
     type Output = level;
     fn div(self, other: i64) -> level {
-        level(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        level(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<level> for i64 {
     type Output = level;
     fn div(self, other: level) -> level {
-        level(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        level(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -1019,21 +1019,21 @@ impl std::ops::Neg for level {
 impl std::ops::Rem for level {
     type Output = level;
     fn rem(self, other: Self) -> level {
-        level(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        level(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for level {
     type Output = level;
     fn rem(self, other: i64) -> level {
-        level(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        level(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<level> for i64 {
     type Output = level;
     fn rem(self, other: level) -> level {
-        level(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        level(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -1670,21 +1670,21 @@ impl std::ops::Mul<code_> for i64 {
 impl std::ops::Div for code_ {
     type Output = code_;
     fn div(self, other: Self) -> code_ {
-        code_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        code_(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for code_ {
     type Output = code_;
     fn div(self, other: i64) -> code_ {
-        code_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        code_(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<code_> for i64 {
     type Output = code_;
     fn div(self, other: code_) -> code_ {
-        code_(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        code_(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -1698,21 +1698,21 @@ impl std::ops::Neg for code_ {
 impl std::ops::Rem for code_ {
     type Output = code_;
     fn rem(self, other: Self) -> code_ {
-        code_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        code_(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for code_ {
     type Output = code_;
     fn rem(self, other: i64) -> code_ {
-        code_(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        code_(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<code_> for i64 {
     type Output = code_;
     fn rem(self, other: code_) -> code_ {
-        code_(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        code_(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -2265,21 +2265,21 @@ impl std::ops::Mul<grade> for i64 {
 impl std::ops::Div for grade {
     type Output = grade;
     fn div(self, other: Self) -> grade {
-        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        grade(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for grade {
     type Output = grade;
     fn div(self, other: i64) -> grade {
-        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        grade(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<grade> for i64 {
     type Output = grade;
     fn div(self, other: grade) -> grade {
-        grade(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        grade(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -2293,21 +2293,21 @@ impl std::ops::Neg for grade {
 impl std::ops::Rem for grade {
     type Output = grade;
     fn rem(self, other: Self) -> grade {
-        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        grade(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for grade {
     type Output = grade;
     fn rem(self, other: i64) -> grade {
-        grade(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        grade(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<grade> for i64 {
     type Output = grade;
     fn rem(self, other: grade) -> grade {
-        grade(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        grade(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

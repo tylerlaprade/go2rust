@@ -963,6 +963,10 @@ func writeBareScalarCompoundAssign(out *strings.Builder, lhs ast.Expr, op token.
 	out.WriteString("; ")
 	out.WriteString(RustIdentForUse(ident))
 	out.WriteString(" = ")
+	if rustType, method, ok := signedDivisionWrapFor(op, expected, rhs); ok {
+		out.WriteString(rustType + "::" + method + "(" + RustIdentForUse(ident) + ", __rhs); }")
+		return true
+	}
 	out.WriteString(RustIdentForUse(ident))
 	out.WriteString(" ")
 	writeCompoundAssignOperator(out, op)
@@ -10148,6 +10152,18 @@ func writeMapElementUpdate(out *strings.Builder, indexExpr *ast.IndexExpr, op to
 	WriteWrapperSuffix(out)
 	out.WriteString("); let mut __value = __entry")
 	WriteBorrowMethod(out, true)
+	if typeInfo != nil {
+		valueType := typeInfo.GetMapValueType(indexExpr.X)
+		if rustType, method, ok := signedDivisionWrapFor(op, valueType, rhs); ok {
+			// m[k] /= -1 of MinInt64 wraps, as / does (#460).
+			out.WriteString("; * __value = Some(" + rustType + "::" + method + "((*__value.as_ref().unwrap()).clone(), __rhs)); }")
+			return
+		}
+		if compoundDivisionTypeIsUnknown(op, valueType) {
+			out.WriteString("; * __value = Some(" + divisionTypeRequired + "); }")
+			return
+		}
+	}
 	out.WriteString("; * __value = Some((*__value.as_ref().unwrap()).clone() ")
 	switch op {
 	case token.INC, token.ADD_ASSIGN:
@@ -10815,6 +10831,16 @@ func writeIndexedCompoundAssign(out *strings.Builder, indexExpr *ast.IndexExpr, 
 		out.WriteString("; ")
 	})
 	out.WriteString(" __seq[__idx] = ")
+	if rustType, method, ok := signedDivisionWrapFor(op, elemType, rhs); ok {
+		out.WriteString(rustType + "::" + method + "(")
+		writeIndexedCurrentElementValue(out, elemType)
+		out.WriteString(", __rhs); }")
+		return true
+	}
+	if compoundDivisionTypeIsUnknown(op, elemType) {
+		out.WriteString(divisionTypeRequired + "; }")
+		return true
+	}
 	writeIndexedCurrentElementValue(out, elemType)
 	out.WriteString(" ")
 	writeCompoundAssignOperator(out, op)
@@ -15324,40 +15350,47 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString("; let mut guard = ")
 					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
 					out.WriteString("; *guard = Some(")
-					if compoundAssignUsesOwnedNamedIntegerValue(s.Lhs[0], s.Tok) {
-						out.WriteString("guard.as_ref().unwrap().clone()")
+					if rustType, method, ok := signedDivisionWrapFor(s.Tok, expected, s.Rhs[0]); ok {
+						// MinInt64 /= -1 wraps, as / does (#460).
+						out.WriteString(rustType + "::" + method + "(*guard.as_ref().unwrap(), __rhs)); }")
+					} else if compoundDivisionTypeIsUnknown(s.Tok, expected) {
+						out.WriteString(divisionTypeRequired + "); }")
 					} else {
-						out.WriteString("guard.as_ref().unwrap()")
-					}
-					out.WriteString(" ")
+						if compoundAssignUsesOwnedNamedIntegerValue(s.Lhs[0], s.Tok) {
+							out.WriteString("guard.as_ref().unwrap().clone()")
+						} else {
+							out.WriteString("guard.as_ref().unwrap()")
+						}
+						out.WriteString(" ")
 
-					// Output the appropriate operator
-					switch s.Tok {
-					case token.ADD_ASSIGN:
-						out.WriteString("+")
-					case token.SUB_ASSIGN:
-						out.WriteString("-")
-					case token.MUL_ASSIGN:
-						out.WriteString("*")
-					case token.QUO_ASSIGN:
-						out.WriteString("/")
-					case token.REM_ASSIGN:
-						out.WriteString("%")
-					case token.AND_ASSIGN:
-						out.WriteString("&")
-					case token.AND_NOT_ASSIGN:
-						out.WriteString("& !")
-					case token.OR_ASSIGN:
-						out.WriteString("|")
-					case token.XOR_ASSIGN:
-						out.WriteString("^")
-					case token.SHL_ASSIGN:
-						out.WriteString("<<")
-					case token.SHR_ASSIGN:
-						out.WriteString(">>")
-					}
+						// Output the appropriate operator
+						switch s.Tok {
+						case token.ADD_ASSIGN:
+							out.WriteString("+")
+						case token.SUB_ASSIGN:
+							out.WriteString("-")
+						case token.MUL_ASSIGN:
+							out.WriteString("*")
+						case token.QUO_ASSIGN:
+							out.WriteString("/")
+						case token.REM_ASSIGN:
+							out.WriteString("%")
+						case token.AND_ASSIGN:
+							out.WriteString("&")
+						case token.AND_NOT_ASSIGN:
+							out.WriteString("& !")
+						case token.OR_ASSIGN:
+							out.WriteString("|")
+						case token.XOR_ASSIGN:
+							out.WriteString("^")
+						case token.SHL_ASSIGN:
+							out.WriteString("<<")
+						case token.SHR_ASSIGN:
+							out.WriteString(">>")
+						}
 
-					out.WriteString(" __rhs); }")
+						out.WriteString(" __rhs); }")
+					}
 				}
 			}
 		} else { // Check if we have multiple LHS with single RHS (tuple unpacking)

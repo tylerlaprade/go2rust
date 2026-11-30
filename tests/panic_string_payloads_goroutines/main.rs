@@ -1237,7 +1237,7 @@ fn main() {
     }) as Arc<dyn Fn() -> () + Send + Sync>))));
         let mut zero = Arc::new(Mutex::new(Some(0i64)));
         let zero_closure_clone = zero.clone(); recovered(Arc::new(Mutex::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", { let __tmp_x = 1; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x / __tmp_y }));
+        println!("{}", format!("{}", { let __tmp_x = 1; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }));
     }) as Arc<dyn Fn() -> () + Send + Sync>))));
         recovered(Arc::new(Mutex::new(Some(Arc::new(move || -> () {
         std::panic::panic_any(Box::new("called `Option::unwrap()` on a `None` value".to_string()) as Box<dyn Any + Send + Sync>);

@@ -193,21 +193,21 @@ impl std::ops::Mul<Number> for i64 {
 impl std::ops::Div for Number {
     type Output = Number;
     fn div(self, other: Self) -> Number {
-        Number(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        Number(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for Number {
     type Output = Number;
     fn div(self, other: i64) -> Number {
-        Number(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        Number(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Number> for i64 {
     type Output = Number;
     fn div(self, other: Number) -> Number {
-        Number(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        Number(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -221,21 +221,21 @@ impl std::ops::Neg for Number {
 impl std::ops::Rem for Number {
     type Output = Number;
     fn rem(self, other: Self) -> Number {
-        Number(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        Number(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for Number {
     type Output = Number;
     fn rem(self, other: i64) -> Number {
-        Number(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        Number(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Number> for i64 {
     type Output = Number;
     fn rem(self, other: Number) -> Number {
-        Number(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        Number(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
