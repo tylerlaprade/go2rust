@@ -154,10 +154,11 @@ func main() {
 	}
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if !strings.Contains(mainRS, "impl stringer for time::r#mod::Duration") {
+	// time.Duration is Duration_ in Rust, apart from std::time::Duration.
+	if !strings.Contains(mainRS, "impl stringer for time::r#mod::Duration_ ") {
 		t.Fatalf("local interface used in a type switch should be implemented for imported stdlib types:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "time::r#mod::Duration::string(self)") && !strings.Contains(mainRS, "<time::r#mod::Duration>::string(self") {
+	if !strings.Contains(mainRS, "time::r#mod::Duration_::string(self)") && !strings.Contains(mainRS, "<time::r#mod::Duration_>::string(self") {
 		t.Fatalf("external local interface methods should call the inherent method explicitly, not recurse:\n%s", mainRS)
 	}
 }

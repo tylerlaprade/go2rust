@@ -128,7 +128,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 pub fn worker(done: GoChannel<bool>) {
     print!("{}", format!("{}", "working...".to_string()));
-    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((500 as i64 * time::MILLISECOND) as i64))))))));
+    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((500 as i64 * time::MILLISECOND) as i64))))))));
     println!("{}", format!("{}", "done".to_string()));
     done.send(true);
 }

@@ -699,7 +699,7 @@ fn main() {
     ::time::__go_init_all();
 
     let mut ticker: GoPtr<time::tick::Ticker> = {
-        let __go_ptr = time::new_ticker(Arc::new(Mutex::new(Some(time::r#mod::Duration(Arc::new(Mutex::new(Some((250 as i64 * time::MILLISECOND) as i64)))))))).clone();
+        let __go_ptr = time::new_ticker(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((250 as i64 * time::MILLISECOND) as i64)))))))).clone();
         match __go_ptr {
             time::GoPtr::Nil => GoPtr::nil(),
             time::GoPtr::Local(__value) => GoPtr::local(__value.clone()),

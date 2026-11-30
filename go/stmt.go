@@ -331,6 +331,71 @@ func registerBareShortDecl(lhs ast.Expr) {
 	}
 }
 
+// declaresChannelVar reports whether name, which a var declaration
+// declares, is a variable of a channel type.
+func declaresChannelVar(name *ast.Ident) bool {
+	typeInfo := GetTypeInfo()
+	if name == nil || name.Name == "_" || typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	obj := typeInfo.info.Defs[name]
+	if obj == nil {
+		return false
+	}
+	_, isChan := types.Unalias(obj.Type()).Underlying().(*types.Chan)
+	return isChan
+}
+
+// registerDeclaredChannelVar registers name, which a var declaration
+// declares, as the bare channel the declaration writes when its type is a
+// channel type.
+func registerDeclaredChannelVar(name *ast.Ident) {
+	vt := GetVarTable()
+	if vt == nil || !declaresChannelVar(name) {
+		return
+	}
+	typ := GetTypeInfo().info.Defs[name].Type()
+	vt.Register(name.Name, &VarInfo{WrapLevel: WrapNone, RustType: goTypesTypeToRust(typ), Source: SourceLocal})
+}
+
+// parallelAssignTargetIsBareChannel reports whether lhs, a target of
+// a, b = x, y, is a channel variable, which is the bare channel.
+func parallelAssignTargetIsBareChannel(lhs ast.Expr) bool {
+	ident, ok := lhs.(*ast.Ident)
+	typeInfo := GetTypeInfo()
+	return ok && ident.Name != "_" && typeInfo != nil && isVarBare(ident.Name) && typeInfo.IsChannel(ident)
+}
+
+// parallelShortDeclDefinesChannel reports whether lhs, a name a, b := x, y
+// defines, is a channel variable with rhs its initializer.
+func parallelShortDeclDefinesChannel(lhs, rhs ast.Expr) bool {
+	ident, ok := lhs.(*ast.Ident)
+	typeInfo := GetTypeInfo()
+	return ok && ident.Name != "_" && typeInfo != nil && typeInfo.IsChannel(rhs)
+}
+
+// registerParallelShortDeclChannels registers each channel a, b := x, y
+// defines as the bare channel its initializer is written as, as a single
+// short declaration of a channel does. existing marks the names the
+// statement assigns rather than defines.
+func registerParallelShortDeclChannels(lhs, rhs []ast.Expr, existing []bool) {
+	typeInfo := GetTypeInfo()
+	vt := GetVarTable()
+	if typeInfo == nil || vt == nil || len(lhs) != len(rhs) {
+		return
+	}
+	for i, expr := range lhs {
+		if existing[i] || !parallelShortDeclDefinesChannel(expr, rhs[i]) {
+			continue
+		}
+		info := &VarInfo{WrapLevel: WrapNone, Source: SourceLocal}
+		if typ := typeInfo.GetType(rhs[i]); typ != nil {
+			info.RustType = goTypesTypeToRust(typ)
+		}
+		vt.Register(expr.(*ast.Ident).Name, info)
+	}
+}
+
 func registerDefaultShortDeclBindings(lhs []ast.Expr) {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
@@ -1179,7 +1244,7 @@ func writeAnyBoxInnerValue(out *strings.Builder, expr ast.Expr) {
 			if _, isConst := localConstants[ident.Name]; !isConst {
 				if _, isRange := rangeLoopVars[ident.Name]; !isRange {
 					out.WriteString("(*")
-					out.WriteString(EscapeRustIdent(ident.Name))
+					out.WriteString(RustIdentForUse(ident))
 					WriteBorrowMethod(out, false)
 					out.WriteString(".as_ref().unwrap()).clone()")
 					return
@@ -2291,8 +2356,33 @@ func writeUnwrappedRangeTarget(out *strings.Builder, expr ast.Expr) {
 	}
 }
 
+// definedIntegerIsNewtype reports whether typ, a defined integer type, is a
+// Rust newtype: one declared in a package, or in a function and hoisted out
+// of it. A function's type that is not hoisted, as one named like a package
+// function, is an alias of the integer.
+func definedIntegerIsNewtype(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil {
+		return false
+	}
+	obj := named.Obj()
+	if obj.Pkg() == nil || obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope() {
+		return true
+	}
+	return localScalarTypeIsHoisted(obj)
+}
+
 func writeIntegerRangeLimit(out *strings.Builder, expr ast.Expr) {
 	typeInfo := GetTypeInfo()
+	if !isConstantExpression(expr) && typeInfo != nil && definedIntegerIsNewtype(typeInfo.GetType(expr)) {
+		// A defined integer, n of type Count, is a newtype: the bound is
+		// the integer inside it.
+		var primitive strings.Builder
+		if writeNamedIntegerPrimitiveExpression(&primitive, expr) {
+			out.WriteString(primitive.String())
+			return
+		}
+	}
 	if isConstantExpression(expr) {
 		if typeInfo != nil {
 			if expected := typeInfo.GetType(expr); expected != nil && writeConstExpressionForExpectedGoType(out, expr, expected) {
@@ -9149,6 +9239,13 @@ func writePointerShortDeclRhsValue(out *strings.Builder, rhs ast.Expr) {
 }
 
 func tempHoldsWrappedValue(rhs ast.Expr) bool {
+	// A channel variable is the bare channel, and its temporary a copy of
+	// the handle.
+	if ident, ok := unwrapParens(rhs).(*ast.Ident); ok && isVarBare(ident.Name) {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsChannel(ident) {
+			return false
+		}
+	}
 	if isAssignmentSelfWrappingExpression(rhs) {
 		return true
 	}
@@ -12267,10 +12364,35 @@ func goStmtCapturedNameIsEmptyInterface(call *ast.CallExpr, name string) bool {
 	return found
 }
 
-// stringRangeSourceIsBareVariable reports whether the source of a string
-// range is a variable that holds the String itself, not a cell: a range
-// variable over a []string ("for _, line := range lines { for _, ch :=
-// range line }") or a bare local.
+// hoistedLocalScalarTypeExpr returns the type expression a hoisted local
+// defined basic type is declared with at the top level: its basic type's
+// own name, typed by go/types, when it is spelled with a name, which can
+// be a local alias or type the top level cannot see, and the expression
+// itself otherwise, time.Duration.
+func hoistedLocalScalarTypeExpr(typeSpec *ast.TypeSpec) ast.Expr {
+	expr := ast.Unparen(typeSpec.Type)
+	if _, isIdent := expr.(*ast.Ident); !isIdent {
+		return expr
+	}
+	typeInfo := GetTypeInfo()
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return expr
+	}
+	basic, ok := obj.Type().Underlying().(*types.Basic)
+	if !ok {
+		return expr
+	}
+	predeclared, ok := types.Universe.Lookup(basic.Name()).(*types.TypeName)
+	if !ok {
+		return expr
+	}
+	ident := &ast.Ident{NamePos: expr.Pos(), Name: basic.Name()}
+	typeInfo.info.Uses[ident] = predeclared
+	typeInfo.info.Types[ident] = types.TypeAndValue{Type: predeclared.Type()}
+	return ident
+}
+
 // stringRangeSourceIsValue reports whether source is a string the
 // translation reads as a bare String rather than the cell holding one: a
 // struct field, j.Data, an element or entry, words[i] or m[k], a
@@ -12309,6 +12431,10 @@ func stringRangeSourceIsValue(source ast.Expr) bool {
 	return false
 }
 
+// stringRangeSourceIsBareVariable reports whether the source of a string
+// range is a variable that holds the String itself, not a cell: a range
+// variable over a []string ("for _, line := range lines { for _, ch :=
+// range line }") or a bare local.
 func stringRangeSourceIsBareVariable(source ast.Expr) bool {
 	ident, ok := unwrapParens(source).(*ast.Ident)
 	if !ok {
@@ -13485,7 +13611,7 @@ func writeDeferFuncLiteralArgumentCapture(out *strings.Builder, arg ast.Expr, ex
 			if _, isLocalConst := localConstants[ident.Name]; !isLocalConst {
 				WriteWrapperPrefix(out)
 				out.WriteString("(*")
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap()).clone()")
 				WriteWrapperSuffix(out)
@@ -14809,9 +14935,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									WriteWrapperPrefix(out)
 									// Cast usize range index to i32 when wrapping
 									if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && varType == "usize" {
-										out.WriteString(EscapeRustIdent(ident.Name) + " as " + rustIntType())
+										out.WriteString(RustIdentForUse(ident) + " as " + rustIntType())
 									} else if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && varType == "ref_value" {
-										out.WriteString(EscapeRustIdent(ident.Name))
+										out.WriteString(RustIdentForUse(ident))
 										out.WriteString(".clone()")
 									} else {
 										TranspileExpression(out, result)
@@ -15430,6 +15556,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "__received", fnType, fileSet) {
 							writeReceivedMapHandleTarget(out, s.Lhs[0], "__received")
 						}
+					} else if valueTarget && parallelAssignTargetIsBareChannel(s.Lhs[0]) {
+						// A bare channel variable takes the received channel.
+						out.WriteString(" " + rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)) + " = __received;")
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
@@ -15448,6 +15577,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						if !writeReceivedMapIndexedTarget(out, s.Lhs[0], "Default::default()", fnType, fileSet) {
 							writeReceivedMapHandleTarget(out, s.Lhs[0], "Default::default()")
 						}
+					} else if valueTarget && parallelAssignTargetIsBareChannel(s.Lhs[0]) {
+						// A closed channel of channels gives the nil channel.
+						out.WriteString(" " + rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)) + " = Default::default();")
 					} else if valueTarget {
 						writeTarget(s.Lhs[0])
 						if isErrorChannelRecv {
@@ -15473,7 +15605,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					// First variable for value
 					if ident, ok := s.Lhs[0].(*ast.Ident); ok && ident.Name != "_" {
 						out.WriteString("mut ")
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						out.WriteString("_")
 					}
@@ -15481,7 +15613,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					// Second variable for ok
 					if ident, ok := s.Lhs[1].(*ast.Ident); ok && ident.Name != "_" {
 						out.WriteString("mut ")
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						out.WriteString("_")
 					}
@@ -15517,7 +15649,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					// First variable for value
 					if ident, ok := s.Lhs[0].(*ast.Ident); ok && ident.Name != "_" {
 						out.WriteString("mut ")
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						out.WriteString("_")
 					}
@@ -15525,7 +15657,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					// Second variable for existence
 					if ident, ok := s.Lhs[1].(*ast.Ident); ok && ident.Name != "_" {
 						out.WriteString("mut ")
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						out.WriteString("_")
 					}
@@ -15586,6 +15718,14 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					if takesOverHandle {
 						out.WriteString(" ")
 						writePointerHandleAssignmentTargetFromValueName(out, s.Lhs[0], "__tmp_0")
+					} else if parallelAssignTargetIsBareChannel(s.Lhs[0]) {
+						// A channel variable is the channel the map's cell
+						// holds. A missing key's cell holds the nil channel.
+						out.WriteString(" ")
+						out.WriteString(rustIdentForUseWithCapture(s.Lhs[0].(*ast.Ident)))
+						out.WriteString(" = { let __channel_cell = __tmp_0; let __channel = __channel_cell")
+						WriteBorrowMethod(out, false)
+						out.WriteString(".as_ref().cloned().unwrap_or_default(); __channel };")
 					} else {
 						// A function, interface, error or channel value is
 						// still moved out of the map's handle here (DEV-58).
@@ -15743,12 +15883,25 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The existing variable takes the element's map
 							// handle, as m = s[0] does.
 							writeParallelAssignmentTempValueForTarget(&value, s.Lhs[i], rhs)
+						} else if (parallelShortDeclDefinesChannel(s.Lhs[i], rhs) && (!existingShortDeclLHS[i] || isVarBare(s.Lhs[i].(*ast.Ident).Name))) ||
+							(existingShortDeclLHS[i] && isNilIdentExpr(rhs) && parallelAssignTargetIsBareChannel(s.Lhs[i])) {
+							// A channel variable is the bare channel, as
+							// start := make(chan bool) gives, whether the
+							// statement defines it or assigns it. The
+							// initializer reads the names it shadows.
+							withShortDeclOuterRhsBindings(s.Lhs, rhs, func() {
+								writeChannelAssignmentValue(&value, rhs)
+							})
 						} else {
 							writeMultiRhsShortDeclInitializer(&value, s.Lhs[i], rhs, !existingShortDeclLHS[i])
 						}
 						writeTupleElementDroppingGuards(out, value.String())
 					}
 					out.WriteString(")")
+					// The channels it defines are registered bare once their
+					// initializers are written, which read the names
+					// before the statement.
+					registerParallelShortDeclChannels(s.Lhs, s.Rhs, existingShortDeclLHS)
 					if anyExistingShortDeclLHS {
 						out.WriteString(";")
 						for i, lhs := range s.Lhs {
@@ -15788,6 +15941,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						out.WriteString(fmt.Sprintf("let __tmp_%d = ", i))
 						if preparedMapTargets[i].indexExpr != nil {
 							writeParallelMapAssignmentTempValue(out, preparedMapTargets[i].indexExpr, rhs)
+						} else if parallelAssignTargetIsBareChannel(s.Lhs[i]) {
+							// A bare channel variable takes the bare channel.
+							writeChannelAssignmentValue(out, rhs)
 						} else {
 							writeParallelAssignmentTempValueForTarget(out, s.Lhs[i], rhs)
 						}
@@ -15799,6 +15955,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							writeParallelMapAssignmentTargetLine(out, preparedMapTargets[i], fmt.Sprintf("__tmp_%d", i), indent+"    ")
 						} else if preparedIndexTargets[i].indexExpr != nil {
 							writeParallelAssignmentPreparedIndexTargetLine(out, preparedIndexTargets[i], fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
+						} else if parallelAssignTargetIsBareChannel(lhs) {
+							out.WriteString(indent + "    " + rustIdentForUseWithCapture(lhs.(*ast.Ident)) + fmt.Sprintf(" = __tmp_%d;\n", i))
 						} else {
 							writeParallelAssignmentTargetLine(out, lhs, fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						}
@@ -16951,7 +17109,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								isLocalInterface = true
 							}
 							if valueSpec.Type != nil && name.Name != "_" && !isSyncType && !isSyncPointer && !isSliceElemPtr && !isArrayElemPtr && !isGoPtr && !isGoPtrArrayLocal && !isLocalInterface {
-								if _, isFunctionType := functionTypeRustNameFromTypeExpr(valueSpec.Type); !isFunctionType {
+								// A channel variable is registered bare once its
+								// initializer, which can read a name it shadows, is
+								// written.
+								if _, isFunctionType := functionTypeRustNameFromTypeExpr(valueSpec.Type); !isFunctionType && !declaresChannelVar(name) {
 									if vt := GetVarTable(); vt != nil {
 										vt.Register(name.Name, &VarInfo{
 											WrapLevel: WrapFull,
@@ -17002,6 +17163,14 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									if !writeGoPtrCallArgumentForInfo(out, valueSpec.Values[i], goPtrInfo) {
 										out.WriteString(`unimplemented!("GoPtr initializer requires compatible pointer value")`)
 									}
+								} else if declaresChannelVar(name) {
+									// A channel variable is the bare GoChannel its initializer
+									// gives, as in start := make(chan bool): a go statement, a
+									// closure or another declaration copies its handle. It is
+									// registered bare once the initializer, which can read a name
+									// it shadows, is written.
+									writeChannelAssignmentValue(out, valueSpec.Values[i])
+									registerDeclaredChannelVar(name)
 								} else if ident, ok := valueSpec.Values[i].(*ast.Ident); ok && ident.Name == "nil" {
 									// Initializing with nil
 									WriteWrappedNone(out)
@@ -17244,6 +17413,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									writeGoPtrArrayFieldDefaultValue(out, goPtrArrayLocalInfo)
 								} else if valueSpec.Type != nil && writeNilZeroValueInitializerFromTypeInfo(out, valueSpec.Type) {
 									// nil zero value supplied from go/types
+									registerDeclaredChannelVar(name)
 								} else if valueSpec.Type != nil && !isSyncType && writeWrappedZeroValueInitializerFromTypeInfo(out, valueSpec.Type) {
 									// non-nil zero value supplied from go/types
 								} else if valueSpec.Type != nil {
@@ -17401,6 +17571,21 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The rest of the translation treats a defined
 							// array, slice or map type as its newtype, as at
 							// package level, so it is declared the same way.
+							if localScalarTypeIsHoisted(GetTypeInfo().info.Defs[typeSpec.Name]) {
+								// A defined basic type is looked up as a
+								// package-level one is, len(n) of a Name,
+								// and declared at the top level, where the
+								// interface helpers can name it.
+								// type N (int) is declared as type N int,
+								// and type Count Base with Base a local
+								// alias, which stays in the function, as
+								// type Count int.
+								hoisted := *typeSpec
+								hoisted.Type = hoistedLocalScalarTypeExpr(typeSpec)
+								registerTypeDefinitionForTypeExpr(hoisted.Name.Name, hoisted.Type)
+								hoistLocalTypeDecl(&hoisted, genDecl)
+								continue
+							}
 							TranspileTypeDecl(out, typeSpec, genDecl)
 							continue
 						}
@@ -17546,6 +17731,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		restoreInitCaptureShadow()
 
 	case *ast.BlockStmt:
+		// A variable a block declares is gone when the block ends: the
+		// block's own scope keeps it from replacing an outer variable of
+		// the same name.
+		if vt := GetVarTable(); vt != nil {
+			vt.PushScope()
+			defer vt.PopScope()
+		}
 		out.WriteString("{\n")
 		var prevStmt ast.Stmt
 		var blockLastPos token.Pos = s.Lbrace
@@ -18222,11 +18414,30 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				} else {
 					out.WriteString("_")
 				}
-				out.WriteString(" in 0..(")
+				named, _ := types.Unalias(GetTypeInfo().GetType(s.X)).(*types.Named)
+				if named != nil && (!isNamedIntegerType(named) || !definedIntegerIsNewtype(named)) {
+					named = nil
+				}
+				if named != nil && s.Key != nil {
+					// The key of a range over a defined integer, n of type
+					// Count, is a Count, the newtype around each integer.
+					out.WriteString(" in (0..(")
+				} else {
+					out.WriteString(" in 0..(")
+				}
 				var rangeLimit strings.Builder
 				writeIntegerRangeLimit(&rangeLimit, s.X)
 				writeRangeLengthDroppingTemporaries(out, rangeLimit.String())
 				out.WriteString(")")
+				if named != nil && s.Key != nil {
+					out.WriteString(").map(|__range_value| ")
+					out.WriteString(goTypesNamedTypeToRust(named))
+					out.WriteString("(")
+					WriteWrapperPrefix(out)
+					out.WriteString("__range_value")
+					WriteWrapperSuffix(out)
+					out.WriteString("))")
+				}
 			}
 		} else if isString {
 			// String iteration - iterate over chars
@@ -18281,7 +18492,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(") in { let __range_string = (*")
 					// Use raw identifier to avoid double-unwrapping
 					if ident, ok := s.X.(*ast.Ident); ok {
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						TranspileExpression(out, s.X)
 					}
@@ -18299,7 +18510,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(" in { let __range_string = (*")
 					// Use raw identifier to avoid double-unwrapping
 					if ident, ok := s.X.(*ast.Ident); ok {
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						TranspileExpression(out, s.X)
 					}
@@ -18317,7 +18528,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				} else {
 					out.WriteString("{ let __range_string = (*")
 					if ident, ok := s.X.(*ast.Ident); ok {
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						TranspileExpression(out, s.X)
 					}
@@ -18333,7 +18544,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				} else {
 					out.WriteString("{ let __range_string = (*")
 					if ident, ok := s.X.(*ast.Ident); ok {
-						out.WriteString(EscapeRustIdent(ident.Name))
+						out.WriteString(RustIdentForUse(ident))
 					} else {
 						TranspileExpression(out, s.X)
 					}
@@ -19015,7 +19226,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						out.WriteString("            let __select_ok = __select_recv.is_some();\n")
 						if ident, ok := comm.Lhs[0].(*ast.Ident); ok && ident.Name != "_" {
 							out.WriteString("            let ")
-							out.WriteString(EscapeRustIdent(ident.Name))
+							out.WriteString(RustIdentForUse(ident))
 							out.WriteString(" = match __select_recv { Some(__v) => __v, None => ")
 							out.WriteString(selectReceiveZeroValue(unary.X))
 							out.WriteString(" };\n")
@@ -19027,7 +19238,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						if len(comm.Lhs) == 2 {
 							if okIdent, ok := comm.Lhs[1].(*ast.Ident); ok && okIdent.Name != "_" {
 								out.WriteString("            let mut ")
-								out.WriteString(EscapeRustIdent(okIdent.Name))
+								out.WriteString(RustIdentForUse(okIdent))
 								out.WriteString(" = ")
 								WriteWrapperPrefix(out)
 								out.WriteString("__select_ok")
@@ -19040,17 +19251,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						if len(comm.Lhs) >= 1 {
 							if ident, ok := comm.Lhs[0].(*ast.Ident); ok && ident.Name != "_" {
 								out.WriteString("            let mut ")
-								out.WriteString(EscapeRustIdent(ident.Name))
+								out.WriteString(RustIdentForUse(ident))
 								out.WriteString(" = ")
 								if channelElementIsHandleOption(unary.X) {
-									writeErrorHandleFromOptionValue(out, EscapeRustIdent(ident.Name))
+									writeErrorHandleFromOptionValue(out, RustIdentForUse(ident))
 								} else if channelElemIsMapHandle(unary.X) {
 									// A channel of maps gives the map's handle,
 									// and a closed one a nil map's (#346).
-									out.WriteString(EscapeRustIdent(ident.Name))
+									out.WriteString(RustIdentForUse(ident))
 								} else {
 									WriteWrapperPrefix(out)
-									out.WriteString(EscapeRustIdent(ident.Name))
+									out.WriteString(RustIdentForUse(ident))
 									WriteWrapperSuffix(out)
 								}
 								out.WriteString(";\n")
@@ -20357,6 +20568,12 @@ func writeChannelAssignmentValue(out *strings.Builder, rhs ast.Expr) {
 		out.WriteString("Default::default()")
 		return
 	}
+	if index, ok := unwrapParens(rhs).(*ast.IndexExpr); ok && mapIndexHoldsChannelCell(index) {
+		// A map holds each channel in a cell of its own. The variable is
+		// the channel, which a missing key reads as nil.
+		writeChannelExpression(out, rhs)
+		return
+	}
 	TranspileExpression(out, rhs)
 	if channelAssignmentRHSNeedsClone(rhs) {
 		out.WriteString(".clone()")
@@ -21068,6 +21285,11 @@ func localNamedCollectionTypeNeedsNewtype(typeSpec *ast.TypeSpec) bool {
 	underlying := types.Unalias(obj.Type()).Underlying()
 	switch underlying.(type) {
 	case *types.Array, *types.Slice, *types.Map:
+	case *types.Basic:
+		// type MyInt int in a function is a newtype too, as the rest of
+		// the translation writes its literals, conversions and reads,
+		// when its name is the package's only one.
+		return localScalarTypeIsHoisted(obj)
 	default:
 		return false
 	}

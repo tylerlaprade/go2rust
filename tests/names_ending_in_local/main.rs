@@ -4,11 +4,10 @@ macro_rules! vec {
     ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
     ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
-use num::Complex;
 use std::any::Any;
-use std::cell::{RefCell};
+use std::collections::BTreeMap;
 use std::fmt::{Display};
-use std::rc::{Rc};
+use std::sync::{Arc, Mutex};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -688,49 +687,8 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
-fn format_slice<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
-where
-    C: AsRef<[T]>,
-    T: Display,
-{
-    let guard = slice.borrow();
-    if let Some(ref s) = *guard {
-        let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
-        format!("[{}]", formatted.join(" "))
-    } else {
-        "[]".to_string()
-    }
-}
 
-fn format_slice_values<T>(slice: &[T]) -> String
-where
-    T: Display,
-{
-    let formatted: Vec<String> = slice.iter().map(|v| go_display_value(v)).collect();
-    format!("[{}]", formatted.join(" "))
-}
-
-fn format_slice_wrapped<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
-where
-    C: AsRef<[Rc<RefCell<Option<T>>>]>,
-    T: Display,
-{
-    let guard = slice.borrow();
-    if let Some(ref s) = *guard {
-        let formatted: Vec<String> = s.as_ref().iter().map(|v| {
-            let inner = v.borrow();
-            match inner.as_ref() {
-                Some(value) => format!("&{}", value),
-                None => "<nil>".to_string(),
-            }
-        }).collect();
-        format!("[{}]", formatted.join(" "))
-    } else {
-        "[]".to_string()
-    }
-}
-
-fn format_any(value: &dyn Any) -> String {
+fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     if let Some(v) = value.downcast_ref::<i32>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<i64>() {
@@ -739,10 +697,6 @@ fn format_any(value: &dyn Any) -> String {
         go_float_string(*v, false)
     } else if let Some(v) = value.downcast_ref::<f32>() {
         go_float_string(*v as f64, true)
-    } else if let Some(v) = value.downcast_ref::<num::Complex<f64>>() {
-        go_display_value(v)
-    } else if let Some(v) = value.downcast_ref::<num::Complex<f32>>() {
-        go_display_value(v)
     } else if let Some(v) = value.downcast_ref::<String>() {
         v.clone()
     } else if let Some(v) = value.downcast_ref::<&str>() {
@@ -794,6 +748,62 @@ fn go_panic_payload_text(__payload: &dyn Any) -> String {
     if let Some(__text) = __payload.downcast_ref::<String>() {
         return go_runtime_error_text_of_string(__text.clone());
     }
+    go_panic_value_text(__payload)
+}
+
+fn go_panic_value_text(__payload: &dyn Any) -> String {
+    // A boxed payload holds the Go value itself, so its string is printed
+    // as it is.
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return __text.clone();
+    }
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return __text.to_string();
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send + Sync>>() {
+        let __text = go_panic_value_text(&**__inner);
+        if __text == GO_UNPRINTABLE_PANIC_VALUE {
+            return format_any(&**__inner);
+        }
+        return __text;
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+        return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
+    }
+    macro_rules! go_panic_display_text {
+        ($($t:ty),*) => {
+            $(if let Some(__value) = __payload.downcast_ref::<$t>() {
+                return __value.to_string();
+            })*
+        };
+    }
+    go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
+    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
+    // to float64 first, as Go's print does.
+    let __float = __payload
+        .downcast_ref::<f64>()
+        .copied()
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
+    if let Some(__value) = __float {
+        if __value.is_nan() {
+            return String::from("NaN");
+        }
+        if __value.is_infinite() {
+            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
+        }
+        let __text = format!("{:+.6e}", __value);
+        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
+            let __exponent: i32 = __exponent.parse().unwrap_or(0);
+            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
+        }
+        return __text;
+    }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
 
@@ -824,6 +834,204 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
         return go_runtime_error_text(__text);
     }
     __text
+}
+
+struct GoChannel<T> {
+    tx: std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::SyncSender<T>>>>,
+    rx: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<T>>>,
+    is_nil: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    len: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    capacity: usize,
+}
+
+impl<T> GoChannel<T> {
+    fn new() -> Self {
+        let (tx, rx) = std::sync::mpsc::sync_channel(0);
+        GoChannel {
+            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
+            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
+            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            capacity: 0,
+        }
+    }
+
+    fn new_buffered(cap: usize) -> Self {
+        let (tx, rx) = std::sync::mpsc::sync_channel(cap);
+        GoChannel {
+            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
+            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
+            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            capacity: cap,
+        }
+    }
+
+    // A send or a receive on the nil channel blocks forever, as in Go.
+    fn block_forever() -> ! {
+        loop {
+            std::thread::park();
+        }
+    }
+
+    fn send(&self, val: T) {
+        if self.is_nil() {
+            Self::block_forever();
+        }
+        let tx = self.tx.lock().unwrap().clone();
+        match tx {
+            Some(tx) => {
+                if tx.send(val).is_ok() && self.capacity > 0 {
+                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+            None => panic!("send on closed channel"),
+        }
+    }
+
+    // A select case's send, or a ticker's: false for the nil channel or a
+    // full one, which aren't ready. A closed channel is ready, and sending
+    // on it panics.
+    fn try_send(&self, val: T) -> bool {
+        if self.is_nil() {
+            return false;
+        }
+        let tx = self.tx.lock().unwrap().clone();
+        match tx {
+            Some(tx) => {
+                if tx.try_send(val).is_ok() {
+                    if self.capacity > 0 {
+                        self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
+            None => panic!("send on closed channel"),
+        }
+    }
+
+    fn recv(&self) -> Option<T> {
+        if self.is_nil() {
+            Self::block_forever();
+        }
+        let value = self.rx.lock().unwrap().recv().ok();
+        if value.is_some() && self.capacity > 0 {
+            let _ = self.len.fetch_update(
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+                |__go_current| __go_current.checked_sub(1),
+            );
+        }
+        value
+    }
+
+    fn try_recv(&self) -> Option<T> {
+        if self.is_nil() {
+            return None;
+        }
+        let value = self.rx.lock().unwrap().try_recv().ok();
+        if value.is_some() && self.capacity > 0 {
+            let _ = self.len.fetch_update(
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+                |__go_current| __go_current.checked_sub(1),
+            );
+        }
+        value
+    }
+
+    // A select case's receive: Some(Some(v)) for a value, Some(None) when
+    // the channel is closed and drained, None when nothing is ready yet.
+    fn try_recv_select(&self) -> Option<Option<T>> {
+        if self.is_nil() {
+            return None;
+        }
+        match self.rx.lock().unwrap().try_recv() {
+            Ok(value) => {
+                if self.capacity > 0 {
+                    let _ = self.len.fetch_update(
+                        std::sync::atomic::Ordering::SeqCst,
+                        std::sync::atomic::Ordering::SeqCst,
+                        |__go_current| __go_current.checked_sub(1),
+                    );
+                }
+                Some(Some(value))
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+        }
+    }
+
+    fn close(&self) {
+        if self.is_nil() {
+            panic!("close of nil channel");
+        }
+        if self.tx.lock().unwrap().take().is_none() {
+            panic!("close of closed channel");
+        }
+    }
+
+    fn is_nil(&self) -> bool {
+        self.is_nil.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn len(&self) -> usize {
+        self.len.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn capacity(&self) -> usize {
+        self.capacity
+    }
+}
+
+impl<T> Clone for GoChannel<T> {
+    fn clone(&self) -> Self {
+        GoChannel {
+            tx: self.tx.clone(),
+            rx: self.rx.clone(),
+            is_nil: self.is_nil.clone(),
+            len: self.len.clone(),
+            capacity: self.capacity,
+        }
+    }
+}
+
+impl<T> Default for GoChannel<T> {
+    fn default() -> Self {
+        let (tx, rx) = std::sync::mpsc::sync_channel(0);
+        GoChannel {
+            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
+            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
+            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            capacity: 0,
+        }
+    }
+}
+
+impl<T> std::fmt::Debug for GoChannel<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "GoChannel")
+    }
+}
+
+// Two channels are equal when they are the same channel, as == compares
+// them in Go, or both nil.
+impl<T> PartialEq for GoChannel<T> {
+    fn eq(&self, other: &Self) -> bool {
+        (self.is_nil() && other.is_nil()) || std::sync::Arc::ptr_eq(&self.rx, &other.rx)
+    }
+}
+
+impl<T> Eq for GoChannel<T> {}
+
+impl<T> Iterator for GoChannel<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        self.recv()
+    }
 }
 
 fn __go_type_name(val: &dyn Any) -> &'static str {
@@ -897,228 +1105,102 @@ fn go_display_value<T: Display>(__value: &T) -> String {
         // T is f32.
         return go_float_string(unsafe { *(__value as *const T as *const f32) } as f64, true);
     }
-    if __name == "num_complex::Complex<f64>" || __name == "num_complex::Complex<f32>" {
-        let __single = __name.ends_with("f32>");
-        let (__re, __im) = if __single {
-            let __parts = unsafe { &*(__value as *const T as *const [f32; 2]) };
-            (__parts[0] as f64, __parts[1] as f64)
-        } else {
-            let __parts = unsafe { &*(__value as *const T as *const [f64; 2]) };
-            (__parts[0], __parts[1])
-        };
-        let __im_text = go_float_string(__im, __single);
-        let __plus = if __im_text.starts_with('-') || __im_text.starts_with('+') { "" } else { "+" };
-        return format!("({}{}{}i)", go_float_string(__re, __single), __plus, __im_text);
-    }
     __value.to_string()
+}
+
+pub fn count_runes(s_local_local: Arc<Mutex<Option<String>>>) -> i64 {
+    let mut n = Arc::new(Mutex::new(Some(0i64)));
+    for (_, r) in { let __range_string = (*s_local_local.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        if { let __tmp_x = r; let __tmp_y = ' '; __tmp_x != __tmp_y } {
+        { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+    }
+    for (i, r) in { let __range_string = (*s_local_local.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x == __tmp_y } {
+        println!("{} {}", format!("{}", "first".to_string()), format!("{}", (*Arc::new(Mutex::new(Some(char::from_u32(((r as i32)) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())));
+    }
+    }
+    return { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+pub fn sum(xs_local_local: Arc<Mutex<Option<Vec<i64>>>>) -> i64 {
+    let mut t = Arc::new(Mutex::new(Some(0i64)));
+    { let __range_holder = xs_local_local.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
+        { let __rhs = x; let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    } }
+    return { let __v = (*t.lock().unwrap().as_ref().unwrap()).clone(); __v };
 }
 
 fn main() {
     go_install_panic_exit();
-        // Basic numeric type conversions
-    println!("{}", format!("{}", "=== Basic numeric conversions ===".to_string()));
-
-    let mut i: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(42)));
-    let mut f: Rc<RefCell<Option<f64>>> = Rc::new(RefCell::new(Some((*i.borrow().as_ref().unwrap()) as f64)));
-    let mut i2: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some((*f.borrow().as_ref().unwrap()) as i64)));
-
-    print!("int: {}\n", { let __v = (*i.borrow().as_ref().unwrap()).clone(); __v });
-    print!("float64: {:.2}\n", { let __v = (*f.borrow().as_ref().unwrap()).clone(); __v });
-    print!("back to int: {}\n", { let __v = (*i2.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Different integer sizes
-    println!("{}", format!("{}", "\n=== Integer size conversions ===".to_string()));
-
-    let mut i8: Rc<RefCell<Option<i8>>> = Rc::new(RefCell::new(Some(127)));
-    let mut i16: Rc<RefCell<Option<i16>>> = Rc::new(RefCell::new(Some((*i8.borrow().as_ref().unwrap()) as i16)));
-    let mut i32: Rc<RefCell<Option<i32>>> = Rc::new(RefCell::new(Some((*i16.borrow().as_ref().unwrap()) as i32)));
-    let mut i64: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some((*i32.borrow().as_ref().unwrap()) as i64)));
-
-    print!("int8: {}\n", { let __v = (*i8.borrow().as_ref().unwrap()).clone(); __v });
-    print!("int16: {}\n", { let __v = (*i16.borrow().as_ref().unwrap()).clone(); __v });
-    print!("int32: {}\n", { let __v = (*i32.borrow().as_ref().unwrap()).clone(); __v });
-    print!("int64: {}\n", { let __v = (*i64.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Unsigned integers
-    println!("{}", format!("{}", "\n=== Unsigned integer conversions ===".to_string()));
-
-    let mut ui: Rc<RefCell<Option<u64>>> = Rc::new(RefCell::new(Some(42)));
-    let mut ui8: Rc<RefCell<Option<u8>>> = Rc::new(RefCell::new(Some((*ui.borrow().as_ref().unwrap()) as u8)));
-    let mut ui16: Rc<RefCell<Option<u16>>> = Rc::new(RefCell::new(Some((*ui8.borrow().as_ref().unwrap()) as u16)));
-    let mut ui32: Rc<RefCell<Option<u32>>> = Rc::new(RefCell::new(Some((*ui16.borrow().as_ref().unwrap()) as u32)));
-    let mut ui64: Rc<RefCell<Option<u64>>> = Rc::new(RefCell::new(Some((*ui32.borrow().as_ref().unwrap()) as u64)));
-
-    print!("uint: {}\n", { let __v = (*ui.borrow().as_ref().unwrap()).clone(); __v });
-    print!("uint8: {}\n", { let __v = (*ui8.borrow().as_ref().unwrap()).clone(); __v });
-    print!("uint16: {}\n", { let __v = (*ui16.borrow().as_ref().unwrap()).clone(); __v });
-    print!("uint32: {}\n", { let __v = (*ui32.borrow().as_ref().unwrap()).clone(); __v });
-    print!("uint64: {}\n", { let __v = (*ui64.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Float conversions
-    println!("{}", format!("{}", "\n=== Float conversions ===".to_string()));
-
-    let mut f64: Rc<RefCell<Option<f64>>> = Rc::new(RefCell::new(Some(3.14159265359)));
-    let mut f32: Rc<RefCell<Option<f32>>> = Rc::new(RefCell::new(Some((*f64.borrow().as_ref().unwrap()) as f32)));
-    let mut backToF64: Rc<RefCell<Option<f64>>> = Rc::new(RefCell::new(Some((*f32.borrow().as_ref().unwrap()) as f64)));
-
-    print!("float64: {:.10}\n", { let __v = (*f64.borrow().as_ref().unwrap()).clone(); __v });
-    print!("float32: {:.10}\n", { let __v = (*f32.borrow().as_ref().unwrap()).clone(); __v });
-    print!("back to float64: {:.10}\n", { let __v = (*backToF64.borrow().as_ref().unwrap()).clone(); __v });
-
-        // String conversions
-    println!("{}", format!("{}", "\n=== String conversions ===".to_string()));
-
-    let mut r: Rc<RefCell<Option<i32>>> = Rc::new(RefCell::new(Some(('A' as i32))));
-    let mut b: Rc<RefCell<Option<u8>>> = Rc::new(RefCell::new(Some(65)));
-
-    print!("rune 'A': {} ({})\n", char::from_u32(({ let __v = (*r.borrow().as_ref().unwrap()).clone(); __v }) as i64 as u32).unwrap_or('\u{FFFD}'), { let __v = (*r.borrow().as_ref().unwrap()).clone(); __v });
-    print!("byte 65: {} ({})\n", char::from_u32(({ let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }) as i64 as u32).unwrap_or('\u{FFFD}'), { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Rune to string
-    let mut str = Rc::new(RefCell::new(Some(char::from_u32(((*r.borrow().as_ref().unwrap())) as u32).unwrap().to_string())));
-    print!("rune to string: {}\n", { let __v = (*str.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Byte slice to string
-    let mut bytes = Rc::new(RefCell::new(Some(vec![72 as u8, 101 as u8, 108 as u8, 108 as u8, 111 as u8])));
-    let mut strFromBytes = Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((bytes.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
-    print!("bytes to string: {}\n", { let __v = (*strFromBytes.borrow().as_ref().unwrap()).clone(); __v });
-
-        // String to byte slice
-    let mut backToBytes = Rc::new(RefCell::new(Some(((*strFromBytes.borrow().as_ref().unwrap())).as_bytes().to_go_slice())));
-    print!("string to bytes: {}\n", format_slice(&backToBytes));
-
-        // String to rune slice
-    let mut runes = Rc::new(RefCell::new(Some(("Hello, \u{4e16}\u{754c}".to_string()).chars().map(|c| c as i32).collect::<Vec<_>>())));
-    print!("string to runes: {}\n", format_slice(&runes));
-    print!("rune count: {}\n", ({ let __len = (*runes.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }));
-
-        // Rune slice back to string
-    let mut backToString = Rc::new(RefCell::new(Some((*runes.borrow().as_ref().unwrap()).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>())));
-    print!("runes to string: {}\n", { let __v = (*backToString.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Boolean conversions (not direct, but showing concept)
-    println!("{}", format!("{}", "\n=== Boolean-like conversions ===".to_string()));
-
-    let mut zero: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(0)));
-    let mut nonZero: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(42)));
-
-        // Go doesn't have direct bool conversion, but we can demonstrate the concept
-    print!("zero == 0: {}\n", (*zero.borrow().as_ref().unwrap()) == 0);
-    print!("nonZero != 0: {}\n", (*nonZero.borrow().as_ref().unwrap()) != 0);
-
-        // Pointer conversions
-    println!("{}", format!("{}", "\n=== Pointer conversions ===".to_string()));
-
-    let mut num: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(100)));
-    let mut ptr: Rc<RefCell<Option<i64>>> = num.clone();
-
-    print!("value: {}\n", { let __v = (*num.borrow().as_ref().unwrap()).clone(); __v });
-    print!("pointer: {}\n", "0xDEADBEEF".to_string());
-    print!("dereferenced: {}\n", { let __v = (*ptr.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Interface conversions (basic)
-    println!("{}", format!("{}", "\n=== Interface conversions ===".to_string()));
-
-    let mut any: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(42i64) as Box<dyn Any>)));
-    print!("interface{{}} value: {}\n", match any.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() });
-    print!("interface{{}} type: {}\n", match any.borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" });
-
-        // Type assertion
+    println!("{}", format!("{}", count_runes(Arc::new(Mutex::new(Some("a b c".to_string()))))));
+    let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
+    let (mut v_local_local, mut ok_local_local) = { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&"a".to_string())) { /* MAP_COMMA_OK */ Some(v) => (Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone()))), true), None => (Arc::new(Mutex::new(Some(0))), false) } };
+    println!("{} {}", format!("{}", { let __v = (*v_local_local.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ok_local_local));
+    let mut ch = GoChannel::<i64>::new_buffered(1 as usize);
+    ch.send(4);
     {
-        let (mut intVal, mut ok) = ({
-        let val = any.clone();
-        let guard = val.borrow();
+    let __go_select_channel_0 = ch.clone();
+    loop {
+        if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
+            let __select_ok = __select_recv.is_some();
+            let got_local_local = match __select_recv { Some(__v) => __v, None => Default::default() };
+            let mut got_local_local = Arc::new(Mutex::new(Some(got_local_local)));
+            println!("{}", format!("{}", { let __v = (*got_local_local.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    }
+    ch.send(5);
+    {
+    let __go_select_channel_0 = ch.clone();
+    loop {
+        if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
+            let __select_ok = __select_recv.is_some();
+            let got_local_local = match __select_recv { Some(__v) => __v, None => Default::default() };
+            let mut ok = Arc::new(Mutex::new(Some(__select_ok)));
+            let mut got_local_local = Arc::new(Mutex::new(Some(got_local_local)));
+            println!("{} {}", format!("{}", { let __v = (*got_local_local.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    }
+    let mut nums_local_local = Arc::new(Mutex::new(Some(vec![1i64, 2i64, 3i64])));
+    println!("{}", format!("{}", sum(nums_local_local.clone())));
+    let mut x_local_local: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(3i64) as Box<dyn Any + Send + Sync>)));
+    {
+        let (mut n_local_local, mut ok) = ({
+        let val = x_local_local.clone();
+        let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<i64>() {
-                (Rc::new(RefCell::new(Some(typed_val.clone()))), true)
+                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
             } else {
-                (Rc::new(RefCell::new(Some(0))), false)
+                (Arc::new(Mutex::new(Some(0))), false)
             }
         } else {
-            (Rc::new(RefCell::new(Some(0))), false)
+            (Arc::new(Mutex::new(Some(0))), false)
         }
     });;
         if ok {
-            print!("asserted as int: {}\n", { let __v = (*intVal.borrow().as_ref().unwrap()).clone(); __v });;
+            println!("{}", format!("{}", { let __v = (*n_local_local.lock().unwrap().as_ref().unwrap()).clone(); __v }));;
         }
     }
-
-        // Change interface value
-    { let new_val = Box::new("hello".to_string()) as Box<dyn Any>; *any.borrow_mut() = Some(new_val); };
-    print!("new interface{{}} value: {}\n", match any.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() });
-    print!("new interface{{}} type: {}\n", match any.borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" });
-
-    {
-        let (mut strVal, mut ok) = ({
-        let val = any.clone();
-        let guard = val.borrow();
-        if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Rc::new(RefCell::new(Some(typed_val.clone()))), true)
-            } else {
-                (Rc::new(RefCell::new(Some(std::string::String::new()))), false)
-            }
-        } else {
-            (Rc::new(RefCell::new(Some(std::string::String::new()))), false)
-        }
-    });;
-        if ok {
-            print!("asserted as string: {}\n", { let __v = (*strVal.borrow().as_ref().unwrap()).clone(); __v });;
-        }
+    let mut ints_local_local = Arc::new(Mutex::new(Some(BTreeMap::<i64, Arc<Mutex<Option<i64>>>>::from([(1i64, Arc::new(Mutex::new(Some(2i64))))]))));
+    for (k_local_local, _) in { let __range_holder = ints_local_local.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        println!("{}", format!("{}", { let __map = { let __map_holder = ints_local_local.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&k_local_local)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     }
+    let mut anys_local_local = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(Box::new(1i64) as Box<dyn Any + Send + Sync>))))]))));
+    for (k_local_local, _) in { let __range_holder = anys_local_local.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        println!("{}", format!("{}", { let __text = match ({ let __map = { let __map_holder = anys_local_local.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&k_local_local)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
+    }
+    let mut f_local_local = Arc::new(Mutex::new(Some(1.5)));
+    print!("{} {}\n", format!("{}", "float64"), format!("{}", { let __type_name = match x_local_local.lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }));
+    const s_local_local: &'static str = "hello";
 
-        // Complex number conversions
-    println!("{}", format!("{}", "\n=== Complex number conversions ===".to_string()));
+    const two_local_local: i64 = 2;
 
-    let mut c64: Rc<RefCell<Option<num::Complex<f32>>>> = Rc::new(RefCell::new(Some(num::Complex::<f32>::new(3.0 as f32, 4.0 as f32))));
-    let mut c128: Rc<RefCell<Option<num::Complex<f64>>>> = Rc::new(RefCell::new(Some({ let __z = (*c64.borrow().as_ref().unwrap()); num::Complex::<f64>::new(__z.re as f64, __z.im as f64) })));
-
-    print!("complex64: {}\n", { let __complex = (*c64.borrow().as_ref().unwrap()); let __im = go_float_string(__complex.im as f64, true); format!("({}{}{}i)", go_float_string(__complex.re as f64, true), if __im.starts_with('-') || __im.starts_with('+') { "" } else { "+" }, __im) });
-    print!("complex128: {}\n", { let __complex = (*c128.borrow().as_ref().unwrap()); let __im = go_float_string(__complex.im as f64, false); format!("({}{}{}i)", go_float_string(__complex.re as f64, false), if __im.starts_with('-') || __im.starts_with('+') { "" } else { "+" }, __im) });
-
-        // Extract real and imaginary parts
-    let mut real = Rc::new(RefCell::new(Some({ let __part = (*c128.borrow().as_ref().unwrap()).re; __part })));
-    let mut imag = Rc::new(RefCell::new(Some({ let __part = (*c128.borrow().as_ref().unwrap()).im; __part })));
-    print!("real part: {:.2}\n", { let __v = (*real.borrow().as_ref().unwrap()).clone(); __v });
-    print!("imaginary part: {:.2}\n", { let __v = (*imag.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Create complex from parts
-    let mut newComplex = Rc::new(RefCell::new(Some(num::Complex::new((*real.borrow().as_ref().unwrap()) as f64, (*imag.borrow().as_ref().unwrap()) as f64))));
-    print!("reconstructed: {}\n", { let __complex = (*newComplex.borrow().as_ref().unwrap()); let __im = go_float_string(__complex.im as f64, false); format!("({}{}{}i)", go_float_string(__complex.re as f64, false), if __im.starts_with('-') || __im.starts_with('+') { "" } else { "+" }, __im) });
-
-        // Overflow demonstration (be careful!)
-    println!("{}", format!("{}", "\n=== Overflow examples ===".to_string()));
-
-    let mut bigInt: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(1000000)));
-    let mut smallInt: Rc<RefCell<Option<i8>>> = Rc::new(RefCell::new(Some((*bigInt.borrow().as_ref().unwrap()) as i8)));
-    print!("int64: {}\n", { let __v = (*bigInt.borrow().as_ref().unwrap()).clone(); __v });
-    print!("int8 (overflow): {}\n", { let __v = (*smallInt.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Precision loss in float conversion
-    let mut preciseFloat: Rc<RefCell<Option<f64>>> = Rc::new(RefCell::new(Some(1.23456789012345)));
-    let mut lessPrec: Rc<RefCell<Option<f32>>> = Rc::new(RefCell::new(Some((*preciseFloat.borrow().as_ref().unwrap()) as f32)));
-    print!("float64: {:.15}\n", { let __v = (*preciseFloat.borrow().as_ref().unwrap()).clone(); __v });
-    print!("float32: {:.15}\n", { let __v = (*lessPrec.borrow().as_ref().unwrap()).clone(); __v });
-
-        // Custom type conversions
-    println!("{}", format!("{}", "\n=== Custom type conversions ===".to_string()));
-
-    type MyInt = Rc<RefCell<Option<i64>>>;
-    type MyString = Rc<RefCell<Option<String>>>;
-
-    let mut mi: MyInt = Rc::new(RefCell::new(Some(MyInt(Rc::new(RefCell::new(Some(42 as i64)))))));
-    let mut regularInt: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some((*(*mi.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64)));
-    let mut backToMyInt: MyInt = Rc::new(RefCell::new(Some(MyInt(Rc::new(RefCell::new(Some((*regularInt.borrow().as_ref().unwrap()) as i64)))))));
-
-    print!("MyInt: {}\n", { let __v = (*mi.borrow().as_ref().unwrap()).clone(); __v });
-    print!("regular int: {}\n", { let __v = (*regularInt.borrow().as_ref().unwrap()).clone(); __v });
-    print!("back to MyInt: {}\n", { let __v = (*backToMyInt.borrow().as_ref().unwrap()).clone(); __v });
-
-    let mut ms: MyString = Rc::new(RefCell::new(Some("hello".to_string())));
-    let mut regularString: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(Some((*(*ms.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()).clone())));
-    let mut backToMyString: MyString = Rc::new(RefCell::new(Some(MyString(Rc::new(RefCell::new(Some((*regularString.borrow().as_ref().unwrap()).clone())))))));
-
-    print!("MyString: {}\n", { let __v = (*ms.borrow().as_ref().unwrap()).clone(); __v });
-    print!("regular string: {}\n", { let __v = (*regularString.borrow().as_ref().unwrap()).clone(); __v });
-    print!("back to MyString: {}\n", { let __v = (*backToMyString.borrow().as_ref().unwrap()).clone(); __v });
+    println!("{} {}", format!("{}", s_local_local), format!("{}", { let __tmp_x = two_local_local; let __tmp_y = 3; __tmp_x * __tmp_y }));
 }
