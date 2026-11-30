@@ -13511,7 +13511,7 @@ func writeDeferFuncLiteralArgumentCapture(out *strings.Builder, arg ast.Expr, ex
 			if _, isLocalConst := localConstants[ident.Name]; !isLocalConst {
 				WriteWrapperPrefix(out)
 				out.WriteString("(*")
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap()).clone()")
 				WriteWrapperSuffix(out)

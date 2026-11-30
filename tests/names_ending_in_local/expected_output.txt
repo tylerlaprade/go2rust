@@ -5,3 +5,6 @@ first a
 5 true
 6
 3
+2
+1
+float64 int

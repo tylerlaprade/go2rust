@@ -2198,7 +2198,7 @@ func writeTypeNameFormatArg(out *strings.Builder, arg ast.Expr) {
 	out.WriteString("(")
 	if ident, ok := arg.(*ast.Ident); ok {
 		if isVarBare(ident.Name) {
-			out.WriteString(ident.Name)
+			out.WriteString(RustIdentForUse(ident))
 		} else {
 			typeInfo := GetTypeInfo()
 			isEmptyInterface := false
@@ -2211,11 +2211,11 @@ func writeTypeNameFormatArg(out *strings.Builder, arg ast.Expr) {
 			}
 			if isEmptyInterface {
 				out.WriteString("&**")
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap()")
 			} else {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap()")
 			}
@@ -5591,7 +5591,7 @@ func writeBorrowedWrappedStdlibArg(out *strings.Builder, arg ast.Expr) {
 
 	out.WriteString("&*")
 	if ident, ok := arg.(*ast.Ident); ok {
-		out.WriteString(ident.Name)
+		out.WriteString(RustIdentForUse(ident))
 	} else {
 		out.WriteString("(")
 		TranspileExpression(out, arg)

@@ -9567,7 +9567,7 @@ func writeInterfaceSliceLiteralElement(out *strings.Builder, elt ast.Expr, elemT
 		if _, isRangeVar := rangeLoopVars[ident.Name]; !isRangeVar {
 			if _, isLocalConst := localConstants[ident.Name]; !isLocalConst {
 				out.WriteString("(*")
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap())")
 				// A struct goes in as Go's copy of it, which shares no
@@ -14284,10 +14284,10 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 				return
 			}
 			if varType == "ref_value" || strings.HasPrefix(varType, "&") {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			} else {
 				out.WriteString("&")
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			}
 			return
 		}
@@ -24460,7 +24460,7 @@ func writePointerHandleTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAss
 			out.WriteString("({\n")
 			out.WriteString("        if let Some(__v) = (*")
 			if ident, ok := indexExpr.X.(*ast.Ident); ok {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			} else {
 				TranspileExpression(out, indexExpr.X)
 			}
@@ -24468,7 +24468,7 @@ func writePointerHandleTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAss
 			out.WriteString(".as_ref().unwrap()).get(")
 			if ident, ok := indexExpr.Index.(*ast.Ident); ok {
 				if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
-					out.WriteString(ident.Name)
+					out.WriteString(RustIdentForUse(ident))
 				} else {
 					out.WriteString("&")
 					TranspileExpression(out, indexExpr.Index)
@@ -24827,7 +24827,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString("({\n")
 			out.WriteString("        if let Some(__v) = (*")
 			if ident, ok := indexExpr.X.(*ast.Ident); ok {
-				out.WriteString(ident.Name)
+				out.WriteString(RustIdentForUse(ident))
 			} else {
 				TranspileExpression(out, indexExpr.X)
 			}
@@ -24835,7 +24835,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString(".as_ref().unwrap()).get(")
 			if ident, ok := indexExpr.Index.(*ast.Ident); ok {
 				if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
-					out.WriteString(ident.Name)
+					out.WriteString(RustIdentForUse(ident))
 				} else {
 					out.WriteString("&")
 					TranspileExpression(out, indexExpr.Index)
