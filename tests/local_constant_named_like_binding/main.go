@@ -23,6 +23,28 @@ func scale(factor int) int {
 	return factor * 2
 }
 
+// result's function literal is a function body of its own.
+var result = func() int {
+	const n = 2
+	for _, n := range []int{1} {
+		return n
+	}
+	return n
+}()
+
+func nConst() int { return 4 }
+
+// constBesideFunction's constant n would be n_const, which is nConst's
+// Rust name, so it takes another.
+func constBesideFunction() int {
+	n := 1
+	fmt.Println(n)
+	{
+		const n = 2
+		return n*10 + nConst()
+	}
+}
+
 func main() {
 	var x any = 3
 	if n, ok := x.(int); ok {
@@ -42,4 +64,6 @@ func main() {
 	}
 	const s = "s"
 	fmt.Println(v, s)
+	fmt.Println(result)
+	fmt.Println(constBesideFunction())
 }

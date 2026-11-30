@@ -741,6 +741,47 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+pub(crate) struct GoGlobal<T> {
+    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,
+}
+unsafe impl<T> Sync for GoGlobal<T> {}
+impl<T> GoGlobal<T> {
+    pub(crate) const fn new() -> Self {
+        Self { value: std::cell::UnsafeCell::new(None) }
+    }
+    fn handle(&'static self) -> &'static std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        unsafe { (*self.value.get()).get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(None))) }
+    }
+    pub(crate) fn borrow(&'static self) -> &'static Option<T> {
+        unsafe { &*self.handle().as_ptr() }
+    }
+    pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {
+        unsafe { &mut *self.handle().as_ptr() }
+    }
+    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {
+        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))
+    }
+    pub(crate) fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        self.handle().clone()
+    }
+}
+
+pub(crate) static result_1: GoGlobal<i64> = GoGlobal::new();
+
+
+fn __go_init_globals() {
+    *result_1.borrow_mut() = Some(0);
+    *result_1.borrow_mut() = Some({ let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
+        const n_const_: i64 = 2;
+
+        for n in vec![1i64].iter().copied() {
+        return n;
+    }
+        2
+    }) as Rc<dyn Fn() -> i64>))); let __f: Rc<dyn Fn() -> i64> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() });
+}
+
+
 pub fn count(n: Rc<RefCell<Option<i64>>>) -> i64 {
     const total_const: i64 = 3;
 
@@ -760,8 +801,25 @@ pub fn scale(factor: Rc<RefCell<Option<i64>>>) -> i64 {
     (*factor.borrow().as_ref().unwrap()) * 2
 }
 
+pub fn n_const() -> i64 {
+    4
+}
+
+/// constBesideFunction's constant n would be n_const, which is nConst's
+/// Rust name, so it takes another.
+pub fn const_beside_function() -> i64 {
+    let mut n = Rc::new(RefCell::new(Some(1i64)));
+    println!("{}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }));
+    {
+        const n_const__: i64 = 2;
+
+        return 20 + n_const();
+    }
+}
+
 fn main() {
     go_install_panic_exit();
+    __go_init_all();
     let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(3i64) as Box<dyn Any>)));
     {
         let (mut n, mut ok) = ({
@@ -781,9 +839,9 @@ fn main() {
             println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", ok));;
         }
     }
-    const n_const: i64 = 2;
+    const n_const___: i64 = 2;
 
-    println!("{}", format!("{}", n_const * 3));
+    println!("{}", format!("{}", n_const___ * 3));
     println!("{} {}", format!("{}", count(Rc::new(RefCell::new(Some(0))))), format!("{}", count(Rc::new(RefCell::new(Some(4))))));
     println!("{} {}", format!("{}", scale(Rc::new(RefCell::new(Some(-5))))), format!("{}", scale(Rc::new(RefCell::new(Some(5))))));
     for v in vec![1i64, 2i64].iter().copied() {
@@ -811,4 +869,13 @@ fn main() {
     const s_const: &'static str = "s";
 
     println!("{} {}", format!("{}", v_const), format!("{}", s_const));
+    println!("{}", format!("{}", { let __v = (*result_1.borrow().as_ref().unwrap()).clone(); __v }));
+    println!("{}", format!("{}", const_beside_function()));
+}
+
+pub(crate) fn __go_init_all() {
+    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    __GO_INIT_ONCE.call_once(|| {
+        self::__go_init_globals();
+    });
 }
