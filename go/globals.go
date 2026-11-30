@@ -142,6 +142,39 @@ func RegisterTypeDefinitionUnderlyingType(name string, typ types.Type) {
 	}
 }
 
+// shadowTypeName readies the registrations of name for a type declared in a
+// block that another type of its name outside the block is registered under
+// too, and returns the function that puts the outer type's back. Inside the
+// block the name is not the package-level type another file of the package
+// declares.
+func shadowTypeName(name string) func() {
+	restoreDefinition := saveMapEntry(currentTypeDefinitions(), name)
+	restoreUnderlyingType := saveMapEntry(currentTypeDefinitionUnderlyingTypes(), name)
+	restoreModuleName := func() {}
+	if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && ctx.Package.TypeModuleNames != nil {
+		restoreModuleName = saveMapEntry(ctx.Package.TypeModuleNames, name)
+		delete(ctx.Package.TypeModuleNames, name)
+	}
+	return func() {
+		restoreDefinition()
+		restoreUnderlyingType()
+		restoreModuleName()
+	}
+}
+
+// saveMapEntry returns a function that puts m's entry for key back as it is
+// now, or deletes it if there is none.
+func saveMapEntry[V any](m map[string]V, key string) func() {
+	value, had := m[key]
+	return func() {
+		if had {
+			m[key] = value
+		} else {
+			delete(m, key)
+		}
+	}
+}
+
 func LookupTypeDefinition(name string) (string, bool) {
 	underlying, ok := currentTypeDefinitions()[name]
 	return underlying, ok

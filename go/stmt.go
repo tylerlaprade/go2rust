@@ -2357,9 +2357,7 @@ func writeUnwrappedRangeTarget(out *strings.Builder, expr ast.Expr) {
 }
 
 // definedIntegerIsNewtype reports whether typ, a defined integer type, is a
-// Rust newtype: one declared in a package, or in a function and hoisted out
-// of it. A function's type that is not hoisted, as one named like a package
-// function, is an alias of the integer.
+// Rust newtype: one declared in a package, or in a function.
 func definedIntegerIsNewtype(typ types.Type) bool {
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok || named.Obj() == nil {
@@ -2369,7 +2367,7 @@ func definedIntegerIsNewtype(typ types.Type) bool {
 	if obj.Pkg() == nil || obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope() {
 		return true
 	}
-	return localScalarTypeIsHoisted(obj)
+	return isLocalScalarNewtype(obj)
 }
 
 func writeIntegerRangeLimit(out *strings.Builder, expr ast.Expr) {
@@ -17569,7 +17567,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The rest of the translation treats a defined
 							// array, slice or map type as its newtype, as at
 							// package level, so it is declared the same way.
-							if localScalarTypeIsHoisted(GetTypeInfo().info.Defs[typeSpec.Name]) {
+							if obj := GetTypeInfo().info.Defs[typeSpec.Name]; isLocalScalarNewtype(obj) {
 								// A defined basic type is looked up as a
 								// package-level one is, len(n) of a Name,
 								// and declared at the top level, where the
@@ -17580,8 +17578,23 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								// type Count int.
 								hoisted := *typeSpec
 								hoisted.Type = hoistedLocalScalarTypeExpr(typeSpec)
+								if vt := GetVarTable(); vt != nil && !localScalarTypeIsHoisted(obj) {
+									// Its name is another type's outside
+									// the block, which takes it back there.
+									vt.OnScopeExit(shadowTypeName(hoisted.Name.Name))
+								}
 								registerTypeDefinitionForTypeExpr(hoisted.Name.Name, hoisted.Type)
-								hoistLocalTypeDecl(&hoisted, genDecl)
+								if localScalarTypeIsHoisted(obj) {
+									hoistLocalTypeDecl(&hoisted, genDecl)
+									continue
+								}
+								// Another type of the package has its
+								// name, type T int in two functions, so
+								// it is declared in a module of its own,
+								// which the function imports from (#490).
+								out.WriteString("#[allow(unused_imports)] use self::")
+								out.WriteString(hoistLocalTypeDeclInModule(&hoisted, genDecl, obj))
+								out.WriteString("::*;")
 								continue
 							}
 							TranspileTypeDecl(out, typeSpec, genDecl)
@@ -21285,9 +21298,8 @@ func localNamedCollectionTypeNeedsNewtype(typeSpec *ast.TypeSpec) bool {
 	case *types.Array, *types.Slice, *types.Map:
 	case *types.Basic:
 		// type MyInt int in a function is a newtype too, as the rest of
-		// the translation writes its literals, conversions and reads,
-		// when its name is the package's only one.
-		return localScalarTypeIsHoisted(obj)
+		// the translation writes its literals, conversions and reads.
+		return isLocalScalarNewtype(obj)
 	default:
 		return false
 	}

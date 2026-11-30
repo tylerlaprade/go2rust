@@ -4502,7 +4502,7 @@ func registerFunctionLocalTypeModuleNames(pkgState *PackageState, fn *ast.FuncDe
 		return
 	}
 	if pkgState.LocalTypeModuleNames == nil {
-		pkgState.LocalTypeModuleNames = make(map[string]string)
+		pkgState.LocalTypeModuleNames = make(map[token.Pos]string)
 	}
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		genDecl, ok := n.(*ast.GenDecl)
@@ -4511,7 +4511,7 @@ func registerFunctionLocalTypeModuleNames(pkgState *PackageState, fn *ast.FuncDe
 		}
 		for _, spec := range genDecl.Specs {
 			if typeSpec, ok := spec.(*ast.TypeSpec); ok && typeSpec.Name != nil {
-				pkgState.LocalTypeModuleNames[typeSpec.Name.Name] = moduleName
+				pkgState.LocalTypeModuleNames[typeSpec.Name.Pos()] = moduleName
 			}
 		}
 		return true

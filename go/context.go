@@ -50,10 +50,11 @@ type PackageState struct {
 	TypeDefinitionUnderlyingTypes map[string]types.Type
 	TypeAliases                   map[string]bool
 	TypeModuleNames               map[string]string
-	// LocalTypeModuleNames maps the name of a type declared in a function
-	// body to the module of the function's file, for the function-local
-	// defined basic types hoisted to that module's top level.
-	LocalTypeModuleNames          map[string]string
+	// LocalTypeModuleNames maps the position of the name of a type
+	// declared in a function body to the module of the function's file,
+	// for the function-local defined basic types hoisted to that module's
+	// top level. Two such types can share a name.
+	LocalTypeModuleNames          map[token.Pos]string
 	MethodDeclModuleNames         map[*ast.FuncDecl]string
 	FunctionTypeAliases           map[string]bool
 	FunctionTypeAliasBoxTypes     map[string]string
@@ -1220,13 +1221,11 @@ func functionLocalStructRustType(named *types.Named) (string, bool) {
 
 var localScalarTypeNameCounts = map[*types.Info]map[string]int{}
 
-// localScalarTypeIsHoisted reports whether obj is a defined basic type
-// declared in a function that is written at the top level as a newtype,
-// as a package-level one is: type Count int in main. Only a name no other
-// type of the package has, in any scope, is hoisted, so the one top-level
-// name stands for one go/types declaration; another stays an alias in its
-// function.
-func localScalarTypeIsHoisted(obj types.Object) bool {
+// isLocalScalarNewtype reports whether obj is a defined basic type declared
+// in a function, type Count int in main. It is a newtype, as a
+// package-level one is: written at the top level when it is hoisted, and
+// in its function otherwise.
+func isLocalScalarNewtype(obj types.Object) bool {
 	typeName, ok := obj.(*types.TypeName)
 	if !ok || typeName.IsAlias() || typeName.Pkg() == nil || typeName.Parent() == nil || typeName.Parent() == typeName.Pkg().Scope() {
 		return false
@@ -1236,9 +1235,20 @@ func localScalarTypeIsHoisted(obj types.Object) bool {
 		return false
 	}
 	basic, ok := named.Underlying().(*types.Basic)
-	if !ok || basic.Kind() == types.UnsafePointer || basic.Info()&types.IsUntyped != 0 {
+	return ok && basic.Kind() != types.UnsafePointer && basic.Info()&types.IsUntyped == 0
+}
+
+// localScalarTypeIsHoisted reports whether obj is a defined basic type
+// declared in a function that is written at the top level as a newtype,
+// as a package-level one is: type Count int in main. Only a name no other
+// type of the package has, in any scope, is hoisted, so the one top-level
+// name stands for one go/types declaration; another is declared in a
+// module of its own (localScalarTypeModuleName).
+func localScalarTypeIsHoisted(obj types.Object) bool {
+	if !isLocalScalarNewtype(obj) {
 		return false
 	}
+	typeName := obj.(*types.TypeName)
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil {
 		return false
@@ -1439,13 +1449,17 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 	if _, ok := named.Underlying().(*types.Interface); ok {
 		return "", false
 	}
-	if localScalarTypeIsHoisted(named.Obj()) {
+	if isLocalScalarNewtype(named.Obj()) {
 		// A defined basic type declared in a function is hoisted to the
 		// top level of its file's module, by whose path the package
-		// helpers name it.
+		// helpers name it, in a module of its own there when another type
+		// of the package has its name.
 		rustType := goTypesTypeToRust(named)
+		if !localScalarTypeIsHoisted(named.Obj()) {
+			rustType = localScalarTypeModuleName(named.Obj()) + "::" + rustType
+		}
 		if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && ctx.UsePackageHelpers {
-			if moduleName := ctx.Package.LocalTypeModuleNames[named.Obj().Name()]; moduleName != "" {
+			if moduleName := ctx.Package.LocalTypeModuleNames[named.Obj().Pos()]; moduleName != "" {
 				return "crate::" + moduleName + "::" + rustType, true
 			}
 		}
@@ -1498,6 +1512,11 @@ func currentPackageHelperRustTypePath(named *types.Named, rustType string) (stri
 	}
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg {
+		return "", false
+	}
+	if named.Obj().Parent() != named.Obj().Pkg().Scope() {
+		// A type declared in a function is not the package-level one of
+		// its name, which another file may declare.
 		return "", false
 	}
 	typeName := named.Obj().Name()
