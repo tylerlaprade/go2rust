@@ -8101,6 +8101,12 @@ func pointerIdentityField(typ types.Type) (string, bool) {
 	if typeInfo == nil || (named.Obj().Pkg() != typeInfo.pkg && isStubBackedStdlibPackagePath(named.Obj().Pkg().Path())) {
 		return "", false
 	}
+	if _, ok := named.Underlying().(*types.Array); ok && named.Obj().Pkg() == typeInfo.pkg {
+		// A defined array's newtype holds the array's cell. A pointer
+		// converted from another defined array type, as (*B)(p), is a new
+		// handle around that same cell: the same Go pointer.
+		return "0", true
+	}
 	st, ok := named.Underlying().(*types.Struct)
 	if !ok {
 		return "", false

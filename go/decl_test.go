@@ -2381,6 +2381,28 @@ func main() {
 	}
 }
 
+func TestConvertedNamedArrayPointersCompareByTheirArray(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type pageBits [2]uint64
+
+type pallocBits pageBits
+
+func main() {
+	var p pallocBits
+	q := (*pageBits)(&p)
+	r := (*pageBits)(&p)
+	fmt.Println(q == r)
+}
+`)
+
+	if !strings.Contains(rust, "Rc::as_ptr(&__v.0) as *const () as usize") {
+		t.Fatalf("two conversions of &p should compare by the array cell they share:\n%s", rust)
+	}
+}
+
 func TestNamedMapTypeDefinitionUsesFormatMapDisplay(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 

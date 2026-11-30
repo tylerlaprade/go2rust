@@ -76,6 +76,10 @@ func main() {
 	qp := (*pageBits)(pp)
 	qp.set(9)
 	fmt.Println(p.has(9))
+	// Two conversions of one pointer, and a conversion back, are the same
+	// pointer.
+	rp := (*pageBits)(pp)
+	fmt.Println(qp == rp, (*pallocBits)(qp) == pp, qp == &q)
 	var np *pallocBits
 	fmt.Println((*pageBits)(np) == nil)
 }
