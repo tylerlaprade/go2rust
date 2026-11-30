@@ -6372,6 +6372,12 @@ func writeMapKeyExpressionWithType(out *strings.Builder, expr ast.Expr, keyType 
 	if keyType != nil && writeStdlibInterfaceComparableConversion(out, expr, keyType) {
 		return
 	}
+	if keyType != nil && isEmptyInterfaceType(keyType) {
+		// m[k] = v of a map[any]V: the key is the value the interface
+		// holds, a pointer and a rune too (#440).
+		writeAnyMapKey(out, expr)
+		return
+	}
 	if writeRangeCharMapKey(out, expr, keyType, "", "") {
 		return
 	}
@@ -6417,15 +6423,6 @@ func writeMapKeyExpressionWithType(out *strings.Builder, expr ast.Expr, keyType 
 	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsPointer(expr) {
 		writePointerKeyFromCell(out, goPtrKeyHelperNameForType(typeInfo.GetType(expr)), expr)
 		return
-	}
-	if keyType != nil {
-		if isEmptyInterfaceType(keyType) {
-			NeedGoPtrKey()
-			out.WriteString("GoLocalPtrKey::new(")
-			TranspileExpressionContext(out, expr, LValue)
-			out.WriteString(".clone())")
-			return
-		}
 	}
 	if keyType != nil && writeMapKeyForExpectedType(out, expr, keyType) {
 		return
@@ -6479,6 +6476,11 @@ func mapAssignmentKeyRequiresTypeDrivenConversion(keyType types.Type) bool {
 
 func mapAssignmentKeyNeedsClone(ident *ast.Ident, keyType types.Type, rhs ast.Expr) bool {
 	if ident == nil || rhs == nil || ident.Name == "_" || ident.Name == "nil" {
+		return false
+	}
+	if keyType != nil && isEmptyInterfaceType(keyType) {
+		// A map[any] key is a GoAnyKey around a boxed copy of the value,
+		// which writeMapKeyExpressionWithType writes.
 		return false
 	}
 	if isCopyTypeExpression(ident) || !isCloneableNonPointerExpr(ident) {

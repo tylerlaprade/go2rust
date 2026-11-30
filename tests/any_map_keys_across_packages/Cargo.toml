@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_anymapkeys_lib",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "any_map_keys_across_packages"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "any_map_keys_across_packages"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_anymapkeys_lib = { path = "vendor/example_com_anymapkeys_lib" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
