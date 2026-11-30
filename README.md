@@ -134,6 +134,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Type switches over temporary call results | ✅ |
 | **`chan` - Channel types** | ✅ |
 | └ Channel struct fields with nil checks, send/receive, `len`, and `cap` | ✅ |
+| └ Nil and closed channels: blocking on nil, panics on a closed send or a bad close, blocked senders panic on close | ✅ |
+| └ `select` probes that don't wait on a receive blocked on the same channel | ✅ |
 | └ Package-level channel globals initialized with `make` | ✅ |
 | └ Channels of funcs: send function literals, named functions, method values and nil; receive, range and select callable func values | ✅ |
 | └ Channels of maps carry the map itself: the receiver shares the sent map, and a nil map, or a receive from a closed channel once its buffer is drained, gives a nil map, through receives, comma-ok, `range`, `select` and every target a received map is stored in (#346) | ✅ |

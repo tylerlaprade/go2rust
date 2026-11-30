@@ -25,7 +25,7 @@ func check(e any, want chan int) (chan int, bool) {
 	if !strings.Contains(rust, "(<GoChannel<i64>>::default(), false)") {
 		t.Fatalf("failed comma-ok assertion to a channel should yield a nil channel:\n%s", rust)
 	}
-	if !strings.Contains(rust, "impl<T> PartialEq for GoChannel<T>") || !strings.Contains(rust, "std::sync::Arc::ptr_eq(&self.rx, &other.rx)") {
+	if !strings.Contains(rust, "impl<T> PartialEq for GoChannel<T>") || !strings.Contains(rust, "std::sync::Arc::ptr_eq(&self.shared, &other.shared)") {
 		t.Fatalf("channel equality should compare the shared channel handle:\n%s", rust)
 	}
 }
