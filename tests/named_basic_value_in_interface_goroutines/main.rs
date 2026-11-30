@@ -877,35 +877,66 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+struct GoChannelState<T> {
+    // The values sent and not yet received. An unbuffered channel holds
+    // the values of the senders blocked on it, each until a receiver takes
+    // it.
+    queue: std::collections::VecDeque<T>,
+    closed: bool,
+    // The receivers blocked in recv, which an unbuffered send in a select
+    // can hand its value to.
+    receivers_waiting: usize,
+    // How many values were sent and received, for an unbuffered sender to
+    // see that its value was taken.
+    sent: u64,
+    taken: u64,
+}
+
+struct GoChannelShared<T> {
+    state: std::sync::Mutex<GoChannelState<T>>,
+    changed: std::sync::Condvar,
+}
+
 struct GoChannel<T> {
-    tx: std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::SyncSender<T>>>>,
-    rx: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<T>>>,
-    is_nil: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    len: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    shared: std::sync::Arc<GoChannelShared<T>>,
+    is_nil: bool,
     capacity: usize,
 }
 
 impl<T> GoChannel<T> {
     fn new() -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(0);
-        GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: 0,
-        }
+        Self::with_capacity(0, false)
     }
 
     fn new_buffered(cap: usize) -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(cap);
+        Self::with_capacity(cap, false)
+    }
+
+    fn with_capacity(capacity: usize, is_nil: bool) -> Self {
         GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: cap,
+            shared: std::sync::Arc::new(GoChannelShared {
+                state: std::sync::Mutex::new(GoChannelState {
+                    queue: std::collections::VecDeque::new(),
+                    closed: false,
+                    receivers_waiting: 0,
+                    sent: 0,
+                    taken: 0,
+                }),
+                changed: std::sync::Condvar::new(),
+            }),
+            is_nil,
+            capacity,
         }
+    }
+
+    // The channel's state. A panic while it was held, as a send on a
+    // closed channel that a goroutine recovers from, leaves it usable.
+    fn state(&self) -> std::sync::MutexGuard<'_, GoChannelState<T>> {
+        self.shared.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn wait<'a>(&'a self, guard: std::sync::MutexGuard<'a, GoChannelState<T>>) -> std::sync::MutexGuard<'a, GoChannelState<T>> {
+        self.shared.changed.wait(guard).unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     // A send or a receive on the nil channel blocks forever, as in Go.
@@ -919,89 +950,121 @@ impl<T> GoChannel<T> {
         if self.is_nil() {
             Self::block_forever();
         }
-        let tx = self.tx.lock().unwrap().clone();
-        match tx {
-            Some(tx) => {
-                if tx.send(val).is_ok() && self.capacity > 0 {
-                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                }
+        let mut state = self.state();
+        if self.capacity > 0 {
+            // A buffered send waits for room, and panics if the channel
+            // is closed meanwhile.
+            while !state.closed && state.queue.len() >= self.capacity {
+                state = self.wait(state);
             }
-            None => panic!("send on closed channel"),
+            if state.closed {
+                drop(state);
+                panic!("send on closed channel");
+            }
+            state.queue.push_back(val);
+            state.sent += 1;
+            drop(state);
+            self.shared.changed.notify_all();
+            return;
+        }
+        // An unbuffered send completes when a receiver takes its value. A
+        // close before that takes the value back, and the send panics.
+        if state.closed {
+            drop(state);
+            panic!("send on closed channel");
+        }
+        state.queue.push_back(val);
+        state.sent += 1;
+        let ticket = state.sent;
+        self.shared.changed.notify_all();
+        while state.taken < ticket && !state.closed {
+            state = self.wait(state);
+        }
+        if state.taken < ticket {
+            drop(state);
+            panic!("send on closed channel");
         }
     }
 
-    // A select case's send, or a ticker's: false for the nil channel or a
-    // full one, which aren't ready. A closed channel is ready, and sending
-    // on it panics.
+    // A select case's send, or a ticker's: false for the nil channel, a
+    // full buffered one or an unbuffered one with no receiver waiting,
+    // which aren't ready. A closed channel is ready, and sending on it
+    // panics.
     fn try_send(&self, val: T) -> bool {
         if self.is_nil() {
             return false;
         }
-        let tx = self.tx.lock().unwrap().clone();
-        match tx {
-            Some(tx) => {
-                if tx.try_send(val).is_ok() {
-                    if self.capacity > 0 {
-                        self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    }
-                    true
-                } else {
-                    false
-                }
-            }
-            None => panic!("send on closed channel"),
+        let mut state = self.state();
+        if state.closed {
+            drop(state);
+            panic!("send on closed channel");
         }
+        let ready = if self.capacity > 0 {
+            state.queue.len() < self.capacity
+        } else {
+            state.receivers_waiting > state.queue.len()
+        };
+        if !ready {
+            return false;
+        }
+        state.queue.push_back(val);
+        state.sent += 1;
+        drop(state);
+        self.shared.changed.notify_all();
+        true
+    }
+
+    // Takes the next value, if there is one.
+    fn take(&self, state: &mut GoChannelState<T>) -> Option<T> {
+        let value = state.queue.pop_front()?;
+        state.taken += 1;
+        self.shared.changed.notify_all();
+        Some(value)
     }
 
     fn recv(&self) -> Option<T> {
         if self.is_nil() {
             Self::block_forever();
         }
-        let value = self.rx.lock().unwrap().recv().ok();
-        if value.is_some() && self.capacity > 0 {
-            let _ = self.len.fetch_update(
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-                |__go_current| __go_current.checked_sub(1),
-            );
+        let mut state = self.state();
+        state.receivers_waiting += 1;
+        self.shared.changed.notify_all();
+        loop {
+            if let Some(value) = self.take(&mut state) {
+                state.receivers_waiting -= 1;
+                return Some(value);
+            }
+            if state.closed {
+                state.receivers_waiting -= 1;
+                return None;
+            }
+            state = self.wait(state);
         }
-        value
     }
 
     fn try_recv(&self) -> Option<T> {
         if self.is_nil() {
             return None;
         }
-        let value = self.rx.lock().unwrap().try_recv().ok();
-        if value.is_some() && self.capacity > 0 {
-            let _ = self.len.fetch_update(
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-                |__go_current| __go_current.checked_sub(1),
-            );
-        }
-        value
+        let mut state = self.state();
+        self.take(&mut state)
     }
 
     // A select case's receive: Some(Some(v)) for a value, Some(None) when
     // the channel is closed and drained, None when nothing is ready yet.
+    // It never waits on a receive blocked on the channel.
     fn try_recv_select(&self) -> Option<Option<T>> {
         if self.is_nil() {
             return None;
         }
-        match self.rx.lock().unwrap().try_recv() {
-            Ok(value) => {
-                if self.capacity > 0 {
-                    let _ = self.len.fetch_update(
-                        std::sync::atomic::Ordering::SeqCst,
-                        std::sync::atomic::Ordering::SeqCst,
-                        |__go_current| __go_current.checked_sub(1),
-                    );
-                }
-                Some(Some(value))
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
-            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+        let mut state = self.state();
+        if let Some(value) = self.take(&mut state) {
+            return Some(Some(value));
+        }
+        if state.closed {
+            Some(None)
+        } else {
+            None
         }
     }
 
@@ -1009,17 +1072,31 @@ impl<T> GoChannel<T> {
         if self.is_nil() {
             panic!("close of nil channel");
         }
-        if self.tx.lock().unwrap().take().is_none() {
+        let mut state = self.state();
+        if state.closed {
+            drop(state);
             panic!("close of closed channel");
         }
+        state.closed = true;
+        if self.capacity == 0 {
+            // The values of blocked unbuffered senders were never
+            // received; their sends panic.
+            state.queue.clear();
+        }
+        drop(state);
+        self.shared.changed.notify_all();
     }
 
     fn is_nil(&self) -> bool {
-        self.is_nil.load(std::sync::atomic::Ordering::SeqCst)
+        self.is_nil
     }
 
     fn len(&self) -> usize {
-        self.len.load(std::sync::atomic::Ordering::SeqCst)
+        if self.capacity == 0 {
+            0
+        } else {
+            self.state().queue.len()
+        }
     }
 
     fn capacity(&self) -> usize {
@@ -1030,10 +1107,8 @@ impl<T> GoChannel<T> {
 impl<T> Clone for GoChannel<T> {
     fn clone(&self) -> Self {
         GoChannel {
-            tx: self.tx.clone(),
-            rx: self.rx.clone(),
-            is_nil: self.is_nil.clone(),
-            len: self.len.clone(),
+            shared: self.shared.clone(),
+            is_nil: self.is_nil,
             capacity: self.capacity,
         }
     }
@@ -1041,14 +1116,7 @@ impl<T> Clone for GoChannel<T> {
 
 impl<T> Default for GoChannel<T> {
     fn default() -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(0);
-        GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: 0,
-        }
+        Self::with_capacity(0, true)
     }
 }
 
@@ -1062,7 +1130,7 @@ impl<T> std::fmt::Debug for GoChannel<T> {
 // them in Go, or both nil.
 impl<T> PartialEq for GoChannel<T> {
     fn eq(&self, other: &Self) -> bool {
-        (self.is_nil() && other.is_nil()) || std::sync::Arc::ptr_eq(&self.rx, &other.rx)
+        (self.is_nil() && other.is_nil()) || std::sync::Arc::ptr_eq(&self.shared, &other.shared)
     }
 }
 

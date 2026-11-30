@@ -20,7 +20,7 @@ var helperBindingNames = map[string]bool{
 	"c3": true, "call": true, "callback": true, "cancel": true,
 	"cancel_cancelled": true, "cancel_done": true, "cancel_err": true,
 	"cancelled": true, "candidate": true, "candidate_text": true,
-	"candidates": true, "cap": true, "capture": true, "cell": true, "ch": true,
+	"candidates": true, "cap": true, "capacity": true, "capture": true, "cell": true, "ch": true,
 	"channel": true, "char": true, "chars": true, "child": true, "chunk": true,
 	"clean_path": true, "cleaned": true, "clone_value": true, "closed": true,
 	"cmd_env": true, "code": true, "command": true, "component": true,
