@@ -478,6 +478,13 @@ impl std::fmt::Display for callerError {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
     }
 }
+impl PartialEq for callerError {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.message.lock().unwrap().as_ref().cloned() }; let __right = { other.message.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
 
 
 #[derive(Debug, Clone)]

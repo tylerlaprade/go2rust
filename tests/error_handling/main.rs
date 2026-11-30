@@ -845,17 +845,24 @@ fn go_errors_unwrap(err: Option<Rc<dyn StdError>>) -> Option<Rc<dyn StdError>> {
     stack.pop()
 }
 
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<CustomError>(), target.downcast_ref::<CustomError>()) { return __a == __b; }
+    false
+}
+
 // Two errors are the same error when they point to the same value, as ==
 // on two errors is written.
 fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>) -> bool {
     match (err, target) {
         (None, None) => true,
-        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target)),
+        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target) || go_error_value_eq(e, &target)),
         _ => false,
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CustomError {
     pub code: Rc<RefCell<Option<i64>>>,
     pub message: Rc<RefCell<Option<String>>>,

@@ -860,6 +860,11 @@ impl std::fmt::Display for alphaErr {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
     }
 }
+impl PartialEq for alphaErr {
+    fn eq(&self, other: &Self) -> bool {
+        true
+    }
+}
 
 
 #[derive(Debug, Clone, Default)]
@@ -876,6 +881,11 @@ impl betaErr {
 impl std::fmt::Display for betaErr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
+    }
+}
+impl PartialEq for betaErr {
+    fn eq(&self, other: &Self) -> bool {
+        true
     }
 }
 
@@ -896,6 +906,11 @@ impl std::fmt::Display for gammaErr {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
     }
 }
+impl PartialEq for gammaErr {
+    fn eq(&self, other: &Self) -> bool {
+        true
+    }
+}
 
 
 #[derive(Debug, Clone, Default)]
@@ -912,6 +927,11 @@ impl deltaErr {
 impl std::fmt::Display for deltaErr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
+    }
+}
+impl PartialEq for deltaErr {
+    fn eq(&self, other: &Self) -> bool {
+        true
     }
 }
 

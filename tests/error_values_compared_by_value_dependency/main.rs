@@ -132,8 +132,8 @@ fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     false
 }
 
-// Two errors are the same error when they point to the same value, or hold
-// equal values of a comparable error type, as == compares two errors.
+// Two errors are the same error when they point to the same value, as ==
+// on two errors is written.
 fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>) -> bool {
     match (err, target) {
         (None, None) => true,

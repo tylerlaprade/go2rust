@@ -129,11 +129,38 @@ func comparableValueErrorStructTypes() map[string]bool {
 		if !ok || named.TypeParams().Len() > 0 {
 			continue
 		}
-		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Implements(named, errorIface) && types.Comparable(named) {
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Implements(named, errorIface) && types.Comparable(named) && !typeHoldsInterface(named, nil) {
 			names[name] = true
 		}
 	}
 	return names
+}
+
+// typeHoldsInterface reports whether a value of typ holds an interface, as
+// a struct embedding error does. Go compares such a struct by the dynamic
+// values its interfaces hold, which its Rust struct has no equality for,
+// so errors.Is still compares it as the same error only.
+func typeHoldsInterface(typ types.Type, seen map[types.Type]bool) bool {
+	if seen == nil {
+		seen = map[types.Type]bool{}
+	}
+	if seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	switch t := types.Unalias(typ).Underlying().(type) {
+	case *types.Interface:
+		return true
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if typeHoldsInterface(t.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	case *types.Array:
+		return typeHoldsInterface(t.Elem(), seen)
+	}
+	return false
 }
 
 func writeErrorValueEqualityArmsForPackage(arms *strings.Builder, pkg *types.Package, current bool) {
@@ -152,7 +179,7 @@ func writeErrorValueEqualityArmsForPackage(arms *strings.Builder, pkg *types.Pac
 		case *types.Interface, *types.Pointer:
 			continue
 		}
-		if !types.Implements(named, errorIface) || !types.Comparable(named) {
+		if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) {
 			continue
 		}
 		rustType := goTypesTypeToRust(named)
@@ -307,8 +334,8 @@ fn go_errors_unwrap(err: Option<ERR>) -> Option<ERR> {
 USER_ARMS    stack.pop()
 }
 ` + nativeIs + valueEq + `
-// Two errors are the same error when they point to the same value, or hold
-// equal values of a comparable error type, as == compares two errors.
+// Two errors are the same error when they point to the same value, as ==
+// on two errors is written.
 fn go_errors_is(err: Option<ERR>, target: Option<ERR>) -> bool {
     match (err, target) {
         (None, None) => true,
