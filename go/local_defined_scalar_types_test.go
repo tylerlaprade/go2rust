@@ -432,6 +432,21 @@ func main() {
 	}
 }
 
+func TestLocalConstantNamedLocalUsesItsRename(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	const s_local = "hello"
+	fmt.Println(s_local)
+}
+`)
+	if regexp.MustCompile(`\bs_local\b`).MatchString(rust) || !strings.Contains(rust, "s_local_local") {
+		t.Fatalf("the constant s_local and its use should both be s_local_local:\n%s", rust)
+	}
+}
+
 func TestLocalTypeNamedLikeRuntimeHelperIsRenamed(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 

@@ -8406,8 +8406,9 @@ func transpileConstDeclWithCase(out *strings.Builder, genDecl *ast.GenDecl, toUp
 					registerPackageConstant(name.Name, constType)
 					registerPackageConstantTypeName(name.Name, constTypeName)
 				} else {
-					// Keep original name for local constants
-					constName = name.Name
+					// A local constant takes the name its uses write,
+					// s_local_local for a constant named s_local.
+					constName = RustLocalIdent(name.Name)
 					// Track local constants with their actual type
 					localConstants[name.Name] = constType
 				}

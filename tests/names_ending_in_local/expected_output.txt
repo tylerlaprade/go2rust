@@ -8,3 +8,4 @@ first a
 2
 1
 float64 int
+hello 6

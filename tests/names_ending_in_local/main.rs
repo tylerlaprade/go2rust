@@ -1179,4 +1179,9 @@ fn main() {
     }
     let mut f_local_local = Arc::new(Mutex::new(Some(1.5)));
     print!("{} {}\n", format!("{}", "float64"), format!("{}", { let __type_name = match x_local_local.lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }));
+    const s_local_local: &'static str = "hello";
+
+    const two_local_local: i64 = 2;
+
+    println!("{} {}", format!("{}", s_local_local), format!("{}", { let __tmp_x = two_local_local; let __tmp_y = 3; __tmp_x * __tmp_y }));
 }

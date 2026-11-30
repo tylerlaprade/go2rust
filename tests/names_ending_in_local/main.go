@@ -1,7 +1,7 @@
 // A binding whose name ends in _local takes another _local, so it stays
 // apart from one renamed name_local, and every place that writes it uses
 // that name: a string ranged over, a variadic slice, a comma-ok, a select
-// receive, a type assertion, a map lookup and a %T operand.
+// receive, a type assertion, a map lookup, a %T operand and a constant.
 package main
 
 import "fmt"
@@ -61,4 +61,7 @@ func main() {
 	}
 	f_local := 1.5
 	fmt.Printf("%T %T\n", f_local, x_local)
+	const s_local = "hello"
+	const two_local = 2
+	fmt.Println(s_local, two_local*3)
 }
