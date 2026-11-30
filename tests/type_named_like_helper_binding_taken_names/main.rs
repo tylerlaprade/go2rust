@@ -1161,21 +1161,21 @@ impl std::ops::Mul<count__> for i64 {
 impl std::ops::Div for count__ {
     type Output = count__;
     fn div(self, other: Self) -> count__ {
-        count__(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
+        count__(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i64> for count__ {
     type Output = count__;
     fn div(self, other: i64) -> count__ {
-        count__(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
+        count__(Arc::new(Mutex::new(Some(i64::wrapping_div(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<count__> for i64 {
     type Output = count__;
     fn div(self, other: count__) -> count__ {
-        count__(Arc::new(Mutex::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
+        count__(Arc::new(Mutex::new(Some(i64::wrapping_div(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
@@ -1189,21 +1189,21 @@ impl std::ops::Neg for count__ {
 impl std::ops::Rem for count__ {
     type Output = count__;
     fn rem(self, other: Self) -> count__ {
-        count__(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % *other.0.lock().unwrap().as_ref().unwrap()))))
+        count__(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i64> for count__ {
     type Output = count__;
     fn rem(self, other: i64) -> count__ {
-        count__(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % other))))
+        count__(Arc::new(Mutex::new(Some(i64::wrapping_rem(*self.0.lock().unwrap().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<count__> for i64 {
     type Output = count__;
     fn rem(self, other: count__) -> count__ {
-        count__(Arc::new(Mutex::new(Some(self % *other.0.lock().unwrap().as_ref().unwrap()))))
+        count__(Arc::new(Mutex::new(Some(i64::wrapping_rem(self, *other.0.lock().unwrap().as_ref().unwrap())))))
     }
 }
 

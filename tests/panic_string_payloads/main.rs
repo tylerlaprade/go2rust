@@ -1034,7 +1034,7 @@ fn main() {
     }) as Rc<dyn Fn() -> ()>))));
         let mut zero = Rc::new(RefCell::new(Some(0i64)));
         let zero_closure_clone = zero.clone(); recovered(Rc::new(RefCell::new(Some(Rc::new(move || {
-        println!("{}", format!("{}", 1 / (*zero_closure_clone.borrow().as_ref().unwrap())));
+        println!("{}", format!("{}", i64::wrapping_div(1, (*zero_closure_clone.borrow().as_ref().unwrap()))));
     }) as Rc<dyn Fn() -> ()>))));
         recovered(Rc::new(RefCell::new(Some(Rc::new(move || -> () {
         std::panic::panic_any(format!("called `Option::unwrap()` on a `None` value"));

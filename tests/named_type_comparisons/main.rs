@@ -870,21 +870,21 @@ impl std::ops::Mul<Kind> for i8 {
 impl std::ops::Div for Kind {
     type Output = Kind;
     fn div(self, other: Self) -> Kind {
-        Kind(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / *other.0.borrow().as_ref().unwrap()))))
+        Kind(Rc::new(RefCell::new(Some(i8::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Div<i8> for Kind {
     type Output = Kind;
     fn div(self, other: i8) -> Kind {
-        Kind(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() / other))))
+        Kind(Rc::new(RefCell::new(Some(i8::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Div<Kind> for i8 {
     type Output = Kind;
     fn div(self, other: Kind) -> Kind {
-        Kind(Rc::new(RefCell::new(Some(self / *other.0.borrow().as_ref().unwrap()))))
+        Kind(Rc::new(RefCell::new(Some(i8::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -898,21 +898,21 @@ impl std::ops::Neg for Kind {
 impl std::ops::Rem for Kind {
     type Output = Kind;
     fn rem(self, other: Self) -> Kind {
-        Kind(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % *other.0.borrow().as_ref().unwrap()))))
+        Kind(Rc::new(RefCell::new(Some(i8::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
     }
 }
 
 impl std::ops::Rem<i8> for Kind {
     type Output = Kind;
     fn rem(self, other: i8) -> Kind {
-        Kind(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() % other))))
+        Kind(Rc::new(RefCell::new(Some(i8::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
     }
 }
 
 impl std::ops::Rem<Kind> for i8 {
     type Output = Kind;
     fn rem(self, other: Kind) -> Kind {
-        Kind(Rc::new(RefCell::new(Some(self % *other.0.borrow().as_ref().unwrap()))))
+        Kind(Rc::new(RefCell::new(Some(i8::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
     }
 }
 

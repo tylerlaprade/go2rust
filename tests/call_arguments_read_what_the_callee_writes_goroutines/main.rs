@@ -1136,7 +1136,7 @@ pub fn fill(s: Arc<Mutex<Option<Vec<i64>>>>, n: Arc<Mutex<Option<i64>>>) {
 
 pub fn fill_each(s: Arc<Mutex<Option<Vec<i64>>>>, ns: Arc<Mutex<Option<Vec<i64>>>>) {
     for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let __idx = (i) as usize; let __rhs = { let __seq = { let __seq_holder = ns.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = (i as i64); let __tmp_y = (({ let __len = (*ns.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x % __tmp_y }) as usize].clone() }; (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+        { let __idx = (i) as usize; let __rhs = { let __seq = { let __seq_holder = ns.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = (i as i64); let __tmp_y = (({ let __len = (*ns.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); i64::wrapping_rem(__tmp_x, __tmp_y) }) as usize].clone() }; (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
 }
 
