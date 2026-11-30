@@ -20051,6 +20051,9 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 	if writeNamedSliceTypeConversion(out, call) {
 		return
 	}
+	if writeNamedArrayTypeConversion(out, call) {
+		return
+	}
 	if writeUnnamedSliceTypeConversionFromNamedSlice(out, call) {
 		return
 	}
@@ -20846,6 +20849,38 @@ func writePlainMapHandleForNamedMapConversion(out *strings.Builder, expr ast.Exp
 		return
 	}
 	TranspileExpression(out, expr)
+}
+
+// writeNamedArrayTypeConversion writes T(x) for T a defined array type
+// of this package and x a value of another defined array type: a new cell
+// holding a copy of the array x holds, as T is the array's cell (#393).
+func writeNamedArrayTypeConversion(out *strings.Builder, call *ast.CallExpr) bool {
+	if call == nil || len(call.Args) != 1 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	targetNamed, _, ok := namedArrayTypeFromType(typeInfo.GetType(call))
+	if !ok || targetNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	sourceNamed, _, ok := namedArrayTypeFromType(typeInfo.GetType(call.Args[0]))
+	if !ok || sourceNamed.Obj().Pkg() != typeInfo.pkg {
+		return false
+	}
+	out.WriteString(goTypesNamedTypeToRust(targetNamed))
+	out.WriteString("(")
+	WriteWrapperPrefix(out)
+	out.WriteString("{ let __array_holder = ")
+	writeNamedArrayInnerHandleClone(out, call.Args[0])
+	out.WriteString("; let __array_value = (*__array_holder")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap()).clone(); __array_value }")
+	WriteWrapperSuffix(out)
+	out.WriteString(")")
+	return true
 }
 
 func writeNamedSliceTypeConversion(out *strings.Builder, call *ast.CallExpr) bool {
