@@ -733,7 +733,7 @@ fn format_any_at(value: &dyn Any, nested: bool) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Spec>>>>() {
-        go_format_any_pointer(nested, Rc::as_ptr(v) as *const (), || v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false), || match (*v.borrow()).as_ref() { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
+        go_format_any_pointer(nested, Rc::as_ptr(v) as *const (), || v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }

@@ -1183,7 +1183,7 @@ func forceConcurrent(ch chan bool) {
 	if strings.Contains(rust, ".next.clone(); __field }.lock().unwrap().as_ref().unwrap()).lock().unwrap()") {
 		t.Fatalf("printing a pointer selector should not unwrap the pointee and then lock it again:\n%s", rust)
 	}
-	if !strings.Contains(rust, `format!("{}", { let __text = match { let __field = (*n.lock().unwrap().as_ref().unwrap()).next.clone(); __field }.lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text })`) {
+	if !strings.Contains(rust, `format!("{}", { let __text = match { let __pointee = (*{ let __field = (*n.lock().unwrap().as_ref().unwrap()).next.clone(); __field }.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text })`) {
 		t.Fatalf("printing a pointer selector should format the selector handle once:\n%s", rust)
 	}
 }
