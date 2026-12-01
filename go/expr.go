@@ -5199,8 +5199,10 @@ func writeGoErrorCallArgument(out *strings.Builder, arg ast.Expr, expected types
 		return true
 	}
 	if call, ok := arg.(*ast.CallExpr); ok {
-		typeInfo := GetTypeInfo()
-		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) {
+		// A call that returns an error returns its handle. A call or a
+		// conversion that gives a value of a type implementing error, as
+		// E("x") does, is boxed as that value below (#525).
+		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !(isConcreteGoErrorValue(typeInfo.GetType(call)) && !types.IsInterface(typeInfo.GetType(call))) {
 			TranspileExpression(out, arg)
 			return true
 		}
@@ -5222,6 +5224,22 @@ func writeGoErrorCallArgument(out *strings.Builder, arg ast.Expr, expected types
 		return true
 	}
 	return false
+}
+
+// writeConcreteErrorCallArgument writes a value of a type that implements
+// error, E("x") or &P{}, passed for an error parameter: it goes in boxed as
+// an error, as it does for a parameter of the package's own functions
+// (#525). An error value already is one and is left to the other paths.
+func writeConcreteErrorCallArgument(out *strings.Builder, arg ast.Expr, expected types.Type) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !isGoErrorType(expected) {
+		return false
+	}
+	typ := typeInfo.GetType(arg)
+	if !isConcreteGoErrorValue(typ) || types.IsInterface(typ) {
+		return false
+	}
+	return writeGoErrorCallArgument(out, arg, expected)
 }
 
 func selectedMethodParamType(sel *ast.SelectorExpr, index int) types.Type {
@@ -26636,6 +26654,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 							continue
 						}
 					}
+				}
+				if expectedArgType != nil && writeConcreteErrorCallArgument(out, arg, expectedArgType) {
+					continue
 				}
 				if expectedArgType != nil {
 					if writeEmptyInterfaceCallArgument(out, arg, expectedArgType) {
