@@ -36,3 +36,27 @@ func main() {
 		}
 	}
 }
+
+// A pointer to a scalar whose String method is called through it gives the
+// method a copy of the pointee, with the cell's lock released, so a method
+// that reads the pointee again through another pointer does not wait on
+// that lock (pointers_to_scalars_in_interfaces_goroutines).
+func TestScalarPointerStringRunsOnACopyOfThePointee(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type gauge int
+
+func (g gauge) String() string { return fmt.Sprint(int(g)) }
+
+func main() {
+	g := gauge(4)
+	fmt.Println(any(&g))
+}
+`)
+	want := `match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`
+	if !strings.Contains(rust, want) {
+		t.Fatalf("missing %q:\n%s", want, rust)
+	}
+}

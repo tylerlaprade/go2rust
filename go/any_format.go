@@ -306,9 +306,11 @@ func anyFormatScalarPointerArm(ptr *types.Pointer) (anyFormatArm, bool) {
 	}
 	var expr strings.Builder
 	if typeHasGoStringMethod(ptr) || isConcreteGoErrorValue(ptr) {
-		expr.WriteString("match (*v")
+		// The method runs on a copy of the pointee, with the cell's lock
+		// released: it can read the pointee again, through another pointer.
+		expr.WriteString("match { let __pointee = (*v")
 		WriteBorrowMethod(&expr, false)
-		expr.WriteString(`).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`)
+		expr.WriteString(`).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`)
 		return anyFormatArm{expr: expr.String(), text: true}, true
 	}
 	// The cell a nil pointer holds is empty. One that is locked, as by an

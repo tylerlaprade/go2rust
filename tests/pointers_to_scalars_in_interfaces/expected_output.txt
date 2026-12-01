@@ -12,3 +12,4 @@ code 7 *main.code
 {address}
 true true false 2
 9
+gauge 4 of 4

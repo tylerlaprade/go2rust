@@ -19,6 +19,14 @@ type code int
 
 func (c *code) String() string { return fmt.Sprintf("code %d", int(*c)) }
 
+type gauge int
+
+var current *gauge
+
+// String reads the gauge again through current, which can be the pointer
+// being printed.
+func (g gauge) String() string { return fmt.Sprintf("gauge %d of %d", int(g), int(*current)) }
+
 // shape says how fmt printed a pointer: as an address, or as & and the
 // value it points to; the address itself differs from run to run.
 func shape(text string) string {
@@ -61,4 +69,9 @@ func main() {
 	fmt.Println(fmt.Sprint(p) == fmt.Sprint(q), p == q, p == any(&r), *(p.(*level)))
 	*p.(*level) = 9
 	fmt.Println(n)
+
+	g := gauge(4)
+	current = &g
+	shown := current
+	fmt.Println(any(shown))
 }
