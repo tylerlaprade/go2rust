@@ -165,7 +165,7 @@ func main() {
 		"fn __go_adapted(&self) -> Option<&dyn Any> {\n        Some(self)",
 		"if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide>>()) {\n            return (**self).__go_eq_wide(__other.as_ref());",
 		"let __eq = other.__go_eq_inner(self);",
-		"if self.__go_as_any().type_id() != other.__go_as_any().type_id() {\n            return false;",
+		"if Inner::__go_as_any(self).type_id() != other.__go_as_any().type_id() {\n            return false;",
 		"__comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0))",
 	} {
 		if !strings.Contains(rust, want) {

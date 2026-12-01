@@ -3704,7 +3704,9 @@ func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName st
 		out.WriteString("            return (**self).__go_eq_" + traitMethodSuffix(ifaceName) + "(__other.as_ref());\n")
 		out.WriteString("        }\n")
 		// Values of two dynamic types are not equal, whoever holds them.
-		selfAny := goAsAnyCall(goAsAnyQualifyingTraitByName(embeddedName), "self", "self")
+		// The adapter's own type can implement several traits that
+		// each have __go_as_any, so it names the one it implements.
+		selfAny := rustInterfaceTraitName(embeddedName) + "::__go_as_any(self)"
 		otherAny := goAsAnyCall(goAsAnyQualifyingTraitByName(embeddedName), "other", "other")
 		out.WriteString("        if " + selfAny + ".type_id() != " + otherAny + ".type_id() {\n")
 		out.WriteString("            return false;\n")

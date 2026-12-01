@@ -1229,7 +1229,7 @@ impl Inner for Box<dyn Wide + Send + Sync> {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide + Send + Sync>>()) {
             return (**self).__go_eq_wide(__other.as_ref());
         }
-        if self.__go_as_any().type_id() != other.__go_as_any().type_id() {
+        if Inner::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
         }
         thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
@@ -1277,7 +1277,7 @@ impl Inner for Box<dyn Narrow + Send + Sync> {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Narrow + Send + Sync>>()) {
             return (**self).__go_eq_narrow(__other.as_ref());
         }
-        if self.__go_as_any().type_id() != other.__go_as_any().type_id() {
+        if Inner::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
         }
         thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }

@@ -970,7 +970,7 @@ impl Viewer for Box<dyn Display_> {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Display_>>()) {
             return (**self).__go_eq_display(__other.as_ref());
         }
-        if self.__go_as_any().type_id() != other.__go_as_any().type_id() {
+        if Viewer::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
         }
         thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
