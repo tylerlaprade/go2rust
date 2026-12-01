@@ -1931,7 +1931,7 @@ fn main() {
         { let __idx = (0) as usize; let __rhs = "b".to_string(); (*words_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         Rc::new(RefCell::new(Some("c".to_string())))
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>)));
-    { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = suffix.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*w.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = suffix.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*w.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     let mut nums = Rc::new(RefCell::new(Some(vec![1i64])));
     let mut m: Option<GoSliceElemPtr<i64>> = Some(GoSliceElemPtr::new(nums.clone(), (0) as usize));
     let nums_closure_clone = nums.clone(); let mut bump = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {

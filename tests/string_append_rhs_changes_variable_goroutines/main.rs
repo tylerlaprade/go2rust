@@ -1408,7 +1408,7 @@ fn main() {
         (__f)(
 
         )
-    }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*str.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*str.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", { let __v = (*str.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     { let __rhs = ({ let __v = (*str.lock().unwrap().as_ref().unwrap()).clone(); __v }).to_string(); (*str.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
@@ -1422,11 +1422,11 @@ fn main() {
         (__f)(
 
         )
-    }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*str.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*str.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", { let __v = (*str.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut t = Arc::new(Mutex::new(Some(text { s: Arc::new(Mutex::new(Some("a".to_string()))), ..Default::default() })));
-    { let __target = (*t.lock().unwrap().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = { let __recv = t.clone(); let __recv_ptr: *mut text = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut text }; let __result = unsafe { &mut *__recv_ptr }.next(); __result }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target = (*t.lock().unwrap().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = { let __recv = t.clone(); let __recv_ptr: *mut text = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut text }; let __result = unsafe { &mut *__recv_ptr }.next(); __result }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", (*{ let __field = (*t.lock().unwrap().as_ref().unwrap()).s.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));
 
     let mut ss = Arc::new(Mutex::new(Some(vec!["p".to_string(), "q".to_string()])));
@@ -1450,7 +1450,7 @@ fn main() {
     }.lock().unwrap().as_ref().unwrap()).clone(); let mut __seq_guard = ss.lock().unwrap(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx].clone() + &__rhs; };
     println!("{}", format!("{}", format_slice(&ss)));
 
-    { let __rhs = ({ let __s = bump(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*global.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ({ let __s = bump(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*global.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", { let __v = (*global.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut p = str.clone();
@@ -1459,13 +1459,13 @@ fn main() {
         (__f)(
 
         )
-    }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*p.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*p.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {}", format!("{}", { let __v = (*str.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
-    { let __target = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     { let __target = pick_n(); let __rhs = step(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     { let __target = pick_n(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-    { let __target = (*pick_box().lock().unwrap().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target = (*pick_box().lock().unwrap().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {} {} {}", format!("{}", { let __v = (*picked.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*{ let __field = (*boxed_1.lock().unwrap().as_ref().unwrap()).s.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", format_slice(&order.clone())));
 
     let mut n = Arc::new(Mutex::new(Some(tag(Arc::new(Mutex::new(Some("m".to_string())))))));

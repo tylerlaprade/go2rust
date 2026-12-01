@@ -1194,7 +1194,7 @@ pub fn strip(mut mode: Rc<RefCell<Option<LoadMode>>>) -> Rc<RefCell<Option<Strin
         if (*out.borrow().as_ref().unwrap()).clone() != "".to_string() {
         { let __rhs = (",".to_string()).to_string(); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
-        { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{:#x}", (*Rc::new(RefCell::new(Some((*(*mode.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap())))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{:#x}", (*Rc::new(RefCell::new(Some((*(*mode.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap())))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
     if (*out.borrow().as_ref().unwrap()).clone() == "".to_string() {
         return Rc::new(RefCell::new(Some("none".to_string())));

@@ -30,6 +30,26 @@ func main() {
 	if call < 0 || borrow < 0 || call > borrow {
 		t.Fatalf("grow runs before str is borrowed:\n%s", stmt)
 	}
+	if strings.Contains(stmt, ").to_string();") {
+		t.Fatalf("grow's result is already owned, and is not copied again:\n%s", stmt)
+	}
+}
+
+// s += s copies s before s is borrowed to append to it.
+func TestStringAppendOfItselfCopiesItFirst(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	str := "x"
+	str += str
+	fmt.Println(str)
+}
+`)
+	if !strings.Contains(rust, ").to_string(); (*str.borrow_mut().as_mut().unwrap()).push_str(&__rhs); }") {
+		t.Fatalf("str is copied before it is borrowed:\n%s", rust)
+	}
 }
 
 // *f() += g() calls f before g and keeps the handle f returns across the

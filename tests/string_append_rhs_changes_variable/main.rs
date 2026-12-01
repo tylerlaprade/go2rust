@@ -1046,7 +1046,7 @@ fn main() {
         { let new_val = "y".to_string(); *str_closure_clone.borrow_mut() = Some(new_val); };
         Rc::new(RefCell::new(Some("z".to_string())))
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>)));
-    { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = grow.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*str.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = grow.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*str.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", { let __v = (*str.borrow().as_ref().unwrap()).clone(); __v }));
 
     { let __rhs = ((*str.borrow().as_ref().unwrap())).to_string(); (*str.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
@@ -1055,11 +1055,11 @@ fn main() {
     let str_closure_clone = str.clone(); let mut read = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<String>>> {
         return Rc::new(RefCell::new(Some(format!("{}{}", (*str_closure_clone.borrow().as_ref().unwrap()), "!".to_string()))));
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>)));
-    { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = read.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*str.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = read.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*str.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", { let __v = (*str.borrow().as_ref().unwrap()).clone(); __v }));
 
     let mut t = Rc::new(RefCell::new(Some(text { s: Rc::new(RefCell::new(Some("a".to_string()))), ..Default::default() })));
-    { let __target = (*t.borrow().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = (*t.borrow_mut().as_mut().unwrap()).next(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target = (*t.borrow().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = (*t.borrow_mut().as_mut().unwrap()).next(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", (*(*t.borrow().as_ref().unwrap()).s.borrow().as_ref().unwrap()).clone()));
 
     let mut ss = Rc::new(RefCell::new(Some(vec!["p".to_string(), "q".to_string()])));
@@ -1073,17 +1073,17 @@ fn main() {
     { let __idx = ({ let __f: Rc<dyn Fn() -> i64> = at.borrow().as_ref().unwrap().clone(); (__f)() }) as usize; let __rhs = (*{ let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = set.borrow().as_ref().unwrap().clone(); (__f)() }.borrow().as_ref().unwrap()).clone(); let mut __seq_guard = ss.borrow_mut(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx].clone() + &__rhs; };
     println!("{}", format!("{}", format_slice(&ss)));
 
-    { let __rhs = ({ let __s = bump(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*global.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ({ let __s = bump(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*global.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", { let __v = (*global.borrow().as_ref().unwrap()).clone(); __v }));
 
     let mut p = str.clone();
-    { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = grow.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*p.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = grow.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*p.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {}", format!("{}", { let __v = (*str.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*p.borrow().as_ref().unwrap()).clone(); __v }));
 
-    { let __target = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     { let __target = pick_n(); let __rhs = step(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     { let __target = pick_n(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-    { let __target = (*pick_box().borrow().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target = (*pick_box().borrow().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {} {} {}", format!("{}", { let __v = (*picked.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*(*boxed_1.borrow().as_ref().unwrap()).s.borrow().as_ref().unwrap()).clone()), format!("{}", format_slice(&order.clone())));
 
     let mut n = Rc::new(RefCell::new(Some(tag(Rc::new(RefCell::new(Some("m".to_string())))))));

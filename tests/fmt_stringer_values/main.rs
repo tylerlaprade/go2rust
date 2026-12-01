@@ -1283,7 +1283,7 @@ pub fn join(items: Rc<RefCell<Option<Vec<fmt_Stringer>>>>) -> Rc<RefCell<Option<
         if i as i64 > 0 {
         { let __rhs = (", ".to_string()).to_string(); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
-        { let __rhs = ({ let __s = it.string(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = ({ let __s = it.string(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     } }
     return { let __owned = out.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
 }

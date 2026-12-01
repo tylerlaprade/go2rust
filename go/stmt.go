@@ -10418,6 +10418,19 @@ func writeWrappedMutationTargetClone(out *strings.Builder, expr ast.Expr) {
 	out.WriteString(".clone(); ")
 }
 
+// stringAppendRHSOwnership is what makes the right-hand side of a string +=
+// an owned value before the variable is borrowed: nothing for a call, whose
+// result is already a string of its own, and a copy for a read, as in
+// s += s, which must end before s is borrowed.
+func stringAppendRHSOwnership(rhs ast.Expr) string {
+	if call, ok := unwrapParens(rhs).(*ast.CallExpr); ok {
+		if typeInfo := GetTypeInfo(); typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+			return ""
+		}
+	}
+	return ".to_string()"
+}
+
 func writeWrappedMutationTargetPrelude(out *strings.Builder, expr ast.Expr) bool {
 	if star, ok := stagedMutationTargetPointer(expr); ok {
 		// *f() += g(): f runs before g, as Go evaluates the operands of
@@ -15515,7 +15528,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeStringAppendExpression(out, s.Rhs[0])
 					// An owned copy, not the string moved out of its
 					// variable's cell.
-					out.WriteString(").to_string(); (*")
+					out.WriteString(")" + stringAppendRHSOwnership(s.Rhs[0]) + "; (*")
 					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
 					out.WriteString(".as_mut().unwrap()).push_str(&__rhs); }")
 				} else if isString {
@@ -15527,7 +15540,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeWrappedMutationTargetPrelude(out, s.Lhs[0])
 					out.WriteString("let __rhs = (")
 					writeStringAppendExpression(out, s.Rhs[0])
-					out.WriteString(").to_string(); (*")
+					out.WriteString(")" + stringAppendRHSOwnership(s.Rhs[0]) + "; (*")
 					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
 					out.WriteString(".as_mut().unwrap()).push_str(&__rhs); }")
 				} else {
