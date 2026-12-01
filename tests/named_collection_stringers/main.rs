@@ -1699,7 +1699,7 @@ impl Grid {
     pub fn string(&self) -> Rc<RefCell<Option<String>>> {
         let mut s = Rc::new(RefCell::new(Some("".to_string())));
         { let __range_holder = self.0.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for row in __range_values.iter() {
-        { (*s.borrow_mut().as_mut().unwrap()).push_str(&format!("{}{}", (*Rc::new(RefCell::new(Some((row).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>()))).borrow().as_ref().unwrap()), "/".to_string())); };
+        { let __rhs = (format!("{}{}", (*Rc::new(RefCell::new(Some((row).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>()))).borrow().as_ref().unwrap()), "/".to_string())).to_string(); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     } }
         return { let __owned = s.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
     }

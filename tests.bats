@@ -780,6 +780,14 @@ run_xfail_test() {
     run_test "tests/atomic_add_int64_deltas_goroutines"
 }
 
+@test "atomic_captured_element_pointers" {
+    run_test "tests/atomic_captured_element_pointers"
+}
+
+@test "atomic_captured_element_pointers_goroutines" {
+    run_test "tests/atomic_captured_element_pointers_goroutines"
+}
+
 @test "atomic_element_pointers_goroutines" {
     run_test "tests/atomic_element_pointers_goroutines"
 }
@@ -5518,6 +5526,14 @@ run_xfail_test() {
 
 @test "strconv_quote_empty" {
     run_test "tests/strconv_quote_empty"
+}
+
+@test "string_append_rhs_changes_variable" {
+    run_test "tests/string_append_rhs_changes_variable"
+}
+
+@test "string_append_rhs_changes_variable_goroutines" {
+    run_test "tests/string_append_rhs_changes_variable_goroutines"
 }
 
 @test "string_append_sprintf_selector_slice" {
