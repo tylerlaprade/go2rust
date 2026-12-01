@@ -1,0 +1,11 @@
+[package]
+name = "range_index_less_than_comparison"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "range_index_less_than_comparison"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
