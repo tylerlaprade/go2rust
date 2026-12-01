@@ -52,6 +52,25 @@ fn format_any(value: &dyn Any) -> String {
     }
 }
 
+struct GoAnyEqProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyEqByPartialEq {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T: PartialEq> GoAnyEqByPartialEq for GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { self.0 == self.1 }
+}
+
+#[allow(dead_code)]
+trait GoAnyEqUncomparable {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T> GoAnyEqUncomparable for &GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { panic!("interface comparison with uncomparable dynamic type") }
+}
+
 fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<i32>() { return Some(Box::new(*v) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<i64>() { return Some(Box::new(*v) as Box<dyn Any>); }
@@ -1169,7 +1188,7 @@ fn main() {
         Rc::new(RefCell::new(Some(format!("{}{}", "f ".to_string(), (*Rc::new(RefCell::new(Some(format!("{}", err.borrow().as_ref().unwrap())))).borrow().as_ref().unwrap())))))
     }) as Rc<dyn Fn(Rc<RefCell<Option<Rc<dyn StdError>>>>) -> Rc<RefCell<Option<String>>>>)));
     println!("{} {} {} {} {}", format!("{}", (*local(Rc::new(RefCell::new(Some(Rc::new(E(Rc::new(RefCell::new(Some("a".to_string()))))) as Rc<dyn StdError>)))).borrow().as_ref().unwrap())), format!("{}", (*(*l.borrow().as_ref().unwrap()).log(Rc::new(RefCell::new(Some(Rc::new(E(Rc::new(RefCell::new(Some("m".to_string()))))) as Rc<dyn StdError>)))).borrow().as_ref().unwrap())), format!("{}", (*(*l.borrow().as_ref().unwrap()).log(Rc::new(RefCell::new(Some(Rc::new((*new_p(Rc::new(RefCell::new(Some("n".to_string())))).borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>)))).borrow().as_ref().unwrap())), format!("{}", (*{ let __f: Rc<dyn Fn(Rc<RefCell<Option<Rc<dyn StdError>>>>) -> Rc<RefCell<Option<String>>>> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(Rc::new(E(Rc::new(RefCell::new(Some("c".to_string()))))) as Rc<dyn StdError>)))) }.borrow().as_ref().unwrap())), format!("{}", (*{ let __f: Rc<dyn Fn(Rc<RefCell<Option<Rc<dyn StdError>>>>) -> Rc<RefCell<Option<String>>>> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = Rc::new((*new_p(Rc::new(RefCell::new(Some("d".to_string())))).borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>; __arg_value })))) }.borrow().as_ref().unwrap())));
-    println!("{}", format!("{}", (*example_com_errarg_dep::show(Rc::new(RefCell::new(Some({ let __arg_value = go_error_wrap(format!("{}", go_sprintf(&"wrapped: %w".to_string(), &[Box::new(E(Rc::new(RefCell::new(Some("w".to_string()))))) as Box<dyn Any>], true)), vec![{ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(E(Rc::new(RefCell::new(Some("w".to_string()))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }]); __arg_value })))).borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*example_com_errarg_dep::show(Rc::new(RefCell::new(Some({ let __arg_value = go_error_wrap(format!("{}", go_sprintf(&"wrapped: %w".to_string(), &[{ go_register_any_runtime_type::<E>("main.E", |__value| { let __typed = __value.downcast_ref::<E>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<E>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, Some(|__value| { let __typed = __value.downcast_ref::<E>().expect("registered interface error type mismatch"); Rc::new(__typed.clone()) as Rc<dyn StdError> }), Some(|__left, __right| { let __l = __left.downcast_ref::<E>().expect("registered interface equality type mismatch"); __right.downcast_ref::<E>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(E(Rc::new(RefCell::new(Some("w".to_string()))))) as Box<dyn Any> }], true)), vec![{ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(E(Rc::new(RefCell::new(Some("w".to_string()))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }]); __arg_value })))).borrow().as_ref().unwrap())));
 }
 
 impl GoValueClone for P {
