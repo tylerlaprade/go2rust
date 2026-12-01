@@ -7462,6 +7462,9 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 
 func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 {
+		if writePointedArrayLength(out, call) {
+			return
+		}
 		if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
 			out.WriteString(RustStringLiteral(lit.Value))
 			out.WriteString(".len()")
@@ -7556,6 +7559,59 @@ func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 			out.WriteString(".as_ref().unwrap()).len()")
 		}
 	}
+}
+
+// writePointedArrayLength writes len(*p) or cap(*p) of an array, named or
+// not. When go/types makes the call a constant, it is the array's length:
+// Go does not evaluate p, so a nil p does not panic (#546). A p with a call
+// or a receive in it, even len(s), is evaluated: its calls are made, an
+// index out of range panics, and so does a nil p.
+func writePointedArrayLength(out *strings.Builder, call *ast.CallExpr) bool {
+	if len(call.Args) != 1 {
+		return false
+	}
+	star, ok := unwrapParens(call.Args[0]).(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	tv, ok := typeInfo.info.Types[call]
+	if !ok {
+		return false
+	}
+	if tv.Value == nil {
+		return writeEvaluatedPointedArrayLength(out, star)
+	}
+	length, exact := constant.Int64Val(constant.ToInt(tv.Value))
+	if !exact {
+		return false
+	}
+	out.WriteString(strconv.FormatInt(length, 10))
+	out.WriteString("usize")
+	return true
+}
+
+// writeEvaluatedPointedArrayLength writes the length of the array *p
+// points to, evaluating p and reading its cell, which panics when p is nil.
+func writeEvaluatedPointedArrayLength(out *strings.Builder, star *ast.StarExpr) bool {
+	typeInfo := GetTypeInfo()
+	ptr, ok := types.Unalias(typeInfo.GetType(star.X)).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	array, ok := types.Unalias(ptr.Elem()).Underlying().(*types.Array)
+	if !ok {
+		return false
+	}
+	out.WriteString("{ let __array_ptr = ")
+	writePointerHandleExpression(out, star.X)
+	out.WriteString("; let __len = (*__array_ptr")
+	WriteBorrowMethod(out, false)
+	out.WriteString(").as_ref().map(|_| " + strconv.FormatInt(array.Len(), 10) + "usize).unwrap(); __len }")
+	return true
 }
 
 // writeNamedArrayLen writes len of a value of "type d [3]rune", which is
@@ -7945,6 +8001,9 @@ func writeChannelCapacityAsUsize(out *strings.Builder, expr ast.Expr) {
 
 func transpileCap(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 {
+		if writePointedArrayLength(out, call) {
+			return
+		}
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.IsChannel(call.Args[0]) {
 			writeChannelExpression(out, call.Args[0])
