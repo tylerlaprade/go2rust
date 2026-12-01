@@ -10961,6 +10961,11 @@ func writeLocalInterfaceAnyBox(out *strings.Builder, expr ast.Expr) bool {
 // type candidate found in an interface value as typed_val: the value itself,
 // or for a pointer, the handle its wrapper holds.
 func localInterfaceAnyBoxValue(candidate localInterfaceAssertionCandidate) (string, bool) {
+	if candidateIsOpenGeneric(candidate) {
+		// A generic declaration that is no instantiation names no Rust
+		// type to downcast to.
+		return "", false
+	}
 	ptr, isPointer := types.Unalias(candidate.typ).(*types.Pointer)
 	if !isPointer {
 		return "typed_val.clone()", true
@@ -10971,6 +10976,18 @@ func localInterfaceAnyBoxValue(candidate localInterfaceAssertionCandidate) (stri
 		return "", false
 	}
 	return "typed_val.0.clone()", true
+}
+
+// candidateIsOpenGeneric reports whether candidate is a generic type's
+// declaration, Spare[T], rather than an instantiation of it: types.Implements
+// accepts the declaration.
+func candidateIsOpenGeneric(candidate localInterfaceAssertionCandidate) bool {
+	typ := types.Unalias(candidate.typ)
+	if ptr, ok := typ.(*types.Pointer); ok {
+		typ = types.Unalias(ptr.Elem())
+	}
+	named, ok := typ.(*types.Named)
+	return ok && named.TypeParams().Len() > 0 && named.TypeArgs().Len() == 0
 }
 
 func writeGoErrorInterfaceAnyBox(out *strings.Builder, expr ast.Expr) bool {

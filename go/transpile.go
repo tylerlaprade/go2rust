@@ -2385,7 +2385,7 @@ func withAnyPointerHandleCandidates(candidates []localInterfaceAssertionCandidat
 	extended := append([]localInterfaceAssertionCandidate(nil), candidates...)
 	for _, candidate := range candidates {
 		ptr, ok := types.Unalias(candidate.typ).(*types.Pointer)
-		if !ok || candidate.handleWrapper != "" {
+		if !ok || candidate.handleWrapper != "" || candidateIsOpenGeneric(candidate) {
 			continue
 		}
 		named, ok := types.Unalias(ptr.Elem()).(*types.Named)

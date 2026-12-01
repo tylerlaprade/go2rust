@@ -45,3 +45,42 @@ func main() {
 		}
 	}
 }
+
+// With Rust generics, an unused generic type that implements the interface
+// is a declaration, not a type to downcast to.
+func TestInterfaceValueIntoAnySkipsGenericDeclarations(t *testing.T) {
+	t.Setenv("GO2RUST_GENERIC_RUST", "1")
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type I interface{ M() string }
+
+type v struct{ n int }
+
+func (x v) M() string { return "v" }
+
+type Spare[T any] struct{ v T }
+
+func (s Spare[T]) M() string { return "spare" }
+
+func main() {
+	var i I = v{1}
+	var a any = i
+	_, ok := a.(v)
+	fmt.Println(ok)
+}
+`)
+	start := strings.Index(rust, "let __iface_any = ")
+	if start < 0 {
+		t.Fatalf("i is not boxed as its dynamic value:\n%s", rust)
+	}
+	box := rust[start:]
+	box = box[:strings.Index(box, "\n")]
+	if !strings.Contains(box, "__iface_any.downcast_ref::<v>()") {
+		t.Fatalf("v is a candidate:\n%s", box)
+	}
+	if strings.Contains(box, "Spare") {
+		t.Fatalf("the generic declaration is downcast to:\n%s", box)
+	}
+}
