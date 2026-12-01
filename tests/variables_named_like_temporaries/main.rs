@@ -789,6 +789,19 @@ pub fn pick(u__recv: Rc<RefCell<Option<T>>>, u__guard: Rc<RefCell<Option<T>>>) -
     { let __recv = u__recv.clone(); let __recv_ptr: *const T = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const T }; let __result = unsafe { &*__recv_ptr }.read(u__guard.clone()); __result }
 }
 
+/// rebind sets its parameter in a closure, which boxes the parameter in a
+/// cell of its own.
+pub fn rebind(u__p: Rc<RefCell<Option<T>>>) -> i64 {
+    let mut __cell___p_1 = Rc::new(RefCell::new(Some(AnonymousStruct1 { v: u__p.clone() })));
+    let __cell___p_1_closure_clone = __cell___p_1.clone(); { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || {
+        { let new_val = Rc::new(RefCell::new(None)); (*__cell___p_1_closure_clone.borrow_mut().as_mut().unwrap()).v = new_val; };
+    }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
+    if { let __nil_target = (*__cell___p_1.borrow().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result } {
+        return -(1);
+    }
+    return (*(*{ let __base = (*__cell___p_1.borrow().as_ref().unwrap()).v.clone(); __base }.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap());
+}
+
 fn main() {
     go_install_panic_exit();
     let mut a = Rc::new(RefCell::new(Some(T { n: Rc::new(RefCell::new(Some(1))), ..Default::default() })));
@@ -823,5 +836,32 @@ fn main() {
     println!("{}", format!("{}", { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(2)))) }));
     for (u__i, u__e) in vec![7i64, 8i64].iter().copied().enumerate() {
         println!("{} {}", format!("{}", u__i), format!("{}", u__e));
+    }
+
+        // Each name renamed gets a name of its own beside one taken already.
+    let mut u__y_ = Rc::new(RefCell::new(Some(1i64)));
+    let mut u__y__ = Rc::new(RefCell::new(Some(2i64)));
+    let mut u__y = Rc::new(RefCell::new(Some(3i64)));
+    println!("{} {} {} {}", format!("{}", { let __v = (*u__y_.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__y__.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__y.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", rebind(a.clone())));
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AnonymousStruct1 {
+    pub v: Rc<RefCell<Option<T>>>,
+}
+impl AnonymousStruct1 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.v.clone();
+        Self {
+            v: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl std::fmt::Display for AnonymousStruct1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", { let __guard = self.v.borrow(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        write!(f, "{{{}}}", __go_fmt_0)
     }
 }

@@ -16,6 +16,16 @@ func (t *T) Add(__result int) int {
 
 func pick(__recv, __guard *T) int { return __recv.Read(__guard) }
 
+// rebind sets its parameter in a closure, which boxes the parameter in a
+// cell of its own.
+func rebind(__p *T) int {
+	func() { __p = nil }()
+	if __p == nil {
+		return -1
+	}
+	return __p.n
+}
+
 func main() {
 	// A goroutine makes every variable a locked one.
 	done := make(chan string, 1)
@@ -39,4 +49,9 @@ func main() {
 	for __i, __e := range []int{7, 8} {
 		fmt.Println(__i, __e)
 	}
+	// Each name renamed gets a name of its own beside one taken already.
+	__y := 1
+	__y_ := 2
+	u__y := 3
+	fmt.Println(__y, __y_, u__y, rebind(a))
 }

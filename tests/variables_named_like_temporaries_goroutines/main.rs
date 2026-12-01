@@ -1160,6 +1160,19 @@ pub fn pick(u__recv: Arc<Mutex<Option<T>>>, u__guard: Arc<Mutex<Option<T>>>) -> 
     { let __recv = u__recv.clone(); let __recv_ptr: *const T = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const T }; let __result = unsafe { &*__recv_ptr }.read(u__guard.clone()); __result }
 }
 
+/// rebind sets its parameter in a closure, which boxes the parameter in a
+/// cell of its own.
+pub fn rebind(u__p: Arc<Mutex<Option<T>>>) -> i64 {
+    let mut __cell___p_1 = Arc::new(Mutex::new(Some(AnonymousStruct1 { v: u__p.clone() })));
+    let __cell___p_1_closure_clone = __cell___p_1.clone(); { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let new_val = Arc::new(Mutex::new(None)); (*__cell___p_1_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+    }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
+    if { let __nil_target = (*__cell___p_1.lock().unwrap().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result } {
+        return -(1);
+    }
+    return (*(*{ let __base = (*__cell___p_1.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap());
+}
+
 fn main() {
     go_install_panic_exit();
         // A goroutine makes every variable a locked one.
@@ -1212,5 +1225,32 @@ fn main() {
     }));
     for (u__i, u__e) in vec![7i64, 8i64].iter().copied().enumerate() {
         println!("{} {}", format!("{}", u__i), format!("{}", u__e));
+    }
+
+        // Each name renamed gets a name of its own beside one taken already.
+    let mut u__y_ = Arc::new(Mutex::new(Some(1i64)));
+    let mut u__y__ = Arc::new(Mutex::new(Some(2i64)));
+    let mut u__y = Arc::new(Mutex::new(Some(3i64)));
+    println!("{} {} {} {}", format!("{}", { let __v = (*u__y_.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__y__.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__y.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", rebind(a.clone())));
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AnonymousStruct1 {
+    pub v: Arc<Mutex<Option<T>>>,
+}
+impl AnonymousStruct1 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.v.clone();
+        Self {
+            v: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl std::fmt::Display for AnonymousStruct1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", { let __guard = self.v.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        write!(f, "{{{}}}", __go_fmt_0)
     }
 }

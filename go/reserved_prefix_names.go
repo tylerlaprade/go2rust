@@ -3,6 +3,7 @@ package main
 import (
 	"go/ast"
 	"go/types"
+	"sort"
 	"strings"
 )
 
@@ -34,32 +35,57 @@ func renameReservedPrefixBindings(info *types.Info, files []*ast.File) {
 	for ident := range info.Uses {
 		taken[ident.Name] = true
 	}
-	// Bindings that share a name share its new name, so they shadow one
-	// another as they did; the name depends only on the program's own
-	// names, not on the order the bindings are met in.
-	renamed := make(map[string]string)
-	nameFor := func(obj types.Object) (string, bool) {
+	renames := func(obj types.Object) bool {
 		if obj == nil || !strings.HasPrefix(obj.Name(), reservedNamePrefix) || obj.Pkg() == nil || obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope() {
-			return "", false
+			return false
 		}
 		switch o := obj.(type) {
 		case *types.Var:
-			if o.IsField() {
-				return "", false
-			}
+			return !o.IsField()
 		case *types.Const:
-		default:
-			return "", false
+			return true
 		}
-		if name, ok := renamed[obj.Name()]; ok {
-			return name, true
+		return false
+	}
+	// Bindings that share a name share its new name, so they shadow one
+	// another as they did. Each name renamed gets a new name of its own,
+	// given in the names' order, so the names depend only on the program's
+	// own names, and __x and __x_ beside a u__x don't both become u__x_.
+	var originals []string
+	seen := make(map[string]bool)
+	for _, obj := range info.Defs {
+		if renames(obj) && !seen[obj.Name()] {
+			seen[obj.Name()] = true
+			originals = append(originals, obj.Name())
 		}
-		name := "u" + obj.Name()
+	}
+	for _, obj := range info.Implicits {
+		if renames(obj) && !seen[obj.Name()] {
+			seen[obj.Name()] = true
+			originals = append(originals, obj.Name())
+		}
+	}
+	sort.Strings(originals)
+	renamed := make(map[string]string, len(originals))
+	for _, original := range originals {
+		name := "u" + original
 		for taken[name] {
 			name += "_"
 		}
-		renamed[obj.Name()] = name
-		return name, true
+		taken[name] = true
+		renamed[original] = name
+	}
+	nameFor := func(obj types.Object) (string, bool) {
+		if !renames(obj) {
+			return "", false
+		}
+		name, ok := renamed[obj.Name()]
+		if ok {
+			// A rewrite that writes the binding's name anew, as range
+			// over a function does, takes it from here (bindingName).
+			renamedNilBindings[obj] = name
+		}
+		return name, ok
 	}
 	rename := func(ident *ast.Ident, obj types.Object) {
 		// An identifier another pass has renamed already keeps its name.

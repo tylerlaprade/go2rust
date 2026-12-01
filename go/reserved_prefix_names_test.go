@@ -51,3 +51,21 @@ func transpileRenamingReservedPrefixes(t *testing.T, src string) string {
 	renameReservedPrefixBindings(typeInfo.info, []*ast.File{file})
 	return transpileParsedRegression(t, file, fset, typeInfo)
 }
+
+// __x and __x_ beside a u__x each get a name of their own.
+func TestRenamedLocalsGetDistinctNames(t *testing.T) {
+	rust := transpileRenamingReservedPrefixes(t, `package main
+
+func main() {
+	__x := 1
+	__x_ := 2
+	u__x := 3
+	println(__x, __x_, u__x)
+}
+`)
+	for _, want := range []string{"let mut u__x_ = ", "let mut u__x__ = ", "let mut u__x = "} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}
