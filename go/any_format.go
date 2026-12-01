@@ -307,8 +307,8 @@ func anyFormatScalarPointerArm(ptr *types.Pointer) (anyFormatArm, bool) {
 		return anyFormatArm{}, false
 	}
 	var expr strings.Builder
-	if typeHasGoStringMethod(ptr) || isConcreteGoErrorValue(ptr) {
-		writeScalarPointerTextMethodCall(&expr, ptr)
+	if method := scalarPointerTextMethod(ptr); method != nil {
+		writeScalarPointerTextMethodCall(&expr, method)
 		return anyFormatArm{expr: expr.String(), text: true}, true
 	}
 	// The cell a nil pointer holds is empty. One that is locked, as by an
@@ -337,9 +337,8 @@ func anyFormatScalarPointerArm(ptr *types.Pointer) (anyFormatArm, bool) {
 //
 // Otherwise a nil pointer prints <nil>, as fmt prints it when the method
 // panics on the nil receiver.
-func writeScalarPointerTextMethodCall(expr *strings.Builder, ptr *types.Pointer) {
-	method := scalarPointerTextMethod(ptr)
-	if method != nil && methodHasPointerReceiver(method) && nilAwareMethodHelpers[methodOverrideKey(method)] {
+func writeScalarPointerTextMethodCall(expr *strings.Builder, method *types.Func) {
+	if methodHasPointerReceiver(method) && nilAwareMethodHelpers[methodOverrideKey(method)] {
 		expr.WriteString("(*")
 		expr.WriteString(nilPointerReceiverMethodHelperName(method))
 		expr.WriteString("(v.clone())")
@@ -349,10 +348,6 @@ func writeScalarPointerTextMethodCall(expr *strings.Builder, ptr *types.Pointer)
 	}
 	expr.WriteString("{ let __pointee = (*v")
 	WriteBorrowMethod(expr, false)
-	if method == nil {
-		expr.WriteString(`).clone(); match __pointee { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }`)
-		return
-	}
 	// The method is called directly, not through the newtype's Display,
 	// which calls String before Error and calls it on a clone.
 	call := func(receiver string) string {
@@ -377,14 +372,22 @@ func writeScalarPointerTextMethodCall(expr *strings.Builder, ptr *types.Pointer)
 }
 
 // scalarPointerTextMethod is the method fmt prints ptr through: its Error,
-// or else its String.
+// or else its String, or nil when it has neither with fmt's signature.
 func scalarPointerTextMethod(ptr *types.Pointer) *types.Func {
 	methods := types.NewMethodSet(ptr)
 	for _, name := range []string{"Error", "String"} {
-		if selection := methods.Lookup(nil, name); selection != nil {
-			if method, ok := selection.Obj().(*types.Func); ok {
-				return method
-			}
+		selection := methods.Lookup(nil, name)
+		if selection == nil {
+			continue
+		}
+		method, ok := selection.Obj().(*types.Func)
+		if !ok {
+			continue
+		}
+		// fmt asks for error and fmt.Stringer, whose methods return
+		// string itself: Error() int or String() Label is neither.
+		if sig, ok := method.Type().(*types.Signature); ok && sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Typ[types.String]) {
+			return method
 		}
 	}
 	return nil

@@ -90,3 +90,38 @@ func main() {
 		}
 	}
 }
+
+// fmt prints a pointer through Error() string or String() string only:
+// rank's Error returns an int, so it prints through String, and tagged's
+// String returns a Label, so it prints as its address.
+func TestScalarPointerTextMethodsNeedFmtsSignatures(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type rank int
+
+func (r *rank) Error() int { return 7 }
+
+func (r *rank) String() string { return "rank" }
+
+type Label string
+
+type tagged int
+
+func (t *tagged) String() Label { return "label" }
+
+func main() {
+	rk, tg := rank(1), tagged(2)
+	fmt.Println(any(&rk), any(&tg))
+}
+`)
+	for _, want := range []string{
+		"downcast_ref::<Rc<RefCell<Option<rank>>>>() {\n        { let __pointee = (*v.borrow()).as_ref().map(|__n| { let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); match __pointee { Some(mut __receiver) => (*__receiver.string()",
+		"downcast_ref::<Rc<RefCell<Option<tagged>>>>() {\n        if v.try_borrow()",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}

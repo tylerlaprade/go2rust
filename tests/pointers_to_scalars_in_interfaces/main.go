@@ -56,6 +56,20 @@ func (b both) Error() string { return "error" }
 
 func (b *both) String() string { return "string" }
 
+// rank's Error returns an int, so fmt prints it through String; tagged's
+// String returns a Label, not a string, so fmt prints its address.
+type rank int
+
+func (r *rank) Error() int { return 7 }
+
+func (r *rank) String() string { return "rank" }
+
+type Label string
+
+type tagged int
+
+func (t *tagged) String() Label { return "label" }
+
 type gauge int
 
 var current *gauge
@@ -80,7 +94,7 @@ func shape(text string) string {
 }
 
 func isAddress(text string) bool {
-	if !strings.HasPrefix(text, "0x") || len(text) == 2 {
+	if !strings.HasPrefix(text, "0x") || strings.Trim(text[2:], "0") == "" {
 		return false
 	}
 	for _, r := range text[2:] {
@@ -134,4 +148,6 @@ func main() {
 	fmt.Println(any(ip))
 	bo := both(1)
 	fmt.Println(any(&bo))
+	rk, tg := rank(1), tagged(2)
+	fmt.Println(any(&rk), shape(fmt.Sprint(any(&tg))))
 }
