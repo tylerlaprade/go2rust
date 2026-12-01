@@ -4788,7 +4788,7 @@ func writeSwitchGoErrorCaseComparison(out *strings.Builder, switchVal string, ca
 			return
 		}
 	}
-	if !isGoErrorType(caseType) {
+	if !isGoErrorType(caseType) && (!isConcreteGoErrorValue(caseType) || types.IsInterface(caseType)) {
 		out.WriteString(`unimplemented!("type info required for error switch case")`)
 		return
 	}
@@ -4806,7 +4806,13 @@ func writeSwitchGoErrorCaseComparison(out *strings.Builder, switchVal string, ca
 	}
 	out.WriteString("let __right_guard = __right_holder")
 	WriteBorrowMethod(out, false)
-	out.WriteString("; match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__left), Some(__right)) => std::ptr::addr_eq(&**__left, &**__right), (None, None) => true, _ => false } }")
+	out.WriteString("; match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__left), Some(__right)) => std::ptr::addr_eq(&**__left, &**__right)")
+	if errorValueEqualityArms() != "" {
+		// case Pair{1, 2}: matches an equal Pair (#510).
+		NeedGoErrorValueEq()
+		out.WriteString(" || go_error_value_eq(__left, __right)")
+	}
+	out.WriteString(", (None, None) => true, _ => false } }")
 }
 
 func writeSwitchGoErrorConcreteCaseComparison(out *strings.Builder, switchVal string, caseExpr ast.Expr, caseType types.Type) bool {
@@ -9486,13 +9492,21 @@ func concreteGoErrorConversionOperand(expr ast.Expr, typeInfo *TypeInfo) (ast.Ex
 func writeConcreteErrorValue(out *strings.Builder, expr ast.Expr) {
 	if unary, ok := expr.(*ast.UnaryExpr); ok && unary.Op == token.AND {
 		if composite, ok := unary.X.(*ast.CompositeLit); ok {
+			if typeInfo := GetTypeInfo(); typeInfo != nil {
+				if named, ok := types.Unalias(typeInfo.GetType(composite)).(*types.Named); ok {
+					pointerBoxedErrorTypes[named.Obj()] = true
+				}
+			}
 			TranspileExpressionContext(out, composite, AddressOf)
 			return
 		}
 	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		if typ := typeInfo.GetType(expr); typ != nil && isConcreteGoErrorValue(typ) {
-			if _, ok := types.Unalias(typ).(*types.Pointer); ok {
+			if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+				if named, ok := types.Unalias(ptr.Elem()).(*types.Named); ok {
+					pointerBoxedErrorTypes[named.Obj()] = true
+				}
 				out.WriteString("(*")
 				TranspileExpressionContext(out, expr, LValue)
 				WriteBorrowMethod(out, false)
@@ -9506,6 +9520,17 @@ func writeConcreteErrorValue(out *strings.Builder, expr ast.Expr) {
 			if writeExpressionForExpectedTypesType(out, expr, named) {
 				return
 			}
+		}
+	}
+	// failure() returns its Failure in a cell: the error is the value.
+	if call, ok := ast.Unparen(expr).(*ast.CallExpr); ok {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !typeInfo.IsTypeConversion(call) {
+			out.WriteString("{ let __v = ")
+			TranspileExpression(out, call)
+			out.WriteString("; let __owned = (*__v")
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap()).clone(); __owned }")
+			return
 		}
 	}
 	if !writeOwnedExpressionValue(out, expr) {
@@ -10401,11 +10426,36 @@ func writeWrappedMutationTargetPrelude(out *strings.Builder, expr ast.Expr) bool
 	return true
 }
 
+// isElementPointerDeref reports whether expr is *p with p a pointer to a
+// slice or array element, p := &s[i].
+func isElementPointerDeref(expr ast.Expr) bool {
+	star, ok := ast.Unparen(expr).(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	ident, ok := ast.Unparen(star.X).(*ast.Ident)
+	return ok && (isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name))
+}
+
 func writeWrappedMutationTargetRef(out *strings.Builder, expr ast.Expr, mutable bool) {
+	if star, ok := ast.Unparen(expr).(*ast.StarExpr); ok {
+		// (*p) += 1 is *p += 1.
+		expr = star
+	}
 	switch e := expr.(type) {
 	case *ast.SelectorExpr:
 		out.WriteString("__target")
 	case *ast.StarExpr:
+		// p := &s[i] is a slice element's pointer, p := &a[i] an array
+		// element's: the element's cell is reached through it (#504).
+		if ident, ok := ast.Unparen(e.X).(*ast.Ident); ok && isSliceElemPtrVar(ident.Name) {
+			writeSliceElemPtrBorrow(out, ident, mutable)
+			return
+		}
+		if ident, ok := ast.Unparen(e.X).(*ast.Ident); ok && isArrayElemPtrVar(ident.Name) {
+			writeArrayElemPtrBorrow(out, ident, mutable)
+			return
+		}
 		// `*p` mutation (increment/compound-assign): the pointer operand is
 		// itself the wrapper handle (Arc<Mutex<Option<T>>> /
 		// Rc<RefCell<Option<T>>>), so lock/borrow it directly to obtain a
@@ -15429,7 +15479,19 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					}
 				}
 
-				if isString {
+				if isString && isElementPointerDeref(s.Lhs[0]) {
+					// *p += f() with p := &s[i]: the element's borrow is a
+					// copy written back when it ends, so f runs first, and
+					// a change f makes to the element is the one appended
+					// to (#508).
+					out.WriteString("{ let __rhs = (")
+					writeStringAppendExpression(out, s.Rhs[0])
+					// An owned copy, not the string moved out of its
+					// variable's cell.
+					out.WriteString(").to_string(); (*")
+					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
+					out.WriteString(".as_mut().unwrap()).push_str(&__rhs); }")
+				} else if isString {
 					// For string +=, we need mutable access to the LHS
 					out.WriteString("{ ")
 					writeWrappedMutationTargetPrelude(out, s.Lhs[0])

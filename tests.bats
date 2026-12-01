@@ -780,6 +780,10 @@ run_xfail_test() {
     run_test "tests/atomic_add_int64_deltas_goroutines"
 }
 
+@test "atomic_element_pointers_goroutines" {
+    run_test "tests/atomic_element_pointers_goroutines"
+}
+
 @test "atomic_integer_operations" {
     run_test "tests/atomic_integer_operations"
 }
@@ -1170,6 +1174,14 @@ run_xfail_test() {
 
 @test "compound_assign_len_int" {
     run_test "tests/compound_assign_len_int"
+}
+
+@test "compound_assign_through_element_pointers" {
+    run_test "tests/compound_assign_through_element_pointers"
+}
+
+@test "compound_assign_through_element_pointers_goroutines" {
+    run_test "tests/compound_assign_through_element_pointers_goroutines"
 }
 
 @test "compound_assign_wrapped_call" {
@@ -1806,6 +1818,18 @@ run_xfail_test() {
 
 @test "error_taken_out_of_interface_is_a_copy_goroutines" {
     run_test "tests/error_taken_out_of_interface_is_a_copy_goroutines"
+}
+
+@test "error_values_compared_by_value" {
+    run_test "tests/error_values_compared_by_value"
+}
+
+@test "error_values_compared_by_value_dependency" {
+    run_test "tests/error_values_compared_by_value_dependency"
+}
+
+@test "error_values_compared_by_value_goroutines" {
+    run_test "tests/error_values_compared_by_value_goroutines"
 }
 
 @test "errors_custom" {
@@ -4142,6 +4166,14 @@ run_xfail_test() {
 
 @test "pointers_simple" {
     run_test "tests/pointers_simple"
+}
+
+@test "pointers_to_scalars_in_interfaces" {
+    run_test "tests/pointers_to_scalars_in_interfaces"
+}
+
+@test "pointers_to_scalars_in_interfaces_goroutines" {
+    run_test "tests/pointers_to_scalars_in_interfaces_goroutines"
 }
 
 @test "positional_struct_nil_slice_field" {

@@ -4386,6 +4386,9 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	for name := range fileAnalysis.comparableStructTypes {
 		comparableStructTypes[name] = true
 	}
+	// == on errors and errors.Is compare an error struct whose value is
+	// the error by its value (#510).
+	markValueComparedErrorStructs(comparableStructTypes)
 	if currentContext != nil && currentContext.Package != nil {
 		for name := range currentContext.Package.ComparableStructTypes {
 			comparableStructTypes[name] = true

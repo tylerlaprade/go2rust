@@ -72,7 +72,7 @@ var helperBindingNames = map[string]bool{
 	"raw": true, "raw_query": true, "read": true, "read_all": true,
 	"ready": true, "receiver": true, "registry": true, "relative": true, "repl": true,
 	"rest": true, "result": true, "right": true, "right_guard": true,
-	"rows": true, "rs": true, "rx": true, "s": true, "s0": true, "s1": true,
+	"row": true, "rows": true, "rs": true, "rx": true, "s": true, "s0": true, "s1": true,
 	"saw": true, "scale": true, "scheme": true, "second": true, "seconds": true,
 	"secs_of_day": true, "seed": true, "seen_point": true, "sender": true,
 	"setter": true, "setter_guard": true, "shared": true, "sharp": true,

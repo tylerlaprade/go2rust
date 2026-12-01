@@ -869,21 +869,21 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 #[derive(Debug, Clone)]
-pub struct row(pub Rc<RefCell<Option<[i64; 2]>>>);
+pub struct row_(pub Rc<RefCell<Option<[i64; 2]>>>);
 
-impl Default for row {
+impl Default for row_ {
     fn default() -> Self {
-        row(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))
+        row_(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))
     }
 }
 
-impl row {
+impl row_ {
     pub fn __go_value_clone(&self) -> Self {
-        row(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
+        row_(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
     }
 }
 
-impl PartialEq for row {
+impl PartialEq for row_ {
     fn eq(&self, other: &Self) -> bool {
         let __left = self.0.borrow().clone();
         let __right = other.0.borrow().clone();
@@ -891,7 +891,7 @@ impl PartialEq for row {
     }
 }
 
-impl Display for row {
+impl Display for row_ {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
         write!(f, "{}", format_slice(&self.0))
     }
@@ -1163,7 +1163,7 @@ fn main() {
     let mut c = Rc::new(RefCell::new(Some(copied_(Rc::new(RefCell::new(Some([1i64, 2i64])))))));
     { let __idx = (1) as usize; let __rhs = 5; (*{ let __named_array = (*c.borrow().as_ref().unwrap()).0.clone(); __named_array }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {}", format!("{}", (*c.borrow().as_ref().unwrap())), format!("{}", 2usize));
-    let mut r = Rc::new(RefCell::new(Some(row(Rc::new(RefCell::new(Some({ let __array_holder = { let __named_array = (*c.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __array_value = (*__array_holder.borrow().as_ref().unwrap()).clone(); __array_value })))))));
+    let mut r = Rc::new(RefCell::new(Some(row_(Rc::new(RefCell::new(Some({ let __array_holder = { let __named_array = (*c.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __array_value = (*__array_holder.borrow().as_ref().unwrap()).clone(); __array_value })))))));
     { let __idx = (0) as usize; let __rhs = 9; (*{ let __named_array = (*r.borrow().as_ref().unwrap()).0.clone(); __named_array }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {}", format!("{}", (*r.borrow().as_ref().unwrap())), format!("{}", (*c.borrow().as_ref().unwrap())));
     let mut n = Rc::new(RefCell::new(Some(moreNames(Rc::new(RefCell::new(Some(vec!["a".to_string()])))))));
