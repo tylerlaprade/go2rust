@@ -1,0 +1,6 @@
+map[n:1 x:2] 2
+map[n:3 x:5] [map[n:3 x:5] map[e:4] map[k:2]] [map[n:3 x:5]] 3
+map[] 0 false map[f:9]
+map[a:[x y z]]
+map[p:1 q:2]
+[1 2] [a b] [3 4] [x z] map[k:[5]] 0 2

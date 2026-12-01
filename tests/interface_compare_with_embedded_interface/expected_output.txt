@@ -1,0 +1,16 @@
+true true false
+false false true
+true true false false
+a a b a
+true true false true
+true true false false
+inner first then outer true
+outer first then inner false
+false true
+true
+true true
+false 0
+true true false true
+true true true
+false false
+true false false

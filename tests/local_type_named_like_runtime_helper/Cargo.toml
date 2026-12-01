@@ -1,0 +1,11 @@
+[package]
+name = "local_type_named_like_runtime_helper"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "local_type_named_like_runtime_helper"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

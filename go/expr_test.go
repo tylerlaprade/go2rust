@@ -128,6 +128,80 @@ func sum(s float64, h float64) float64 {
 	}
 }
 
+func TestNilArgumentToEmptyInterfaceUsesNilInterfaceHandle(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func describe(v interface{}) bool { return v == nil }
+
+func main() { describe(nil) }
+`)
+
+	want := "describe(Rc::new(RefCell::new(None::<Box<dyn Any>>)))"
+	if !strings.Contains(rust, want) {
+		t.Fatalf("nil argument should be a nil interface handle; want %q in:\n%s", want, rust)
+	}
+	if strings.Contains(rust, "Box::new(None)") {
+		t.Fatalf("nil argument must not be boxed as an untyped Option:\n%s", rust)
+	}
+}
+
+func TestAssertedCollectionsKeepHandlesForDirectConsumers(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func use(x interface{}, y interface{}) (int, int) {
+	return len(x.([]int)), y.(map[string]int)["k"]
+}
+`)
+
+	if !strings.Contains(rust, "downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>()") {
+		t.Fatalf("len of asserted slice should consume the boxed slice handle:\n%s", rust)
+	}
+	if !strings.Contains(rust, "downcast_ref::<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>()") {
+		t.Fatalf("indexing an asserted map should consume the boxed map handle:\n%s", rust)
+	}
+	if strings.Contains(rust, "let __value =") {
+		t.Fatalf("direct consumers should not turn asserted collections into bare temporary values:\n%s", rust)
+	}
+}
+
+func TestAnySliceElementCommaOkAssertionDowncastsInPlace(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func read(list []interface{}) (int, bool) {
+	n, ok := list[0].(int)
+	return n, ok
+}
+`)
+
+	if strings.Contains(rust, "].clone().clone()") {
+		t.Fatalf("comma-ok assertion on []any element must not clone Box<dyn Any>:\n%s", rust)
+	}
+	if !strings.Contains(rust, "[__idx].as_ref()") || !strings.Contains(rust, "any_val.downcast_ref::<i64>()") {
+		t.Fatalf("comma-ok assertion on []any element should downcast the boxed value in place:\n%s", rust)
+	}
+}
+
+func TestAnySliceElementArgumentClonesDynamicValueInPlace(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func describe(v interface{}) {}
+
+func call(list []interface{}) {
+	describe(list[0])
+}
+`)
+
+	if strings.Contains(rust, "].clone().clone()") {
+		t.Fatalf("[]any element passed as any must not clone Box<dyn Any>:\n%s", rust)
+	}
+	if strings.Contains(rust, "expect(\"nil []any in interface argument\")") {
+		t.Fatalf("nil []any indexing should reach the bounds check instead of a custom nil expect:\n%s", rust)
+	}
+	if !strings.Contains(rust, "go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref())") {
+		t.Fatalf("[]any element passed as any should clone its dynamic value under the slice guard:\n%s", rust)
+	}
+}
+
 func TestSelectorStructCompositeLiteralUsesTypeInfo(t *testing.T) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "main.go", `package main
@@ -439,8 +513,14 @@ func declare(obj object) {
 	if strings.Contains(rust, "(**self).__go_eq_positioner(other)") {
 		t.Fatalf("structural interface adapter should not delegate equality to a non-embedded helper:\n%s", rust)
 	}
-	if !strings.Contains(rust, `panic!("interface equality for structurally adapted object as positioner")`) {
-		t.Fatalf("structural interface adapter equality should be loud when it cannot preserve Go semantics:\n%s", rust)
+	// The adapter compares the object it holds (#531): as an object with
+	// another value adapted from object, and through the other value's
+	// own equality otherwise.
+	if strings.Contains(rust, "interface equality for structurally adapted") {
+		t.Fatalf("structural interface adapter equality compares instead of panicking:\n%s", rust)
+	}
+	if !strings.Contains(rust, "downcast_ref::<Box<dyn object>>()) {\n            return (**self).__go_eq_object(__other.as_ref());") || !strings.Contains(rust, "let __eq = other.__go_eq_positioner(self);") {
+		t.Fatalf("structural interface adapter equality compares the object it holds:\n%s", rust)
 	}
 	if !strings.Contains(rust, "Box::new((*obj.borrow().as_ref().unwrap()).clone()) as Box<dyn positioner") &&
 		!strings.Contains(rust, "Box::new({ let __arg_holder = obj.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn positioner") {
@@ -985,10 +1065,10 @@ func makeMapper() mapper {
 }
 `)
 
-	if strings.Contains(rust, "{ mmap() }) as Box<dyn FnMut() -> i64>") {
+	if strings.Contains(rust, "{ mmap() }) as Rc<dyn Fn() -> i64>") {
 		t.Fatalf("function value should not call the colliding base Rust name:\n%s", rust)
 	}
-	if !strings.Contains(rust, "{ mmap_1() }) as Box<dyn FnMut() -> i64>") {
+	if !strings.Contains(rust, "{ mmap_1() }) as Rc<dyn Fn() -> i64>") {
 		t.Fatalf("function value should use the renamed Rust function target:\n%s", rust)
 	}
 }
@@ -1461,9 +1541,11 @@ func (p *Pool) add() {
 	if strings.Contains(rust, "let __append_value = self.clone();") {
 		t.Fatalf("current pointer receiver appended to pointer slice should not push the bare receiver value:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __append_value = Rc::new(RefCell::new(Some(self.clone())));") &&
-		!strings.Contains(rust, "let __append_value = Arc::new(Mutex::new(Some(self.clone())));") {
-		t.Fatalf("current pointer receiver appended to pointer slice should wrap self in a pointer handle:\n%s", rust)
+	// The receiver escapes, so the method binds it to the handle it was
+	// called on and appends that handle (DEV-165).
+	if !strings.Contains(rust, "if let Some(mut p) = go_take_receiver_handle::<Self>(") ||
+		!strings.Contains(rust, "let __append_value = p.clone();") {
+		t.Fatalf("current pointer receiver appended to pointer slice should push the receiver's handle:\n%s", rust)
 	}
 }
 
@@ -1679,7 +1761,7 @@ func isZero(z complex128) bool {
 	if strings.Contains(rust, "let __tmp_y = 0;") {
 		t.Fatalf("complex comparison should not leave an integer zero peer:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __tmp_y = num::Complex::<f64>::new(0.0, 0.0)") {
+	if !strings.Contains(rust, "== num::Complex::<f64>::new(0.0 as f64, 0.0 as f64))") {
 		t.Fatalf("complex comparison should cast zero to the peer complex type:\n%s", rust)
 	}
 }
@@ -1701,7 +1783,7 @@ func add(valueStart []int, steps []string) []int {
 	}
 
 	rust, _, _ := Transpile(file, fset, typeInfo)
-	if !strings.Contains(rust, "let __append_value = (*steps.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0) as i64;") {
+	if !strings.Contains(rust, "let __append_value = ({ let __len = (*steps.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;") {
 		t.Fatalf("append len() to []int should cast usize length to Go int:\n%s", rust)
 	}
 }
@@ -1822,7 +1904,7 @@ func encode(b []byte, u uint) []byte {
 }
 `)
 
-	if strings.Contains(rust, "let __append_values = vec![{ let __f_ptr") {
+	if strings.Contains(rust, "let __append_values = vec![{ let __f:") {
 		t.Fatalf("append with function-call elements should not inline every element in one vec expression:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __append_values = vec![\n") {
@@ -2009,11 +2091,13 @@ func pick(h *Holder, i int) int {
 }
 `)
 
-	if strings.Contains(rust, "let __seq = __seq_guard.as_ref().unwrap(); __seq[") {
-		t.Fatalf("named array over named array field index should not index the intermediate named wrapper:\n%s", rust)
+	// flags holds the array's cell, as words does (#393), so the field is
+	// indexed as a field of any defined array type is.
+	if strings.Contains(rust, "Option<words>") {
+		t.Fatalf("named array over named array should not nest the other type's newtype:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __seq_inner_holder_0 = __seq.0.clone()") {
-		t.Fatalf("named array over named array field index should peel the nested named array handle:\n%s", rust)
+	if strings.Contains(rust, "__seq_inner_holder_0") {
+		t.Fatalf("named array over named array field index has no nested handle to peel:\n%s", rust)
 	}
 }
 
@@ -2063,7 +2147,9 @@ func pick(h *holder, i int) uint64 {
 	if strings.Contains(rust, "let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default()") {
 		t.Fatalf("nested index through array-of-slices should not borrow a bare inner Vec as a wrapped slice handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "}; __seq[(1) as usize].clone() }[") {
+	// The inner slice's block is parenthesized before it is indexed, so
+	// the index cannot be read as a statement of its own.
+	if !strings.Contains(rust, "}; __seq[(1) as usize].clone() })[") {
 		t.Fatalf("nested index through array-of-slices should index the bare inner Vec directly:\n%s", rust)
 	}
 }
@@ -2345,13 +2431,12 @@ func use(x Type) {
 }
 `)
 
-	if strings.Contains(rust, "make_sig(Rc::new(RefCell::new(Some({") ||
-		strings.Contains(rust, "make_sig(Arc::new(Mutex::new(Some({") ||
-		strings.Contains(rust, "Some((*Typ.borrow().as_ref().unwrap())[(0) as usize].clone())") {
+	if strings.Contains(rust, "Some((*Typ.borrow().as_ref().unwrap())[(0) as usize].clone())") {
 		t.Fatalf("fixed local-interface argument should not wrap indexed pointer handles directly:\n%s", rust)
 	}
-	if !strings.Contains(rust, "make_sig(Rc::new(RefCell::new(Some(Box::new(BasicPtr((*Typ.borrow().as_ref().unwrap())[(0) as usize].clone().clone())) as Box<dyn Type>)))") &&
-		!strings.Contains(rust, "make_sig(Arc::new(Mutex::new(Some(Box::new(BasicPtr((*Typ.lock().unwrap().as_ref().unwrap())[(0) as usize].clone().clone())) as Box<dyn Type + Send + Sync>)))") {
+	// The boxed value reads Typ, so it is read in a block before the call.
+	if !strings.Contains(rust, "make_sig(Rc::new(RefCell::new(Some({ let __arg_value = Box::new(BasicPtr((*Typ.borrow().as_ref().unwrap())[(0) as usize].clone().clone())) as Box<dyn Type>; __arg_value })))") &&
+		!strings.Contains(rust, "make_sig(Arc::new(Mutex::new(Some({ let __arg_value = Box::new(BasicPtr((*Typ.lock().unwrap().as_ref().unwrap())[(0) as usize].clone().clone())) as Box<dyn Type + Send + Sync>; __arg_value })))") {
 		t.Fatalf("fixed local-interface argument should box the indexed pointer wrapper:\n%s", rust)
 	}
 }
@@ -3037,10 +3122,10 @@ func run() {
 		"strings": "strings",
 	})
 
-	if strings.Contains(rust, "FnMut(Rc<RefCell<Option<strings::Builder>>>, &dyn go_ast::Expr") {
+	if strings.Contains(rust, "Fn(Rc<RefCell<Option<strings::Builder>>>, &dyn go_ast::Expr") {
 		t.Fatalf("source-mapped function value box should not cast ast.Expr to a bare trait reference:\n%s", rust)
 	}
-	if !strings.Contains(rust, "FnMut(Rc<RefCell<Option<strings::Builder>>>, Rc<RefCell<Option<Box<dyn go_ast::Expr>>>>)") {
+	if !strings.Contains(rust, "Fn(Rc<RefCell<Option<strings::Builder>>>, Rc<RefCell<Option<Box<dyn go_ast::Expr>>>>)") {
 		t.Fatalf("source-mapped function value box should use the wrapped ast.Expr parameter shape:\n%s", rust)
 	}
 }
@@ -3563,13 +3648,13 @@ func TestFunctionBoxTypeUsesVarTableWithoutTypeInfo(t *testing.T) {
 	vt := NewVarTable()
 	vt.Register("processData", &VarInfo{
 		WrapLevel: WrapFull,
-		RustType:  "Box<dyn FnMut(Rc<RefCell<Option<Vec<i32>>>>) -> Rc<RefCell<Option<Box<dyn StdError>>>>>",
+		RustType:  "Rc<dyn Fn(Rc<RefCell<Option<Vec<i32>>>>) -> Rc<RefCell<Option<Box<dyn StdError>>>>>",
 		Source:    SourceLocal,
 	})
 	SetVarTable(vt)
 
 	got := functionBoxTypeForCallTarget(ast.NewIdent("processData"))
-	if !strings.HasPrefix(got, "Box<dyn FnMut(") {
+	if !strings.HasPrefix(got, "Rc<dyn Fn(") {
 		t.Fatalf("function box type = %q", got)
 	}
 }
@@ -3585,10 +3670,10 @@ func main() {
 }
 `)
 
-	if strings.Contains(rust, "*mut _") {
+	if strings.Contains(rust, "let __f: _ ") {
 		t.Fatalf("context cancel call should use concrete tuple result function type:\n%s", rust)
 	}
-	if !strings.Contains(rust, "*mut GoCancelFunc") {
+	if !strings.Contains(rust, "let __f: GoCancelFunc = ") {
 		t.Fatalf("context cancel call should use GoCancelFunc:\n%s", rust)
 	}
 }
@@ -3645,8 +3730,9 @@ func use(hash uint32) uint32 {
 		t.Fatalf("variadic byte conversion should emit raw u8 elements, not wrapped handles:\n%s", rust)
 	}
 	// The type checker gives the untyped 'm' the byte type of the variadic
-	// element, so the literal is a u8 already.
-	if !strings.Contains(rust, "vec![('m' as u8) as u8, (*") {
+	// element, so the literal is a u8 already. The element that reads a
+	// cell is read in a block of its own, before the call.
+	if !strings.Contains(rust, "vec![('m' as u8) as u8, { let __arg_value = (*") {
 		t.Fatalf("variadic byte arguments should use raw u8 vector elements:\n%s", rust)
 	}
 }
@@ -3723,7 +3809,7 @@ func caller(srcDir string, args []string) string {
 		strings.Contains(rust, "Arc::new(Mutex::new(Some({ let __s = &(arg);") {
 		t.Fatalf("variadic string slice expression should be packed as a raw String element:\n%s", rust)
 	}
-	if !strings.Contains(rust, "vec![(*srcDir") || !strings.Contains(rust, "{ let __s = &(arg);") {
+	if !strings.Contains(rust, "vec![{ let __arg_value = (*srcDir") || !strings.Contains(rust, "{ let __s = &(arg);") {
 		t.Fatalf("variadic string slice expression should stay inside the raw string vector:\n%s", rust)
 	}
 }
@@ -3782,8 +3868,10 @@ func call(values []any) int {
 		strings.Contains(rust, "Box::new((*values.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn Any") {
 		t.Fatalf("[]any passed as one variadic any argument should not clone the Vec<Box<dyn Any>> directly:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>()") {
-		t.Fatalf("[]any passed as one variadic any argument should clone elements through go_any_clone:\n%s", rust)
+	// The boxed slice is a copy of the slice's header, which shares its
+	// elements, as in Go: GoSlice's Clone needs no Clone of the elements.
+	if !strings.Contains(rust, "__slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any") {
+		t.Fatalf("[]any passed as one variadic any argument should box a copy of the slice's header:\n%s", rust)
 	}
 }
 
@@ -4098,9 +4186,11 @@ func (m *Map) Use(t *table) int {
 	if strings.Contains(rust, ".put(self.clone())") {
 		t.Fatalf("pointer receiver passed as pointer argument should not pass the bare receiver value:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".put(Rc::new(RefCell::new(Some(self.clone()))))") &&
-		!strings.Contains(rust, ".put(Arc::new(Mutex::new(Some(self.clone()))))") {
-		t.Fatalf("pointer receiver passed as pointer argument should be wrapped as a pointer handle:\n%s", rust)
+	// The receiver escapes, so the method binds it to the handle it was
+	// called on and passes that handle (DEV-165).
+	if !strings.Contains(rust, "if let Some(mut m) = go_take_receiver_handle::<Self>(") ||
+		!strings.Contains(rust, ".put(m.clone())") {
+		t.Fatalf("pointer receiver passed as pointer argument should pass the receiver's handle:\n%s", rust)
 	}
 }
 
@@ -4187,6 +4277,24 @@ func main() {
 	}
 	if !strings.Contains(rust, "exec::look_path") {
 		t.Fatalf("exec.LookPath call should target the generated exec stub:\n%s", rust)
+	}
+}
+
+func TestNoTypeInfoDivisionRequiresTypeInfo(t *testing.T) {
+	rust := transpileNoTypeInfoRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	x, y := 7, 2
+	fmt.Println(x/y, x%y)
+	x /= y
+	fmt.Println(x)
+}`)
+
+	want := `unimplemented!("type info required for division")`
+	if got := strings.Count(rust, want); got < 3 {
+		t.Fatalf("x / y, x %% y and x /= y without type info must each emit %q, as Rust's / panics where Go wraps; got %d:\n%s", want, got, rust)
 	}
 }
 
@@ -4584,7 +4692,7 @@ func reverse(s string) string {
 	if !strings.Contains(rust, ".chars().map(|c| c as i32).collect::<Vec<_>>()") {
 		t.Fatalf("[]rune(s) should lower through chars:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".iter().map(|&c| char::from_u32(c as u32).unwrap()).collect::<String>()") {
+	if !strings.Contains(rust, ".iter().map(|&c| char::from_u32(c as u32).unwrap_or('\\u{FFFD}')).collect::<String>()") {
 		t.Fatalf("string(runes) should use the tracked rune slice element type:\n%s", rust)
 	}
 }
@@ -4693,6 +4801,35 @@ func text(v time.Duration) string {
 	}
 }
 
+func TestExternalNamedIntegerAliasConversionMethodReceiverUsesNewtype(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "os"
+
+func check(raw uint32) bool {
+	converted := os.FileMode(0644)
+	return !os.FileMode(0644).IsDir() &&
+		os.FileMode(os.ModeDir|0755).IsDir() &&
+		os.FileMode(raw).IsDir() &&
+		!converted.IsDir()
+}
+`)
+
+	if strings.Contains(rust, "fs_FileMode::is_dir(&(*0o644") || strings.Contains(rust, "fs_FileMode::is_dir(&(*{") {
+		t.Fatalf("external named integer alias conversions should construct the newtype before method dispatch:\n%s", rust)
+	}
+	for _, want := range []string{
+		"Some(fs_FileMode(0o644 as u32))",
+		"fs_FileMode::is_dir(&(fs_FileMode(0o644 as u32)))",
+		"fs_FileMode::is_dir(&(fs_FileMode(((((os::MODE_DIR).0 as u32) | 0o755)) as u32)))",
+		"fs_FileMode::is_dir(&(fs_FileMode((*raw.borrow().as_ref().unwrap()) as u32)))",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q in external named integer method receiver lowering:\n%s", want, rust)
+		}
+	}
+}
+
 func TestRuneSliceSelectorStringConversionBorrowsFieldHandle(t *testing.T) {
 	rust := transpileTypedConcurrentRegression(t, `package main
 
@@ -4712,7 +4849,7 @@ func main() {
 	if strings.Contains(rust, ".clone().lock().unwrap().as_ref().unwrap()).iter()") {
 		t.Fatalf("string conversion from a rune slice selector should not relock a cloned Vec:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".iter().map(|&c| char::from_u32(c as u32).unwrap()).collect::<String>()") {
+	if !strings.Contains(rust, ".iter().map(|&c| char::from_u32(c as u32).unwrap_or('\\u{FFFD}')).collect::<String>()") {
 		t.Fatalf("string conversion from a rune slice selector should iterate rune elements:\n%s", rust)
 	}
 }
@@ -5071,9 +5208,12 @@ func sample(q uint32) float64 {
 		strings.Contains(rust, "let __tmp_y = RANDOM_BIT_COUNT; __tmp_x - __tmp_y") {
 		t.Fatalf("float binary expression should not preserve an integer-typed constant operand without a cast:\n%s", rust)
 	}
-	if !strings.Contains(rust, "randomBitCount as f64") &&
+	// The untyped constant goes in as a float: its value as a float literal
+	// (DEV-167), or the identifier cast to f64.
+	if !strings.Contains(rust, "let __tmp_y = 26.0") &&
+		!strings.Contains(rust, "randomBitCount as f64") &&
 		!strings.Contains(rust, "RANDOM_BIT_COUNT as f64") {
-		t.Fatalf("float binary expression should cast the constant identifier operand to f64:\n%s", rust)
+		t.Fatalf("float binary expression should write the constant identifier operand as an f64:\n%s", rust)
 	}
 }
 
@@ -5817,7 +5957,7 @@ func TestInternalABITypeOfMapTypeCallUsesTypedMapIntrinsic(t *testing.T) {
 	for _, want := range []string{
 		"internal_abi::SwissMapType::default()",
 		"internal_abi::Kind(Arc::new(Mutex::new(Some(internal_abi::MAP as u8))))",
-		"let __hasher: Box<dyn FnMut(Arc<Mutex<Option<usize>>>, Arc<Mutex<Option<usize>>>) -> usize + Send + Sync>",
+		"let __hasher: Arc<dyn Fn(Arc<Mutex<Option<usize>>>, Arc<Mutex<Option<usize>>>) -> usize + Send + Sync>",
 		"as *const Mutex<Option<String>>",
 		"GoComparable::go_hash(__key_value, __seed_value)",
 	} {
@@ -5927,7 +6067,7 @@ func boxFunc() any {
 	if strings.Contains(rust, "let __v = None") || strings.Contains(rust, "Box::new(None)") {
 		t.Fatalf("typed nil function in any initializer should not emit untyped None:\n%s", rust)
 	}
-	if !strings.Contains(rust, "None::<Box<dyn FnMut() -> ()>") || !strings.Contains(rust, "as Box<dyn Any") {
+	if !strings.Contains(rust, "None::<Rc<dyn Fn() -> ()>") || !strings.Contains(rust, "as Box<dyn Any") {
 		t.Fatalf("typed nil function in any initializer should preserve the function type inside Any:\n%s", rust)
 	}
 }
@@ -6009,7 +6149,7 @@ func take(values []int, h *Header) []int {
 	if !strings.Contains(rust, "let __low = 0;") ||
 		!strings.Contains(rust, "let __max = ((*") ||
 		!strings.Contains(rust, " as usize;") ||
-		!strings.Contains(rust, "__seq.reslice3(__low, __high, __max)") {
+		!strings.Contains(rust, "__seq.reslice3_zeroed(__low, __high, __max)") {
 		t.Fatalf("three-index slice capacity should use usize bounds:\n%s", rust)
 	}
 }
@@ -6027,8 +6167,9 @@ func grow() []byte {
 	if !strings.Contains(rust, "let __source_cap = ") {
 		t.Fatalf("two-index slice should capture source capacity before cloning:\n%s", rust)
 	}
-	// The new header views the source's backing array up to its capacity.
-	if !strings.Contains(rust, "__seq.reslice3(__low, __high, __max)") {
+	// The new header views the source's backing array up to its capacity,
+	// whose never-stored bytes are zero.
+	if !strings.Contains(rust, "__seq.reslice3_zeroed(__low, __high, __max)") {
 		t.Fatalf("two-index slice should reslice within the source's capacity:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __max = __source_cap;") {
@@ -6047,6 +6188,13 @@ func cut() []byte {
 
 	if strings.Contains(rust, ".capacity()") || strings.Contains(rust, "resize_with") {
 		t.Fatalf("array slicing should use array length, not Vec capacity helpers:\n%s", rust)
+	}
+	if goSliceModeEnabled() {
+		// The slice is over the array's own elements, up to len(array).
+		if !strings.Contains(rust, "GoSlice::from_array_rc_cell(&__array_cell, (1) as usize, (3) as usize, 65)") {
+			t.Fatalf("array slicing should preserve Go len(array)-low capacity:\n%s", rust)
+		}
+		return
 	}
 	if !strings.Contains(rust, "let __max = __source_cap;") ||
 		!strings.Contains(rust, "Vec::with_capacity((__max - __low) as usize)") {
@@ -6348,7 +6496,7 @@ func main() {
 	// (May 2026) inside the 470fcb0b..3e3d9fc3 fallback-incident range
 	// and is gone. The function-call lowering of calc.Multiply(...) is
 	// unrelated to this bucket and may still go through its own paths.
-	if strings.Contains(rust, "Box::new(move |__arg0: ") {
+	if strings.Contains(rust, "::new(move |__arg0: ") {
 		t.Fatalf("Mode 1 must not synthesize Box::new closure for function value from FunctionSignature registry:\n%s", rust)
 	}
 }
@@ -6404,11 +6552,11 @@ func (m *Mapper) Map(length uintptr, prot int, flags int, fd int, offset int64) 
 		if strings.Contains(line, "let __f_holder") && strings.Contains(line, "let __f_ptr") {
 			t.Fatalf("function field call should split function pointer setup across lines:\n%s", rust)
 		}
-		if strings.Contains(line, "(*__f)(") && strings.Contains(line, "Arc::new") {
+		if strings.Contains(line, "(__f)(") && strings.Contains(line, "Arc::new") {
 			t.Fatalf("function field call should split arguments across lines:\n%s", rust)
 		}
 	}
-	if !strings.Contains(rust, "(*__f)(\n") {
+	if !strings.Contains(rust, "(__f)(\n") {
 		t.Fatalf("function field call should use multiline call syntax:\n%s", rust)
 	}
 }
@@ -6442,11 +6590,11 @@ func prune(p *pageAlloc, need addrRange, level int, index int) addrRange {
 		if strings.Contains(line, "let __f_ptr") && strings.Contains(line, "let __f =") {
 			t.Fatalf("closure variable call should split function pointer setup across lines:\n%s", rust)
 		}
-		if strings.Contains(line, "(*__f)(") && strings.Contains(line, "Arc::new") {
+		if strings.Contains(line, "(__f)(") && strings.Contains(line, "Arc::new") {
 			t.Fatalf("closure variable call should split arguments across lines:\n%s", rust)
 		}
 	}
-	if !strings.Contains(rust, "(*__f)(\n") {
+	if !strings.Contains(rust, "(__f)(\n") {
 		t.Fatalf("closure variable call should use multiline call syntax:\n%s", rust)
 	}
 }
@@ -6463,14 +6611,14 @@ func loadInfo(name string, source string) ([]byte, error) {
 `)
 
 	for _, line := range strings.Split(rust, "\n") {
-		if strings.Contains(line, "return { let __f_ptr") {
+		if strings.Contains(line, "return { let __f:") {
 			t.Fatalf("closure variable call with plain args should split function pointer setup across lines:\n%s", rust)
 		}
-		if strings.Contains(line, "(*__f)(") && strings.Contains(line, "Arc::new") {
+		if strings.Contains(line, "(__f)(") && strings.Contains(line, "Arc::new") {
 			t.Fatalf("closure variable call with plain args should split arguments across lines:\n%s", rust)
 		}
 	}
-	if !strings.Contains(rust, "(*__f)(\n") {
+	if !strings.Contains(rust, "(__f)(\n") {
 		t.Fatalf("closure variable call with plain args should use multiline call syntax:\n%s", rust)
 	}
 }
@@ -6666,7 +6814,7 @@ func same(a, b []*Node) bool {
 	if strings.Contains(rust, "NODE") {
 		t.Fatalf("method expression should not be lowered through an uppercase type value:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new(move |__arg0:") || !strings.Contains(rust, ".equal(__arg1)") {
+	if !strings.Contains(rust, "::new(move |__arg0:") || !strings.Contains(rust, ".equal(__arg1)") {
 		t.Fatalf("method expression should lower to a function-value closure:\n%s", rust)
 	}
 }
@@ -6838,7 +6986,7 @@ func main() {
 	if strings.Contains(rust, "*mut _") {
 		t.Fatalf("immediate function literal call should use a concrete closure type:\n%s", rust)
 	}
-	if !strings.Contains(rust, "*mut Box<dyn FnMut") {
+	if !strings.Contains(rust, ": Rc<dyn Fn") {
 		t.Fatalf("immediate function literal call should emit a concrete function box type:\n%s", rust)
 	}
 }
@@ -6955,7 +7103,7 @@ func TestFunctionValueSelectorSyntaxUsesUniqueStructFieldFallback(t *testing.T) 
 	currentCaptureRenames = nil
 	functionTypeAliases = make(map[string]bool)
 	functionTypeAliasBoxTypes = map[string]string{
-		"BinaryOp": "Box<dyn FnMut(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
+		"BinaryOp": "Rc<dyn Fn(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
 	}
 	structDefs = map[string]*StructDef{
 		"Calculator": {
@@ -7012,7 +7160,7 @@ func TestFunctionValueSelectorSyntaxDoesNotFallbackForClosureCloneMethod(t *test
 	functionTypeAliases = make(map[string]bool)
 	functionTypeAliasBoxTypes = make(map[string]string)
 	RegisterFunctionTypeAlias("ParseFunc")
-	RegisterFunctionTypeAliasBox("ParseFunc", "Box<dyn FnMut(Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<i32>>>>")
+	RegisterFunctionTypeAliasBox("ParseFunc", "Rc<dyn Fn(Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<i32>>>>")
 	structDefs = map[string]*StructDef{
 		"Config": {
 			ASTType: &ast.StructType{Fields: &ast.FieldList{List: []*ast.Field{
@@ -7166,7 +7314,7 @@ func TestFunctionValueSelectorSyntaxDoesNotUseUnrelatedFieldForKnownReceiver(t *
 	})
 	functionTypeAliases = map[string]bool{"Hook": true}
 	functionTypeAliasBoxTypes = map[string]string{
-		"Hook": "Box<dyn FnMut(Rc<RefCell<Option<i32>>>)>",
+		"Hook": "Rc<dyn Fn(Rc<RefCell<Option<i32>>>)>",
 	}
 	structDefs = map[string]*StructDef{
 		"PkgDecoder": {
@@ -7254,7 +7402,7 @@ func TestFunctionValueSelectorSyntaxAllowsPartialTypeInfoFallback(t *testing.T) 
 	}})
 	functionTypeAliases = make(map[string]bool)
 	functionTypeAliasBoxTypes = map[string]string{
-		"BinaryOp": "Box<dyn FnMut(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
+		"BinaryOp": "Rc<dyn Fn(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
 	}
 	structDefs = map[string]*StructDef{
 		"Calculator": {
@@ -7301,7 +7449,7 @@ func TestFunctionValueSelectorSyntaxUsesUniqueFieldWhenTypedObjectIsMisclassifie
 	SetVarTable(NewVarTable())
 	functionTypeAliases = map[string]bool{"BinaryOp": true}
 	functionTypeAliasBoxTypes = map[string]string{
-		"BinaryOp": "Box<dyn FnMut(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
+		"BinaryOp": "Rc<dyn Fn(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
 	}
 	structDefs = map[string]*StructDef{
 		"Calculator": {
@@ -7340,7 +7488,7 @@ func TestFunctionFieldCallUsesBoxWhenFuncAliasIsAlsoTypeDefinition(t *testing.T)
 	typeDefinitions = map[string]string{"BinaryOp": "func"}
 	functionTypeAliases = make(map[string]bool)
 	functionTypeAliasBoxTypes = map[string]string{
-		"BinaryOp": "Box<dyn FnMut(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
+		"BinaryOp": "Rc<dyn Fn(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
 	}
 	structDefs = map[string]*StructDef{
 		"Calculator": {
@@ -7378,7 +7526,7 @@ func TestFunctionFieldCallUsesBoxWhenFuncAliasIsAlsoTypeDefinition(t *testing.T)
 	if !strings.Contains(got, "let __f_holder = (*calc.borrow().as_ref().unwrap()).add.clone()") {
 		t.Fatalf("function field call should invoke the field handle:\n%s", got)
 	}
-	if !strings.Contains(got, "*mut Box<dyn FnMut(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>") {
+	if !strings.Contains(got, "let __f: Rc<dyn Fn(Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>> = ") {
 		t.Fatalf("function field call should use the stored function box type:\n%s", got)
 	}
 }
@@ -7415,13 +7563,13 @@ func TestFunctionMapValueWithoutTypeInfoDoesNotSynthesizeBoxFromRegistry(t *test
 	// not synthesize a Box::new closure for the map value. The previous
 	// writeFunctionValueBoxFromSyntax helper routed through GetFunctionSignature
 	// to produce `Box::new(move |__arg0: ...| { inc(__arg0) })` and the
-	// matching `as Box<dyn FnMut(...) -> ...>` cast; that branch was added
+	// matching `as Rc<dyn Fn(...) -> ...>` cast; that branch was added
 	// in commit 50ecb15d inside the 470fcb0b..3e3d9fc3 fallback-incident
 	// range and is gone.
-	if strings.Contains(got, "Box::new(move |__arg0:") {
+	if strings.Contains(got, "::new(move |__arg0:") {
 		t.Fatalf("Mode 1 map value must not synthesize Box::new closure from FunctionSignature registry:\n%s", got)
 	}
-	if strings.Contains(got, "as Box<dyn FnMut(") {
+	if strings.Contains(got, "as Rc<dyn Fn(") {
 		t.Fatalf("Mode 1 map value must not synthesize FnMut box-type cast from AST alias:\n%s", got)
 	}
 }
@@ -7458,8 +7606,40 @@ func (o *outer) mark() {
 	if !strings.Contains(rust, "let __once =") || !strings.Contains(rust, "__once.r#do(") {
 		t.Fatalf("sync.Once.Do should clone the typed receiver before invoking Do:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new(move |") || !strings.Contains(rust, ".mark()") {
-		t.Fatalf("method value argument should lower to a boxed method-value closure:\n%s", rust)
+	// o.mark runs on o itself, so the closure borrows self rather than
+	// boxing a self.clone() snapshot.
+	if !strings.Contains(rust, "__once.r#do(|| { self.mark(); })") {
+		t.Fatalf("method value of the receiver should lower to a closure that calls it on self:\n%s", rust)
+	}
+}
+
+func TestSyncOnceDoReceiverMethodValueAssignsFieldsOnReceiver(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "sync"
+
+type Stats struct {
+	once   sync.Once
+	counts map[string]int
+}
+
+func (s *Stats) init() { s.counts = map[string]int{} }
+
+func (s *Stats) Get(k string) int {
+	s.once.Do(s.init)
+	return s.counts[k]
+}
+`)
+
+	if strings.Contains(rust, "let mut __recv = self.clone()") {
+		t.Fatalf("once.Do(s.init) must not run init on a self.clone() snapshot; its map assignment would be lost:\n%s", rust)
+	}
+	if !strings.Contains(rust, "__once.r#do(|| { self.init(); })") {
+		t.Fatalf("once.Do(s.init) should call init on self:\n%s", rust)
+	}
+	// Get mutates s through init, so it needs a mutable receiver.
+	if !strings.Contains(rust, "pub fn get(&mut self") {
+		t.Fatalf("a method calling once.Do(s.init) should take &mut self when init mutates s:\n%s", rust)
 	}
 }
 
@@ -7518,8 +7698,10 @@ func (p *Package) Parser() *Parser {
 		strings.Contains(rust, "lookup_package: Arc::new(Mutex::new(Some(self.lookup_package.clone())))") {
 		t.Fatalf("method value field should not be lowered as a selector field clone:\n%s", rust)
 	}
-	if !strings.Contains(rust, "lookup_package: Rc::new(RefCell::new(Some({ let mut __recv = self.clone(); Box::new(move |") &&
-		!strings.Contains(rust, "lookup_package: Arc::new(Mutex::new(Some({ let mut __recv = self.clone(); Box::new(move |") {
+	// The method value keeps the receiver, so the method binds it to the
+	// handle it was called on and the closure holds that handle (DEV-165).
+	if !strings.Contains(rust, "lookup_package: Rc::new(RefCell::new(Some({ let __recv = p.clone(); Rc::new(move |") &&
+		!strings.Contains(rust, "lookup_package: Arc::new(Mutex::new(Some({ let __recv = p.clone(); Arc::new(move |") {
 		t.Fatalf("method value field should lower to a boxed receiver closure:\n%s", rust)
 	}
 }
@@ -7603,7 +7785,7 @@ func (s *Setting) Value() {
 		t.Fatalf("source-mapped sync.Once.Do should not pass a raw closure to source sync::Once:\n%s", rust)
 	}
 	if !strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some(") ||
-		!strings.Contains(rust, "Box::new(move ||") {
+		!strings.Contains(rust, "::new(move ||") {
 		t.Fatalf("source-mapped sync.Once.Do should wrap function literal arguments for source sync::Once:\n%s", rust)
 	}
 }
@@ -7631,8 +7813,13 @@ func (s *Setting) register() {
 	if strings.Contains(rust, "__once.r#do({ let mut __recv = self.clone(); Box::new") {
 		t.Fatalf("source-mapped sync.Once.Do should not pass a raw method-value closure to source sync::Once:\n%s", rust)
 	}
-	if !strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some({ let mut __recv = self.clone(); Box::new") {
-		t.Fatalf("source-mapped sync.Once.Do should wrap method-value arguments for source sync::Once:\n%s", rust)
+	// The wrapped func runs register on the receiver itself, not on a
+	// self.clone() snapshot (DEV-166).
+	if !strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some(Arc::new(move || { let __recv_ref: &mut Setting = unsafe { &mut *(__recv_ptr as *mut Setting) }; __recv_ref.register(); })") {
+		t.Fatalf("source-mapped sync.Once.Do should wrap a func that calls the method on the receiver:\n%s", rust)
+	}
+	if strings.Contains(rust, "let mut __recv = self.clone()") {
+		t.Fatalf("source-mapped sync.Once.Do must not run the method on a copy of the receiver:\n%s", rust)
 	}
 }
 
@@ -7681,7 +7868,7 @@ func three() {
 	}
 	hasWrappedOnce := strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some(") ||
 		strings.Contains(rust, "__once.r#do(Rc::new(RefCell::new(Some(")
-	if !hasWrappedOnce || !strings.Contains(rust, "Box::new(move ||") {
+	if !hasWrappedOnce || !strings.Contains(rust, "::new(move ||") {
 		t.Fatalf("promoted source sync.Once should wrap function literal arguments for source sync::Once:\n%s", rust)
 	}
 }
@@ -7703,7 +7890,7 @@ func initFakeLines() {
 	}
 	hasWrappedOnce := strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some(") ||
 		strings.Contains(rust, "__once.r#do(Rc::new(RefCell::new(Some(")
-	if !hasWrappedOnce || !strings.Contains(rust, "Box::new(move ||") {
+	if !hasWrappedOnce || !strings.Contains(rust, "::new(move ||") {
 		t.Fatalf("source-mapped package-global sync.Once should wrap function literal arguments for source sync::Once:\n%s", rust)
 	}
 }
@@ -8208,8 +8395,8 @@ func same[T comparable](e *entry[T], key T, yield func(T) bool) bool {
 		strings.Contains(rust, "let __left = (*e.lock().unwrap().as_ref().unwrap()).key;") {
 		t.Fatalf("type-parameter selector equality should not move the field handle:\n%s", rust)
 	}
-	if strings.Contains(rust, "(*__f)((*e.borrow().as_ref().unwrap()).key)") ||
-		strings.Contains(rust, "(*__f)((*e.lock().unwrap().as_ref().unwrap()).key)") {
+	if strings.Contains(rust, "(__f)((*e.borrow().as_ref().unwrap()).key)") ||
+		strings.Contains(rust, "(__f)((*e.lock().unwrap().as_ref().unwrap()).key)") {
 		t.Fatalf("type-parameter selector function argument should not move the field handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".key.clone()") {
@@ -8230,7 +8417,7 @@ func same[S1 ~[]E1, S2 ~[]E2, E1, E2 any](left S1, right S2, eq func(E1, E2) boo
 }
 `)
 
-	if strings.Contains(rust, "(*__f)(Rc::new(RefCell::new(Some(v)))") {
+	if strings.Contains(rust, "(__f)(Rc::new(RefCell::new(Some(v)))") {
 		t.Fatalf("type-parameter range value should be passed as its existing handle:\n%s", rust)
 	}
 	if strings.Contains(rust, "Some({ let __seq") {
@@ -8279,8 +8466,8 @@ func use(a *Var) *Var {
 		strings.Contains(rust, "Arc<Mutex<Option<Arc<Mutex<Option<Var>>>>>>") {
 		t.Fatalf("function literal returning a pointer for generic T should not nest the pointer handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box<dyn FnMut(Rc<RefCell<Option<Var>>>) -> Rc<RefCell<Option<Var>>>>") &&
-		!strings.Contains(rust, "Box<dyn FnMut(Arc<Mutex<Option<Var>>>) -> Arc<Mutex<Option<Var>>>>") {
+	if !strings.Contains(rust, "Rc<dyn Fn(Rc<RefCell<Option<Var>>>) -> Rc<RefCell<Option<Var>>>>") &&
+		!strings.Contains(rust, "Rc<dyn Fn(Arc<Mutex<Option<Var>>>) -> Arc<Mutex<Option<Var>>>>") {
 		t.Fatalf("function literal returning a pointer for generic T should keep the pointer handle ABI:\n%s", rust)
 	}
 }
@@ -8977,7 +9164,7 @@ func TestNoTypeInfoPackageGlobalFunctionMapIndexKeepsHandle(t *testing.T) {
 	localMapValueRustTypes = make(map[string]string)
 	functionTypeAliases = map[string]bool{"handler": true}
 	functionTypeAliasBoxTypes = map[string]string{
-		"handler": "Box<dyn FnMut(Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
+		"handler": "Rc<dyn Fn(Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>",
 	}
 
 	file, err := parser.ParseFile(token.NewFileSet(), "main.go", `package main
@@ -9003,7 +9190,7 @@ func f() { _ = handlers["inc"] }`, 0)
 	var out strings.Builder
 	TranspileExpression(&out, index)
 
-	if got, want := functionBoxTypeForCallTarget(index), "Box<dyn FnMut(Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>"; got != want {
+	if got, want := functionBoxTypeForCallTarget(index), "Rc<dyn Fn(Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<i32>>>>"; got != want {
 		t.Fatalf("function map index box type = %q, want %q", got, want)
 	}
 
@@ -9628,15 +9815,35 @@ func f(xs []int) int {
 	if strings.Contains(rust, "0 as usize") || strings.Contains(rust, "1 as usize") {
 		t.Fatalf("range index untyped integer peers should use Go int, not usize:\n%s", rust)
 	}
-	hasComparison := strings.Contains(rust, "i as i64 > 0 as i64") ||
+	hasComparison := strings.Contains(rust, "(i as i64) > (0 as i64)") ||
 		strings.Contains(rust, "let __tmp_x = i as i64; let __tmp_y = 0 as i64")
 	if !hasComparison {
 		t.Fatalf("range index comparison should cast the range index and constant to Go int:\n%s", rust)
 	}
-	hasArithmetic := strings.Contains(rust, "i as i64 + 1 as i64") ||
+	hasArithmetic := strings.Contains(rust, "(i as i64) + (1 as i64)") ||
 		strings.Contains(rust, "let __tmp_x = i as i64; let __tmp_y = 1 as i64")
 	if !hasArithmetic {
 		t.Fatalf("range index arithmetic should cast the range index and constant to Go int:\n%s", rust)
+	}
+}
+
+func TestRangeIndexUntypedConstComparisonCastsAreParenthesized(t *testing.T) {
+	rust := transpileRegression(t, `package main
+
+func f(xs []int) bool {
+	for i := range xs {
+		if 10 < i {
+			return true
+		}
+		if i < 10 {
+			return true
+		}
+	}
+	return false
+}`, &TypeInfo{})
+
+	if !strings.Contains(rust, "(10 as i64) < (i as i64)") {
+		t.Fatalf("range-index comparison casts must be parenthesized so Rust parses < as comparison:\n%s", rust)
 	}
 }
 
@@ -10111,5 +10318,151 @@ func main() {
 	}
 	if strings.Contains(rust, "Box::new(dir) as") {
 		t.Fatalf("the range variable must not be boxed as the reference:\n%s", rust)
+	}
+}
+
+func TestAnyAliasSliceLiteralUsesRustAnyTrait(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	list := []any{1, "s"}
+	_, _ = list[0].(int), list[1].(string)
+}
+`)
+
+	if strings.Contains(rust, "Box<dyn any>") {
+		t.Fatalf("Go's any alias must not be emitted as a lowercase Rust trait:\n%s", rust)
+	}
+	if !strings.Contains(rust, "Box::new(1i64) as Box<dyn Any>") ||
+		!strings.Contains(rust, "Box::new(\"s\".to_string()) as Box<dyn Any>") {
+		t.Fatalf("[]any literal elements should use Rust's Any trait:\n%s", rust)
+	}
+}
+
+// In a program with goroutines, GoOnce follows Go's Once: the first caller
+// runs f while holding the once's mutex, so no Do returns before f has
+// finished, and f counts as done even when it panics.
+// A source-mapped once.Do of a method that only reads the receiver leaves
+// the caller with &self, so the boxed func reaches it through a const
+// pointer: &T cannot be cast to *mut T.
+func TestSourceMappedSyncOnceDoReadOnlyMethodValueUsesConstPointer(t *testing.T) {
+	rust := transpileTypedConcurrentPackageWithMapping(t, "internal/godebug", `package godebug
+
+import "sync"
+
+type Setting struct {
+	once sync.Once
+	n    int
+}
+
+func (s *Setting) Get() {
+	go func() {}()
+	s.once.Do(s.show)
+}
+
+func (s *Setting) show() {
+	println(s.n)
+}
+`, map[string]string{"sync": "sync"})
+
+	if !strings.Contains(rust, "let __recv_ptr = self as *const Setting as usize;") ||
+		!strings.Contains(rust, "let __recv_ref: &Setting = unsafe { &*(__recv_ptr as *const Setting) }; __recv_ref.show();") {
+		t.Fatalf("a read-only method value should reach the receiver through a const pointer:\n%s", rust)
+	}
+	if strings.Contains(rust, "self as *mut Setting") {
+		t.Fatalf("&self must not be cast to *mut:\n%s", rust)
+	}
+}
+
+func TestConcurrentGoOnceWaitsForTheRunningCallback(t *testing.T) {
+	helper := transpileTypedConcurrentRegression(t, `package main
+
+import "sync"
+
+var n int
+
+func run() {
+	go func() {}()
+	var once sync.Once
+	once.Do(func() { n++ })
+}
+`)
+	for _, want := range []string{
+		"m: std::sync::Arc<std::sync::Mutex<()>>,",
+		"let _running = self.m.lock().unwrap_or_else(|poisoned| poisoned.into_inner());",
+		"let _mark = MarkDone(&self.done);",
+	} {
+		if !strings.Contains(helper, want) {
+			t.Errorf("missing %q:\n%s", want, helper)
+		}
+	}
+	if strings.Contains(helper, "std::mem::drop(done);\n            f();") {
+		t.Errorf("Do must not release the lock before f runs:\n%s", helper)
+	}
+}
+
+// A pointer read out of a field is read in a block of its own before the
+// selector borrows its pointee, so kid.parent.left.val, with parent.left ==
+// kid, does not borrow or lock kid twice.
+func TestSelectorChainReadsEachPointerInItsOwnBlock(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Node struct {
+	val    int
+	parent *Node
+	left   *Node
+}
+
+func main() {
+	root := &Node{val: 1}
+	kid := &Node{val: 2, parent: root}
+	root.left = kid
+	fmt.Println(kid.parent.left.val)
+	kid.parent.left.parent = nil
+}
+`)
+	chain := "{ let __base = (*{ let __base = (*kid.borrow().as_ref().unwrap()).parent.clone(); __base }.borrow().as_ref().unwrap()).left.clone(); __base }"
+	for _, line := range strings.Split(rust, "\n") {
+		if strings.Contains(line, "println!") && strings.Contains(line, ".val.borrow()") && !strings.Contains(line, chain) {
+			t.Fatalf("the read should read each pointer in a block of its own:\n%s", line)
+		}
+	}
+	if !strings.Contains(rust, chain) {
+		t.Fatalf("the read should read each pointer in a block of its own:\n%s", rust)
+	}
+	// The write borrows kid mutably through left only after the block that
+	// read parent out of kid has ended.
+	if !strings.Contains(rust, "(*(*{ let __base = (*kid.borrow().as_ref().unwrap()).parent.clone(); __base }.borrow().as_ref().unwrap()).left.borrow_mut().as_mut().unwrap()).parent = new_val") {
+		t.Fatalf("the write should read parent in a block of its own:\n%s", rust)
+	}
+}
+
+// TestJsonMarshalOfUnsupportedValueBuilds checks that json.Marshal of a value
+// the lowering cannot encode yet is a ([]byte, error) whose bytes panic, so
+// out, err := json.Marshal(xs) builds instead of failing on an untyped
+// unimplemented!().
+func TestJsonMarshalOfUnsupportedValueBuilds(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+type R struct {
+	ID int `+"`json:\"id\"`"+`
+}
+
+func main() {
+	out, err := json.Marshal([]R{{1}})
+	fmt.Println(string(out), err)
+}`)
+	if strings.Contains(rust, `unimplemented!("type info required for json.Marshal")`) {
+		t.Fatalf("a typed json.Marshal must not fall back to the untyped unimplemented!:\n%s", rust)
+	}
+	if !strings.Contains(rust, `let __unsupported: std::vec::Vec<u8> = panic!("go2rust: json.Marshal of a value that is not a struct is not supported yet")`) {
+		t.Fatalf("json.Marshal of a slice should panic with a message, typed as its bytes:\n%s", rust)
 	}
 }

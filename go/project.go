@@ -26,6 +26,8 @@ type ProjectGenerator struct {
 	goImports                map[string][]string // package path -> list of imports
 	packageMapping           map[string]string   // Go import path -> Rust crate name
 	packageTypeModules       map[string]map[string]string
+	helperBindingTypeRenames map[string]map[string]string
+	programFormatsWithPlusV  bool
 	goPtrParamFuncNames      map[string]map[int]string
 	goPtrSlotParamFuncNames  map[string]map[int]string
 	goPtrReturnFuncNames     map[string]map[int]goPtrResultInfo
@@ -81,6 +83,41 @@ func NewProjectGenerator(goFiles []string) *ProjectGenerator {
 		projectImports: NewImportTracker(),
 		externalMode:   ModeTranspile, // Default to transpile mode
 		goImports:      make(map[string][]string),
+	}
+}
+
+// packageLoadPatterns names the program's package for go list: the
+// directory inside a Go module, and the files themselves outside one,
+// where go list resolves no package "." but runs files as go run does.
+func (pg *ProjectGenerator) packageLoadPatterns() []string {
+	if directoryIsInGoModule(pg.projectPath) {
+		return []string{"."}
+	}
+	patterns := make([]string, 0, len(pg.goFiles))
+	for _, file := range pg.goFiles {
+		patterns = append(patterns, filepath.Base(file))
+	}
+	return patterns
+}
+
+// directoryIsInGoModule reports whether dir or a parent holds a go.mod or
+// a go.work.
+func directoryIsInGoModule(dir string) bool {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return true
+	}
+	for {
+		for _, name := range []string{"go.mod", "go.work"} {
+			if _, err := os.Stat(filepath.Join(abs, name)); err == nil {
+				return true
+			}
+		}
+		parent := filepath.Dir(abs)
+		if parent == abs {
+			return false
+		}
+		abs = parent
 	}
 }
 
@@ -148,6 +185,9 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 	// package loader; explicitly source-transpiled stdlib packages use the same
 	// path so compiler packages such as go/types are real crates, not semantic
 	// stubs.
+	// A program that calls slices or maps is loaded too, so the generic
+	// functions it calls are copied from their source and instantiated
+	// (stdlib_generic_inline.go).
 	needsPackageLoader := false
 	for _, file := range astFiles {
 		for _, imp := range file.Imports {
@@ -156,9 +196,30 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 				needsPackageLoader = true
 				break
 			}
+			if _, copied := stdlibGenericInlinePrefixes[path]; copied && pg.externalMode == ModeTranspile && os.Getenv("GO2RUST_GENERIC_RUST") != "1" {
+				needsPackageLoader = true
+				break
+			}
 		}
 		if needsPackageLoader {
 			break
+		}
+	}
+
+	var checkedTypes *TypeInfo
+	// An os.FileMode value may need its declaring package even when the
+	// program's only imports are bridged packages.
+	if !needsPackageLoader && pg.externalMode == ModeTranspile && !skipExternalHandling &&
+		(filesImportPath(astFiles, "os") || filesImportPath(astFiles, "io/fs")) {
+		ti, err := NewTypeInfo(astFiles, fileSet)
+		if err != nil {
+			// Retry with the project loader and its build flags and overlays.
+			fmt.Fprintf(os.Stderr, "Loading dependencies after initial type check: %v\n", err)
+			needsPackageLoader = true
+		} else {
+			checkedTypes = ti
+			usesMode, compatible := sourceFileModeUses(ti.info)
+			needsPackageLoader = usesMode && compatible
 		}
 	}
 
@@ -170,7 +231,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 		loader := NewPackageLoader(pg.projectPath)
 
 		// Load with the current directory pattern
-		if err := loader.LoadWithDependencies([]string{"."}); err != nil {
+		if err := loader.LoadWithDependencies(pg.packageLoadPatterns()); err != nil {
 			return fmt.Errorf("failed to load packages: %v", err)
 		}
 
@@ -188,6 +249,8 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 		pg.typeInfo = loader.GetTypeInfo()
 		pg.packageMapping = loader.GetPackageMapping()
 		pg.packageTypeModules = loader.GetPackageTypeModuleNames()
+		pg.helperBindingTypeRenames = loader.GetHelperBindingTypeRenames()
+		pg.programFormatsWithPlusV = loader.ProgramFormatsWithPlusV()
 		pg.goPtrParamFuncNames = loader.GetGoPtrParamFuncNames()
 		pg.goPtrSlotParamFuncNames = loader.GetGoPtrSlotParamFuncNames()
 		pg.goPtrReturnFuncNames = loader.GetGoPtrReturnFuncNames()
@@ -255,6 +318,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 	} else {
 		// Generic declarations are written once per instantiation.
 		if mono, ok := monomorphizeGenerics(astFiles, fileSet); ok {
+			checkedTypes = nil // Type information belongs to the original AST.
 			for i, file := range astFiles {
 				for path, byPath := range astFilesByPath {
 					if byPath == file {
@@ -265,16 +329,57 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 			astFiles = mono
 		}
 		// Regular type checking for projects without external dependencies
-		typeInfo, err := NewTypeInfo(astFiles, fileSet)
+		typeInfo := checkedTypes
+		var err error
+		if typeInfo == nil {
+			typeInfo, err = NewTypeInfo(astFiles, fileSet)
+		}
+		// Each %#v is written by a helper in Go.
+		if err == nil && typeInfo != nil {
+			if rewritten, rewrittenInfo, ok := rewriteGoSyntaxVerbs("", astFiles, fileSet, typeInfo.info, typeInfo.pkg, nil); ok {
+				for i, file := range astFiles {
+					for path, byPath := range astFilesByPath {
+						if byPath == file {
+							astFilesByPath[path] = rewritten[i]
+						}
+					}
+				}
+				astFiles = rewritten
+				typeInfo = rewrittenInfo
+			}
+		}
+		// Each **T becomes a slot that rebinds the pointer it points at.
+		if err == nil && typeInfo != nil {
+			if slotted, ok := rewritePointerSlots("", astFiles, fileSet, typeInfo.info, nil); ok {
+				if slottedInfo, slottedErr := NewTypeInfo(slotted, fileSet); slottedErr == nil && slottedInfo != nil {
+					for i, file := range astFiles {
+						for path, byPath := range astFilesByPath {
+							if byPath == file {
+								astFilesByPath[path] = slotted[i]
+							}
+						}
+					}
+					astFiles = slotted
+					typeInfo = slottedInfo
+				} else {
+					pointerSlotDebugf("the rewrite does not type-check: %v", slottedErr)
+				}
+			}
+		}
 		if err != nil {
 			// Log warning but continue - we'll handle missing type info in individual functions
 			fmt.Fprintf(os.Stderr, "Warning: Type checking incomplete: %v\n", err)
 			fmt.Fprintf(os.Stderr, "Generated code may contain errors where type information is required\n")
+		} else {
+			boxCapturedReboundVariables(typeInfo, fileSet, astFiles)
 		}
 		pg.typeInfo = typeInfo
 
 		// Set the global type info once for the entire project
 		SetTypeInfo(typeInfo)
+	}
+	if pg.typeInfo != nil {
+		SetProgramFunctionDecls(functionDeclsOfFiles(astFiles, pg.typeInfo.info))
 	}
 
 	// Detect concurrency in the project
@@ -305,6 +410,10 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 	pg.usePackageHelpers = len(astFiles) > 1
 	session := NewTranspileSession(pg.typeInfo, pg.packageMapping)
 	session.PackageTypeModuleNames = pg.packageTypeModules
+	if pg.helperBindingTypeRenames != nil {
+		session.HelperBindingTypeRenames = pg.helperBindingTypeRenames
+	}
+	session.ProgramFormatsWithPlusV = pg.programFormatsWithPlusV
 	session.GoPtrParamFuncNames = pg.goPtrParamFuncNames
 	session.GoPtrSlotParamFuncNames = pg.goPtrSlotParamFuncNames
 	session.GoPtrReturnFuncNames = pg.goPtrReturnFuncNames
@@ -767,9 +876,14 @@ func packageSiblingItemImports(files []*ast.File, moduleNamesByIndex []string, t
 		if ident == nil || obj == nil || obj.Parent() != pkgScope || obj.Pkg() != typeInfo.pkg {
 			continue
 		}
-		moduleName := moduleNameForObjectPos(files, moduleNamesByIndex, obj.Pos())
-		if moduleName == "" {
+		moduleName, found := moduleNameForObjectPosFound(files, moduleNamesByIndex, obj.Pos())
+		if !found {
 			continue
+		}
+		if moduleName == "" {
+			// main.go is the crate root: another file names its items
+			// as crate::item.
+			moduleName = crateRootSiblingModule
 		}
 		rustName, ok := rustPackageObjectImportName(obj)
 		if !ok {
@@ -1018,24 +1132,37 @@ func siblingImportSpecs(neededByModule map[string]map[string]bool) []string {
 			itemNames = append(itemNames, itemName)
 		}
 		sort.Strings(itemNames)
+		if moduleName == crateRootSiblingModule {
+			specs = append(specs, itemNames...)
+			continue
+		}
 		specs = append(specs, moduleName+"::{"+strings.Join(itemNames, ", ")+"}")
 	}
 	return specs
 }
 
 func moduleNameForObjectPos(files []*ast.File, moduleNamesByIndex []string, pos token.Pos) string {
+	name, _ := moduleNameForObjectPosFound(files, moduleNamesByIndex, pos)
+	return name
+}
+
+// crateRootSiblingModule stands for main.go, whose items are at the crate
+// root, among the modules sibling imports come from.
+const crateRootSiblingModule = "\x00crate"
+
+func moduleNameForObjectPosFound(files []*ast.File, moduleNamesByIndex []string, pos token.Pos) (string, bool) {
 	if pos == token.NoPos {
-		return ""
+		return "", false
 	}
 	for i, file := range files {
 		if file == nil || i >= len(moduleNamesByIndex) {
 			continue
 		}
 		if file.Pos() <= pos && pos < file.End() {
-			return moduleNamesByIndex[i]
+			return moduleNamesByIndex[i], true
 		}
 	}
-	return ""
+	return "", false
 }
 
 func rustPackageObjectImportName(obj types.Object) (string, bool) {
@@ -1244,6 +1371,7 @@ func (pg *ProjectGenerator) generateMainRs(fileSet *token.FileSet, astFilesByPat
 	} else {
 		mainContent, mainImports, mainExternalPkgs = Transpile(file, fileSet, pg.typeInfo)
 	}
+	mainContent = prefixDotImportedCrateUses(mainContent, file, pg.packageMapping)
 
 	// Track external packages from main
 	if mainPath != "" {
@@ -1275,6 +1403,9 @@ func (pg *ProjectGenerator) generateMainRs(fileSet *token.FileSet, astFilesByPat
 
 	var mainRust strings.Builder
 	if goSliceModeEnabled() {
+		// The macro goes above the mod declarations so every module sees
+		// it; the copy the file itself starts with would be a second one.
+		mainContent = strings.Replace(mainContent, goSliceVecMacro, "", 1)
 		mainRust.WriteString(goSliceVecMacro)
 	}
 	if pg.packageHelpersNeeded(packageState) {
@@ -1328,16 +1459,30 @@ func packageInitAllFunctionLineIndex(rustCode string) int {
 	return -1
 }
 
+// mainBodyInsertAt returns where code that main runs first goes: after the
+// opening of main and after the panic hook's installation, which must stay
+// main's first statement. It returns -1 for a file without main.
+func mainBodyInsertAt(rustCode string) int {
+	const marker = "fn main() {"
+	insertAt := strings.Index(rustCode, marker)
+	if insertAt < 0 {
+		return -1
+	}
+	insertAt += len(marker)
+	if rest := rustCode[insertAt:]; strings.HasPrefix(rest, "\n    "+panicExitInstallCall) {
+		insertAt += len("\n    " + panicExitInstallCall)
+	}
+	return insertAt
+}
+
 func injectModuleInitCalls(rustCode string, initModules []generatedInitModule) string {
 	if len(initModules) == 0 {
 		return rustCode
 	}
-	const marker = "fn main() {"
-	insertAt := strings.Index(rustCode, marker)
+	insertAt := mainBodyInsertAt(rustCode)
 	if insertAt < 0 {
 		return rustCode
 	}
-	insertAt += len(marker)
 
 	var initCalls strings.Builder
 	initCalls.WriteString("\n")
@@ -1356,12 +1501,10 @@ func injectExternalPackageInitCalls(rustCode string, crateNames []string) string
 	if len(crateNames) == 0 {
 		return rustCode
 	}
-	const marker = "fn main() {"
-	insertAt := strings.Index(rustCode, marker)
+	insertAt := mainBodyInsertAt(rustCode)
 	if insertAt < 0 {
 		return rustCode
 	}
-	insertAt += len(marker)
 
 	var initCalls strings.Builder
 	initCalls.WriteString("\n")
@@ -1494,7 +1637,7 @@ func packageInitModuleForInitializer(init *types.Initializer, globalModuleByName
 		if lhs == nil {
 			continue
 		}
-		moduleName, ok := globalModuleByName[lhs.Name()]
+		moduleName, ok := globalModuleByName[bindingName(lhs)]
 		if ok {
 			return moduleName, true
 		}
@@ -1516,7 +1659,9 @@ func replaceOrAppendMainPackageInitAll(rustCode string, plan generatedPackageIni
 func renderMainPackageInitAll(plan generatedPackageInitPlan) string {
 	var out strings.Builder
 	out.WriteString("pub(crate) fn __go_init_all() {\n")
-	writePackageInitPlanCalls(&out, plan, "    ")
+	writePackageInitOnceStart(&out)
+	writePackageInitPlanCalls(&out, plan, "        ")
+	writePackageInitOnceEnd(&out)
 	out.WriteString("}\n")
 	return out.String()
 }
@@ -1550,12 +1695,10 @@ func ensureMainCallsPackageInitAll(rustCode string) string {
 	if strings.Contains(rustCode, "__go_init_all();") {
 		return rustCode
 	}
-	const marker = "fn main() {"
-	insertAt := strings.Index(rustCode, marker)
+	insertAt := mainBodyInsertAt(rustCode)
 	if insertAt < 0 {
 		return rustCode
 	}
-	insertAt += len(marker)
 	return rustCode[:insertAt] + "\n    __go_init_all();\n" + rustCode[insertAt:]
 }
 
@@ -1661,7 +1804,7 @@ overflow-checks = false
 			cargoContent += "num = \"0.4\"\n"
 		}
 		if needsSerdeJSON {
-			cargoContent += "serde_json = \"1\"\n"
+			cargoContent += "serde_json = { version = \"1\", features = [\"raw_value\"] }\n"
 		}
 		if needsGosyn {
 			cargoContent += "gosyn = \"0.2.9\"\n"
@@ -1744,13 +1887,38 @@ func (pg *ProjectGenerator) generateLibRs(packageState *PackageState, astFilesBy
 	if pg.externalMode == ModeTranspile && len(pg.packageMapping) > 0 {
 		initDependencyCrates = pg.sortedCrateNames()
 	}
-	writeLibraryPackageInitAll(&libRust, initDependencyCrates, pg.initModules, pg.packageInitPlan(astFilesByPath))
+	writeLibraryPackageInitAll(&libRust, initDependencyCrates, pg.initModules, pg.packageInitPlan(astFilesByPath), stubIoEOFRegistration(pg.typeInfoPackagePath(), packageState))
 
 	libRsPath := filepath.Join(pg.projectPath, "lib.rs")
 	return os.WriteFile(libRsPath, []byte(libRust.String()), 0644)
 }
 
-func writeLibraryPackageInitAll(out *strings.Builder, dependencyCrates []string, initModules []generatedInitModule, initPlan generatedPackageInitPlan) {
+// stubIoEOFRegistration returns, for io translated from source with a
+// bridged os.File among its Readers, the init statement that hands io.EOF
+// to the stub crate, whose File returns it at the end of its input.
+func stubIoEOFRegistration(pkgPath string, packageState *PackageState) string {
+	if pkgPath != "io" || packageState == nil {
+		return ""
+	}
+	if _, ok := packageState.ExternalLocalInterfaceImpls["Reader"]["os_File"]; !ok {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(sharedStdlibStubCrateName)
+	b.WriteString("::__go_register_io_eof((*EOF")
+	WriteBorrowMethod(&b, false)
+	b.WriteString(").clone());")
+	return b.String()
+}
+
+func (pg *ProjectGenerator) typeInfoPackagePath() string {
+	if pg.typeInfo == nil || pg.typeInfo.pkg == nil {
+		return ""
+	}
+	return pg.typeInfo.pkg.Path()
+}
+
+func writeLibraryPackageInitAll(out *strings.Builder, dependencyCrates []string, initModules []generatedInitModule, initPlan generatedPackageInitPlan, postInit ...string) {
 	out.WriteString("\n\nstatic __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();\n\n")
 	out.WriteString("pub fn __go_init_all() {\n")
 	out.WriteString("    __GO_INIT_ONCE.call_once(|| {\n")
@@ -1772,6 +1940,14 @@ func writeLibraryPackageInitAll(out *strings.Builder, dependencyCrates []string,
 			out.WriteString(initModule.initFunctionName)
 			out.WriteString("();\n")
 		}
+	}
+	for _, statement := range postInit {
+		if statement == "" {
+			continue
+		}
+		out.WriteString("        ")
+		out.WriteString(statement)
+		out.WriteString("\n")
 	}
 	out.WriteString("    });\n")
 	out.WriteString("}\n")

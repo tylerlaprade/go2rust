@@ -1,0 +1,11 @@
+[package]
+name = "interfaces_named_with_trailing_underscores"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "interfaces_named_with_trailing_underscores"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

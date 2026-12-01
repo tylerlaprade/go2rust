@@ -1,0 +1,11 @@
+[package]
+name = "package_pointers_in_interfaces"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "package_pointers_in_interfaces"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -740,6 +740,20 @@ const n = uint64(2 - 1)
 	}
 }
 
+func TestConstCastOnLeftOfComparisonIsParenthesized(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+const limit = 10
+
+func above(value int32) bool {
+	return limit < value
+}
+`)
+	if !strings.Contains(rust, "(LIMIT as i32) <") {
+		t.Fatalf("a cast on the left of < must be parenthesized for Rust to parse it as a comparison:\n%s", rust)
+	}
+}
+
 func TestConstLenArrayVariableUsesTypedLength(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -1912,7 +1926,10 @@ func small(w Word) bool {
 		strings.Contains(rust, "__tmp_y = { let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x << __tmp_y") {
 		t.Fatalf("primitive shift count should use the named integer inner value, not the wrapper:\n%s", rust)
 	}
-	if !strings.Contains(rust, "__tmp_y = (*{ let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __tmp_x << __tmp_y") {
+	// The count can reach the width, so the shift checks it (Go's rules);
+	// the count is the named integer's inner value, read through a let so
+	// its lock is not held for the rest of the expression.
+	if !strings.Contains(rust, "let __shift_c = ({ let __named_value = (*{ let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value }) as i128;") {
 		t.Fatalf("primitive shift count should unwrap the named integer inner value:\n%s", rust)
 	}
 }
@@ -2241,7 +2258,7 @@ func localDepthMask(localDepth uint8) uintptr {
 	if strings.Contains(rust, "let __tmp_x = (*Arc::new(Mutex::new(Some(1 as usize))).lock().unwrap().as_ref().unwrap()) as u8") {
 		t.Fatalf("converted shift left operand should not be cast to the shift count type:\n%s", rust)
 	}
-	if !strings.Contains(rust, "as usize") {
+	if !strings.Contains(rust, "let __shift_x = 1usize;") {
 		t.Fatalf("converted shift left operand should use the uintptr result type:\n%s", rust)
 	}
 }
@@ -2714,5 +2731,37 @@ func main() {
 	walkDirOccurrences := strings.Count(rust, "pub fn walk_dir_1(")
 	if walkDirOccurrences > 1 {
 		t.Fatalf("snake-case name collisions should each get a unique suffix; `walk_dir_1` appears %d times:\n%s", walkDirOccurrences, rust)
+	}
+}
+
+// An integer constant that Go converts to a float is written as a float
+// literal even when it is not a bare literal: go/types types the whole
+// constant expression as float64 but leaves its operands untyped (DEV-167).
+func TestIntegerConstantExpressionInFloatContextIsFloatLiteral(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+const k = -7
+
+func main() {
+	fs := []float64{2.5, -1, 3}
+	m := map[string]float32{"x": -3, "y": 1 << 2}
+	var c float64 = k
+	fmt.Println(fs, m, c, -k)
+}
+`)
+	for _, want := range []string{
+		"vec![2.5, (-1.0), 3.0]",
+		`("x".to_string(), Rc::new(RefCell::new(Some((-3.0)))))`,
+		`("y".to_string(), Rc::new(RefCell::new(Some(4.0))))`,
+		"Some((-7.0))",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, "-(1)") || strings.Contains(rust, "Some(k)") {
+		t.Errorf("an integer constant in a float context must not be written as an integer:\n%s", rust)
 	}
 }

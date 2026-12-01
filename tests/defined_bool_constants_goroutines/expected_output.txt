@@ -1,0 +1,3 @@
+true false true true false false
+{true 1} {false 0} {true 2} {true 3} {true 4}
+map[a:true] [true false] true false
