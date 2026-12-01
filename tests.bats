@@ -2008,6 +2008,10 @@ run_xfail_test() {
     run_test "tests/flag_set_parse_writes_targets"
 }
 
+@test "flag_writer_output" {
+    run_test "tests/flag_writer_output"
+}
+
 @test "float_constant_expressions_fold" {
     run_test "tests/float_constant_expressions_fold"
 }
