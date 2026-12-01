@@ -7587,6 +7587,13 @@ func sequenceDisplayFormatter(elem types.Type) (string, bool) {
 			return "format_slice", true
 		}
 	}
+	// "type rows [][]string" holds slices of numbers, strings or bools,
+	// which print row by row, as a [][]string does (#567).
+	if inner, ok := elem.(*types.Slice); ok && goTypeBasicDisplayable(inner.Elem()) {
+		if _, isBasic := types.Unalias(inner.Elem()).(*types.Basic); isBasic {
+			return "format_nested_slice", true
+		}
+	}
 	return "", false
 }
 

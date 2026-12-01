@@ -1232,6 +1232,12 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct Matrix(pub Arc<Mutex<Option<Vec<Vec<f64>>>>>);
 
+impl Display for Matrix {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_nested_slice(&self.0))
+    }
+}
+
 
 #[derive(Debug, Clone, Default)]
 pub struct Ints(pub Arc<Mutex<Option<Vec<i64>>>>);

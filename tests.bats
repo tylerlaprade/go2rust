@@ -3520,6 +3520,14 @@ run_xfail_test() {
     run_test "tests/named_map_receiver_assign"
 }
 
+@test "named_nested_slice_prints" {
+    run_test "tests/named_nested_slice_prints"
+}
+
+@test "named_nested_slice_prints_goroutines" {
+    run_test "tests/named_nested_slice_prints_goroutines"
+}
+
 @test "named_pointer_defer_return" {
     run_test "tests/named_pointer_defer_return"
 }
