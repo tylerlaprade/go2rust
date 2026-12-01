@@ -92,6 +92,11 @@ func main() {
 	fmt.Println(in == flip())
 	again := Outer(v{5})
 	fmt.Println(again == Inner(again), Inner(again) == again)
+	// A call in the right operand runs before an element of a map on the
+	// left is read, as gc orders them.
+	m := map[int]Inner{0: v{}}
+	drop0 := func() Outer { delete(m, 0); return v{} }
+	fmt.Println(m[0] == drop0(), len(m))
 
 	// An Inner holding a Wide compares as the Wide it holds, with another
 	// Inner and with a Wide (#531).

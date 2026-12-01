@@ -100,6 +100,38 @@ func main() {
 	}
 }
 
+// A call in the right operand runs before an operand on the left that has
+// no call reads its storage, as gc orders them: m[0] == drop0() reads m[0]
+// after drop0 deletes it.
+func TestAssignableInterfaceRightCallRunsBeforeAPlainLeftOperand(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Inner interface{ A() string }
+
+type Outer interface {
+	Inner
+	B() string
+}
+
+type v struct{}
+
+func (v) A() string { return "a" }
+func (v) B() string { return "b" }
+
+func main() {
+	m := map[int]Inner{0: v{}}
+	drop0 := func() Outer { delete(m, 0); return v{} }
+	fmt.Println(m[0] == drop0())
+}
+`)
+	call, lookup := strings.Index(rust, "let __narrow_holder = "), strings.Index(rust, "let __wide_holder = { let __map_holder = m.clone()")
+	if call < 0 || lookup < 0 || call > lookup {
+		t.Fatalf("drop0() runs before m[0] is read:\n%s", rust)
+	}
+}
+
 // An Inner holding a Wide, which has Inner's methods without embedding it,
 // compares as the Wide it holds: with another Inner holding a Wide through
 // Wide's equality, and with any other value through that value's equality

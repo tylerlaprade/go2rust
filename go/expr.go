@@ -7812,10 +7812,10 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 		return false
 	}
 	out.WriteString("{ ")
-	// The operands are evaluated first, in source order, as Go evaluates
-	// them: a call runs before either interface's cell is borrowed, so it
-	// can assign the other operand's variable, and Inner(d) can read d.
-	// Each cell is borrowed once both are evaluated.
+	// The operands are evaluated first, in the order gc evaluates them: a
+	// call runs before either interface's cell is borrowed, so it can
+	// assign the other operand's variable, and Inner(d) can read d. Each
+	// cell is borrowed once both are evaluated.
 	writeOperand := func(name string, expr ast.Expr, ifaceName string) {
 		if isBareLocalInterfaceValue(expr) {
 			out.WriteString("let " + name + "_bare: " + rustLocalInterfaceParamBare(ifaceName) + " = ")
@@ -7841,7 +7841,11 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 		}
 		out.WriteString("; let " + name + "_opt: Option<" + rustLocalInterfaceParamBare(ifaceName) + "> = " + name + "_guard.as_ref().map(|__v| __v.as_ref()); ")
 	}
-	if narrow == left {
+	// gc runs a call in the right operand before it reads a left operand
+	// that has none, as binaryNeedsRightOperandFirst has it for basic
+	// values: m[0] == drop() reads m[0] after drop deletes it.
+	rightFirst := binaryOperandHasCall(right, false) && !binaryOperandHasCall(left, true) && binaryOperandReadsStorage(left)
+	if (narrow == left) != rightFirst {
 		writeOperand("__narrow", narrow, narrowName)
 		writeOperand("__wide", wide, wideName)
 	} else {
