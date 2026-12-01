@@ -1660,6 +1660,14 @@ func NeedGoOnce() {
 	}
 }
 
+// NeedGoAtomicUpdate marks that a sync/atomic read-modify-write in a program
+// with goroutines calls atomic_update on its target.
+func NeedGoAtomicUpdate() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoAtomicUpdate = true
+	}
+}
+
 func NeedGoAtomicPointer() {
 	if helpers := activeHelperTracker(); helpers != nil {
 		helpers.needsGoAtomicPointer = true

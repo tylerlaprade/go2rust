@@ -192,6 +192,7 @@ type HelperTracker struct {
 	needsGoRWMutex             bool
 	needsGoOnce                bool
 	needsGoAtomicPointer       bool
+	needsGoAtomicUpdate        bool // a sync/atomic read-modify-write with goroutines
 	needsGoTypeName            bool
 	needsGoFloatString         bool
 	needsGoDisplayValue        bool
@@ -598,6 +599,10 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateGoAtomicPointerHelper(&result)
 	}
 
+	if ht.needsGoAtomicUpdate {
+		generateGoAtomicUpdateHelper(&result)
+	}
+
 	if ht.needsGoTypeName {
 		generateGoTypeNameHelper(&result, anyTypeNames, programAnyRuntimeOpsEnabled())
 	}
@@ -732,6 +737,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoRWMutex ||
 		ht.needsGoOnce ||
 		ht.needsGoAtomicPointer ||
+		ht.needsGoAtomicUpdate ||
 		ht.needsGoTypeName ||
 		ht.needsGoFloatString ||
 		ht.needsGoDisplayValue ||
@@ -950,6 +956,10 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoAtomicPointer {
 		add("GoAtomicPointer")
+	}
+	if ht.needsGoAtomicUpdate {
+		// The trait's method resolves only where the trait is in scope.
+		add("GoAtomicUpdate")
 	}
 	if ht.needsGoTypeName {
 		add(goTypeNameHelperRustName)
@@ -4525,6 +4535,27 @@ func writeSliceElemPtrConstructor(out *strings.Builder, outer string, cell strin
 	out.WriteString("        (" + outer + "::as_ptr(&self.slice) as *const () as usize, self.index)\n    }\n\n")
 }
 
+// generateGoAtomicUpdateHelper writes GoAtomicUpdate, which runs a sync/atomic
+// read-modify-write on a variable under the variable's lock, as one step.
+// An element pointer and GoPtr have a method of the same name, which runs it
+// under the lock of what holds the element.
+func generateGoAtomicUpdateHelper(out *strings.Builder) {
+	TrackImport("Arc")
+	TrackImport("Mutex")
+	out.WriteString(`
+pub trait GoAtomicUpdate<T> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R;
+}
+
+impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut guard = self.lock().unwrap();
+        f(guard.as_mut().expect("nil pointer dereference"))
+    }
+}
+`)
+}
+
 func generateSliceElemPtrHelper(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
@@ -4547,11 +4578,29 @@ pub struct GoSliceElemMutRef<T: Clone> {
     slice: Arc<Mutex<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
+}
+
+/// Held for one step on a slice element: an element guard's write-back, or
+/// a sync/atomic read-modify-write. Two slices can share a backing array
+/// under two header locks, as a slice passed to a goroutine's function and
+/// the caller's slice do, and with only the header's lock two such steps on
+/// one element could overlap. It is taken after the header's lock, and
+/// nothing else is locked or run while it is held.
+fn go_elem_step_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner())
 }
 
 pub trait GoArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize>: Send + Sync {
     fn borrow_at(&self, index: usize) -> Option<T>;
     fn assign_at(&self, index: usize, value: Option<T>);
+    /// Changes the element in place under the lock of the array that holds
+    /// it, so a write to one element of a row leaves the row's others as
+    /// they are now.
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T));
     fn identity_at(&self, index: usize) -> (*const (), usize);
 }
 
@@ -4571,6 +4620,12 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
             if let Some(values) = self.array.lock().unwrap().as_mut() {
                 values[index] = value;
             }
+        }
+    }
+
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        if let Some(values) = self.array.lock().unwrap().as_mut() {
+            f(&mut values[index]);
         }
     }
 
@@ -4599,6 +4654,12 @@ impl<T: Clone + Send + Sync + 'static, const N: usize, const OUT: usize> GoArray
         }
     }
 
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        if let Some(values) = self.outer.lock().unwrap().as_mut() {
+            f(&mut values[self.outer_index][index]);
+        }
+    }
+
     fn identity_at(&self, index: usize) -> (*const (), usize) {
         (Arc::as_ptr(&self.outer) as *const (), self.outer_index.wrapping_mul(N).wrapping_add(index))
     }
@@ -4616,12 +4677,18 @@ impl<T: Clone + Send + Sync + 'static, const N: usize, const OUT: usize> GoArray
     }
 
     fn assign_at(&self, index: usize, value: Option<T>) {
-        if let Some(value) = value {
-            let mut inner = self.parent.borrow_mut();
-            if let Some(values) = inner.as_mut() {
-                values[index] = value;
+        // Only this element of the row is written: a copy of the whole row
+        // written back would undo a write to another of its elements.
+        let mut value = value;
+        self.update_at(index, &mut |slot| {
+            if let Some(value) = value.take() {
+                *slot = value;
             }
-        }
+        });
+    }
+
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        self.parent.backing.update_at(self.parent.index, &mut |row: &mut [T; N]| f(&mut row[index]));
     }
 
     fn identity_at(&self, index: usize) -> (*const (), usize) {
@@ -4649,6 +4716,10 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
         }
     }
 
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        self.parent.atomic_update(|values| f(&mut values[index]));
+    }
+
     fn identity_at(&self, index: usize) -> (*const (), usize) {
         (self.parent.addr() as *const (), index)
     }
@@ -4668,6 +4739,9 @@ pub struct GoArrayElemMutRef<T: Clone + Send + Sync + 'static, const N: usize> {
     backing: Arc<dyn GoArrayElemBacking<T, N> + Send + Sync>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -4696,7 +4770,28 @@ impl<T: Clone> GoSliceElemPtr<T> {
             slice: self.slice.clone(),
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
+            dirty: false,
         }
+    }
+
+    /// The element as the guard of a cell, for code written against a
+    /// Mutex-held value: *p and *p += v in a goroutine's function (#504).
+    #[allow(dead_code)]
+    pub fn lock(&self) -> Result<GoSliceElemMutRef<T>, std::convert::Infallible> {
+        Ok(self.borrow_mut())
+    }
+
+    /// A sync/atomic read-modify-write of the element: f runs under the
+    /// slice's lock and the element step lock, so two goroutines'
+    /// operations on the element do not both start from its old value,
+    /// even through two slices over one backing array. The locks are held
+    /// for f only.
+    #[allow(dead_code)]
+    pub fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut guard = self.slice.lock().unwrap();
+        let _step = go_elem_step_lock();
+        let values = guard.as_mut().expect("nil pointer dereference");
+        f(values.get_mut(self.index).expect("nil pointer dereference"))
     }
 }
 
@@ -4740,6 +4835,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
             backing: self.backing.clone(),
             index: self.index,
             value: self.backing.borrow_at(self.index),
+            dirty: false,
         }
     }
 
@@ -4748,6 +4844,19 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
     #[allow(dead_code)]
     pub fn lock(&self) -> Result<GoArrayElemMutRef<T, N>, std::convert::Infallible> {
         Ok(self.borrow_mut())
+    }
+
+    /// A sync/atomic read-modify-write of the element, under the lock of
+    /// the array that holds it, as a slice element's is.
+    #[allow(dead_code)]
+    pub fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut result = None;
+        let mut callback = Some(f);
+        self.backing.update_at(self.index, &mut |value| {
+            let f = callback.take().expect("array element atomic update called twice");
+            result = Some(f(value));
+        });
+        result.expect("nil pointer dereference")
     }
 
     pub fn with_mut<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
@@ -4780,14 +4889,20 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone> Drop for GoSliceElemMutRef<T> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Some(value) = self.value.clone() {
-            if let Some(values) = self.slice.lock().unwrap().as_mut() {
+            let mut slice = self.slice.lock().unwrap();
+            let _step = go_elem_step_lock();
+            if let Some(values) = slice.as_mut() {
                 values[self.index] = value;
             }
         }
@@ -4812,12 +4927,16 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> std::ops::Deref for GoArr
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> Drop for GoArrayElemMutRef<T, N> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.backing.assign_at(self.index, self.value.clone());
     }
 }
@@ -4826,6 +4945,10 @@ pub trait GoArrayElemPtrDyn<T: Send + Sync + 'static>: Send + Sync {
     fn borrow_dyn(&self) -> Option<T>;
     fn assign_dyn(&self, value: Option<T>);
     fn with_mut_dyn(&self, f: &mut dyn FnMut(&mut T));
+    /// Changes the element in place under the lock of what holds it.
+    fn update_dyn(&self, f: &mut dyn FnMut(&mut T)) {
+        self.with_mut_dyn(f)
+    }
     fn identity_dyn(&self) -> (*const (), usize);
 }
 
@@ -4865,6 +4988,10 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtrDyn<T> for 
 
     fn with_mut_dyn(&self, f: &mut dyn FnMut(&mut T)) {
         self.with_mut(|value| f(value));
+    }
+
+    fn update_dyn(&self, f: &mut dyn FnMut(&mut T)) {
+        self.backing.update_at(self.index, f);
     }
 
     fn identity_dyn(&self) -> (*const (), usize) {
@@ -5031,6 +5158,26 @@ impl<T: Clone + Send + Sync + 'static> GoPtr<T> {
         Ok(self.borrow())
     }
 
+    /// A sync/atomic read-modify-write of the pointee, under the lock of
+    /// what holds it.
+    #[allow(dead_code)]
+    pub fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        match self {
+            GoPtr::SliceElem(slot) => slot.atomic_update(f),
+            GoPtr::ArrayElem(slot) => {
+                let mut result = None;
+                let mut callback = Some(f);
+                slot.update_dyn(&mut |value| {
+                    let f = callback.take().expect("array element atomic update called twice");
+                    result = Some(f(value));
+                });
+                result.expect("nil pointer dereference")
+            }
+            // with_mut holds the variable's lock while f runs.
+            _ => self.with_mut(f),
+        }
+    }
+
     pub fn borrow(&self) -> Option<T> {
         match self {
             GoPtr::Nil => None,
@@ -5089,6 +5236,9 @@ pub struct GoSliceElemMutRef<T: Clone> {
     slice: Rc<RefCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 pub trait GoArrayElemBacking<T: Clone + 'static, const N: usize> {
@@ -5210,6 +5360,9 @@ pub struct GoArrayElemMutRef<T: Clone + 'static, const N: usize> {
     backing: Rc<dyn GoArrayElemBacking<T, N>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -5238,6 +5391,7 @@ impl<T: Clone> GoSliceElemPtr<T> {
             slice: self.slice.clone(),
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
+            dirty: false,
         }
     }
 }
@@ -5282,6 +5436,7 @@ impl<T: Clone + 'static, const N: usize> GoArrayElemPtr<T, N> {
             backing: self.backing.clone(),
             index: self.index,
             value: self.backing.borrow_at(self.index),
+            dirty: false,
         }
     }
 
@@ -5322,12 +5477,16 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone> Drop for GoSliceElemMutRef<T> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Some(value) = self.value.clone() {
             if let Some(values) = self.slice.borrow_mut().as_mut() {
                 values[self.index] = value;
@@ -5354,12 +5513,16 @@ impl<T: Clone + 'static, const N: usize> std::ops::Deref for GoArrayElemMutRef<T
 
 impl<T: Clone + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone + 'static, const N: usize> Drop for GoArrayElemMutRef<T, N> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.backing.assign_at(self.index, self.value.clone());
     }
 }

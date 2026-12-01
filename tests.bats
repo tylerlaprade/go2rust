@@ -780,6 +780,10 @@ run_xfail_test() {
     run_test "tests/atomic_add_int64_deltas_goroutines"
 }
 
+@test "atomic_element_pointers_goroutines" {
+    run_test "tests/atomic_element_pointers_goroutines"
+}
+
 @test "atomic_integer_operations" {
     run_test "tests/atomic_integer_operations"
 }
@@ -1170,6 +1174,14 @@ run_xfail_test() {
 
 @test "compound_assign_len_int" {
     run_test "tests/compound_assign_len_int"
+}
+
+@test "compound_assign_through_element_pointers" {
+    run_test "tests/compound_assign_through_element_pointers"
+}
+
+@test "compound_assign_through_element_pointers_goroutines" {
+    run_test "tests/compound_assign_through_element_pointers_goroutines"
 }
 
 @test "compound_assign_wrapped_call" {

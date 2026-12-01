@@ -479,6 +479,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Pointer type assertions passed to pointer parameters | ✅ |
 | └ Address-of slice elements with named integer indexes | ✅ |
 | └ Address-of struct fields and slice elements | ✅ |
+| └ Compound assignment through a pointer to a slice or array element | ✅ |
 | └ Declared pointers to slice elements | ✅ |
 | └ Field access through ranged slice pointers | ✅ |
 | **String Operations** | |
