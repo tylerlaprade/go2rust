@@ -1,0 +1,9 @@
+true true true
+v 1 v 2 v1
+true 4 true *p 4 p4 p4
+true nil not I
+v 5 true
+{1} &{4} {7}
+{7} main.v *main.p
+true v 7
+*p 4 *p 4 v 1 *p 4 true

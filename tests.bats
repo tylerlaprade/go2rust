@@ -772,6 +772,14 @@ run_xfail_test() {
     run_test "tests/asserted_collections_shared_goroutines"
 }
 
+@test "assign_through_interface_pointer" {
+    run_test "tests/assign_through_interface_pointer"
+}
+
+@test "assign_through_interface_pointer_goroutines" {
+    run_test "tests/assign_through_interface_pointer_goroutines"
+}
+
 @test "atomic_add_int64_deltas" {
     run_test "tests/atomic_add_int64_deltas"
 }
@@ -2132,6 +2140,14 @@ run_xfail_test() {
     run_test "tests/function_literals_closures"
 }
 
+@test "function_local_collection_types_in_interfaces" {
+    run_test "tests/function_local_collection_types_in_interfaces"
+}
+
+@test "function_local_collection_types_in_interfaces_goroutines" {
+    run_test "tests/function_local_collection_types_in_interfaces_goroutines"
+}
+
 @test "function_local_interface_impls" {
     run_test "tests/function_local_interface_impls"
 }
@@ -2588,6 +2604,14 @@ run_xfail_test() {
     run_test "tests/interface_type_name_embedded_and_func"
 }
 
+@test "interface_value_into_any" {
+    run_test "tests/interface_value_into_any"
+}
+
+@test "interface_value_into_any_goroutines" {
+    run_test "tests/interface_value_into_any_goroutines"
+}
+
 @test "interface_values_are_copied" {
     run_test "tests/interface_values_are_copied"
 }
@@ -2686,6 +2710,14 @@ run_xfail_test() {
 
 @test "late_address_of" {
     run_test "tests/late_address_of"
+}
+
+@test "left_operand_reads_after_both_calls" {
+    run_test "tests/left_operand_reads_after_both_calls"
+}
+
+@test "left_operand_reads_after_both_calls_goroutines" {
+    run_test "tests/left_operand_reads_after_both_calls_goroutines"
 }
 
 @test "legacy_octal_literals" {
@@ -4088,6 +4120,14 @@ run_xfail_test() {
     run_test "tests/plus_v_through_interfaces_goroutines"
 }
 
+@test "pointer_assertion_of_basic_types" {
+    run_test "tests/pointer_assertion_of_basic_types"
+}
+
+@test "pointer_assertion_of_basic_types_goroutines" {
+    run_test "tests/pointer_assertion_of_basic_types_goroutines"
+}
+
 @test "pointer_composite_assignment" {
     run_test "tests/pointer_composite_assignment"
 }
@@ -4474,6 +4514,14 @@ run_xfail_test() {
 
 @test "range_index_int_comparison" {
     run_test "tests/range_index_int_comparison"
+}
+
+@test "range_index_less_than_comparison" {
+    run_test "tests/range_index_less_than_comparison"
+}
+
+@test "range_index_less_than_comparison_goroutines" {
+    run_test "tests/range_index_less_than_comparison_goroutines"
 }
 
 @test "range_index_map_int_value" {

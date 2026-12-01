@@ -1323,6 +1323,9 @@ func writeBareAnyBoxValue(out *strings.Builder, expr ast.Expr) {
 	if writeFmtStringerAnyBox(out, expr) {
 		return
 	}
+	if writeLocalInterfaceAnyBox(out, expr) {
+		return
+	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		RegisterAnyCloneType(typeInfo.GetType(expr))
 	}
@@ -4009,7 +4012,7 @@ func writeTypeSwitchLocalInterfaceCaseCondition(out *strings.Builder, typeInfo *
 			return true
 		}
 	}
-	candidates := localInterfaceAssertionCandidates(iface, subjectType)
+	candidates := withAnyPointerHandleCandidates(localInterfaceAssertionCandidates(iface, subjectType), subjectType)
 	if len(candidates) == 0 {
 		out.WriteString("false")
 		return true
@@ -4092,7 +4095,7 @@ func writeTypeSwitchInterfaceCaseBinding(out *strings.Builder, typeInfo *TypeInf
 			out.WriteString(": ")
 			out.WriteString(goTypesWrappedRustType(rustLocalInterfaceTraitObject(ifaceName)))
 			out.WriteString(" = ")
-			for i, candidate := range candidates {
+			for i, candidate := range withAnyPointerHandleCandidates(candidates, subjectType) {
 				if i == 0 {
 					out.WriteString("if let Some(typed_val) = ")
 				} else {
@@ -16261,7 +16264,24 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									// *p = v with p a *any stores the cell's
 									// whole Option: None for nil.
 									anyTarget := expected != nil && isEmptyInterfaceType(expected)
-									if anyTarget {
+									// *p = v with p a pointer to one of the
+									// program's interfaces stores the cell's
+									// whole Option too: None for nil, and
+									// otherwise a copy of the value v holds,
+									// as an assignment to the variable does
+									// (#554).
+									ifaceTarget := false
+									if !anyTarget && expected != nil {
+										_, ifaceTarget = transpiledNamedInterfaceTypeNameFromTypes(expected)
+									}
+									var ifaceHandle strings.Builder
+									if ifaceTarget && writeLocalInterfaceReferenceCallArgument(&ifaceHandle, s.Rhs[0], expected) {
+										out.WriteString("{ let __iface_handle = ")
+										out.WriteString(ifaceHandle.String())
+										out.WriteString("; let __iface_value = (*__iface_handle")
+										WriteBorrowMethod(out, false)
+										out.WriteString(").clone(); __iface_value }")
+									} else if anyTarget {
 										if ident, ok := unwrapParens(s.Rhs[0]).(*ast.Ident); ok && ident.Name == "nil" {
 											out.WriteString("None")
 										} else {
@@ -16292,7 +16312,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 										TranspileExpressionContext(out, star.X, LValue)
 									}
 									WriteBorrowMethod(out, true)
-									if isGoErrorType(expected) || anyTarget {
+									if isGoErrorType(expected) || anyTarget || ifaceTarget {
 										out.WriteString(" = new_val; }")
 									} else {
 										out.WriteString(" = Some(new_val); }")
@@ -17776,11 +17796,14 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The rest of the translation treats a defined
 							// array, slice or map type as its newtype, as at
 							// package level, so it is declared the same way.
-							if obj := GetTypeInfo().info.Defs[typeSpec.Name]; isLocalScalarNewtype(obj) {
+							if obj := GetTypeInfo().info.Defs[typeSpec.Name]; isLocalHoistedNewtype(obj) {
 								// A defined basic type is looked up as a
 								// package-level one is, len(n) of a Name,
 								// and declared at the top level, where the
-								// interface helpers can name it.
+								// interface helpers can name it. So is a
+								// defined slice, array or map type that
+								// names no other type of a function, which
+								// format_any can then print (#519).
 								// type N (int) is declared as type N int,
 								// and type Count Base with Base a local
 								// alias, which stays in the function, as

@@ -132,11 +132,12 @@ func statementsNameAnotherObject(info *types.Info, stmts []ast.Stmt, name string
 	return false
 }
 
-// localScalarTypeHasModule reports whether obj is a function's defined
-// basic type that another type, function, variable or constant of its
-// package names too, which is declared in a module of its own.
+// localScalarTypeHasModule reports whether obj is a function's type that
+// is declared at the top level (isLocalHoistedNewtype) and that another
+// type, function, variable or constant of its package names too, which is
+// declared in a module of its own.
 func localScalarTypeHasModule(info *types.Info, obj types.Object) bool {
-	if !isLocalScalarNewtype(obj) {
+	if !isLocalHoistedNewtype(obj) {
 		return false
 	}
 	typeName := obj.(*types.TypeName)
