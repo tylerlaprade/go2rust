@@ -6144,6 +6144,14 @@ run_xfail_test() {
     run_test "tests/variable_declarations"
 }
 
+@test "variables_named_like_temporaries" {
+    run_test "tests/variables_named_like_temporaries"
+}
+
+@test "variables_named_like_temporaries_goroutines" {
+    run_test "tests/variables_named_like_temporaries_goroutines"
+}
+
 @test "variables_named_nil" {
     run_test "tests/variables_named_nil"
 }

@@ -205,6 +205,7 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 		if pkg != nil {
 			renameShadowingNilBindings(pkg.TypesInfo, pkg.Syntax)
 			renameLocalConstantsBoundAgain(pkg.TypesInfo, pkg.Syntax)
+			renameReservedPrefixBindings(pkg.TypesInfo, pkg.Syntax)
 		}
 	}
 	pl.monomorphizeMainPackage()

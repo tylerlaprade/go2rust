@@ -151,10 +151,10 @@ fn main() {
     let mut __go_mv_3_r = recv(a.clone());
     let (mut __go_mv_3_0, mut __go_mv_3_1) = pair();
     (*__go_mv_3_r.borrow_mut().as_mut().unwrap()).add(Rc::new(RefCell::new(Some(__go_mv_3_0))), Rc::new(RefCell::new(Some(__go_mv_3_1))));
-    let mut __go_mv_1_0 = Rc::new(RefCell::new(Some(5i64)));
+    let mut u__go_mv_1_0 = Rc::new(RefCell::new(Some(5i64)));
     let (mut __go_mv_4_0, mut __go_mv_4_1) = divmod(Rc::new(RefCell::new(Some(7))), Rc::new(RefCell::new(Some(3))));
     println!("{} {}", format!("{}", __go_mv_4_0), format!("{}", __go_mv_4_1));
-    println!("{}", format!("{}", { let __v = (*__go_mv_1_0.borrow().as_ref().unwrap()).clone(); __v }));
+    println!("{}", format!("{}", { let __v = (*u__go_mv_1_0.borrow().as_ref().unwrap()).clone(); __v }));
 }
 
 pub fn divmod(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) -> (i64, i64) {
