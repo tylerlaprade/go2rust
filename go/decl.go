@@ -1081,6 +1081,20 @@ func pointerOnlyStringSequenceTextFn(typ types.Type) string {
 	return fn
 }
 
+// typeDefinitionPointerOnlyStringTextFn is pointerOnlyStringSequenceTextFn
+// for the slice or array type typeSpec defines.
+func typeDefinitionPointerOnlyStringTextFn(typeSpec *ast.TypeSpec) string {
+	typeInfo := GetTypeInfo()
+	if typeSpec == nil || typeSpec.Name == nil || typeInfo == nil || typeInfo.info == nil {
+		return ""
+	}
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return ""
+	}
+	return pointerOnlyStringSequenceTextFn(obj.Type())
+}
+
 // typeIsFmtStringer reports whether typ's method set has fmt.Stringer's
 // String, whose result is string itself: fmt prints a *T whose String
 // returns a defined string type, String() Label, as an address.
@@ -7317,7 +7331,14 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			} else if arrayFormatter, ok := typeDefinitionArrayDisplayFormatter(typeSpec); ok {
 				TrackImport("Display")
 				TrackImport("Formatter")
-				if arrayFormatter == "format_slice_wrapped_stringer" {
+				// "type Items []*Item", where only *Item has String, prints
+				// each element through String, which Item's Display
+				// doesn't call (#467).
+				pointerText := ""
+				if arrayFormatter == "format_slice_wrapped" {
+					pointerText = typeDefinitionPointerOnlyStringTextFn(typeSpec)
+				}
+				if arrayFormatter == "format_slice_wrapped_stringer" || pointerText != "" {
 					NeedFormatSliceWrappedStringer()
 				} else if arrayFormatter == "format_nested_slice" {
 					NeedFormatNestedSlice()
@@ -7330,8 +7351,14 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(" {\n")
 				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
 				out.WriteString("        write!(f, \"{}\", ")
-				out.WriteString(arrayFormatter)
-				out.WriteString("(&self.0))\n")
+				if pointerText != "" {
+					out.WriteString("format_slice_wrapped_text(&self.0, ")
+					out.WriteString(pointerText)
+					out.WriteString("))\n")
+				} else {
+					out.WriteString(arrayFormatter)
+					out.WriteString("(&self.0))\n")
+				}
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
 			} else if typeDefinitionMapUnderlyingDisplayable(typeSpec) {

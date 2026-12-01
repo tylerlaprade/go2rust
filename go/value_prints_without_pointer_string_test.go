@@ -135,3 +135,29 @@ func main() {
 		}
 	}
 }
+
+// A defined slice or array of *T, where only *T has String, prints each
+// element through String in its own Display, as a field of that type does.
+func TestDefinedPointerCollectionPrintsThroughPointerString(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Gauge struct{ L int }
+
+func (g *Gauge) String() string { return fmt.Sprintf("gauge %d", g.L) }
+
+type Gauges []*Gauge
+
+type GaugePair [2]*Gauge
+
+func main() {
+	var a any = Gauges{}
+	var b any = GaugePair{}
+	fmt.Println(a, b)
+}
+`)
+	if got := strings.Count(rust, "format_slice_wrapped_text(&self.0, Gauge::__go_pointer_text)"); got != 2 {
+		t.Fatalf("Gauges and GaugePair should print through Gauge::__go_pointer_text, found %d:\n%s", got, rust)
+	}
+}

@@ -20,6 +20,11 @@ type Shower interface{ String() string }
 
 type pair struct{ I Item }
 
+// A defined slice or array of *Item prints each through String.
+type Items []*Item
+
+type ItemPair [2]*Item
+
 // Hits counts its String calls through the receiver: printing a value
 // doesn't call it.
 type Hits struct{ n int }
@@ -67,4 +72,8 @@ func main() {
 	fmt.Println(h, h)
 	fmt.Println(&h)
 	fmt.Println(h)
+	var list any = Items{&it, nil}
+	var two any = ItemPair{&it}
+	fmt.Println(list, two)
+	fmt.Printf("%v %s\n", list, two)
 }

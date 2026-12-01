@@ -854,6 +854,10 @@ fn format_any(value: &dyn Any) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<Item>() {
         if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
+    } else if let Some(v) = value.downcast_ref::<ItemPair>() {
+        format!("{}", v)
+    } else if let Some(v) = value.downcast_ref::<Items>() {
+        format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Item>>>>() {
         match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() }
     } else {
@@ -2218,6 +2222,39 @@ impl std::fmt::Display for pair {
 }
 
 
+/// A defined slice or array of *Item prints each through String.
+#[derive(Debug, Clone, Default)]
+pub struct Items(pub Rc<RefCell<Option<Vec<Rc<RefCell<Option<Item>>>>>>>);
+
+impl Display for Items {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice_wrapped_text(&self.0, Item::__go_pointer_text))
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct ItemPair(pub Rc<RefCell<Option<[Rc<RefCell<Option<Item>>>; 2]>>>);
+
+impl Default for ItemPair {
+    fn default() -> Self {
+        ItemPair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None)))))))
+    }
+}
+
+impl ItemPair {
+    pub fn __go_value_clone(&self) -> Self {
+        ItemPair(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl Display for ItemPair {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice_wrapped_text(&self.0, Item::__go_pointer_text))
+    }
+}
+
+
 /// Hits counts its String calls through the receiver: printing a value
 /// doesn't call it.
 #[derive(Debug, Clone, PartialEq)]
@@ -2563,4 +2600,8 @@ fn main() {
     println!("{} {}", format!("{}", (*h.borrow().as_ref().unwrap())), format!("{}", (*h.borrow().as_ref().unwrap())));
     println!("{}", format!("{}", { let __text = match { let __pointee = (*h.clone().borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", (*h.borrow().as_ref().unwrap())));
+    let mut list: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Items(Rc::new(RefCell::new(Some(vec![it.clone(), Rc::new(RefCell::new(None))])))).clone()) as Box<dyn Any>)));
+    let mut two: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(ItemPair(Rc::new(RefCell::new(Some([it.clone(), Rc::new(RefCell::new(None))])))).clone()) as Box<dyn Any>)));
+    println!("{} {}", go_format_plus(false, || format!("{}", match list.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })), go_format_plus(false, || format!("{}", match two.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })));
+    print!("{} {}\n", go_format_plus(false, || match list.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), go_format_plus(false, || match two.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 }

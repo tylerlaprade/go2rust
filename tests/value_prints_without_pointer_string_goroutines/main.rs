@@ -856,6 +856,10 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Item>() {
         if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
+    } else if let Some(v) = value.downcast_ref::<ItemPair>() {
+        format!("{}", v)
+    } else if let Some(v) = value.downcast_ref::<Items>() {
+        format!("{}", v)
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -2706,6 +2710,39 @@ impl std::fmt::Display for pair {
 }
 
 
+/// A defined slice or array of *Item prints each through String.
+#[derive(Debug, Clone, Default)]
+pub struct Items(pub Arc<Mutex<Option<Vec<Arc<Mutex<Option<Item>>>>>>>);
+
+impl Display for Items {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice_wrapped_text(&self.0, Item::__go_pointer_text))
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct ItemPair(pub Arc<Mutex<Option<[Arc<Mutex<Option<Item>>>; 2]>>>);
+
+impl Default for ItemPair {
+    fn default() -> Self {
+        ItemPair(Arc::new(Mutex::new(Some(std::array::from_fn(|_| Arc::new(Mutex::new(None)))))))
+    }
+}
+
+impl ItemPair {
+    pub fn __go_value_clone(&self) -> Self {
+        ItemPair(Arc::new(Mutex::new(self.0.lock().unwrap().as_ref().map(|__go_array| __go_array.clone()))))
+    }
+}
+
+impl Display for ItemPair {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice_wrapped_text(&self.0, Item::__go_pointer_text))
+    }
+}
+
+
 /// Hits counts its String calls through the receiver: printing a value
 /// doesn't call it.
 #[derive(Debug, Clone)]
@@ -3069,4 +3106,8 @@ fn main() {
     println!("{} {}", format!("{}", { let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
     println!("{}", format!("{}", { let __text = match { let __pointee = (*h.clone().lock().unwrap()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", { let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
+    let mut list: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(Items(Arc::new(Mutex::new(Some(vec![it.clone(), Arc::new(Mutex::new(None))])))).clone()) as Box<dyn Any + Send + Sync>)));
+    let mut two: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(ItemPair(Arc::new(Mutex::new(Some([it.clone(), Arc::new(Mutex::new(None))])))).clone()) as Box<dyn Any + Send + Sync>)));
+    println!("{} {}", go_format_plus(false, || format!("{}", { let __text = match list.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", { let __text = match two.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })));
+    print!("{} {}\n", format!("{}", go_format_plus(false, || { let __text = match list.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{}", go_format_plus(false, || { let __text = match two.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })));
 }
