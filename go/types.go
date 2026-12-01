@@ -1408,6 +1408,9 @@ func goTypeToRustBase(expr ast.Expr) string {
 	case *ast.StructType:
 		// Anonymous struct type - generate a unique type name
 		return generateAnonymousStructType(t)
+	case *ast.ParenExpr:
+		// type twin (pair) is type twin pair (#574).
+		return goTypeToRustBase(t.X)
 	default:
 		// Unhandled type
 		outerWrapper := GetOuterWrapperType()

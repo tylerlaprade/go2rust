@@ -1023,7 +1023,7 @@ fn main() {
 
     let mut tail = Rc::new(RefCell::new(Some(vec![Box::new(GoNilAny) as Box<dyn Any>, Box::new(GoNilAny) as Box<dyn Any>])));
     {
-        let _src = (*Rc::new(RefCell::new(Some({ let __seq_holder = d.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().map(|__v| __v.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>()).unwrap_or_default(); std::mem::drop(__seq_guard); let __low = (2) as usize; let __high = __seq.len(); let __max = __source_cap; __seq.reslice3(__low, __high, __max) }))).borrow().as_ref().unwrap()).iter().map(|__e| go_any_clone(__e.as_ref())).collect::<std::vec::Vec<_>>();
+        let _src = (*Rc::new(RefCell::new(Some({ let __seq_holder = d.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = (2) as usize; let __high = __seq.len(); let __max = __source_cap; __seq.reslice3(__low, __high, __max) }))).borrow().as_ref().unwrap()).iter().map(|__e| go_any_clone(__e.as_ref())).collect::<std::vec::Vec<_>>();
         let _n = std::cmp::min((*tail.borrow().as_ref().unwrap()).len(), _src.len());
         for _i in 0.._n {
             (*tail.borrow_mut().as_mut().unwrap())[_i] = go_any_clone(_src[_i].as_ref());

@@ -1,0 +1,11 @@
+[package]
+name = "parenthesized_type_declarations"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "parenthesized_type_declarations"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
