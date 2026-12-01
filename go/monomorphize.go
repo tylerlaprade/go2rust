@@ -124,6 +124,7 @@ func monomorphizeGenericsMatching(path string, files []*ast.File, fset *token.Fi
 		}
 		return nil, false
 	}
+	m.recordHoistedGoNames()
 	for _, inst := range m.instances {
 		if obj, ok := inst.obj.(*types.TypeName); ok {
 			setMonoTypeGoName(m.pkg, inst.name, goReflectInstanceName(obj, inst.typeArgs))

@@ -128,8 +128,15 @@ func (m *monomorphizer) planLocalTypeHoists() {
 	for _, h := range hoists {
 		m.hoisted[h.obj] = h.name
 		m.hoistsByFunc[h.fn] = append(m.hoistsByFunc[h.fn], h)
-		if h.name != h.obj.Name() {
-			setMonoTypeGoName(m.pkg, h.name, h.obj.Name())
+	}
+}
+
+// recordHoistedGoNames gives each renamed moved type the name %T prints for
+// it, once the rewrite that moves it has succeeded.
+func (m *monomorphizer) recordHoistedGoNames() {
+	for obj, name := range m.hoisted {
+		if name != obj.Name() {
+			setMonoTypeGoName(m.pkg, name, obj.Name())
 		}
 	}
 }
@@ -269,6 +276,11 @@ func (m *monomorphizer) namesInUse(moving map[*types.TypeName]bool) map[string]b
 	for _, name := range m.pkg.Scope().Names() {
 		used[name] = true
 	}
+	// A package-level any would shadow the predeclared one that the
+	// copies write for an interface{} type argument.
+	for _, name := range types.Universe.Names() {
+		used[name] = true
+	}
 	return used
 }
 
@@ -351,10 +363,68 @@ func (m *monomorphizer) hoistedKey(t types.Type) string {
 		return ""
 	}
 	var key string
-	eachLocalTypeName(t, m.pkg, func(tn *types.TypeName) {
+	eachLocalTypeOccurrence(t, m.pkg, func(tn *types.TypeName) {
 		key += "@" + m.hoistedTypeName(tn)
 	})
 	return key
+}
+
+// eachLocalTypeOccurrence calls f for each place t mentions a type declared
+// in a function of pkg, in order, so that struct{ a, b P } and
+// struct{ a P; b P_1 }, two local types named P, give different sequences.
+func eachLocalTypeOccurrence(t types.Type, pkg *types.Package, f func(*types.TypeName)) {
+	onPath := map[types.Type]bool{}
+	var walk func(types.Type)
+	walk = func(t types.Type) {
+		if t == nil || onPath[t] {
+			return
+		}
+		onPath[t] = true
+		defer delete(onPath, t)
+		switch t := t.(type) {
+		case *types.Alias:
+			walk(types.Unalias(t))
+		case *types.Named:
+			if isFunctionLocalTypeName(t.Obj(), pkg) {
+				f(t.Obj())
+			}
+			if args := t.TypeArgs(); args != nil {
+				for i := 0; i < args.Len(); i++ {
+					walk(args.At(i))
+				}
+			}
+		case *types.Pointer:
+			walk(t.Elem())
+		case *types.Slice:
+			walk(t.Elem())
+		case *types.Array:
+			walk(t.Elem())
+		case *types.Map:
+			walk(t.Key())
+			walk(t.Elem())
+		case *types.Chan:
+			walk(t.Elem())
+		case *types.Signature:
+			walk(t.Params())
+			walk(t.Results())
+		case *types.Tuple:
+			for i := 0; i < t.Len(); i++ {
+				walk(t.At(i).Type())
+			}
+		case *types.Struct:
+			for i := 0; i < t.NumFields(); i++ {
+				walk(t.Field(i).Type())
+			}
+		case *types.Interface:
+			for i := 0; i < t.NumMethods(); i++ {
+				walk(t.Method(i).Type())
+			}
+			for i := 0; i < t.NumEmbeddeds(); i++ {
+				walk(t.EmbeddedType(i))
+			}
+		}
+	}
+	walk(t)
 }
 
 // hoistedDecls writes the package-level declarations of the types moved out

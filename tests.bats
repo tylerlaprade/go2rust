@@ -2948,6 +2948,10 @@ run_xfail_test() {
     run_test "tests/local_types_declared_after_uses"
 }
 
+@test "local_types_named_alike_in_generics" {
+    run_test "tests/local_types_named_alike_in_generics"
+}
+
 @test "local_var_multi_names" {
     run_test "tests/local_var_multi_names"
 }

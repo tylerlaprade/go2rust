@@ -115,3 +115,58 @@ func TestRenamedLocalTypeNamesBelongToTheirPackage(t *testing.T) {
 		t.Fatalf("main.Item_1 should print as Item, got %q, %v", name, ok)
 	}
 }
+
+// A moved type's printed name is kept only when the rewrite that moves it
+// succeeds: here the local grid can't move, the rewrite gives up, and no
+// Item_1 is left to print as Item (review on #608).
+func TestRenamedLocalTypeNameIsNotKeptWhenTheRewriteGivesUp(t *testing.T) {
+	before := map[string]bool{}
+	for key := range monoTypeGoNames {
+		before[key] = true
+	}
+	rs := generateMonomorphizedProject(t, map[string]string{"main.go": `package main
+
+import "fmt"
+
+type Item int
+
+func Id[T any](v T) T { return v }
+
+func main() {
+	type Item string
+	fmt.Println(Id(Item("a")))
+	const n = 2
+	type grid [n]int
+	fmt.Println(Id(grid{1, 2}))
+}
+`})["main.rs"]
+	if strings.Contains(rs, "Item_1") {
+		t.Fatalf("the rewrite should give up, so Item stays in main:\n%s", rs)
+	}
+	for key := range monoTypeGoNames {
+		if !before[key] && strings.HasSuffix(key, ".Item_1") {
+			t.Fatalf("the rewrite gave up, but %s still prints as %s", key, monoTypeGoNames[key])
+		}
+	}
+}
+
+// A package-level type named like a predeclared one would change what the
+// copies mean when they write it, so a moved local any is renamed (review
+// on #608).
+func TestLocalTypeNamedLikeAPredeclaredTypeIsRenamed(t *testing.T) {
+	rs := generateMonomorphizedProject(t, map[string]string{"main.go": `package main
+
+import "fmt"
+
+func id[T interface{}](x T) T { return x }
+
+func main() {
+	type any int
+	_ = id(any(0))
+	fmt.Printf("%T\n", id[interface{}](1))
+}
+`})["main.rs"]
+	if !strings.Contains(rs, "any_1") {
+		t.Fatalf("the local any should move as any_1:\n%s", rs)
+	}
+}
