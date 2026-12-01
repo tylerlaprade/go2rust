@@ -30,7 +30,11 @@ func main() {
 	fmt.Println(levels, *p, ints, *q, names, *n, typed, arr, *f)
 	add := func(d int) { *q += d }
 	add(3)
-	fmt.Println(ints)
+	// The closure wrote through its own copy of q, which is still here.
+	fmt.Println(ints, *q)
+	scale := func(by float64) { *f *= by }
+	scale(4)
+	fmt.Println(arr, *f)
 
 	// The right-hand side runs before the element is read: a change it
 	// makes to the element is the one updated.

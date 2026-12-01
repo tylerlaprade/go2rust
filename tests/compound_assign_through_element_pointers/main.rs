@@ -1911,10 +1911,17 @@ fn main() {
     { let mut guard = f.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1.0); }
     println!("{} {} {} {} {} {} {} {} {}", format!("{}", format_slice(&levels)), format!("{}", { let __v = (*p.as_ref().unwrap().borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&ints)), format!("{}", { let __v = (*q.as_ref().unwrap().borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&names)), format!("{}", { let __v = (*n.as_ref().unwrap().borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&typed)), format!("{}", format_slice(&arr)), { let __text = go_float_string(({ let __v = (*f.as_ref().unwrap().borrow().as_ref().unwrap()).clone(); __v }) as f64, false); __text });
     let q_closure_clone = q.clone(); let mut add = Rc::new(RefCell::new(Some(Rc::new(move |d: Rc<RefCell<Option<i64>>>| {
-        { let __rhs = (*d.borrow().as_ref().unwrap()); let mut guard = q.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        { let __rhs = (*d.borrow().as_ref().unwrap()); let mut guard = q_closure_clone.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()>)));
     { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = add.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(3)))) };
-    println!("{}", format!("{}", format_slice(&ints)));
+
+        // The closure wrote through its own copy of q, which is still here.
+    println!("{} {}", format!("{}", format_slice(&ints)), format!("{}", { let __v = (*q.as_ref().unwrap().borrow().as_ref().unwrap()).clone(); __v }));
+    let f_closure_clone = f.clone(); let mut scale = Rc::new(RefCell::new(Some(Rc::new(move |by: Rc<RefCell<Option<f64>>>| {
+        { let __rhs = (*by.borrow().as_ref().unwrap()); let mut guard = f_closure_clone.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
+    }) as Rc<dyn Fn(Rc<RefCell<Option<f64>>>) -> ()>)));
+    { let __f: Rc<dyn Fn(Rc<RefCell<Option<f64>>>) -> ()> = scale.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(4.0)))) };
+    println!("{} {}", format!("{}", format_slice(&arr)), { let __text = go_float_string(({ let __v = (*f.as_ref().unwrap().borrow().as_ref().unwrap()).clone(); __v }) as f64, false); __text });
 
         // The right-hand side runs before the element is read: a change it
         // makes to the element is the one updated.

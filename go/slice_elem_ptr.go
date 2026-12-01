@@ -7531,7 +7531,9 @@ func writeSliceElemPtrDerefLValue(out *strings.Builder, ident *ast.Ident) {
 }
 
 func writeSliceElemPtrBorrow(out *strings.Builder, ident *ast.Ident, mutable bool) {
-	out.WriteString(RustIdentForUse(ident))
+	// A closure's capture of the pointer is the clone it took, so the
+	// variable is still there to use after the closure.
+	out.WriteString(rustIdentForUseWithCapture(ident))
 	if info, ok := sliceElemPtrVarInfo(ident.Name); ok && info.WrapLevel == WrapOption {
 		out.WriteString(".as_ref().unwrap()")
 	}
@@ -7555,7 +7557,7 @@ func writeArrayElemPtrDerefLValue(out *strings.Builder, ident *ast.Ident) {
 }
 
 func writeArrayElemPtrBorrow(out *strings.Builder, ident *ast.Ident, mutable bool) {
-	out.WriteString(RustIdentForUse(ident))
+	out.WriteString(rustIdentForUseWithCapture(ident))
 	if info, ok := arrayElemPtrVarInfo(ident.Name); ok && info.WrapLevel == WrapOption {
 		out.WriteString(".as_ref().unwrap()")
 	}

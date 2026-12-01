@@ -111,3 +111,50 @@ func TestElementGuardWritesInTheWriteSection(t *testing.T) {
 		}
 	}
 }
+
+// An element of a row reached through the row's pointer is written in
+// place under the lock of the array holding the row, so a write to its
+// sibling in another goroutine is not undone by a copy of the row.
+func TestNestedArrayElementIsWrittenInPlace(t *testing.T) {
+	previous := globalConcurrencyDetector
+	detector := NewConcurrencyDetector()
+	detector.hasGoroutines = true
+	SetConcurrencyDetector(detector)
+	t.Cleanup(func() { SetConcurrencyDetector(previous) })
+	var out strings.Builder
+	generateSliceElemPtrHelper(&out)
+	helper := out.String()
+	for _, want := range []string{
+		"fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T));",
+		"self.parent.backing.update_at(self.parent.index, &mut |row: &mut [T; N]| f(&mut row[index]));",
+		"f(&mut values[self.outer_index][index]);",
+	} {
+		if !strings.Contains(helper, want) {
+			t.Fatalf("missing %q:\n%s", want, helper)
+		}
+	}
+	if strings.Contains(helper, "let mut inner = self.parent.borrow_mut();") {
+		t.Fatalf("a row element is not written back through a copy of the row:\n%s", helper)
+	}
+}
+
+// A closure that writes through an element pointer uses its clone of the
+// pointer, so the function still has the pointer after the closure
+// (compound_assign_through_element_pointers).
+func TestClosureWritesThroughItsCopyOfAnElementPointer(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	ints := []int{1, 2}
+	q := &ints[1]
+	add := func(d int) { *q += d }
+	add(3)
+	fmt.Println(*q)
+}
+`)
+	if !strings.Contains(rust, "q_closure_clone.as_ref().unwrap().borrow_mut()") {
+		t.Fatalf("the closure writes through its clone of q:\n%s", rust)
+	}
+}

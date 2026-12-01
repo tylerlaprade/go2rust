@@ -1233,6 +1233,10 @@ impl Drop for GoElemWriteSection {
 pub trait GoArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize>: Send + Sync {
     fn borrow_at(&self, index: usize) -> Option<T>;
     fn assign_at(&self, index: usize, value: Option<T>);
+    /// Changes the element in place under the lock of the array that holds
+    /// it, so a write to one element of a row leaves the row's others as
+    /// they are now.
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T));
     fn identity_at(&self, index: usize) -> (*const (), usize);
 }
 
@@ -1252,6 +1256,12 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
             if let Some(values) = self.array.lock().unwrap().as_mut() {
                 values[index] = value;
             }
+        }
+    }
+
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        if let Some(values) = self.array.lock().unwrap().as_mut() {
+            f(&mut values[index]);
         }
     }
 
@@ -1280,6 +1290,12 @@ impl<T: Clone + Send + Sync + 'static, const N: usize, const OUT: usize> GoArray
         }
     }
 
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        if let Some(values) = self.outer.lock().unwrap().as_mut() {
+            f(&mut values[self.outer_index][index]);
+        }
+    }
+
     fn identity_at(&self, index: usize) -> (*const (), usize) {
         (Arc::as_ptr(&self.outer) as *const (), self.outer_index.wrapping_mul(N).wrapping_add(index))
     }
@@ -1297,12 +1313,18 @@ impl<T: Clone + Send + Sync + 'static, const N: usize, const OUT: usize> GoArray
     }
 
     fn assign_at(&self, index: usize, value: Option<T>) {
-        if let Some(value) = value {
-            let mut inner = self.parent.borrow_mut();
-            if let Some(values) = inner.as_mut() {
-                values[index] = value;
+        // Only this element of the row is written: a copy of the whole row
+        // written back would undo a write to another of its elements.
+        let mut value = value;
+        self.update_at(index, &mut |slot| {
+            if let Some(value) = value.take() {
+                *slot = value;
             }
-        }
+        });
+    }
+
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        self.parent.backing.update_at(self.parent.index, &mut |row: &mut [T; N]| f(&mut row[index]));
     }
 
     fn identity_at(&self, index: usize) -> (*const (), usize) {
@@ -1328,6 +1350,10 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
                 values[index] = value;
             });
         }
+    }
+
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        self.parent.with_mut(|values| f(&mut values[index]));
     }
 
     fn identity_at(&self, index: usize) -> (*const (), usize) {
