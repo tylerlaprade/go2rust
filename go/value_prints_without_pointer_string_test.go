@@ -59,8 +59,9 @@ type Gauge struct{ L int }
 func (g *Gauge) String() string { return fmt.Sprintf("gauge %d", g.L) }
 
 type Node struct {
-	Next  *Meter
-	Level *Gauge
+	Next   *Meter
+	Level  *Gauge
+	hidden *Meter
 }
 
 func main() {
@@ -74,6 +75,11 @@ func main() {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)
 		}
+	}
+	// fmt calls no method on an unexported field, so hidden prints its
+	// address.
+	if strings.Contains(rust, "(*self.hidden.borrow()).clone(); __pointee }") {
+		t.Fatalf("the unexported field should not print through String:\n%s", rust)
 	}
 }
 

@@ -199,8 +199,10 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				_, goPtrSliceField := sliceElemPtrSliceFieldInfoForStructField(nil, structType, structName, name.Name)
 				_, goPtrArrayField := goPtrArrayFieldInfoForStructField(nil, structType, structName, name.Name)
 				hiddenShape, hiddenKind, methodsHidden := structDisplayFieldHidesMethods(name, field.Type)
+				// fmt calls no method on an unexported field: it can't
+				// reach the value, so a pointer there prints its address.
 				pointerText := ""
-				if typeInfo := GetTypeInfo(); isPointer && typeInfo != nil {
+				if typeInfo := GetTypeInfo(); isPointer && typeInfo != nil && ast.IsExported(name.Name) {
 					if ptr, ok := types.Unalias(typeInfo.GetType(field.Type)).(*types.Pointer); ok && (typeIsFmtStringer(ptr) || isConcreteGoErrorValue(ptr)) {
 						pointerText = pointeeTextExpr(ptr.Elem(), "__pointee")
 					}
@@ -1054,17 +1056,33 @@ func typeIsFmtStringer(typ types.Type) bool {
 }
 
 // typeStringIsPointerOnly is namedTypeStringIsPointerOnly for a go/types
-// type of the package.
+// type: of the package, or of another package translated from source,
+// whose translation gives the type the same __go_pointer_text.
 func typeStringIsPointerOnly(typ types.Type) bool {
 	named, ok := types.Unalias(typ).(*types.Named)
-	if !ok || named.Obj() == nil {
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || named.Obj().Pkg() != typeInfo.pkg || named.Obj().Parent() != typeInfo.pkg.Scope() {
+	if typeInfo == nil {
 		return false
 	}
-	return namedTypeStringIsPointerOnly(named.Obj().Name())
+	obj := named.Obj()
+	if obj.Parent() != obj.Pkg().Scope() {
+		return false
+	}
+	if obj.Pkg() == typeInfo.pkg {
+		return namedTypeStringIsPointerOnly(obj.Name())
+	}
+	if !anyFormatPackageIsTranslated(obj.Pkg()) {
+		return false
+	}
+	// An error type keeps printing through Error there, as
+	// IsErrorImplType has it for the package's own types.
+	if isConcreteGoErrorValue(types.NewPointer(named)) {
+		return false
+	}
+	return !typeHasGoStringMethod(named) && typeIsFmtStringer(types.NewPointer(named))
 }
 
 // writeGoPointerTextMethod writes __go_pointer_text, the text fmt prints

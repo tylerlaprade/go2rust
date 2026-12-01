@@ -4120,6 +4120,14 @@ run_xfail_test() {
     run_test "tests/pointer_nil_rebinds"
 }
 
+@test "pointer_only_string_from_dependency" {
+    run_test "tests/pointer_only_string_from_dependency"
+}
+
+@test "pointer_only_string_from_dependency_goroutines" {
+    run_test "tests/pointer_only_string_from_dependency_goroutines"
+}
+
 @test "pointer_package_global" {
     run_test "tests/pointer_package_global"
 }
