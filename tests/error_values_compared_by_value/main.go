@@ -29,6 +29,13 @@ func (l Leaf) Error() string { return fmt.Sprint("leaf ", l.N) }
 
 type Outer struct{ Leaf }
 
+// Grade is defined from an alias of int, and compares as an int does.
+type Integer = int
+
+type Grade Integer
+
+func (g Grade) Error() string { return fmt.Sprint("grade ", int(g)) }
+
 var ErrSentinel = errors.New("sentinel")
 
 func main() {
@@ -46,4 +53,5 @@ func main() {
 	}
 	var ph error = Phase(1)
 	fmt.Println(errors.Is(ph, ph), errors.Is(Leaf{1}, Leaf{1}), Outer{Leaf{2}}.Error())
+	fmt.Println(errors.Is(fmt.Errorf("g: %w", Grade(2)), Grade(2)), errors.Is(Grade(2), Grade(3)), Grade(1) < Grade(2))
 }

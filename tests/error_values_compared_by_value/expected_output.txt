@@ -5,3 +5,4 @@ true false false
 true false
 as code 7
 true true leaf 2
+true false true

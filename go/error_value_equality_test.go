@@ -251,3 +251,34 @@ func main() {
 		t.Fatalf("Leaf declares its Error and is compared by value:\n%s", rust)
 	}
 }
+
+// A type defined from an alias of a basic type stores that basic type, as
+// one defined from the basic type does, and gets its equality, so an error
+// of it is compared by value.
+func TestTypeDefinedFromAnAliasOfABasicTypeHasItsEquality(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type Integer = int
+
+type Code Integer
+
+func (c Code) Error() string { return "code" }
+
+func main() {
+	fmt.Println(errors.Is(nil, nil), Code(1) == Code(1))
+}
+`)
+	for _, want := range []string{
+		"impl PartialEq for Code {",
+		"e.downcast_ref::<Code>(), target.downcast_ref::<Code>()",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}
