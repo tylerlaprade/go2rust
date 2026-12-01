@@ -2564,6 +2564,14 @@ run_xfail_test() {
     run_test "tests/interface_type_name_embedded_and_func"
 }
 
+@test "interface_value_into_any" {
+    run_test "tests/interface_value_into_any"
+}
+
+@test "interface_value_into_any_goroutines" {
+    run_test "tests/interface_value_into_any_goroutines"
+}
+
 @test "interface_values_are_copied" {
     run_test "tests/interface_values_are_copied"
 }

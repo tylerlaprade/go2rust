@@ -1322,6 +1322,9 @@ func writeBareAnyBoxValue(out *strings.Builder, expr ast.Expr) {
 	if writeFmtStringerAnyBox(out, expr) {
 		return
 	}
+	if writeLocalInterfaceAnyBox(out, expr) {
+		return
+	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		RegisterAnyCloneType(typeInfo.GetType(expr))
 	}
@@ -4008,7 +4011,7 @@ func writeTypeSwitchLocalInterfaceCaseCondition(out *strings.Builder, typeInfo *
 			return true
 		}
 	}
-	candidates := localInterfaceAssertionCandidates(iface, subjectType)
+	candidates := withAnyPointerHandleCandidates(localInterfaceAssertionCandidates(iface, subjectType), subjectType)
 	if len(candidates) == 0 {
 		out.WriteString("false")
 		return true
@@ -4091,7 +4094,7 @@ func writeTypeSwitchInterfaceCaseBinding(out *strings.Builder, typeInfo *TypeInf
 			out.WriteString(": ")
 			out.WriteString(goTypesWrappedRustType(rustLocalInterfaceTraitObject(ifaceName)))
 			out.WriteString(" = ")
-			for i, candidate := range candidates {
+			for i, candidate := range withAnyPointerHandleCandidates(candidates, subjectType) {
 				if i == 0 {
 					out.WriteString("if let Some(typed_val) = ")
 				} else {
