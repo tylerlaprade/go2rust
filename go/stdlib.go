@@ -313,6 +313,10 @@ func writeSprintVariadicSlice(out *strings.Builder, arg ast.Expr) {
 // goes in a handle of its own.
 func writeAnySliceHandleArg(out *strings.Builder, arg ast.Expr) {
 	arg = unwrapParens(arg)
+	// A defined []any holds the slice's handle (#573).
+	if writeNamedSliceInnerHandleClone(out, arg) {
+		return
+	}
 	if formatSliceArgumentIsBareValue(arg) {
 		WriteWrapperPrefix(out)
 		TranspileExpression(out, arg)
@@ -7416,6 +7420,11 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 				}
 			}
 			TranspileExpression(out, expr)
+			return
+		}
+		// A defined []any holds boxed elements, as a []any does (#573).
+		if isEmptyInterfaceType(sliceType.Elem()) {
+			writeNestedCollectionLiteralElement(out, expr, sliceType.Elem())
 			return
 		}
 		// A named slice of maps holds the maps' handles, as an unnamed one
