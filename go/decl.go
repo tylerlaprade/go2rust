@@ -201,7 +201,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				hiddenShape, hiddenKind, methodsHidden := structDisplayFieldHidesMethods(name, field.Type)
 				pointerText := ""
 				if typeInfo := GetTypeInfo(); isPointer && typeInfo != nil {
-					if ptr, ok := types.Unalias(typeInfo.GetType(field.Type)).(*types.Pointer); ok && (typeHasGoStringMethod(ptr) || isConcreteGoErrorValue(ptr)) {
+					if ptr, ok := types.Unalias(typeInfo.GetType(field.Type)).(*types.Pointer); ok && (typeIsFmtStringer(ptr) || isConcreteGoErrorValue(ptr)) {
 						pointerText = pointeeTextExpr(ptr.Elem(), "__pointee")
 					}
 				}
@@ -1035,7 +1035,22 @@ func namedTypeStringIsPointerOnly(typeName string) bool {
 	if !ok {
 		return false
 	}
-	return !typeHasGoStringMethod(obj.Type()) && typeHasGoStringMethod(types.NewPointer(obj.Type()))
+	return !typeHasGoStringMethod(obj.Type()) && typeIsFmtStringer(types.NewPointer(obj.Type()))
+}
+
+// typeIsFmtStringer reports whether typ's method set has fmt.Stringer's
+// String, whose result is string itself: fmt prints a *T whose String
+// returns a defined string type, String() Label, as an address.
+func typeIsFmtStringer(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	selection := types.NewMethodSet(typ).Lookup(nil, "String")
+	if selection == nil {
+		return false
+	}
+	sig, ok := selection.Obj().Type().(*types.Signature)
+	return ok && sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Typ[types.String])
 }
 
 // typeStringIsPointerOnly is namedTypeStringIsPointerOnly for a go/types

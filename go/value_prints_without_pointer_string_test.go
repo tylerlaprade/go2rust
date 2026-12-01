@@ -76,3 +76,26 @@ func main() {
 		}
 	}
 }
+
+// A pointer-receiver String that returns a defined string type is not
+// fmt.Stringer's, so *T has no text of its own: fmt prints its address.
+func TestPointerStringReturningADefinedStringIsNotPointerText(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Label string
+
+type tagged int
+
+func (t *tagged) String() Label { return "label" }
+
+func main() {
+	v := tagged(1)
+	fmt.Println(v)
+}
+`)
+	if strings.Contains(rust, "__go_pointer_text") {
+		t.Fatalf("*tagged should not print through String() Label:\n%s", rust)
+	}
+}
