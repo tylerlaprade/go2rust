@@ -780,6 +780,14 @@ run_xfail_test() {
     run_test "tests/atomic_add_int64_deltas_goroutines"
 }
 
+@test "atomic_captured_element_pointers" {
+    run_test "tests/atomic_captured_element_pointers"
+}
+
+@test "atomic_captured_element_pointers_goroutines" {
+    run_test "tests/atomic_captured_element_pointers_goroutines"
+}
+
 @test "atomic_element_pointers_goroutines" {
     run_test "tests/atomic_element_pointers_goroutines"
 }

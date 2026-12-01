@@ -4187,12 +4187,32 @@ func transpileOsRemove(out *strings.Builder, call *ast.CallExpr) {
 	out.WriteString(" } }")
 }
 
+// elemPtrVarInfo is the variable info of a variable that holds a pointer to
+// a slice or array element.
+func elemPtrVarInfo(name string) (*VarInfo, bool) {
+	if info, ok := sliceElemPtrVarInfo(name); ok {
+		return info, true
+	}
+	return arrayElemPtrVarInfo(name)
+}
+
 func writeAtomicTarget(out *strings.Builder, expr ast.Expr) {
 	// A pointer variable, parameter or field is the handle of the value it
 	// points to; reading it as a value would read the int instead.
 	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsPointer(expr) {
 		switch e := unwrapParens(expr).(type) {
 		case *ast.Ident:
+			// A variable holding a pointer to a slice or array element
+			// is the element pointer, or an Option of one; the operation
+			// works on the element (#516).
+			if info, ok := elemPtrVarInfo(e.Name); ok {
+				TranspileExpressionContext(out, e, LValue)
+				if info.WrapLevel == WrapOption {
+					out.WriteString(".as_ref().unwrap()")
+				}
+				out.WriteString(".clone()")
+				return
+			}
 			if !isGoPtrIdent(e) {
 				writePointerHandleExpression(out, e)
 				return
