@@ -8,6 +8,7 @@ import (
 	"go/types"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -19,6 +20,7 @@ var localCollectionKinds = make(map[string]string)
 var localMapKeyRustTypes = make(map[string]string)
 var localMapValueRustTypes = make(map[string]string)
 var localMapValueKeepHandle = make(map[string]bool)
+var localZeroMapVars = make(map[string]bool)
 var localConstants = make(map[string]string)
 var packageConstants = make(map[string]string)
 var packageConstantTypeNames = make(map[string]string)
@@ -64,11 +66,35 @@ var currentFunctionHasDefer bool
 // locals but drop before parameters.
 var currentFunctionBodyLbrace token.Pos
 
+// currentFunctionBody is the body of the function being written, for
+// questions about the whole body such as whether it reassigns a parameter.
+var currentFunctionBody *ast.BlockStmt
+
 // activeMutexGuards tracks sync.Mutex Lock statement guards by receiver syntax
 // so a direct Unlock statement can drop the matching Rust guard at that point.
 var activeMutexGuards = make(map[string]string)
 
 var currentLoopDepth int
+
+// enterClosureBody starts a function literal's body outside any loop: a
+// loop around the literal does not run its body, so a Lock in it takes a
+// guard, as in a function's own body. It returns the function that restores
+// the loop depth.
+func enterClosureBody() func() {
+	oldLoopDepth := currentLoopDepth
+	currentLoopDepth = 0
+	// A loop of the enclosing function is not the literal's to break or
+	// continue.
+	oldContinueTargets := continueTargetStack
+	continueTargetStack = nil
+	oldBreakTargets := breakTargetStack
+	breakTargetStack = nil
+	return func() {
+		currentLoopDepth = oldLoopDepth
+		continueTargetStack = oldContinueTargets
+		breakTargetStack = oldBreakTargets
+	}
+}
 
 // currentCaptureRenames tracks variable renames for captured variables in closures
 var currentCaptureRenames map[string]string
@@ -194,6 +220,7 @@ type transpileFileAnalysis struct {
 	externalLocalInterfaceArgs    []externalLocalInterfaceArg
 	typeAssertExprs               []*ast.TypeAssertExpr
 	typeSwitchStmts               []*ast.TypeSwitchStmt
+	comparedAnonymousStructs      []*types.Struct
 }
 
 func newTranspileFileAnalysis() *transpileFileAnalysis {
@@ -216,6 +243,7 @@ func analyzeTranspileFile(file *ast.File, mapKeyTypeInfo *TypeInfo) *transpileFi
 func analyzeTranspileFiles(files []*ast.File, mapKeyTypeInfo *TypeInfo) *transpileFileAnalysis {
 	analysis := newTranspileFileAnalysis()
 	typeInfo := GetTypeInfo()
+	definedTypeDeclaredTypes = collectDefinedTypeDeclaredTypes(files, mapKeyTypeInfo)
 	for _, file := range files {
 		analysis.inspect(file, typeInfo, mapKeyTypeInfo)
 	}
@@ -268,6 +296,11 @@ func (analysis *transpileFileAnalysis) inspect(file *ast.File, typeInfo *TypeInf
 		switch n := node.(type) {
 		case *ast.BinaryExpr:
 			analysis.inspectBinaryExpr(n, typeInfo)
+		case *ast.SwitchStmt:
+			if n.Tag != nil && typeInfo != nil && typeInfo.info != nil && switchComparesInterfaceValues(typeInfo.info, n) {
+				markBoxableComparableStructs(analysis.comparableStructTypes, typeInfo.pkg)
+				analysis.markBoxableLocalComparableStructs(typeInfo)
+			}
 		case *ast.MapType:
 			analysis.inspectMapType(n, typeInfo, mapKeyTypeInfo)
 		case *ast.CallExpr:
@@ -369,8 +402,14 @@ func (analysis *transpileFileAnalysis) inspectBinaryExpr(expr *ast.BinaryExpr, t
 	if typeInfo == nil || expr.Op != token.EQL && expr.Op != token.NEQ {
 		return
 	}
+	if typeInfo.info != nil && comparesInterfaceValues(typeInfo.info, expr.X, expr.Y) {
+		markBoxableComparableStructs(analysis.comparableStructTypes, typeInfo.pkg)
+		analysis.markBoxableLocalComparableStructs(typeInfo)
+	}
 	markComparableStructType(analysis.comparableStructTypes, typeInfo.GetType(expr.X))
 	markComparableStructType(analysis.comparableStructTypes, typeInfo.GetType(expr.Y))
+	analysis.markComparedAnonymousStruct(typeInfo.GetType(expr.X), typeInfo)
+	analysis.markComparedAnonymousStruct(typeInfo.GetType(expr.Y), typeInfo)
 	if name, ok := localNamedInterfaceTypeNameFromTypes(typeInfo.GetType(expr.X)); ok {
 		analysis.localInterfaceEqualityTypes[name] = true
 	}
@@ -382,7 +421,20 @@ func (analysis *transpileFileAnalysis) inspectBinaryExpr(expr *ast.BinaryExpr, t
 func (analysis *transpileFileAnalysis) inspectMapType(mapType *ast.MapType, typeInfo *TypeInfo, mapKeyTypeInfo *TypeInfo) {
 	markMapKeyStructType(analysis.comparableStructTypes, mapKeyTypeFromMapType(typeInfo, mapType), typeInfo)
 	markMapKeyStructType(analysis.mapKeyStructTypes, mapKeyTypeFromMapType(mapKeyTypeInfo, mapType), mapKeyTypeInfo)
+	if key := mapKeyTypeFromMapType(typeInfo, mapType); key != nil && isEmptyInterfaceType(key) {
+		// A map[any]V keys by the value the interface holds, which can be
+		// any comparable struct the package boxes: each needs the equality
+		// and the order a key of its own type has (#440).
+		markBoxableMapKeyStructs(analysis.comparableStructTypes, typeInfo)
+		markBoxableMapKeyStructs(analysis.mapKeyStructTypes, mapKeyTypeInfo)
+	}
 	markLocalInterfaceMapKeyType(analysis.localInterfaceMapKeyTypes, mapKeyTypeFromMapType(typeInfo, mapType))
+	// A map compares its keys: an unnamed struct key needs equality (#326).
+	if key := mapKeyTypeFromMapType(typeInfo, mapType); key != nil {
+		if _, unnamed := types.Unalias(key).(*types.Struct); unnamed {
+			analysis.markComparedAnonymousStruct(key, typeInfo)
+		}
+	}
 }
 
 func (analysis *transpileFileAnalysis) inspectCallExpr(call *ast.CallExpr, typeInfo *TypeInfo) {
@@ -666,6 +718,12 @@ func importedOrderedConstraintInterfaces(typeInfo *TypeInfo) map[string]*types.I
 			if !ok || !interfaceEmbedsOnlyOrderedTerms(iface) {
 				continue
 			}
+			// A constraint the program never reaches is not written, so
+			// there is no trait to implement (as in
+			// importedTranspiledInterfaceFromType).
+			if sourceMappedDeclIsPruned(named.Obj()) {
+				continue
+			}
 			iface.Complete()
 			interfaces[goTypesNamedTypeToRust(named)] = iface
 		}
@@ -793,6 +851,33 @@ func (analysis *transpileFileAnalysis) recordExternalLocalInterfaceTypeSwitchImp
 		return
 	}
 	subjectType := typeInfo.GetType(expr)
+	// A case of a local interface type tries the external types that
+	// implement it, such as time.Duration for case stringer in a switch on
+	// an any value: each needs the impl of the case's trait.
+	for _, clauseNode := range node.Body.List {
+		clause := clauseNode.(*ast.CaseClause)
+		for _, caseExpr := range clause.List {
+			caseType := typeInfo.GetType(caseExpr)
+			caseIfaceName, ok := localNamedInterfaceTypeNameFromTypes(caseType)
+			if !ok {
+				continue
+			}
+			caseNamed, ok := types.Unalias(caseType).(*types.Named)
+			if !ok {
+				continue
+			}
+			caseIface, ok := caseNamed.Underlying().(*types.Interface)
+			if !ok {
+				continue
+			}
+			caseIface.Complete()
+			for _, candidate := range localInterfaceAssertionCandidates(caseIface, subjectType) {
+				if candidate.external {
+					record(caseIfaceName, caseIface, candidate.typ)
+				}
+			}
+		}
+	}
 	ifaceName, ok := localNamedInterfaceTypeNameFromTypes(subjectType)
 	if !ok {
 		return
@@ -928,6 +1013,40 @@ func mapKeyTypeFromMapType(typeInfo *TypeInfo, mapType *ast.MapType) types.Type 
 	return typeInfo.GetType(mapType.Key)
 }
 
+// withAssignableLocalInterfaces adds to the local interfaces compared with
+// == and != each local interface whose values can be put in one of them. A
+// comparison of the wider one compares such a value through its own
+// interface's equality, by an adapter or a supertrait, so that equality
+// must panic for an uncomparable dynamic type too.
+func withAssignableLocalInterfaces(compared map[string]bool) map[string]bool {
+	typeInfo := GetTypeInfo()
+	if len(compared) == 0 || typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
+		return compared
+	}
+	scope := typeInfo.pkg.Scope()
+	widened := make(map[string]bool, len(compared))
+	for name := range compared {
+		widened[name] = true
+	}
+	for _, name := range scope.Names() {
+		if widened[name] {
+			continue
+		}
+		source, _ := localInterfaceNamedTypeByName(name)
+		if source == nil {
+			continue
+		}
+		for target := range compared {
+			targetNamed, _ := localInterfaceNamedTypeByName(target)
+			if targetNamed != nil && types.AssignableTo(source, targetNamed) {
+				widened[name] = true
+				break
+			}
+		}
+	}
+	return widened
+}
+
 func collectLocalInterfaceEqualityTypes(file *ast.File) map[string]bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
@@ -964,6 +1083,247 @@ func localInterfaceSliceElemName(typ types.Type) (string, bool) {
 	}
 }
 
+// comparedAnonymousStructs holds the anonymous struct types that the file
+// being written compares with == or !=.
+var comparedAnonymousStructs []*types.Struct
+
+// markComparedAnonymousStruct records an anonymous struct type that is
+// compared, and marks the structs of this package that its fields hold.
+func (analysis *transpileFileAnalysis) markComparedAnonymousStruct(typ types.Type, typeInfo *TypeInfo) {
+	analysis.markComparedAnonymousStructOnce(typ, typeInfo, map[*types.Struct]bool{})
+}
+
+// markComparedAnonymousStructOnce is markComparedAnonymousStruct for one
+// walk: visited holds the unnamed struct types already marked, so a type
+// reached along several paths, as through aliases, is walked once.
+func (analysis *transpileFileAnalysis) markComparedAnonymousStructOnce(typ types.Type, typeInfo *TypeInfo, visited map[*types.Struct]bool) {
+	if typ == nil || typeInfo == nil {
+		return
+	}
+	structType, ok := types.Unalias(typ).(*types.Struct)
+	if !ok || visited[structType] {
+		return
+	}
+	visited[structType] = true
+	analysis.comparedAnonymousStructs = append(analysis.comparedAnonymousStructs, structType)
+	for i := 0; i < structType.NumFields(); i++ {
+		// An array field compares its elements.
+		fieldType := keyFieldElementType(structType.Field(i).Type())
+		// An unnamed struct field, as in struct{ p struct{ x int } }, is
+		// compared with the struct it is in.
+		if _, nested := fieldType.(*types.Struct); nested {
+			analysis.markComparedAnonymousStructOnce(fieldType, typeInfo, visited)
+			continue
+		}
+		named, ok := fieldType.(*types.Named)
+		if !ok {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && named.Obj().Pkg() == typeInfo.pkg {
+			markComparableStructWithFields(analysis.comparableStructTypes, named, typeInfo.pkg)
+		}
+	}
+}
+
+// anonymousStructAliasIsCompared reports whether a type declared inside a
+// function, which is written as the anonymous struct typeName, is compared.
+func anonymousStructAliasIsCompared(typeName string) bool {
+	for alias, target := range anonymousStructAliases {
+		if target == typeName && comparableStructTypes[alias] {
+			return true
+		}
+	}
+	return false
+}
+
+// anonymousStructIsCompared reports whether the anonymous struct written as
+// structType is one that the file compares.
+// anonymousStructIsPackageMapKey reports whether the anonymous struct
+// written as structType keys a map anywhere in the package: a file that
+// writes it, such as one returning struct{ x, y int }, gives it the equality
+// and order a key needs even when the map is in another file.
+func anonymousStructIsPackageMapKey(structType *ast.StructType) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || structType == nil {
+		return false
+	}
+	st, ok := types.Unalias(typeInfo.GetType(structType)).(*types.Struct)
+	return ok && currentMapKeyStructTypes()[mapKeyStructFieldsKey(st)]
+}
+
+func anonymousStructIsCompared(structType *ast.StructType) bool {
+	if len(comparedAnonymousStructs) == 0 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(structType)
+	if typ == nil {
+		return false
+	}
+	for _, compared := range comparedAnonymousStructs {
+		if types.Identical(typ, compared) {
+			return true
+		}
+	}
+	return false
+}
+
+// comparesInterfaceValues reports whether comparing x with y compares two
+// interface values' dynamic values: an operand is an interface, error
+// aside, and neither is nil. A struct the package boxes then needs its Go
+// equality for go_any_values_eq to compare it with (#423).
+func comparesInterfaceValues(info *types.Info, x, y ast.Expr) bool {
+	operands := []ast.Expr{x, y}
+	for _, operand := range operands {
+		if tv, ok := info.Types[operand]; !ok || tv.IsNil() {
+			return false
+		}
+	}
+	for _, operand := range operands {
+		t := info.Types[operand].Type
+		if t == nil {
+			continue
+		}
+		if _, isTypeParam := types.Unalias(t).(*types.TypeParam); isTypeParam {
+			continue
+		}
+		if types.IsInterface(t) && !isErrorInterfaceType(t) {
+			return true
+		}
+	}
+	return false
+}
+
+// switchComparesInterfaceValues reports whether a case of the expression
+// switch sw compares its tag as comparesInterfaceValues does.
+func switchComparesInterfaceValues(info *types.Info, sw *ast.SwitchStmt) bool {
+	for _, stmt := range sw.Body.List {
+		clause, ok := stmt.(*ast.CaseClause)
+		if !ok {
+			continue
+		}
+		for _, value := range clause.List {
+			if comparesInterfaceValues(info, sw.Tag, value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// markBoxableComparableStructs marks every comparable struct declared at the
+// package level of pkg, with the structs its fields hold, as compared: any of
+// them can be the dynamic value of the interfaces a package compares.
+func markBoxableComparableStructs(result map[string]bool, pkg *types.Package) {
+	if pkg == nil || result == nil {
+		return
+	}
+	scope := pkg.Scope()
+	for _, name := range scope.Names() {
+		typeName, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || typeName.IsAlias() {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
+			markComparableStructWithFields(result, named, pkg)
+		}
+	}
+}
+
+// markBoxableLocalComparableStructs marks each comparable struct type
+// declared in a function of the package as compared. Such a type is written
+// as the anonymous struct of its fields, which markBoxableComparableStructs
+// does not reach, and a value of it can be what the compared interfaces
+// hold (#521).
+func (analysis *transpileFileAnalysis) markBoxableLocalComparableStructs(typeInfo *TypeInfo) {
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return
+	}
+	var locals []*types.Named
+	for _, def := range typeInfo.info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg || typeName.Parent() == typeInfo.pkg.Scope() {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
+			locals = append(locals, named)
+		}
+	}
+	for _, named := range locals {
+		st := named.Underlying().(*types.Struct)
+		if localStructShapeIsShared(named, st, locals, typeInfo) {
+			// Another type is written as the same anonymous struct, so a
+			// value of either would compare equal to a value of the
+			// other; Go compares them as unequal types. They stay
+			// without equality, and comparing them panics as it did.
+			continue
+		}
+		analysis.markComparedAnonymousStruct(st, typeInfo)
+	}
+}
+
+// localStructShapeIsShared reports whether a type other than named, local
+// to a function too or an unnamed struct a value has, has the fields of st:
+// it is written as the same anonymous struct, which cannot tell the two
+// types apart.
+func localStructShapeIsShared(named *types.Named, st *types.Struct, locals []*types.Named, typeInfo *TypeInfo) bool {
+	for _, other := range locals {
+		if other != named && types.Identical(other.Underlying(), st) {
+			return true
+		}
+	}
+	for _, tv := range typeInfo.info.Types {
+		if tv.IsType() || tv.Type == nil {
+			continue
+		}
+		if unnamed, ok := types.Unalias(tv.Type).(*types.Struct); ok && types.Identical(unnamed, st) {
+			return true
+		}
+	}
+	return false
+}
+
+// markBoxableMapKeyStructs marks each comparable struct type of the package
+// as a map key, as markMapKeyStructType marks one: a value of any of them
+// can be a key of a map[any]V. That takes in the struct types declared in
+// functions, which are written as the anonymous struct of their fields.
+func markBoxableMapKeyStructs(result map[string]bool, typeInfo *TypeInfo) {
+	if result == nil || typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return
+	}
+	for _, def := range typeInfo.info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
+			markMapKeyStructType(result, named, typeInfo)
+		}
+	}
+	// An unnamed struct, struct{ X int }{1}, is written as the anonymous
+	// struct of its fields, which needs the order too.
+	for _, tv := range typeInfo.info.Types {
+		if st, ok := types.Unalias(tv.Type).(*types.Struct); ok && types.Comparable(st) && !typeMentionsTypeParam(st) {
+			markMapKeyStructType(result, st, typeInfo)
+		}
+	}
+}
+
 func markComparableStructType(result map[string]bool, typ types.Type) {
 	if typ == nil {
 		return
@@ -977,8 +1337,90 @@ func markComparableStructType(result map[string]bool, typ types.Type) {
 	}
 }
 
+// markComparableStructWithFields marks a struct of the current package as
+// compared, together with the structs of the current package that its fields
+// hold: Rust equality on the struct needs equality on each of them. It marks
+// nothing when a field holds a struct of another package, whose Rust type
+// this package cannot give equality.
+func markComparableStructWithFields(result map[string]bool, named *types.Named, pkg *types.Package) {
+	var structs []string
+	seen := map[*types.Named]bool{}
+	var collect func(typ types.Type) bool
+	collect = func(typ types.Type) bool {
+		switch t := types.Unalias(typ).(type) {
+		case *types.Array:
+			return collect(t.Elem())
+		case *types.Named:
+			st, ok := t.Underlying().(*types.Struct)
+			if !ok {
+				if array, ok := t.Underlying().(*types.Array); ok {
+					return collect(array.Elem())
+				}
+				return true
+			}
+			if t.Obj() == nil || t.Obj().Pkg() != pkg || t.TypeArgs().Len() > 0 {
+				return false
+			}
+			if seen[t] {
+				return true
+			}
+			seen[t] = true
+			structs = append(structs, t.Obj().Name())
+			for i := 0; i < st.NumFields(); i++ {
+				if !collect(st.Field(i).Type()) {
+					return false
+				}
+			}
+			return true
+		case *types.Struct:
+			for i := 0; i < t.NumFields(); i++ {
+				if !collect(t.Field(i).Type()) {
+					return false
+				}
+			}
+			return true
+		}
+		return true
+	}
+	if !collect(named) {
+		return
+	}
+	for _, name := range structs {
+		result[name] = true
+	}
+}
+
 func markMapKeyStructType(result map[string]bool, typ types.Type, typeInfo *TypeInfo) {
+	markMapKeyStructTypeOnce(result, typ, typeInfo, map[types.Type]bool{})
+}
+
+// markMapKeyStructTypeOnce is markMapKeyStructType for one walk of a key's
+// types: visited holds the struct types already marked, by identity, so a
+// type reached along several paths is walked once, and a function-local type
+// that shares a package-level type's name is still walked.
+func markMapKeyStructTypeOnce(result map[string]bool, typ types.Type, typeInfo *TypeInfo, visited map[types.Type]bool) {
 	if typ == nil {
+		return
+	}
+	// An array key, map[[2]K]string, orders by its elements, so a struct
+	// element needs the Ord a key does (#363).
+	typ = keyFieldElementType(typ)
+	// An unnamed struct type, as in map[struct{ x, y int }]bool, is written
+	// as the anonymous struct of its fields (#326).
+	if st, ok := types.Unalias(typ).(*types.Struct); ok {
+		if visited[st] {
+			return
+		}
+		visited[st] = true
+		result[mapKeyStructFieldsKey(st)] = true
+		// A package-level alias of the type is written as a struct of its
+		// own name.
+		if typeInfo != nil {
+			if name := packageStructAliasGoName(typeInfo.pkg, st); name != "" {
+				result[name] = true
+			}
+		}
+		markNestedMapKeyStructFields(result, st, typeInfo, visited)
 		return
 	}
 	named, ok := types.Unalias(typ).(*types.Named)
@@ -988,18 +1430,308 @@ func markMapKeyStructType(result map[string]bool, typ types.Type, typeInfo *Type
 	if typeInfo != nil && typeInfo.pkg != nil && named.Obj().Pkg() != typeInfo.pkg {
 		return
 	}
-	if _, ok := named.Underlying().(*types.Struct); ok {
+	if st, ok := named.Underlying().(*types.Struct); ok {
+		if visited[named] {
+			return
+		}
+		visited[named] = true
 		result[named.Obj().Name()] = true
+		// A struct type declared in a function is written as the anonymous
+		// struct of its fields (#325): record those fields too, which
+		// structNeedsOrd looks the anonymous struct up by.
+		if pkg := named.Obj().Pkg(); pkg != nil && named.Obj().Parent() != pkg.Scope() {
+			result[mapKeyStructFieldsKey(st)] = true
+		}
+		markNestedMapKeyStructFields(result, st, typeInfo, visited)
 	}
+}
+
+// markNestedMapKeyStructFields marks the struct fields of the map key struct
+// st, an unnamed one as p in map[struct{ p struct{ x int } }]bool or one of
+// the package's named structs as P in map[struct{ P Point }]bool, through
+// array fields too: the key's Ord needs Ord on each of them.
+func markNestedMapKeyStructFields(result map[string]bool, st *types.Struct, typeInfo *TypeInfo, visited map[types.Type]bool) {
+	for i := 0; i < st.NumFields(); i++ {
+		// A blank field is left out of the key's comparisons (#415).
+		if st.Field(i).Name() == "_" {
+			continue
+		}
+		markMapKeyDefinedArrayTypes(result, st.Field(i).Type(), typeInfo)
+		fieldType := keyFieldElementType(st.Field(i).Type())
+		switch field := fieldType.(type) {
+		case *types.Struct:
+			markMapKeyStructTypeOnce(result, field, typeInfo, visited)
+		case *types.Named:
+			if _, isStruct := field.Underlying().(*types.Struct); isStruct {
+				markMapKeyStructTypeOnce(result, field, typeInfo, visited)
+			}
+		}
+	}
+}
+
+// markMapKeyDefinedArrayTypes marks the defined array types of this package
+// that a key's field of type typ holds, type Pair [2]Point and any defined
+// array inside it: the newtype needs the equality and order a key's field
+// does (#344).
+func markMapKeyDefinedArrayTypes(result map[string]bool, typ types.Type, typeInfo *TypeInfo) {
+	for {
+		typ = types.Unalias(typ)
+		if array, ok := typ.(*types.Array); ok {
+			typ = array.Elem()
+			continue
+		}
+		named, ok := typ.(*types.Named)
+		if !ok || named.Obj() == nil {
+			return
+		}
+		array, ok := named.Underlying().(*types.Array)
+		if !ok {
+			return
+		}
+		if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() == typeInfo.pkg {
+			result[mapKeyDefinedArrayKey(named.Obj())] = true
+		}
+		// type KeyPair Pair holds a Pair in its cell, which then needs
+		// the same equality and order.
+		if declared, ok := types.Unalias(definedTypeDeclaredTypes[named.Obj()]).(*types.Named); ok {
+			typ = declared
+			continue
+		}
+		typ = array.Elem()
+	}
+}
+
+// definedTypeDeclaredTypes are the types each defined type of the package
+// being analyzed is declared as: Pair for type KeyPair Pair, which
+// Underlying passes over to [2]Point.
+var definedTypeDeclaredTypes = map[types.Object]types.Type{}
+
+func collectDefinedTypeDeclaredTypes(files []*ast.File, typeInfo *TypeInfo) map[types.Object]types.Type {
+	declared := map[types.Object]types.Type{}
+	if typeInfo == nil || typeInfo.info == nil {
+		return declared
+	}
+	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			spec, ok := n.(*ast.TypeSpec)
+			if !ok || spec.Assign.IsValid() {
+				return true
+			}
+			if obj := typeInfo.info.Defs[spec.Name]; obj != nil {
+				if declaredType := typeInfo.GetType(spec.Type); declaredType != nil {
+					declared[obj] = declaredType
+				}
+			}
+			return true
+		})
+	}
+	return declared
+}
+
+// mapKeyDefinedArrayKey is the entry markMapKeyDefinedArrayTypes makes for
+// the defined array type obj declares. It names the declaration, not only
+// the type's name, so a struct of the same name declared in a function,
+// which a key marks by its name, does not mark the array too.
+func mapKeyDefinedArrayKey(obj types.Object) string {
+	return "defined array " + obj.Name() + " at " + strconv.Itoa(int(obj.Pos()))
+}
+
+// keyFieldElementType is the type a comparison of a field of type typ
+// compares element by element: the element of an array, [2]Point or a
+// defined array type, through every array layer, and typ itself otherwise.
+func keyFieldElementType(typ types.Type) types.Type {
+	for {
+		typ = types.Unalias(typ)
+		if array, ok := typ.(*types.Array); ok {
+			typ = array.Elem()
+			continue
+		}
+		if named, ok := typ.(*types.Named); ok {
+			if array, ok := named.Underlying().(*types.Array); ok {
+				typ = array.Elem()
+				continue
+			}
+		}
+		return typ
+	}
+}
+
+// registerMapKeyAnonymousStructs names the unnamed struct types that key a
+// map in file, as in map[struct{ x, y int }]bool, before the file is
+// written: the map's type is written from go/types, which finds a struct
+// type only once it has a name (#326).
+func registerMapKeyAnonymousStructs(file *ast.File) {
+	if file == nil {
+		return
+	}
+	typeInfo := GetTypeInfo()
+	visit := func(node ast.Node) bool {
+		if mapType, ok := node.(*ast.MapType); ok {
+			// The struct elements of an array key, map[[2]struct{ a int }]T,
+			// are named the same way (#363).
+			key := unwrapParens(mapType.Key)
+			for array, ok := key.(*ast.ArrayType); ok && array.Len != nil; array, ok = key.(*ast.ArrayType) {
+				key = unwrapParens(array.Elt)
+			}
+			if st, ok := key.(*ast.StructType); ok {
+				// Only a key go/types knows as a struct type is named.
+				if typeInfo == nil {
+					return true
+				}
+				keyType, ok := types.Unalias(typeInfo.GetType(st)).(*types.Struct)
+				if !ok {
+					return true
+				}
+				// A package-level alias of the same struct type, such as
+				// type pos = struct{ x, y int }, already names it.
+				if packageStructAliasName(keyType) != "" {
+					return true
+				}
+				generateAnonymousStructType(st)
+			}
+		}
+		return true
+	}
+	// A declaration the emission pass prunes writes no map, so its map keys
+	// need no struct; one of them could name a type that is never written.
+	for _, decl := range file.Decls {
+		switch decl := decl.(type) {
+		case *ast.FuncDecl:
+			if !isPrunedSourceDecl(decl.Name) {
+				ast.Inspect(decl, visit)
+			}
+		case *ast.GenDecl:
+			for _, spec := range decl.Specs {
+				if typeSpec, ok := spec.(*ast.TypeSpec); ok && isPrunedSourceDecl(typeSpec.Name) {
+					continue
+				}
+				ast.Inspect(spec, visit)
+			}
+		default:
+			ast.Inspect(decl, visit)
+		}
+	}
+}
+
+// packageStructAliasName is the Rust name of a package-level alias of the
+// unnamed struct type st, such as pos for type pos = struct{ x, y int },
+// which is written as a struct of that name, or "" when there is none.
+func packageStructAliasName(st *types.Struct) string {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return ""
+	}
+	if name := packageStructAliasGoName(typeInfo.pkg, st); name != "" {
+		return RustTypeNameForUse(name)
+	}
+	return ""
+}
+
+// packageStructAliasGoName is the Go name of a package-level alias in pkg of
+// the unnamed struct type st, or "" when there is none.
+func packageStructAliasGoName(pkg *types.Package, st *types.Struct) string {
+	if pkg == nil || st == nil {
+		return ""
+	}
+	scope := pkg.Scope()
+	for _, name := range scope.Names() {
+		typeName, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || !typeName.IsAlias() {
+			continue
+		}
+		// An alias the emitter prunes is never written, so its name cannot
+		// stand for the struct.
+		if sourceMappedDeclIsPruned(typeName) {
+			continue
+		}
+		if aliased, ok := types.Unalias(typeName.Type()).(*types.Struct); ok && types.Identical(aliased, st) {
+			return name
+		}
+	}
+	return ""
+}
+
+// mapKeyStructFieldsKey is the key a struct of these fields, used as a map
+// key, is recorded under in mapKeyStructTypes when it has no name of its
+// own in the Rust it is written as.
+func mapKeyStructFieldsKey(st *types.Struct) string {
+	// Go's identity ignores alias names: struct{ X Count }, with
+	// type Count = int, is struct{ X int }, so the key is the struct's
+	// identity, not its spelling.
+	return "struct-fields:" + strconv.Itoa(typeIdentityID(st))
+}
+
+var (
+	// typeIdentityIDs holds the identity number of each type seen, by the
+	// type itself; typeIdentitySignatures holds it by signature.
+	typeIdentityIDs        = map[types.Type]int{}
+	typeIdentitySignatures = map[string]int{}
+)
+
+// typeIdentityID numbers typ so that two types have the same number when
+// Go's types.Identical holds for them. A type's signature names its parts
+// by their numbers, so a type reached through many aliases, as
+// type A2 = struct{ L, R A1 }, is numbered once and never spelled out.
+func typeIdentityID(typ types.Type) int {
+	if id, ok := typeIdentityIDs[typ]; ok {
+		return id
+	}
+	var signature string
+	switch t := typ.(type) {
+	case *types.Alias:
+		id := typeIdentityID(types.Unalias(t))
+		typeIdentityIDs[typ] = id
+		return id
+	case *types.Basic:
+		signature = fmt.Sprintf("basic %d", t.Kind())
+	case *types.Named:
+		// A defined type is its own; an instance is its origin's with its
+		// type arguments.
+		var b strings.Builder
+		fmt.Fprintf(&b, "named %p", t.Origin())
+		for i := 0; i < t.TypeArgs().Len(); i++ {
+			fmt.Fprintf(&b, " %d", typeIdentityID(t.TypeArgs().At(i)))
+		}
+		signature = b.String()
+	case *types.Struct:
+		var b strings.Builder
+		b.WriteString("struct")
+		for i := 0; i < t.NumFields(); i++ {
+			field := t.Field(i)
+			name := field.Name()
+			// An unexported field name is its package's.
+			if !field.Exported() && field.Pkg() != nil {
+				name = field.Pkg().Path() + "." + name
+			}
+			fmt.Fprintf(&b, " %q %t %q %d", name, field.Embedded(), t.Tag(i), typeIdentityID(field.Type()))
+		}
+		signature = b.String()
+	case *types.Array:
+		signature = fmt.Sprintf("array %d %d", t.Len(), typeIdentityID(t.Elem()))
+	case *types.Slice:
+		signature = fmt.Sprintf("slice %d", typeIdentityID(t.Elem()))
+	case *types.Pointer:
+		signature = fmt.Sprintf("pointer %d", typeIdentityID(t.Elem()))
+	case *types.Map:
+		signature = fmt.Sprintf("map %d %d", typeIdentityID(t.Key()), typeIdentityID(t.Elem()))
+	case *types.Chan:
+		signature = fmt.Sprintf("chan %d %d", t.Dir(), typeIdentityID(t.Elem()))
+	default:
+		signature = "type " + types.TypeString(typ, nil)
+	}
+	id, ok := typeIdentitySignatures[signature]
+	if !ok {
+		id = len(typeIdentitySignatures) + 1
+		typeIdentitySignatures[signature] = id
+	}
+	typeIdentityIDs[typ] = id
+	return id
 }
 
 func markComparableInterfaceImplementorStructs(typeDecls []struct {
 	spec *ast.TypeSpec
 	decl *ast.GenDecl
 }, methods map[string][]*ast.FuncDecl, interfaces map[string]*ast.InterfaceType) {
-	if NeedsConcurrentWrapper() {
-		return
-	}
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
 		return
@@ -1015,7 +1747,9 @@ func markComparableInterfaceImplementorStructs(typeDecls []struct {
 		}
 		for _, ifaceType := range interfaces {
 			if implementsInterface(methods[decl.spec.Name.Name], ifaceType) {
-				comparableStructTypes[decl.spec.Name.Name] = true
+				if named, ok := obj.Type().(*types.Named); ok {
+					markComparableStructWithFields(comparableStructTypes, named, typeInfo.pkg)
+				}
 				break
 			}
 		}
@@ -1133,6 +1867,10 @@ type externalLocalInterfaceImpl struct {
 	sourcePointeeRustType string
 	sourcePkgPath         string
 	sourceTypeName        string
+	// sourceIsStub marks a type of a bridged package, such as os.File,
+	// whose stub methods return each non-error result in its own cell.
+	sourceIsStub  bool
+	sourceMethods map[string]*types.Signature
 }
 
 type externalLocalInterfaceArg struct {
@@ -1145,6 +1883,10 @@ type localInterfaceAssertionCandidate struct {
 	rustType string
 	external bool
 	typ      types.Type
+	// handleWrapper, for a candidate an interface{} holds as a pointer's
+	// handle, is the pointer wrapper that implements the interface: a
+	// match is wrapped in it.
+	handleWrapper string
 }
 
 type anonymousInterfaceAssertionTrait struct {
@@ -1241,6 +1983,7 @@ func writeAnonymousInterfaceAssertionTrait(out *strings.Builder, trait anonymous
 	out.WriteString(rustLocalInterfaceTraitObject(trait.name))
 	out.WriteString(";\n")
 	out.WriteString("    fn __go_as_any(&self) -> &dyn Any;\n")
+	writeGoPrintTraitMethod(out)
 	out.WriteString("    fn __go_eq_")
 	out.WriteString(traitSnake)
 	out.WriteString("(&self, other: ")
@@ -1419,11 +2162,25 @@ func localInterfaceAssertionCandidates(ifaceType *types.Interface, sourceType ty
 			return
 		}
 		rustType := localInterfaceAssertionCandidateRustType(named, matchedForm, sourceType)
+		if _, isPointerForm := types.Unalias(matchedForm).(*types.Pointer); isPointerForm && rustType == goTypesNamedTypeToRust(named) && sourceMappedPointerWrapperImplementsImportedInterface(named, ifaceType) {
+			// *T implements an interface of a package T's package imports,
+			// such as *bytes.Buffer and io.StringWriter: T's package
+			// writes the pointer newtype that implements its trait, and a
+			// T value itself does not.
+			rustType = sourceMappedPointerWrapperTypeName(named)
+		}
 		if rustType == "" || seen[rustType] {
 			return
 		}
-		seen[rustType] = true
 		external := typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg
+		if external && rustTypeIsBuiltinValue(rustType) {
+			// A package type the stubs lower to a Rust builtin, such as
+			// strings.Builder as String, has no Rust type of its own: a
+			// downcast to String also matches every Go string, and String
+			// does not implement the program's interface trait.
+			return
+		}
+		seen[rustType] = true
 		candidates = append(candidates, localInterfaceAssertionCandidate{
 			rustType: rustType,
 			external: external,
@@ -1454,6 +2211,17 @@ func localInterfaceAssertionCandidates(ifaceType *types.Interface, sourceType ty
 		return strings.Compare(a.rustType, b.rustType)
 	})
 	return candidates
+}
+
+// rustTypeIsBuiltinValue reports whether rustType is a Rust builtin that Go's
+// own basic types and slices also lower to.
+func rustTypeIsBuiltinValue(rustType string) bool {
+	switch rustType {
+	case "String", "bool", "char", "i8", "i16", "i32", "i64", "i128", "isize",
+		"u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64":
+		return true
+	}
+	return strings.HasPrefix(rustType, "Vec<") || strings.HasPrefix(rustType, "GoSlice<")
 }
 
 func localInterfaceAssertionCandidateRustType(named *types.Named, matchedForm types.Type, sourceType types.Type) string {
@@ -1507,6 +2275,55 @@ func sourceMappedPointerWrapperAvailable(named *types.Named) bool {
 	return false
 }
 
+// sourceMappedPointerWrapperImplementsImportedInterface reports whether a
+// source-translated package writes a pointer newtype for named that
+// implements iface: iface is one of the named interfaces of named's package
+// or of a package it imports, and *named implements it.
+func sourceMappedPointerWrapperImplementsImportedInterface(named *types.Named, iface *types.Interface) bool {
+	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil || iface == nil || iface.NumMethods() == 0 {
+		return false
+	}
+	concretePkg := named.Obj().Pkg()
+	if !isSourceMappedPackagePath(concretePkg.Path()) {
+		return false
+	}
+	ptr := types.NewPointer(named)
+	if !types.Implements(ptr, iface) {
+		return false
+	}
+	pkgs := append([]*types.Package{concretePkg}, concretePkg.Imports()...)
+	for _, pkg := range pkgs {
+		if pkg == nil || pkg.Scope() == nil {
+			continue
+		}
+		for _, name := range pkg.Scope().Names() {
+			obj, ok := pkg.Scope().Lookup(name).(*types.TypeName)
+			if !ok {
+				continue
+			}
+			candidate, ok := types.Unalias(obj.Type()).Underlying().(*types.Interface)
+			if !ok || !types.Identical(candidate, iface) {
+				continue
+			}
+			// The package writes the newtype for an interface of an
+			// imported package only when that interface is translated, as
+			// recordImportedPointerInterfaceImplByName records it: not for
+			// runtime's stringer, say, which *time.Location also has.
+			if pkg != concretePkg {
+				named, ok := types.Unalias(obj.Type()).(*types.Named)
+				if !ok {
+					continue
+				}
+				if _, _, ok := importedTranspiledInterfaceFromType(named); !ok {
+					continue
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
 func sourceMappedPointerWrapperAvailableForInterface(named *types.Named, expected types.Type) bool {
 	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil || expected == nil {
 		return false
@@ -1522,6 +2339,19 @@ func sourceMappedPointerWrapperAvailableForInterface(named *types.Named, expecte
 	expectedNamed, ok := types.Unalias(expected).(*types.Named)
 	if !ok || expectedNamed.Obj() == nil || expectedNamed.Obj().Pkg() == nil {
 		return false
+	}
+	// The interface may belong to the package being translated, which then
+	// writes the impl for the pointer newtype itself (see
+	// externalLocalInterfaceImpls): go/types implements its positioner for
+	// *ast.CallExpr and the other go/ast nodes it passes around. The value
+	// boxed must be that newtype, the pointer, as in Go.
+	if typeInfo := GetTypeInfo(); typeInfo != nil && expectedNamed.Obj().Pkg() == typeInfo.pkg {
+		ctx := GetTranspileContext()
+		if ctx == nil || ctx.Package == nil {
+			return false
+		}
+		impl, ok := ctx.Package.ExternalLocalInterfaceImpls[expectedNamed.Obj().Name()][sourceMappedPointerWrapperTypeName(named)]
+		return ok && impl.sourcePointerWrapper
 	}
 	importsInterfacePackage := expectedNamed.Obj().Pkg() == concretePkg
 	for _, importedPkg := range concretePkg.Imports() {
@@ -1549,6 +2379,9 @@ func localInterfaceAssertionTarget(e *ast.TypeAssertExpr) (string, *types.Interf
 	if !targetOK {
 		targetType = typeInfo.GetType(e.Type)
 	}
+	if isGoErrorType(targetType) {
+		return "", nil, nil, nil, false
+	}
 	sourceType := typeInfo.GetType(e.X)
 	ifaceName, ok := localNamedInterfaceTypeNameFromTypes(targetType)
 	if !ok && isNonEmptyInterfaceType(sourceType) {
@@ -1571,8 +2404,40 @@ func localInterfaceAssertionTarget(e *ast.TypeAssertExpr) (string, *types.Interf
 	if !ok || ifaceType.NumMethods() == 0 {
 		return "", nil, nil, nil, false
 	}
-	candidates := localInterfaceAssertionCandidates(ifaceType, sourceType)
+	candidates := withAnyPointerHandleCandidates(localInterfaceAssertionCandidates(ifaceType, sourceType), sourceType)
 	return ifaceName, ifaceType, sourceType, candidates, true
+}
+
+// withAnyPointerHandleCandidates adds, when the source is an interface{},
+// a candidate for the handle of each pointer whose wrapper implements the
+// interface: an interface{} holds a pointer as its handle, as &T and a
+// pointer taken out of one of the program's interfaces are boxed (#523).
+func withAnyPointerHandleCandidates(candidates []localInterfaceAssertionCandidate, sourceType types.Type) []localInterfaceAssertionCandidate {
+	if sourceType == nil || !isEmptyInterfaceType(sourceType) {
+		return candidates
+	}
+	extended := append([]localInterfaceAssertionCandidate(nil), candidates...)
+	for _, candidate := range candidates {
+		ptr, ok := types.Unalias(candidate.typ).(*types.Pointer)
+		if !ok || candidate.handleWrapper != "" || candidateIsOpenGeneric(candidate) {
+			continue
+		}
+		named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+		if !ok || candidate.rustType == goTypesNamedTypeToRust(named) {
+			continue
+		}
+		handle, ok := anyCloneRustType(candidate.typ)
+		if !ok || handle == candidate.rustType {
+			continue
+		}
+		extended = append(extended, localInterfaceAssertionCandidate{
+			rustType:      handle,
+			external:      candidate.external,
+			typ:           candidate.typ,
+			handleWrapper: candidate.rustType,
+		})
+	}
+	return extended
 }
 
 // anonInterfaceMethodSet returns the *types.Interface for a type expression that
@@ -1593,6 +2458,9 @@ func anonInterfaceMethodSet(typeExpr ast.Expr) (*types.Interface, bool) {
 	}
 	typ := typeInfo.GetType(typeExpr)
 	if typ == nil {
+		return nil, false
+	}
+	if isGoErrorType(typ) {
 		return nil, false
 	}
 	// A non-named interface literal has no *types.Named wrapper; its type is the
@@ -1692,13 +2560,42 @@ func typeAliasSkipsLocalImpl(typeName string) bool {
 	return IsTypeAlias(typeName) && !IsFunctionTypeAlias(typeName)
 }
 
+// explicitInterfaceMethods are the methods an interface's own trait
+// declares: its explicit methods but those an embedded trait declares, and
+// those of an embedded interface from a
+// stub-backed package, whose interface is a struct and no supertrait
+// (writeStubEmbeddedInterfaceMethods).
 func explicitInterfaceMethods(iface *types.Interface) []*types.Func {
 	if iface == nil {
 		return nil
 	}
 	methods := make([]*types.Func, 0, iface.NumExplicitMethods())
+	seen := map[string]bool{}
 	for i := 0; i < iface.NumExplicitMethods(); i++ {
-		methods = append(methods, iface.ExplicitMethod(i))
+		method := iface.ExplicitMethod(i)
+		if embeddedTraitHasMethod(iface, method.Name()) {
+			// Listed again after an embedded interface that has it: that
+			// interface's trait declares it.
+			continue
+		}
+		methods = append(methods, method)
+		seen[method.Name()] = true
+	}
+	for i := 0; i < iface.NumEmbeddeds(); i++ {
+		named, ok := types.Unalias(iface.EmbeddedType(i)).(*types.Named)
+		if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || !isStubBackedStdlibPackagePath(named.Obj().Pkg().Path()) {
+			continue
+		}
+		embedded, ok := named.Underlying().(*types.Interface)
+		if !ok {
+			continue
+		}
+		for j := 0; j < embedded.NumMethods(); j++ {
+			if method := embedded.Method(j); !seen[method.Name()] {
+				seen[method.Name()] = true
+				methods = append(methods, method)
+			}
+		}
 	}
 	return methods
 }
@@ -1771,20 +2668,24 @@ func writeExternalLocalInterfaceMethod(out *strings.Builder, ifaceName string, m
 		}
 		receiverBorrowMutable := mutableReceiver || externalLocalInterfacePointeeMethodRequiresMutableReceiver(impl, methodName)
 		out.WriteString("        {\n")
-		out.WriteString("            let ")
-		if receiverBorrowMutable {
-			out.WriteString("mut ")
-		}
-		out.WriteString("__recv_guard = self.0")
-		WriteBorrowMethod(out, receiverBorrowMutable)
-		out.WriteString(";\n")
-		out.WriteString("            let __recv = __recv_guard.")
-		if receiverBorrowMutable {
-			out.WriteString("as_mut")
+		if importedPointerTypeMethodTakesReceiverHandle(impl.sourcePkgPath, impl.sourceTypeName, methodName) {
+			// The method takes the handle it is called on; the call holds
+			// no borrow of it, which the method's own use would conflict
+			// with.
+			var hinted strings.Builder
+			writeReceiverHandleHintedPointer(&hinted, "self.0", receiverBorrowMutable)
+			out.WriteString("            ")
+			out.WriteString(strings.TrimRight(hinted.String(), " "))
+			out.WriteString("\n            let __recv = unsafe { ")
+			if receiverBorrowMutable {
+				out.WriteString("&mut *__recv_ptr")
+			} else {
+				out.WriteString("&*__recv_ptr")
+			}
+			out.WriteString(" };\n")
 		} else {
-			out.WriteString("as_ref")
+			writePointerWrapperReceiverRef(out, "            ", impl.sourcePointeeRustType, receiverBorrowMutable)
 		}
-		out.WriteString("().unwrap();\n")
 		out.WriteString("            ")
 		out.WriteString(impl.sourcePointeeRustType)
 		out.WriteString("::")
@@ -1799,9 +2700,29 @@ func writeExternalLocalInterfaceMethod(out *strings.Builder, ifaceName string, m
 		out.WriteString("    }\n")
 		return
 	}
+	if impl.sourceIsStub {
+		writeStubInterfaceMethodCall(out, methodName, argNames, impl, methodObj)
+		return
+	}
 	out.WriteString("        ")
 	if impl.sourceIsInterface {
 		out.WriteString("(**self).")
+	} else if impl.sourcePointeeRustType != "" {
+		// The type's own method is called by its path: self.string() would
+		// find the trait's string first, through the &mut self receiver,
+		// and call itself.
+		out.WriteString("<")
+		out.WriteString(impl.sourcePointeeRustType)
+		out.WriteString(">::")
+		out.WriteString(ToSnakeCase(methodName))
+		out.WriteString("(self")
+		for _, argName := range argNames {
+			out.WriteString(", ")
+			out.WriteString(argName)
+		}
+		out.WriteString(")\n")
+		out.WriteString("    }\n")
+		return
 	} else {
 		out.WriteString("self.")
 	}
@@ -1815,6 +2736,83 @@ func writeExternalLocalInterfaceMethod(out *strings.Builder, ifaceName string, m
 	}
 	out.WriteString(")\n")
 	out.WriteString("    }\n")
+}
+
+// writeStubInterfaceMethodCall writes the body of an interface method that
+// a bridged type implements: a call to its stub method, whose results are
+// the trait's, an int bare and an error in its cell.
+func writeStubInterfaceMethodCall(out *strings.Builder, methodName string, argNames []string, impl externalLocalInterfaceImpl, methodObj *types.Func) {
+	var results *types.Tuple
+	if methodObj != nil {
+		if sig, ok := methodObj.Type().(*types.Signature); ok {
+			results = sig.Results()
+		}
+	}
+	// The stub method is called by its path: self.read(p) would find the
+	// trait's own read first, through the &mut self receiver.
+	out.WriteString("        let __stub_result = ")
+	out.WriteString(impl.sourcePointeeRustType)
+	out.WriteString("::")
+	out.WriteString(ToSnakeCase(methodName))
+	out.WriteString("(self")
+	for _, argName := range argNames {
+		out.WriteString(", ")
+		out.WriteString(argName)
+	}
+	out.WriteString(");\n")
+	if results == nil || results.Len() == 0 {
+		out.WriteString("        let _ = __stub_result;\n")
+		out.WriteString("    }\n")
+		return
+	}
+	inIO := false
+	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.pkg != nil {
+		inIO = typeInfo.pkg.Path() == "io"
+	}
+	unwrapResult := func(name string, typ types.Type) string {
+		if isGoErrorType(typ) {
+			if !inIO {
+				return name
+			}
+			// The stub's end of input is io's own EOF, the value callers
+			// compare with.
+			var b strings.Builder
+			b.WriteString("{ let __err = ")
+			b.WriteString(name)
+			b.WriteString("; let __is_eof = __err")
+			WriteBorrowMethod(&b, false)
+			b.WriteString(".as_ref().map_or(false, |__e| __e.downcast_ref::<go2rust_stdlib_stubs::GoStubEOF>().is_some()); if __is_eof { ")
+			// A cell of its own holding EOF's value: the caller may write
+			// to its error variable's cell, which must not be EOF's.
+			b.WriteString(GetOuterWrapperType() + "::new(" + GetInnerWrapperType() + "::new((*EOF")
+			WriteBorrowMethod(&b, false)
+			b.WriteString(").clone()))")
+			b.WriteString(" } else { __err } }")
+			return b.String()
+		}
+		return name
+	}
+	if results.Len() == 1 {
+		out.WriteString("        ")
+		out.WriteString(unwrapResult("__stub_result", results.At(0).Type()))
+		out.WriteString("\n    }\n")
+		return
+	}
+	out.WriteString("        let (")
+	for i := 0; i < results.Len(); i++ {
+		if i > 0 {
+			out.WriteString(", ")
+		}
+		out.WriteString(fmt.Sprintf("__stub_result_%d", i))
+	}
+	out.WriteString(") = __stub_result;\n        (")
+	for i := 0; i < results.Len(); i++ {
+		if i > 0 {
+			out.WriteString(", ")
+		}
+		out.WriteString(unwrapResult(fmt.Sprintf("__stub_result_%d", i), results.At(i).Type()))
+	}
+	out.WriteString(")\n    }\n")
 }
 
 func externalLocalInterfacePointeeMethodRequiresMutableReceiver(impl externalLocalInterfaceImpl, methodName string) bool {
@@ -1848,7 +2846,9 @@ func writeExternalLocalInterfaceSupportImpl(out *strings.Builder, ifaceName, con
 	out.WriteString("(&self, other: ")
 	out.WriteString(rustLocalInterfaceParamBare(ifaceName))
 	out.WriteString(") -> bool {\n")
-	out.WriteString("        if let Some(_other) = other.__go_as_any().downcast_ref::<")
+	out.WriteString("        if let Some(_other) = ")
+	out.WriteString(goAsAnyCall(goAsAnyQualifyingTraitFor(ifaceName, ifaceType), "other", "other"))
+	out.WriteString(".downcast_ref::<")
 	out.WriteString(concreteType)
 	out.WriteString(">() {\n")
 	out.WriteString("            false\n")
@@ -1907,6 +2907,13 @@ func writeExternalLocalInterfaceImpls(out *strings.Builder, first *bool, impls m
 	}
 	slices.Sort(ifaceNames)
 	for _, ifaceName := range ifaceNames {
+		// A source-translated package writes no trait for an interface its
+		// program never reaches, so it writes no impl of one either.
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.pkg != nil {
+			if obj := typeInfo.pkg.Scope().Lookup(ifaceName); obj != nil && sourceMappedDeclIsPruned(obj) {
+				continue
+			}
+		}
 		var concreteTypes []string
 		for concreteType := range impls[ifaceName] {
 			concreteTypes = append(concreteTypes, concreteType)
@@ -1914,12 +2921,20 @@ func writeExternalLocalInterfaceImpls(out *strings.Builder, first *bool, impls m
 		slices.Sort(concreteTypes)
 		for _, concreteType := range concreteTypes {
 			impl := impls[ifaceName][concreteType]
+			if impl.sourceIsStub {
+				// The stub crate gets the type and the methods the impl
+				// calls, as for any use of a bridged type.
+				RegisterExternalTypeStub(concreteType)
+				for methodName, sig := range impl.sourceMethods {
+					RegisterExternalTypeStubMethod(concreteType, methodName, sig)
+				}
+			}
 			if !*first {
 				out.WriteString("\n\n")
 			}
 			*first = false
 			out.WriteString("impl ")
-			out.WriteString(ifaceName)
+			out.WriteString(rustInterfaceTraitName(ifaceName))
 			out.WriteString(" for ")
 			out.WriteString(concreteType)
 			out.WriteString(" {\n")
@@ -2077,6 +3092,71 @@ func collectPromotedMethods(structDef *StructDef, methods map[string][]*ast.Func
 	}
 }
 
+// goSelectedPromotedMethods replaces the first-embed-wins pick of each
+// promoted method with the one Go selects, when go/types can say: the
+// shallowest, through the embedded field it is reached by. A name Go
+// selects a field for, a method of another package for (a sync.RWMutex
+// method, which collectExternalPromotedMethods forwards), or nothing for (two
+// equally shallow) gets no forwarder of a package method. known is false
+// when go/types could not say: the first-embed-wins picks are returned, and
+// their forwarders must not run, as the pick may not be Go's.
+func goSelectedPromotedMethods(structDef *StructDef, packageMethods map[string][]*ast.FuncDecl, promoted map[string]struct {
+	embeddedType string
+	method       *ast.FuncDecl
+}) (selectedMethods map[string]struct {
+	embeddedType string
+	method       *ast.FuncDecl
+}, known bool) {
+	if len(promoted) == 0 {
+		return promoted, true
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || structDef == nil || structDef.ASTType == nil {
+		return promoted, false
+	}
+	st, ok := types.Unalias(typeInfo.GetType(structDef.ASTType)).(*types.Struct)
+	if !ok {
+		return promoted, false
+	}
+	embeddedFieldNames := make(map[int]string)
+	fieldIndex := 0
+	for _, field := range structDef.ASTType.Fields.List {
+		if len(field.Names) > 0 {
+			fieldIndex += len(field.Names)
+			continue
+		}
+		embeddedFieldNames[fieldIndex] = getEmbeddedFieldName(field.Type)
+		fieldIndex++
+	}
+	declsByPos := make(map[token.Pos]*ast.FuncDecl)
+	for _, decls := range packageMethods {
+		for _, decl := range decls {
+			declsByPos[decl.Name.Pos()] = decl
+		}
+	}
+	selected := make(map[string]struct {
+		embeddedType string
+		method       *ast.FuncDecl
+	}, len(promoted))
+	for name := range promoted {
+		obj, index, _ := types.LookupFieldOrMethod(st, true, typeInfo.pkg, name)
+		fn, ok := obj.(*types.Func)
+		if !ok || len(index) < 2 {
+			continue
+		}
+		decl := declsByPos[fn.Origin().Pos()]
+		embeddedType, ok := embeddedFieldNames[index[0]]
+		if decl == nil || !ok {
+			continue
+		}
+		selected[name] = struct {
+			embeddedType string
+			method       *ast.FuncDecl
+		}{embeddedType: embeddedType, method: decl}
+	}
+	return selected, true
+}
+
 func writePromotedMethodForwarders(out *strings.Builder, structDefName string, structDef *StructDef, packageMethods map[string][]*ast.FuncDecl, existingMethodNames map[string]bool, existingRustMethodNames map[string]bool, methodCount *int) {
 	if structDef == nil || methodCount == nil {
 		return
@@ -2093,6 +3173,11 @@ func writePromotedMethodForwarders(out *strings.Builder, structDefName string, s
 		method       *ast.FuncDecl
 	})
 	collectPromotedMethods(structDef, packageMethods, promotedMethods)
+	promotedMethods, selectionKnown := goSelectedPromotedMethods(structDef, packageMethods, promotedMethods)
+	unimplemented := ""
+	if !selectionKnown {
+		unimplemented = "type info required for selecting a promoted method"
+	}
 
 	var promotedMethodNames []string
 	for methodName := range promotedMethods {
@@ -2109,7 +3194,7 @@ func writePromotedMethodForwarders(out *strings.Builder, structDefName string, s
 		if *methodCount > 0 {
 			out.WriteString("\n")
 		}
-		generatePromotedMethod(out, methodInfo.method, structDefName, methodInfo.embeddedType)
+		generatePromotedMethodWithReason(out, methodInfo.method, structDefName, methodInfo.embeddedType, unimplemented)
 		existingMethodNames[methodName] = true
 		existingRustMethodNames[methodRustName] = true
 		*methodCount = *methodCount + 1
@@ -2153,6 +3238,12 @@ func writeEmbeddedGoErrorMethod(out *strings.Builder) {
 
 // generatePromotedMethod generates a forwarding method that delegates to an embedded type's method
 func generatePromotedMethod(out *strings.Builder, method *ast.FuncDecl, ownerTypeName string, embeddedTypeName string) {
+	generatePromotedMethodWithReason(out, method, ownerTypeName, embeddedTypeName, "")
+}
+
+// generatePromotedMethodWithReason is generatePromotedMethod, with an
+// unimplemented! body giving unimplemented as its reason when that is set.
+func generatePromotedMethodWithReason(out *strings.Builder, method *ast.FuncDecl, ownerTypeName string, embeddedTypeName string, unimplemented string) {
 	mutableReceiver := methodRequiresMutableReceiver(method)
 	params := promotedMethodParamBindings(method.Type.Params)
 	goPtrResultInfos := goPtrResultInfosForFunc(method)
@@ -2204,6 +3295,13 @@ func generatePromotedMethod(out *strings.Builder, method *ast.FuncDecl, ownerTyp
 	}
 
 	out.WriteString(" {\n")
+	if unimplemented != "" {
+		out.WriteString("        unimplemented!(")
+		out.WriteString("\"" + unimplemented + "\"")
+		out.WriteString(")\n")
+		out.WriteString("    }\n")
+		return
+	}
 	out.WriteString("        // Forward to embedded type's method\n")
 	out.WriteString("        let embedded = self.")
 	out.WriteString(ToSnakeCase(embeddedTypeName))
@@ -2219,7 +3317,21 @@ func generatePromotedMethod(out *strings.Builder, method *ast.FuncDecl, ownerTyp
 		out.WriteString("    }\n")
 		return
 	}
-	if mutableReceiver {
+	if methodDeclTakesReceiverHandle(method) {
+		// The embedded field's cell is the handle the method takes; the call
+		// holds no borrow of it, which the method's own use would conflict
+		// with.
+		var hinted strings.Builder
+		writeReceiverHandleHintedPointer(&hinted, "embedded", mutableReceiver)
+		out.WriteString("        ")
+		out.WriteString(strings.TrimRight(hinted.String(), " "))
+		out.WriteString("\n")
+		if mutableReceiver {
+			out.WriteString("        let embedded_ref = unsafe { &mut *__recv_ptr };\n")
+		} else {
+			out.WriteString("        let embedded_ref = unsafe { &*__recv_ptr };\n")
+		}
+	} else if mutableReceiver {
 		out.WriteString("        let mut guard = embedded")
 		WriteBorrowMethod(out, true)
 		out.WriteString(";\n")
@@ -2285,6 +3397,40 @@ func promotedMethodParamBindings(params *ast.FieldList) []promotedMethodParamBin
 }
 
 func generateExternalPromotedMethod(out *strings.Builder, method externalPromotedMethod) {
+	if method.Unimplemented != "" {
+		if method.RWMutexAccessor {
+			NeedGoRWMutex()
+			out.WriteString("    pub fn " + rwMutexAccessorName + "(&self) -> GoRWMutex {\n")
+		} else {
+			out.WriteString("    pub fn " + method.RustMethodName + "(&self) {\n")
+		}
+		out.WriteString("        unimplemented!(\"" + method.Unimplemented + "\")\n")
+		out.WriteString("    }\n")
+		return
+	}
+	if method.RWMutexAccessor {
+		NeedGoRWMutex()
+		out.WriteString("    pub fn " + rwMutexAccessorName + "(&self) -> GoRWMutex {\n")
+		if method.RawEmbeddedField {
+			out.WriteString("        self." + method.EmbeddedFieldName + ".clone()\n")
+		} else {
+			// The guard of the embedded struct ends with the block; the
+			// clone is the same lock.
+			out.WriteString("        let embedded = self." + method.EmbeddedFieldName + ".clone();\n")
+			out.WriteString("        let guard = embedded")
+			WriteBorrowMethod(out, false)
+			out.WriteString(";\n")
+			out.WriteString("        guard.as_ref().unwrap()." + rwMutexAccessorName + "()\n")
+		}
+		out.WriteString("    }\n")
+		return
+	}
+	if method.ThroughRWMutexAccessor {
+		out.WriteString("    pub fn " + method.RustMethodName + "(&self) {\n")
+		out.WriteString("        self." + rwMutexAccessorName + "()." + method.RustMethodName + "()\n")
+		out.WriteString("    }\n")
+		return
+	}
 	sig := method.Signature
 	if sig == nil {
 		return
@@ -2489,12 +3635,25 @@ func writeGenericOwnMethodImpls(out *strings.Builder, rustTypeName string, typeS
 type genericMethodBoundKind int
 
 const (
-	genericMethodBoundNone         genericMethodBoundKind = 0
-	genericMethodBoundGoValueClone genericMethodBoundKind = 1 << 0
-	genericMethodBoundRustClone    genericMethodBoundKind = 1 << 1
+	genericMethodBoundNone                  genericMethodBoundKind = 0
+	genericMethodBoundGoValueClone          genericMethodBoundKind = 1 << 0
+	genericMethodBoundRustClone             genericMethodBoundKind = 1 << 1
+	genericMethodBoundGoTypeParamFieldClone genericMethodBoundKind = 1 << 2
 )
 
 func rustGenericMethodImplGenerics(typeSpec *ast.TypeSpec, boundKind genericMethodBoundKind) rustTypeGenerics {
+	if boundKind&genericMethodBoundGoTypeParamFieldClone != 0 {
+		if boundKind&genericMethodBoundRustClone != 0 && boundKind&genericMethodBoundGoValueClone != 0 {
+			return rustTypeGenericsForTypeSpecWithParam(typeSpec, rustCloneGoValueCloneAndGoTypeParamFieldCloneTypeParam)
+		}
+		if boundKind&genericMethodBoundRustClone != 0 {
+			return rustTypeGenericsForTypeSpecWithParam(typeSpec, rustCloneAndGoTypeParamFieldCloneTypeParam)
+		}
+		if boundKind&genericMethodBoundGoValueClone != 0 {
+			return rustTypeGenericsForTypeSpecWithParam(typeSpec, rustGoValueCloneAndGoTypeParamFieldCloneTypeParam)
+		}
+		return rustTypeGenericsForTypeSpecWithParam(typeSpec, rustGoTypeParamFieldCloneTypeParam)
+	}
 	if boundKind&genericMethodBoundRustClone != 0 && boundKind&genericMethodBoundGoValueClone != 0 {
 		return rustTypeGenericsForTypeSpecWithParam(typeSpec, rustCloneAndGoValueCloneTypeParam)
 	}
@@ -2533,6 +3692,9 @@ func genericMethodBoundKinds(typeMethods []*ast.FuncDecl) map[*ast.FuncDecl]gene
 		if genericMethodUsesDirectTypeParamValue(method) {
 			boundKind |= genericMethodBoundGoValueClone
 		}
+		if genericFunctionUsesNestedTypeParamFieldClone(method) {
+			boundKind |= genericMethodBoundGoTypeParamFieldClone
+		}
 		boundKinds[method] = boundKind
 	}
 	if len(methodByObject) == 0 {
@@ -2543,7 +3705,7 @@ func genericMethodBoundKinds(typeMethods []*ast.FuncDecl) map[*ast.FuncDecl]gene
 	for changed {
 		changed = false
 		for _, method := range typeMethods {
-			if boundKinds[method]&genericMethodBoundRustClone != 0 && boundKinds[method]&genericMethodBoundGoValueClone != 0 {
+			if genericMethodBoundIsComplete(boundKinds[method]) {
 				continue
 			}
 			calledBound := methodCalledBoundKind(typeInfo, method, methodByObject, methodByName, boundKinds)
@@ -2607,6 +3769,9 @@ func genericFunctionBoundKinds(functions []*ast.FuncDecl) map[*ast.FuncDecl]gene
 		if genericFunctionUsesDirectTypeParamValue(fn) {
 			boundKind |= genericMethodBoundGoValueClone
 		}
+		if genericFunctionUsesNestedTypeParamFieldClone(fn) {
+			boundKind |= genericMethodBoundGoTypeParamFieldClone
+		}
 		boundKinds[fn] = boundKind
 	}
 	if len(functionByObject) == 0 {
@@ -2617,7 +3782,7 @@ func genericFunctionBoundKinds(functions []*ast.FuncDecl) map[*ast.FuncDecl]gene
 	for changed {
 		changed = false
 		for _, fn := range functions {
-			if boundKinds[fn]&genericMethodBoundRustClone != 0 && boundKinds[fn]&genericMethodBoundGoValueClone != 0 {
+			if genericMethodBoundIsComplete(boundKinds[fn]) {
 				continue
 			}
 			calledBound := functionCalledBoundKind(typeInfo, fn, functionByObject, boundKinds)
@@ -2632,6 +3797,11 @@ func genericFunctionBoundKinds(functions []*ast.FuncDecl) map[*ast.FuncDecl]gene
 		}
 	}
 	return boundKinds
+}
+
+func genericMethodBoundIsComplete(boundKind genericMethodBoundKind) bool {
+	const all = genericMethodBoundGoValueClone | genericMethodBoundRustClone | genericMethodBoundGoTypeParamFieldClone
+	return boundKind&all == all
 }
 
 func collectLocalInterfaceGoValueCloneTypes(files []*ast.File, boundKinds map[*ast.FuncDecl]genericMethodBoundKind) map[string]bool {
@@ -2813,7 +3983,7 @@ func functionCalledBoundKind(typeInfo *TypeInfo, fn *ast.FuncDecl, functionByObj
 	}
 	calledBound := genericMethodBoundNone
 	ast.Inspect(fn.Body, func(node ast.Node) bool {
-		if calledBound&genericMethodBoundRustClone != 0 && calledBound&genericMethodBoundGoValueClone != 0 || node == nil {
+		if genericMethodBoundIsComplete(calledBound) || node == nil {
 			return false
 		}
 		call, ok := node.(*ast.CallExpr)
@@ -2831,7 +4001,7 @@ func functionCalledBoundKind(typeInfo *TypeInfo, fn *ast.FuncDecl, functionByObj
 		nextBound := calledBound | boundKinds[target]
 		if nextBound != calledBound {
 			calledBound = nextBound
-			if calledBound&genericMethodBoundRustClone != 0 && calledBound&genericMethodBoundGoValueClone != 0 {
+			if genericMethodBoundIsComplete(calledBound) {
 				return false
 			}
 		}
@@ -2846,7 +4016,7 @@ func methodCalledBoundKind(typeInfo *TypeInfo, method *ast.FuncDecl, methodByObj
 	}
 	calledBound := genericMethodBoundNone
 	ast.Inspect(method.Body, func(node ast.Node) bool {
-		if calledBound&genericMethodBoundRustClone != 0 && calledBound&genericMethodBoundGoValueClone != 0 || node == nil {
+		if genericMethodBoundIsComplete(calledBound) || node == nil {
 			return false
 		}
 		call, ok := node.(*ast.CallExpr)
@@ -2869,7 +4039,7 @@ func methodCalledBoundKind(typeInfo *TypeInfo, method *ast.FuncDecl, methodByObj
 			nextBound := calledBound | boundKinds[target]
 			if nextBound != calledBound {
 				calledBound = nextBound
-				if calledBound&genericMethodBoundRustClone != 0 && calledBound&genericMethodBoundGoValueClone != 0 {
+				if genericMethodBoundIsComplete(calledBound) {
 					return false
 				}
 			}
@@ -2888,6 +4058,93 @@ func genericMethodUsesDirectTypeParamValue(method *ast.FuncDecl) bool {
 		return true
 	}
 	return methodBodyUsesDirectTypeParamValue(typeInfo, method.Body)
+}
+
+func genericFunctionUsesNestedTypeParamFieldClone(fn *ast.FuncDecl) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || fn == nil || fn.Type == nil {
+		return false
+	}
+	// A value receiver is copied before the method body runs. When that
+	// receiver is a generic struct whose value contains a type parameter, the
+	// implicit self.__go_value_clone() needs the same bound as an explicit
+	// assignment of the receiver value. Pointer receivers only clone their
+	// handle and do not need the stronger bound.
+	if fn.Recv != nil {
+		for _, field := range fn.Recv.List {
+			receiverType := field.Type
+			for {
+				paren, ok := receiverType.(*ast.ParenExpr)
+				if !ok {
+					break
+				}
+				receiverType = paren.X
+			}
+			if _, pointerReceiver := receiverType.(*ast.StarExpr); !pointerReceiver && exprUsesNestedTypeParamFieldClone(typeInfo, receiverType) {
+				return true
+			}
+		}
+	}
+	if fieldListUsesNestedTypeParamFieldClone(typeInfo, fn.Type.Params) || fieldListUsesNestedTypeParamFieldClone(typeInfo, fn.Type.Results) {
+		return true
+	}
+	if fn.Body == nil {
+		return false
+	}
+	usesBound := false
+	ast.Inspect(fn.Body, func(node ast.Node) bool {
+		if usesBound || node == nil {
+			return false
+		}
+		check := func(exprs []ast.Expr) {
+			for _, expr := range exprs {
+				if exprUsesNestedTypeParamFieldClone(typeInfo, expr) {
+					usesBound = true
+					return
+				}
+			}
+		}
+		switch n := node.(type) {
+		case *ast.ReturnStmt:
+			check(n.Results)
+		case *ast.AssignStmt:
+			check(n.Rhs)
+		case *ast.ValueSpec:
+			check(n.Values)
+		case *ast.CallExpr:
+			check(n.Args)
+		}
+		return !usesBound
+	})
+	return usesBound
+}
+
+func fieldListUsesNestedTypeParamFieldClone(typeInfo *TypeInfo, fields *ast.FieldList) bool {
+	if fields == nil {
+		return false
+	}
+	for _, field := range fields.List {
+		if field != nil && exprUsesNestedTypeParamFieldClone(typeInfo, field.Type) {
+			return true
+		}
+	}
+	return false
+}
+
+func exprUsesNestedTypeParamFieldClone(typeInfo *TypeInfo, expr ast.Expr) bool {
+	if typeInfo == nil || expr == nil {
+		return false
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return false
+	}
+	if _, direct := types.Unalias(typ).(*types.TypeParam); direct {
+		return false
+	}
+	params := make(map[string]bool)
+	collectGoTypeParamFieldCloneParams(typ, params, make(map[types.Type]bool))
+	return len(params) > 0
 }
 
 func genericSignatureUsesGoPtrDirectTypeParam(fn *ast.FuncDecl) bool {
@@ -3081,6 +4338,22 @@ func TranspileSource(source string) (string, error) {
 }
 
 func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *TypeInfo, packageMapping map[string]string) (string, *ImportTracker, map[string]bool) {
+	// Each file numbers its receive temporaries from 1, so a file's Rust
+	// does not depend on the files written before it.
+	receiveAssignmentTempCount = 0
+	stripCallSelectorParens(file)
+	if typeInfo != nil {
+		scopeLocalTypeDeclarations(typeInfo.info, []*ast.File{file})
+	}
+	// Each file numbers its operand temporaries from 1, so a file's Rust
+	// does not depend on the files written before it.
+	binaryRightOperandTempCount = 0
+	// Each file numbers its print operand temporaries from 1, so a file's
+	// Rust does not depend on the files written before it.
+	fmtOperandTempCount = 0
+	gotoLoopLabelCount = 0
+	gotoSyntheticNames = collectGotoSyntheticNameConflicts(file)
+	gotoReenterFlagNames, gotoReenterFlagTaken = nil, nil
 	// Create trackers
 	imports := NewImportTracker()
 	helpers := &HelperTracker{}
@@ -3089,9 +4362,13 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 		resetPackageMethodReceiverMutability()
 		registerPackageMethodReceiverMutability(typeInfo.pkg.Path(), []*ast.File{file})
 		registerInterfaceMethodMutableReceivers([]*types.Package{typeInfo.pkg})
+		registerPackageTypeDefinitionTypeExprs([]*ast.File{file}, typeInfo)
 	}
 	session := NewTranspileSession(typeInfo, packageMapping)
 	packageState := NewPackageState()
+	// A file transpiled with no package of its own, as TranspileSource does,
+	// has no package-wide analysis to read.
+	standalonePackageState := parentCtx == nil || parentCtx.Package == nil
 	if parentCtx != nil {
 		if parentCtx.Session != nil {
 			session = parentCtx.Session
@@ -3132,6 +4409,11 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	}
 	SetTranspileContext(ctx)
 	defer SetTranspileContext(parentCtx)
+	// A file transpiled on its own records its type names in its own
+	// session; a package's files were recorded before they were written.
+	if parentCtx == nil && typeInfo != nil {
+		recordHelperBindingTypeRenames(ctx.Session.HelperBindingTypeRenames, []*ast.File{file}, typeInfo.info)
+	}
 	reserveSiblingRustTypeNames(imports)
 	preexistingAnonymousStructs := snapshotAnonymousStructNames()
 	preexistingAnonymousStructAliases := snapshotAnonymousStructAliasNames()
@@ -3155,6 +4437,14 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	// Transpile the body
 	var body strings.Builder
 	fileAnalysis := analyzeTranspileFile(file, typeInfo)
+	// Its own map keys are then the package's, which structNeedsOrd reads.
+	if standalonePackageState {
+		for name := range fileAnalysis.mapKeyStructTypes {
+			packageState.MapKeyStructTypes[name] = true
+		}
+	}
+	registerMapKeyAnonymousStructs(file)
+	registerFuncLitsOfImportedFuncTypes(file)
 	packageGlobalNames = make(map[string]bool)
 	if currentContext != nil && currentContext.Package != nil {
 		if currentContext.Package.PackageGlobalGoPtrElemRust == nil {
@@ -3165,12 +4455,17 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 		packageGlobalGoPtrElemRust = make(map[string]string)
 	}
 	prevComparableStructTypes := comparableStructTypes
+	prevComparedAnonymousStructs := comparedAnonymousStructs
+	comparedAnonymousStructs = fileAnalysis.comparedAnonymousStructs
 	prevLocalInterfaceEqualityTypes := localInterfaceEqualityTypes
 	prevAnonymousInterfaceAssertionTraits := anonymousInterfaceAssertionTraits
 	comparableStructTypes = make(map[string]bool)
 	for name := range fileAnalysis.comparableStructTypes {
 		comparableStructTypes[name] = true
 	}
+	// == on errors and errors.Is compare an error struct whose value is
+	// the error by its value (#510).
+	markValueComparedErrorStructs(comparableStructTypes)
 	if currentContext != nil && currentContext.Package != nil {
 		for name := range currentContext.Package.ComparableStructTypes {
 			comparableStructTypes[name] = true
@@ -3185,10 +4480,11 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 			currentContext.Package.LocalInterfaceMapKeyTypes[name] = true
 		}
 	}
-	localInterfaceEqualityTypes = fileAnalysis.localInterfaceEqualityTypes
+	localInterfaceEqualityTypes = withAssignableLocalInterfaces(fileAnalysis.localInterfaceEqualityTypes)
 	anonymousInterfaceAssertionTraits = make(map[string]anonymousInterfaceAssertionTrait)
 	defer func() {
 		comparableStructTypes = prevComparableStructTypes
+		comparedAnonymousStructs = prevComparedAnonymousStructs
 		localInterfaceEqualityTypes = prevLocalInterfaceEqualityTypes
 		anonymousInterfaceAssertionTraits = prevAnonymousInterfaceAssertionTraits
 	}()
@@ -3290,7 +4586,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 							}
 						}
 						// Track interfaces
-						if ifaceType, ok := typeSpec.Type.(*ast.InterfaceType); ok {
+						if ifaceType, ok := typeSpec.Type.(*ast.InterfaceType); ok && !isEmptyInterfaceExpr(ifaceType) {
 							interfaces[typeSpec.Name.Name] = ifaceType
 							RegisterInterfaceType(typeSpec.Name.Name)
 						}
@@ -3313,6 +4609,9 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	defer restoreNilPointerReceiverMethodHelpers()
 	localFunctionInterfaces := fileAnalysis.functionLocalInterfaces
 	for name, ifaceType := range localFunctionInterfaces {
+		if isEmptyInterfaceExpr(ifaceType) {
+			continue
+		}
 		interfaces[name] = ifaceType
 		localInterfaces[name] = true
 		RegisterInterfaceType(name)
@@ -3503,7 +4802,11 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 		if !exists2 {
 			return true
 		}
-		return pos1 < pos2
+		// The instantiations of one generic type share its position.
+		if pos1 != pos2 {
+			return pos1 < pos2
+		}
+		return typeNames[i] < typeNames[j]
 	})
 
 	for _, typeName := range typeNames {
@@ -3625,7 +4928,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 				}
 				body.WriteString("\n\n")
 				body.WriteString("impl ")
-				body.WriteString(ifaceName)
+				body.WriteString(rustInterfaceTraitName(ifaceName))
 				body.WriteString(" for ")
 				body.WriteString(rustTypeName)
 				body.WriteString(" {\n")
@@ -3664,7 +4967,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 				}
 				body.WriteString("\n\n")
 				body.WriteString("impl ")
-				body.WriteString(ifaceName)
+				body.WriteString(rustInterfaceTraitName(ifaceName))
 				body.WriteString(" for ")
 				body.WriteString(rustTypeName)
 				body.WriteString(" {\n")
@@ -3717,6 +5020,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	writeNilPointerReceiverMethodHelpers(&body, &first, nilPointerReceiverMethodHelpers, methods, fileSet, file.Comments)
 
 	writeAnonymousStructDefinitions(&body, &first, emittedAnonymousStructs, preexistingAnonymousStructs, preexistingAnonymousStructAliases)
+	hoistedSpecs := writeHoistedLocalTypeDecls(&body, &first)
 	writeAnonymousInterfaceAssertionTraits(&body, &first)
 
 	if hasInitFunction {
@@ -3727,6 +5031,12 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	}
 
 	writeStructGoValueCloneTraitImpls(&body, &first, types, prunedTypeNames)
+	// A hoisted local type can instantiate a generic type too, Holder[Count],
+	// which needs its copy traits.
+	writeNamedGoTypeParamFieldCloneTraitImpls(&body, &first, append(append([]struct {
+		spec *ast.TypeSpec
+		decl *ast.GenDecl
+	}{}, types...), hoistedSpecs...), prunedTypeNames)
 
 	// Now build the final output with only needed imports
 	var output strings.Builder
@@ -3734,8 +5044,12 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	if ctx.UsePackageExternalStubs {
 		helpersForFile = helpers.withoutSharedStdlibHelpers()
 	}
+	if ctx.UsePackageHelpers {
+		// The package's helper module defines GoSlice once for all files.
+		helpersForFile = helpersForFile.withoutGoSlice()
+	}
 	helpersStr := helpersForFile.GenerateHelpers()
-	stubsStr := GenerateExternalTypeStubs()
+	stubsStr := goSliceStubText(GenerateExternalTypeStubs())
 	if strings.Contains(stubsStr, "StdError") {
 		imports.Add("Error")
 	}
@@ -3744,6 +5058,12 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	output.WriteString(importsStr)
 	if importsStr != "" {
 		output.WriteString("\n")
+	}
+	if goSliceModeEnabled() {
+		output.WriteString(goSliceVecMacro)
+	}
+	if usesStdoutPrintMacro(helpersStr) || usesStdoutPrintMacro(body.String()) {
+		output.WriteString(goPrintFlushMacro)
 	}
 	output.WriteString(helpersStr)
 	if helpersStr != "" {
@@ -3795,7 +5115,7 @@ func writeStructGoValueCloneTraitImpls(out *strings.Builder, first *bool, types 
 			out.WriteString("\n\n")
 		}
 		*first = false
-		generics := rustTypeGenericsForStructTypeSpec(t.typeSpec, t.structType)
+		generics := rustTypeGenericsForStructGoValueClone(t.typeSpec, t.structType)
 		generateStructGoValueClone(out, t.name, generics)
 	}
 }
@@ -3809,6 +5129,72 @@ func structGoValueCloneTraitImplsNeeded() bool {
 		return true
 	}
 	return false
+}
+
+func writeNamedGoTypeParamFieldCloneTraitImpls(out *strings.Builder, first *bool, typeSpecs []struct {
+	spec *ast.TypeSpec
+	decl *ast.GenDecl
+}, prunedTypeNames map[string]bool) {
+	helpers := activeHelperTracker()
+	if helpers == nil || !helpers.needsGoTypeParamFieldClone {
+		return
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return
+	}
+	for _, item := range typeSpecs {
+		typeSpec := item.spec
+		if typeSpec == nil || typeSpec.Name == nil || typeSpec.Assign != 0 || prunedTypeNames[typeSpec.Name.Name] || typeSpec.TypeParams != nil {
+			continue
+		}
+		obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+		if !ok || obj == nil {
+			continue
+		}
+		named, ok := types.Unalias(obj.Type()).(*types.Named)
+		if !ok {
+			continue
+		}
+		keepsHandle := false
+		customValueClone := false
+		switch named.Underlying().(type) {
+		case *types.Basic:
+		case *types.Array:
+			customValueClone = true
+		case *types.Slice, *types.Map, *types.Pointer, *types.Chan:
+			keepsHandle = true
+		default:
+			continue
+		}
+		if !*first {
+			out.WriteString("\n\n")
+		}
+		*first = false
+		rustName := RustTypeNameForUse(typeSpec.Name.Name)
+		if isLocalHoistedNewtype(obj) && !localScalarTypeIsHoisted(obj) {
+			rustName = localScalarTypeModuleName(obj) + "::" + rustName
+		}
+		out.WriteString("impl GoValueClone for ")
+		out.WriteString(rustName)
+		out.WriteString(" {\n    fn go_value_clone(&self) -> Self { self")
+		if customValueClone {
+			out.WriteString(".__go_value_clone()")
+		} else {
+			out.WriteString(".clone()")
+		}
+		out.WriteString(" }\n}\n\nimpl GoTypeParamFieldClone for ")
+		out.WriteString(rustName)
+		out.WriteString(" {\n    const GO_COPY_KEEPS_HANDLE: bool = ")
+		if keepsHandle {
+			out.WriteString("true")
+		} else {
+			out.WriteString("false")
+		}
+		out.WriteString(";\n")
+		writeGoTypeParamFieldCloneMethod(out, keepsHandle)
+		out.WriteString("}")
+	}
 }
 
 func reserveFileRustTypeNames(imports *ImportTracker, types []struct {
@@ -3873,6 +5259,110 @@ func writeAnonymousStructPromotedMethods(out *strings.Builder, typeName string) 
 	out.WriteString("}\n")
 }
 
+// hoistedLocalTypeDecls holds the declarations of the defined basic types
+// declared in the functions of the file being written, type Celsius
+// float64 in main, which are written at the top level after the functions.
+var hoistedLocalTypeDecls []string
+
+var hoistedLocalTypeNames = map[string]bool{}
+
+// hoistedLocalTypeSpecs are the type specs of hoistedLocalTypeDecls, for
+// the passes that write trait impls for the file's top-level types.
+var hoistedLocalTypeSpecs []struct {
+	spec *ast.TypeSpec
+	decl *ast.GenDecl
+}
+
+// hoistLocalTypeDecl declares the function-local defined type of typeSpec
+// at the top level, as a package-level one is declared, once however many
+// times the function's body is written. localScalarTypeIsHoisted lets only
+// a name the package has once through.
+func hoistLocalTypeDecl(typeSpec *ast.TypeSpec, genDecl *ast.GenDecl) {
+	name := typeSpec.Name.Name
+	if hoistedLocalTypeNames[name] {
+		return
+	}
+	hoistedLocalTypeNames[name] = true
+	var decl strings.Builder
+	TranspileTypeDecl(&decl, typeSpec, genDecl)
+	hoistedLocalTypeDecls = append(hoistedLocalTypeDecls, decl.String())
+	hoistedLocalTypeSpecs = append(hoistedLocalTypeSpecs, struct {
+		spec *ast.TypeSpec
+		decl *ast.GenDecl
+	}{typeSpec, genDecl})
+}
+
+// localScalarTypeModules names the module each function-local defined basic
+// type that is not hoisted under its own name is declared in.
+var localScalarTypeModules = map[types.Object]string{}
+
+// localScalarTypeModuleCounts counts the modules of each package's types in
+// localScalarTypeModules, which number its modules from 1.
+var localScalarTypeModuleCounts = map[*types.Package]int{}
+
+// hoistedLocalTypeModules is the set of the modules hoistedLocalTypeDecls
+// declares for the file being written.
+var hoistedLocalTypeModules = map[string]bool{}
+
+// localScalarTypeModuleName returns the name of the module the
+// function-local defined basic type obj is declared in when another type
+// of the package has its name.
+func localScalarTypeModuleName(obj types.Object) string {
+	if name, ok := localScalarTypeModules[obj]; ok {
+		return name
+	}
+	localScalarTypeModuleCounts[obj.Pkg()]++
+	name := fmt.Sprintf("__go_local_type_%d", localScalarTypeModuleCounts[obj.Pkg()])
+	localScalarTypeModules[obj] = name
+	return name
+}
+
+// hoistLocalTypeDeclInModule declares the function-local defined type of
+// typeSpec at the top level, in a module of its own, and returns the
+// module's name. type T int in two functions is two tuple structs named
+// T, which the top-level helpers name by their modules and each function
+// imports its own of.
+func hoistLocalTypeDeclInModule(typeSpec *ast.TypeSpec, genDecl *ast.GenDecl, obj types.Object) string {
+	moduleName := localScalarTypeModuleName(obj)
+	if hoistedLocalTypeModules[moduleName] {
+		return moduleName
+	}
+	hoistedLocalTypeModules[moduleName] = true
+	var decl strings.Builder
+	decl.WriteString("pub mod ")
+	decl.WriteString(moduleName)
+	decl.WriteString(" {\n#[allow(unused_imports)]\nuse super::*;\n\n")
+	TranspileTypeDecl(&decl, typeSpec, genDecl)
+	decl.WriteString("\n}")
+	hoistedLocalTypeDecls = append(hoistedLocalTypeDecls, decl.String())
+	hoistedLocalTypeSpecs = append(hoistedLocalTypeSpecs, struct {
+		spec *ast.TypeSpec
+		decl *ast.GenDecl
+	}{typeSpec, genDecl})
+	return moduleName
+}
+
+// writeHoistedLocalTypeDecls writes the hoisted declarations and returns
+// their type specs, which the trait-impl passes take with the file's own.
+func writeHoistedLocalTypeDecls(body *strings.Builder, first *bool) []struct {
+	spec *ast.TypeSpec
+	decl *ast.GenDecl
+} {
+	for _, decl := range hoistedLocalTypeDecls {
+		if !*first {
+			body.WriteString("\n\n")
+		}
+		*first = false
+		body.WriteString(decl)
+	}
+	specs := hoistedLocalTypeSpecs
+	hoistedLocalTypeDecls = nil
+	hoistedLocalTypeNames = map[string]bool{}
+	hoistedLocalTypeModules = map[string]bool{}
+	hoistedLocalTypeSpecs = nil
+	return specs
+}
+
 func snapshotAnonymousStructNames() map[string]bool {
 	names := make(map[string]bool, len(anonymousStructs))
 	for name := range anonymousStructs {
@@ -3904,7 +5394,13 @@ func writeAnonymousStructDefinitions(body *strings.Builder, first *bool, emitted
 			body.WriteString("\n\n")
 		}
 		*first = false
-		writeStructDerive(body, "", structType, true)
+		// A compared anonymous struct gets equality as a named one does.
+		comparedName := ""
+		if anonymousStructIsCompared(structType) || anonymousStructAliasIsCompared(typeName) || comparableStructTypes[typeName] || anonymousStructIsPackageMapKey(structType) {
+			comparedName = typeName
+			comparableStructTypes[typeName] = true
+		}
+		writeStructDerive(body, comparedName, structType, true)
 		body.WriteString("pub struct ")
 		body.WriteString(typeName)
 		body.WriteString(" {\n")
@@ -3949,6 +5445,12 @@ func writeAnonymousStructDefinitions(body *strings.Builder, first *bool, emitted
 		}
 
 		body.WriteString("}\n")
+		if comparedName != "" {
+			generateStructPartialEq(body, typeName, structType, rustTypeGenerics{})
+		}
+		// A struct type declared in a function and used as a map key needs
+		// the Ord a BTreeMap key does (#325).
+		generateStructOrd(body, typeName, structType, rustTypeGenerics{})
 		generateStructValueClone(body, typeName, structType, rustTypeGenerics{})
 		writeAnonymousStructPromotedMethods(body, typeName)
 		body.WriteString("\n")

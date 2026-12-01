@@ -1,0 +1,6 @@
+1 2 2
+true
+2
+3
+0 false
+a b c d 0

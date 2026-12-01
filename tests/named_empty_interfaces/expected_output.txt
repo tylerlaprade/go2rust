@@ -1,0 +1,9 @@
+7 7 2.5
+[1 two 3] 3
+true map[k:true]
+two yes true
+14
+float 3
+true <nil>
+7 7 7
+2 7

@@ -1,0 +1,11 @@
+[package]
+name = "defined_map_conversion_lookups"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defined_map_conversion_lookups"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

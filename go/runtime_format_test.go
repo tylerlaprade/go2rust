@@ -20,8 +20,8 @@ func main() {
 `)
 
 	for _, want := range []string{
-		`print!("{}", go_sprintf(&(*f.borrow().as_ref().unwrap()).clone(), &[Box::new(42) as Box<dyn Any>], false))`,
-		`format!("{}", go_sprintf(&(*f.borrow().as_ref().unwrap()).clone(), &[Box::new(43) as Box<dyn Any>], false))`,
+		`print!("{}", go_sprintf(&(*f.borrow().as_ref().unwrap()).clone(), &[Box::new(42i64) as Box<dyn Any>], false))`,
+		`format!("{}", go_sprintf(&(*f.borrow().as_ref().unwrap()).clone(), &[Box::new(43i64) as Box<dyn Any>], false))`,
 		"fn go_sprintf(format: &str, args: &[Box<dyn Any>], wraps: bool) -> String {",
 		"fn format_any(value: &dyn Any) -> String {",
 		"fn __go_type_name(val: &dyn Any) -> &'static str {",
@@ -183,8 +183,8 @@ func main() {
 `)
 
 	for _, want := range []string{
-		`panic!("{}", go_sprintf_spread(&(*format.borrow().as_ref().unwrap()).clone(), &args, true))`,
-		`panic!("{}", go_sprintf(&(*format.borrow().as_ref().unwrap()).clone(), &[Box::new({ let __arg_holder = code.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>], false))`,
+		`std::panic::panic_any(format!("{}", go_sprintf_spread(&(*format.borrow().as_ref().unwrap()).clone(), &args, true)))`,
+		`std::panic::panic_any(format!("{}", go_sprintf(&(*format.borrow().as_ref().unwrap()).clone(), &[Box::new({ let __arg_holder = code.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>], false)))`,
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q in:\n%s", want, rust)
@@ -372,12 +372,176 @@ func main() {
 
 	for _, want := range []string{
 		"fn go_format_is_text(__value: &dyn Any) -> bool {",
-		"#[allow(unused_imports)]\nmod __go_runtime_format {\n    use super::{format_any, __go_type_name, go_format_is_text};",
+		"#[allow(unused_imports)]\nmod __go_runtime_format {\n    use super::{format_any, __go_type_name, go_format_is_text, go_format_named_basic_value, go_format_fields_value, go_format_elements, GoFormatNil};",
 		"\npub(super) fn go_sprintf(format: &str, args: &[Box<dyn Any>], wraps: bool) -> String {",
 		"}\nuse __go_runtime_format::go_sprintf;\n",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q in:\n%s", want, rust)
+		}
+	}
+}
+
+// A literal format is turned into a Rust format only when every verb has a
+// Rust format with the same output. Any other goes to go_sprintf at run
+// time, as a format that is not a literal does.
+func TestFormatExpandsToRustOnlyForVerbsWithTheSameOutput(t *testing.T) {
+	for format, want := range map[string]bool{
+		`"%d %s %v %t %x %X %c %q"`:  false,
+		`"%d %s %v %t %x %X %c"`:     true,
+		`"%5d|%-5d|%05d|%8s|%-8s"`:   true,
+		`"%.2f %+d %+.1f %#x %T %%"`: true,
+		`"%8.2f"`:                    false,
+		`"%05.1f"`:                   false,
+		`"%e %E %g %G %o"`:           false,
+		`"%.3d"`:                     false,
+		`"%.3g"`:                     false,
+		`"%+5d"`:                     false,
+		`"% d"`:                      false,
+		`"%*d"`:                      false,
+		`"%[1]d"`:                    false,
+		`"%10v"`:                     false,
+		"`%d\n`":                     true,
+		`"100%"`:                     false,
+	} {
+		if got := formatExpandsToRust(format); got != want {
+			t.Errorf("formatExpandsToRust(%s) = %v, want %v", format, got, want)
+		}
+	}
+}
+
+// fmt.Print puts a space between two operands only when neither is a
+// string.
+func TestFmtPrintSpacesOnlyBetweenNonStrings(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Name string
+
+func main() {
+	fmt.Print(1, 2, "a", 3, Name("b"), "c", 4.5)
+}
+`)
+	if !strings.Contains(rust, `print!("{} {}{}{}{}{}{}"`) {
+		t.Fatalf("expected spaces only between the two integers:\n%s", rust)
+	}
+}
+
+// A slice of strings, numbers or bools takes the verb element by element,
+// as fmt applies it: %q of []string is ["a" "b"], %03d of []int [001 002].
+// The handle's wrapper follows the program's (Rc or Arc).
+func TestRuntimeFormatAppliesTheVerbToEachSliceElement(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	names := []string{"a", "b"}
+	f := "%q\n"
+	fmt.Printf(f, names)
+}
+`)
+	for _, want := range []string{
+		"if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Vec<$t>>>>>() {",
+		"basic_slice!(String, i64, i32, i16, i8, u64, u32, u16, f64, f32, bool);",
+		`go_format_argument(spec, verb, item).unwrap_or_else(|| format!("%!{}({})", verb, go_format_typed_value(spec, item)))`,
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q in:\n%s", want, rust)
+		}
+	}
+}
+
+// In a format only known at run time, %+v of a struct prints its field names
+// through the struct's alternate Display, and an anonymous struct and an
+// array of scalars have format_any cases (DEV-174).
+func TestRuntimeFormatPrintsStructFieldsArraysAndAnonymousStructs(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Point struct{ X, Y int }
+
+func main() {
+	fmt.Printf("%+v %v %v %q\n", Point{1, 2}, struct{ A int }{3}, [2]bool{true}, 'x')
+}
+`)
+	for _, want := range []string{
+		"fn go_format_fields_value(__value: &dyn Any) -> Option<String> {",
+		"if let Some(__v) = __value.downcast_ref::<Point>() {\n        return Some(format!(\"{:#}\", __v));",
+		"if let Some(__v) = __value.downcast_ref::<AnonymousStruct1>() {\n        return Some(format!(\"{:#}\", __v));",
+		"value.downcast_ref::<[bool; 2]>()",
+		"if let Some(text) = go_format_fields_value(value) {",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q:\n%s", want, rust)
+		}
+	}
+}
+
+// %x of an array applies to each element. The Rust format wrote it around
+// the printed text, format!("{:x}", format_slice(&nums)), which does not
+// compile, so the call goes to go_sprintf, which knows the array's elements.
+func TestElementVerbOfAnArrayGoesToTheRuntimeFormatter(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	nums := [3]int{1, 2, 3}
+	fmt.Printf("%v %x\n", nums, nums)
+	fmt.Printf("%v %d\n", nums, nums)
+}
+`)
+
+	for _, want := range []string{
+		`go_sprintf(&"%v %x\n".to_string()`,
+		"fn go_format_elements(__value: &dyn Any) -> Option<Vec<Box<dyn Any>>> {",
+		"if let Some(__v) = __value.downcast_ref::<[i64; 3]>() {",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q in:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, `go_sprintf(&"%v %d\n"`) {
+		t.Fatalf("%%v and %%d of an array should stay a Rust format:\n%s", rust)
+	}
+}
+
+func TestFormatVerbsInOrder(t *testing.T) {
+	verbs, ok := formatVerbsInOrder("%5v|%-3d %% %+.2f %#x")
+	if !ok || string(verbs) != "vdfx" {
+		t.Fatalf("got %q, %v", verbs, ok)
+	}
+	if _, ok := formatVerbsInOrder("%[1]d"); ok {
+		t.Fatal("an argument index should not be read")
+	}
+	if _, ok := formatVerbsInOrder("%*d"); ok {
+		t.Fatal("a * width should not be read")
+	}
+}
+
+// A nil interface value boxed as GoNilAny, as a received nil error is, prints
+// as fmt prints nil in a format known only at run time.
+func TestRuntimeFormatTakesGoNilAnyForNil(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	errc := make(chan error, 1)
+	errc <- nil
+	format := "%+v\n"
+	fmt.Printf(format, <-errc)
+}
+`)
+	for _, want := range []string{
+		"value.is::<GoFormatNil>() || value.is::<GoNilAny>()",
+		"if go_format_is_nil(arg.as_ref()) {",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
 		}
 	}
 }

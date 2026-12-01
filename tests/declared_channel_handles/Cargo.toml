@@ -1,0 +1,11 @@
+[package]
+name = "declared_channel_handles"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "declared_channel_handles"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -1,0 +1,18 @@
+3
+3 dep.Wmode 3
+lab dep.Label
+true dep.Flag
+1.5 dep.Ratio
+7 dep.Count
+lab true 1.5 7
+true true false
+5 dep.unit
+[a b] dep.names 2 dep.level
+true false
+t {t}
+true
+1.5|main.Celsius -3|main.local 4|main.ID
+true false true false
+7
+E:x|main.E E:x not an error
+code 3 dep.codeErr true code 3

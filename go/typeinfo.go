@@ -7,6 +7,7 @@ import (
 	"go/importer"
 	"go/token"
 	"go/types"
+	"sort"
 )
 
 // TypeInfo holds type checking results
@@ -15,6 +16,10 @@ type TypeInfo struct {
 	pkg                       *types.Package
 	methodMutableReceiverMap  map[string]bool
 	methodOriginalReceiverMap map[string]bool
+	// functionLocalInterfaces maps the names of interfaces declared inside
+	// function bodies to their go/types named types. Built lazily by
+	// functionLocalInterfaceNamedByName.
+	functionLocalInterfaces map[string]*types.Named
 }
 
 // NewTypeInfo creates type information for the given files using the default
@@ -78,12 +83,16 @@ func NewTypeInfoWithImporter(path string, files []*ast.File, fset *token.FileSet
 		return nil, fmt.Errorf("type check produced no package for %s: %w", label, errors.Join(checkErrors...))
 	}
 
+	renameShadowingNilBindings(info, files)
+	unparenTypeDeclarations(files)
+	renameLocalConstantsBoundAgain(info, files)
 	typeInfo := &TypeInfo{
 		info: info,
 		pkg:  pkg,
 	}
 	typeInfo.methodMutableReceiverMap = collectMethodReceiverMutability(files, typeInfo)
 	typeInfo.methodOriginalReceiverMap = collectMethodReceiverOriginalReceiver(files, typeInfo)
+	collectReceiverHandleMethods(files, typeInfo)
 
 	if len(checkErrors) > 0 {
 		return typeInfo, fmt.Errorf("type check for %s produced %d error(s): %w", label, len(checkErrors), errors.Join(checkErrors...))
@@ -602,6 +611,10 @@ func (ti *TypeInfo) ReturnsWrappedValue(expr ast.Expr) bool {
 			// Address-of returns a wrapped pointer
 			return true
 		}
+		// A receive from a channel of maps gives the map's handle (#346).
+		if isMapHandleChannelReceive(e) {
+			return true
+		}
 		// Other unary ops return raw values
 		return false
 	default:
@@ -658,6 +671,11 @@ func (ti *TypeInfo) NeedsUnwrapping(expr ast.Expr) bool {
 			if _, ok := exprType.Underlying().(*types.Basic); ok {
 				return false // Basic element type - already a raw value
 			}
+			// An array or struct element of an array or slice is stored
+			// bare: the row t[0] of a [2][2]int, or ps[0] of a []Point.
+			if sequenceElementIsBareValue(ti, e, exprType) {
+				return false
+			}
 		}
 		// For non-basic element types (pointers, etc.), the element may be wrapped
 		return true
@@ -681,10 +699,42 @@ func (ti *TypeInfo) NeedsUnwrapping(expr ast.Expr) bool {
 	case *ast.ParenExpr:
 		// Check the inner expression
 		return ti.NeedsUnwrapping(e.X)
+	case *ast.TypeAssertExpr:
+		// v.(int) yields the int itself, copied out of the interface.
+		if exprType := ti.GetType(e); exprType != nil {
+			if _, ok := exprType.Underlying().(*types.Basic); ok {
+				return false
+			}
+		}
+		return true
 	default:
 		// Conservative: assume it needs unwrapping if we're not sure
 		return true
 	}
+}
+
+// sequenceElementIsBareValue reports whether e, an element of a slice or an
+// array, is an array or a struct value, which the sequence stores bare.
+func sequenceElementIsBareValue(ti *TypeInfo, e *ast.IndexExpr, elemType types.Type) bool {
+	switch types.Unalias(elemType).Underlying().(type) {
+	case *types.Array, *types.Struct:
+	default:
+		return false
+	}
+	seqType := ti.GetType(e.X)
+	if seqType == nil {
+		return false
+	}
+	// A defined slice or array type (type Rows [2][2]int) holds its
+	// elements as its underlying type does.
+	switch seq := seqType.Underlying().(type) {
+	case *types.Slice, *types.Array:
+		return true
+	case *types.Pointer:
+		_, ok := seq.Elem().Underlying().(*types.Array)
+		return ok
+	}
+	return false
 }
 
 // IsTypeConversion checks if a CallExpr is actually a type conversion
@@ -747,4 +797,60 @@ func (ti *TypeInfo) IsTypeConversion(call *ast.CallExpr) bool {
 	}
 
 	return false
+}
+
+// functionLocalInterfaceNamedByName returns the named interface type declared
+// with the given name inside a function body of the current package. The
+// transpiler hoists these to top-level traits keyed by name, so when two
+// functions declare the same name the earliest declaration wins.
+func (ti *TypeInfo) functionLocalInterfaceNamedByName(name string) *types.Named {
+	if ti == nil || ti.pkg == nil {
+		return nil
+	}
+	if ti.functionLocalInterfaces == nil {
+		ti.functionLocalInterfaces = map[string]*types.Named{}
+		for _, named := range functionLocalInterfaceTypes(ti.pkg) {
+			if _, exists := ti.functionLocalInterfaces[named.Obj().Name()]; !exists {
+				ti.functionLocalInterfaces[named.Obj().Name()] = named
+			}
+		}
+	}
+	return ti.functionLocalInterfaces[name]
+}
+
+// functionLocalInterfaceTypes returns the named interface types declared inside
+// function bodies of pkg, in source order.
+func functionLocalInterfaceTypes(pkg *types.Package) []*types.Named {
+	if pkg == nil || pkg.Scope() == nil {
+		return nil
+	}
+	var found []*types.Named
+	var walk func(scope *types.Scope, depth int)
+	walk = func(scope *types.Scope, depth int) {
+		// depth 0 is the package scope and depth 1 a file scope; anything
+		// deeper is inside a function.
+		if depth >= 2 {
+			for _, name := range scope.Names() {
+				typeName, ok := scope.Lookup(name).(*types.TypeName)
+				if !ok {
+					continue
+				}
+				named, ok := typeName.Type().(*types.Named)
+				if !ok || named.Obj() != typeName {
+					continue
+				}
+				if _, ok := named.Underlying().(*types.Interface); ok {
+					found = append(found, named)
+				}
+			}
+		}
+		for i := 0; i < scope.NumChildren(); i++ {
+			walk(scope.Child(i), depth+1)
+		}
+	}
+	walk(pkg.Scope(), 0)
+	sort.SliceStable(found, func(i, j int) bool {
+		return found[i].Obj().Pos() < found[j].Obj().Pos()
+	})
+	return found
 }

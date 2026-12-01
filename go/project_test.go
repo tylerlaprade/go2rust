@@ -56,6 +56,45 @@ import . "internal/types/errors"
 	}
 }
 
+func TestGeneratedMainImportsDotImportedTranspiledCrate(t *testing.T) {
+	tempDir := t.TempDir()
+	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
+
+go 1.22
+
+require example.com/dep v0.0.0
+
+replace example.com/dep => ./dep
+`)
+	writeTestFile(t, filepath.Join(tempDir, "dep", "go.mod"), `module example.com/dep
+
+go 1.22
+`)
+	writeTestFile(t, filepath.Join(tempDir, "dep", "dep.go"), `package dep
+
+const Value = 7
+`)
+	writeTestFile(t, filepath.Join(tempDir, "main.go"), `package main
+
+import . "example.com/dep"
+
+func main() {
+	println(Value)
+}
+`)
+
+	generator := NewProjectGenerator([]string{filepath.Join(tempDir, "main.go")})
+	generator.SetExternalPackageMode(ModeTranspile)
+	if err := generator.Generate(); err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+
+	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
+	if !strings.Contains(mainRS, "use example_com_dep::*;") {
+		t.Fatalf("generated main.rs must import names from its dot-imported transpiled crate:\n%s", mainRS)
+	}
+}
+
 func TestModuleImportPrefixesDoNotAddBlankLineForEmptyBody(t *testing.T) {
 	sibling := prefixSiblingModuleImports("", "compiletype", []string{"compiletype", "escape"})
 	if sibling != "use crate::escape::*;\n" {
@@ -63,7 +102,7 @@ func TestModuleImportPrefixesDoNotAddBlankLineForEmptyBody(t *testing.T) {
 	}
 
 	helpers := &HelperTracker{needsFormatSlice: true}
-	helperImports := prefixPackageHelperImports("", helpers, false)
+	helperImports := withoutGoSliceUses(prefixPackageHelperImports("", helpers, false))
 	if helperImports != "use crate::{format_slice, format_slice_values, format_slice_wrapped};\n" {
 		t.Fatalf("empty module helper imports should not add a trailing blank line: %q", helperImports)
 	}
@@ -161,7 +200,7 @@ func main() {
 	if strings.Contains(useRS, "use crate::defs::*;") || strings.Contains(useRS, "use crate::unused::*;") {
 		t.Fatalf("module should not glob-import sibling modules, got:\n%s", useRS)
 	}
-	if !strings.Contains(useRS, "use crate::{defs::{LIMIT, Shared, count, helper}};") {
+	if !strings.Contains(useRS, "use crate::{defs::{LIMIT, Shared, count_1, helper}};") {
 		t.Fatalf("module should import only referenced sibling items, got:\n%s", useRS)
 	}
 }
@@ -666,10 +705,10 @@ func use(items []item, x int) int {
 	}
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if !strings.Contains(mainRS, "example_com_dep::search::<Vec<item>, item, i32>(") {
+	if !strings.Contains(mainRS, "example_com_dep::search::<Vec<item>, item, i64>(") {
 		t.Fatalf("imported generic selector call should emit inferred Rust type arguments:\n%s", mainRS)
 	}
-	if strings.Contains(mainRS, "example_com_dep::search::<Vec<item>, item, i32>(items.clone(),") {
+	if strings.Contains(mainRS, "example_com_dep::search::<Vec<item>, item, i64>(items.clone(),") {
 		t.Fatalf("imported generic selector call should not pass a bare concrete slice to a slice-type-param slot:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, ".iter().cloned().map(|__elem| Rc::new(RefCell::new(Some(__elem))))") &&
@@ -1045,7 +1084,7 @@ func use(items []item, x int) int {
 	if strings.Contains(mainRS, "Some(compare)") {
 		t.Fatalf("function identifier argument should be boxed as a function value, not stored as a raw function item:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "Box::new(move |__arg0:") || !strings.Contains(mainRS, "compare(__arg0, __arg1)") {
+	if !strings.Contains(mainRS, "::new(move |__arg0:") || !strings.Contains(mainRS, "compare(__arg0, __arg1)") {
 		t.Fatalf("function identifier argument should lower through a boxed closure:\n%s", mainRS)
 	}
 }
@@ -1374,6 +1413,55 @@ func use(expr *dep.SelectorExpr) {
 	}
 }
 
+func TestGenericStructFieldCopyTraitsAreDiscoveredBeforeSiblingEmission(t *testing.T) {
+	// The Rust generic path, which a program takes when its generics are
+	// not written once per instantiation.
+	t.Setenv("GO2RUST_GENERIC_RUST", "1")
+	tempDir := t.TempDir()
+	writeTestFile(t, filepath.Join(tempDir, "go.mod"), "module example.com/main\n\ngo 1.22\n")
+	writeTestFile(t, filepath.Join(tempDir, "p.go"), `package main
+
+type P struct{ X int }
+type Number int
+`)
+	writeTestFile(t, filepath.Join(tempDir, "main.go"), `package main
+
+type Box[T any] struct{ V T }
+
+func main() {
+	a := Box[P]{V: P{X: 1}}
+	b := a
+	b.V.X = 2
+	_, _ = a, b
+
+	n := Box[Number]{V: 3}
+	_ = n
+}
+`)
+
+	generator := NewProjectGenerator([]string{
+		filepath.Join(tempDir, "p.go"),
+		filepath.Join(tempDir, "main.go"),
+	})
+	if err := generator.Generate(); err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+
+	pRS := mustReadFile(t, filepath.Join(tempDir, "p.rs"))
+	for _, want := range []string{
+		"impl GoTypeParamFieldClone for P",
+		"impl GoTypeParamFieldClone for Number",
+	} {
+		if !strings.Contains(pRS, want) {
+			t.Fatalf("sibling value type should receive package-discovered generic copy trait, missing %q:\n%s", want, pRS)
+		}
+	}
+	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
+	if !strings.Contains(mainRS, "impl<T: Any + GoTypeParamFieldClone + 'static> GoValueClone for Box_<T>") {
+		t.Fatalf("generic struct copy impl should require the propagated field-copy bound:\n%s", mainRS)
+	}
+}
+
 func TestExternalInterfaceCallArgumentImplEmitsWithInterfaceFileOnce(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
@@ -1621,7 +1709,7 @@ var _ positioner = atPos(0)
 	}
 }
 
-func TestDefinedTypeOverImportedNamedIntegerConversionKeepsNamedValue(t *testing.T) {
+func TestDefinedTypeOverImportedNamedIntegerStoresTheNumber(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
 
@@ -1666,14 +1754,17 @@ func wrap(pos dep.Pos) positioner {
 		t.Fatalf("Generate() error = %v", err)
 	}
 
+	// atPos has dep.Pos's underlying type and stores the int, so the
+	// conversion reads the number out of pos.
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if strings.Contains(mainRS, "atPos(Rc::new(RefCell::new(Some((*(*pos.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i32") ||
-		strings.Contains(mainRS, "atPos(Arc::new(Mutex::new(Some((*(*pos.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()) as i32") {
-		t.Fatalf("conversion to defined type over imported named integer should keep the named value:\n%s", mainRS)
+	if !strings.Contains(mainRS, "pub struct atPos(pub Rc<RefCell<Option<i64>>>);") {
+		t.Fatalf("a defined type over an imported named integer should store the number:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "atPos(Rc::new(RefCell::new(Some((*pos.borrow().as_ref().unwrap()).clone()))") &&
-		!strings.Contains(mainRS, "atPos(Arc::new(Mutex::new(Some((*pos.lock().unwrap().as_ref().unwrap()).clone()))") {
-		t.Fatalf("conversion to defined type over imported named integer should wrap a cloned named value:\n%s", mainRS)
+	if strings.Contains(mainRS, "atPos(Rc::new(RefCell::new(Some((*pos.borrow().as_ref().unwrap()).clone()))") {
+		t.Fatalf("conversion to a defined type over an imported named integer should not store the named value:\n%s", mainRS)
+	}
+	if !strings.Contains(mainRS, ".0.borrow().as_ref().unwrap()") {
+		t.Fatalf("conversion to a defined type over an imported named integer should read the number:\n%s", mainRS)
 	}
 }
 
@@ -1725,7 +1816,7 @@ func main() {
 	if strings.Contains(depRS, "Rc<RefCell") {
 		t.Fatalf("external package with goroutine should not emit Rc<RefCell> wrappers, got:\n%s", depRS)
 	}
-	if !strings.Contains(depRS, "pub fn run(value: Arc<Mutex<Option<i32>>>)") {
+	if !strings.Contains(depRS, "pub fn run(value: Arc<Mutex<Option<i64>>>)") {
 		t.Fatalf("external package function signature should use Arc/Mutex wrappers, got:\n%s", depRS)
 	}
 }
@@ -1772,7 +1863,7 @@ func main() {
 	}
 
 	depRS := mustReadFile(t, filepath.Join(tempDir, "vendor", "example_com_dep", "mod.rs"))
-	if !strings.Contains(depRS, "pub fn value(value: Arc<Mutex<Option<i32>>>)") {
+	if !strings.Contains(depRS, "pub fn value(value: Arc<Mutex<Option<i64>>>)") {
 		t.Fatalf("external package should use the workspace wrapper policy, got:\n%s", depRS)
 	}
 	if strings.Contains(depRS, "Rc<RefCell") {
@@ -2118,11 +2209,11 @@ const MaxExp = dep.MaxInt32
 	}
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if strings.Contains(mainRS, "pub const MAX_EXP: i32 = example_com_dep::MAX_INT32;") {
+	if strings.Contains(mainRS, "pub const MAX_EXP: i64 = example_com_dep::MAX_INT32;") {
 		t.Fatalf("external package const selector should be cast to the inferred const storage type:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "pub const MAX_EXP: i32 = example_com_dep::MAX_INT32 as i32;") {
-		t.Fatalf("external package const selector should cast to i32:\n%s", mainRS)
+	if !strings.Contains(mainRS, "pub const MAX_EXP: i64 = example_com_dep::MAX_INT32 as i64;") {
+		t.Fatalf("external package const selector should cast to i64:\n%s", mainRS)
 	}
 }
 
@@ -2799,8 +2890,10 @@ func collect(ident dep.Ident) []dep.Node {
 	if strings.Contains(mainRS, "node: Rc::new(RefCell::new(Some(Box::new((*node.borrow().as_ref().unwrap()).clone())") {
 		t.Fatalf("existing imported interface handles should not be cloned into a nested box, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "node: node.clone()") {
-		t.Fatalf("existing imported interface handles should be preserved at struct fields, got:\n%s", mainRS)
+	// The field gets a copy of the parameter's interface value in a handle of
+	// its own.
+	if !strings.Contains(mainRS, "node: { let __iface_value = node.borrow().clone(); Rc::new(RefCell::new(__iface_value)) }") {
+		t.Fatalf("existing imported interface values should be copied into struct fields, got:\n%s", mainRS)
 	}
 	if strings.Contains(mainRS, ".push((*ident.borrow().as_ref().unwrap()).clone())") {
 		t.Fatalf("append to imported interface slice should not push the concrete value directly, got:\n%s", mainRS)
@@ -2851,11 +2944,11 @@ func Deliver(exporter Exporter, ev Event) {
 	}
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if !strings.Contains(mainRS, "Box<dyn FnMut(Rc<RefCell<Option<Event>>>, &dyn example_com_dep::Mapper)") &&
-		!strings.Contains(mainRS, "Box<dyn FnMut(Rc<RefCell<Option<Event>>>, &dyn example_com_dep::r#mod::Mapper)") {
+	if !strings.Contains(mainRS, "Rc<dyn Fn(Rc<RefCell<Option<Event>>>, &dyn example_com_dep::Mapper)") &&
+		!strings.Contains(mainRS, "Rc<dyn Fn(Rc<RefCell<Option<Event>>>, &dyn example_com_dep::r#mod::Mapper)") {
 		t.Fatalf("function type alias should keep imported interface params as trait refs, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "(*__f)(ev.clone(), ev.borrow().as_ref().unwrap())") {
+	if !strings.Contains(mainRS, "(__f)(ev.clone(), ev.borrow().as_ref().unwrap())") {
 		t.Fatalf("function type call should pass concrete values as imported interface refs, got:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, "use std::any::Any;") {
@@ -2891,10 +2984,10 @@ func NewInspector() inspector {
 	}
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if strings.Contains(mainRS, "Some(Rc::new(RefCell::new(Some(Box::new(move") {
+	if strings.Contains(mainRS, "Some(Rc::new(RefCell::new(Some(Rc::new(move") {
 		t.Fatalf("named function literal initializer should store the closure box, not a nested function handle, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "let mut insp: inspector = Rc::new(RefCell::new(Some(Box::new(move |n: Rc<RefCell<Option<Box<dyn Node>>>>|") {
+	if !strings.Contains(mainRS, "let mut insp: inspector = Rc::new(RefCell::new(Some(Rc::new(move |n: Rc<RefCell<Option<Box<dyn Node>>>>|") {
 		t.Fatalf("named function literal initializer should wrap one closure box in the alias handle, got:\n%s", mainRS)
 	}
 }
@@ -3119,7 +3212,7 @@ func Same(l label.Label, key label.Key) bool {
 	}
 }
 
-func TestFunctionTypeAliasUsesKnownStdlibContextHelper(t *testing.T) {
+func TestFunctionTypeAliasUsesTranslatedContextInterface(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
 
@@ -3142,15 +3235,15 @@ func Use(exporter Exporter) {
 	}
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if !strings.Contains(mainRS, "GoContext") {
-		t.Fatalf("function type alias should use the context helper type, got:\n%s", mainRS)
+	if !strings.Contains(mainRS, "Fn(&(dyn context::r#mod::Context + Send + Sync))") {
+		t.Fatalf("function type alias should take the translated context interface by reference, got:\n%s", mainRS)
 	}
-	if strings.Contains(mainRS, "context_Context") {
-		t.Fatalf("function type alias should not mix context.Context stubs with GoContext helpers, got:\n%s", mainRS)
+	if strings.Contains(mainRS, "GoContext") || strings.Contains(mainRS, "context_Context") {
+		t.Fatalf("function type alias should not use the old context bridge or stub types, got:\n%s", mainRS)
 	}
 }
 
-func TestGoTimeHelperIncludesIsZeroAndFormatMethods(t *testing.T) {
+func TestTimeFromSourceHasIsZeroAndFormatMethods(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
 
@@ -3172,12 +3265,24 @@ func main() {
 		t.Fatalf("Generate() error = %v", err)
 	}
 
-	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if !strings.Contains(mainRS, "fn is_zero(&self)") {
-		t.Fatalf("GoTime helper should include IsZero support, got:\n%s", mainRS)
+	// time is translated from source: Time's methods are in its crate.
+	files, err := filepath.Glob(filepath.Join(tempDir, "vendor", "time", "*.rs"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("time should be translated into vendor/time, got %v (%v)", files, err)
 	}
-	if !strings.Contains(mainRS, "fn format(&self") {
-		t.Fatalf("GoTime helper should include Format support, got:\n%s", mainRS)
+	var timeRS strings.Builder
+	for _, file := range files {
+		timeRS.WriteString(mustReadFile(t, file))
+	}
+	if !strings.Contains(timeRS.String(), "fn is_zero(&self)") {
+		t.Fatalf("time's Time should have IsZero, got:\n%s", timeRS.String())
+	}
+	if !strings.Contains(timeRS.String(), "fn format(&self") {
+		t.Fatalf("time's Time should have Format, got:\n%s", timeRS.String())
+	}
+	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
+	if !strings.Contains(mainRS, ".is_zero(") || !strings.Contains(mainRS, ".format(") {
+		t.Fatalf("main should call Time's IsZero and Format, got:\n%s", mainRS)
 	}
 }
 
@@ -3221,7 +3326,7 @@ func main() {
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
 	// The elements are structs, so each loop value is Go's copy of its element.
-	if !strings.Contains(mainRS, "let __range_values = __range_guard.as_ref().map(|__v| __v.iter().map(|__e| __e.__go_value_clone()).collect::<Vec<_>>()).unwrap_or_default(); drop(__range_guard);") {
+	if !strings.Contains(mainRS, "let __range_values = __range_guard.as_ref().map(|__v| __v.iter().map(|__e| __e.__go_value_clone()).collect::<Vec<_>>()).unwrap_or_default(); std::mem::drop(__range_guard);") {
 		t.Fatalf("range over wrapped array fields should clone values before the loop and drop the guard, got:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, "fn format_slice<T, C>") || !strings.Contains(mainRS, "C: AsRef<[T]>") {
@@ -3485,18 +3590,18 @@ func TestMultiFileStdlibHelpersUseSharedCrateRootInclude(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "clock.go"), `package main
 
-import "time"
-
-func Made() time.Time {
-	return time.Unix(1, 0)
+// Made returns a channel holding one value. GoChannel is a shared
+// helper: time, which was the example here, is translated from source.
+func Made() chan int64 {
+	c := make(chan int64, 1)
+	c <- 1
+	return c
 }
 `)
 	writeTestFile(t, filepath.Join(tempDir, "consume.go"), `package main
 
-import "time"
-
-func UnixSecond(t time.Time) int64 {
-	return t.Unix()
+func UnixSecond(c chan int64) int64 {
+	return <-c
 }
 `)
 	writeTestFile(t, filepath.Join(tempDir, "main.go"), `package main
@@ -3522,21 +3627,21 @@ func main() {
 	}
 
 	helpersRS := mustReadFile(t, filepath.Join(tempDir, packageHelperIncludeFile))
-	if !strings.Contains(helpersRS, "struct GoTime") {
-		t.Fatalf("package helper include should define GoTime once, got:\n%s", helpersRS)
+	if !strings.Contains(helpersRS, "struct GoChannel") {
+		t.Fatalf("package helper include should define GoChannel once, got:\n%s", helpersRS)
 	}
 
 	clockRS := mustReadFile(t, filepath.Join(tempDir, "clock.rs"))
 	consumeRS := mustReadFile(t, filepath.Join(tempDir, "consume.rs"))
 	for name, code := range map[string]string{"clock.rs": clockRS, "consume.rs": consumeRS} {
-		if !strings.Contains(code, "use crate::{GoTime, go_time_civil_from_days};") {
+		if !strings.Contains(withoutGoSliceUses(code), "use crate::{GoChannel};") {
 			t.Fatalf("%s should import crate-root helpers, got:\n%s", name, code)
 		}
 		if strings.Contains(code, "use crate::*;") {
 			t.Fatalf("%s should not glob-import the crate root for helpers, got:\n%s", name, code)
 		}
-		if strings.Contains(code, "struct GoTime") {
-			t.Fatalf("%s should not define a file-local GoTime, got:\n%s", name, code)
+		if strings.Contains(code, "struct GoChannel") {
+			t.Fatalf("%s should not define a file-local GoChannel, got:\n%s", name, code)
 		}
 	}
 }
@@ -3623,7 +3728,7 @@ func main() {}
 	if !strings.Contains(printerRS, "format_any_variadic(&values)") {
 		t.Fatalf("fmt.Println(values...) should call the variadic any formatter, got:\n%s", printerRS)
 	}
-	if !strings.Contains(printerRS, "use crate::{format_any, format_any_slice, format_any_variadic};") {
+	if !strings.Contains(withoutGoSliceUses(printerRS), "use crate::{format_any, format_any_slice, format_any_variadic};") {
 		t.Fatalf("multi-file module should import the crate-root variadic any formatter, got:\n%s", printerRS)
 	}
 
@@ -3649,18 +3754,18 @@ go 1.22
 `)
 	writeTestFile(t, filepath.Join(tempDir, "dep", "clock.go"), `package dep
 
-import "time"
-
-func Made() time.Time {
-	return time.Unix(1, 0)
+// Made returns a channel holding one value. GoChannel is a shared
+// helper: time, which was the example here, is translated from source.
+func Made() chan int64 {
+	c := make(chan int64, 1)
+	c <- 1
+	return c
 }
 `)
 	writeTestFile(t, filepath.Join(tempDir, "dep", "consume.go"), `package dep
 
-import "time"
-
-func UnixSecond(t time.Time) int64 {
-	return t.Unix()
+func UnixSecond(c chan int64) int64 {
+	return <-c
 }
 `)
 	writeTestFile(t, filepath.Join(tempDir, "main.go"), `package main
@@ -3681,14 +3786,14 @@ func main() {
 	depDir := filepath.Join(tempDir, "vendor", "example_com_dep")
 	depLib := mustReadFile(t, filepath.Join(depDir, "lib.rs"))
 	if strings.Contains(depLib, `include!("__go2rust_helpers.rs");`) {
-		t.Fatalf("external package should use shared GoTime instead of a package-scoped helper include, got:\n%s", depLib)
+		t.Fatalf("external package should use shared GoChannel instead of a package-scoped helper include, got:\n%s", depLib)
 	}
 	if !strings.Contains(depLib, "pub use go2rust_stdlib_stubs::*;") {
 		t.Fatalf("external package should re-export shared stdlib helpers, got:\n%s", depLib)
 	}
 	sharedLib := mustReadFile(t, filepath.Join(tempDir, "vendor", sharedStdlibStubCrateName, "lib.rs"))
-	if !strings.Contains(sharedLib, "pub struct GoTime") {
-		t.Fatalf("shared stdlib helper crate should define exported GoTime once, got:\n%s", sharedLib)
+	if !strings.Contains(sharedLib, "pub struct GoChannel") {
+		t.Fatalf("shared stdlib helper crate should define exported GoChannel once, got:\n%s", sharedLib)
 	}
 
 	clockRS := mustReadFile(t, filepath.Join(depDir, "clock.rs"))
@@ -3700,13 +3805,13 @@ func main() {
 		if strings.Contains(code, "use crate::*;") {
 			t.Fatalf("%s should not glob-import the crate root for helpers, got:\n%s", name, code)
 		}
-		if strings.Contains(code, "struct GoTime") {
-			t.Fatalf("%s should not define a file-local GoTime, got:\n%s", name, code)
+		if strings.Contains(code, "struct GoChannel") {
+			t.Fatalf("%s should not define a file-local GoChannel, got:\n%s", name, code)
 		}
 	}
 }
 
-func TestSharedStdlibHelperGoTimeCrossesTranspiledCrates(t *testing.T) {
+func TestSharedStdlibHelperGoChannelCrossesTranspiledCrates(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
 
@@ -3714,18 +3819,18 @@ go 1.22
 `)
 	writeTestFile(t, filepath.Join(tempDir, "clock", "clock.go"), `package clock
 
-import "time"
-
-func Made() time.Time {
-	return time.Unix(1, 0)
+// Made returns a channel holding one value. GoChannel is a shared
+// helper: time, which was the example here, is translated from source.
+func Made() chan int64 {
+	c := make(chan int64, 1)
+	c <- 1
+	return c
 }
 `)
 	writeTestFile(t, filepath.Join(tempDir, "consume", "consume.go"), `package consume
 
-import "time"
-
-func UnixSecond(t time.Time) int64 {
-	return t.Unix()
+func UnixSecond(c chan int64) int64 {
+	return <-c
 }
 `)
 	writeTestFile(t, filepath.Join(tempDir, "main.go"), `package main
@@ -3747,15 +3852,15 @@ func main() {
 	}
 
 	sharedLib := mustReadFile(t, filepath.Join(tempDir, "vendor", sharedStdlibStubCrateName, "lib.rs"))
-	if !strings.Contains(sharedLib, "pub struct GoTime") {
-		t.Fatalf("shared stdlib helper crate should define exported GoTime once, got:\n%s", sharedLib)
+	if !strings.Contains(sharedLib, "pub struct GoChannel") {
+		t.Fatalf("shared stdlib helper crate should define exported GoChannel once, got:\n%s", sharedLib)
 	}
 
 	for _, importPath := range []string{"example.com/mainmod/clock", "example.com/mainmod/consume"} {
 		crateName := RustCrateNameForGoImportPath(importPath)
 		libRS := mustReadFile(t, filepath.Join(tempDir, "vendor", crateName, "lib.rs"))
 		if strings.Contains(libRS, `include!("__go2rust_helpers.rs");`) {
-			t.Fatalf("%s should use shared GoTime instead of a package-local helper include, got:\n%s", crateName, libRS)
+			t.Fatalf("%s should use shared GoChannel instead of a package-local helper include, got:\n%s", crateName, libRS)
 		}
 		if !strings.Contains(libRS, "pub use go2rust_stdlib_stubs::*;") {
 			t.Fatalf("%s should re-export shared stdlib helpers, got:\n%s", crateName, libRS)
@@ -3769,8 +3874,8 @@ func main() {
 				continue
 			}
 			code := mustReadFile(t, filepath.Join(tempDir, "vendor", crateName, entry.Name()))
-			if strings.Contains(code, "struct GoTime") {
-				t.Fatalf("%s/%s should not define a crate-local GoTime, got:\n%s", crateName, entry.Name(), code)
+			if strings.Contains(code, "struct GoChannel") {
+				t.Fatalf("%s/%s should not define a crate-local GoChannel, got:\n%s", crateName, entry.Name(), code)
 			}
 		}
 	}
@@ -3818,7 +3923,7 @@ func main() {
 	if strings.Contains(normalizeRS, "use crate::*;") {
 		t.Fatalf("module should not glob-import crate root and shadow termlist type with termlist module, got:\n%s", normalizeRS)
 	}
-	if !strings.Contains(normalizeRS, "use crate::{__go_type_name};") {
+	if !strings.Contains(withoutGoSliceUses(normalizeRS), "use crate::{__go_type_name};") {
 		t.Fatalf("module should import only the needed crate-root helper, got:\n%s", normalizeRS)
 	}
 	if !strings.Contains(normalizeRS, "pub terms: Rc<RefCell<Option<termlist>>>") {
@@ -3901,7 +4006,7 @@ func main() {
 	if strings.Contains(typexprRS, "use crate::{go_type_name};") {
 		t.Fatalf("module should not import a helper name that collides with its own function, got:\n%s", typexprRS)
 	}
-	if !strings.Contains(typexprRS, "use crate::{__go_type_name};") {
+	if !strings.Contains(withoutGoSliceUses(typexprRS), "use crate::{__go_type_name};") {
 		t.Fatalf("module should import the internal type-name helper, got:\n%s", typexprRS)
 	}
 	if !strings.Contains(typexprRS, "pub fn go_type_name(") {
@@ -3954,7 +4059,9 @@ func main() {}
 	}
 }
 
-func TestCrossFileNamedMapZeroValueImportsBTreeMap(t *testing.T) {
+// The zero value of a named map declared in another file is the named nil
+// map, and the use site imports BTreeMap whenever it names it.
+func TestCrossFileNamedMapZeroValueIsTheNamedNilMap(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
 
@@ -3987,8 +4094,8 @@ func main() {}
 
 	useRS := mustReadFile(t, filepath.Join(tempDir, "use.rs"))
 	wantInitializers := []string{
-		"Some(objset(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i32>>>>::new())))))",
-		"Some(crate::defs::objset(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i32>>>>::new())))))",
+		"Some(objset(Rc::new(RefCell::new(None))))",
+		"Some(crate::defs::objset(Rc::new(RefCell::new(None))))",
 	}
 	foundInitializer := false
 	for _, want := range wantInitializers {
@@ -4000,8 +4107,8 @@ func main() {}
 	if !foundInitializer {
 		t.Fatalf("cross-file named map zero value should construct the named map wrapper, got:\n%s", useRS)
 	}
-	if !strings.Contains(useRS, "use std::collections::BTreeMap;") {
-		t.Fatalf("cross-file named map zero value should import BTreeMap at the use site, got:\n%s", useRS)
+	if strings.Contains(useRS, "BTreeMap::") && !strings.Contains(useRS, "use std::collections::BTreeMap;") {
+		t.Fatalf("a use site naming BTreeMap should import it, got:\n%s", useRS)
 	}
 }
 
@@ -4036,10 +4143,10 @@ func main() {
 	}
 
 	methodsRS := mustReadFile(t, filepath.Join(tempDir, "methods.rs"))
-	if strings.Contains(methodsRS, "\nimpl flag {") {
+	if strings.Contains(methodsRS, "\nimpl flag_ {") {
 		t.Fatalf("cross-file method impl should not use the unqualified receiver type:\n%s", methodsRS)
 	}
-	if !strings.Contains(methodsRS, "impl crate::defs::flag {") {
+	if !strings.Contains(methodsRS, "impl crate::defs::flag_ {") {
 		t.Fatalf("cross-file method impl should qualify the receiver type's defining module:\n%s", methodsRS)
 	}
 }
@@ -4142,7 +4249,7 @@ func main() {
 	if !strings.Contains(defsRS, "impl Node for item") {
 		t.Fatalf("interface impl should use package-wide methods, including sibling-file methods:\n%s", defsRS)
 	}
-	if !strings.Contains(defsRS, "fn b(&self) -> i32") {
+	if !strings.Contains(defsRS, "fn b(&self) -> i64") {
 		t.Fatalf("interface impl should include sibling-file method in the trait impl:\n%s", defsRS)
 	}
 	if !strings.Contains(defsRS, "self.b()") && !strings.Contains(defsRS, "item::b(self)") {
@@ -4273,8 +4380,10 @@ func lang(v version) bool {
 	if !strings.Contains(mainRS, "impl PartialEq for version") {
 		t.Fatalf("concurrent comparable struct should get custom PartialEq, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "__left.as_ref() == __right.as_ref()") {
-		t.Fatalf("custom PartialEq should compare locked field values by reference, got:\n%s", mainRS)
+	// Each side is read under its own lock, so two values that share a
+	// field's cell do not lock one mutex twice.
+	if !strings.Contains(mainRS, "let __left = { self.minor.lock().unwrap().as_ref().cloned() }; let __right = { other.minor.lock().unwrap().as_ref().cloned() }; __left == __right") {
+		t.Fatalf("custom PartialEq should compare field values read one lock at a time, got:\n%s", mainRS)
 	}
 	if strings.Contains(mainRS, "let __tmp_x = (*{ let __field = (*v.lock().unwrap().as_ref().unwrap()).minor.clone(); __field }.lock().unwrap().as_ref().unwrap());") {
 		t.Fatalf("string selector comparison should not move String out of a shared reference, got:\n%s", mainRS)
@@ -4400,7 +4509,7 @@ func start() {
 	}
 }
 
-func TestConcurrentNamedTypeOverNamedScalarGlobalZeroPreservesInnerName(t *testing.T) {
+func TestConcurrentNamedTypeOverNamedScalarGlobalZeroMatchesItsNewtype(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
 
@@ -4423,12 +4532,13 @@ func start() {
 		t.Fatalf("Generate() error = %v", err)
 	}
 
+	// atPos has Pos's underlying type, int, and its newtype stores the int.
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if strings.Contains(mainRS, "atPos(Arc::new(Mutex::new(Some(0))))") {
-		t.Fatalf("named type over named scalar zero value should not erase inner named type, got:\n%s", mainRS)
+	if !strings.Contains(mainRS, "pub struct atPos(pub Arc<Mutex<Option<i64>>>);") {
+		t.Fatalf("a named type over a named scalar should store the number, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "atPos(Arc::new(Mutex::new(Some(Pos(") {
-		t.Fatalf("named type over named scalar zero value should wrap the inner named zero value, got:\n%s", mainRS)
+	if !strings.Contains(mainRS, "atPos(Arc::new(Mutex::new(Some(0))))") || strings.Contains(mainRS, "atPos(Arc::new(Mutex::new(Some(Pos(") {
+		t.Fatalf("the zero value of a named type over a named scalar should be its newtype over the number 0, got:\n%s", mainRS)
 	}
 }
 
@@ -4538,7 +4648,7 @@ func (c Code) String() string {
 	if strings.Contains(mainRS, "c.lock().unwrap()") {
 		t.Fatalf("type-definition method body should translate receiver uses through self, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "(*self.0.lock().unwrap().as_ref().unwrap()) as i32") {
+	if !strings.Contains(mainRS, "{ let __named_value = (*self.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64") {
 		t.Fatalf("type-definition receiver conversion should use self.0, got:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, "(*self.0.lock().unwrap().as_ref().unwrap()).clone()") {
@@ -4621,7 +4731,7 @@ func use(xs Items, s uint) Items {
 	if strings.Contains(mainRS, "Arc::new(Mutex::new(None::<Items>)).shift") {
 		t.Fatalf("named-slice nil conversion receiver should call the method on an Items value, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "Items(Arc::new(Mutex::new(None::<Vec<i32>>))).shift") {
+	if !strings.Contains(mainRS, "Items(Arc::new(Mutex::new(None::<Vec<i64>>))).shift") {
 		t.Fatalf("named-slice nil conversion receiver should construct the named slice value, got:\n%s", mainRS)
 	}
 }
@@ -4697,12 +4807,12 @@ func (c Code) Check() bool {
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
 	for _, want := range []string{
-		"impl PartialEq<i32> for Code",
-		"impl PartialOrd<i32> for Code",
-		"impl PartialEq<Code> for i32",
-		"impl PartialOrd<Code> for i32",
-		"impl std::ops::Add<i32> for Code",
-		"impl std::ops::Add<Code> for i32",
+		"impl PartialEq<i64> for Code",
+		"impl PartialOrd<i64> for Code",
+		"impl PartialEq<Code> for i64",
+		"impl PartialOrd<Code> for i64",
+		"impl std::ops::Add<i64> for Code",
+		"impl std::ops::Add<Code> for i64",
 		"impl std::ops::Sub for Code",
 	} {
 		if !strings.Contains(mainRS, want) {
@@ -5291,7 +5401,9 @@ func main() {}
 
 const alphaMarker = "pub(crate) fn __go_init_all()"
 
-var alphaValue = 2
+var alphaValue = alphaSeed()
+
+func alphaSeed() int { return 2 }
 `)
 	writeTestFile(t, filepath.Join(tempDir, "beta.go"), `package main
 
@@ -5331,6 +5443,9 @@ var gammaValue = 4
 	}
 
 	alphaRS := mustReadFile(t, filepath.Join(tempDir, "alpha.rs"))
+	if calls := strings.Count(alphaRS, "= Some(alpha_seed());"); calls != 1 {
+		t.Fatalf("expected one call to the global initializer alphaSeed, got %d:\n%s", calls, alphaRS)
+	}
 	if !strings.Contains(alphaRS, "pub(crate) fn __go_init_all_alpha()") {
 		t.Fatalf("alpha module should rename its init helper, got:\n%s", alphaRS)
 	}
@@ -6813,13 +6928,13 @@ func searchLineInfos(a []lineInfo, x int) int {
 	}
 
 	rust, _, _ := TranspileWithMapping(file, fset, typeInfo, map[string]string{"cmp": "cmp", "slices": "slices"})
-	if strings.Contains(rust, "cmp::compare::<i32>({ let __field =") {
+	if strings.Contains(rust, "cmp::compare::<i64>({ let __field =") {
 		t.Fatalf("source-mapped ordered selector argument should pass the raw field value, not the field handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "cmp::compare::<i32>({ let __selector_holder =") {
+	if !strings.Contains(rust, "cmp::compare::<i64>({ let __selector_holder =") {
 		t.Fatalf("source-mapped ordered selector argument should unwrap through an owned selector value:\n%s", rust)
 	}
-	compareStart := strings.Index(rust, "cmp::compare::<i32>")
+	compareStart := strings.Index(rust, "cmp::compare::<i64>")
 	if compareStart < 0 {
 		t.Fatalf("source-mapped ordered call should emit cmp::compare:\n%s", rust)
 	}
@@ -6874,9 +6989,18 @@ func CompareComments(a, b *CommentGroup) int {
 	if strings.Contains(rust, "cmp::compare::<Pos>({ let __recv = a.clone()") {
 		t.Fatalf("source-mapped ordered call should pass the raw method result, not the result handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".pos().borrow().as_ref().unwrap()).clone()") &&
-		!strings.Contains(rust, ".pos().lock().unwrap().as_ref().unwrap()).clone()") {
-		t.Fatalf("source-mapped ordered call should unwrap method results before comparing:\n%s", rust)
+	// Each operand of the comparison unwraps its own method result.
+	start := strings.Index(rust, "cmp::compare::<Pos>(")
+	if start < 0 {
+		t.Fatalf("missing the Pos comparison:\n%s", rust)
+	}
+	compare := rust[start:]
+	if end := strings.Index(compare, "\n"); end >= 0 {
+		compare = compare[:end]
+	}
+	if strings.Count(compare, ".pos(); __result }.borrow().as_ref().unwrap()).clone()")+
+		strings.Count(compare, ".pos(); __result }.lock().unwrap().as_ref().unwrap()).clone()") != 2 {
+		t.Fatalf("source-mapped ordered call should unwrap both method results before comparing:\n%s", rust)
 	}
 	if strings.Contains(rust, "cmp::compare::<String>(import_comment(a.clone()),") {
 		t.Fatalf("source-mapped ordered call should pass the raw function result, not the result handle:\n%s", rust)
@@ -7311,11 +7435,26 @@ var _ sync.Mutex
 	if err := loader.typeCheckLocalPackage(mainPkg, loader.projectImporter()); err != nil {
 		t.Fatalf("typeCheckLocalPackage(main) error = %v", err)
 	}
-	SetSourceStdlibReachable(loader.computeSourceStdlibReachable())
+	reachable := loader.computeSourceStdlibReachable()
+	SetSourceStdlibReachable(reachable)
 
-	rust, _, _ := TranspileWithMapping(condFile, fset, &TypeInfo{info: syncPkg.TypesInfo, pkg: syncPkg.Types}, map[string]string{"sync": "sync"})
+	typeInfo := &TypeInfo{info: syncPkg.TypesInfo, pkg: syncPkg.Types}
+	modules := []string{"mutex", "cond"}
+	imports := packageSiblingItemImports(syncPkg.Syntax, modules, typeInfo)
+	if strings.Contains(strings.Join(imports["cond"], ", "), "Locker") {
+		t.Fatalf("pruned Locker still imported by cond: %v", imports["cond"])
+	}
+
+	rust, _, _ := TranspileWithMapping(condFile, fset, typeInfo, map[string]string{"sync": "sync"})
 	if strings.Contains(rust, "impl Locker for noCopy") {
 		t.Fatalf("pruned cross-file local interface should not get an impl block:\n%s", rust)
+	}
+
+	reachable[syncPkg.Types.Scope().Lookup("Locker")] = true
+	SetSourceStdlibReachable(reachable)
+	imports = packageSiblingItemImports(syncPkg.Syntax, modules, typeInfo)
+	if !strings.Contains(strings.Join(imports["cond"], ", "), "Locker") {
+		t.Fatalf("reachable Locker missing from cond imports: %v", imports["cond"])
 	}
 }
 
@@ -7945,5 +8084,82 @@ func main() {
 	// interface handle; cloning the GoPtr enum mismatches the return type.
 	if !strings.Contains(mainRS, "v.borrow()") {
 		t.Fatalf("deref of a GoPtr-to-interface should read the pointee via .borrow() and rewrap, got:\n%s", mainRS)
+	}
+}
+
+// A map keyed by an interface of the package uses the key type written next
+// to the interface's trait, in the interface's own file. A file in another
+// module that holds such a map imports that key type. And the trait of an
+// interface that embeds another one comes with adapters that spell out every
+// method of the embedded interface, so the types in those signatures are
+// imported too. go/types, translated from source, needed both: its objMap is
+// keyed by Object, declared in object.go, and its dependency interface embeds
+// Object, whose Type method returns a Type, declared in type.go.
+func TestSiblingImportsCoverInterfaceMapKeysAndEmbeddedMethods(t *testing.T) {
+	fset := token.NewFileSet()
+	parse := func(name, src string) *ast.File {
+		file, err := parser.ParseFile(fset, name, src, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		return file
+	}
+	typeFile := parse("type.go", `package p
+
+type Type interface{ String() string }
+`)
+	objectFile := parse("object.go", `package p
+
+type Object interface{ Type() Type }
+`)
+	checkFile := parse("check.go", `package p
+
+type checker struct{ objMap map[Object]int }
+`)
+	orderFile := parse("initorder.go", `package p
+
+type dependency interface {
+	Object
+	isDependency()
+}
+`)
+	files := []*ast.File{typeFile, objectFile, checkFile, orderFile}
+	typeInfo, err := NewTypeInfoWithImporter("example.com/p", files, fset, nil)
+	if err != nil {
+		t.Fatalf("NewTypeInfoWithImporter() error = %v", err)
+	}
+	prevCtx := GetTranspileContext()
+	SetTranspileContext(&TranspileContext{
+		Package:        NewPackageState(),
+		PackageMapping: map[string]string{"example.com/p": "example_com_p"},
+	})
+	defer SetTranspileContext(prevCtx)
+
+	imports := packageSiblingItemImports(files, []string{"r#type", "object", "check", "initorder"}, typeInfo)
+	joined := func(module string) string { return strings.Join(imports[module], " ") }
+	if got := joined("check"); !strings.Contains(got, "GoObjectInterfaceKey") {
+		t.Errorf("check.go holds a map keyed by Object, so it must import GoObjectInterfaceKey; got %q", got)
+	}
+	if got := joined("initorder"); !strings.Contains(got, "Type") {
+		t.Errorf("initorder.go's adapters for the embedded Object spell out Type() Type, so it must import Type; got %q", got)
+	}
+	if got := joined("object"); strings.Contains(got, "InterfaceKey") {
+		t.Errorf("object.go holds no map; got %q", got)
+	}
+}
+
+// Outside a Go module go list resolves no package ".", so the program's
+// files themselves name its package; inside one the directory does.
+func TestPackageLoadPatternsOutsideAModuleNameTheFiles(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "main.go")
+	writeTestFile(t, file, "package main\n\nfunc main() {}\n")
+	pg := NewProjectGenerator([]string{file})
+	if got := pg.packageLoadPatterns(); len(got) != 1 || got[0] != "main.go" {
+		t.Fatalf("outside a module the patterns should be the files, got %v", got)
+	}
+	writeTestFile(t, filepath.Join(dir, "go.mod"), "module probe\n\ngo 1.22\n")
+	if got := pg.packageLoadPatterns(); len(got) != 1 || got[0] != "." {
+		t.Fatalf("inside a module the pattern should be the directory, got %v", got)
 	}
 }

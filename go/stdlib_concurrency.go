@@ -163,13 +163,19 @@ var syncStdlibFunctions = map[string]bool{
 	"bytes.Buffer":   true,
 
 	// sort - Sorting is synchronous
-	"sort.Ints":        true,
-	"sort.Strings":     true,
-	"sort.Float64s":    true,
-	"sort.Sort":        true,
-	"sort.Slice":       true,
-	"sort.SliceStable": true,
-	"sort.Search":      true,
+	"sort.Ints":           true,
+	"sort.Strings":        true,
+	"sort.Float64s":       true,
+	"sort.Sort":           true,
+	"sort.Stable":         true,
+	"sort.IsSorted":       true,
+	"sort.Reverse":        true,
+	"sort.Slice":          true,
+	"sort.SliceStable":    true,
+	"sort.Search":         true,
+	"sort.SearchInts":     true,
+	"sort.SearchFloat64s": true,
+	"sort.SearchStrings":  true,
 
 	// slices - Generic slice helpers are synchronous
 	"slices.Contains":       true,
@@ -222,6 +228,38 @@ var syncStdlibFunctions = map[string]bool{
 	"regexp.Match":            true,
 }
 
+// syncStdlibPackages are packages none of whose functions start a goroutine
+// or hand user data to one. A call into them does not make the program
+// concurrent, whether or not syncStdlibFunctions lists the function.
+// strings.TrimPrefix or unicode.IsLetter made every value of a program
+// with no goroutine an Arc<Mutex<>>.
+var syncStdlibPackages = map[string]bool{
+	"cmp":                   true,
+	"container/heap":        true,
+	"container/list":        true,
+	"container/ring":        true,
+	"errors":                true,
+	"fmt":                   true,
+	"internal/bytealg":      true,
+	"internal/filepathlite": true,
+	"internal/stringslite":  true,
+	"io/fs":                 true,
+	"maps":                  true,
+	"math":                  true,
+	"math/bits":             true,
+	"math/cmplx":            true,
+	"os":                    true,
+	"path":                  true,
+	"path/filepath":         true,
+	"slices":                true,
+	"sort":                  true,
+	"strconv":               true,
+	"strings":               true,
+	"unicode":               true,
+	"unicode/utf16":         true,
+	"unicode/utf8":          true,
+}
+
 // isAsyncStdlibFunction checks if a function call might spawn goroutines
 func isAsyncStdlibFunction(pkgName, funcName string) bool {
 	// Check the fully qualified name
@@ -233,12 +271,15 @@ func isAsyncStdlibFunction(pkgName, funcName string) bool {
 	}
 
 	// If it's explicitly marked as sync, it's safe
-	if syncStdlibFunctions[fullName] {
+	if syncStdlibFunctions[fullName] || syncStdlibPackages[pkgName] {
 		return false
 	}
 
-	// For unknown stdlib functions, be conservative and assume they might be async
-	// This handles cases where we haven't catalogued every function
+	// Unknown stdlib functions remain conservative. The async list is not
+	// exhaustive: runtime.SetFinalizer and context.AfterFunc, for example, run
+	// user callbacks in their own goroutines. Pure packages belong in
+	// syncStdlibPackages above so every synchronous function is covered without
+	// maintaining a per-function list.
 	return isStdlibPackage(pkgName)
 }
 

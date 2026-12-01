@@ -2,15 +2,20 @@
 [workspace]
 members = [
     ".",
-    "vendor/cmp",
     "vendor/go2rust_stdlib_stubs",
     "vendor/go_token",
     "vendor/internal_abi",
+    "vendor/internal_bytealg",
     "vendor/internal_race",
+    "vendor/internal_stringslite",
     "vendor/internal_sync",
-    "vendor/slices",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/strconv",
     "vendor/sync",
     "vendor/sync_atomic",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
 ]
 
 [package]
@@ -22,13 +27,21 @@ edition = "2021"
 name = "source_stdlib_go_token_fileset"
 path = "main.rs"
 
+[profile.dev]
+overflow-checks = false
+
 [dependencies]
-cmp = { path = "vendor/cmp" }
 go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
 go_token = { path = "vendor/go_token" }
 internal_abi = { path = "vendor/internal_abi" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
 internal_race = { path = "vendor/internal_race" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
 internal_sync = { path = "vendor/internal_sync" }
-slices = { path = "vendor/slices" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+strconv = { path = "vendor/strconv" }
 sync = { path = "vendor/sync" }
 sync_atomic = { path = "vendor/sync_atomic" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

@@ -1,0 +1,11 @@
+[package]
+name = "pointer_string_reads_pointee_again_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pointer_string_reads_pointee_again_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

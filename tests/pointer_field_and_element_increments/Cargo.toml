@@ -1,0 +1,11 @@
+[package]
+name = "pointer_field_and_element_increments"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pointer_field_and_element_increments"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
