@@ -27,6 +27,12 @@ type server struct {
 
 func run(f func(string) string, s string) string { return f(s) }
 
+func opAndArg() (Op, int) { return func(a, b int) int { return a + b }, 5 }
+
+type counter struct{ n int }
+
+func (o Op) Scale(c *counter) { c.n = o(c.n, c.n) }
+
 func main() {
 	add := Op(func(a, b int) int { return a + b })
 	f := add.Apply
@@ -47,10 +53,20 @@ func main() {
 
 	var ap Applier = add
 	applyIt := ap.Apply
-	fmt.Println(ap.Apply(2, 5), applyIt(3, 3))
+	// ap holds a copy of add's function: assigning add again changes
+	// neither ap nor the method value taken from it.
+	add = func(a, b int) int { return a + b }
+	fmt.Println(ap.Apply(2, 5), applyIt(3, 3), add(2, 5))
 	ops := []func(int, int) int{add.Apply, Op(func(a, b int) int { return a - b }).Apply}
 	for _, op := range ops {
 		fmt.Print(op(9, 4), " ")
 	}
 	fmt.Println()
+	// A call's results passed to a method expression of Op, and a pointer
+	// to a slice element passed to Op's method.
+	fmt.Println(Op.Twice(opAndArg()) + 1)
+	cs := []counter{{3}, {4}}
+	Op.Scale(add, &cs[1])
+	add.Scale(&cs[0])
+	fmt.Println(cs)
 }

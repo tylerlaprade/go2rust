@@ -9742,13 +9742,21 @@ func writeFunctionTypeAliasMethodSignature(out *strings.Builder, fn *ast.FuncDec
 	out.WriteString("    fn ")
 	out.WriteString(rustMethodName(fn))
 	out.WriteString("(&self")
+	// The parameters are written as the impl writes them, a pointer to a
+	// slice element as a GoPtr included, so the two signatures agree.
 	if fn.Type.Params != nil {
+		paramIndex := 0
 		for _, field := range fn.Type.Params.List {
+			if len(field.Names) == 0 {
+				out.WriteString(", ")
+				writeFuncDeclParam(out, fn, paramIndex, fmt.Sprintf("__arg%d", paramIndex), field.Type, false)
+				paramIndex++
+				continue
+			}
 			for _, name := range field.Names {
 				out.WriteString(", ")
-				out.WriteString(RustLocalIdent(name.Name))
-				out.WriteString(": ")
-				out.WriteString(GoTypeToRustParam(field.Type))
+				writeFuncDeclParam(out, fn, paramIndex, name.Name, field.Type, false)
+				paramIndex++
 			}
 		}
 	}

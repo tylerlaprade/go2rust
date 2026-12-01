@@ -3387,8 +3387,10 @@ func NewConfig(importer importerFunc) *types.Config {
 	if strings.Contains(rust, "Option<Rc<RefCell<Option<go_types::Package>>>>") {
 		t.Fatalf("function-type alias wrapper should not double-wrap imported interface pointer returns:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new(importerFuncAsgo_types_Importer(importer.clone())) as Box<dyn go_types::Importer") {
-		t.Fatalf("function-type alias field should box the wrapper around the function handle:\n%s", rust)
+	// Go copies the function value into the interface, so the wrapper holds
+	// a cell of its own, not importer's (review on #603).
+	if !strings.Contains(rust, "Box::new(importerFuncAsgo_types_Importer(Rc::new(RefCell::new({ let __func_value = (*importer.borrow()).clone(); __func_value })))) as Box<dyn go_types::Importer") {
+		t.Fatalf("function-type alias field should box the wrapper around a copy of the function:\n%s", rust)
 	}
 }
 

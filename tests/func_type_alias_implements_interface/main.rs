@@ -830,5 +830,5 @@ fn main() {
     go_install_panic_exit();
     let mut c = make_counter();
     let mut c = Rc::new(RefCell::new(GoFuncValue::go_func_value(&c)));
-    println!("{}", format!("{}", run_speaker(Rc::new(RefCell::new(Some(Box::new(counterAsSpeaker(c.clone())) as Box<dyn Speaker>))))));
+    println!("{}", format!("{}", run_speaker(Rc::new(RefCell::new(Some({ let __arg_value = Box::new(counterAsSpeaker(Rc::new(RefCell::new({ let __func_value = (*c.borrow()).clone(); __func_value })))) as Box<dyn Speaker>; __arg_value }))))));
 }

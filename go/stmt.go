@@ -3615,7 +3615,11 @@ func writeFunctionTypeAliasWrappedReturn(out *strings.Builder, result ast.Expr, 
 	out.WriteString("As")
 	out.WriteString(ifaceName)
 	out.WriteString("(")
-	if ident, ok := result.(*ast.Ident); ok {
+	if ident, ok := result.(*ast.Ident); ok && !isCurrentReceiverIdent(ident) && funcValueExprIsStorage(ident) {
+		// A copy of the func value, as Go returns: a closure that assigns
+		// the variable later doesn't change the returned interface.
+		writeFuncValueFreshCell(out, ident)
+	} else if ident, ok := result.(*ast.Ident); ok {
 		if isCurrentReceiverIdent(ident) {
 			out.WriteString(currentReceiverRustName())
 			out.WriteString(".clone()")

@@ -20,6 +20,12 @@ type Named interface{ String() string }
 
 type Outer struct{ R }
 
+type Counter struct{ n int }
+
+func (r R) Bump(c *Counter) { c.n += r.n }
+
+func pair() (R, int) { return R{3}, 4 }
+
 func main() {
 	r := R{2}
 	fmt.Println(R.Times(r, 3))
@@ -33,4 +39,13 @@ func main() {
 	fmt.Println(Outer.Times(o, 2), strings.ToUpper(R.String(o.R)))
 	(*Outer).Add(&o, 1)
 	fmt.Println(o.n)
+	// A pointer to a slice element passed on to the method, and a call's
+	// two results passed as the receiver and the argument.
+	cs := []Counter{{1}, {2}}
+	r.Bump(&cs[0])
+	R.Bump(r, &cs[1])
+	x := R.Times(pair()) + 1
+	if R.Times(pair()) > x-2 {
+		fmt.Println(cs, x, f(pair()), strings.Repeat("*", R.Times(pair())))
+	}
 }

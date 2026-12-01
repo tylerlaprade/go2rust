@@ -208,6 +208,7 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 			unparenTypeDeclarations(pkg.Syntax)
 		}
 	}
+	pl.rewriteMainMethodExpressionCalls()
 	pl.monomorphizeMainPackage()
 	// The packages the stdlib generic copies import are collected there,
 	// after the loop above.

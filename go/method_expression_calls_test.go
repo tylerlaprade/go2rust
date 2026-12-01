@@ -1,6 +1,10 @@
 package main
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"strings"
 	"testing"
 )
@@ -55,5 +59,92 @@ func main() {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)
 		}
+	}
+}
+
+// A method expression called directly is the method call it names, so the
+// loader writes it as one; a call whose receiver argument has another type,
+// or that passes one call's results, stays a call of the function.
+func TestMethodExpressionCallsAreWrittenAsMethodCalls(t *testing.T) {
+	src := `package main
+
+import "fmt"
+
+type R struct{ n int }
+
+func (r R) Times(a int) int { return r.n * a }
+
+func (r *R) Add(a int) { r.n += a }
+
+func (r R) String() string { return "R" }
+
+type Named interface{ String() string }
+
+func pair() (R, int) { return R{1}, 2 }
+
+func main() {
+	r := R{2}
+	_ = R.Times(r, 3)
+	(*R).Add(&r, 5)
+	var n Named = r
+	_ = fmt.Stringer.String(n)
+	_ = Named.String(n)
+	_ = R.Times(pair())
+}
+`
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "main.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ti, err := NewTypeInfo([]*ast.File{file}, fset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if _, ok := call.Fun.(*ast.SelectorExpr); !ok {
+			return true
+		}
+		before := types.ExprString(call)
+		if fun, args, ok := methodExpressionCallAsMethodCall(ti.info, call); ok {
+			got = append(got, before+" => "+types.ExprString(&ast.CallExpr{Fun: fun, Args: args}))
+		}
+		return true
+	})
+	want := []string{
+		"R.Times(r, 3) => r.Times(3)",
+		"(*R).Add(&r, 5) => (&r).Add(5)",
+		"Named.String(n) => n.String()",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A function value called with one call's results, in an expression,
+// binds the results first and passes each one (review on #603).
+func TestFunctionValueCallExpandsAMultiResultArgument(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type R struct{ n int }
+
+func (r R) Times(a int) int { return r.n * a }
+
+func pair() (R, int) { return R{3}, 4 }
+
+func main() {
+	f := R.Times
+	x := f(pair()) + 1
+	y := R.Times(pair()) + 1
+	_, _ = x, y
+}
+`)
+	if strings.Count(rust, "let (__multi_arg_0, __multi_arg_1) = pair(); (__f)(") != 2 {
+		t.Fatalf("both calls should pass pair's two results as two arguments:\n%s", rust)
 	}
 }

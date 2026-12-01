@@ -5530,6 +5530,12 @@ func functionTypeAliasNameFromTypes(typ types.Type) (string, bool) {
 // handle is cloned; for other expressions the value is computed and cloned
 // out of its wrapper.
 func writeFunctionTypeAliasInnerValue(out *strings.Builder, arg ast.Expr) {
+	// Go copies the func value into the interface, so a later assignment
+	// to the variable or field doesn't change what the interface calls.
+	if funcValueExprIsStorage(arg) {
+		writeFuncValueFreshCell(out, arg)
+		return
+	}
 	if ident, ok := arg.(*ast.Ident); ok {
 		out.WriteString(RustIdentForUse(ident))
 		out.WriteString(".clone()")
@@ -27708,6 +27714,15 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				}
 			}
 			boxType := functionBoxTypeForCallTarget(ident)
+			if _, _, _, ok := singleMultiResultCallArgument(call); ok {
+				// f(pair()): the function value is read first, then
+				// pair's results are passed as f's arguments.
+				out.WriteString("{ ")
+				writeFuncValueBinding(out, varName, boxType)
+				writeBoundFuncCallWithExpandedMultiResultArg(out, call)
+				out.WriteString(" }")
+				return
+			}
 			if closureVariableCallShouldUseMultiline(call) {
 				indent := currentLineIndent(out)
 				out.WriteString("{\n")
@@ -27734,7 +27749,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		sig, _ := methodExpressionSignature(sel)
 		out.WriteString("{ let __f = ")
 		writeMethodExpressionValueBox(out, sel, sig)
-		out.WriteString("; (__f)")
+		out.WriteString("; ")
+		if writeBoundFuncCallWithExpandedMultiResultArg(out, call) {
+			out.WriteString(" }")
+			return
+		}
+		out.WriteString("(__f)")
 		closureCallSuffix = " }"
 	} else {
 		// Complex expression for the function (e.g., function returning a function)
@@ -28489,6 +28509,28 @@ func writeExpandedMultiResultArgBinding(out *strings.Builder, inner *ast.CallExp
 	out.WriteString(") = ")
 	TranspileExpression(out, inner)
 	out.WriteString("; ")
+}
+
+// writeBoundFuncCallWithExpandedMultiResultArg calls the function value the
+// block has bound to __f with the results of call's sole argument, a call
+// with as many results as __f has parameters: R.Times(pair()) or
+// f(pair()). It reports false, writing nothing, for any other call.
+func writeBoundFuncCallWithExpandedMultiResultArg(out *strings.Builder, call *ast.CallExpr) bool {
+	inner, outerSig, innerSig, ok := singleMultiResultCallArgument(call)
+	if !ok {
+		return false
+	}
+	writeExpandedMultiResultArgBinding(out, inner, innerSig.Results())
+	out.WriteString("(__f)(")
+	params := outerSig.Params()
+	for i := 0; i < params.Len(); i++ {
+		if i > 0 {
+			out.WriteString(", ")
+		}
+		writeExpandedMultiResultArgSlot(out, inner, i, params.At(i).Type())
+	}
+	out.WriteString(")")
+	return true
 }
 
 func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, index int, expected types.Type) {
