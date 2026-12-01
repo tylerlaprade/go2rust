@@ -306,6 +306,77 @@ func writeNamedScalarLiteralValue(out *strings.Builder, lit *ast.BasicLit) bool 
 	return true
 }
 
+// writeNamedBoolConstantValue writes true or false given a defined bool
+// type of this package, as writeNamedScalarLiteralValue writes a string or
+// float literal given one: the newtype around the value (#386). true and
+// false are identifiers, not basic literals, so the literal path missed
+// them.
+func writeNamedBoolConstantValue(out *strings.Builder, ident *ast.Ident) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || ident == nil || (ident.Name != "true" && ident.Name != "false") {
+		return false
+	}
+	if obj, ok := typeInfo.info.Uses[ident].(*types.Const); !ok || obj.Parent() != types.Universe {
+		return false
+	}
+	typ := typeInfo.GetType(ident)
+	if !anyFormatTypeIsLocalNamedBasic(typ) {
+		return false
+	}
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok {
+		return false
+	}
+	if basic, ok := named.Underlying().(*types.Basic); !ok || basic.Info()&types.IsBoolean == 0 {
+		return false
+	}
+	out.WriteString(goTypesNamedTypeToRust(named))
+	out.WriteString("(")
+	WriteWrapperPrefix(out)
+	out.WriteString(ident.Name)
+	WriteWrapperSuffix(out)
+	out.WriteString(")")
+	return true
+}
+
+// writeNamedBoolConstantForExpected writes a bool constant, true or a
+// constant of a bool type, given the defined bool type named of this
+// package, in the newtype: a named constant by its name, true, false and
+// other constant expressions by their value. Written as an expression the
+// constant would carry a newtype of its own (writeNamedBoolConstantValue),
+// and the slot wraps it once more.
+func writeNamedBoolConstantForExpected(out *strings.Builder, value ast.Expr, named *types.Named) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || named == nil || !anyFormatTypeIsLocalNamedBasic(named) {
+		return false
+	}
+	if basic, ok := named.Underlying().(*types.Basic); !ok || basic.Info()&types.IsBoolean == 0 {
+		return false
+	}
+	tv, ok := typeInfo.info.Types[value]
+	if !ok || tv.Value == nil || tv.Value.Kind() != constant.Bool {
+		return false
+	}
+	// A constant is written by its name, which holds the bare bool; true
+	// and false, and a constant expression such as !on, by their value.
+	inner := strconv.FormatBool(constant.BoolVal(tv.Value))
+	if ident, ok := unwrapParens(value).(*ast.Ident); ok && !isPredeclaredBoolConstant(ident) {
+		switch {
+		case isLocalConstantIdent(ident):
+			inner = RustIdentForUse(ident)
+		case isConstIdent(ident):
+			inner = rustConstName(ident.Name)
+		}
+	}
+	out.WriteString(goTypesNamedTypeToRust(named))
+	out.WriteString("(")
+	WriteWrapperPrefix(out)
+	out.WriteString(inner)
+	WriteWrapperSuffix(out)
+	out.WriteString(")")
+	return true
+}
+
 // writeNamedFloatValueForExpected writes a value for a slot of a named
 // float type from a constant or from a float expression of another type.
 func writeNamedFloatValueForExpected(out *strings.Builder, value ast.Expr, named *types.Named) bool {

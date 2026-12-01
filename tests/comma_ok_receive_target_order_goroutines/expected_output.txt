@@ -1,0 +1,3 @@
+map[x:7] map[] true
+map[] map[y:8] true
+map[z:9] true

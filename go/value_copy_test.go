@@ -113,11 +113,12 @@ func main() {
 	_ = n
 }
 `)
-	// The copy of a Node copies pos and keeps the cells of the fields Go
-	// shares: the pointer, the slice and the map.
+	// The copy of a Node copies pos and keeps the cells of the pointer and
+	// the map. The slice gets a cell of its own holding a copy of the
+	// header, which shares the array.
 	for _, want := range []string{
 		"self.p.clone()",
-		"self.tags.clone()",
+		"{ let __guard = self.tags.borrow(); Rc::new(RefCell::new((*__guard).clone())) }",
 		"self.m.clone()",
 		"(*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone())",
 	} {
@@ -219,8 +220,8 @@ func TestStoringAndReadingAStructCopiesIt(t *testing.T) {
 		`m["a"] = p`:             "let __map_value = { let __owned = p.borrow().as_ref().unwrap().__go_value_clone();",
 		`got := m["a"]`:          ".map(|__v| __v.borrow().as_ref().unwrap().__go_value_clone())",
 		"var shape Shape = r":    "(*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Shape>",
-		"c := *q":                "let mut c = Rc::new(RefCell::new(Some({ let __v = (*q.borrow().as_ref().unwrap()).clone(); __v }.__go_value_clone())));",
-		"d = *q":                 "{ let new_val = { let __v = (*q.borrow().as_ref().unwrap()).clone(); __v }.__go_value_clone(); *d.borrow_mut() = Some(new_val); }",
+		"c := *q":                "let mut c = Rc::new(RefCell::new(Some({ let __v = (*q.borrow().as_ref().unwrap()).__go_value_clone(); __v })));",
+		"d = *q":                 "{ let new_val = { let __v = (*q.borrow().as_ref().unwrap()).__go_value_clone(); __v }; *d.borrow_mut() = Some(new_val); }",
 		"e = s[0]":               "{ let new_val = (*s.borrow().as_ref().unwrap())[(0) as usize].clone().__go_value_clone(); *e.borrow_mut() = Some(new_val); }",
 		"append(dst, s...)":      ".iter().map(|__go_elem| __go_elem.__go_value_clone()).collect();",
 		"copy(copied, s)":        "(*copied.borrow_mut().as_mut().unwrap())[_i] = _src[_i].__go_value_clone();",
@@ -311,7 +312,7 @@ func TestRangeAndMapReadsCopyTheValue(t *testing.T) {
 		`n, ok := counts["a"]`:       "Some(v) => (Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone()))), true), None => (Rc::new(RefCell::new(Some(0))), false)",
 		`l, ok = lists["a"]`:         "Some(v) => (v.clone(), true), None => (Default::default(), false) } }; l = __tmp_0;",
 		`pp, ok := ptrs["a"]`:        "let (mut pp, mut ok) = { let __map_holder = ptrs.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&\"a\".to_string())) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true)",
-		`f, ok := reg.byName["a"]`:   ".clone().get(&\"a\".to_string()) { /* MAP_COMMA_OK */ Some(v) => (Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().__go_value_clone()))), true)",
+		`f, ok := reg.byName["a"]`:   "let __map_holder = (*reg.borrow().as_ref().unwrap()).by_name.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&\"a\".to_string())) { /* MAP_COMMA_OK */ Some(v) => (Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().__go_value_clone()))), true)",
 		"the map's cell is not kept": "*r.borrow_mut() = __moved_tmp_0;",
 	} {
 		if !strings.Contains(rust, want) {
@@ -468,7 +469,7 @@ func StoreAndCopy[T any](c C[T], value T) C[T] {
 	}
 }
 
-func TestGenericStructFunctionTypeArgumentUsesCloneableFieldProxy(t *testing.T) {
+func TestGenericStructFunctionTypeArgumentCopiesTheClosure(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
 type C[T any] struct { V T }
@@ -481,14 +482,16 @@ func main() {
 `)
 
 	for _, want := range []string{
-		"impl<R: 'static> GoTypeParamFieldClone for Box<dyn FnMut() -> R>",
-		"go_fn_field_target::<std::cell::RefCell<Option<Self>>>",
-		"go_register_fn_field_target(copy_key, proxy_data, &copy, &target);",
+		"GoTypeParamFieldClone for std::rc::Rc<dyn Fn($($arg),*) -> R>",
+		"std::rc::Rc::new(std::cell::RefCell::new(field.borrow().clone()))",
 		"<T as GoTypeParamFieldClone>::go_type_param_field_clone(&self.v)",
 	} {
 		if !strings.Contains(rust, want) {
-			t.Fatalf("function-valued type arguments should copy through an independent forwarding field, missing %q:\n%s", want, rust)
+			t.Fatalf("function-valued type arguments should copy into a field cell of their own, missing %q:\n%s", want, rust)
 		}
+	}
+	if strings.Contains(rust, "go_register_fn_field_target") {
+		t.Fatalf("a func value is a shared closure; its copy needs no forwarding registry:\n%s", rust)
 	}
 }
 
@@ -608,13 +611,13 @@ func main() {
 }
 `)
 
-	const mapHandle = "Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i32>>>>>>>"
+	const mapHandle = "Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>"
 	shared := "({ let val = counts.clone(); let guard = val.borrow(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<" + mapHandle + ">().expect(\"type assertion failed\").clone() } else { panic!(\"type assertion on nil interface\") } })"
 	for what, want := range map[string]string{
 		"a short declaration": "let mut m = " + shared + ";",
 		"a var declaration":   "let mut c = " + shared + ";",
 		"len of an assertion": shared,
-		"printing a slice":    "format_slice(&({ let val = list.clone(); let guard = val.borrow(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<Rc<RefCell<Option<Vec<i32>>>>>().expect(\"type assertion failed\").clone() }",
+		"printing a slice":    "format_slice(&({ let val = list.clone(); let guard = val.borrow(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>().expect(\"type assertion failed\").clone() }",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("%s: missing %q", what, want)
@@ -643,7 +646,7 @@ func main() {
 	if !strings.Contains(rust, "let mut n: Rc<RefCell<Option<Numbers>>> = Rc::new(RefCell::new(Some(Numbers(") {
 		t.Fatalf("var n Numbers should be built as a Numbers value:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let mut s: Rc<RefCell<Option<Vec<i32>>>> = ({ let val = x.clone();") {
+	if !strings.Contains(rust, "let mut s: Rc<RefCell<Option<Vec<i64>>>> = ({ let val = x.clone();") {
 		t.Fatalf("var s []int should keep the interface's slice handle:\n%s", rust)
 	}
 }
@@ -688,11 +691,14 @@ func main() {
 	_, _, _, _, _, _, _ = g, h, ok, k, e, f, ok2
 }
 `)
-	handle := "Rc<RefCell<Option<Box<dyn FnMut() -> ()>>>>"
+	handle := "Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>"
 	for _, want := range []string{
 		"let mut g = ({ let val = x.clone(); let guard = val.borrow(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<" + handle + ">()",
 		"if let Some(typed_val) = any_val.downcast_ref::<" + handle + ">() {\n                (typed_val.clone(), true)",
-		"{ let new_val = ({ let val = x.clone();",
+		"{ let __func_value = GoFuncValue::go_func_value(&(({",
+		// g is a variable of its own: a copy of the func value, which
+		// later assignments to g do not write into the interface value.
+		"let mut g = Rc::new(RefCell::new(GoFuncValue::go_func_value(&g)));",
 		"any_val.downcast_ref::<" + handle + ">().expect(\"type assertion failed\").clone()",
 		"match __seq_guard.as_ref().expect(\"nil []any in type assertion\")[__idx].downcast_ref::<" + handle + ">() {",
 	} {
@@ -700,7 +706,7 @@ func main() {
 			t.Fatalf("expected %q:\n%s", want, rust)
 		}
 	}
-	if strings.Contains(rust, "downcast_ref::<Box<dyn FnMut() -> ()>>()") {
+	if strings.Contains(rust, "downcast_ref::<Rc<dyn Fn() -> ()>>()") {
 		t.Fatalf("no assertion should downcast to the closure box:\n%s", rust)
 	}
 }
@@ -737,5 +743,46 @@ func main() {
 	}
 	if strings.Contains(rust, "show(val.clone())") {
 		t.Fatalf("the range value must not be passed as a cloned reference:\n%s", rust)
+	}
+}
+
+// A dereference read as a value is a Go copy wherever it is used: as an
+// argument, a result and an element. One that a selector reads through is
+// not a value, so a pointer method called on (*a) runs on *a (DEV-236).
+func TestDereferenceValueIsACopy(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type P struct{ N int }
+
+func bump(p P) P { p.N++; return p }
+
+func get(p *P) P { return *p }
+
+func (p *P) Inc() { p.N++ }
+
+func main() {
+	a := &P{N: 1}
+	r := bump(*a)
+	list := []P{*a}
+	(*a).Inc()
+	_, _ = r, list
+	_ = get(a)
+}
+`)
+	for _, want := range []string{
+		"bump(Rc::new(RefCell::new(Some({ let __v = (*a.borrow().as_ref().unwrap()).__go_value_clone(); __v }))))",
+		"{ let __v = (*p.borrow().as_ref().unwrap()).__go_value_clone(); __v }",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	// The receiver of (*a).Inc() is *a's Clone, which shares its field
+	// cells, not the Go copy.
+	if !strings.Contains(rust, "({ let __v = (*a.borrow().as_ref().unwrap()).clone(); __v }).inc();") {
+		t.Errorf("(*a).Inc() must not run on a copy")
+	}
+	if t.Failed() {
+		t.Logf("generated Rust:\n%s", rust)
 	}
 }

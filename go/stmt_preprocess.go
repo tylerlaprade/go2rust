@@ -517,3 +517,93 @@ func (sp *StatementPreprocessor) GetCaptureRenames(stmt ast.Stmt) map[string]str
 	}
 	return nil
 }
+
+// closuresSharingCaptures returns the captured variables of a statement that
+// two or more of its function literals use, as in
+// "return func() { c++ }, func() { c = 0 }". The statement clones each
+// captured variable once, and a move closure takes that clone, so each of the
+// literals needs a clone of its own.
+func closuresSharingCaptures(info *CaptureInfo) map[string]bool {
+	if info == nil || len(info.Closures) < 2 {
+		return nil
+	}
+	uses := make(map[string]int)
+	for _, closure := range info.Closures {
+		for name := range capturedVarsForFuncLit(closure) {
+			if _, cloned := info.CapturedVars[name]; cloned {
+				uses[name]++
+			}
+		}
+	}
+	shared := make(map[string]bool)
+	for name, count := range uses {
+		if count > 1 {
+			shared[name] = true
+		}
+	}
+	if len(shared) == 0 {
+		return nil
+	}
+	return shared
+}
+
+// capturesUsedOutsideClosures are the captured variables of the statement
+// that it also uses outside its function literals, as c in
+// c.timer = time.AfterFunc(d, func() { c.stop() }): a literal moves the
+// clone it captures, and the assignment then writes through the clone.
+func capturesUsedOutsideClosures(info *CaptureInfo, stmt ast.Stmt) map[string]bool {
+	if info == nil || stmt == nil || len(info.CapturedVars) == 0 {
+		return nil
+	}
+	var used map[string]bool
+	var visit func(node ast.Node) bool
+	visit = func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.SelectorExpr:
+			// x.f uses x, not a variable named f.
+			ast.Inspect(n.X, visit)
+			return false
+		case *ast.KeyValueExpr:
+			// A struct literal's key is a field name.
+			ast.Inspect(n.Value, visit)
+			return false
+		case *ast.Ident:
+			if _, cloned := info.CapturedVars[n.Name]; cloned {
+				if used == nil {
+					used = make(map[string]bool)
+				}
+				used[n.Name] = true
+			}
+		}
+		return true
+	}
+	ast.Inspect(stmt, visit)
+	return used
+}
+
+// pushSiblingClosureCaptureClones makes each function literal of the
+// statement clone the captured variables it shares with another literal of
+// the statement, or that the statement uses outside its literals. It returns
+// the function that restores the previous setting.
+func pushSiblingClosureCaptureClones(info *CaptureInfo, stmt ast.Stmt) func() {
+	names := closuresSharingCaptures(info)
+	for name := range capturesUsedOutsideClosures(info, stmt) {
+		if names == nil {
+			names = make(map[string]bool)
+		}
+		names[name] = true
+	}
+	if len(names) == 0 {
+		return func() {}
+	}
+	prevForce := forceInnerFuncLitCaptureClones
+	prevNames := forceInnerFuncLitCaptureCloneNames
+	forceInnerFuncLitCaptureClones = true
+	forceInnerFuncLitCaptureCloneNames = mergeForcedInnerFuncLitCaptureCloneNames(prevForce, prevNames, names)
+	return func() {
+		forceInnerFuncLitCaptureClones = prevForce
+		forceInnerFuncLitCaptureCloneNames = prevNames
+	}
+}

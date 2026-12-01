@@ -12,6 +12,7 @@ members = [
     "vendor/go_types",
     "vendor/go_version",
     "vendor/internal_abi",
+    "vendor/internal_bisect",
     "vendor/internal_buildcfg",
     "vendor/internal_bytealg",
     "vendor/internal_cpu",
@@ -23,6 +24,7 @@ members = [
     "vendor/internal_goversion",
     "vendor/internal_stringslite",
     "vendor/internal_types_errors",
+    "vendor/io",
     "vendor/math",
     "vendor/math_big",
     "vendor/math_bits",
@@ -45,6 +47,9 @@ edition = "2021"
 name = "stdlib_interface_map_value_assignment"
 path = "main.rs"
 
+[profile.dev]
+overflow-checks = false
+
 [dependencies]
 bytes = { path = "vendor/bytes" }
 cmp = { path = "vendor/cmp" }
@@ -56,6 +61,7 @@ go_token = { path = "vendor/go_token" }
 go_types = { path = "vendor/go_types" }
 go_version = { path = "vendor/go_version" }
 internal_abi = { path = "vendor/internal_abi" }
+internal_bisect = { path = "vendor/internal_bisect" }
 internal_buildcfg = { path = "vendor/internal_buildcfg" }
 internal_bytealg = { path = "vendor/internal_bytealg" }
 internal_cpu = { path = "vendor/internal_cpu" }
@@ -67,6 +73,7 @@ internal_gover = { path = "vendor/internal_gover" }
 internal_goversion = { path = "vendor/internal_goversion" }
 internal_stringslite = { path = "vendor/internal_stringslite" }
 internal_types_errors = { path = "vendor/internal_types_errors" }
+io = { path = "vendor/io" }
 math = { path = "vendor/math" }
 math_big = { path = "vendor/math_big" }
 math_bits = { path = "vendor/math_bits" }

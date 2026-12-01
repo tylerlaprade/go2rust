@@ -55,7 +55,86 @@ func expandedFormat(call *ast.CallExpr, formatIndex int) (string, bool) {
 	if !namedScalarArgsUseDisplay(format, call.Args[formatIndex+1:]) {
 		return "", false
 	}
+	if !compositeArgsUseDisplay(format, call.Args[formatIndex+1:]) {
+		return "", false
+	}
 	return format, true
+}
+
+// compositeArgsUseDisplay reports whether every slice, array, map or struct
+// argument is formatted with %v, %s, %d, %T or %p. Those print the value as
+// Println does, or its type or address. Any other verb, such as %x of a
+// [3]int, applies to each element or field, which the Rust format does not
+// do: format!("{:x}", ...) of the printed text did not compile. A []byte or
+// [N]byte is left out, since %x of its bytes is written while translating.
+func compositeArgsUseDisplay(quoted string, args []ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return true
+	}
+	var verbs []byte
+	parsed := false
+	for index, arg := range args {
+		if !formatArgIsComposite(typeInfo.GetType(arg)) {
+			continue
+		}
+		if !parsed {
+			format, err := strconv.Unquote(quoted)
+			if err != nil {
+				return false
+			}
+			var ok bool
+			if verbs, ok = formatVerbsInOrder(format); !ok {
+				return false
+			}
+			parsed = true
+		}
+		if index >= len(verbs) || strings.IndexByte("vsdTp", verbs[index]) < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func formatArgIsComposite(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	var elem types.Type
+	switch t := typ.Underlying().(type) {
+	case *types.Slice:
+		elem = t.Elem()
+	case *types.Array:
+		elem = t.Elem()
+	case *types.Map, *types.Struct:
+		return true
+	default:
+		return false
+	}
+	basic, ok := types.Unalias(elem).Underlying().(*types.Basic)
+	return !ok || basic.Kind() != types.Byte
+}
+
+// formatVerbsInOrder returns the verb of each argument of format, in order.
+// A format with an argument index or a * width is not read.
+func formatVerbsInOrder(format string) ([]byte, bool) {
+	var verbs []byte
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			continue
+		}
+		i++
+		for i < len(format) && strings.IndexByte("+-# 0123456789.", format[i]) >= 0 {
+			i++
+		}
+		if i >= len(format) || format[i] == '[' || format[i] == '*' {
+			return nil, false
+		}
+		if format[i] != '%' {
+			verbs = append(verbs, format[i])
+		}
+	}
+	return verbs, true
 }
 
 // namedScalarArgsUseDisplay reports whether every argument of a type the
@@ -222,6 +301,14 @@ func formatExpandsToRust(quoted string) bool {
 // true for f(format, args...), where the one argument is a []interface{}.
 // wraps is true for fmt.Errorf, where %w prints as %v.
 func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Expr, spread bool, wraps bool) {
+	if packageFormatsWithPlusV() {
+		// A format known only at run time prints with its own verbs: a
+		// %v in it, inside a String method a %+v calls, prints no field
+		// names (#330). go_sprintf writes %+v's field names itself.
+		NeedFormatPlusFlag()
+		out.WriteString("go_format_plus(false, || ")
+		defer out.WriteString(")")
+	}
 	if spread && len(args) == 1 {
 		NeedGoSprintfSpread()
 		out.WriteString("go_sprintf_spread(&")
@@ -241,6 +328,9 @@ func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Ex
 		for i, arg := range args {
 			if i > 0 {
 				out.WriteString(", ")
+			}
+			if writeRuntimeFormatNilArgument(out, arg) {
+				continue
 			}
 			if NeedsConcurrentWrapper() {
 				// Each argument reads its variable through a lock. Taken in
@@ -266,8 +356,9 @@ func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Ex
 // go_sprintf_spread, which takes the arguments as the []interface{} they
 // arrived in. anyFormatArms are the types the program puts in an interface
 // value; the ones with a String or an Error method are listed in
-// go_format_is_text.
-func generateGoSprintf(out *strings.Builder, spread bool, anyFormatArms map[string]anyFormatArm) {
+// go_format_is_text. nilAny says the program boxes a nil interface value as
+// GoNilAny, which go_sprintf takes for nil as it takes GoFormatNil.
+func generateGoSprintf(out *strings.Builder, spread bool, anyFormatArms map[string]anyFormatArm, nilAny bool) {
 	TrackImport("Any")
 	anyValue, anyBox := "dyn Any", "Box<dyn Any>"
 	sliceType, guard := "Rc<RefCell<Option<Vec<Box<dyn Any>>>>>", "args.borrow()"
@@ -280,9 +371,19 @@ func generateGoSprintf(out *strings.Builder, spread bool, anyFormatArms map[stri
 		bytesHandle, bytesGuard = "Arc<Mutex<Option<Vec<u8>>>>", ".lock().unwrap()"
 	}
 	trackWrapperImports()
-	replace := strings.NewReplacer("GO_ANY_VALUE", anyValue, "GO_ANY_BOX", anyBox, "GO_BYTES_HANDLE", bytesHandle, "GO_BYTES_GUARD", bytesGuard)
+	handleOpen, handleClose := "Rc<RefCell<Option<", ">>>"
+	if NeedsConcurrentWrapper() {
+		handleOpen = "Arc<Mutex<Option<"
+	}
+	nilAnyImport, nilAnyCheck := "", ""
+	if nilAny {
+		nilAnyImport, nilAnyCheck = ", GoNilAny", " || value.is::<GoNilAny>()"
+	}
+	replace := strings.NewReplacer("GO_ANY_VALUE", anyValue, "GO_ANY_BOX", anyBox, "GO_BYTES_HANDLE", bytesHandle, "GO_BYTES_GUARD", bytesGuard, "GO_HANDLE_OPEN", handleOpen, "GO_HANDLE_CLOSE", handleClose, "GO_NIL_ANY_IMPORT", nilAnyImport, "GO_NIL_ANY_CHECK", nilAnyCheck)
 	textTypes := make([]string, 0, len(anyFormatArms))
 	var namedBasicTypes []string
+	var fieldTypes []string
+	var elementTypes []string
 	for rustType, arm := range anyFormatArms {
 		if arm.text {
 			textTypes = append(textTypes, rustType)
@@ -290,9 +391,17 @@ func generateGoSprintf(out *strings.Builder, spread bool, anyFormatArms map[stri
 		if arm.namedBasic {
 			namedBasicTypes = append(namedBasicTypes, rustType)
 		}
+		if arm.fields {
+			fieldTypes = append(fieldTypes, rustType)
+		}
+		if arm.elements {
+			elementTypes = append(elementTypes, rustType)
+		}
 	}
+	sort.Strings(elementTypes)
 	sort.Strings(textTypes)
 	sort.Strings(namedBasicTypes)
+	sort.Strings(fieldTypes)
 	// go_format_is_text names the program's own types, so it stays where
 	// they are in scope. Its one name is one Go cannot declare.
 	out.WriteString(`
@@ -317,20 +426,51 @@ fn go_format_named_basic_value(__value: &` + anyValue + `) -> Option<` + anyBox 
 		out.WriteString("\n    if let Some(__v) = __value.downcast_ref::<" + rustType + ">() {\n        return Some(Box::new(" + inner.String() + "));\n    }")
 	}
 	out.WriteString("\n    None\n}\n")
+	// %+v of a struct is its Display asked for the alternate form, which
+	// writes the field names.
+	out.WriteString(`
+// value as %+v prints it, when it is a struct.
+fn go_format_fields_value(__value: &` + anyValue + `) -> Option<String> {`)
+	for _, rustType := range fieldTypes {
+		out.WriteString("\n    if let Some(__v) = __value.downcast_ref::<" + rustType + ">() {\n        return Some(format!(\"{:#}\", __v));\n    }")
+	}
+	out.WriteString("\n    None\n}\n")
+	// An array is boxed as the Rust array, whose length is part of its
+	// type, so each one the program formats is named here.
+	out.WriteString(`
+// The elements of value, boxed, when it is an array of basic values.
+fn go_format_elements(__value: &` + anyValue + `) -> Option<Vec<` + anyBox + `>> {`)
+	for _, rustType := range elementTypes {
+		out.WriteString("\n    if let Some(__v) = __value.downcast_ref::<" + rustType + ">() {\n        return Some(__v.iter().map(|__e| Box::new(__e.clone()) as " + anyBox + ").collect());\n    }")
+	}
+	out.WriteString("\n    None\n}\n")
 	// The rest is in a module of its own. The crate root, where helpers are
 	// written, imports every package-level variable and constant of the Go
 	// package, and Rust does not let a local name or a parameter be the
 	// name of one: a Go package with "var prefix" stopped the crate from
 	// compiling. The module imports only what it uses.
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
 	out.WriteString(`
+// A nil interface value passed to a format known only at run time. The
+// arguments are boxes, which cannot be nil themselves.
+#[allow(dead_code)]
+` + visibility + `struct GoFormatNil;
+`)
+	out.WriteString(replace.Replace(`
 #[allow(unused_imports)]
 mod __go_runtime_format {
-    use super::{format_any, __go_type_name, go_format_is_text, go_format_named_basic_value};
+    use super::{format_any, __go_type_name, go_format_is_text, go_format_named_basic_value, go_format_fields_value, go_format_elements, GoFormatNilGO_NIL_ANY_IMPORT};
     use std::any::Any;
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
-`)
+`))
+	if goSliceModeEnabled() {
+		out.WriteString("    #[allow(unused_imports)]\n    use super::{GoSlice, Vec};\n")
+	}
 	out.WriteString(replace.Replace(goSprintfFormatting))
 	out.WriteString(replace.Replace(strings.Replace(goSprintfEntry, "\nfn go_sprintf(", "\npub(super) fn go_sprintf(", 1)))
 	if spread {
@@ -728,6 +868,11 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &GO_ANY_VALUE) -> 
         };
     }
     signed!(i8, i16, i32, i64, isize);
+    // A rune taken from a range over a string can be a Rust char; it is a
+    // Go rune, an int32.
+    if let Some(v) = value.downcast_ref::<char>() {
+        return go_format_integer(&basic, verb, *v as i128);
+    }
     macro_rules! unsigned {
         ($($t:ty),*) => {
             $(if let Some(v) = value.downcast_ref::<$t>() {
@@ -769,6 +914,43 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &GO_ANY_VALUE) -> 
             return Some(format!("[{}]", items.join(" ")));
         }
     }
+    // A slice of strings, numbers or bools: the verb, with its width and
+    // flags, is applied to each element, between brackets, as fmt does
+    // (%q of []string is ["a" "b"]). An element the verb does not fit is
+    // reported in its place. A plain %v is left to Println's form below.
+    let plain_v = verb == 'v' && spec.width.is_none() && spec.precision.is_none() && !spec.plus && !spec.sharp && !spec.space;
+    macro_rules! basic_slice {
+        ($($t:ty),*) => {
+            $(if let Some(v) = value.downcast_ref::<GO_HANDLE_OPENVec<$t>GO_HANDLE_CLOSE>() {
+                if !plain_v && !sharp_v {
+                    let guard = vGO_BYTES_GUARD;
+                    let items: Vec<String> = guard.as_ref().map(|values| values.iter().map(|item| {
+                        let item: &GO_ANY_VALUE = item;
+                        go_format_argument(spec, verb, item).unwrap_or_else(|| format!("%!{}({})", verb, go_format_typed_value(spec, item)))
+                    }).collect()).unwrap_or_default();
+                    return Some(format!("[{}]", items.join(" ")));
+                }
+            })*
+        };
+    }
+    basic_slice!(String, i64, i32, i16, i8, u64, u32, u16, f64, f32, bool);
+    // An array of them the same way. An array of bytes is the text or the
+    // hex of those bytes for %s, %q, %x and %X, as a []byte is.
+    if !plain_v && !sharp_v {
+        if let Some(items) = go_format_elements(value) {
+            let bytes: Option<Vec<u8>> = items.iter().map(|item| item.downcast_ref::<u8>().copied()).collect();
+            if let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) {
+                if let Some(text) = go_format_bytes(spec, verb, &bytes) {
+                    return Some(text);
+                }
+            }
+            let items: Vec<String> = items.iter().map(|item| {
+                let item: &GO_ANY_VALUE = item.as_ref();
+                go_format_argument(spec, verb, item).unwrap_or_else(|| format!("%!{}({})", verb, go_format_typed_value(spec, item)))
+            }).collect();
+            return Some(format!("[{}]", items.join(" ")));
+        }
+    }
     // A value with a String or an Error method is the text that method
     // returns, for the verbs that print a string.
     if go_format_is_text(value) && !sharp_v && matches!(verb, 'v' | 's' | 'q' | 'x' | 'X') {
@@ -780,6 +962,11 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &GO_ANY_VALUE) -> 
     // Any other value prints as Println prints it, for a plain %v. fmt
     // applies a width, a precision, a flag or another verb to each field or
     // element, which is not done here. nil is one text.
+    if plus_v && spec.width.is_none() && spec.precision.is_none() && !spec.space {
+        if let Some(text) = go_format_fields_value(value) {
+            return Some(text);
+        }
+    }
     if verb == 'v' && !plus_v && !sharp_v {
         let text = format_any(value);
         if text == "<nil>" {
@@ -804,7 +991,13 @@ fn go_format_number(chars: &mut std::iter::Peekable<std::str::Chars>, args: &[GO
             None => return Err(()),
         };
         *next += 1;
-        // fmt takes any integer type here.
+        // fmt takes any integer type here, a defined one too, as the
+        // integer inside its newtype.
+        let __named_basic = go_format_named_basic_value(arg);
+        let arg: &GO_ANY_VALUE = match __named_basic.as_ref() {
+            Some(__inner) => __inner.as_ref(),
+            None => arg,
+        };
         let mut value: Option<i128> = None;
         macro_rules! integer {
             ($($t:ty),*) => {
@@ -835,10 +1028,19 @@ fn go_format_is_basic(value: &GO_ANY_VALUE) -> bool {
     is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, GO_BYTES_HANDLE)
 }
 
+// A nil interface value: the nil literal, or a nil interface value boxed as
+// the program boxes one.
+fn go_format_is_nil(value: &GO_ANY_VALUE) -> bool {
+    value.is::<GoFormatNil>()GO_NIL_ANY_CHECK
+}
+
 // An argument as fmt names it when it does not fit the format: type=value.
 // The value is written as %v writes it, with the width, the precision and
 // the flags of the verb that did not fit.
 fn go_format_typed_value(spec: &GoFormatSpec, value: &GO_ANY_VALUE) -> String {
+    if go_format_is_nil(value) {
+        return "<nil>".to_string();
+    }
     let text = go_format_argument(spec, go_format_plain_verb(value), value).unwrap_or_default();
     format!("{}={}", __go_type_name(value), text)
 }
@@ -931,6 +1133,16 @@ fn go_sprintf(format: &str, args: &[GO_ANY_BOX], wraps: bool) -> String {
         // In fmt.Errorf %w prints an error as %v does. A number, a string, a
         // bool or a []byte is not an error, and fmt reports the verb: once
         // for a scalar, and for each byte of a []byte.
+        // A nil interface value prints <nil> for %v and %T, and fmt reports
+        // any other verb.
+        if go_format_is_nil(arg.as_ref()) {
+            if matches!(verb, 'v' | 'T') {
+                out.push_str(&go_format_pad(&spec, "<nil>".to_string(), 0, true));
+            } else {
+                out.push_str(&format!("%!{}(<nil>)", verb));
+            }
+            continue;
+        }
         let verb = if verb == 'w' && wraps && !go_format_is_basic(arg.as_ref()) { 'v' } else { verb };
         match go_format_argument(&spec, verb, arg.as_ref()) {
             Some(text) => out.push_str(&text),
@@ -944,3 +1156,67 @@ fn go_sprintf(format: &str, args: &[GO_ANY_BOX], wraps: bool) -> String {
     out
 }
 `
+
+// writeRuntimeFormatNilArgument writes a format argument that can be a nil
+// interface value: the nil literal, or an interface-typed variable or field.
+// A nil one becomes a GoFormatNil box, which go_sprintf prints as fmt does;
+// the box of a value has no nil of its own.
+func writeRuntimeFormatNilArgument(out *strings.Builder, arg ast.Expr) bool {
+	anyBox := "Box<dyn Any>"
+	if NeedsConcurrentWrapper() {
+		anyBox = "Box<dyn Any + Send + Sync>"
+	}
+	if ident, ok := unwrapParens(arg).(*ast.Ident); ok && ident.Name == "nil" {
+		if typeInfo := GetTypeInfo(); typeInfo == nil || typeInfo.info == nil || typeInfo.GetObject(ident) == types.Universe.Lookup("nil") {
+			TrackImport("Any")
+			out.WriteString("Box::new(GoFormatNil) as ")
+			out.WriteString(anyBox)
+			return true
+		}
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	argType := typeInfo.GetType(arg)
+	if argType == nil {
+		return false
+	}
+	if _, isInterface := types.Unalias(argType).Underlying().(*types.Interface); !isInterface {
+		return false
+	}
+	if !runtimeFormatArgumentIsPure(arg) {
+		return false
+	}
+	nilIdent := ast.NewIdent("nil")
+	check := &ast.BinaryExpr{X: arg, Op: token.EQL, Y: nilIdent}
+	typeInfo.info.Types[check] = types.TypeAndValue{Type: types.Typ[types.Bool]}
+	typeInfo.info.Uses[nilIdent] = types.Universe.Lookup("nil")
+	typeInfo.info.Types[nilIdent] = types.TypeAndValue{Type: types.Typ[types.UntypedNil]}
+	TrackImport("Any")
+	out.WriteString("{ let __go_format_arg: ")
+	out.WriteString(anyBox)
+	out.WriteString(" = if ")
+	TranspileExpression(out, check)
+	out.WriteString(" { Box::new(GoFormatNil) } else { ")
+	if !writeLocalInterfaceDynamicValueBox(out, arg) {
+		writeVariadicPackedElementValue(out, arg, nil, nil, true)
+	}
+	out.WriteString(" }; __go_format_arg }")
+	return true
+}
+
+// runtimeFormatArgumentIsPure reports whether an argument can be read twice,
+// once to see whether it is nil and once for its value.
+func runtimeFormatArgumentIsPure(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return e.Name != "_"
+	case *ast.ParenExpr:
+		return runtimeFormatArgumentIsPure(e.X)
+	case *ast.SelectorExpr:
+		return runtimeFormatArgumentIsPure(e.X)
+	default:
+		return false
+	}
+}

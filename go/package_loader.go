@@ -16,14 +16,18 @@ import (
 
 // PackageLoader loads Go packages with full type information
 type PackageLoader struct {
-	workDir                     string
-	mainPkg                     *packages.Package
-	allPackages                 map[string]*packages.Package // import path -> package
-	packageMapping              map[string]string            // Go import -> Rust crate name
-	sourceStdlibPackages        map[string]bool              // stdlib packages selected for source transpilation
-	sourceStdlibDepsExpanded    map[string]bool              // selected stdlib packages whose imports were traversed as source deps
-	sourceStdlibReachable       map[types.Object]bool        // reachable source-stdlib objects computed for pruning
-	packageTypeModules          map[string]map[string]string // import path -> Go type name -> Rust module name
+	workDir                  string
+	mainPkg                  *packages.Package
+	allPackages              map[string]*packages.Package // import path -> package
+	packageMapping           map[string]string            // Go import -> Rust crate name
+	sourceStdlibPackages     map[string]bool              // stdlib packages selected for source transpilation
+	sourceStdlibDepsExpanded map[string]bool              // selected stdlib packages whose imports were traversed as source deps
+	sourceStdlibReachable    map[types.Object]bool        // reachable source-stdlib objects computed for pruning
+	packageTypeModules       map[string]map[string]string // import path -> Go type name -> Rust module name
+	helperBindingTypeRenames map[string]map[string]string // import path -> Go type name -> Rust type name (#335)
+	// programFormatsWithPlusV says a package of the program formats with
+	// %+v, so every package's structs learn the field-name form (#330).
+	programFormatsWithPlusV     bool
 	packageStates               map[string]*PackageState
 	sliceElemPtrReturnFuncNames map[string]sliceElemPtrReturnInfo
 	goPtrParamFuncNames         map[string]map[int]string
@@ -41,10 +45,58 @@ type PackageLoader struct {
 const sharedStdlibStubCrateName = "go2rust_stdlib_stubs"
 const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 
+// defaultSourceStdlibPackages are the standard-library packages a program
+// gets translated from their Go source without opting in. strconv returns
+// *NumError values that errors.As can find and parses and formats numbers
+// with Go's own algorithms; math and math/bits are Go's code, loaded with the
+// generic path in place of assembly (stdlibNoAsmOverlays); unicode and
+// unicode/utf8 carry Go's tables and rules instead of stubs. strings,
+// bytes, bufio and io are Go's code too, so a bufio.Scanner reads from a
+// strings.Reader through io.Reader as Go's does; internal/bytealg uses the
+// generic Go search the other architectures build (stdlibNoAsmOverlays).
+// cmp is Go's generic Compare, Less and Or; its stubs had no bodies, so
+// cmp.Compare panicked. container/list and container/ring are Go's linked
+// lists, whose stubs panicked too. time is Go's code over the clock and
+// timers of time_runtime.go, so a Duration is an int64 that prints as
+// 1h30m0s and Time formats and adds as in Go; internal/godebug and the
+// packages it imports read the GODEBUG settings time consults.
+// text/tabwriter is Go's elastic tabstops; its stub's methods panicked.
+// sort is Go's pdqsort, Search and Reverse over a sort.Interface; its stub's
+// SearchInts and the like panicked, and Reverse and IsSorted had no body.
+// container/heap is Go's heap over the program's own sort.Interface; its
+// stub's Push, Pop and Fix panicked. math/cmplx is Go's complex functions
+// over math; its stub's Abs and Sqrt panicked. context is Go's contexts over
+// time's timers and the native sync and sync/atomic: a canceled parent
+// cancels its children, and Err gives context.Canceled and
+// context.DeadlineExceeded themselves, which errors.Is matches.
 var defaultSourceStdlibPackages = map[string]bool{
+	"cmp":                   true,
+	"container/list":        true,
+	"container/ring":        true,
 	"path/filepath":         true,
 	"internal/filepathlite": true,
 	"internal/stringslite":  true,
+	"internal/bytealg":      true,
+	"math":                  true,
+	"math/bits":             true,
+	"strconv":               true,
+	"unicode":               true,
+	"unicode/utf8":          true,
+	"strings":               true,
+	"bytes":                 true,
+	"bufio":                 true,
+	"io":                    true,
+	"time":                  true,
+	"internal/godebug":      true,
+	"internal/bisect":       true,
+	"internal/godebugs":     true,
+	"text/tabwriter":        true,
+	"container/heap":        true,
+	"sort":                  true,
+	"math/cmplx":            true,
+	"regexp":                true,
+	"regexp/syntax":         true,
+	"context":               true,
 }
 
 // NewPackageLoader creates a new package loader
@@ -56,6 +108,7 @@ func NewPackageLoader(workDir string) *PackageLoader {
 		sourceStdlibPackages:        make(map[string]bool),
 		sourceStdlibDepsExpanded:    make(map[string]bool),
 		packageTypeModules:          make(map[string]map[string]string),
+		helperBindingTypeRenames:    make(map[string]map[string]string),
 		packageStates:               make(map[string]*PackageState),
 		sliceElemPtrReturnFuncNames: make(map[string]sliceElemPtrReturnInfo),
 		goPtrParamFuncNames:         make(map[string]map[int]string),
@@ -84,12 +137,33 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 		Dir:        pl.workDir,
 		Tests:      false,
 		BuildFlags: packageLoadBuildFlags(os.Getenv("GOFLAGS")),
+		Overlay:    stdlibNoAsmOverlay(),
 	}
 
 	// Load the packages
 	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
 		return fmt.Errorf("failed to load packages: %v", err)
+	}
+	// A standard-library package translated from source that calls slices
+	// or maps gets its copies of them in its source, and the program is
+	// loaded again so that every package sees that source (DEV-223).
+	if len(pkgs) > 0 {
+		if rewritten := stdlibPackagesWithGenericCopies(pkgs[0]); len(rewritten) > 0 {
+			reloadCfg := *cfg
+			reloadCfg.Overlay = map[string][]byte{}
+			for path, content := range cfg.Overlay {
+				reloadCfg.Overlay[path] = content
+			}
+			for path, content := range rewritten {
+				reloadCfg.Overlay[path] = content
+			}
+			if reloaded, err := packages.Load(&reloadCfg, patterns...); err == nil && len(reloaded) > 0 && !packagesHaveErrors(reloaded[0], rewritten) {
+				pkgs = reloaded
+			} else {
+				stdlibInlineDebugf("the program does not load with the copies: %v", err)
+			}
+		}
 	}
 
 	// Check for errors but continue
@@ -126,8 +200,94 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 	}
 
 	fmt.Fprintf(os.Stderr, "Loaded %d packages with full type information\n", len(pl.allPackages))
+	for _, pkg := range pl.allPackages {
+		// A program may name a variable nil, shadowing the predeclared nil.
+		if pkg != nil {
+			renameShadowingNilBindings(pkg.TypesInfo, pkg.Syntax)
+			renameLocalConstantsBoundAgain(pkg.TypesInfo, pkg.Syntax)
+			unparenTypeDeclarations(pkg.Syntax)
+		}
+	}
 	pl.monomorphizeMainPackage()
+	// The packages the stdlib generic copies import are collected there,
+	// after the loop above.
+	for _, pkg := range pl.allPackages {
+		if pkg != nil {
+			unparenTypeDeclarations(pkg.Syntax)
+		}
+	}
+	pl.rewriteMainGoSyntaxVerbs()
+	pl.rewriteMainPointerSlots()
+	pl.boxCapturedReboundVariables()
 	return nil
+}
+
+// rewriteMainGoSyntaxVerbs writes each %#v of the main package with a
+// helper written in Go; see gosyntax_verb.go.
+func (pl *PackageLoader) rewriteMainGoSyntaxVerbs() {
+	pkg := pl.mainPkg
+	if pkg == nil || pkg.Types == nil || pkg.TypesInfo == nil || len(pkg.Syntax) == 0 {
+		return
+	}
+	fileSet := pkg.Fset
+	if fileSet == nil {
+		fileSet = pl.fileSet
+	}
+	files, ti, ok := rewriteGoSyntaxVerbs(pkg.PkgPath, pkg.Syntax, fileSet, pkg.TypesInfo, pkg.Types, pl.projectImporter())
+	if !ok {
+		return
+	}
+	pkg.Syntax = files
+	pkg.Types = ti.pkg
+	pkg.TypesInfo = ti.info
+}
+
+// rewriteMainPointerSlots makes each **T of the main package a slot that
+// rebinds the pointer it points at; see pointer_slot.go.
+func (pl *PackageLoader) rewriteMainPointerSlots() {
+	pkg := pl.mainPkg
+	if pkg == nil || pkg.Types == nil || pkg.TypesInfo == nil || len(pkg.Syntax) == 0 {
+		return
+	}
+	fileSet := pkg.Fset
+	if fileSet == nil {
+		fileSet = pl.fileSet
+	}
+	imp := pl.projectImporter()
+	files, ok := rewritePointerSlots(pkg.PkgPath, pkg.Syntax, fileSet, pkg.TypesInfo, imp)
+	if !ok {
+		return
+	}
+	ti, err := NewTypeInfoWithImporter(pkg.PkgPath, files, fileSet, imp)
+	if err != nil || ti == nil {
+		pointerSlotDebugf("%s: the rewrite does not type-check: %v", pkg.PkgPath, err)
+		return
+	}
+	pkg.Syntax = files
+	pkg.Types = ti.pkg
+	pkg.TypesInfo = ti.info
+}
+
+// boxCapturedReboundVariables gives a cell to each pointer, map or channel
+// variable of the program's own packages that a closure captures and that is
+// assigned after the closure is made; see closure_box.go.
+func (pl *PackageLoader) boxCapturedReboundVariables() {
+	paths := make([]string, 0, len(pl.allPackages))
+	for path := range pl.allPackages {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		pkg := pl.allPackages[path]
+		if pkg == nil || pkg.TypesInfo == nil || pkg.Types == nil || isStdlibPackage(pkg.PkgPath) {
+			continue
+		}
+		fileSet := pkg.Fset
+		if fileSet == nil {
+			fileSet = pl.fileSet
+		}
+		boxCapturedReboundVariables(&TypeInfo{info: pkg.TypesInfo, pkg: pkg.Types}, fileSet, pkg.Syntax)
+	}
 }
 
 // monomorphizeMainPackage writes the main package's generic declarations
@@ -143,6 +303,9 @@ func (pl *PackageLoader) monomorphizeMainPackage() {
 		fileSet = pl.fileSet
 	}
 	imp := pl.projectImporter()
+	if pl.monomorphizeWithStdlibGenerics(pkg, fileSet, imp) {
+		return
+	}
 	files, ok := monomorphizeGenericsWith(pkg.PkgPath, pkg.Syntax, fileSet, imp)
 	if !ok {
 		return
@@ -154,6 +317,47 @@ func (pl *PackageLoader) monomorphizeMainPackage() {
 	pkg.Syntax = files
 	pkg.Types = ti.pkg
 	pkg.TypesInfo = ti.info
+}
+
+// monomorphizeWithStdlibGenerics copies the generic functions of slices,
+// maps and cmp that pkg calls into it (stdlib_generic_inline.go) and
+// monomorphizes the result, and reports whether it did. The packages the
+// copies import are collected as pkg's imports are.
+func (pl *PackageLoader) monomorphizeWithStdlibGenerics(pkg *packages.Package, fileSet *token.FileSet, imp *projectImporter) bool {
+	inlined, deps, ok := inlineStdlibGenerics(pkg, fileSet, imp)
+	if !ok {
+		return false
+	}
+	checkImp := stdlibInlineImporter{base: imp, deps: deps}
+	files, ok := monomorphizeGenericsWith(pkg.PkgPath, inlined, fileSet, checkImp)
+	if !ok {
+		stdlibInlineDebugf("%s: the copies do not monomorphize", pkg.PkgPath)
+		return false
+	}
+	ti, err := NewTypeInfoWithImporter(pkg.PkgPath, files, fileSet, checkImp)
+	if err != nil || ti == nil {
+		stdlibInlineDebugf("%s: the monomorphized copies do not type-check: %v", pkg.PkgPath, err)
+		return false
+	}
+	pkg.Syntax = files
+	pkg.Types = ti.pkg
+	pkg.TypesInfo = ti.info
+	paths := make([]string, 0, len(deps))
+	for path := range deps {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		if _, ok := pkg.Imports[path]; ok || !filesImportPath(files, path) {
+			continue
+		}
+		if pkg.Imports == nil {
+			pkg.Imports = map[string]*packages.Package{}
+		}
+		pkg.Imports[path] = deps[path]
+		pl.collectAllPackagesFrom(deps[path], false)
+	}
+	return true
 }
 
 func packageLoadBuildFlags(goFlags string) []string {
@@ -639,6 +843,13 @@ func (pl *PackageLoader) TranspileAll() error {
 	// helpers. The project generator ends this once the main package and
 	// the shared crate are written.
 	beginProgramAnyCases()
+	currentProgramAnyCases.runtimeOps = false
+	for pkgPath, pkg := range pl.allPackages {
+		if pkgPath != pl.mainPkg.PkgPath && pkg != nil && !isStdlibPackage(pkgPath) {
+			currentProgramAnyCases.runtimeOps = true
+			break
+		}
+	}
 
 	// Set the global type info from the main package
 	// This gives us access to all type information including imports
@@ -658,6 +869,7 @@ func (pl *PackageLoader) TranspileAll() error {
 	SetSourceStdlibReachable(pl.sourceStdlibReachable)
 	defer SetSourceStdlibReachable(prevSourceStdlibReachable)
 	pl.packageTypeModules = pl.collectPackageTypeModuleNames()
+	pl.collectHelperBindingTypeRenames()
 	SetSourceFunctionDeclsByFunc(pl.collectSourceFunctionDeclsByFunc())
 	pl.collectSliceElemPtrFacts()
 
@@ -668,10 +880,12 @@ func (pl *PackageLoader) TranspileAll() error {
 		if pkg != nil {
 			registerPackageMethodReceiverMutability(pkg.PkgPath, pkg.Syntax)
 			if pkg.TypesInfo != nil && pkg.Types != nil {
-				registerPackageMethodReceiverOriginalReceiver(pkg.PkgPath, pkg.Syntax, &TypeInfo{
+				pkgTypeInfo := &TypeInfo{
 					info: pkg.TypesInfo,
 					pkg:  pkg.Types,
-				})
+				}
+				registerPackageMethodReceiverOriginalReceiver(pkg.PkgPath, pkg.Syntax, pkgTypeInfo)
+				collectReceiverHandleMethods(pkg.Syntax, pkgTypeInfo)
 			}
 			if pkg.Types != nil {
 				allPackageTypes = append(allPackageTypes, pkg.Types)
@@ -797,16 +1011,31 @@ func (pl *PackageLoader) collectComparableStructTypesByPackage() map[string]map[
 			info: pkg.TypesInfo,
 			pkg:  pkg.Types,
 		}
+		comparesInterfaces := false
 		for _, file := range pkg.Syntax {
 			ast.Inspect(file, func(n ast.Node) bool {
+				if sw, ok := n.(*ast.SwitchStmt); ok && sw.Tag != nil && switchComparesInterfaceValues(pkg.TypesInfo, sw) {
+					comparesInterfaces = true
+				}
 				expr, ok := n.(*ast.BinaryExpr)
 				if !ok || expr.Op != token.EQL && expr.Op != token.NEQ {
 					return true
 				}
 				markComparableStructTypeByPackage(result, typeInfo.GetType(expr.X))
 				markComparableStructTypeByPackage(result, typeInfo.GetType(expr.Y))
+				if comparesInterfaceValues(pkg.TypesInfo, expr.X, expr.Y) {
+					comparesInterfaces = true
+				}
 				return true
 			})
+		}
+		if comparesInterfaces {
+			// The package compares interface values: each comparable struct
+			// it declares can be what they hold (#423).
+			if result[pkgPath] == nil {
+				result[pkgPath] = make(map[string]bool)
+			}
+			markBoxableComparableStructs(result[pkgPath], pkg.Types)
 		}
 	}
 	return result
@@ -969,6 +1198,31 @@ func (pl *PackageLoader) collectPackageTypeModuleNames() map[string]map[string]s
 	return typeModules
 }
 
+// collectHelperBindingTypeRenames records, before any package is written, the
+// renamed types of every package, so a dependent that infers a dependency's
+// type, as var saved = dep.New() for func New() count, writes it under the
+// name its declaration takes (#335).
+func (pl *PackageLoader) collectHelperBindingTypeRenames() {
+	for _, pkgPath := range pl.orderedAllPackagePaths() {
+		pkg := pl.allPackages[pkgPath]
+		if pkg == nil || len(pkg.Syntax) == 0 || pkg.TypesInfo == nil || pkg.Types == nil {
+			continue
+		}
+		recordHelperBindingTypeRenames(pl.helperBindingTypeRenames, pkg.Syntax, pkg.TypesInfo)
+		// A struct of one package can be printed with %+v by another, so
+		// one %+v anywhere gives every package's structs the field names.
+		if infoFormatsWithPlusV(pkg.TypesInfo) {
+			pl.programFormatsWithPlusV = true
+		}
+	}
+}
+
+// ProgramFormatsWithPlusV reports whether a package of the program formats
+// with %+v.
+func (pl *PackageLoader) ProgramFormatsWithPlusV() bool {
+	return pl.programFormatsWithPlusV
+}
+
 func (pl *PackageLoader) collectSliceElemPtrFacts() {
 	pl.withEachPackageTypeContext(func(pkg *packages.Package) {
 		registerSliceElemPtrFactsFromFiles(pkg.Syntax)
@@ -993,6 +1247,8 @@ func (pl *PackageLoader) withEachPackageTypeContext(fn func(*packages.Package)) 
 		pkgState := NewPackageState()
 		session := NewTranspileSession(pkgTypeInfo, pl.packageMapping)
 		session.PackageTypeModuleNames = pl.packageTypeModules
+		session.HelperBindingTypeRenames = pl.helperBindingTypeRenames
+		session.ProgramFormatsWithPlusV = pl.programFormatsWithPlusV
 		session.SliceElemPtrReturnFuncNames = pl.sliceElemPtrReturnFuncNames
 		session.GoPtrParamFuncNames = pl.goPtrParamFuncNames
 		session.GoPtrSlotParamFuncNames = pl.goPtrSlotParamFuncNames
@@ -1065,6 +1321,8 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 	pkgState.JsonDecodeSupportNeeded = packageNeedsJsonDecodeSupport(pkg.Syntax, pkgTypeInfo)
 	session := NewTranspileSession(pkgTypeInfo, pl.packageMapping)
 	session.PackageTypeModuleNames = pl.packageTypeModules
+	session.HelperBindingTypeRenames = pl.helperBindingTypeRenames
+	session.ProgramFormatsWithPlusV = pl.programFormatsWithPlusV
 	session.SliceElemPtrReturnFuncNames = pl.sliceElemPtrReturnFuncNames
 	session.GoPtrParamFuncNames = pl.goPtrParamFuncNames
 	session.GoPtrSlotParamFuncNames = pl.goPtrSlotParamFuncNames
@@ -1109,7 +1367,9 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 	}
 	pkgState.ImportedInterfaceImpls = packageAnalysis.importedInterfaceImpls
 	pkgState.ImportedPointerInterfaceImpls = packageAnalysis.importedPointerInterfaceImpls
-	pkgState.ExternalLocalInterfaceImpls = packageAnalysis.externalLocalInterfaceImpls(collectPackageInterfaceDecls(pkg.Syntax))
+	pkgInterfaces := collectPackageInterfaceDecls(pkg.Syntax)
+	pkgState.ExternalLocalInterfaceImpls = packageAnalysis.externalLocalInterfaceImpls(pkgInterfaces)
+	pkgState.ExternalLocalInterfaceImpls = mergeExternalLocalInterfaceImpls(pkgState.ExternalLocalInterfaceImpls, stubTypeInterfaceImpls(pkg.Types, pkgInterfaces, pl.allPackages))
 	registerPackageTypeModuleNames(pkgState, pkg.Syntax, moduleNamesByIndex)
 	registerPackageTypeFactsFromFiles(pkg.Syntax)
 	registerFunctionSignaturesFromFiles(pkg.Syntax)
@@ -1166,6 +1426,9 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 	cargoDependencyCrates := addGeneratedCrateDependencies(initDependencyCrates, crateName, pkgState.GeneratedCrateDependencies)
 
 	// Generate lib.rs
+	if goSliceModeEnabled() {
+		libRs.WriteString(goSliceVecMacro)
+	}
 	if helpersNeeded {
 		libRs.WriteString(fmt.Sprintf("include!(\"%s\");\n", packageHelperIncludeFile))
 	}
@@ -1179,7 +1442,7 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 			libRs.WriteString(fmt.Sprintf("pub use %s::*;\n", mod))
 		}
 	}
-	writeLibraryPackageInitAll(&libRs, initDependencyCrates, initModules, packageInitPlanForModules(pkg.Syntax, moduleNamesByIndex, pkgTypeInfo))
+	writeLibraryPackageInitAll(&libRs, initDependencyCrates, initModules, packageInitPlanForModules(pkg.Syntax, moduleNamesByIndex, pkgTypeInfo), stubIoEOFRegistration(pkg.PkgPath, pkgState))
 
 	// Write lib.rs
 	libRsPath := filepath.Join(outputDir, "lib.rs")
@@ -1197,6 +1460,7 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 			siblingImports = siblingItemImports[module.name]
 		}
 		rustCode := prefixExternalPackageModuleImports(module.rustCode, module.name, modules, helpers, siblingImports, siblingItemImports != nil)
+		rustCode = compactHomogeneousVecLiterals(rustCode, goSliceModeEnabled())
 		if err := os.WriteFile(module.path, []byte(rustCode), 0644); err != nil {
 			return fmt.Errorf("failed to write module %s: %v", module.name, err)
 		}
@@ -1230,7 +1494,7 @@ path = "lib.rs"
 			cargoToml += "num = \"0.4\"\n"
 		}
 		if needsSerdeJSON {
-			cargoToml += "serde_json = \"1\"\n"
+			cargoToml += "serde_json = { version = \"1\", features = [\"raw_value\"] }\n"
 		}
 		if needsGosyn {
 			cargoToml += "gosyn = \"0.2.9\"\n"
@@ -1271,10 +1535,11 @@ func prefixExternalPackageModuleImports(rustCode, selfModule string, moduleNames
 }
 
 func prefixSharedStdlibStubImport(rustCode string) string {
+	importLine := fmt.Sprintf("use %s::*;\n", sharedStdlibStubCrateName)
 	if strings.TrimSpace(rustCode) == "" {
-		return fmt.Sprintf("use %s::*;\n", sharedStdlibStubCrateName)
+		return importLine
 	}
-	return fmt.Sprintf("use %s::*;\n\n%s", sharedStdlibStubCrateName, rustCode)
+	return importLine + "\n" + rustCode
 }
 
 func addSharedStdlibStubCrateDependency(crateNames []string) []string {
@@ -1352,6 +1617,10 @@ func (pl *PackageLoader) GetPackageMapping() map[string]string {
 
 func (pl *PackageLoader) GetPackageTypeModuleNames() map[string]map[string]string {
 	return pl.packageTypeModules
+}
+
+func (pl *PackageLoader) GetHelperBindingTypeRenames() map[string]map[string]string {
+	return pl.helperBindingTypeRenames
 }
 
 func (pl *PackageLoader) GetSourceStdlibReachable() map[types.Object]bool {
