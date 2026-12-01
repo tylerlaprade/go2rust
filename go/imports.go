@@ -179,52 +179,53 @@ type HelperTracker struct {
 	needsAnyEqProbe bool
 	// needsAnyPointerFormatter says a run-time registration of a pointer
 	// type formats it with go_format_any_pointer.
-	needsAnyPointerFormatter   bool
-	needsEmbeddedOwnerRegistry bool
-	needsGoByteSequence        bool
-	needsGoInteger             bool
-	needsGoTimeRuntime         bool
-	needsGoChannelIdentity     bool
-	needsGoChannel             bool
-	needsGoSelectSend          bool
-	needsWaitGroup             bool
-	needsGoMutex               bool
-	needsGoRWMutex             bool
-	needsGoOnce                bool
-	needsGoAtomicPointer       bool
-	needsGoAtomicUpdate        bool // a sync/atomic read-modify-write with goroutines
-	needsGoTypeName            bool
-	needsGoFloatString         bool
-	needsGoDisplayValue        bool
-	needsGoComplexDisplay      bool // the program has complex numbers
-	needsGoFloatSliceDisplay   bool // a map holds []float64 or []float32 values
-	needsGoErrorChain          bool
-	needsGoErrorValueEq        bool
-	needsGoSprintf             bool
-	needsGoFmtScan             bool
-	needsGoSprintfSpread       bool
-	needsBase64                bool
-	needsSha256                bool
-	needsHexFormat             bool
-	needsStrconvFormat         bool
-	needsUrl                   bool
-	needsJsonEscape            bool
-	needsGoNilAny              bool
-	needsGoSliceAppendCopying  bool
-	needsGoFuncValue           bool
-	needsOsArgs                bool
-	needsSliceElemPtr          bool
-	needsGoTime                bool
-	needsGoTimer               bool
-	needsGoAfter               bool
-	needsGoTicker              bool
-	needsGoTick                bool
-	needsGoContext             bool
-	needsGoRand                bool
-	needsReflect               bool
-	needsGoHttpResponse        bool
-	needsGoPtrKey              bool
-	needsGoAnyPtrKey           bool
+	needsAnyPointerFormatter     bool
+	needsEmbeddedOwnerRegistry   bool
+	needsGoByteSequence          bool
+	needsGoInteger               bool
+	needsGoTimeRuntime           bool
+	needsGoChannelIdentity       bool
+	needsGoChannel               bool
+	needsGoSelectSend            bool
+	needsWaitGroup               bool
+	needsGoMutex                 bool
+	needsGoRWMutex               bool
+	needsGoOnce                  bool
+	needsGoAtomicPointer         bool
+	needsGoAtomicUpdate          bool // a sync/atomic read-modify-write with goroutines
+	needsGoTypeName              bool
+	needsGoFloatString           bool
+	needsGoDisplayValue          bool
+	needsGoComplexDisplay        bool // the program has complex numbers
+	needsGoFloatSliceDisplay     bool // a map holds []float64 or []float32 values
+	needsGoErrorChain            bool
+	needsGoErrorValueEq          bool
+	needsGoSprintf               bool
+	needsGoFmtScan               bool
+	needsGoSprintfSpread         bool
+	needsBase64                  bool
+	needsSha256                  bool
+	needsHexFormat               bool
+	needsStrconvFormat           bool
+	needsUrl                     bool
+	needsJsonEscape              bool
+	needsGoNilAny                bool
+	needsGoSliceAppendCopying    bool
+	needsGoSliceAppendInterfaces bool
+	needsGoFuncValue             bool
+	needsOsArgs                  bool
+	needsSliceElemPtr            bool
+	needsGoTime                  bool
+	needsGoTimer                 bool
+	needsGoAfter                 bool
+	needsGoTicker                bool
+	needsGoTick                  bool
+	needsGoContext               bool
+	needsGoRand                  bool
+	needsReflect                 bool
+	needsGoHttpResponse          bool
+	needsGoPtrKey                bool
+	needsGoAnyPtrKey             bool
 	// omitGoSlice is set on the copy that leaves out the helpers a shared
 	// stub crate provides; GoSlice is one of them.
 	omitGoSlice   bool
@@ -494,6 +495,10 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateGoSliceAppendCopying(&result)
 	}
 
+	if ht.needsGoSliceAppendInterfaces {
+		generateGoSliceAppendInterfaces(&result)
+	}
+
 	if ht.needsGoFuncValue {
 		generateGoFuncValue(&result)
 	}
@@ -755,6 +760,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsJsonEscape ||
 		ht.needsGoNilAny ||
 		ht.needsGoSliceAppendCopying ||
+		ht.needsGoSliceAppendInterfaces ||
 		ht.needsGoFuncValue ||
 		ht.needsSliceElemPtr ||
 		ht.needsGoTime ||
@@ -1021,6 +1027,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoSliceAppendCopying {
 		add("GoSliceAppendCopying")
+	}
+	if ht.needsGoSliceAppendInterfaces {
+		add("GoSliceAppendInterfaces")
 	}
 	if ht.needsGoFuncValue {
 		add("GoFuncValue")
@@ -6814,6 +6823,55 @@ func generateGoFloatStringHelper(out *strings.Builder, complexDisplay bool, floa
 // goNilAnyType is the payload of a bare Box<dyn Any> that holds a nil
 // interface value (see NeedGoNilAny).
 const goNilAnyType = "GoNilAny"
+
+func generateGoSliceAppendInterfaces(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	out.WriteString(`
+/// Go's append for a []any, whose elements have no Clone: in place while
+/// the slice has room, else into a new backing array holding __copy of the
+/// elements, so a full slice that shares its array with another one leaves
+/// that array as it was.
+`)
+	out.WriteString(visibility)
+	out.WriteString(`trait GoSliceAppendInterfaces<T> {
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> T);
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> T);
+}
+
+impl<T> GoSliceAppendInterfaces<T> for GoSlice<T>
+where
+    GoSlice<T>: GoSliceAppendBoxed<T>,
+{
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> T) {
+        if self.len() == self.capacity() {
+            go_slice_copy_into_own_array(self, &__copy);
+        }
+        GoSliceAppendBoxed::push(self, __value);
+    }
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> T) {
+        let __values = __values.into_boxed_values();
+        if self.len() + __values.len() > self.capacity() {
+            go_slice_copy_into_own_array(self, &__copy);
+        }
+        GoSliceAppendBoxed::extend(self, __values);
+    }
+}
+
+fn go_slice_copy_into_own_array<T>(__slice: &mut GoSlice<T>, __copy: &impl Fn(&T) -> T)
+where
+    GoSlice<T>: GoSliceAppendBoxed<T>,
+{
+    let mut __own = GoSlice::with_capacity(__slice.capacity());
+    for __elem in __slice.as_slice() {
+        GoSliceAppendBoxed::push(&mut __own, __copy(__elem));
+    }
+    *__slice = __own;
+}
+`)
+}
 
 func generateGoSliceAppendCopying(out *strings.Builder) {
 	visibility := ""

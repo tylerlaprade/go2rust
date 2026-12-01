@@ -1,0 +1,7 @@
+started
+9 9
+[9 7 3] [9 7]
+[9 7 3] [9 99]
+9 7 changed 
+[3 1 2] [1 2]
+[9 mid changed] [[9] [mid changed]]

@@ -756,6 +756,45 @@ fn format_any_variadic(slice: &Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) -> String
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct GoNilAny;
 
+/// Go's append for a []any, whose elements have no Clone: in place while
+/// the slice has room, else into a new backing array holding __copy of the
+/// elements, so a full slice that shares its array with another one leaves
+/// that array as it was.
+trait GoSliceAppendInterfaces<T> {
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> T);
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> T);
+}
+
+impl<T> GoSliceAppendInterfaces<T> for GoSlice<T>
+where
+    GoSlice<T>: GoSliceAppendBoxed<T>,
+{
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> T) {
+        if self.len() == self.capacity() {
+            go_slice_copy_into_own_array(self, &__copy);
+        }
+        GoSliceAppendBoxed::push(self, __value);
+    }
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> T) {
+        let __values = __values.into_boxed_values();
+        if self.len() + __values.len() > self.capacity() {
+            go_slice_copy_into_own_array(self, &__copy);
+        }
+        GoSliceAppendBoxed::extend(self, __values);
+    }
+}
+
+fn go_slice_copy_into_own_array<T>(__slice: &mut GoSlice<T>, __copy: &impl Fn(&T) -> T)
+where
+    GoSlice<T>: GoSliceAppendBoxed<T>,
+{
+    let mut __own = GoSlice::with_capacity(__slice.capacity());
+    for __elem in __slice.as_slice() {
+        GoSliceAppendBoxed::push(&mut __own, __copy(__elem));
+    }
+    *__slice = __own;
+}
+
 fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<i32>() { return Some(Box::new(*v) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<i64>() { return Some(Box::new(*v) as Box<dyn Any>); }
@@ -1044,7 +1083,7 @@ fn main() {
     println!("{} {} {}", format!("{}", match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match ({ let __map_holder = vals.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"t".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match ({ let __map_holder = vals.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"p".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 
     let mut items = Rc::new(RefCell::new(Some(vec![Box::new(T { n: Rc::new(RefCell::new(Some(6))), ..Default::default() }) as Box<dyn Any>, Box::new(U { name: Rc::new(RefCell::new(Some("i".to_string()))), n: Rc::new(RefCell::new(Some(7))), ..Default::default() }) as Box<dyn Any>])));
-    let mut copied = { let __append_target = Rc::new(RefCell::new(Some(Vec::<Box<dyn Any>>::new()))).clone(); let __append_values: Vec<_> = { let __slice_holder = items.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().map(|__go_elem| go_any_clone(__go_elem.as_ref())).collect(); let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.borrow()).is_none(); Rc::new(RefCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) };
+    let mut copied = { let __append_target = Rc::new(RefCell::new(Some(Vec::<Box<dyn Any>>::new()))).clone(); let __append_values: Vec<_> = { let __slice_holder = items.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().map(|__go_elem| go_any_clone(__go_elem.as_ref())).collect(); let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend_copying_with(__append_values, |__go_elem| go_any_clone(__go_elem.as_ref())); let __append_was_nil = (*__append_target.borrow()).is_none(); Rc::new(RefCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) };
     { let __idx = (0) as usize; let __rhs = Box::new(T { n: Rc::new(RefCell::new(Some(60))), ..Default::default() }) as Box<dyn Any>; (*copied.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {}", format!("{}", format_any_slice(&items)), format!("{}", format_any_slice(&copied)));
 }

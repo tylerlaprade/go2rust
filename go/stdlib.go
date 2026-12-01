@@ -7385,6 +7385,19 @@ func appendStoreCopyingElements(call *ast.CallExpr, store string) string {
 			sliceType, ok = t.Underlying().(*types.Slice)
 		}
 	}
+	if ok && isEmptyInterfaceType(sliceType.Elem()) {
+		// An interface value has no Clone: a full slice that shares its
+		// array copies the elements with go_any_clone (#581).
+		NeedAnyClone()
+		NeedGoSliceAppendInterfaces()
+		switch store {
+		case ".push(__append_value)":
+			return ".push_copying_with(__append_value, |__go_elem| go_any_clone(__go_elem.as_ref()))"
+		case ".extend(__append_values)":
+			return ".extend_copying_with(__append_values, |__go_elem| go_any_clone(__go_elem.as_ref()))"
+		}
+		return store
+	}
 	if !ok || !typeNeedsGoValueClone(sliceType.Elem()) {
 		return store
 	}

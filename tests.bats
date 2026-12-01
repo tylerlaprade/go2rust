@@ -652,6 +652,14 @@ run_xfail_test() {
     run_test "tests/any_slice_range_late_read_goroutines"
 }
 
+@test "any_slice_shares_its_array" {
+    run_test "tests/any_slice_shares_its_array"
+}
+
+@test "any_slice_shares_its_array_goroutines" {
+    run_test "tests/any_slice_shares_its_array_goroutines"
+}
+
 @test "any_struct_empty_literal" {
     run_test "tests/any_struct_empty_literal"
 }
