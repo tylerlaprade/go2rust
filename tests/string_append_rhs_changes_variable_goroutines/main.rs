@@ -1318,10 +1318,25 @@ impl std::fmt::Display for text {
 
 pub(crate) static global: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<String>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
 
+pub(crate) static order: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+pub(crate) static picked: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<String>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+pub(crate) static count_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<i64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+pub(crate) static boxed_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<text>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
 
 fn __go_init_globals() {
     *global.lock().unwrap() = Some(String::new());
+    *order.lock().unwrap() = Some(Vec::nil());
+    *picked.lock().unwrap() = Some(String::new());
+    *count_1.lock().unwrap() = Some(0);
+    *boxed_1.lock().unwrap() = Some(Default::default());
     *global.lock().unwrap() = Some("g".to_string());
+    *picked.lock().unwrap() = Some("a".to_string());
+    *count_1.lock().unwrap() = Some(1);
+    *boxed_1.lock().unwrap() = Some(text { s: Arc::new(Mutex::new(Some("x".to_string()))), ..Default::default() });
 }
 
 
@@ -1336,6 +1351,34 @@ impl text {
 pub fn bump() -> Arc<Mutex<Option<String>>> {
     { let new_val = "h".to_string(); *global.lock().unwrap() = Some(new_val); };
     Arc::new(Mutex::new(Some("i".to_string())))
+}
+
+/// pickS, pickN and pickBox return the targets of compound assignments,
+/// and tail and step their right-hand sides: Go calls each target's
+/// function first.
+pub fn pick_s() -> Arc<Mutex<Option<String>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "pickS".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    picked.clone()
+}
+
+pub fn pick_n() -> Arc<Mutex<Option<i64>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "pickN".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    count_1.clone()
+}
+
+pub fn pick_box() -> Arc<Mutex<Option<text>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "pickBox".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    boxed_1.clone()
+}
+
+pub fn tail() -> Arc<Mutex<Option<String>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "tail".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    Arc::new(Mutex::new(Some("b".to_string())))
+}
+
+pub fn step() -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "step".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    2
 }
 
 /// s += f(), where f reads or assigns s: Go appends f's result to the value
@@ -1418,6 +1461,12 @@ fn main() {
         )
     }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*p.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {}", format!("{}", { let __v = (*str.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+
+    { let __target = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target = pick_n(); let __rhs = step(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __target = pick_n(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    { let __target = (*pick_box().lock().unwrap().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    println!("{} {} {} {}", format!("{}", { let __v = (*picked.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*{ let __field = (*boxed_1.lock().unwrap().as_ref().unwrap()).s.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", format_slice(&order.clone())));
 
     let mut n = Arc::new(Mutex::new(Some(tag(Arc::new(Mutex::new(Some("m".to_string())))))));
     let mut n_closure_clone = n.clone(); let mut more = Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<tag>>> {

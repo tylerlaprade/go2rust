@@ -972,10 +972,25 @@ impl<T> GoGlobal<T> {
 
 pub(crate) static global: GoGlobal<String> = GoGlobal::new();
 
+pub(crate) static order: GoGlobal<Vec<String>> = GoGlobal::new();
+
+pub(crate) static picked: GoGlobal<String> = GoGlobal::new();
+
+pub(crate) static count_1: GoGlobal<i64> = GoGlobal::new();
+
+pub(crate) static boxed_1: GoGlobal<text> = GoGlobal::new();
+
 
 fn __go_init_globals() {
     *global.borrow_mut() = Some(String::new());
+    *order.borrow_mut() = Some(Vec::nil());
+    *picked.borrow_mut() = Some(String::new());
+    *count_1.borrow_mut() = Some(0);
+    *boxed_1.borrow_mut() = Some(Default::default());
     *global.borrow_mut() = Some("g".to_string());
+    *picked.borrow_mut() = Some("a".to_string());
+    *count_1.borrow_mut() = Some(1);
+    *boxed_1.borrow_mut() = Some(text { s: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() });
 }
 
 
@@ -990,6 +1005,34 @@ impl text {
 pub fn bump() -> Rc<RefCell<Option<String>>> {
     { let new_val = "h".to_string(); *global.borrow_mut() = Some(new_val); };
     Rc::new(RefCell::new(Some("i".to_string())))
+}
+
+/// pickS, pickN and pickBox return the targets of compound assignments,
+/// and tail and step their right-hand sides: Go calls each target's
+/// function first.
+pub fn pick_s() -> Rc<RefCell<Option<String>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "pickS".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
+    picked.address()
+}
+
+pub fn pick_n() -> Rc<RefCell<Option<i64>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "pickN".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
+    count_1.address()
+}
+
+pub fn pick_box() -> Rc<RefCell<Option<text>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "pickBox".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
+    boxed_1.address()
+}
+
+pub fn tail() -> Rc<RefCell<Option<String>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "tail".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
+    Rc::new(RefCell::new(Some("b".to_string())))
+}
+
+pub fn step() -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "step".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
+    2
 }
 
 /// s += f(), where f reads or assigns s: Go appends f's result to the value
@@ -1036,6 +1079,12 @@ fn main() {
     let mut p = str.clone();
     { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = grow.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*p.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {}", format!("{}", { let __v = (*str.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*p.borrow().as_ref().unwrap()).clone(); __v }));
+
+    { let __target = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target = pick_n(); let __rhs = step(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __target = pick_n(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    { let __target = (*pick_box().borrow().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    println!("{} {} {} {}", format!("{}", { let __v = (*picked.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*(*boxed_1.borrow().as_ref().unwrap()).s.borrow().as_ref().unwrap()).clone()), format!("{}", format_slice(&order.clone())));
 
     let mut n = Rc::new(RefCell::new(Some(tag(Rc::new(RefCell::new(Some("m".to_string())))))));
     let mut n_closure_clone = n.clone(); let mut more = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<tag>>> {

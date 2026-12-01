@@ -19,6 +19,41 @@ func bump() string {
 	return "i"
 }
 
+var (
+	order  []string
+	picked = "a"
+	count  = 1
+	boxed  = text{s: "x"}
+)
+
+// pickS, pickN and pickBox return the targets of compound assignments,
+// and tail and step their right-hand sides: Go calls each target's
+// function first.
+func pickS() *string {
+	order = append(order, "pickS")
+	return &picked
+}
+
+func pickN() *int {
+	order = append(order, "pickN")
+	return &count
+}
+
+func pickBox() *text {
+	order = append(order, "pickBox")
+	return &boxed
+}
+
+func tail() string {
+	order = append(order, "tail")
+	return "b"
+}
+
+func step() int {
+	order = append(order, "step")
+	return 2
+}
+
 // s += f(), where f reads or assigns s: Go appends f's result to the value
 // s holds once f returns (#512).
 func main() {
@@ -53,6 +88,12 @@ func main() {
 	p := &str
 	*p += grow()
 	fmt.Println(str, *p)
+
+	*pickS() += tail()
+	*pickN() += step()
+	(*pickN())++
+	pickBox().s += tail()
+	fmt.Println(picked, count, boxed.s, order)
 
 	n := tag("m")
 	more := func() tag { n = "n"; return "o" }

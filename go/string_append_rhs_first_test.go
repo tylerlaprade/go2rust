@@ -31,3 +31,32 @@ func main() {
 		t.Fatalf("grow runs before str is borrowed:\n%s", stmt)
 	}
 }
+
+// *f() += g() calls f before g and keeps the handle f returns across the
+// statement, for a string and for a number.
+func TestCompoundAssignThroughACalledPointerCallsItFirst(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+var s = "a"
+var n = 1
+
+func getS() *string { return &s }
+func getN() *int    { return &n }
+func suffix() string { return "b" }
+func more() int      { return 2 }
+
+func main() {
+	*getS() += suffix()
+	*getN() += more()
+}
+`)
+	for _, want := range []string{
+		"{ let __target = get_s(); let __rhs = (",
+		"(*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); }",
+		"{ let __target = get_n(); let __rhs = more();",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}

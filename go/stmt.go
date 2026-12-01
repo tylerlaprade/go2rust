@@ -10419,11 +10419,34 @@ func writeWrappedMutationTargetClone(out *strings.Builder, expr ast.Expr) {
 }
 
 func writeWrappedMutationTargetPrelude(out *strings.Builder, expr ast.Expr) bool {
+	if star, ok := stagedMutationTargetPointer(expr); ok {
+		// *f() += g(): f runs before g, as Go evaluates the operands of
+		// the assignment left to right, and the handle it returns lives
+		// across the statement.
+		out.WriteString("let __target = ")
+		TranspileExpressionContext(out, star.X, LValue)
+		out.WriteString("; ")
+		return true
+	}
 	if _, ok := expr.(*ast.SelectorExpr); !ok {
 		return false
 	}
 	writeWrappedMutationTargetClone(out, expr)
 	return true
+}
+
+// stagedMutationTargetPointer reports whether the target of a compound
+// assignment or an increment is *p with a call in p, whose handle
+// writeWrappedMutationTargetPrelude binds to __target.
+func stagedMutationTargetPointer(expr ast.Expr) (*ast.StarExpr, bool) {
+	star, ok := ast.Unparen(expr).(*ast.StarExpr)
+	if !ok || !binaryOperandHasCall(star.X, true) {
+		return nil, false
+	}
+	if ident, ok := ast.Unparen(star.X).(*ast.Ident); ok && (isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name)) {
+		return nil, false
+	}
+	return star, true
 }
 
 // isElementPointerDeref reports whether expr is *p with p a pointer to a
@@ -10446,6 +10469,10 @@ func writeWrappedMutationTargetRef(out *strings.Builder, expr ast.Expr, mutable 
 	case *ast.SelectorExpr:
 		out.WriteString("__target")
 	case *ast.StarExpr:
+		if _, staged := stagedMutationTargetPointer(e); staged {
+			out.WriteString("__target")
+			break
+		}
 		// p := &s[i] is a slice element's pointer, p := &a[i] an array
 		// element's: the element's cell is reached through it (#504).
 		if ident, ok := ast.Unparen(e.X).(*ast.Ident); ok && isSliceElemPtrVar(ident.Name) {

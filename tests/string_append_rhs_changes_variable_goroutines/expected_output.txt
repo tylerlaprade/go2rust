@@ -5,4 +5,5 @@ bc
 [p rs]
 hi
 yz yz
+ab 4 xb [pickS tail pickN step pickN pickBox tail]
 no
