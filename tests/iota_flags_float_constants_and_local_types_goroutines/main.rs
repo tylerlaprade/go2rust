@@ -1850,9 +1850,9 @@ impl Perm {
         for x in &vec![AnonymousStruct1 { bit: Arc::new(Mutex::new(Some(Perm(Arc::new(Mutex::new(Some(READ as u8))))))), ch: Arc::new(Mutex::new(Some(('r' as u8)))), ..Default::default() }, AnonymousStruct1 { bit: Arc::new(Mutex::new(Some(Perm(Arc::new(Mutex::new(Some(WRITE as u8))))))), ch: Arc::new(Mutex::new(Some(('w' as u8)))), ..Default::default() }, AnonymousStruct1 { bit: Arc::new(Mutex::new(Some(Perm(Arc::new(Mutex::new(Some(EXEC as u8))))))), ch: Arc::new(Mutex::new(Some(('x' as u8)))), ..Default::default() }] {
         let x = &x.__go_value_clone();
         if Perm::has(self, Arc::new(Mutex::new(Some({ let __selector_holder = x.bit.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))) {
-        { (*s.lock().unwrap().as_mut().unwrap()).push_str(&{ let __s = Arc::new(Mutex::new(Some(({ let __selector_holder = x.ch.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as char).to_string()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Arc::new(Mutex::new(Some(({ let __selector_holder = x.ch.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as char).to_string()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } else {
-        { (*s.lock().unwrap().as_mut().unwrap()).push_str(&"-".to_string()); };
+        { let __rhs = ("-".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
     }
         return { let __owned = s.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };

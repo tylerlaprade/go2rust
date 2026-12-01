@@ -789,6 +789,6 @@ fn main() {
 
         // String compound assignment
     let mut s = Rc::new(RefCell::new(Some("Hello".to_string())));
-    { (*s.borrow_mut().as_mut().unwrap()).push_str(&" World".to_string()); };
+    { let __rhs = (" World".to_string()).to_string(); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     print!("s += \" World\": {}\n", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v });
 }

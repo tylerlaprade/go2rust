@@ -15492,14 +15492,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
 					out.WriteString(".as_mut().unwrap()).push_str(&__rhs); }")
 				} else if isString {
-					// For string +=, we need mutable access to the LHS
+					// s += f(): the right-hand side runs before the
+					// variable's cell is borrowed to append to it, so f can
+					// read or assign the variable, and the value it leaves
+					// there is the one appended to, as in Go (#512).
 					out.WriteString("{ ")
 					writeWrappedMutationTargetPrelude(out, s.Lhs[0])
-					out.WriteString("(*")
-					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
-					out.WriteString(".as_mut().unwrap()).push_str(&")
+					out.WriteString("let __rhs = (")
 					writeStringAppendExpression(out, s.Rhs[0])
-					out.WriteString("); }")
+					out.WriteString(").to_string(); (*")
+					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
+					out.WriteString(".as_mut().unwrap()).push_str(&__rhs); }")
 				} else {
 					// Numeric compound assignment for wrapped values.
 					// Evaluate RHS before taking the LHS borrow so RHS expressions

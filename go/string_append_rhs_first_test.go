@@ -1,0 +1,33 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// s += f() runs f before the variable's cell is borrowed to append to it,
+// so f can assign s (#512, string_append_rhs_changes_variable).
+func TestStringAppendEvaluatesItsRightHandSideFirst(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	str := "x"
+	grow := func() string { str = "y"; return "z" }
+	str += grow()
+	fmt.Println(str)
+}
+`)
+	start := strings.Index(rust, "{ let __rhs = (")
+	if start < 0 {
+		t.Fatalf("the right-hand side is not evaluated first:\n%s", rust)
+	}
+	stmt := rust[start:]
+	stmt = stmt[:strings.Index(stmt, "\n")]
+	call := strings.Index(stmt, "(__f)()")
+	borrow := strings.Index(stmt, "(*str.borrow_mut().as_mut().unwrap()).push_str(&__rhs)")
+	if call < 0 || borrow < 0 || call > borrow {
+		t.Fatalf("grow runs before str is borrowed:\n%s", stmt)
+	}
+}

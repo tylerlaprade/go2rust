@@ -5464,6 +5464,14 @@ run_xfail_test() {
     run_test "tests/strconv_quote_empty"
 }
 
+@test "string_append_rhs_changes_variable" {
+    run_test "tests/string_append_rhs_changes_variable"
+}
+
+@test "string_append_rhs_changes_variable_goroutines" {
+    run_test "tests/string_append_rhs_changes_variable_goroutines"
+}
+
 @test "string_append_sprintf_selector_slice" {
     run_test "tests/string_append_sprintf_selector_slice"
 }

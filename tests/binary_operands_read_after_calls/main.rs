@@ -992,7 +992,7 @@ pub fn fill(s: Rc<RefCell<Option<Vec<i64>>>>, v: Rc<RefCell<Option<i64>>>) {
 }
 
 pub fn tag(p: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
-    { (*p.borrow_mut().as_mut().unwrap()).push_str(&"!".to_string()); };
+    { let __rhs = ("!".to_string()).to_string(); (*p.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     Rc::new(RefCell::new(Some("t".to_string())))
 }
 

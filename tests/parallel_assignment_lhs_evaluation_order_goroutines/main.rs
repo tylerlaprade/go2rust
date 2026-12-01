@@ -1210,17 +1210,17 @@ fn __go_init_globals() {
 
 
 pub fn target(label: Arc<Mutex<Option<String>>>, values: Arc<Mutex<Option<Vec<i64>>>>) -> Arc<Mutex<Option<Vec<i64>>>> {
-    { (*trace.lock().unwrap().as_mut().unwrap()).push_str(&format!("{}{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }, "|".to_string())); };
+    { let __rhs = (format!("{}{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }, "|".to_string())).to_string(); (*trace.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     return values.clone();
 }
 
 pub fn index(label: Arc<Mutex<Option<String>>>, value: Arc<Mutex<Option<i64>>>) -> i64 {
-    { (*trace.lock().unwrap().as_mut().unwrap()).push_str(&format!("{}{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }, "|".to_string())); };
+    { let __rhs = (format!("{}{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }, "|".to_string())).to_string(); (*trace.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     return { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v };
 }
 
 pub fn result(label: Arc<Mutex<Option<String>>>, value: Arc<Mutex<Option<i64>>>) -> i64 {
-    { (*trace.lock().unwrap().as_mut().unwrap()).push_str(&format!("{}{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }, "|".to_string())); };
+    { let __rhs = (format!("{}{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }, "|".to_string())).to_string(); (*trace.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     return { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v };
 }
 

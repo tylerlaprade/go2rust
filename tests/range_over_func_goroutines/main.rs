@@ -1344,7 +1344,7 @@ pub fn named() -> Arc<Mutex<Option<String>>> {
         let mut __rf_done_2_closure_clone = __rf_done_2_closure_clone.clone();
         let mut out_closure_clone = out_closure_clone.clone();
         let mut v = { let __owned = __rf_param_2_0.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };
-        { (*out_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&{ let __s = Arc::new(Mutex::new(Some(format!("{}", format!("{}", { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Arc::new(Mutex::new(Some(format!("{}", format!("{}", { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*out_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         if { let __tmp_x = { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x == __tmp_y } {
         {
             { let __idx = (0) as usize; let __rhs = ({ let __v = (*out_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }); (*__rf_result_2_0_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };

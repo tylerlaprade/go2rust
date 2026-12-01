@@ -1223,17 +1223,17 @@ fn main() {
     let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
     let mut order_closure_clone = order.clone(); let mut key = Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<String>>> {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&"key ".to_string()); };
+        { let __rhs = ("key ".to_string()).to_string(); (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         Arc::new(Mutex::new(Some("a".to_string())))
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<String>>> + Send + Sync>)));
     let mut order_closure_clone = order.clone(); let mut operand = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&"operand ".to_string()); };
+        { let __rhs = ("operand ".to_string()).to_string(); (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         5
     }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
     let m_closure_clone = m.clone(); let mut order_closure_clone = order.clone(); let mut pick = Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&"map ".to_string()); };
+        { let __rhs = ("map ".to_string()).to_string(); (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         return m_closure_clone.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> + Send + Sync>)));
     { let __map_operand = {
@@ -1257,7 +1257,7 @@ fn main() {
     let mut lists = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Vec<i64>>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(vec![1i64]))))]))));
     let mut order_closure_clone = order.clone(); let mut value = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&"value ".to_string()); };
+        { let __rhs = ("value ".to_string()).to_string(); (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         2
     }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
     { let new_val = "".to_string(); *order.lock().unwrap() = Some(new_val); };
@@ -1282,7 +1282,7 @@ fn main() {
     let mut grid = Arc::new(Mutex::new(Some(vec![vec![1i64]])));
     let mut order_closure_clone = order.clone(); let mut idx = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&"index ".to_string()); };
+        { let __rhs = ("index ".to_string()).to_string(); (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         0
     }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
     { let new_val = "".to_string(); *order.lock().unwrap() = Some(new_val); };
@@ -1321,7 +1321,7 @@ fn main() {
 
     let mut order_closure_clone = order.clone(); let s_closure_clone = s.clone(); let mut get = Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<Vec<i64>>>> {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&"slice ".to_string()); };
+        { let __rhs = ("slice ".to_string()).to_string(); (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         return s_closure_clone.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<Vec<i64>>>> + Send + Sync>)));
     { let new_val = "".to_string(); *order.lock().unwrap() = Some(new_val); };
@@ -1346,7 +1346,7 @@ fn main() {
     let mut table = Arc::new(Mutex::new(Some(vec![vec![1i64, 2i64], vec![3i64, 4i64]])));
     let mut order_closure_clone = order.clone(); let table_closure_clone = table.clone(); let mut getTable = Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<Vec<Vec<i64>>>>> {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&"table ".to_string()); };
+        { let __rhs = ("table ".to_string()).to_string(); (*order_closure_clone.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         return table_closure_clone.clone();
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<Vec<Vec<i64>>>>> + Send + Sync>)));
     { let new_val = "".to_string(); *order.lock().unwrap() = Some(new_val); };
