@@ -799,7 +799,7 @@ fn main() {
     go_install_panic_exit();
     if false {
         let mut h = Rc::new(RefCell::new(Some(holder { child: Default::default() })));
-        println!("{}", format!("{}", { let __text = match get_child(h.clone()).borrow().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+        println!("{}", format!("{}", { let __text = match { let __pointee = (*get_child(h.clone()).borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
     }
     println!("{}", format!("{}", "ok".to_string()));
 }

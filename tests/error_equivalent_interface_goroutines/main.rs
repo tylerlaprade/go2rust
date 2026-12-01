@@ -1176,8 +1176,8 @@ impl failer for customErrorPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
     }
     fn __go_eq_failer(&self, other: &(dyn failer + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<customErrorPtr>() {

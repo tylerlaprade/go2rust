@@ -1298,7 +1298,7 @@ fn main() {
     cm.send(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))));
     cp.send(point { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(2))), ..Default::default() });
     cq.send(Arc::new(Mutex::new(Some(point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }))));
-    println!("{} {} {} {}", format!("{}", format_slice_values(&cs.recv().unwrap_or_default())), format!("{}", format_map(&cm.recv().unwrap_or_default())), format!("{}", cp.recv().unwrap_or_default()), format!("{}", { let __text = match cq.recv().unwrap_or_default().lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {} {} {}", format!("{}", format_slice_values(&cs.recv().unwrap_or_default())), format!("{}", format_map(&cm.recv().unwrap_or_default())), format!("{}", cp.recv().unwrap_or_default()), format!("{}", { let __text = match { let __pointee = (*cq.recv().unwrap_or_default().lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", cs.recv().unwrap_or_default().len()));
     cs.send(s.lock().unwrap().as_ref().unwrap().clone());
     let mut got = Arc::new(Mutex::new(Some(cs.recv().unwrap_or_default())));
