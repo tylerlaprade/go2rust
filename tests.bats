@@ -2088,6 +2088,14 @@ run_xfail_test() {
     run_test "tests/full_slice_expressions"
 }
 
+@test "full_slice_of_defined_slice" {
+    run_test "tests/full_slice_of_defined_slice"
+}
+
+@test "full_slice_of_defined_slice_goroutines" {
+    run_test "tests/full_slice_of_defined_slice_goroutines"
+}
+
 @test "func_field_call_literal_args" {
     run_test "tests/func_field_call_literal_args"
 }
