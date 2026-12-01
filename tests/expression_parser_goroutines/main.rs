@@ -53,11 +53,11 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<BinPtr>() {
-        { let __guard = v.0.lock().unwrap(); match __guard.as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }
+        match { let __pointee = (*v.0.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<NumPtr>() {
-        { let __guard = v.0.lock().unwrap(); match __guard.as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }
+        match { let __pointee = (*v.0.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<VarPtr>() {
-        { let __guard = v.0.lock().unwrap(); match __guard.as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }
+        match { let __pointee = (*v.0.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -1406,8 +1406,8 @@ impl Node for NumPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
     }
     fn __go_eq_node(&self, other: &(dyn Node + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<NumPtr>() {
@@ -1477,8 +1477,8 @@ impl Node for VarPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
     }
     fn __go_eq_node(&self, other: &(dyn Node + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<VarPtr>() {
@@ -1549,8 +1549,8 @@ impl Node for BinPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
     }
     fn __go_eq_node(&self, other: &(dyn Node + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<BinPtr>() {

@@ -62,7 +62,7 @@ func main() {
 	fmt.Println(p)
 }
 `)
-			want := `{ let __text = match p.borrow().as_ref() { Some(__value) => format!("` + test.format + `", __value), None => "<nil>".to_string() }; __text }`
+			want := `{ let __text = match { let __pointee = (*p.borrow()).clone(); __pointee } { Some(__value) => format!("` + test.format + `", __value), None => "<nil>".to_string() }; __text }`
 			if !strings.Contains(rust, want) {
 				t.Fatalf("missing %q in:\n%s", want, rust)
 			}
