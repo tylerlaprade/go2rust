@@ -784,5 +784,5 @@ impl Parser {
 fn main() {
     go_install_panic_exit();
     let mut p: Rc<RefCell<Option<Parser>>> = Rc::new(RefCell::new(Some(Default::default())));
-    (*p.borrow_mut().as_mut().unwrap()).parse();
+    { let __recv = p.clone(); let __recv_ptr: *mut Parser = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Parser }; let __result = unsafe { &mut *__recv_ptr }.parse(); __result };
 }

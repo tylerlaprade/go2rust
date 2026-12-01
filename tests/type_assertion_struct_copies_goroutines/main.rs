@@ -1489,7 +1489,7 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.Vec")
         }
     }))));
-    (*v1.lock().unwrap().as_mut().unwrap()).scale(Arc::new(Mutex::new(Some(2))));
+    { let __recv = v1.clone(); let __recv_ptr: *mut Vec_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Vec_ }; let __result = unsafe { &mut *__recv_ptr }.scale(Arc::new(Mutex::new(Some(2)))); __result };
     let (mut v2, _) = ({
         let val = a.clone();
         let guard = val.lock().unwrap();
@@ -1542,7 +1542,7 @@ fn main() {
             panic!("type assertion on nil interface")
         }
     }))));
-    (*r.lock().unwrap().as_mut().unwrap()).scale(Arc::new(Mutex::new(Some(9))));
+    { let __recv = r.clone(); let __recv_ptr: *mut Vec_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Vec_ }; let __result = unsafe { &mut *__recv_ptr }.scale(Arc::new(Mutex::new(Some(9)))); __result };
     let (mut r2, mut ok) = ({
         let val = s.clone();
         let guard = val.lock().unwrap();

@@ -1797,8 +1797,8 @@ func forceConcurrent(ch chan bool) {
 	if strings.Contains(rust, ".controls().lock()") || strings.Contains(rust, ".controls().borrow()") {
 		t.Fatalf("named scalar value method on GoPtr call result should not borrow the returned handle as a wrapper:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __recv = (*h.") ||
-		!strings.Contains(rust, ".controls(); let __recv_value = __recv.borrow(); __recv_value.as_ref().unwrap().clone()") {
+	if !strings.Contains(rust, "let __recv = { let __recv = h.clone();") ||
+		!strings.Contains(rust, ".controls(); __result }; let __recv_value = __recv.borrow(); __recv_value.as_ref().unwrap().clone()") {
 		t.Fatalf("named scalar value method on GoPtr call result should borrow through GoPtr:\n%s", rust)
 	}
 	if strings.Contains(rust, "controls.lock()") || strings.Contains(rust, "controls.borrow().as_ref().unwrap()") {
@@ -2717,7 +2717,7 @@ func hasCurrent(h *holder) bool {
 	if strings.Contains(rust, ".current().borrow()") || strings.Contains(rust, ".current().lock()") {
 		t.Fatalf("GoPtr call result nil comparison should not use ordinary pointer wrapper borrows:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".current().is_nil()") {
+	if !strings.Contains(rust, ".current(); __result }.is_nil()") {
 		t.Fatalf("GoPtr call result nil comparison should call is_nil():\n%s", rust)
 	}
 }
@@ -4478,7 +4478,7 @@ func use(p *prog) int {
 	if !strings.Contains(rust, "return i.clone()") {
 		t.Fatalf("returning a slice element pointer local should preserve the handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "i = (*p.") || !strings.Contains(rust, ".skip(") || strings.Contains(rust, "slice element pointer assignment") {
+	if !strings.Contains(rust, "i = { let __recv = p.clone();") || !strings.Contains(rust, ".skip(") || strings.Contains(rust, "slice element pointer assignment") {
 		t.Fatalf("assignment from a slice element pointer returning call should preserve the handle:\n%s", rust)
 	}
 	if strings.Contains(rust, "i.lock()") {

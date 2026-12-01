@@ -1034,7 +1034,7 @@ fn main() {
         { let __idx = (1) as usize; let __rhs = 20; (*(*h_closure_clone.borrow().as_ref().unwrap()).items.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         1
     }) as Rc<dyn Fn() -> i64>)));
-    println!("{}", format!("{}", { let __go_lhs_call_14 = (*h.borrow().as_ref().unwrap()).pick(); { let __go_rhs_15 = Rc::new(RefCell::new(Some({ let __f: Rc<dyn Fn() -> i64> = other.borrow().as_ref().unwrap().clone(); (__f)() }))); let __go_binary_value = (*(*h.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap())[(__go_lhs_call_14) as usize].clone() + (*__go_rhs_15.borrow().as_ref().unwrap()); __go_binary_value } }));
+    println!("{}", format!("{}", { let __go_lhs_call_14 = { let __recv = h.clone(); let __recv_ptr: *const holder = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const holder }; let __result = unsafe { &*__recv_ptr }.pick(); __result }; { let __go_rhs_15 = Rc::new(RefCell::new(Some({ let __f: Rc<dyn Fn() -> i64> = other.borrow().as_ref().unwrap().clone(); (__f)() }))); let __go_binary_value = (*(*h.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap())[(__go_lhs_call_14) as usize].clone() + (*__go_rhs_15.borrow().as_ref().unwrap()); __go_binary_value } }));
 
     let mut counts = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(1i64))))]))));
     let counts_closure_clone = counts.clone(); let mut forget = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {

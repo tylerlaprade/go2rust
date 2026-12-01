@@ -882,7 +882,7 @@ fn main() {
         println!("{}", format!("{}", name));
     } }
     let mut b = Rc::new(RefCell::new(Some(bucket { values: Rc::new(RefCell::new(Some([2i64, 3i64, 5i64]))), ..Default::default() })));
-    println!("{}", format!("{}", (*b.borrow().as_ref().unwrap()).sum()));
+    println!("{}", format!("{}", { let __recv = b.clone(); let __recv_ptr: *const bucket = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const bucket }; let __result = unsafe { &*__recv_ptr }.sum(); __result }));
 
     let mut groups = Rc::new(RefCell::new(Some([vec!["go".to_string()], vec!["rust".to_string(), "zig".to_string()]])));
     let mut total = Rc::new(RefCell::new(Some(0i64)));

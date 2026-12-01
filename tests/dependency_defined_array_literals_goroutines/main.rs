@@ -313,7 +313,7 @@ fn main() {
         let __result = (*__recv.lock().unwrap().as_ref().unwrap()).trace();
         __result
     }));
-    (*r.lock().unwrap().as_mut().unwrap()).bump();
+    { let __recv = r.clone(); let __recv_ptr: *mut example_com_deparraylitg_dep::r#mod::Row = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut example_com_deparraylitg_dep::r#mod::Row }; let __result = unsafe { &mut *__recv_ptr }.bump(); __result };
     println!("{}", format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
     let mut p = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Path(Arc::new(Mutex::new(Some([example_com_deparraylitg_dep::r#mod::Point { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(2))), ..Default::default() }, example_com_deparraylitg_dep::r#mod::Point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }])))))));
     let mut q = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Path(Arc::new(Mutex::new(Some([example_com_deparraylitg_dep::r#mod::Point { x: Arc::new(Mutex::new(Some(5))), y: Arc::new(Mutex::new(Some(6))), ..Default::default() }, Default::default()])))))));

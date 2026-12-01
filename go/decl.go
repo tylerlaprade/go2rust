@@ -7151,6 +7151,21 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(".as_ref().unwrap())\n")
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
+			} else if typeDefinitionIsAnySlice(typeSpec) {
+				// A defined []any prints each element as fmt prints an
+				// interface value, as a []any does (#573).
+				TrackImport("Display")
+				TrackImport("Formatter")
+				TrackImport("Any")
+				NeedFormatAnySlice()
+
+				out.WriteString("\nimpl Display for ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" {\n")
+				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
+				out.WriteString("        write!(f, \"{}\", format_any_slice(&self.0))\n")
+				out.WriteString("    }\n")
+				out.WriteString("}\n")
 			} else if arrayFormatter, ok := typeDefinitionArrayDisplayFormatter(typeSpec); ok {
 				TrackImport("Display")
 				TrackImport("Formatter")
@@ -7377,6 +7392,11 @@ func namedTypeHasGeneratedDisplay(named *types.Named) bool {
 	case *types.Struct:
 		return true
 	case *types.Slice:
+		if isEmptyInterfaceType(underlying.Elem()) {
+			// A defined []any prints through format_any_slice, or
+			// through the defined type it's declared as (#573).
+			return true
+		}
 		_, ok := sequenceDisplayFormatter(underlying.Elem())
 		return ok
 	case *types.Array:
@@ -7426,6 +7446,22 @@ func typeDefinitionUnderlyingNamedArray(typeSpec *ast.TypeSpec) (*types.Named, b
 		return nil, false
 	}
 	return named, true
+}
+
+// typeDefinitionIsAnySlice reports whether typeSpec defines a slice of the
+// empty interface written out, type list []any, which is a newtype around
+// the handle a []any has. type Other p.List holds a p.List, which prints
+// through its own Display.
+func typeDefinitionIsAnySlice(typeSpec *ast.TypeSpec) bool {
+	if typeSpec == nil || typeSpec.Name == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	slice, ok := types.Unalias(typeInfo.GetType(typeSpec.Type)).(*types.Slice)
+	return ok && isEmptyInterfaceType(slice.Elem())
 }
 
 func typeDefinitionArrayDisplayFormatter(typeSpec *ast.TypeSpec) (string, bool) {
@@ -7702,6 +7738,10 @@ func namedCollectionHasGeneratedDisplay(named *types.Named) bool {
 		_, ok := compositeMapDisplay(under)
 		return ok
 	case *types.Slice:
+		if isEmptyInterfaceType(under.Elem()) {
+			// type list []any prints through format_any_slice (#573).
+			return true
+		}
 		_, ok := sequenceDisplayFormatter(under.Elem())
 		return ok
 	case *types.Array:

@@ -1144,7 +1144,7 @@ fn main() {
     println!("{} {}", format!("{}", "value receiver, no result".to_string()), format!("{}", (*base.borrow().as_ref().unwrap())));
 
     let mut u = Rc::new(RefCell::new(Some(User { l: Rc::new(RefCell::new(Some(Location { p: Rc::new(RefCell::new(Some(Point { x: Rc::new(RefCell::new(Some(1))), ..Default::default() }))), ..Default::default() }))), ..Default::default() })));
-    let mut v = (*u.borrow().as_ref().unwrap()).location();
+    let mut v = { let __recv = u.clone(); let __recv_ptr: *const User = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const User }; let __result = unsafe { &*__recv_ptr }.location(); __result };
     { let new_val = 9; *(*(*v.borrow().as_ref().unwrap()).p.borrow().as_ref().unwrap()).x.borrow_mut() = Some(new_val); };
     println!("{} {} {}", format!("{}", "getter".to_string()), format!("{}", (*(*u.borrow().as_ref().unwrap()).l.borrow().as_ref().unwrap()).clone()), format!("{}", (*v.borrow().as_ref().unwrap())));
 
