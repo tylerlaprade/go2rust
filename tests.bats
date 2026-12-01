@@ -4164,6 +4164,14 @@ run_xfail_test() {
     run_test "tests/pointer_conversion_shares_pointee_goroutines"
 }
 
+@test "pointer_field_and_element_increments" {
+    run_test "tests/pointer_field_and_element_increments"
+}
+
+@test "pointer_field_and_element_increments_goroutines" {
+    run_test "tests/pointer_field_and_element_increments_goroutines"
+}
+
 @test "pointer_field_handle_assignment" {
     run_test "tests/pointer_field_handle_assignment"
 }

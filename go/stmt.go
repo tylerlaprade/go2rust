@@ -10489,12 +10489,22 @@ func writeWrappedMutationTargetLate(out *strings.Builder, expr ast.Expr) {
 }
 
 // stagedMutationTargetPointer reports whether the target of a compound
-// assignment or an increment is *p with a call in p, whose handle
-// writeWrappedMutationTargetPrelude binds to __target.
+// assignment or an increment is *p with a call in p, or with p a field or
+// an element, whose handle writeWrappedMutationTargetPrelude binds to
+// __target. A field's or an element's handle is read through the guard on
+// its struct or collection, which a guard taken on the handle itself can't
+// outlive: *s.f++, *ps[0] += 1, *m["k"] *= 2 (#591).
 func stagedMutationTargetPointer(expr ast.Expr) (*ast.StarExpr, bool) {
 	star, ok := ast.Unparen(expr).(*ast.StarExpr)
-	if !ok || !binaryOperandHasCall(star.X, true) {
+	if !ok {
 		return nil, false
+	}
+	switch ast.Unparen(star.X).(type) {
+	case *ast.SelectorExpr, *ast.IndexExpr:
+	default:
+		if !binaryOperandHasCall(star.X, true) {
+			return nil, false
+		}
 	}
 	if ident, ok := ast.Unparen(star.X).(*ast.Ident); ok && (isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name)) {
 		return nil, false
