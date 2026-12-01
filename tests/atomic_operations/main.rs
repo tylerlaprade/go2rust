@@ -789,6 +789,17 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+pub trait GoAtomicUpdate<T> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R;
+}
+
+impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut guard = self.lock().unwrap();
+        f(guard.as_mut().expect("nil pointer dereference"))
+    }
+}
+
 #[derive(Debug)]
 pub struct namedState(pub Arc<Mutex<Option<u32>>>);
 
@@ -1180,13 +1191,13 @@ impl Ord for namedState {
 fn main() {
     go_install_panic_exit();
     let mut counter: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
-    Arc::new(Mutex::new(Some({ let __target = counter.clone(); let __delta = (1) as i64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));
-    Arc::new(Mutex::new(Some({ let __target = counter.clone(); let __delta = (5) as i64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));
+    Arc::new(Mutex::new(Some({ let __target = counter.clone(); let __delta = (1) as i64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
+    Arc::new(Mutex::new(Some({ let __target = counter.clone(); let __delta = (5) as i64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
     let mut value = Arc::new(Mutex::new(Some({ let __target = counter.clone(); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() })));
     println!("{} {}", format!("{}", "Atomic counter:".to_string()), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut state: Arc<Mutex<Option<u32>>> = Arc::new(Mutex::new(Some(0)));
     let mut next = Arc::new(Mutex::new(Some(namedState(Arc::new(Mutex::new(Some(7 as u32)))))));
-    { let __target = state.clone(); let __stored = { let __named_value = (*{ let __v = (*next.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as u32 as u32; let mut __guard = __target.lock().unwrap(); *__guard.as_mut().unwrap() = __stored; };
+    { let __target = state.clone(); let __stored = { let __named_value = (*{ let __v = (*next.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as u32 as u32; __target.atomic_update(|__value| { *__value = __stored; }) };
     println!("{} {}", format!("{}", "Atomic state:".to_string()), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = state.clone(); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())));
 }

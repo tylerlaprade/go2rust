@@ -982,6 +982,17 @@ impl std::fmt::Debug for WaitGroup {
     }
 }
 
+pub trait GoAtomicUpdate<T> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R;
+}
+
+impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut guard = self.lock().unwrap();
+        f(guard.as_mut().expect("nil pointer dereference"))
+    }
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -1054,43 +1065,17 @@ pub struct GoSliceElemMutRef<T: Clone> {
     // Whether the element was written through the guard, which then
     // writes it back when it ends. A read leaves the element alone.
     dirty: bool,
-    // Held from the first write until the write-back, so two writes to
-    // an element do not both start from its old value.
-    section: Option<GoElemWriteSection>,
 }
 
-/// The section an element guard writes in. A guard reads its element when
-/// it is made and writes it back when it ends, so a sync/atomic operation
-/// on &s[i] in two goroutines would read the same old value and lose one
-/// update. A guard enters the section when it is first written through,
-/// reads the element again there, and leaves after writing it back. A
-/// thread that is already in the section enters again at once.
-pub struct GoElemWriteSection {
-    _guard: Option<std::sync::MutexGuard<'static, ()>>,
-}
-
-thread_local! {
-    static GO_ELEM_WRITE_DEPTH: std::cell::Cell<usize> = std::cell::Cell::new(0);
-}
-
-#[allow(dead_code)]
-fn go_elem_write_section() -> GoElemWriteSection {
-    static SECTION: Mutex<()> = Mutex::new(());
-    let depth = GO_ELEM_WRITE_DEPTH.with(|__depth| {
-        let depth = __depth.get();
-        __depth.set(depth + 1);
-        depth
-    });
-    if depth > 0 {
-        return GoElemWriteSection { _guard: None };
-    }
-    GoElemWriteSection { _guard: Some(SECTION.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner())) }
-}
-
-impl Drop for GoElemWriteSection {
-    fn drop(&mut self) {
-        GO_ELEM_WRITE_DEPTH.with(|__depth| __depth.set(__depth.get() - 1));
-    }
+/// Held for one step on a slice element: an element guard's write-back, or
+/// a sync/atomic read-modify-write. Two slices can share a backing array
+/// under two header locks, as a slice passed to a goroutine's function and
+/// the caller's slice do, and with only the header's lock two such steps on
+/// one element could overlap. It is taken after the header's lock, and
+/// nothing else is locked or run while it is held.
+fn go_elem_step_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner())
 }
 
 pub trait GoArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize>: Send + Sync {
@@ -1216,7 +1201,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
     }
 
     fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
-        self.parent.with_mut(|values| f(&mut values[index]));
+        self.parent.atomic_update(|values| f(&mut values[index]));
     }
 
     fn identity_at(&self, index: usize) -> (*const (), usize) {
@@ -1241,9 +1226,6 @@ pub struct GoArrayElemMutRef<T: Clone + Send + Sync + 'static, const N: usize> {
     // Whether the element was written through the guard, which then
     // writes it back when it ends. A read leaves the element alone.
     dirty: bool,
-    // Held from the first write until the write-back, as a slice
-    // element's guard holds it.
-    section: Option<GoElemWriteSection>,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -1305,7 +1287,6 @@ impl<T: Clone> GoSliceElemPtr<T> {
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
             dirty: false,
-            section: None,
         }
     }
 
@@ -1314,6 +1295,19 @@ impl<T: Clone> GoSliceElemPtr<T> {
     #[allow(dead_code)]
     pub fn lock(&self) -> Result<GoSliceElemMutRef<T>, std::convert::Infallible> {
         Ok(self.borrow_mut())
+    }
+
+    /// A sync/atomic read-modify-write of the element: f runs under the
+    /// slice's lock and the element step lock, so two goroutines'
+    /// operations on the element do not both start from its old value,
+    /// even through two slices over one backing array. The locks are held
+    /// for f only.
+    #[allow(dead_code)]
+    pub fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut guard = self.slice.lock().unwrap();
+        let _step = go_elem_step_lock();
+        let values = guard.as_mut().expect("nil pointer dereference");
+        f(values.get_mut(self.index).expect("nil pointer dereference"))
     }
 }
 
@@ -1358,7 +1352,6 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
             index: self.index,
             value: self.backing.borrow_at(self.index),
             dirty: false,
-            section: None,
         }
     }
 
@@ -1367,6 +1360,19 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
     #[allow(dead_code)]
     pub fn lock(&self) -> Result<GoArrayElemMutRef<T, N>, std::convert::Infallible> {
         Ok(self.borrow_mut())
+    }
+
+    /// A sync/atomic read-modify-write of the element, under the lock of
+    /// the array that holds it, as a slice element's is.
+    #[allow(dead_code)]
+    pub fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut result = None;
+        let mut callback = Some(f);
+        self.backing.update_at(self.index, &mut |value| {
+            let f = callback.take().expect("array element atomic update called twice");
+            result = Some(f(value));
+        });
+        result.expect("nil pointer dereference")
     }
 
     pub fn with_mut<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
@@ -1399,10 +1405,6 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        if self.section.is_none() {
-            self.section = Some(go_elem_write_section());
-            self.value = self.slice.lock().unwrap().as_ref().and_then(|values| values.get(self.index).cloned());
-        }
         self.dirty = true;
         &mut self.value
     }
@@ -1414,7 +1416,9 @@ impl<T: Clone> Drop for GoSliceElemMutRef<T> {
             return;
         }
         if let Some(value) = self.value.clone() {
-            if let Some(values) = self.slice.lock().unwrap().as_mut() {
+            let mut slice = self.slice.lock().unwrap();
+            let _step = go_elem_step_lock();
+            if let Some(values) = slice.as_mut() {
                 values[self.index] = value;
             }
         }
@@ -1439,10 +1443,6 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> std::ops::Deref for GoArr
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        if self.section.is_none() {
-            self.section = Some(go_elem_write_section());
-            self.value = self.backing.borrow_at(self.index);
-        }
         self.dirty = true;
         &mut self.value
     }
@@ -1461,6 +1461,10 @@ pub trait GoArrayElemPtrDyn<T: Send + Sync + 'static>: Send + Sync {
     fn borrow_dyn(&self) -> Option<T>;
     fn assign_dyn(&self, value: Option<T>);
     fn with_mut_dyn(&self, f: &mut dyn FnMut(&mut T));
+    /// Changes the element in place under the lock of what holds it.
+    fn update_dyn(&self, f: &mut dyn FnMut(&mut T)) {
+        self.with_mut_dyn(f)
+    }
     fn identity_dyn(&self) -> (*const (), usize);
 }
 
@@ -1500,6 +1504,10 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtrDyn<T> for 
 
     fn with_mut_dyn(&self, f: &mut dyn FnMut(&mut T)) {
         self.with_mut(|value| f(value));
+    }
+
+    fn update_dyn(&self, f: &mut dyn FnMut(&mut T)) {
+        self.backing.update_at(self.index, f);
     }
 
     fn identity_dyn(&self) -> (*const (), usize) {
@@ -1666,6 +1674,26 @@ impl<T: Clone + Send + Sync + 'static> GoPtr<T> {
         Ok(self.borrow())
     }
 
+    /// A sync/atomic read-modify-write of the pointee, under the lock of
+    /// what holds it.
+    #[allow(dead_code)]
+    pub fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        match self {
+            GoPtr::SliceElem(slot) => slot.atomic_update(f),
+            GoPtr::ArrayElem(slot) => {
+                let mut result = None;
+                let mut callback = Some(f);
+                slot.update_dyn(&mut |value| {
+                    let f = callback.take().expect("array element atomic update called twice");
+                    result = Some(f(value));
+                });
+                result.expect("nil pointer dereference")
+            }
+            // with_mut holds the variable's lock while f runs.
+            _ => self.with_mut(f),
+        }
+    }
+
     pub fn borrow(&self) -> Option<T> {
         match self {
             GoPtr::Nil => None,
@@ -1703,6 +1731,46 @@ impl<T: Send + Sync + 'static> std::fmt::Debug for GoPtr<T> {
     }
 }
 
+/// add runs on its own copy of the slice, which shares the caller's backing
+/// array.
+pub fn add(c: Arc<Mutex<Option<Vec<i64>>>>, wg: WaitGroup) {
+    let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
+
+    let __go_previous_panic_hook = go_silence_panic_hook();
+    let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let wg_defer_captured = wg.clone(); __defer_stack.push(Box::new(move || {
+        wg_defer_captured.done();
+    }));
+        let mut k = Arc::new(Mutex::new(Some(0i64)));
+    while { let __tmp_x = { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 100; __tmp_x < __tmp_y } {
+        Arc::new(Mutex::new(Some({ let __target = GoSliceElemPtr::new(c.clone(), (0) as usize); let __delta = (1) as i64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
+        { let mut guard = k.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+
+        // Execute deferred functions
+        while let Some(f) = __defer_stack.pop() {
+            f();
+        }
+    }));
+    match __go_panic_result {
+        Ok(__go_value) => {
+            go_restore_panic_hook(__go_previous_panic_hook);
+            __go_value
+        }
+        Err(__go_panic_payload) => {
+            go_store_panic_payload(__go_panic_payload);
+            while let Some(f) = __defer_stack.pop() {
+                if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+                    go_store_panic_payload(__go_defer_panic);
+                }
+            }
+            go_restore_panic_hook(__go_previous_panic_hook);
+            go_resume_unrecovered_panic();
+            ()
+        }
+    }
+}
+
 /// Atomic operations on slice and array elements from many goroutines: each
 /// one reads and writes the element as one step, so no update is lost.
 fn main() {
@@ -1724,15 +1792,15 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         let mut c = GoSliceElemPtr::new(counts_thread.clone(), (1) as usize);;
         let mut k = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 100; __tmp_x < __tmp_y } {
-        Arc::new(Mutex::new(Some({ let __target = c.clone(); let __delta = (1) as i64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));
-        Arc::new(Mutex::new(Some({ let __target = GoSliceElemPtr::new(counts_thread.clone(), (0) as usize); let __delta = (2) as i64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));
-        Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals_thread.clone(), (0) as usize); let __delta = (3) as i64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));
-        Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals_thread.clone(), (1) as usize); let __delta = (4) as i64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));
+        Arc::new(Mutex::new(Some({ let __target = c.clone(); let __delta = (1) as i64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
+        Arc::new(Mutex::new(Some({ let __target = GoSliceElemPtr::new(counts_thread.clone(), (0) as usize); let __delta = (2) as i64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
+        Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals_thread.clone(), (0) as usize); let __delta = (3) as i64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
+        Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals_thread.clone(), (1) as usize); let __delta = (4) as i64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
         { let mut guard = k.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     };
         loop {
         let mut old = Arc::new(Mutex::new(Some({ let __target = c.clone(); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() })));
-        if (*Arc::new(Mutex::new(Some({ let __target = c.clone(); let __old = (({ let __v = (*old.lock().unwrap().as_ref().unwrap()); __v })) as i64; let __new = (({ let __tmp_x = { let __v = (*old.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10 as i64; __tmp_x + __tmp_y })) as i64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); if *__value == __old { *__value = __new; true } else { false } }))).lock().unwrap().as_ref().unwrap()) {
+        if (*Arc::new(Mutex::new(Some({ let __target = c.clone(); let __old = (({ let __v = (*old.lock().unwrap().as_ref().unwrap()); __v })) as i64; let __new = (({ let __tmp_x = { let __v = (*old.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10 as i64; __tmp_x + __tmp_y })) as i64; __target.atomic_update(|__value| { if *__value == __old { *__value = __new; true } else { false } }) }))).lock().unwrap().as_ref().unwrap()) {
         break
     }
     };
@@ -1768,6 +1836,24 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     }
     wg.wait();
     println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoSliceElemPtr::new(counts.clone(), (0) as usize); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoSliceElemPtr::new(counts.clone(), (1) as usize); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())));
+
+    let mut shared = Arc::new(Mutex::new(Some(vec![0i64; (1) as usize])));
+    let mut i = Arc::new(Mutex::new(Some(0i64)));
+    while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 20; __tmp_x < __tmp_y } {
+        wg.add(1);
+        let shared_thread = Arc::new(Mutex::new((*shared.lock().unwrap()).clone())); let wg_thread = wg.clone(); std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        add(shared_thread.clone(), wg_thread.clone());
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
+        { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+    wg.wait();
+    println!("{}", format!("{}", { let __seq = { let __seq_holder = shared.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }));
     println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals.clone(), (0) as usize); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals.clone(), (1) as usize); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())));
     println!("{} {}", format!("{}", format_slice(&counts)), format!("{}", format_slice(&totals)));
 }

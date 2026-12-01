@@ -1083,6 +1083,17 @@ impl<T> Iterator for GoChannel<T> {
     }
 }
 
+pub trait GoAtomicUpdate<T> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R;
+}
+
+impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut guard = self.lock().unwrap();
+        f(guard.as_mut().expect("nil pointer dereference"))
+    }
+}
+
 fn go_rand_state() -> &'static std::sync::Mutex<u64> {
     static STATE: std::sync::OnceLock<std::sync::Mutex<u64>> = std::sync::OnceLock::new();
     STATE.get_or_init(|| std::sync::Mutex::new(1))
@@ -1241,7 +1252,7 @@ fn main() {
         let mut read = Arc::new(Mutex::new(Some(readOp { key: Arc::new(Mutex::new(Some(go_rand_intn(5 as i64)))), resp: GoChannel::<i64>::new(), ..Default::default() })));;
         reads_thread.send(read.lock().unwrap().as_ref().unwrap().__go_value_clone());;
         { let __channel = (*read.lock().unwrap().as_ref().unwrap()).resp.clone(); __channel }.recv().unwrap_or_default();;
-        Arc::new(Mutex::new(Some({ let __target = readOps_thread.clone(); let __delta = (1) as u64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));;
+        Arc::new(Mutex::new(Some({ let __target = readOps_thread.clone(); let __delta = (1) as u64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));;
         done_thread.send(true);;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
@@ -1264,7 +1275,7 @@ fn main() {
         })));;
         writes_thread.send(write.lock().unwrap().as_ref().unwrap().__go_value_clone());;
         { let __channel = (*write.lock().unwrap().as_ref().unwrap()).resp.clone(); __channel }.recv().unwrap_or_default();;
-        Arc::new(Mutex::new(Some({ let __target = writeOps_thread.clone(); let __delta = (1) as u64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));;
+        Arc::new(Mutex::new(Some({ let __target = writeOps_thread.clone(); let __delta = (1) as u64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));;
         done_thread.send(true);;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };

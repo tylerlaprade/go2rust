@@ -85,11 +85,13 @@ func TestElementGuardWritesBackOnlyWhatIsWritten(t *testing.T) {
 	}
 }
 
-// An element guard enters the write section when it is first written
-// through and reads its element again there, so two sync/atomic operations
-// on one element in two goroutines don't both start from the old value
-// (atomic_element_pointers_goroutines).
-func TestElementGuardWritesInTheWriteSection(t *testing.T) {
+// A sync/atomic operation that writes an element runs its read and write
+// under the lock of what holds the element, held for that step only, so two
+// goroutines' operations on one element don't both start from the old value
+// (atomic_element_pointers_goroutines) and a guard written through by other
+// code, such as a method on the element, holds no lock that another
+// goroutine's write would wait on (#508).
+func TestAtomicOperationsUpdateElementsUnderTheirLock(t *testing.T) {
 	previous := globalConcurrencyDetector
 	detector := NewConcurrencyDetector()
 	detector.hasGoroutines = true
@@ -98,16 +100,56 @@ func TestElementGuardWritesInTheWriteSection(t *testing.T) {
 	var out strings.Builder
 	generateSliceElemPtrHelper(&out)
 	helper := out.String()
-	if strings.Count(helper, "            self.section = Some(go_elem_write_section());\n") != 2 {
-		t.Fatalf("both element guards enter the section on their first write:\n%s", helper)
-	}
 	for _, want := range []string{
-		"self.value = self.slice.lock().unwrap().as_ref().and_then(|values| values.get(self.index).cloned());",
-		"self.value = self.backing.borrow_at(self.index);",
-		"if depth > 0 {\n        return GoElemWriteSection { _guard: None };",
+		"f(values.get_mut(self.index).expect(\"nil pointer dereference\"))",
+		"self.backing.update_at(self.index, &mut |value| {",
+		"slot.update_dyn(&mut |value| {",
+		"self.parent.atomic_update(|values| f(&mut values[index]));",
 	} {
 		if !strings.Contains(helper, want) {
 			t.Fatalf("missing %q:\n%s", want, helper)
+		}
+	}
+	// Two slices over one backing array have two header locks, so a step
+	// on an element also takes the step lock, last.
+	if strings.Count(helper, "let _step = go_elem_step_lock();") != 2 {
+		t.Fatalf("an atomic update and a write-back take the step lock:\n%s", helper)
+	}
+	for _, unwanted := range []string{"section", "static SECTION"} {
+		if strings.Contains(helper, unwanted) {
+			t.Fatalf("an element guard holds no lock shared by every element (%q):\n%s", unwanted, helper)
+		}
+	}
+
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"fmt"
+	"sync"
+	"sync/atomic"
+)
+
+func main() {
+	counts := []int64{0}
+	var n int64
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		atomic.AddInt64(&counts[0], 1)
+		atomic.AddInt64(&n, 1)
+	}()
+	wg.Wait()
+	fmt.Println(atomic.LoadInt64(&counts[0]), atomic.LoadInt64(&n))
+}
+`)
+	for _, want := range []string{
+		"__target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value })",
+		"pub trait GoAtomicUpdate<T> {",
+		"impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
 		}
 	}
 }
