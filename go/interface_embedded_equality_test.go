@@ -93,4 +93,9 @@ func main() {
 	if wide < 0 || narrow < 0 || wide > narrow {
 		t.Fatalf("inner() is read before outer():\n%s", rust)
 	}
+	// Neither cell is borrowed until both operands are evaluated, so a call
+	// can assign the other operand's variable.
+	if guard := strings.Index(rust, "let __narrow_guard"); guard < narrow || strings.Index(rust, "let __wide_guard") < narrow {
+		t.Fatalf("the operands' cells are borrowed after both are evaluated:\n%s", rust)
+	}
 }

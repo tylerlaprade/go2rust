@@ -75,6 +75,17 @@ func main() {
 	fmt.Println(innerOf("inner first", v{1}) == outerOf("then outer", v{1}))
 	fmt.Println(outerOf("outer first", v{1}) == innerOf("then inner", v{2}))
 
+	// A call that assigns the other operand runs before either is read, and
+	// an operand converted from the other reads it.
+	cur := Outer(v{1})
+	reset := func() Inner { cur = nil; return v{1} }
+	fmt.Println(cur == reset(), cur == nil)
+	var in Inner = v{3}
+	flip := func() Outer { in = v{4}; return v{4} }
+	fmt.Println(in == flip())
+	again := Outer(v{5})
+	fmt.Println(again == Inner(again), Inner(again) == again)
+
 	var nilOuter Outer
 	var nilInner Inner
 	fmt.Println(nilOuter == nilInner, nilOuter == e, e == nilOuter)

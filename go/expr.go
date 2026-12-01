@@ -7781,9 +7781,9 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 		// compared by interfaceEqualityKinds; Go rejects the others.
 		return false
 	}
-	narrow, wide, narrowName, wideName, narrowType := left, right, leftName, rightName, leftType
+	narrow, wide, narrowName, wideName := left, right, leftName, rightName
 	if rightToLeft {
-		narrow, wide, narrowName, wideName, narrowType = right, left, rightName, leftName, rightType
+		narrow, wide, narrowName, wideName = right, left, rightName, leftName
 	}
 	supertrait := localInterfaceCanRustTraitUpcast(narrowName, wideName)
 	if !supertrait && !interfaceHasAssignableObjectAdapter(narrowName, wideName) {
@@ -7794,25 +7794,44 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 		return false
 	}
 	out.WriteString("{ ")
-	writeNarrow := func() {
-		writeInterfaceEqualityOptionBinding(out, "__narrow", narrow, narrowName, narrowType, interfaceEqualityOperandInterface)
-		if !supertrait {
-			// The box itself, which implements the wider trait.
-			out.WriteString("let __narrow_opt = __narrow_guard.as_ref(); ")
+	// The operands are evaluated first, in source order, as Go evaluates
+	// them: a call runs before either interface's cell is borrowed, so it
+	// can assign the other operand's variable, and Inner(d) can read d.
+	// Each cell is borrowed once both are evaluated.
+	writeOperand := func(name string, expr ast.Expr, ifaceName string) {
+		if isBareLocalInterfaceValue(expr) {
+			out.WriteString("let " + name + "_bare: " + rustLocalInterfaceParamBare(ifaceName) + " = ")
+			TranspileExpression(out, expr)
+			out.WriteString("; ")
+			return
 		}
+		out.WriteString("let " + name + "_holder = ")
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone(); ")
 	}
-	writeWide := func() {
-		writeInterfaceEqualityOptionBinding(out, "__wide", wide, wideName, nil, interfaceEqualityOperandInterface)
+	borrowOperand := func(name string, expr ast.Expr, ifaceName string, box bool) {
+		if isBareLocalInterfaceValue(expr) {
+			out.WriteString("let " + name + "_opt: Option<" + rustLocalInterfaceParamBare(ifaceName) + "> = Some(" + name + "_bare); ")
+			return
+		}
+		out.WriteString("let " + name + "_guard = " + name + "_holder")
+		WriteBorrowMethod(out, false)
+		if box {
+			// The box itself, which implements the wider trait.
+			out.WriteString("; let " + name + "_opt = " + name + "_guard.as_ref(); ")
+			return
+		}
+		out.WriteString("; let " + name + "_opt: Option<" + rustLocalInterfaceParamBare(ifaceName) + "> = " + name + "_guard.as_ref().map(|__v| __v.as_ref()); ")
 	}
-	// The operands are read in source order, as Go evaluates them, whichever
-	// of them is the wider.
 	if narrow == left {
-		writeNarrow()
-		writeWide()
+		writeOperand("__narrow", narrow, narrowName)
+		writeOperand("__wide", wide, wideName)
 	} else {
-		writeWide()
-		writeNarrow()
+		writeOperand("__wide", wide, wideName)
+		writeOperand("__narrow", narrow, narrowName)
 	}
+	borrowOperand("__narrow", narrow, narrowName, !supertrait)
+	borrowOperand("__wide", wide, wideName, false)
 	out.WriteString("let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => ")
 	suffix := traitMethodSuffix(wideName)
 	if supertrait {

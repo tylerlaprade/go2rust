@@ -6,4 +6,7 @@ true true false true
 true true false false
 inner first then outer true
 outer first then inner false
+false true
+true
+true true
 true false false
