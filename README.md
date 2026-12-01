@@ -413,6 +413,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Struct types | ✅ |
 | └ Type aliases | ✅ |
 | └ Type definitions | ✅ |
+| └ Types in parentheses in a type declaration, `type twin (pair)` and `type failures [](error)` | ✅ |
 | └ Go type names that collide with Rust prelude types are escaped in generated Rust | ✅ |
 | └ Named scalar newtypes usable across generated modules | ✅ |
 | └ Named scalar equality comparisons | ✅ |

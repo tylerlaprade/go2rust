@@ -8,6 +8,7 @@ use std::any::Any;
 use std::cell::{RefCell};
 use std::cmp::Ord;
 use std::collections::BTreeMap;
+use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
 use std::rc::{Rc};
 
@@ -760,6 +761,34 @@ where
     }
 }
 
+
+fn format_slice_wrapped_stringer<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+where
+    C: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Display,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        format_slice_wrapped_stringer_values(s.as_ref())
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_wrapped_stringer_values<T>(slice: &[Rc<RefCell<Option<T>>>]) -> String
+where
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let inner = v.borrow();
+        match inner.as_ref() {
+            Some(value) => value.to_string(),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
 fn format_any(value: &dyn Any) -> String {
     if let Some(v) = value.downcast_ref::<i32>() {
         v.to_string()
@@ -1354,6 +1383,66 @@ impl Display for lookup {
 }
 
 
+/// Types written inside a declared type in parentheses are the types
+/// without them too. An array's length keeps its parentheses.
+#[derive(Clone, Default)]
+pub struct failures(pub Rc<RefCell<Option<Vec<Rc<RefCell<Option<Rc<dyn StdError>>>>>>>>);
+
+impl Display for failures {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice_wrapped_stringer(&self.0))
+    }
+}
+
+
+pub type Errors = Rc<RefCell<Option<[Rc<RefCell<Option<Rc<dyn StdError>>>>; 1]>>>;
+
+
+#[derive(Debug, Clone, Default)]
+pub struct byKey(pub Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>);
+
+
+#[derive(Clone)]
+pub struct holder {
+    pub err: Rc<RefCell<Option<Rc<dyn StdError>>>>,
+    pub vals: Rc<RefCell<Option<[i64; 4]>>>,
+}
+
+impl holder {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.err.clone();
+        let __go_clone_1_0 = { let __guard = self.vals.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            err: __go_clone_0_0,
+            vals: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for holder {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(None));
+        let __go_default_1_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 4, _>(|_| 0))));
+        Self {
+            err: __go_default_0_0,
+            vals: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for holder {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", match self.err.borrow().as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() });
+        let __go_fmt_1 = format!("{}", format_slice(&self.vals));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
+pub type r#fn = Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>>>>>>;
+
+
 fn main() {
     go_install_panic_exit();
     type pair = Rc<RefCell<Option<[String; 2]>>>;
@@ -1396,4 +1485,20 @@ impl Display for twin {
     println!("{} {} {} {} {}", format!("{}", count_(Rc::new(RefCell::new(Some(((*(*c.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1)))))), format!("{}", format_slice(&{ let __named_slice = (*n.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*n.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", format_map(&{ let __named_map = (*l.borrow().as_ref().unwrap()).0.clone(); __named_map })), format!("{}", { let __map_holder = { let __named_map = (*l.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     let mut a: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new((*pt.borrow().as_ref().unwrap()).__go_value_clone()) as Box<dyn Any>)));
     println!("{}", format!("{}", match a.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
+
+    let mut f = Rc::new(RefCell::new(Some(failures(Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("x".to_string()))))), Rc::new(RefCell::new(None::<Rc<dyn StdError>>))])))))));
+    println!("{} {} {}", format!("{}", { let __slice_holder = { let __named_slice = (*f.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __text = match { let __seq_holder = { let __named_slice = (*f.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __nil_result = (*{ let __seq_holder = { let __named_slice = (*f.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.borrow()).is_none(); __nil_result }));
+    let mut e: Errors = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None::<Rc<dyn StdError>>))))));
+    { let __idx = (0) as usize; let __rhs = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("y".to_string()))))); (*e.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{}", format!("{}", { let __text = match (*e.borrow().as_ref().unwrap())[(0) as usize].clone().borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    let mut k = Rc::new(RefCell::new(Some(4i64)));
+    let mut m = Rc::new(RefCell::new(Some(byKey(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("a".to_string(), k.clone().clone())]))))))));
+    println!("{}", format!("{}", { let __v = (*{ let __map_holder = { let __named_map = (*m.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap()).clone(); __v }));
+    let mut h = Rc::new(RefCell::new(Some(holder { err: Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("z".to_string()))))), ..Default::default() })));
+    { let __idx = (3) as usize; let __rhs = 7; (*(*h.borrow().as_ref().unwrap()).vals.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {} {}", format!("{}", { let __text = match (*h.borrow().as_ref().unwrap()).err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", format_slice_values(&(*(*h.borrow().as_ref().unwrap()).vals.borrow().as_ref().unwrap()).clone())), format!("{}", (*(*h.borrow().as_ref().unwrap()).vals.borrow().as_ref().unwrap()).len()));
+    let mut g: r#fn = Rc::new(RefCell::new(Some(Rc::new(move |i: Rc<RefCell<Option<i64>>>| -> Rc<RefCell<Option<String>>> {
+        Rc::new(RefCell::new(Some(format!("{}", format!("{}", (*i.borrow().as_ref().unwrap()) * 2)))))
+    }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>>>)));
+    println!("{}", format!("{}", (*{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>>> = g.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(21)))) }.borrow().as_ref().unwrap())));
 }

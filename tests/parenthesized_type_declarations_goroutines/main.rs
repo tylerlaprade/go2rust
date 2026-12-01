@@ -7,6 +7,7 @@ macro_rules! vec {
 use std::any::Any;
 use std::cmp::Ord;
 use std::collections::BTreeMap;
+use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -758,6 +759,34 @@ where
     } else {
         "[]".to_string()
     }
+}
+
+
+fn format_slice_wrapped_stringer<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+where
+    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    T: Display,
+{
+    let guard = slice.lock().unwrap();
+    if let Some(ref s) = *guard {
+        format_slice_wrapped_stringer_values(s.as_ref())
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_wrapped_stringer_values<T>(slice: &[Arc<Mutex<Option<T>>>]) -> String
+where
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let inner = v.lock().unwrap();
+        match inner.as_ref() {
+            Some(value) => value.to_string(),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
 }
 
 fn format_any(value: &(dyn Any + Send + Sync)) -> String {
@@ -1728,6 +1757,66 @@ impl Display for lookup {
 }
 
 
+/// Types written inside a declared type in parentheses are the types
+/// without them too. An array's length keeps its parentheses.
+#[derive(Clone, Default)]
+pub struct failures(pub Arc<Mutex<Option<Vec<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>>>>);
+
+impl Display for failures {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice_wrapped_stringer(&self.0))
+    }
+}
+
+
+pub type Errors = Arc<Mutex<Option<[Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>; 1]>>>;
+
+
+#[derive(Debug, Clone, Default)]
+pub struct byKey(pub Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>);
+
+
+#[derive(Clone)]
+pub struct holder {
+    pub err: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>,
+    pub vals: Arc<Mutex<Option<[i64; 4]>>>,
+}
+
+impl holder {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.err.clone();
+        let __go_clone_1_0 = { let __guard = self.vals.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        Self {
+            err: __go_clone_0_0,
+            vals: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for holder {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(Mutex::new(None));
+        let __go_default_1_0 = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 4, _>(|_| 0))));
+        Self {
+            err: __go_default_0_0,
+            vals: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for holder {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", match self.err.lock().unwrap().as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() });
+        let __go_fmt_1 = format!("{}", format_slice(&self.vals));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
+pub type r#fn = Arc<Mutex<Option<Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> + Send + Sync>>>>;
+
+
 fn main() {
     go_install_panic_exit();
         // A goroutine makes every variable a locked one.
@@ -1783,4 +1872,25 @@ impl Display for twin {
     println!("{} {} {} {} {}", format!("{}", count_(Arc::new(Mutex::new(Some(({ let __named_value = (*{ let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } + 1)))))), format!("{}", format_slice(&{ let __named_slice = (*n.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*n.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", format_map(&{ let __named_map = (*l.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map })), format!("{}", { let __map = { let __map_holder = { let __named_map = (*l.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     let mut a: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(({ let __v = (*pt.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })) as Box<dyn Any + Send + Sync>)));
     println!("{}", format!("{}", { let __text = match a.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
+
+    let mut f = Arc::new(Mutex::new(Some(failures(Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("x".to_string()))))), Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))])))))));
+    println!("{} {} {}", format!("{}", { let __slice_holder = { let __named_slice = (*f.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __text = match { let __seq_holder = { let __named_slice = (*f.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __nil_result = (*{ let __seq_holder = { let __named_slice = (*f.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.lock().unwrap()).is_none(); __nil_result }));
+    let mut e: Errors = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 1, _>(|_| Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))))));
+    { let __idx = (0) as usize; let __rhs = Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("y".to_string()))))); (*e.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{}", format!("{}", { let __text = match { let __seq = { let __seq_holder = e.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    let mut k = Arc::new(Mutex::new(Some(4i64)));
+    let mut m = Arc::new(Mutex::new(Some(byKey(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), k.clone().clone())]))))))));
+    println!("{}", format!("{}", { let __v = (*{ let __map = { let __map_holder = { let __named_map = (*m.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let mut h = Arc::new(Mutex::new(Some(holder { err: Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("z".to_string()))))), ..Default::default() })));
+    { let __idx = (3) as usize; let __rhs = 7; (*(*h.lock().unwrap().as_ref().unwrap()).vals.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {} {}", format!("{}", { let __text = match (*h.lock().unwrap().as_ref().unwrap()).err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", format_slice_values(&(*{ let __field = (*h.lock().unwrap().as_ref().unwrap()).vals.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())), format!("{}", ({ let __len = (*(*h.lock().unwrap().as_ref().unwrap()).vals.lock().unwrap().as_ref().unwrap()).len(); __len })));
+    let mut g: r#fn = Arc::new(Mutex::new(Some(Arc::new(move |i: Arc<Mutex<Option<i64>>>| -> Arc<Mutex<Option<String>>> {
+        Arc::new(Mutex::new(Some(format!("{}", format!("{}", { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x * __tmp_y })))))
+    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> + Send + Sync>)));
+    println!("{}", format!("{}", (*{
+        let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> + Send + Sync> = g.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+            Arc::new(Mutex::new(Some(21)))
+        )
+    }.lock().unwrap().as_ref().unwrap())));
 }

@@ -209,6 +209,13 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 		}
 	}
 	pl.monomorphizeMainPackage()
+	// The packages the stdlib generic copies import are collected there,
+	// after the loop above.
+	for _, pkg := range pl.allPackages {
+		if pkg != nil {
+			unparenTypeDeclarations(pkg.Syntax)
+		}
+	}
 	pl.rewriteMainGoSyntaxVerbs()
 	pl.rewriteMainPointerSlots()
 	pl.boxCapturedReboundVariables()
