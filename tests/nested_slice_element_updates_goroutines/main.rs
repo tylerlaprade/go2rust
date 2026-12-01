@@ -1400,8 +1400,8 @@ fn main() {
     println!("{} {}", format!("{}", ({ let __seq = { let __seq_holder = paths.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(3) as usize].clone() })[(3) as usize].clone()), format!("{}", format_nested_slice(&paths)));
 
     let mut s = Arc::new(Mutex::new(Some(Sheet { cells: Arc::new(Mutex::new(Some(vec![vec![1.0, 2.0], vec![3.0, 4.0]]))), names: Arc::new(Mutex::new(Some(vec!["a".to_string(), "b".to_string()]))), ..Default::default() })));
-    (*s.lock().unwrap().as_mut().unwrap()).bump(Arc::new(Mutex::new(Some(0))));
-    (*s.lock().unwrap().as_mut().unwrap()).bump(Arc::new(Mutex::new(Some(1))));
+    { let __recv = s.clone(); let __recv_ptr: *mut Sheet = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Sheet }; let __result = unsafe { &mut *__recv_ptr }.bump(Arc::new(Mutex::new(Some(0)))); __result };
+    { let __recv = s.clone(); let __recv_ptr: *mut Sheet = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Sheet }; let __result = unsafe { &mut *__recv_ptr }.bump(Arc::new(Mutex::new(Some(1)))); __result };
     {
         let __go_lhs_sequence_0 = (*s.lock().unwrap().as_ref().unwrap()).cells.clone();
         let __go_lhs_outer_index_0_0 = (1) as usize;

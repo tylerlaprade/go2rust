@@ -1681,8 +1681,8 @@ fn main() {
     }.lock().unwrap().as_ref().unwrap())));
 
     let mut s: Arc<Mutex<Option<Stamp>>> = Arc::new(Mutex::new(Some(Default::default())));
-    println!("{} {}", format!("{}", { let __text = match (*s.lock().unwrap().as_mut().unwrap()).unmarshal_text(Arc::new(Mutex::new(Some("abc".to_string())))).lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    println!("{} {}", format!("{}", { let __text = match (*s.lock().unwrap().as_mut().unwrap()).unmarshal_text(Arc::new(Mutex::new(Some("".to_string())))).lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
+    println!("{} {}", format!("{}", { let __text = match { let __recv = s.clone(); let __recv_ptr: *mut Stamp = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stamp }; let __result = unsafe { &mut *__recv_ptr }.unmarshal_text(Arc::new(Mutex::new(Some("abc".to_string())))); __result }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
+    println!("{} {}", format!("{}", { let __text = match { let __recv = s.clone(); let __recv_ptr: *mut Stamp = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stamp }; let __result = unsafe { &mut *__recv_ptr }.unmarshal_text(Arc::new(Mutex::new(Some("".to_string())))); __result }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
 
     let (mut __go_mv_1_0, mut __go_mv_1_1) = split(
         Arc::new(Mutex::new(Some(Stamp { sec: Arc::new(Mutex::new(Some(10 as i64))), ..Default::default() }))),

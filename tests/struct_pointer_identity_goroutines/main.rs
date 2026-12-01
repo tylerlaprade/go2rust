@@ -2379,7 +2379,7 @@ fn main() {
     { let __recv = p.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     println!("{} {}", format!("{}", "address of variable".to_string()), format!("{}", (*{ let __field = (*v.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 
-    (*v.lock().unwrap().as_mut().unwrap()).inc();
+    { let __recv = v.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     println!("{} {}", format!("{}", "pointer method on a variable".to_string()), format!("{}", (*{ let __field = (*v.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 
     let mut items = Arc::new(Mutex::new(Some(vec![Item { name: Arc::new(Mutex::new(Some("a".to_string()))), count: Arc::new(Mutex::new(Some(1))), ..Default::default() }, Item { name: Arc::new(Mutex::new(Some("b".to_string()))), count: Arc::new(Mutex::new(Some(2))), ..Default::default() }])));
@@ -2407,9 +2407,9 @@ fn main() {
     println!("{} {}", format!("{}", "map of pointers".to_string()), format!("{}", { let __v = (*{ let __map = { let __map_holder = byName.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
 
     let mut s: Arc<Mutex<Option<Box<dyn Shape + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(SquarePtr(Arc::new(Mutex::new(Some(Square { side: Arc::new(Mutex::new(Some(1))), ..Default::default() }))).clone())) as Box<dyn Shape + Send + Sync>)));
-    (*s.lock().unwrap().as_mut().unwrap()).grow();
+    { let __recv = s.clone(); let __recv_ptr: *mut Box<dyn Shape + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn Shape + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.grow(); __result };
     let mut t = { let __iface_value = s.lock().unwrap().clone(); Arc::new(Mutex::new(__iface_value)) };
-    (*t.lock().unwrap().as_mut().unwrap()).grow();
+    { let __recv = t.clone(); let __recv_ptr: *mut Box<dyn Shape + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn Shape + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.grow(); __result };
     println!("{} {}", format!("{}", "interface holding a pointer".to_string()), format!("{}", (*(*({
         let val = s.clone();
         let guard = val.lock().unwrap();

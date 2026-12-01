@@ -997,5 +997,5 @@ impl Assign {
 fn main() {
     go_install_panic_exit();
     let mut a = Rc::new(RefCell::new(Some(Assign { lhs: Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Box::new(Lit { p: Rc::new(RefCell::new(Some(7))), ..Default::default() }) as Box<dyn Expr>))), Rc::new(RefCell::new(Some(Box::new(Lit { p: Rc::new(RefCell::new(Some(9))), ..Default::default() }) as Box<dyn Expr>)))]))), ..Default::default() })));
-    println!("{}", format!("{}", (*a.borrow().as_ref().unwrap()).first_pos()));
+    println!("{}", format!("{}", { let __recv = a.clone(); let __recv_ptr: *const Assign = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Assign }; let __result = unsafe { &*__recv_ptr }.first_pos(); __result }));
 }

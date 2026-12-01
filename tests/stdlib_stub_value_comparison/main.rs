@@ -806,11 +806,11 @@ pub mod types {
 
 
 pub fn is_bidirectional(ch: Rc<RefCell<Option<types_Chan>>>) -> bool {
-    (*(*ch.borrow_mut().as_mut().unwrap()).dir().borrow().as_ref().unwrap()).clone() == types::SEND_RECV
+    (*{ let __recv = ch.clone(); let __recv_ptr: *mut types_Chan = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut types_Chan }; let __result = unsafe { &mut *__recv_ptr }.dir(); __result }.borrow().as_ref().unwrap()).clone() == types::SEND_RECV
 }
 
 pub fn has_direction(ch: Rc<RefCell<Option<types_Chan>>>) -> bool {
-    (*(*ch.borrow_mut().as_mut().unwrap()).dir().borrow().as_ref().unwrap()).clone() & types::SEND_RECV != types_ChanDir(0 as i64)
+    (*{ let __recv = ch.clone(); let __recv_ptr: *mut types_Chan = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut types_Chan }; let __result = unsafe { &mut *__recv_ptr }.dir(); __result }.borrow().as_ref().unwrap()).clone() & types::SEND_RECV != types_ChanDir(0 as i64)
 }
 
 fn main() {

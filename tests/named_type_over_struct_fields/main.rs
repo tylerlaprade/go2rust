@@ -833,5 +833,5 @@ impl Term {
 fn main() {
     go_install_panic_exit();
     let mut t = Rc::new(RefCell::new(Some(Term { tilde: Rc::new(RefCell::new(Some(true))), name: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() })));
-    println!("{} {}", format!("{}", (*t.borrow().as_ref().unwrap()).tilde()), format!("{}", (*(*t.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", { let __recv = t.clone(); let __recv_ptr: *const Term = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Term }; let __result = unsafe { &*__recv_ptr }.tilde(); __result }), format!("{}", (*{ let __recv = t.clone(); let __recv_ptr: *const Term = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Term }; let __result = unsafe { &*__recv_ptr }.name(); __result }.borrow().as_ref().unwrap())));
 }

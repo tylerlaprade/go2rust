@@ -1544,22 +1544,22 @@ fn main() {
     ::cmp::__go_init_all();
 
     let mut l: Rc<RefCell<Option<List__string>>> = Rc::new(RefCell::new(Some(Default::default())));
-    (*l.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some("c".to_string()))));
-    (*l.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some("b".to_string()))));
-    (*l.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some("a".to_string()))));
+    { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some("c".to_string())))); __result };
+    { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some("b".to_string())))); __result };
+    { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some("a".to_string())))); __result };
     println!("{} {}", format!("{}", format_slice(&(*l.borrow().as_ref().unwrap()).slice())), format!("{}", (*(*l.borrow().as_ref().unwrap()).size.borrow().as_ref().unwrap())));
     let mut nums = Rc::new(RefCell::new(Some(List__int { head: Default::default(), size: Rc::new(RefCell::new(Some(0))) })));
     let mut i = Rc::new(RefCell::new(Some(0i64)));
     while (*i.borrow().as_ref().unwrap()) < 4 {
-        (*nums.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some({ let __bin_i = (*i.borrow().as_ref().unwrap()).clone(); __bin_i * __bin_i }))));
+        { let __recv = nums.clone(); let __recv_ptr: *mut List__int = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__int }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some({ let __bin_i = (*i.borrow().as_ref().unwrap()).clone(); __bin_i * __bin_i })))); __result };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     let mut sum = Rc::new(RefCell::new(Some(0i64)));
-    let mut sum_closure_clone = sum.clone(); (*nums.borrow().as_ref().unwrap()).each(Rc::new(RefCell::new(Some(Rc::new(move |n: Rc<RefCell<Option<i64>>>| {
+    let mut sum_closure_clone = sum.clone(); { let __recv = nums.clone(); let __recv_ptr: *const List__int = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const List__int }; let __result = unsafe { &*__recv_ptr }.each(Rc::new(RefCell::new(Some(Rc::new(move |n: Rc<RefCell<Option<i64>>>| {
         let mut sum_closure_clone = sum_closure_clone.clone();
         { let __rhs = (*n.borrow().as_ref().unwrap()); let mut guard = sum_closure_clone.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()>))));
-    { let __go_print_arg_1 = (*nums.borrow().as_ref().unwrap()).slice();
+    }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()>)))); __result };
+    { let __go_print_arg_1 = { let __recv = nums.clone(); let __recv_ptr: *const List__int = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const List__int }; let __result = unsafe { &*__recv_ptr }.slice(); __result };
 let mut __go_print_arg_1 = { let __slice_header = GoSliceHeader::go_slice_header(&__go_print_arg_1); Rc::new(RefCell::new(__slice_header)) }; let __go_print_value = println!("{} {}", format!("{}", { let __v = (*sum.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&__go_print_arg_1))); __go_print_value };
     let mut root: Rc<RefCell<Option<Tree__int>>> = Rc::new(RefCell::new(None));
     for v in vec![5i64, 3i64, 8i64, 1i64, 4i64].iter().copied() {
