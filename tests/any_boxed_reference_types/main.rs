@@ -1440,7 +1440,7 @@ fn main() {
     let mut pair = Rc::new(RefCell::new(Some(Pair { left: Rc::new(RefCell::new(Some(Box::new(xs.clone()) as Box<dyn Any>))), right: Rc::new(RefCell::new(Some(Box::new(p.clone()) as Box<dyn Any>))), ..Default::default() })));
     println!("{} {} {} {}", format!("{}", "positional field:".to_string()), format!("{}", (*classify(go_any_handle_copy(&(*pair.borrow().as_ref().unwrap()).left)).borrow().as_ref().unwrap())), format!("{}", "|".to_string()), format!("{}", (*classify(go_any_handle_copy(&(*pair.borrow().as_ref().unwrap()).right)).borrow().as_ref().unwrap())));
     let mut viaMethod = Rc::new(RefCell::new(Some(Holder { v: Default::default() })));
-    (*viaMethod.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some(Box::new(counts.clone()) as Box<dyn Any>))));
+    { let __recv = viaMethod.clone(); let __recv_ptr: *mut Holder = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Holder }; let __result = unsafe { &mut *__recv_ptr }.set(Rc::new(RefCell::new(Some(Box::new(counts.clone()) as Box<dyn Any>)))); __result };
     println!("{} {}", format!("{}", "method argument:".to_string()), format!("{}", (*classify(go_any_handle_copy(&(*viaMethod.borrow().as_ref().unwrap()).v)).borrow().as_ref().unwrap())));
     let xs_closure_clone = xs.clone(); let mut produce = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<Box<dyn Any>>>> {
         return Rc::new(RefCell::new(Some(Box::new(xs_closure_clone.clone()) as Box<dyn Any>)));

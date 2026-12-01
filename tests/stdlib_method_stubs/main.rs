@@ -822,7 +822,7 @@ fn main() {
     go_install_panic_exit();
     let mut alias: Rc<RefCell<Option<types_Alias>>> = Rc::new(RefCell::new(None));
     if false {
-        println!("{}", format!("{}", format!("{}", (*((*alias.borrow_mut().as_mut().unwrap()).rhs()).borrow().as_ref().unwrap()))));
+        println!("{}", format!("{}", format!("{}", (*({ let __recv = alias.clone(); let __recv_ptr: *mut types_Alias = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut types_Alias }; let __result = unsafe { &mut *__recv_ptr }.rhs(); __result }).borrow().as_ref().unwrap()))));
     }
     if false {
         let (mut withRhs, mut ok) = ({

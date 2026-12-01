@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_anyslicedepgoroutines_p",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "defined_any_slice_from_dependency_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defined_any_slice_from_dependency_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_anyslicedepgoroutines_p = { path = "vendor/example_com_anyslicedepgoroutines_p" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

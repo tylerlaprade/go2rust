@@ -1421,7 +1421,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
             let __mutex_guard_source_1650 = mu_thread.clone(); let __mutex_guard_1650 = __mutex_guard_source_1650.guard();;
-            (*shared_thread.lock().unwrap().as_mut().unwrap()).place(Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("O".to_string()))));;
+            { let __recv = shared_thread.clone(); let __recv_ptr: *mut Board = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Board }; let __result = unsafe { &mut *__recv_ptr }.place(Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("O".to_string())))); __result };;
             std::mem::drop(__mutex_guard_1650);;
             while let Some(f) = __defer_stack.pop() {
                 f();

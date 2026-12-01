@@ -830,7 +830,7 @@ fn __go_init_globals() {
 
 pub fn get() -> Rc<RefCell<Option<machine>>> {
     let (mut m, mut ok) = ({
-        let val = (*machines.borrow_mut().as_mut().unwrap()).get().clone();
+        let val = { let __recv = machines.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.get(); __result }.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<machine>>>>() {
@@ -853,8 +853,8 @@ fn main() {
     __go_init_all();
     let mut m = get();
     { let new_val = 3; *(*m.borrow().as_ref().unwrap()).steps.borrow_mut() = Some(new_val); };
-    { let __go_print_arg_1 = Rc::new(RefCell::new(Some({ let __nil_result = (*(*machines.borrow_mut().as_mut().unwrap()).get().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }))); let __go_print_value = println!("{} {}", format!("{}", (*(*m.borrow().as_ref().unwrap()).steps.borrow().as_ref().unwrap())), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
-    (*machines.borrow_mut().as_mut().unwrap()).put(m.clone());
+    { let __go_print_arg_1 = Rc::new(RefCell::new(Some({ let __nil_result = (*{ let __recv = machines.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.get(); __result }.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }))); let __go_print_value = println!("{} {}", format!("{}", (*(*m.borrow().as_ref().unwrap()).steps.borrow().as_ref().unwrap())), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    { let __recv = machines.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.put(m.clone()); __result };
 }
 
 pub(crate) fn __go_init_all() {

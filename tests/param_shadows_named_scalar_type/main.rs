@@ -1169,6 +1169,6 @@ impl obj {
 fn main() {
     go_install_panic_exit();
     let mut o = Rc::new(RefCell::new(Some(obj { c: Rc::new(RefCell::new(Some(color(Rc::new(RefCell::new(Some(0))))))) })));
-    (*o.borrow_mut().as_mut().unwrap()).set_color(Rc::new(RefCell::new(Some(color(Rc::new(RefCell::new(Some(2 as u32))))))));
+    { let __recv = o.clone(); let __recv_ptr: *mut obj = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut obj }; let __result = unsafe { &mut *__recv_ptr }.set_color(Rc::new(RefCell::new(Some(color(Rc::new(RefCell::new(Some(2 as u32)))))))); __result };
     println!("{}", format!("{}", (*Rc::new(RefCell::new(Some((*(*(*o.borrow().as_ref().unwrap()).c.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as u32))).borrow().as_ref().unwrap())));
 }

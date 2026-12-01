@@ -1231,7 +1231,7 @@ fn main() {
         if { let __tmp_x = i as i64; let __tmp_y = 2; __tmp_x < __tmp_y } {
         println!("{} {}", format!("{}", i), format!("{}", x));
     }
-        if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x <= __tmp_y } || { let __tmp_x = { let __tmp_x = i; let __tmp_y = 1; __tmp_x << __tmp_y }; let __tmp_y = 3; __tmp_x > __tmp_y } {
+        if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x <= __tmp_y } || { let __tmp_x = { let __tmp_x = (i as i64); let __tmp_y = 1; __tmp_x << __tmp_y }; let __tmp_y = 3; __tmp_x > __tmp_y } {
         println!("{} {}", format!("{}", "edge".to_string()), format!("{}", i));
     }
     } }

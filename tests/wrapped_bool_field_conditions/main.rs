@@ -794,8 +794,8 @@ fn main() {
     go_install_panic_exit();
     let mut on = Rc::new(RefCell::new(Some(item { flag: Rc::new(RefCell::new(Some(true))), ..Default::default() })));
     let mut off = Rc::new(RefCell::new(Some(item { flag: Rc::new(RefCell::new(Some(false))) })));
-    println!("{}", format!("{}", (*(*on.borrow().as_ref().unwrap()).label().borrow().as_ref().unwrap())));
-    println!("{}", format!("{}", (*(*off.borrow().as_ref().unwrap()).label().borrow().as_ref().unwrap())));
-    println!("{}", format!("{}", (*on.borrow().as_ref().unwrap()).either(off.clone())));
-    println!("{}", format!("{}", (*off.borrow().as_ref().unwrap()).active()));
+    println!("{}", format!("{}", (*{ let __recv = on.clone(); let __recv_ptr: *const item = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const item }; let __result = unsafe { &*__recv_ptr }.label(); __result }.borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*{ let __recv = off.clone(); let __recv_ptr: *const item = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const item }; let __result = unsafe { &*__recv_ptr }.label(); __result }.borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", { let __recv = on.clone(); let __recv_ptr: *const item = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const item }; let __result = unsafe { &*__recv_ptr }.either(off.clone()); __result }));
+    println!("{}", format!("{}", { let __recv = off.clone(); let __recv_ptr: *const item = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const item }; let __result = unsafe { &*__recv_ptr }.active(); __result }));
 }

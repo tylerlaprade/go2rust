@@ -1368,10 +1368,10 @@ fn main() {
     }
     }
         let file_defer_captured = file.clone(); __defer_stack.push(Box::new(move || {
-        (*file_defer_captured.borrow_mut().as_mut().unwrap()).close();
+        { let __recv = file_defer_captured.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.close(); __result };
     }));
 
-        (*file.borrow_mut().as_mut().unwrap()).write_string(Rc::new(RefCell::new(Some("Hello, World!".to_string()))));
+        { let __recv = file.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.write_string(Rc::new(RefCell::new(Some("Hello, World!".to_string())))); __result };
         println!("{}", format!("{}", "File written successfully".to_string()));
 
         // Execute deferred functions

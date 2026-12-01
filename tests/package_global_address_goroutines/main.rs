@@ -1361,7 +1361,7 @@ fn main() {
     let mut t = total.clone();
     { let new_val = 2; *(*t.lock().unwrap().as_ref().unwrap()).n.lock().unwrap() = Some(new_val); };
     { let __recv = t.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
-    (*total.lock().unwrap().as_mut().unwrap()).inc();
+    { let __recv = total.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     println!("{} {}", format!("{}", (*total.lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*t.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
 
     let mut l = limits.clone();

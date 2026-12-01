@@ -239,7 +239,7 @@ pub fn stringify(v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex
             panic!("type switch interface case condition matched no concrete implementor")
         };
         std::mem::drop(_ts_guard);
-        return (*s.lock().unwrap().as_mut().unwrap()).string();;
+        return { let __recv = s.clone(); let __recv_ptr: *mut Box<dyn stringer + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn stringer + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.string(); __result };;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
         let s = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);

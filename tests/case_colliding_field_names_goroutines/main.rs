@@ -1456,7 +1456,7 @@ fn main() {
     go_install_panic_exit();
     println!("{}", format!("{}", pair { n__lower: Arc::new(Mutex::new(Some("a".to_string()))), n: Arc::new(Mutex::new(Some("b".to_string()))), ..Default::default() }));
     let mut p = Arc::new(Mutex::new(Some(pair { n__lower: Arc::new(Mutex::new(Some("x".to_string()))), n: Arc::new(Mutex::new(Some("y".to_string()))), ..Default::default() })));
-    (*p.lock().unwrap().as_mut().unwrap()).swap();
+    { let __recv = p.clone(); let __recv_ptr: *mut pair = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut pair }; let __result = unsafe { &mut *__recv_ptr }.swap(); __result };
     { let __go_print_arg_1 = (*p.lock().unwrap().as_ref().unwrap()).both(); let __go_print_value = println!("{} {} {}", format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).n__lower.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
     print!("{:#}\n", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
 

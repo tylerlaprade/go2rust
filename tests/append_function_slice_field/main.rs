@@ -856,11 +856,11 @@ fn main() {
     });
 
     let mut q = Arc::new(Mutex::new(Some(queue { later: Arc::new(Mutex::new(Some(Vec::<Arc<Mutex<Option<Arc<dyn Fn() -> () + Send + Sync>>>>>::new()))), ..Default::default() })));
-    (*q.lock().unwrap().as_mut().unwrap()).add(
+    { let __recv = q.clone(); let __recv_ptr: *mut queue = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut queue }; let __result = unsafe { &mut *__recv_ptr }.add(
         Arc::new(Mutex::new(Some(Arc::new(move || {
         println!("{}", format!("{}", "later".to_string()));
     }) as Arc<dyn Fn() -> () + Send + Sync>))),
-    );
+    ); __result };
     let mut f = { let __seq = { let __seq_holder = (*q.lock().unwrap().as_ref().unwrap()).later.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.clone();
     let mut f = Arc::new(Mutex::new(GoFuncValue::go_func_value(&f)));
     {
