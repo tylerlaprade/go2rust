@@ -4100,6 +4100,14 @@ run_xfail_test() {
     run_test "tests/paren_call_selectors_goroutines"
 }
 
+@test "parenthesized_type_declarations" {
+    run_test "tests/parenthesized_type_declarations"
+}
+
+@test "parenthesized_type_declarations_goroutines" {
+    run_test "tests/parenthesized_type_declarations_goroutines"
+}
+
 @test "parser_mode_const_expression" {
     run_test "tests/parser_mode_const_expression"
 }
