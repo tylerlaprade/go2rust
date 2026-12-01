@@ -2492,6 +2492,14 @@ run_xfail_test() {
     run_test "tests/interface_function_assertion_binding_goroutines"
 }
 
+@test "interface_literal_element_releases_variable" {
+    run_test "tests/interface_literal_element_releases_variable"
+}
+
+@test "interface_literal_element_releases_variable_goroutines" {
+    run_test "tests/interface_literal_element_releases_variable_goroutines"
+}
+
 @test "interface_map_literal_assignment" {
     run_test "tests/interface_map_literal_assignment"
 }
