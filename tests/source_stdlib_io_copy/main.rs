@@ -135,7 +135,7 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let mut src: Arc<Mutex<Option<bytes::buffer::Buffer>>> = Arc::new(Mutex::new(Some(Default::default())));
-    (*src.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some("copied text".to_string()))));
+    { let __recv = src.clone(); let __recv_ptr: *mut bytes::buffer::Buffer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bytes::buffer::Buffer }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("copied text".to_string())))); __result };
     let mut dst: Arc<Mutex<Option<bytes::buffer::Buffer>>> = Arc::new(Mutex::new(Some(Default::default())));
     let (mut n, mut err) = io::copy(Arc::new(Mutex::new(Some(Box::new(bytes::buffer::BufferPtr(dst.clone().clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))), Arc::new(Mutex::new(Some(Box::new(bytes::buffer::BufferPtr(src.clone().clone())) as Box<dyn io::r#mod::Reader + Send + Sync>))));
     println!("{} {} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*(*dst.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())));

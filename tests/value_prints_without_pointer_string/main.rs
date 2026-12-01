@@ -2568,7 +2568,7 @@ fn main() {
 
     let mut byName = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Item>>>>::from([("a".to_string(), it.clone().clone())]))));
     println!("{} {}", format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_guard = byName.borrow(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.borrow()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Item::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }), format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![pair { i: Rc::new(RefCell::new(Some({ let __arg_holder = it.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() }]))))));
-    let mut vals = Rc::new(RefCell::new(Some(vec![Box::new((*it.borrow().as_ref().unwrap()).__go_value_clone()) as Box<dyn Any>, Box::new(it.clone().clone()) as Box<dyn Any>])));
+    let mut vals = Rc::new(RefCell::new(Some(vec![Box::new({ let __element = (*it.borrow().as_ref().unwrap()).__go_value_clone(); __element }) as Box<dyn Any>, Box::new(it.clone().clone()) as Box<dyn Any>])));
     println!("{} {}", go_format_plus(false, || format!("{}", format_any_slice(&vals))), format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", format_slice_wrapped_text(&ptrs, Item::__go_pointer_text))))).borrow().as_ref().unwrap())));
     let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(it.clone().clone()) as Box<dyn Any>)));
     {

@@ -1100,7 +1100,7 @@ fn main() {
     println!("{}", format!("{}", { let __v = (*str.borrow().as_ref().unwrap()).clone(); __v }));
 
     let mut t = Rc::new(RefCell::new(Some(text { s: Rc::new(RefCell::new(Some("a".to_string()))), ..Default::default() })));
-    { let __target = (*t.borrow().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = (*t.borrow_mut().as_mut().unwrap()).next(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target = (*t.borrow().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = { let __recv = t.clone(); let __recv_ptr: *mut text = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut text }; let __result = unsafe { &mut *__recv_ptr }.next(); __result }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", (*(*t.borrow().as_ref().unwrap()).s.borrow().as_ref().unwrap()).clone()));
 
     let mut ss = Rc::new(RefCell::new(Some(vec!["p".to_string(), "q".to_string()])));

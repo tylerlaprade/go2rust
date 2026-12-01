@@ -313,6 +313,10 @@ func writeSprintVariadicSlice(out *strings.Builder, arg ast.Expr) {
 // goes in a handle of its own.
 func writeAnySliceHandleArg(out *strings.Builder, arg ast.Expr) {
 	arg = unwrapParens(arg)
+	// A defined []any holds the slice's handle (#573).
+	if writeNamedSliceInnerHandleClone(out, arg) {
+		return
+	}
 	if formatSliceArgumentIsBareValue(arg) {
 		WriteWrapperPrefix(out)
 		TranspileExpression(out, arg)
@@ -7476,6 +7480,11 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 			TranspileExpression(out, expr)
 			return
 		}
+		// A defined []any holds boxed elements, as a []any does (#573).
+		if isEmptyInterfaceType(sliceType.Elem()) {
+			writeNestedCollectionLiteralElement(out, expr, sliceType.Elem())
+			return
+		}
 		// A named slice of maps holds the maps' handles, as an unnamed one
 		// does (#318).
 		if writeMapHandleElementValue(out, expr, sliceType.Elem()) {
@@ -7588,7 +7597,7 @@ func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 			return
 		}
 
-		if writeNamedArrayLen(out, call.Args[0]) {
+		if writeNamedArrayLen(out, call) {
 			return
 		}
 
@@ -7702,9 +7711,21 @@ func writeEvaluatedPointedArrayLength(out *strings.Builder, star *ast.StarExpr) 
 // writeNamedArrayLen writes len of a value of "type d [3]rune", which is
 // its type's length. Only a variable, field or element: anything else may
 // have effects to keep.
-func writeNamedArrayLen(out *strings.Builder, expr ast.Expr) bool {
+func writeNamedArrayLen(out *strings.Builder, call *ast.CallExpr) bool {
+	// len of an array is a constant, and its operand isn't evaluated, when
+	// it has no call or receive: len(v.(grid)) doesn't assert (#566).
+	expr := call.Args[0]
+	evaluate := false
 	switch unwrapParens(expr).(type) {
 	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
+	case *ast.TypeAssertExpr:
+		// go/types says whether len is a constant, which doesn't
+		// evaluate its operand. With a call or a receive in it, it
+		// isn't, and f().(grid) runs, and may panic, first.
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil {
+			tv, ok := typeInfo.info.Types[call]
+			evaluate = !ok || tv.Value == nil
+		}
 	default:
 		return false
 	}
@@ -7720,8 +7741,16 @@ func writeNamedArrayLen(out *strings.Builder, expr ast.Expr) bool {
 	if !ok {
 		return false
 	}
+	if evaluate {
+		out.WriteString("{ let _ = ")
+		TranspileExpression(out, expr)
+		out.WriteString("; ")
+	}
 	out.WriteString(strconv.FormatInt(array.Len(), 10))
 	out.WriteString("usize")
+	if evaluate {
+		out.WriteString(" }")
+	}
 	return true
 }
 

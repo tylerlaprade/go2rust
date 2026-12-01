@@ -524,10 +524,10 @@ impl Query {
         let mut b: Arc<Mutex<Option<strings::builder::Builder>>> = Arc::new(Mutex::new(Some(Default::default())));
         (*b.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(format!("SELECT * FROM {}", (*self.table.lock().unwrap().as_ref().unwrap()))))));
         if { let __tmp_x = (({ let __len = ({ let __len_target = { let __field = self.wheres.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64); let __tmp_y = 0; __tmp_x > __tmp_y } {
-        (*b.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(format!("{}{}", " WHERE ".to_string(), (*strings::join({ let __field = self.wheres.clone(); __field }, Arc::new(Mutex::new(Some(" AND ".to_string())))).lock().unwrap().as_ref().unwrap()))))));
+        { let __recv = b.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some(format!("{}{}", " WHERE ".to_string(), (*strings::join({ let __field = self.wheres.clone(); __field }, Arc::new(Mutex::new(Some(" AND ".to_string())))).lock().unwrap().as_ref().unwrap())))))); __result };
     }
         if { let __tmp_x = (*self.order.lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = "".to_string(); __tmp_x != __tmp_y } {
-        (*b.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(format!("{}{}", " ORDER BY ".to_string(), (*self.order.clone().lock().unwrap().as_ref().unwrap()))))));
+        { let __recv = b.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some(format!("{}{}", " ORDER BY ".to_string(), (*self.order.clone().lock().unwrap().as_ref().unwrap())))))); __result };
     }
         if { let __tmp_x = (*self.limit.lock().unwrap().as_ref().unwrap()); let __tmp_y = 0; __tmp_x > __tmp_y } {
         (*b.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(format!(" LIMIT {}", (*self.limit.lock().unwrap().as_ref().unwrap()))))));
@@ -638,7 +638,7 @@ pub fn from(t: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<Query>>> {
 pub fn emit(w: Arc<Mutex<Option<Box<dyn Writer + Send + Sync>>>>, parts: Arc<Mutex<Option<Vec<String>>>>) -> i64 {
     let mut total = Arc::new(Mutex::new(Some(0i64)));
     { let __range_holder = parts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for p in __range_values.iter() {
-        let (mut n, _) = (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some((p).as_bytes().to_go_slice()))));
+        let (mut n, _) = { let __recv = w.clone(); let __recv_ptr: *mut Box<dyn Writer + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn Writer + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.write(Arc::new(Mutex::new(Some((p).as_bytes().to_go_slice())))); __result };
         { let __rhs = n; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
     return { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v };

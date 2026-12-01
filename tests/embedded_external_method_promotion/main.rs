@@ -1158,10 +1158,10 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let mut w = Arc::new(Mutex::new(Some(writer { buffer: Arc::new(Mutex::new(Some(bytes::buffer::Buffer { ..Default::default() }))), ..Default::default() })));
-    (*w.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some("go".to_string()))));
-    (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some(("rust".to_string()).as_bytes().to_go_slice()))));
-    (*w.lock().unwrap().as_mut().unwrap()).write_byte(Arc::new(Mutex::new(Some(('!' as u8) as u8))));
-    (*w.lock().unwrap().as_mut().unwrap()).reset();
+    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("go".to_string())))); __result };
+    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write(Arc::new(Mutex::new(Some(("rust".to_string()).as_bytes().to_go_slice())))); __result };
+    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write_byte(Arc::new(Mutex::new(Some(('!' as u8) as u8)))); __result };
+    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.reset(); __result };
     let mut length = (*w.lock().unwrap().as_ref().unwrap()).len();
     let mut text = (*w.lock().unwrap().as_ref().unwrap()).string();
     print!("{}", go_sprintf(&"len=%d string=%q\n".to_string(), &[{ let __go_format_arg = Box::new(length) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));

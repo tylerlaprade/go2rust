@@ -801,6 +801,6 @@ fn main() {
     go_install_panic_exit();
     let mut h = Rc::new(RefCell::new(Some(holder { ptr: Default::default() })));
     let mut value = Rc::new(RefCell::new(Some(item { value: Rc::new(RefCell::new(Some(7))), ..Default::default() })));
-    (*h.borrow_mut().as_mut().unwrap()).store(value.clone());
+    { let __recv = h.clone(); let __recv_ptr: *mut holder = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut holder }; let __result = unsafe { &mut *__recv_ptr }.store(value.clone()); __result };
     println!("{}", format!("{}", (*(*{ let __base = (*h.borrow().as_ref().unwrap()).ptr.clone(); __base }.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())));
 }

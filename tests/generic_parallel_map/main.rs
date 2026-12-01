@@ -1342,9 +1342,9 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
             if { let __tmp_x = { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x % __tmp_y }; let __tmp_y = 0; __tmp_x == __tmp_y } {
-        (*c_thread.lock().unwrap().as_mut().unwrap()).inc(Arc::new(Mutex::new(Some("even".to_string()))));
+        { let __recv = c_thread.clone(); let __recv_ptr: *mut SafeCounter__string = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut SafeCounter__string }; let __result = unsafe { &mut *__recv_ptr }.inc(Arc::new(Mutex::new(Some("even".to_string())))); __result };
     } else {
-        (*c_thread.lock().unwrap().as_mut().unwrap()).inc(Arc::new(Mutex::new(Some("odd".to_string()))));
+        { let __recv = c_thread.clone(); let __recv_ptr: *mut SafeCounter__string = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut SafeCounter__string }; let __result = unsafe { &mut *__recv_ptr }.inc(Arc::new(Mutex::new(Some("odd".to_string())))); __result };
     };
             while let Some(f) = __defer_stack.pop() {
                 f();

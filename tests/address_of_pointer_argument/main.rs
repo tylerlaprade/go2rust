@@ -813,6 +813,6 @@ fn main() {
     println!("{}", format!("{}", (*accept(Rc::new(RefCell::new(Some(info { name: Rc::new(RefCell::new(Some("alpha".to_string()))), value: Rc::new(RefCell::new(Some(7))), ..Default::default() })))).borrow().as_ref().unwrap())));
 
     let mut t = Rc::new(RefCell::new(Some(table { last: Default::default() })));
-    (*t.borrow_mut().as_mut().unwrap()).register(Rc::new(RefCell::new(Some("beta".to_string()))), Rc::new(RefCell::new(Some(info { name: Rc::new(RefCell::new(Some("beta".to_string()))), value: Rc::new(RefCell::new(Some(9))), ..Default::default() }))));
+    { let __recv = t.clone(); let __recv_ptr: *mut table = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut table }; let __result = unsafe { &mut *__recv_ptr }.register(Rc::new(RefCell::new(Some("beta".to_string()))), Rc::new(RefCell::new(Some(info { name: Rc::new(RefCell::new(Some("beta".to_string()))), value: Rc::new(RefCell::new(Some(9))), ..Default::default() })))); __result };
     println!("{}", format!("{}", (*(*{ let __base = (*t.borrow().as_ref().unwrap()).last.clone(); __base }.borrow().as_ref().unwrap()).name.borrow().as_ref().unwrap()).clone()));
 }

@@ -859,10 +859,10 @@ impl Stack {
 fn main() {
     go_install_panic_exit();
     let mut s: Rc<RefCell<Option<Stack>>> = Rc::new(RefCell::new(Some(Default::default())));
-    (*s.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some(1))));
-    (*s.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some(2))));
-    (*s.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some(3))));
-    println!("{}", format!("{}", (*s.borrow_mut().as_mut().unwrap()).pop()));
-    println!("{}", format!("{}", (*s.borrow_mut().as_mut().unwrap()).pop()));
-    println!("{}", format!("{}", (*s.borrow_mut().as_mut().unwrap()).pop()));
+    { let __recv = s.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some(1)))); __result };
+    { let __recv = s.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some(2)))); __result };
+    { let __recv = s.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some(3)))); __result };
+    println!("{}", format!("{}", { let __recv = s.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.pop(); __result }));
+    println!("{}", format!("{}", { let __recv = s.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.pop(); __result }));
+    println!("{}", format!("{}", { let __recv = s.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.pop(); __result }));
 }

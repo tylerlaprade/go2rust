@@ -753,8 +753,8 @@ fn main() {
     
     let mut c = Arc::new(Mutex::new(Some(counter { n: Arc::new(Mutex::new(Some(0))) })));
     let mut i = Arc::new(Mutex::new(Some(Box::new(counterPtr(c.clone())) as Box<dyn incer + Send + Sync>)));
-    (*i.lock().unwrap().as_mut().unwrap()).inc();
-    (*i.lock().unwrap().as_mut().unwrap()).inc();
+    { let __recv = i.clone(); let __recv_ptr: *mut Box<dyn incer + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn incer + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
+    { let __recv = i.clone(); let __recv_ptr: *mut Box<dyn incer + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn incer + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     println!("{} {}", format!("{}", "count".to_string()), format!("{}", (*{ let __field = (*c.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())));
     
     let mut n = Arc::new(Mutex::new(Some(Box::new(dog { animal: Arc::new(Mutex::new(Some(animal { name: Arc::new(Mutex::new(Some("fido".to_string()))), ..Default::default() }))), breed: Arc::new(Mutex::new(Some("pug".to_string()))), ..Default::default() }) as Box<dyn namer + Send + Sync>)));

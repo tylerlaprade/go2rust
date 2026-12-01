@@ -1296,8 +1296,8 @@ fn main() {
     println!("{} {}", format!("{}", n), format!("{}", { let __text = match err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", named_result()));
     let mut c = Rc::new(RefCell::new(Some(counter { mu: GoMutex::new(), n: Rc::new(RefCell::new(Some(0))) })));
-    (*c.borrow_mut().as_mut().unwrap()).incr();
-    println!("{}", format!("{}", (*c.borrow_mut().as_mut().unwrap()).incr()));
+    { let __recv = c.clone(); let __recv_ptr: *mut counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut counter }; let __result = unsafe { &mut *__recv_ptr }.incr(); __result };
+    println!("{}", format!("{}", { let __recv = c.clone(); let __recv_ptr: *mut counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut counter }; let __result = unsafe { &mut *__recv_ptr }.incr(); __result }));
 }
 
 pub(crate) fn __go_init_all() {
