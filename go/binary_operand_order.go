@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -410,4 +411,97 @@ func writeBinaryWithOperandInTemporary(out *strings.Builder, e *ast.BinaryExpr, 
 		e.Y = staged
 	}
 	out.WriteString("; __go_binary_value }")
+}
+
+// A binary expression's operands are written beside its operator. Rust
+// groups the text by its own precedence, which differs from Go's: Go puts &,
+// &^, << and >> with *, and | and ^ with +, where Rust puts them below +,
+// so x&mask + 1 read as x & (mask + 1). Rust's comparisons don't chain, and
+// after a cast, `as u8 < u` starts the generic arguments of u8.
+//
+// binaryOperandSlot is the operand about to be written beside parent's
+// operator, which TranspileExpressionContext groups in parentheses when
+// Rust would read it otherwise.
+type binaryOperandSlot struct {
+	parent *ast.BinaryExpr
+	child  ast.Expr
+	left   bool
+}
+
+var pendingBinaryOperand *binaryOperandSlot
+
+// rustBinaryPrecedence ranks how tightly Rust binds the operator op is
+// written as, from || at 2 to * at 10.
+func rustBinaryPrecedence(op token.Token) int {
+	switch op {
+	case token.MUL, token.QUO, token.REM:
+		return 10
+	case token.ADD, token.SUB:
+		return 9
+	case token.SHL, token.SHR:
+		return 8
+	case token.AND, token.AND_NOT:
+		return 7
+	case token.XOR:
+		return 6
+	case token.OR:
+		return 5
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+		return 4
+	case token.LAND:
+		return 3
+	case token.LOR:
+		return 2
+	}
+	return 0
+}
+
+// binaryOperandNeedsParens reports whether a binary operand written with
+// childOp beside parentOp needs parentheses for Rust to group it as Go
+// does: it binds less tightly in Rust, or as tightly on the right, or both
+// are comparisons, which Rust does not chain.
+func binaryOperandNeedsParens(parentOp, childOp token.Token, left bool) bool {
+	parent, child := rustBinaryPrecedence(parentOp), rustBinaryPrecedence(childOp)
+	if parent == 0 || child == 0 {
+		return false
+	}
+	if child != parent {
+		return child < parent
+	}
+	return !left || parent == rustBinaryPrecedence(token.EQL)
+}
+
+// rustTextEndsWithCast matches text that ends with a cast, `x as u8`.
+var rustTextEndsWithCast = regexp.MustCompile(`\bas\s+[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*\s*$`)
+
+// writeBinaryOperandGrouped writes the operand of slot in parentheses when
+// Rust would group it otherwise, and reports whether it wrote it. A left
+// operand of <, <= or << is written first and checked for a trailing cast.
+func writeBinaryOperandGrouped(out *strings.Builder, slot *binaryOperandSlot, ctx ExprContext) bool {
+	if ctx == AddressOf {
+		return false
+	}
+	if child, ok := slot.child.(*ast.BinaryExpr); ok && binaryOperandNeedsParens(slot.parent.Op, child.Op, slot.left) {
+		out.WriteString("(")
+		TranspileExpressionContext(out, slot.child, ctx)
+		out.WriteString(")")
+		return true
+	}
+	switch slot.parent.Op {
+	case token.LSS, token.LEQ, token.SHL:
+		if !slot.left {
+			return false
+		}
+	default:
+		return false
+	}
+	var operand strings.Builder
+	TranspileExpressionContext(&operand, slot.child, ctx)
+	text := operand.String()
+	if rustTextEndsWithCast.MatchString(text) {
+		out.WriteString("(" + text + ")")
+	} else {
+		out.WriteString(text)
+	}
+	return true
 }

@@ -880,7 +880,7 @@ impl std::fmt::Display for Broken {
 
 
 /// Timeout is an error through its value.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Timeout {
     pub seconds: Rc<RefCell<Option<i64>>>,
 }

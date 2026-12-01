@@ -1,0 +1,4 @@
+true false true
+true false
+nil pair local other
+true true

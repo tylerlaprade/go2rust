@@ -56,6 +56,38 @@ func writeAtomicIntGuard(out *strings.Builder, mutable bool) {
 	}
 }
 
+// writeAtomicIntUpdate writes the step of an atomic operation that writes the
+// int. In a program with goroutines body runs on __value, the int's &mut,
+// under the lock of what holds the int, held for that step only: two
+// goroutines' operations on one int then do not both start from its old
+// value, and no lock is held while other Go code runs. Without goroutines the
+// int's guard does it, and guarded runs after the guard is made.
+func writeAtomicIntUpdate(out *strings.Builder, body, guarded string) {
+	if NeedsConcurrentWrapper() {
+		NeedGoAtomicUpdate()
+		out.WriteString("__target.atomic_update(|__value| { ")
+		out.WriteString(body)
+		out.WriteString(" })")
+		return
+	}
+	writeAtomicIntGuard(out, true)
+	out.WriteString(guarded)
+}
+
+// writeAtomicIntLoad writes the read of an atomic load. In a program with
+// goroutines it takes the same locks an atomic update of the int does, so
+// it reads the int between two updates even through another slice over the
+// same backing array; without goroutines the int's guard reads it.
+func writeAtomicIntLoad(out *strings.Builder) {
+	if NeedsConcurrentWrapper() {
+		NeedGoAtomicUpdate()
+		out.WriteString("__target.atomic_update(|__value| *__value)")
+		return
+	}
+	writeAtomicIntGuard(out, false)
+	out.WriteString("*__guard.as_ref().unwrap()")
+}
+
 func writeAtomicIntOperand(out *strings.Builder, expr ast.Expr, rustType string) {
 	out.WriteString("(")
 	writeNumericConversionValue(out, expr)
@@ -75,8 +107,8 @@ func transpileAtomicIntAdd(out *strings.Builder, call *ast.CallExpr, rustType st
 	out.WriteString("; let __delta = ")
 	writeAtomicIntOperand(out, call.Args[1], rustType)
 	out.WriteString("; ")
-	writeAtomicIntGuard(out, true)
-	out.WriteString("let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value }")
+	writeAtomicIntUpdate(out, "*__value = __value.wrapping_add(__delta); *__value", "let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value")
+	out.WriteString(" }")
 	WriteWrapperSuffix(out)
 }
 
@@ -89,8 +121,8 @@ func transpileAtomicIntLoad(out *strings.Builder, call *ast.CallExpr) {
 	out.WriteString("{ let __target = ")
 	writeAtomicTarget(out, call.Args[0])
 	out.WriteString("; ")
-	writeAtomicIntGuard(out, false)
-	out.WriteString("*__guard.as_ref().unwrap() }")
+	writeAtomicIntLoad(out)
+	out.WriteString(" }")
 	WriteWrapperSuffix(out)
 }
 
@@ -104,8 +136,8 @@ func transpileAtomicIntStore(out *strings.Builder, call *ast.CallExpr, rustType 
 	out.WriteString("; let __stored = ")
 	writeAtomicIntOperand(out, call.Args[1], rustType)
 	out.WriteString("; ")
-	writeAtomicIntGuard(out, true)
-	out.WriteString("*__guard.as_mut().unwrap() = __stored; }")
+	writeAtomicIntUpdate(out, "*__value = __stored;", "*__guard.as_mut().unwrap() = __stored;")
+	out.WriteString(" }")
 }
 
 // Swap stores the new value and returns the old one.
@@ -120,8 +152,8 @@ func transpileAtomicIntSwap(out *strings.Builder, call *ast.CallExpr, rustType s
 	out.WriteString("; let __stored = ")
 	writeAtomicIntOperand(out, call.Args[1], rustType)
 	out.WriteString("; ")
-	writeAtomicIntGuard(out, true)
-	out.WriteString("std::mem::replace(__guard.as_mut().unwrap(), __stored) }")
+	writeAtomicIntUpdate(out, "std::mem::replace(__value, __stored)", "std::mem::replace(__guard.as_mut().unwrap(), __stored)")
+	out.WriteString(" }")
 	WriteWrapperSuffix(out)
 }
 
@@ -140,7 +172,7 @@ func transpileAtomicIntCompareAndSwap(out *strings.Builder, call *ast.CallExpr, 
 	out.WriteString("; let __new = ")
 	writeAtomicIntOperand(out, call.Args[2], rustType)
 	out.WriteString("; ")
-	writeAtomicIntGuard(out, true)
-	out.WriteString("let __value = __guard.as_mut().unwrap(); if *__value == __old { *__value = __new; true } else { false } }")
+	writeAtomicIntUpdate(out, "if *__value == __old { *__value = __new; true } else { false }", "let __value = __guard.as_mut().unwrap(); if *__value == __old { *__value = __new; true } else { false }")
+	out.WriteString(" }")
 	WriteWrapperSuffix(out)
 }

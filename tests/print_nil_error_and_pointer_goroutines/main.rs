@@ -1280,6 +1280,13 @@ impl std::fmt::Display for Timeout {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
     }
 }
+impl PartialEq for Timeout {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.seconds.lock().unwrap().as_ref().cloned() }; let __right = { other.seconds.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
 
 
 impl Status {

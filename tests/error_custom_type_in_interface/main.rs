@@ -976,7 +976,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     __value.to_string()
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Missing {
     pub name: Rc<RefCell<Option<String>>>,
 }

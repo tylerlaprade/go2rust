@@ -412,7 +412,7 @@ impl std::fmt::Display for Point {
 }
 
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct callerError {
     pub message: Rc<RefCell<Option<String>>>,
 }
