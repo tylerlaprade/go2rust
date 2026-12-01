@@ -2314,7 +2314,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
 
     let mut names = Arc::new(Mutex::new(Some(vec!["a".to_string()])));
     let mut n: Option<GoSliceElemPtr<String>> = Some(GoSliceElemPtr::new(names.clone(), (0) as usize));
-    { let __rhs = ("b".to_string()).to_string(); (*n.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ("b".to_string()); (*n.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     let mut grid = Arc::new(Mutex::new(Some([1.0, 2.0])));
     let mut g: Option<GoArrayElemPtr<f64, 2>> = Some(GoArrayElemPtr::new(grid.clone(), (1) as usize));
     { let __rhs = 1.5; let mut guard = g.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() * __rhs); };

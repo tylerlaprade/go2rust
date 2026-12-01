@@ -864,17 +864,17 @@ fn __go_init_globals() {
 
 
 pub fn target(label: Rc<RefCell<Option<String>>>, values: Rc<RefCell<Option<Vec<i64>>>>) -> Rc<RefCell<Option<Vec<i64>>>> {
-    { (*trace.borrow_mut().as_mut().unwrap()).push_str(&format!("{}{}", (*label.borrow().as_ref().unwrap()), "|".to_string())); };
+    { let __rhs = (format!("{}{}", (*label.borrow().as_ref().unwrap()), "|".to_string())).to_string(); (*trace.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     values.clone()
 }
 
 pub fn index(label: Rc<RefCell<Option<String>>>, value: Rc<RefCell<Option<i64>>>) -> i64 {
-    { (*trace.borrow_mut().as_mut().unwrap()).push_str(&format!("{}{}", (*label.borrow().as_ref().unwrap()), "|".to_string())); };
+    { let __rhs = (format!("{}{}", (*label.borrow().as_ref().unwrap()), "|".to_string())).to_string(); (*trace.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     (*value.borrow().as_ref().unwrap())
 }
 
 pub fn result(label: Rc<RefCell<Option<String>>>, value: Rc<RefCell<Option<i64>>>) -> i64 {
-    { (*trace.borrow_mut().as_mut().unwrap()).push_str(&format!("{}{}", (*label.borrow().as_ref().unwrap()), "|".to_string())); };
+    { let __rhs = (format!("{}{}", (*label.borrow().as_ref().unwrap()), "|".to_string())).to_string(); (*trace.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     (*value.borrow().as_ref().unwrap())
 }
 

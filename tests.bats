@@ -4168,6 +4168,14 @@ run_xfail_test() {
     run_test "tests/pointer_string_calls_helper"
 }
 
+@test "pointer_string_reads_pointee_again" {
+    run_test "tests/pointer_string_reads_pointee_again"
+}
+
+@test "pointer_string_reads_pointee_again_goroutines" {
+    run_test "tests/pointer_string_reads_pointee_again_goroutines"
+}
+
 @test "pointer_to_array_literals" {
     run_test "tests/pointer_to_array_literals"
 }
@@ -5520,6 +5528,14 @@ run_xfail_test() {
     run_test "tests/strconv_quote_empty"
 }
 
+@test "string_append_rhs_changes_variable" {
+    run_test "tests/string_append_rhs_changes_variable"
+}
+
+@test "string_append_rhs_changes_variable_goroutines" {
+    run_test "tests/string_append_rhs_changes_variable_goroutines"
+}
+
 @test "string_append_sprintf_selector_slice" {
     run_test "tests/string_append_sprintf_selector_slice"
 }
@@ -5550,6 +5566,14 @@ run_xfail_test() {
 
 @test "string_map_parameter_keys" {
     run_test "tests/string_map_parameter_keys"
+}
+
+@test "string_of_pointed_defined_string" {
+    run_test "tests/string_of_pointed_defined_string"
+}
+
+@test "string_of_pointed_defined_string_goroutines" {
+    run_test "tests/string_of_pointed_defined_string_goroutines"
 }
 
 @test "string_range_var_repeated_index" {

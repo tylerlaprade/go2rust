@@ -1876,7 +1876,7 @@ pub fn names() {
     } }
     let mut joined = Arc::new(Mutex::new(Some("".to_string())));
     { let __range_holder = parts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for part in __range_values.iter().cloned() {
-        { (*joined.lock().unwrap().as_mut().unwrap()).push_str(&{ let __s = Arc::new(Mutex::new(Some((*part.0.lock().unwrap().as_ref().unwrap()).clone()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Arc::new(Mutex::new(Some((*part.0.lock().unwrap().as_ref().unwrap()).clone()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*joined.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } }
     println!("{} {} {} {}", format!("{}", format_slice(&parts)), format!("{}", { let __v = (*joined.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", {
         let __tmp_x = { let __seq = { let __seq_holder = parts.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };

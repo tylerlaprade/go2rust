@@ -1114,7 +1114,7 @@ fn main() {
     let mut pts = Rc::new(RefCell::new(Some(vec![Point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), ..Default::default() }, Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }])));
     print!("{:#} {}\n", { let __plus_holder = pts.clone(); let __plus_guard = __plus_holder.borrow(); match __plus_guard.as_ref() { Some(__s) => format!("[{}]", __s.iter().map(|__v| format!("{:#}", __v)).collect::<Vec<_>>().join(" ")), None => "[]".to_string() } }, format_slice(&pts));
     let mut pp = p.clone();
-    print!("{:#} {}\n", { let __text = match pp.borrow().as_ref() { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text }, { let __text = match pp.borrow().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text });
+    print!("{:#} {}\n", { let __text = match { let __pointee = (*pp.borrow()).clone(); __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text }, { let __text = match { let __pointee = (*pp.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text });
     print!("{:#}\n", AnonymousStruct1 { a: Rc::new(RefCell::new(Some(1))), b: Rc::new(RefCell::new(Some(2))) });
     let mut cfg = Rc::new(RefCell::new(Some(Config { name: Rc::new(RefCell::new(Some("svc".to_string()))), retries: Rc::new(RefCell::new(Some(3))), ..Default::default() })));
     print!("config: {:#}\n", (*cfg.borrow().as_ref().unwrap()));
