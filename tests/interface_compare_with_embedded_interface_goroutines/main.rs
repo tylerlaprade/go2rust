@@ -1872,24 +1872,24 @@ fn main() {
         *cur_closure_clone.lock().unwrap() = None;
         Arc::new(Mutex::new(Some(Box::new(v { n: Arc::new(Mutex::new(Some(1))), ..Default::default() }) as Box<dyn Inner + Send + Sync>)))
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<Box<dyn Inner + Send + Sync>>>> + Send + Sync>)));
-    println!("{} {}", format!("{}", { let __wide_holder = {
+    println!("{} {}", format!("{}", { let __go_cmp_call_1 = {
         let __f: Arc<dyn Fn() -> Arc<Mutex<Option<Box<dyn Inner + Send + Sync>>>> + Send + Sync> = reset.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
 
         )
-    }.clone(); let __narrow_holder = cur.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __nil_result = (*cur.lock().unwrap()).is_none(); __nil_result }));
+    }; let __go_binary_value = { let __wide_holder = __go_cmp_call_1.clone(); let __narrow_holder = cur.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }; __go_binary_value }), format!("{}", { let __nil_result = (*cur.lock().unwrap()).is_none(); __nil_result }));
     let mut r#in: Arc<Mutex<Option<Box<dyn Inner + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(v { n: Arc::new(Mutex::new(Some(3))), ..Default::default() }) as Box<dyn Inner + Send + Sync>)));
     let mut in_closure_clone = r#in.clone(); let mut flip = Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<Box<dyn Outer + Send + Sync>>>> {
         let mut in_closure_clone = in_closure_clone.clone();
         { let __iface_handle = Arc::new(Mutex::new(Some(Box::new(v { n: Arc::new(Mutex::new(Some(4))), ..Default::default() }) as Box<dyn Inner + Send + Sync>))); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *in_closure_clone.lock().unwrap() = __iface_value; };
         Arc::new(Mutex::new(Some(Box::new(v { n: Arc::new(Mutex::new(Some(4))), ..Default::default() }) as Box<dyn Outer + Send + Sync>)))
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<Box<dyn Outer + Send + Sync>>>> + Send + Sync>)));
-    println!("{}", format!("{}", { let __narrow_holder = {
+    println!("{}", format!("{}", { let __go_cmp_call_2 = {
         let __f: Arc<dyn Fn() -> Arc<Mutex<Option<Box<dyn Outer + Send + Sync>>>> + Send + Sync> = flip.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
 
         )
-    }.clone(); let __wide_holder = r#in.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }));
+    }; let __go_binary_value = { let __narrow_holder = __go_cmp_call_2.clone(); let __wide_holder = r#in.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }; __go_binary_value }));
     let mut again = Arc::new(Mutex::new(Some(Box::new(v { n: Arc::new(Mutex::new(Some(5))), ..Default::default() }) as Box<dyn Outer + Send + Sync>)));
     println!("{} {}", format!("{}", { let __narrow_holder = again.clone(); let __wide_holder = { let __inner: Option<Box<dyn Inner + Send + Sync>> = (*again.lock().unwrap()).clone().map(|__v| -> Box<dyn Inner + Send + Sync> { __v }); Arc::new(Mutex::new(__inner)) }.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __wide_holder = { let __inner: Option<Box<dyn Inner + Send + Sync>> = (*again.lock().unwrap()).clone().map(|__v| -> Box<dyn Inner + Send + Sync> { __v }); Arc::new(Mutex::new(__inner)) }.clone(); let __narrow_holder = again.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }));
 
@@ -1900,12 +1900,12 @@ fn main() {
         { let __map_handle = m_closure_clone.clone(); let __delete_key = &0; let mut __map_guard = __map_handle.lock().unwrap(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };
         Arc::new(Mutex::new(Some(Box::new(v { n: Arc::new(Mutex::new(Some(0))) }) as Box<dyn Outer + Send + Sync>)))
     }) as Arc<dyn Fn() -> Arc<Mutex<Option<Box<dyn Outer + Send + Sync>>>> + Send + Sync>)));
-    println!("{} {}", format!("{}", { let __narrow_holder = {
+    println!("{} {}", format!("{}", { let __go_cmp_call_3 = {
         let __f: Arc<dyn Fn() -> Arc<Mutex<Option<Box<dyn Outer + Send + Sync>>>> + Send + Sync> = drop0.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
 
         )
-    }.clone(); let __wide_holder = { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&0)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    }; let __go_binary_value = { let __narrow_holder = __go_cmp_call_3.clone(); let __wide_holder = { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&0)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }; __go_binary_value }), format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 
         // An Inner holding a Wide compares as the Wide it holds, with another
         // Inner and with a Wide (#531).

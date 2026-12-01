@@ -16894,6 +16894,10 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			writeBinaryWithLeftOperandFirst(out, e, ctx)
 			return
 		}
+		if binaryComparisonNeedsCallsFirst(e) {
+			writeBinaryComparisonWithCallsFirst(out, e, ctx)
+			return
+		}
 		if writeFoldedConstantComparisonOrShift(out, e) {
 			return
 		}

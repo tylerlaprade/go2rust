@@ -2688,6 +2688,14 @@ run_xfail_test() {
     run_test "tests/late_address_of"
 }
 
+@test "left_operand_reads_after_both_calls" {
+    run_test "tests/left_operand_reads_after_both_calls"
+}
+
+@test "left_operand_reads_after_both_calls_goroutines" {
+    run_test "tests/left_operand_reads_after_both_calls_goroutines"
+}
+
 @test "legacy_octal_literals" {
     run_test "tests/legacy_octal_literals"
 }
