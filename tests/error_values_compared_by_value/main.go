@@ -36,6 +36,11 @@ type Grade Integer
 
 func (g Grade) Error() string { return fmt.Sprint("grade ", int(g)) }
 
+// ERRCode's name spells a placeholder of the equality helper.
+type ERRCode int
+
+func (c ERRCode) Error() string { return "errcode" }
+
 var ErrSentinel = errors.New("sentinel")
 
 func main() {
@@ -54,4 +59,5 @@ func main() {
 	var ph error = Phase(1)
 	fmt.Println(errors.Is(ph, ph), errors.Is(Leaf{1}, Leaf{1}), Outer{Leaf{2}}.Error())
 	fmt.Println(errors.Is(fmt.Errorf("g: %w", Grade(2)), Grade(2)), errors.Is(Grade(2), Grade(3)), Grade(1) < Grade(2))
+	fmt.Println(errors.Is(ERRCode(1), ERRCode(1)), errors.Is(ERRCode(1), ERRCode(2)))
 }

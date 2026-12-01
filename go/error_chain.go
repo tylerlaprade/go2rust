@@ -292,9 +292,9 @@ func typeHoldsValueWithoutEquality(typ types.Type, top bool, seen map[*types.Nam
 			// no equality of their own.
 			return true
 		case *types.Basic:
-			// Neither has type Code complex128; a struct holding one has
-			// no equality either.
-			return u.Info()&types.IsComplex != 0
+			// Neither has type Code complex128 nor type Address
+			// unsafe.Pointer; a struct holding one has no equality either.
+			return u.Info()&types.IsComplex != 0 || u.Kind() == types.UnsafePointer
 		}
 	case *types.Struct:
 		if !top {
@@ -338,13 +338,15 @@ func typeHoldsInterface(typ types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-// goErrorValueEqCode is go_error_value_eq with the comparisons of arms, in
-// the ERR spelling of generateGoErrorChainHelper.
-func goErrorValueEqCode(arms string) string {
+// goErrorValueEqCode is go_error_value_eq with the comparisons of arms, for
+// errors of the payload type. The arms go in as they are: a placeholder
+// replaced in them would also change a type name that spells it, as
+// ERRCode does.
+func goErrorValueEqCode(arms, payload string) string {
 	return `
 // Two errors of a comparable error type whose value is the error, type
 // Code int, are equal when their values are, as == compares them in Go.
-fn go_error_value_eq(e: &ERR, target: &ERR) -> bool {
+fn go_error_value_eq(e: &` + payload + `, target: &` + payload + `) -> bool {
 ` + arms + `    false
 }
 `
@@ -355,7 +357,7 @@ fn go_error_value_eq(e: &ERR, target: &ERR) -> bool {
 // has it already.
 func generateGoErrorValueEqHelper(out *strings.Builder) {
 	arms := errorValueEqualityArms()
-	out.WriteString(strings.NewReplacer("ERR", rustErrorPayloadType()).Replace(goErrorValueEqCode(arms)))
+	out.WriteString(goErrorValueEqCode(arms, rustErrorPayloadType()))
 }
 
 // externalErrorChainUnwrapArms follows the cause stored by the native os.Open

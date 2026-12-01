@@ -219,6 +219,7 @@ func TestErrorWithoutEqualityOrItsOwnErrorIsComparedByIdentity(t *testing.T) {
 import (
 	"errors"
 	"fmt"
+	"unsafe"
 )
 
 type Code complex128
@@ -237,12 +238,18 @@ func (l Leaf) Error() string { return "leaf" }
 
 type Outer struct{ Leaf }
 
+type Address unsafe.Pointer
+
+type Failure struct{ P Address }
+
+func (f Failure) Error() string { return "failure" }
+
 func main() {
 	var e error = Code(1)
 	fmt.Println(errors.Is(e, e), errors.Is(Leaf{1}, Leaf{1}))
 }
 `)
-	for _, excluded := range []string{"Code", "Amp", "Outer"} {
+	for _, excluded := range []string{"Code", "Amp", "Outer", "Failure"} {
 		if strings.Contains(rust, "e.downcast_ref::<"+excluded+">(), target.downcast_ref::<"+excluded+">()") {
 			t.Fatalf("%s is compared as the same error only:\n%s", excluded, rust)
 		}
@@ -280,5 +287,28 @@ func main() {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)
 		}
+	}
+}
+
+// A type whose name spells the helper's ERR placeholder keeps its name in
+// go_error_value_eq's arms.
+func TestErrorValueEqualityKeepsTypeNamesThatSpellThePlaceholder(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type ERRCode int
+
+func (c ERRCode) Error() string { return "code" }
+
+func main() {
+	fmt.Println(errors.Is(ERRCode(1), ERRCode(1)))
+}
+`)
+	if !strings.Contains(rust, "e.downcast_ref::<ERRCode>(), target.downcast_ref::<ERRCode>()") {
+		t.Fatalf("ERRCode keeps its name in the arm:\n%s", rust)
 	}
 }

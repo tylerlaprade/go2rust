@@ -938,6 +938,7 @@ fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>)
 // Code int, are equal when their values are, as == compares them in Go.
 fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<Code>(), target.downcast_ref::<Code>()) { return __a == __b; }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<ERRCode>(), target.downcast_ref::<ERRCode>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<Grade>(), target.downcast_ref::<Grade>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<Kind>(), target.downcast_ref::<Kind>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<Leaf>(), target.downcast_ref::<Leaf>()) { return __a == __b; }
@@ -2648,6 +2649,402 @@ impl Ord for Grade {
 }
 
 
+/// ERRCode's name spells a placeholder of the equality helper.
+#[derive(Debug)]
+pub struct ERRCode(pub Rc<RefCell<Option<i64>>>);
+
+impl Clone for ERRCode {
+    fn clone(&self) -> Self {
+        let __value = (*self.0.borrow()).clone();
+        ERRCode(Rc::new(RefCell::new(__value)))
+    }
+}
+
+impl Default for ERRCode {
+    fn default() -> Self {
+        Self(Rc::new(RefCell::new(Some(Default::default()))))
+    }
+}
+
+impl Display for ERRCode {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.error().borrow().as_ref().unwrap()))
+    }
+}
+
+impl PartialEq for ERRCode {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left == __right
+    }
+}
+
+impl PartialEq<i64> for ERRCode {
+    fn eq(&self, other: &i64) -> bool {
+        *self.0.borrow().as_ref().unwrap() == *other
+    }
+}
+
+impl PartialOrd for ERRCode {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left.partial_cmp(&__right)
+    }
+}
+
+impl PartialOrd<i64> for ERRCode {
+    fn partial_cmp(&self, other: &i64) -> Option<std::cmp::Ordering> {
+        self.0.borrow().as_ref().unwrap().partial_cmp(other)
+    }
+}
+
+impl PartialEq<ERRCode> for i64 {
+    fn eq(&self, other: &ERRCode) -> bool {
+        *self == *other.0.borrow().as_ref().unwrap()
+    }
+}
+
+impl PartialOrd<ERRCode> for i64 {
+    fn partial_cmp(&self, other: &ERRCode) -> Option<std::cmp::Ordering> {
+        self.partial_cmp(other.0.borrow().as_ref().unwrap())
+    }
+}
+
+impl std::ops::Add for ERRCode {
+    type Output = ERRCode;
+    fn add(self, other: Self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Add<i64> for ERRCode {
+    type Output = ERRCode;
+    fn add(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() + other))))
+    }
+}
+
+impl std::ops::Add<ERRCode> for i64 {
+    type Output = ERRCode;
+    fn add(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(self + *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Sub for ERRCode {
+    type Output = ERRCode;
+    fn sub(self, other: Self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Sub<i64> for ERRCode {
+    type Output = ERRCode;
+    fn sub(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() - other))))
+    }
+}
+
+impl std::ops::Sub<ERRCode> for i64 {
+    type Output = ERRCode;
+    fn sub(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(self - *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Mul for ERRCode {
+    type Output = ERRCode;
+    fn mul(self, other: Self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Mul<i64> for ERRCode {
+    type Output = ERRCode;
+    fn mul(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() * other))))
+    }
+}
+
+impl std::ops::Mul<ERRCode> for i64 {
+    type Output = ERRCode;
+    fn mul(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(self * *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Div for ERRCode {
+    type Output = ERRCode;
+    fn div(self, other: Self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
+    }
+}
+
+impl std::ops::Div<i64> for ERRCode {
+    type Output = ERRCode;
+    fn div(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(i64::wrapping_div(*self.0.borrow().as_ref().unwrap(), other)))))
+    }
+}
+
+impl std::ops::Div<ERRCode> for i64 {
+    type Output = ERRCode;
+    fn div(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(i64::wrapping_div(self, *other.0.borrow().as_ref().unwrap())))))
+    }
+}
+
+impl std::ops::Neg for ERRCode {
+    type Output = ERRCode;
+    fn neg(self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(-*self.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Rem for ERRCode {
+    type Output = ERRCode;
+    fn rem(self, other: Self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), *other.0.borrow().as_ref().unwrap())))))
+    }
+}
+
+impl std::ops::Rem<i64> for ERRCode {
+    type Output = ERRCode;
+    fn rem(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(i64::wrapping_rem(*self.0.borrow().as_ref().unwrap(), other)))))
+    }
+}
+
+impl std::ops::Rem<ERRCode> for i64 {
+    type Output = ERRCode;
+    fn rem(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(i64::wrapping_rem(self, *other.0.borrow().as_ref().unwrap())))))
+    }
+}
+
+impl std::ops::BitAnd for ERRCode {
+    type Output = ERRCode;
+    fn bitand(self, other: Self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitAnd<i64> for ERRCode {
+    type Output = ERRCode;
+    fn bitand(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() & other))))
+    }
+}
+
+impl std::ops::BitAnd<ERRCode> for i64 {
+    type Output = ERRCode;
+    fn bitand(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(self & *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitOr for ERRCode {
+    type Output = ERRCode;
+    fn bitor(self, other: Self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitOr<i64> for ERRCode {
+    type Output = ERRCode;
+    fn bitor(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() | other))))
+    }
+}
+
+impl std::ops::BitOr<ERRCode> for i64 {
+    type Output = ERRCode;
+    fn bitor(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(self | *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitXor for ERRCode {
+    type Output = ERRCode;
+    fn bitxor(self, other: Self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::BitXor<i64> for ERRCode {
+    type Output = ERRCode;
+    fn bitxor(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(*self.0.borrow().as_ref().unwrap() ^ other))))
+    }
+}
+
+impl std::ops::BitXor<ERRCode> for i64 {
+    type Output = ERRCode;
+    fn bitxor(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(self ^ *other.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Not for ERRCode {
+    type Output = ERRCode;
+    fn not(self) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some(!*self.0.borrow().as_ref().unwrap()))))
+    }
+}
+
+impl std::ops::Shl for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i32> for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: i32) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i8> for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: i8) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i16> for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: i16) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<i64> for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u32> for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: u32) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u8> for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: u8) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u16> for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: u16) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<u64> for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: u64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shl<usize> for ERRCode {
+    type Output = ERRCode;
+    fn shl(self, other: usize) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: ERRCode) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (*other.0.borrow().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i32> for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: i32) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i8> for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: i8) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i16> for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: i16) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<i64> for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: i64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u32> for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: u32) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u8> for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: u8) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u16> for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: u16) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<u64> for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: u64) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl std::ops::Shr<usize> for ERRCode {
+    type Output = ERRCode;
+    fn shr(self, other: usize) -> ERRCode {
+        ERRCode(Rc::new(RefCell::new(Some({ let __shift_x = *self.0.borrow().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+    }
+}
+
+impl Eq for ERRCode {}
+
+impl Ord for ERRCode {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let __left = { self.0.borrow().as_ref().cloned() };
+        let __right = { other.0.borrow().as_ref().cloned() };
+        __left.cmp(&__right)
+    }
+}
+
+
 pub(crate) struct GoGlobal<T> {
     value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,
 }
@@ -2736,6 +3133,15 @@ impl Grade {
 impl StdError for Grade {}
 
 
+impl ERRCode {
+    pub fn error(&self) -> Rc<RefCell<Option<String>>> {
+        Rc::new(RefCell::new(Some("errcode".to_string())))
+    }
+}
+
+impl StdError for ERRCode {}
+
+
 impl Outer {
     pub fn error(&self) -> Rc<RefCell<Option<String>>> {
         // Forward to embedded type's method
@@ -2764,6 +3170,7 @@ fn main() {
     let mut ph: Rc<RefCell<Option<Rc<dyn StdError>>>> = Rc::new(RefCell::new(Some(Rc::new(Phase(Rc::new(RefCell::new(Some(num::Complex::<f64>::new(1.0 as f64, 0.0 as f64)))))) as Rc<dyn StdError>)));
     println!("{} {} {}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = ph.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = ph.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(Leaf { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new(Leaf { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", (*Outer { leaf: Rc::new(RefCell::new(Some(Leaf { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }))), ..Default::default() }.error().borrow().as_ref().unwrap())));
     println!("{} {} {}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = Rc::new(RefCell::new(Some(go_error_wrap(format!("g: {}", match { let __err_handle = Rc::new(RefCell::new(Some(Rc::new(Grade(Rc::new(RefCell::new(Some(2 as i64 as i64))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(Grade(Rc::new(RefCell::new(Some(2 as i64 as i64))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }])))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new(Grade(Rc::new(RefCell::new(Some(2 as i64 as i64))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(Grade(Rc::new(RefCell::new(Some(2 as i64 as i64))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new(Grade(Rc::new(RefCell::new(Some(3 as i64 as i64))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", true));
+    println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(ERRCode(Rc::new(RefCell::new(Some(1 as i64 as i64))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new(ERRCode(Rc::new(RefCell::new(Some(1 as i64 as i64))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(ERRCode(Rc::new(RefCell::new(Some(1 as i64 as i64))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new(ERRCode(Rc::new(RefCell::new(Some(2 as i64 as i64))))) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())));
 }
 
 pub(crate) fn __go_init_all() {
