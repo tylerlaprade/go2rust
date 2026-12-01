@@ -886,5 +886,5 @@ fn main() {
         { let __rhs = (*Rc::new(RefCell::new(Some(((((r as i32) % 29))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", count(Rc::new(RefCell::new(Some({ let __selector_holder = (*j.borrow().as_ref().unwrap()).data.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))))));
-    println!("{} {}", format!("{}", (*j.borrow().as_ref().unwrap()).count()), format!("{}", (*pj.borrow().as_ref().unwrap()).vowels()));
+    println!("{} {}", format!("{}", (*j.borrow().as_ref().unwrap()).count()), format!("{}", { let __recv = pj.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.vowels(); __result }));
 }

@@ -895,7 +895,7 @@ fn main() {
     go_install_panic_exit();
     let mut r = Rc::new(RefCell::new(Some(reader { dict: Rc::new(RefCell::new(Some(dict { tparams: Rc::new(RefCell::new(Some(vec![1i64, 2i64]))), ..Default::default() }))).clone(), later: Rc::new(RefCell::new(Some(Vec::<Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>>::new()))), ..Default::default() })));
     let mut vals = Rc::new(RefCell::new(Some(vec![3i64, 4i64])));
-    (*r.borrow_mut().as_mut().unwrap()).collect(vals.clone());
+    { let __recv = r.clone(); let __recv_ptr: *mut reader = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut reader }; let __result = unsafe { &mut *__recv_ptr }.collect(vals.clone()); __result };
     { let __f_holder = (*(*r.borrow().as_ref().unwrap()).later.borrow().as_ref().unwrap())[(0) as usize].clone(); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     println!("{} {}", format!("{}", (*(*{ let __base = (*r.borrow().as_ref().unwrap()).dict.clone(); __base }.borrow().as_ref().unwrap()).tparams.borrow().as_ref().unwrap())[(0) as usize].clone()), format!("{}", (*(*{ let __base = (*r.borrow().as_ref().unwrap()).dict.clone(); __base }.borrow().as_ref().unwrap()).tparams.borrow().as_ref().unwrap())[(1) as usize].clone()));
 }

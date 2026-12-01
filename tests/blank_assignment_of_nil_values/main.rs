@@ -998,7 +998,7 @@ fn main() {
     let mut p = Rc::new(RefCell::new(Some(Result_ { err: Default::default(), next: Default::default(), tags: Default::default() })));
     let _ = &(*p.borrow().as_ref().unwrap()).err;
     let _ = &(*p.borrow().as_ref().unwrap()).next;
-    (*p.borrow().as_ref().unwrap()).check_pointer();
+    { let __recv = p.clone(); let __recv_ptr: *const Result_ = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Result_ }; let __result = unsafe { &*__recv_ptr }.check_pointer(); __result };
     let mut inner = Rc::new(RefCell::new(Some(Result_ { next: Rc::new(RefCell::new(Some(Result_ { err: Default::default(), next: Default::default(), tags: Default::default() }))).clone(), ..Default::default() })));
     let _ = &(*{ let __base = (*inner.borrow().as_ref().unwrap()).next.clone(); __base }.borrow().as_ref().unwrap()).err;
 

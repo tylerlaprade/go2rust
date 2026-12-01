@@ -55,7 +55,9 @@ func main() {
 `)
 	for _, want := range []string{
 		"Box::new((*mk().borrow().as_ref().unwrap()).clone()) as Box<dyn Any>",
-		"Box::new((*p.borrow().as_ref().unwrap()).__go_value_clone()) as Box<dyn Any>",
+		// The copy is taken in a let of its own, so p's borrow ends
+		// with it (#564).
+		"Box::new({ let __element = (*p.borrow().as_ref().unwrap()).__go_value_clone(); __element }) as Box<dyn Any>",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %s:\n%s", want, rust)

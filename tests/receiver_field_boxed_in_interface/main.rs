@@ -2519,12 +2519,12 @@ impl M {
 fn main() {
     go_install_panic_exit();
     let mut m = Rc::new(RefCell::new(Some(M { state: Rc::new(RefCell::new(Some(State(Rc::new(RefCell::new(Some(1 as i64))))))), plain: Rc::new(RefCell::new(Some(Plain(Rc::new(RefCell::new(Some(7 as i64))))))), name: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() })));
-    println!("{}", format!("{}", { let __text = match (*m.borrow().as_ref().unwrap()).fire(Rc::new(RefCell::new(Some(Event(Rc::new(RefCell::new(Some("stop".to_string())))))))).borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{}", format!("{}", (*(*m.borrow().as_ref().unwrap()).describe().borrow().as_ref().unwrap())));
-    println!("{}", format!("{}", (*(*m.borrow().as_ref().unwrap()).by_value().borrow().as_ref().unwrap())));
-    let mut a = (*m.borrow().as_ref().unwrap()).get();
+    println!("{}", format!("{}", { let __text = match { let __recv = m.clone(); let __recv_ptr: *const M = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const M }; let __result = unsafe { &*__recv_ptr }.fire(Rc::new(RefCell::new(Some(Event(Rc::new(RefCell::new(Some("stop".to_string())))))))); __result }.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", (*{ let __recv = m.clone(); let __recv_ptr: *const M = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const M }; let __result = unsafe { &*__recv_ptr }.describe(); __result }.borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*{ let __recv = m.clone(); let __recv_ptr: *const M = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const M }; let __result = unsafe { &*__recv_ptr }.by_value(); __result }.borrow().as_ref().unwrap())));
+    let mut a = { let __recv = m.clone(); let __recv_ptr: *const M = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const M }; let __result = unsafe { &*__recv_ptr }.get(); __result };
     { let new_val = State(Rc::new(RefCell::new(Some(0 as i64)))); *(*m.borrow().as_ref().unwrap()).state.borrow_mut() = Some(new_val); };
-    println!("{} {}", format!("{}", match a.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match ((*m.borrow().as_ref().unwrap()).get()).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
+    println!("{} {}", format!("{}", match a.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match ({ let __recv = m.clone(); let __recv_ptr: *const M = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const M }; let __result = unsafe { &*__recv_ptr }.get(); __result }).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     {
         let (mut s, mut ok) = ({
         let val = a.clone();

@@ -1540,6 +1540,22 @@ run_xfail_test() {
     run_test "tests/defer_statements"
 }
 
+@test "defined_any_slice_from_dependency" {
+    run_test "tests/defined_any_slice_from_dependency"
+}
+
+@test "defined_any_slice_from_dependency_goroutines" {
+    run_test "tests/defined_any_slice_from_dependency_goroutines"
+}
+
+@test "defined_any_slice_values" {
+    run_test "tests/defined_any_slice_values"
+}
+
+@test "defined_any_slice_values_goroutines" {
+    run_test "tests/defined_any_slice_values_goroutines"
+}
+
 @test "defined_array_key_fields" {
     run_test "tests/defined_array_key_fields"
 }
@@ -2096,6 +2112,14 @@ run_xfail_test() {
     run_test "tests/full_slice_expressions"
 }
 
+@test "full_slice_of_defined_slice" {
+    run_test "tests/full_slice_of_defined_slice"
+}
+
+@test "full_slice_of_defined_slice_goroutines" {
+    run_test "tests/full_slice_of_defined_slice_goroutines"
+}
+
 @test "func_field_call_literal_args" {
     run_test "tests/func_field_call_literal_args"
 }
@@ -2514,6 +2538,14 @@ run_xfail_test() {
 
 @test "interface_function_assertion_binding_goroutines" {
     run_test "tests/interface_function_assertion_binding_goroutines"
+}
+
+@test "interface_literal_element_releases_variable" {
+    run_test "tests/interface_literal_element_releases_variable"
+}
+
+@test "interface_literal_element_releases_variable_goroutines" {
+    run_test "tests/interface_literal_element_releases_variable_goroutines"
 }
 
 @test "interface_map_literal_assignment" {
@@ -3348,6 +3380,14 @@ run_xfail_test() {
     run_test "tests/named_basic_value_in_interface_goroutines"
 }
 
+@test "named_collection_assertion_operands" {
+    run_test "tests/named_collection_assertion_operands"
+}
+
+@test "named_collection_assertion_operands_goroutines" {
+    run_test "tests/named_collection_assertion_operands_goroutines"
+}
+
 @test "named_collection_stringers" {
     run_test "tests/named_collection_stringers"
 }
@@ -4152,6 +4192,14 @@ run_xfail_test() {
     run_test "tests/pointer_field_handle_assignment"
 }
 
+@test "pointer_method_reads_receiver_again" {
+    run_test "tests/pointer_method_reads_receiver_again"
+}
+
+@test "pointer_method_reads_receiver_again_goroutines" {
+    run_test "tests/pointer_method_reads_receiver_again_goroutines"
+}
+
 @test "pointer_method_value_of_receiver" {
     run_test "tests/pointer_method_value_of_receiver"
 }
@@ -4526,6 +4574,14 @@ run_xfail_test() {
 
 @test "range_index_map_int_value" {
     run_test "tests/range_index_map_int_value"
+}
+
+@test "range_index_shift_and_negation" {
+    run_test "tests/range_index_shift_and_negation"
+}
+
+@test "range_index_shift_and_negation_goroutines" {
+    run_test "tests/range_index_shift_and_negation_goroutines"
 }
 
 @test "range_index_slice_assignment" {

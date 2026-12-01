@@ -1037,9 +1037,9 @@ fn main() {
     println!("{} {} {}", format!("{}", "comparison:".to_string()), format!("{}", { let __go_rhs_5 = Rc::new(RefCell::new(Some(bump(s.clone())))); let __go_binary_value = (*s.borrow().as_ref().unwrap())[(0) as usize].clone() == (*__go_rhs_5.borrow().as_ref().unwrap()); __go_binary_value }), format!("{}", format_slice(&s)));
 
     let mut b = Rc::new(RefCell::new(Some(r#box { n: Rc::new(RefCell::new(Some(5))), ..Default::default() })));
-    let mut z = Rc::new(RefCell::new(Some({ let __go_rhs_6 = Rc::new(RefCell::new(Some((*b.borrow_mut().as_mut().unwrap()).inc()))); let __go_binary_value = (*(*b.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap()) + (*__go_rhs_6.borrow().as_ref().unwrap()); __go_binary_value })));
+    let mut z = Rc::new(RefCell::new(Some({ let __go_rhs_6 = Rc::new(RefCell::new(Some({ let __recv = b.clone(); let __recv_ptr: *mut r#box = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut r#box }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result }))); let __go_binary_value = (*(*b.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap()) + (*__go_rhs_6.borrow().as_ref().unwrap()); __go_binary_value })));
     println!("{} {} {}", format!("{}", "field and pointer method:".to_string()), format!("{}", { let __v = (*z.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*(*b.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
-    println!("{} {} {}", format!("{}", "in a method:".to_string()), format!("{}", (*b.borrow_mut().as_mut().unwrap()).total()), format!("{}", (*(*b.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", "in a method:".to_string()), format!("{}", { let __recv = b.clone(); let __recv_ptr: *mut r#box = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut r#box }; let __result = unsafe { &mut *__recv_ptr }.total(); __result }), format!("{}", (*(*b.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 
     let mut n = Rc::new(RefCell::new(Some(3i64)));
     let mut pn = n.clone();

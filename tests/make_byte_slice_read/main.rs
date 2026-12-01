@@ -2331,9 +2331,9 @@ fn main() {
     }
     }
         let f_defer_captured = f.clone(); __defer_stack.push(Box::new(move || {
-        (*f_defer_captured.borrow_mut().as_mut().unwrap()).close();
+        { let __recv = f_defer_captured.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.close(); __result };
     }));
-        let (mut n, __tmp_1) = (*f.borrow_mut().as_mut().unwrap()).read(buf.clone()); let __moved_tmp_1 = { let mut __guard = __tmp_1.borrow_mut(); __guard.take() }; *err.borrow_mut() = __moved_tmp_1;;
+        let (mut n, __tmp_1) = { let __recv = f.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.read(buf.clone()); __result }; let __moved_tmp_1 = { let mut __guard = __tmp_1.borrow_mut(); __guard.take() }; *err.borrow_mut() = __moved_tmp_1;;
         print!("{}", go_sprintf(&"%d %q %v\n".to_string(), &[Box::new(n) as Box<dyn Any>, Box::new(Rc::new(RefCell::new(Some({ let __seq_holder = buf.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = 0; let __high = (n) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))).clone()) as Box<dyn Any>, { let __go_format_arg: Box<dyn Any> = if { let __nil_result = (*err.borrow()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __err_holder = err.clone(); let __err_guard = __err_holder.borrow(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any>, Some(__err) => Box::new(Rc::new(RefCell::new(Some(__err.clone())))) as Box<dyn Any> } } }; __go_format_arg }], false));
 
         let mut small = Rc::new(RefCell::new(Some({ let mut v: Vec<f32> = (0..(4) as usize).map(|_| 0.0f32).collect(); v.truncate((2) as usize); v })));

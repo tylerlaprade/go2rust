@@ -1008,8 +1008,8 @@ fn main() {
     println!("{} {}", format!("{}", (*paths.borrow().as_ref().unwrap())[(3) as usize].clone()[(3) as usize].clone()), format!("{}", format_nested_slice(&paths)));
 
     let mut s = Rc::new(RefCell::new(Some(Sheet { cells: Rc::new(RefCell::new(Some(vec![vec![1.0, 2.0], vec![3.0, 4.0]]))), names: Rc::new(RefCell::new(Some(vec!["a".to_string(), "b".to_string()]))), ..Default::default() })));
-    (*s.borrow_mut().as_mut().unwrap()).bump(Rc::new(RefCell::new(Some(0))));
-    (*s.borrow_mut().as_mut().unwrap()).bump(Rc::new(RefCell::new(Some(1))));
+    { let __recv = s.clone(); let __recv_ptr: *mut Sheet = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Sheet }; let __result = unsafe { &mut *__recv_ptr }.bump(Rc::new(RefCell::new(Some(0)))); __result };
+    { let __recv = s.clone(); let __recv_ptr: *mut Sheet = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Sheet }; let __result = unsafe { &mut *__recv_ptr }.bump(Rc::new(RefCell::new(Some(1)))); __result };
     {
         let __go_lhs_sequence_0 = (*s.borrow().as_ref().unwrap()).cells.clone();
         let __go_lhs_outer_index_0_0 = (1) as usize;
