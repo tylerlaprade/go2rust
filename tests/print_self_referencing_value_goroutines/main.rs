@@ -63,9 +63,9 @@ fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Node>>>>() {
-        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match (*v.lock().unwrap()).as_ref() { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
+        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Point>>>>() {
-        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match (*v.lock().unwrap()).as_ref() { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
+        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
     } else if let Some(v) = value.downcast_ref::<Label>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Node>() {
@@ -433,7 +433,7 @@ fn main() {
         Arc::new(Mutex::new(Some("&{loop 0x".to_string())))
     ).lock().unwrap().as_ref().unwrap())));
     println!("{} {}", format!("{}", "pointer, typed:".to_string()), format!("{}", (*shape(
-        Arc::new(Mutex::new(Some({ let __arg_value = format!("{}", { let __text = match r#loop.lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }); __arg_value }))),
+        Arc::new(Mutex::new(Some({ let __arg_value = format!("{}", { let __text = match { let __pointee = (*r#loop.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }); __arg_value }))),
         Arc::new(Mutex::new(Some("&{loop 0x".to_string())))
     ).lock().unwrap().as_ref().unwrap())));
     println!("{} {}", format!("{}", "struct value, boxed:".to_string()), format!("{}", (*shape(

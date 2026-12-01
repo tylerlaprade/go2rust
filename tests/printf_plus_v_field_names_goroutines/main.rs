@@ -1506,7 +1506,7 @@ fn main() {
     let mut pts = Arc::new(Mutex::new(Some(vec![Point { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(2))), ..Default::default() }, Point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }])));
     print!("{} {}\n", format!("{:#}", { let __plus_holder = pts.clone(); let __plus_guard = __plus_holder.lock().unwrap(); match __plus_guard.as_ref() { Some(__s) => format!("[{}]", __s.iter().map(|__v| format!("{:#}", __v)).collect::<Vec<_>>().join(" ")), None => "[]".to_string() } }), format!("{}", format_slice(&pts)));
     let mut pp = p.clone();
-    print!("{} {}\n", format!("{:#}", { let __text = match pp.lock().unwrap().as_ref() { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match pp.lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    print!("{} {}\n", format!("{:#}", { let __text = match { let __pointee = (*pp.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match { let __pointee = (*pp.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
     print!("{:#}\n", AnonymousStruct1 { a: Arc::new(Mutex::new(Some(1))), b: Arc::new(Mutex::new(Some(2))) });
     let mut cfg = Arc::new(Mutex::new(Some(Config { name: Arc::new(Mutex::new(Some("svc".to_string()))), retries: Arc::new(Mutex::new(Some(3))), ..Default::default() })));
     print!("config: {:#}\n", { let __v = (*cfg.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });

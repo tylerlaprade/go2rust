@@ -654,11 +654,11 @@ fn main() {
     }
     sort::ints(keys.clone());
     { let __range_holder = keys.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for k in __range_values.iter().copied() {
-        { (*text.lock().unwrap().as_mut().unwrap()).push_str(&{ let __map = { let __map_holder = words.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&k)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }); };
+        { let __rhs = ({ let __map = { let __map_holder = words.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&k)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }).to_string(); (*text.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } }
     for (_, w) in { let __range_holder = words.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         if { let __tmp_x = (*w.lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = "y".to_string(); __tmp_x == __tmp_y } {
-        { (*text.lock().unwrap().as_mut().unwrap()).push_str(&(*w.lock().unwrap().as_mut().unwrap())); };
+        { let __rhs = ((*w.lock().unwrap().as_mut().unwrap())).to_string(); (*text.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
     }
     let mut f = Arc::new(Mutex::new(Some(1.0)));

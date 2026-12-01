@@ -2749,8 +2749,8 @@ pub fn in_order() {
     println!("{}", format!("{}", format_slice(&order.clone())));
 
         // A pointer operand is staged as the handle it is.
-    println!("{} {}", format!("{}", ({ let __len = (*order.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __text = match Arc::new(Mutex::new(Some(r#box { n: Arc::new(Mutex::new(Some(step()))), ..Default::default() }))).lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{} {}", format!("{}", ({ let __len = (*order.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __text = match new_box().lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", format!("{}", ({ let __len = (*order.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __text = match { let __pointee = (*Arc::new(Mutex::new(Some(r#box { n: Arc::new(Mutex::new(Some(step()))), ..Default::default() }))).lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", format!("{}", ({ let __len = (*order.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __text = match { let __pointee = (*new_box().lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
 
         // An element of a [][]int is staged as the slice it is.
     let mut rows = Arc::new(Mutex::new(Some(vec![vec![1i64], vec![2i64, 3i64]])));

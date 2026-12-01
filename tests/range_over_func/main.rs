@@ -960,7 +960,7 @@ pub fn named() -> Rc<RefCell<Option<String>>> {
         let mut __rf_done_2_closure_clone = __rf_done_2_closure_clone.clone();
         let mut out_closure_clone = out_closure_clone.clone();
         let mut v = { let __owned = __rf_param_2_0.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
-        { (*out_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&{ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", { let __v = (*v.borrow().as_ref().unwrap()).clone(); __v }))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", { let __v = (*v.borrow().as_ref().unwrap()).clone(); __v }))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*out_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         if (*v.borrow().as_ref().unwrap()) == 2 {
         {
             { let __idx = (0) as usize; let __rhs = (*out_closure_clone.borrow().as_ref().unwrap()).clone(); (*__rf_result_2_0_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };

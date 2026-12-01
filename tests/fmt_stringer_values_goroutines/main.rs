@@ -721,9 +721,9 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() {
-        match (*v.lock().unwrap()).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Counter>>>>() {
-        match (*v.lock().unwrap()).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Celsius>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Counter>() {
@@ -1179,12 +1179,14 @@ impl fmt_Stringer {
         let __into_any: Arc<dyn Fn() -> Box<dyn std::any::Any + Send + Sync> + Send + Sync> = Arc::new(move || Box::new((*boxed).clone()) as Box<dyn std::any::Any + Send + Sync>);
         Self { __go_id: __go_next_external_interface_id(), __go_value: shared, __go_text: Some(Arc::new(move || text.to_string())), __go_box: Some(__into_any) }
     }
-    /// A pointer whose element type has a String method.
-    pub fn __go_from_display_cell<T: std::fmt::Display + Send + Sync + 'static>(cell: Arc<Mutex<Option<T>>>) -> Self {
+    /// A pointer whose element type has a String method. The text comes
+    /// from a copy of the pointee taken with the cell's lock released, since
+    /// String can read it again through another pointer.
+    pub fn __go_from_display_cell<T: std::fmt::Display + Send + Sync + 'static + Clone>(cell: Arc<Mutex<Option<T>>>) -> Self {
         let text = cell.clone();
         let boxed = cell.clone();
         let __into_any: Arc<dyn Fn() -> Box<dyn std::any::Any + Send + Sync> + Send + Sync> = Arc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any + Send + Sync>);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Arc::new(cell), __go_text: Some(Arc::new(move || text.lock().unwrap().as_ref().map(|__v| __v.to_string()).unwrap_or_default())), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Arc::new(cell), __go_text: Some(Arc::new(move || { let __pointee = (*text.lock().unwrap()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
     }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.
@@ -1369,9 +1371,9 @@ pub fn join(items: Arc<Mutex<Option<Vec<fmt_Stringer>>>>) -> Arc<Mutex<Option<St
     let mut out = Arc::new(Mutex::new(Some("".to_string())));
     { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, it) in __range_values.iter().enumerate() {
         if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { (*out.lock().unwrap().as_mut().unwrap()).push_str(&", ".to_string()); };
+        { let __rhs = (", ".to_string()); (*out.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
-        { (*out.lock().unwrap().as_mut().unwrap()).push_str(&{ let __s = it.string(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = it.string(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*out.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } }
     return { let __owned = out.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };
 }
