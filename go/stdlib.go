@@ -7215,15 +7215,27 @@ func transpileAppend(out *strings.Builder, call *ast.CallExpr) {
 			if !appendCallReturnsBareIndexedSlice(call) {
 				return false
 			}
+			// g[1] of "type grid [2][]int" is an element of the array
+			// inside the newtype, not of the newtype (#589).
+			writeHandle := func() {
+				if isNamedArrayExpression(indexExpr.X) && writeNamedArrayInnerHandleClone(out, indexExpr.X) {
+					return
+				}
+				if isNamedSliceExpression(indexExpr.X) {
+					writeNamedSliceInnerHandleClone(out, indexExpr.X)
+					return
+				}
+				TranspileExpressionContext(out, indexExpr.X, LValue)
+			}
 			writeMutableTarget := func() {
 				out.WriteString("(*")
-				TranspileExpressionContext(out, indexExpr.X, LValue)
+				writeHandle()
 				WriteBorrowMethod(out, true)
 				out.WriteString(".as_mut().unwrap())[__append_idx]")
 			}
 			writeReadTarget := func() {
 				out.WriteString("(*")
-				TranspileExpressionContext(out, indexExpr.X, LValue)
+				writeHandle()
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap())[__append_idx]")
 			}
@@ -7430,6 +7442,14 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 			return
 		}
 		if named, ok := types.Unalias(sliceType.Elem()).(*types.Named); ok && writeNamedIntegerValueForExpected(out, expr, named) {
+			return
+		}
+		// A row of "type rows [][]string" is the row's own slice, not a
+		// handle to it, as the literal rows{{"a"}} writes it (#588).
+		if _, isSlice := types.Unalias(sliceType.Elem()).(*types.Slice); isSlice {
+			if !writeBareSliceCompositeLiteral(out, expr, sliceType.Elem()) {
+				writeSliceCloneOrEmpty(out, expr)
+			}
 			return
 		}
 		if !writeOwnedExpressionValue(out, expr) {

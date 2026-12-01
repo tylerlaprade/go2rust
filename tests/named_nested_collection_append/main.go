@@ -1,0 +1,35 @@
+package main
+
+import "fmt"
+
+// Appending to a defined slice of slices, or to a slice inside a defined
+// array or slice of slices, works as it does on the unnamed types.
+
+type rows [][]string
+
+type grid [2][]int
+
+type table [][]int
+
+func more() []string { return []string{"m"} }
+
+func main() {
+	r := rows{{"d"}}
+	e := []string{"x"}
+	r = append(r, []string{"e", "f"}, e, nil, more())
+	e[0] = "shared"
+	fmt.Println(len(r), r[1][0], r[2][0], len(r[3]), r[4][0])
+	r = append(r, rows{{"y"}, {"z"}}...)
+	fmt.Println(len(r), r[6][0])
+
+	var g grid
+	g[1] = append(g[1], 4, 5)
+	g[0] = append(g[0], 1)
+	g[1] = append(g[1], g[0]...)
+	fmt.Println(g[0], g[1], len(g[1]))
+
+	t := table{{1}, nil}
+	t[1] = append(t[1], 2, 3)
+	t[0] = append(t[0], t[1]...)
+	fmt.Println(t[0], t[1], len(t))
+}
