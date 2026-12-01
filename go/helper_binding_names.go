@@ -29,7 +29,7 @@ var helperBindingNames = map[string]bool{
 	"day": true, "days": true, "delta": true, "depth": true, "digit": true,
 	"digits": true, "dir": true, "dirfd": true, "disk": true, "doe": true,
 	"done": true, "doy": true, "drain": true, "drained": true, "duration": true,
-	"e": true, "elem": true, "elem_guard": true, "elem_kind": true,
+	"e": true, "elem": true, "elem_guard": true, "elem_kind": true, "eq": true,
 	"embedded": true, "embedded_ref": true, "end": true, "entries": true,
 	"entry": true, "env": true, "eof": true, "era": true, "err": true,
 	"errno": true, "error": true, "errs": true, "escape": true, "escaped": true,

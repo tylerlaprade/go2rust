@@ -156,7 +156,7 @@ func main() {
 
 // A type named as a trait the Rust code imports, use std::fmt::{Display,
 // Formatter}, takes another name, hoisted from a function or declared in the
-// package. An interface's trait keeps its name.
+// package. An interface's trait takes another name too (#469).
 func TestTypeNamedLikeImportedRustTraitIsRenamed(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -172,12 +172,12 @@ func main() {
 	fmt.Println(d, Formatter{1})
 }
 `)
-	for _, want := range []string{"\npub struct Display_(", "\npub struct Formatter_ {", "\npub trait Debug"} {
+	for _, want := range []string{"\npub struct Display_(", "\npub struct Formatter_ {", "\npub trait Debug_:"} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in:\n%s", want, rust)
 		}
 	}
-	for _, unwanted := range []string{"\npub struct Display(", "\npub struct Formatter {", "\npub trait Debug_"} {
+	for _, unwanted := range []string{"\npub struct Display(", "\npub struct Formatter {", "\npub trait Debug:"} {
 		if strings.Contains(rust, unwanted) {
 			t.Errorf("unexpected %q in:\n%s", unwanted, rust)
 		}

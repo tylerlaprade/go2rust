@@ -51,6 +51,25 @@ fn format_any(value: &dyn Any) -> String {
     }
 }
 
+struct GoAnyEqProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyEqByPartialEq {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T: PartialEq> GoAnyEqByPartialEq for GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { self.0 == self.1 }
+}
+
+#[allow(dead_code)]
+trait GoAnyEqUncomparable {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T> GoAnyEqUncomparable for &GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { panic!("interface comparison with uncomparable dynamic type") }
+}
+
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
     // later call keeps the hook that go_silence_panic_hook wrapped around it.
@@ -369,7 +388,7 @@ fn __go_init_globals() {
     *local.borrow_mut() = Some(String::new());
     *local.borrow_mut() = Some((*{ let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<String>>> {
         #[allow(unused_imports)] use self::__go_local_type_1::*;
-        let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Level(Rc::new(RefCell::new(Some(4 as i64))))) as Box<dyn Any>)));
+        let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<__go_local_type_1::Level>("main.Level", |__value| { let __typed = __value.downcast_ref::<__go_local_type_1::Level>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<__go_local_type_1::Level>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<__go_local_type_1::Level>().expect("registered interface equality type mismatch"); __right.downcast_ref::<__go_local_type_1::Level>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(Level(Rc::new(RefCell::new(Some(4 as i64))))) as Box<dyn Any> })));
         return Rc::new(RefCell::new(Some(format!("{} {}", match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }, match x.borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }))));
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>))); let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() }.borrow().as_ref().unwrap()).clone());
 }

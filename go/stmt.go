@@ -1292,6 +1292,17 @@ func writeAnyBoxInnerValue(out *strings.Builder, expr ast.Expr) {
 // expr into a bare Box<dyn Any> trait object (the element slot of a []any, which
 // stores bare boxes).
 func writeBareAnyBox(out *strings.Builder, expr ast.Expr) {
+	// The value carries its type to the run-time registry, as every other
+	// boxing of a value does (#506).
+	if typeInfo := GetTypeInfo(); typeInfo != nil && writeRuntimeAnyRegistrationStart(out, typeInfo.GetType(expr)) {
+		writeBareAnyBoxValue(out, expr)
+		out.WriteString(" }")
+		return
+	}
+	writeBareAnyBoxValue(out, expr)
+}
+
+func writeBareAnyBoxValue(out *strings.Builder, expr ast.Expr) {
 	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && ident.Name == "nil" {
 		writeNilAnyBox(out)
 		return

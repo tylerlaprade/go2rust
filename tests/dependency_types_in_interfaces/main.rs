@@ -107,6 +107,25 @@ fn format_any(value: &dyn Any) -> String {
     }
 }
 
+struct GoAnyEqProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyEqByPartialEq {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T: PartialEq> GoAnyEqByPartialEq for GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { self.0 == self.1 }
+}
+
+#[allow(dead_code)]
+trait GoAnyEqUncomparable {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T> GoAnyEqUncomparable for &GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { panic!("interface comparison with uncomparable dynamic type") }
+}
+
 fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<i32>() { return Some(Box::new(*v) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<i64>() { return Some(Box::new(*v) as Box<dyn Any>); }
@@ -316,10 +335,10 @@ fn main() {
     go_install_panic_exit();
     ::example_com_deptypesany_dep::__go_init_all();
 
-    let mut a: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __v = example_com_deptypesany_dep::new(); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)));
-    let mut b: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __v = example_com_deptypesany_dep::label(); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)));
-    let mut c: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<example_com_deptypesany_dep::r#mod::point>("dep.point", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::point>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::point>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any> }, None); Box::new({ let __v = example_com_deptypesany_dep::p(); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any> })));
-    let mut d: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __v = example_com_deptypesany_dep::n(); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)));
+    let mut a: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<example_com_deptypesany_dep::r#mod::tally>("dep.tally", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::tally>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::tally>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_deptypesany_dep::r#mod::tally>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_deptypesany_dep::r#mod::tally>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new({ let __v = example_com_deptypesany_dep::new(); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any> })));
+    let mut b: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<example_com_deptypesany_dep::r#mod::label_>("dep.label", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::label_>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::label_>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_deptypesany_dep::r#mod::label_>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_deptypesany_dep::r#mod::label_>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new({ let __v = example_com_deptypesany_dep::label(); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any> })));
+    let mut c: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<example_com_deptypesany_dep::r#mod::point>("dep.point", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::point>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::point>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_deptypesany_dep::r#mod::point>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_deptypesany_dep::r#mod::point>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new({ let __v = example_com_deptypesany_dep::p(); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any> })));
+    let mut d: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<example_com_deptypesany_dep::r#mod::named>("dep.named", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::named>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesany_dep::r#mod::named>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_deptypesany_dep::r#mod::named>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_deptypesany_dep::r#mod::named>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new({ let __v = example_com_deptypesany_dep::n(); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any> })));
     let mut e: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(example_com_deptypesany_dep::scores().clone()) as Box<dyn Any>)));
     show(go_any_handle_copy(&a));
     show(go_any_handle_copy(&b));

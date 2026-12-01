@@ -174,6 +174,9 @@ type HelperTracker struct {
 	needsGoConstStrEq          bool
 	needsGoAnyTypeMetadata     bool
 	needsGoAnyRuntimeOps       bool
+	// needsAnyEqProbe says a registration in the run-time registry compares
+	// its type's values with GoAnyEqProbe (#506).
+	needsAnyEqProbe bool
 	// needsAnyPointerFormatter says a run-time registration of a pointer
 	// type formats it with go_format_any_pointer.
 	needsAnyPointerFormatter   bool
@@ -468,8 +471,13 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		eqTypes = shared.eqTypesFor(ht)
 		unhashableTypes = shared.unhashableTypesFor(ht)
 	}
+	wroteEqProbe := false
 	if ht.needsAnyEq {
-		generateAnyEquality(&result, eqTypes)
+		wroteEqProbe = generateAnyEquality(&result, eqTypes, programAnyRuntimeOpsEnabled())
+	}
+	if ht.needsAnyEqProbe && !wroteEqProbe {
+		// A registration of a comparable type compares its values with it.
+		writeAnyEqualityProbe(&result)
 	}
 
 	if ht.needsGoAnyKey {
@@ -697,6 +705,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsFormatAnySlice ||
 		ht.needsFormatAnyMap ||
 		ht.needsAnyEq ||
+		ht.needsAnyEqProbe ||
 		ht.needsGoAnyKey ||
 		ht.needsAnyClone ||
 		ht.needsAnyHandleCopy ||
@@ -862,6 +871,11 @@ func (ht *HelperTracker) ImportNames() []string {
 	if ht.needsAnyEq {
 		add("go_any_eq")
 	}
+	if ht.needsAnyEqProbe {
+		// A registration in another file compares with the probe and
+		// needs both of its traits for the method to resolve.
+		add("GoAnyEqProbe", "GoAnyEqByPartialEq", "GoAnyEqUncomparable")
+	}
 	if ht.needsAnyClone || ht.needsAnyHandleCopy {
 		add("go_any_clone", "go_any_try_clone")
 	}
@@ -902,7 +916,7 @@ func (ht *HelperTracker) ImportNames() []string {
 		add("go_format_plus", "go_format_plus_active")
 	}
 	if ht.needsGoAnyRuntimeOps {
-		add("go_register_any_runtime_type", "go_format_registered_any", "go_clone_registered_any", "go_registered_any_type_name", "go_registered_any_is_error", "go_registered_any_error")
+		add("go_register_any_runtime_type", "go_format_registered_any", "go_clone_registered_any", "go_registered_any_type_name", "go_registered_any_is_error", "go_registered_any_error", "go_registered_any_eq")
 	}
 	if ht.needsEmbeddedOwnerRegistry {
 		add("go_lookup_embedded_owner", "go_register_embedded_owner")
@@ -2498,6 +2512,7 @@ func generateGoAnyRuntimeOps(out *strings.Builder) {
     clone_value: fn(&(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync>,
     type_name: &'static str,
     as_error: Option<fn(&(dyn Any + Send + Sync)) -> std::sync::Arc<dyn std::error::Error + Send + Sync>>,
+    eq: Option<fn(&(dyn Any + Send + Sync), &(dyn Any + Send + Sync)) -> bool>,
 }
 
 fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::HashMap<std::any::TypeId, GoAnyRuntimeOps>> {
@@ -2510,9 +2525,10 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     format: fn(&(dyn Any + Send + Sync)) -> String,
     clone_value: fn(&(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync>,
     as_error: Option<fn(&(dyn Any + Send + Sync)) -> std::sync::Arc<dyn std::error::Error + Send + Sync>>,
+    eq: Option<fn(&(dyn Any + Send + Sync), &(dyn Any + Send + Sync)) -> bool>,
 ) {
     go_any_runtime_ops_registry().lock().unwrap().entry(std::any::TypeId::of::<T>())
-        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error });
+        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error, eq });
 }
 
 %[1]sfn go_format_registered_any(value: &(dyn Any + Send + Sync)) -> Option<String> {
@@ -2537,6 +2553,13 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().and_then(|ops| ops.as_error);
     op.map(|as_error| as_error(value))
 }
+
+// go_registered_any_eq compares two values of one registered type with the
+// type's Go equality. It gives None for a type registered without one.
+%[1]sfn go_registered_any_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sync)) -> Option<bool> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&left.type_id()).copied().and_then(|ops| ops.eq);
+    op.map(|eq| eq(left, right))
+}
 `, visibility)
 		return
 	}
@@ -2547,6 +2570,7 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     clone_value: fn(&dyn Any) -> Box<dyn Any>,
     type_name: &'static str,
     as_error: Option<fn(&dyn Any) -> std::rc::Rc<dyn std::error::Error>>,
+    eq: Option<fn(&dyn Any, &dyn Any) -> bool>,
 }
 
 fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::HashMap<std::any::TypeId, GoAnyRuntimeOps>> {
@@ -2559,9 +2583,10 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     format: fn(&dyn Any) -> String,
     clone_value: fn(&dyn Any) -> Box<dyn Any>,
     as_error: Option<fn(&dyn Any) -> std::rc::Rc<dyn std::error::Error>>,
+    eq: Option<fn(&dyn Any, &dyn Any) -> bool>,
 ) {
     go_any_runtime_ops_registry().lock().unwrap().entry(std::any::TypeId::of::<T>())
-        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error });
+        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error, eq });
 }
 
 %[1]sfn go_format_registered_any(value: &dyn Any) -> Option<String> {
@@ -2586,10 +2611,21 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().and_then(|ops| ops.as_error);
     op.map(|as_error| as_error(value))
 }
+
+// go_registered_any_eq compares two values of one registered type with the
+// type's Go equality. It gives None for a type registered without one.
+%[1]sfn go_registered_any_eq(left: &dyn Any, right: &dyn Any) -> Option<bool> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&left.type_id()).copied().and_then(|ops| ops.eq);
+    op.map(|eq| eq(left, right))
+}
 `, visibility)
 }
 
-func generateAnyEquality(out *strings.Builder, eqTypes map[string]string) {
+// generateAnyEquality writes go_any_eq and go_any_values_eq. With runtimeOps,
+// a value of a type with no arm here is compared by the operations its
+// package registered when it boxed it (#506). It reports whether it wrote
+// GoAnyEqProbe.
+func generateAnyEquality(out *strings.Builder, eqTypes map[string]string, runtimeOps bool) bool {
 	TrackImport("Any")
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
@@ -2634,13 +2670,14 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
 `)
 		usesProbe := writeAnyEqualityTypeArms(out, eqTypes, true)
+		writeAnyEqualityRegisteredFallback(out, runtimeOps)
 		out.WriteString(`    panic!("interface comparison with uncomparable dynamic type")
 }
 `)
 		if usesProbe {
 			writeAnyEqualityProbe(out)
 		}
-		return
+		return usesProbe
 	}
 	TrackImport("Rc")
 	TrackImport("RefCell")
@@ -2684,11 +2721,22 @@ fn go_any_values_eq(left: &dyn Any, right: &dyn Any) -> bool {
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
 `)
 	usesProbe := writeAnyEqualityTypeArms(out, eqTypes, false)
+	writeAnyEqualityRegisteredFallback(out, runtimeOps)
 	out.WriteString(`    panic!("interface comparison with uncomparable dynamic type")
 }
 `)
 	if usesProbe {
 		writeAnyEqualityProbe(out)
+	}
+	return usesProbe
+}
+
+// writeAnyEqualityRegisteredFallback lets go_any_values_eq compare a value
+// of a type another package declared and registered, which this crate
+// cannot name (#506).
+func writeAnyEqualityRegisteredFallback(out *strings.Builder, runtimeOps bool) {
+	if runtimeOps {
+		out.WriteString("    if let Some(__go_eq) = go_registered_any_eq(left, right) { return __go_eq; }\n")
 	}
 }
 
@@ -2705,6 +2753,22 @@ func writeAnyEqualityTypeArms(out *strings.Builder, eqTypes map[string]string, c
 	}
 	slices.Sort(names)
 	usesProbe := false
+	for _, rustType := range names {
+		trackImportsForAnyPayloadType(rustType)
+		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { return right.downcast_ref::<" + rustType + ">().map_or(false, |r| ")
+		expr, probe := anyEqualityArmExpr(eqTypes[rustType], concurrent, "v", "r")
+		out.WriteString(expr)
+		usesProbe = usesProbe || probe
+		out.WriteString("); }\n")
+	}
+	return usesProbe
+}
+
+// anyEqualityArmExpr is how two boxed values left and right of one payload
+// type compare, kind as anyPayloadEqKind gives it: a pointer by address, two
+// nil pointers of one type equal, and a value with its Go equality through
+// GoAnyEqProbe, which it reports using.
+func anyEqualityArmExpr(kind string, concurrent bool, left, right string) (string, bool) {
 	ptrEq, isNone := "Rc::ptr_eq", ".borrow().is_none()"
 	if concurrent {
 		// The cell a pointer points to can be one go_any_eq holds locked,
@@ -2712,21 +2776,13 @@ func writeAnyEqualityTypeArms(out *strings.Builder, eqTypes map[string]string, c
 		// holds a value, as one being compared does.
 		ptrEq, isNone = "Arc::ptr_eq", ".try_lock().map_or(false, |__guard| __guard.is_none())"
 	}
-	for _, rustType := range names {
-		trackImportsForAnyPayloadType(rustType)
-		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { return right.downcast_ref::<" + rustType + ">().map_or(false, |r| ")
-		switch eqTypes[rustType] {
-		case "pointer":
-			out.WriteString(ptrEq + "(v, r) || (v" + isNone + " && r" + isNone + ")")
-		case "pointer-address":
-			out.WriteString(ptrEq + "(v, r)")
-		default:
-			out.WriteString("(&GoAnyEqProbe(v, r)).go_any_eq_probe()")
-			usesProbe = true
-		}
-		out.WriteString("); }\n")
+	switch kind {
+	case "pointer":
+		return ptrEq + "(" + left + ", " + right + ") || (" + left + isNone + " && " + right + isNone + ")", false
+	case "pointer-address":
+		return ptrEq + "(" + left + ", " + right + ")", false
 	}
-	return usesProbe
+	return "(&GoAnyEqProbe(" + left + ", " + right + ")).go_any_eq_probe()", true
 }
 
 // writeAnyEqualityProbe writes GoAnyEqProbe, which compares two values of a
