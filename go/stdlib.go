@@ -5344,6 +5344,43 @@ func writeSortFuncComparatorCall(out *strings.Builder, cmp ast.Expr, elemIsInter
 	out.WriteString(") }")
 }
 
+// sortComparatorTakesBareStruct reports whether a sort's comparison takes
+// a function-local struct itself rather than its wrapped value. The
+// comparison's declared parameter decides: a generic function's T takes a
+// wrapped value whatever the call instantiates it with, so a function's own
+// signature is read, not its instance's.
+func sortComparatorTakesBareStruct(typeInfo *TypeInfo, cmp ast.Expr) bool {
+	var sig *types.Signature
+	fnExpr := unwrapParens(cmp)
+	switch e := fnExpr.(type) {
+	case *ast.IndexExpr:
+		fnExpr = unwrapParens(e.X)
+	case *ast.IndexListExpr:
+		fnExpr = unwrapParens(e.X)
+	}
+	var name *ast.Ident
+	switch e := fnExpr.(type) {
+	case *ast.Ident:
+		name = e
+	case *ast.SelectorExpr:
+		name = e.Sel
+	}
+	if name != nil {
+		if fn, ok := typeInfo.GetObject(name).(*types.Func); ok {
+			sig, _ = fn.Origin().Type().(*types.Signature)
+		}
+	}
+	if sig == nil {
+		if typ := typeInfo.GetType(cmp); typ != nil {
+			sig, _ = typ.Underlying().(*types.Signature)
+		}
+	}
+	if sig == nil || sig.Params().Len() == 0 {
+		return false
+	}
+	return typeIsRegisteredBareStructAlias(sig.Params().At(0).Type())
+}
+
 func writeDirectFunctionReference(out *strings.Builder, expr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil {
@@ -5382,8 +5419,8 @@ func transpileSlicesSortFunc(out *strings.Builder, call *ast.CallExpr) {
 		}
 		if elemType := typeInfo.GetSliceElemType(call.Args[0]); elemType != nil {
 			elemHasInherentWrapper = TypeHasInherentWrapper(elemType)
-			elemIsBareStruct = typeIsRegisteredBareStructAlias(elemType)
 		}
+		elemIsBareStruct = sortComparatorTakesBareStruct(typeInfo, call.Args[1])
 	}
 
 	usesFunctionValue := false

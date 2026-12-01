@@ -86,3 +86,31 @@ func main() {
 		t.Fatalf("Id's result is already a cell:\n%s", rust)
 	}
 }
+
+// A sort's comparison gets what its declared parameters take: a generic
+// function's T takes a cell whatever the sort's elements are, and only a
+// function whose parameter is the local struct takes the struct (review on
+// #606).
+func TestSortComparisonArgumentsFollowTheComparisonsParameters(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "slices"
+
+func compare[T any](a, b T) int { return 0 }
+
+func main() {
+	type pair struct{ a int }
+	xs := []pair{{2}, {1}}
+	slices.SortFunc(xs, compare)
+	slices.SortFunc(xs, func(x, y pair) int { return x.a - y.a })
+}
+`)
+	for _, want := range []string{
+		"compare(Rc::new(RefCell::new(Some(__a.clone()))), Rc::new(RefCell::new(Some(__b.clone()))))",
+		"(*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone())",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("want %q in\n%s", want, rust)
+		}
+	}
+}
