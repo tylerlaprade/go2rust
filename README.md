@@ -276,6 +276,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Interface comparisons against concrete package-global pointers | ✅ |
 | └ Interface values holding structs, arrays, defined types or pointers compare their dynamic values | ✅ |
 | └ Interface values holding another package's defined types, including a function's own types, print, copy and compare | ✅ |
+| └ Interface values holding a struct type declared in a function compare | ✅ |
 | └ Pointers to numbers, strings, bools and named collections held in interfaces print as fmt prints them | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |
