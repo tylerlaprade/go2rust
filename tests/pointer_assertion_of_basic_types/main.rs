@@ -980,7 +980,7 @@ fn main() {
     let mut by: Rc<RefCell<Option<u8>>> = Rc::new(RefCell::new(Some(7)));
     let mut r: Rc<RefCell<Option<i32>>> = Rc::new(RefCell::new(Some(('q' as i32))));
     let mut c = Rc::new(RefCell::new(Some(Celsius(Rc::new(RefCell::new(Some(10.0 as f64)))))));
-    let mut vals = Rc::new(RefCell::new(Some(vec![Box::new(n.clone().clone()) as Box<dyn Any>, Box::new(s.clone().clone()) as Box<dyn Any>, Box::new(f.clone().clone()) as Box<dyn Any>, Box::new(b.clone().clone()) as Box<dyn Any>, Box::new(by.clone().clone()) as Box<dyn Any>, Box::new(r.clone().clone()) as Box<dyn Any>, Box::new(c.clone().clone()) as Box<dyn Any>, Box::new((*n.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>])));
+    let mut vals = Rc::new(RefCell::new(Some(vec![Box::new(n.clone().clone()) as Box<dyn Any>, Box::new(s.clone().clone()) as Box<dyn Any>, Box::new(f.clone().clone()) as Box<dyn Any>, Box::new(b.clone().clone()) as Box<dyn Any>, Box::new(by.clone().clone()) as Box<dyn Any>, Box::new(r.clone().clone()) as Box<dyn Any>, Box::new(c.clone().clone()) as Box<dyn Any>, Box::new({ let __element = (*n.borrow().as_ref().unwrap()).clone(); __element }) as Box<dyn Any>])));
     { let __range_holder = vals.clone(); let __range_guard = __range_holder.borrow(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for v in __range_values.map(|__range_index| { let __range_guard = __range_holder.borrow(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }) {
         let (mut pi, mut okI) = ({
         let val = Rc::new(RefCell::new(Some(go_any_clone(v.as_ref()))));
