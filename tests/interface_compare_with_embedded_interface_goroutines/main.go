@@ -22,6 +22,17 @@ type Wide interface {
 	W() string
 }
 
+// Narrow, too, has Inner's method without embedding it.
+type Narrow interface {
+	A() string
+	N() string
+}
+
+type n struct{}
+
+func (n) A() string { return "na" }
+func (n) N() string { return "nn" }
+
 type v struct{ n int }
 
 func (v) A() string { return "a" }
@@ -95,6 +106,9 @@ func main() {
 	var innerOfOther Inner = otherWide
 	fmt.Println(innerOfWide == innerOfV, innerOfV == innerOfWide, innerOfWide == f, innerOfWide == innerOfOther)
 	fmt.Println(wideOne == innerOfWide, innerOfWide == wideOne, w == innerOfWide)
+	// Values adapted from two interfaces, of two dynamic types.
+	var innerOfNarrow Inner = Narrow(n{})
+	fmt.Println(innerOfNarrow == innerOfWide, innerOfWide == innerOfNarrow)
 
 	var nilOuter Outer
 	var nilInner Inner

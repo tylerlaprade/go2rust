@@ -970,9 +970,12 @@ impl Viewer for Box<dyn Display_> {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Display_>>()) {
             return (**self).__go_eq_display(__other.as_ref());
         }
+        if self.__go_as_any().type_id() != other.__go_as_any().type_id() {
+            return false;
+        }
         thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
         let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);
-        if COMPARING.with(|__comparing| __comparing.borrow().contains(&(__pair.1, __pair.0))) {
+        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {
             panic!("interface equality between values adapted to Viewer from two other interfaces");
         }
         COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));

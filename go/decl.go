@@ -3703,9 +3703,17 @@ func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName st
 		out.WriteString("        if let Some(__other) = " + adapted + ".and_then(|__adapted| __adapted.downcast_ref::<" + rustLocalInterfaceTraitObject(ifaceName) + ">()) {\n")
 		out.WriteString("            return (**self).__go_eq_" + traitMethodSuffix(ifaceName) + "(__other.as_ref());\n")
 		out.WriteString("        }\n")
+		// Values of two dynamic types are not equal, whoever holds them.
+		selfAny := goAsAnyCall(goAsAnyQualifyingTraitByName(embeddedName), "self", "self")
+		otherAny := goAsAnyCall(goAsAnyQualifyingTraitByName(embeddedName), "other", "other")
+		out.WriteString("        if " + selfAny + ".type_id() != " + otherAny + ".type_id() {\n")
+		out.WriteString("            return false;\n")
+		out.WriteString("        }\n")
+		// Each adapter keeps its own list, and two of them call each other
+		// in turn: a pair seen before either way round is that loop.
 		out.WriteString("        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }\n")
 		out.WriteString("        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);\n")
-		out.WriteString("        if COMPARING.with(|__comparing| __comparing.borrow().contains(&(__pair.1, __pair.0))) {\n")
+		out.WriteString("        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {\n")
 		out.WriteString("            panic!(\"interface equality between values adapted to " + embeddedName + " from two other interfaces\");\n")
 		out.WriteString("        }\n")
 		out.WriteString("        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));\n")
