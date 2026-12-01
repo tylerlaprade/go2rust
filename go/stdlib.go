@@ -4191,12 +4191,9 @@ func transpileAtomicLoadInt64(out *strings.Builder, call *ast.CallExpr) {
 	WriteWrapperPrefix(out)
 	out.WriteString("{ let __target = ")
 	writeAtomicTarget(out, call.Args[0])
-	if NeedsConcurrentWrapper() {
-		out.WriteString("; let __guard = __target.lock().unwrap();")
-	} else {
-		out.WriteString("; let __guard = __target.borrow();")
-	}
-	out.WriteString(" *__guard.as_ref().unwrap() }")
+	out.WriteString("; ")
+	writeAtomicIntLoad(out)
+	out.WriteString(" }")
 	WriteWrapperSuffix(out)
 }
 
@@ -4209,12 +4206,9 @@ func transpileAtomicLoadUint32(out *strings.Builder, call *ast.CallExpr) {
 	WriteWrapperPrefix(out)
 	out.WriteString("{ let __target = ")
 	writeAtomicTarget(out, call.Args[0])
-	if NeedsConcurrentWrapper() {
-		out.WriteString("; let __guard = __target.lock().unwrap();")
-	} else {
-		out.WriteString("; let __guard = __target.borrow();")
-	}
-	out.WriteString(" *__guard.as_ref().unwrap() }")
+	out.WriteString("; ")
+	writeAtomicIntLoad(out)
+	out.WriteString(" }")
 	WriteWrapperSuffix(out)
 }
 

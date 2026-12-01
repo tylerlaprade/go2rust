@@ -74,6 +74,20 @@ func writeAtomicIntUpdate(out *strings.Builder, body, guarded string) {
 	out.WriteString(guarded)
 }
 
+// writeAtomicIntLoad writes the read of an atomic load. In a program with
+// goroutines it takes the same locks an atomic update of the int does, so
+// it reads the int between two updates even through another slice over the
+// same backing array; without goroutines the int's guard reads it.
+func writeAtomicIntLoad(out *strings.Builder) {
+	if NeedsConcurrentWrapper() {
+		NeedGoAtomicUpdate()
+		out.WriteString("__target.atomic_update(|__value| *__value)")
+		return
+	}
+	writeAtomicIntGuard(out, false)
+	out.WriteString("*__guard.as_ref().unwrap()")
+}
+
 func writeAtomicIntOperand(out *strings.Builder, expr ast.Expr, rustType string) {
 	out.WriteString("(")
 	writeNumericConversionValue(out, expr)
@@ -107,8 +121,8 @@ func transpileAtomicIntLoad(out *strings.Builder, call *ast.CallExpr) {
 	out.WriteString("{ let __target = ")
 	writeAtomicTarget(out, call.Args[0])
 	out.WriteString("; ")
-	writeAtomicIntGuard(out, false)
-	out.WriteString("*__guard.as_ref().unwrap() }")
+	writeAtomicIntLoad(out)
+	out.WriteString(" }")
 	WriteWrapperSuffix(out)
 }
 

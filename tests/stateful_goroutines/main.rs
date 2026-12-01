@@ -1318,8 +1318,8 @@ fn main() {
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
 
-    let mut readOpsFinal = Arc::new(Mutex::new(Some({ let __target = readOps.clone(); let mut __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() })));
+    let mut readOpsFinal = Arc::new(Mutex::new(Some({ let __target = readOps.clone(); __target.atomic_update(|__value| *__value) })));
     println!("{} {}", format!("{}", "readOps:".to_string()), format!("{}", { let __v = (*readOpsFinal.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    let mut writeOpsFinal = Arc::new(Mutex::new(Some({ let __target = writeOps.clone(); let mut __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() })));
+    let mut writeOpsFinal = Arc::new(Mutex::new(Some({ let __target = writeOps.clone(); __target.atomic_update(|__value| *__value) })));
     println!("{} {}", format!("{}", "writeOps:".to_string()), format!("{}", { let __v = (*writeOpsFinal.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }

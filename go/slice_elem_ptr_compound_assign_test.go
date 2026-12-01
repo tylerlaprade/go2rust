@@ -145,6 +145,9 @@ func main() {
 `)
 	for _, want := range []string{
 		"__target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value })",
+		// A load takes the same locks, so it does not read the element
+		// while another slice's update writes it.
+		"__target.atomic_update(|__value| *__value)",
 		"pub trait GoAtomicUpdate<T> {",
 		"impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {",
 	} {

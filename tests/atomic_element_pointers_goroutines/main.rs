@@ -1799,7 +1799,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         { let mut guard = k.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     };
         loop {
-        let mut old = Arc::new(Mutex::new(Some({ let __target = c.clone(); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() })));
+        let mut old = Arc::new(Mutex::new(Some({ let __target = c.clone(); __target.atomic_update(|__value| *__value) })));
         if (*Arc::new(Mutex::new(Some({ let __target = c.clone(); let __old = (({ let __v = (*old.lock().unwrap().as_ref().unwrap()); __v })) as i64; let __new = (({ let __tmp_x = { let __v = (*old.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10 as i64; __tmp_x + __tmp_y })) as i64; __target.atomic_update(|__value| { if *__value == __old { *__value = __new; true } else { false } }) }))).lock().unwrap().as_ref().unwrap()) {
         break
     }
@@ -1835,7 +1835,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     wg.wait();
-    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoSliceElemPtr::new(counts.clone(), (0) as usize); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoSliceElemPtr::new(counts.clone(), (1) as usize); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoSliceElemPtr::new(counts.clone(), (0) as usize); __target.atomic_update(|__value| *__value) }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoSliceElemPtr::new(counts.clone(), (1) as usize); __target.atomic_update(|__value| *__value) }))).lock().unwrap().as_ref().unwrap())));
 
     let mut shared = Arc::new(Mutex::new(Some(vec![0i64; (1) as usize])));
     let mut i = Arc::new(Mutex::new(Some(0i64)));
@@ -1854,6 +1854,6 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     }
     wg.wait();
     println!("{}", format!("{}", { let __seq = { let __seq_holder = shared.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }));
-    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals.clone(), (0) as usize); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals.clone(), (1) as usize); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals.clone(), (0) as usize); __target.atomic_update(|__value| *__value) }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = GoArrayElemPtr::new(totals.clone(), (1) as usize); __target.atomic_update(|__value| *__value) }))).lock().unwrap().as_ref().unwrap())));
     println!("{} {}", format!("{}", format_slice(&counts)), format!("{}", format_slice(&totals)));
 }
