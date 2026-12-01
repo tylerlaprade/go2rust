@@ -851,7 +851,7 @@ func (ht *HelperTracker) ImportNames() []string {
 			add("format_slice_wrapped_values")
 		}
 		if ht.needsFormatSliceWrappedStringer {
-			add("format_slice_wrapped_stringer", "format_slice_wrapped_stringer_values")
+			add("format_slice_wrapped_stringer", "format_slice_wrapped_stringer_values", "format_slice_wrapped_text", "format_slice_wrapped_text_values")
 		}
 	}
 	if ht.needsFormatNestedSlice {
