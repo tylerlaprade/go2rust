@@ -5136,7 +5136,7 @@ func writeNamedGoTypeParamFieldCloneTraitImpls(out *strings.Builder, first *bool
 		}
 		*first = false
 		rustName := RustTypeNameForUse(typeSpec.Name.Name)
-		if isLocalScalarNewtype(obj) && !localScalarTypeIsHoisted(obj) {
+		if isLocalHoistedNewtype(obj) && !localScalarTypeIsHoisted(obj) {
 			rustName = localScalarTypeModuleName(obj) + "::" + rustName
 		}
 		out.WriteString("impl GoValueClone for ")

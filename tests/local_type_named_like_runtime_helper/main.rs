@@ -1219,15 +1219,7 @@ pub fn mutex_named() -> i64 {
 
 pub fn display_named() -> i64 {
     
-    #[derive(Debug, Clone, Default)]
-pub struct Display_(pub Arc<Mutex<Option<Vec<i64>>>>);
-
-impl Display for Display_ {
-    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        write!(f, "{}", format_slice(&self.0))
-    }
-}
-
+    
     let mut d: Arc<Mutex<Option<Display__>>> = Arc::new(Mutex::new(Some(Display__(Arc::new(Mutex::new(Some(2 as i64)))))));
     let mut xs = Arc::new(Mutex::new(Some(Display_(Arc::new(Mutex::new(Some(vec![1i64, 2i64])))))));
     return { let __tmp_x = ((*Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap()) as i64); let __tmp_y = ({ let __slice_holder = { let __named_slice = (*xs.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64); __tmp_x + __tmp_y };
@@ -2439,6 +2431,16 @@ impl Ord for Display__ {
         let __left = { self.0.lock().unwrap().as_ref().cloned() };
         let __right = { other.0.lock().unwrap().as_ref().cloned() };
         __left.cmp(&__right)
+    }
+}
+
+
+#[derive(Debug, Clone, Default)]
+pub struct Display_(pub Arc<Mutex<Option<Vec<i64>>>>);
+
+impl Display for Display_ {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
     }
 }
 

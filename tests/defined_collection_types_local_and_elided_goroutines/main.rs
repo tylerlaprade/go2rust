@@ -1299,7 +1299,22 @@ fn main() {
     { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*{ let __named_map = (*t.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {} {}", format!("{}", { let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", format_slice(&grids)), format!("{}", 3usize), format!("{}", format_map(&{ let __named_map = (*t.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map })));
 
-    #[derive(Debug, Clone)]
+    
+    let mut r: Arc<Mutex<Option<Row>>> = Arc::new(Mutex::new(Some(Row(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0))))))));
+    { let __idx = (1) as usize; let __rhs = 5; (*{ let __named_array = (*r.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    let mut rows = Arc::new(Mutex::new(Some(vec![Row(Arc::new(Mutex::new(Some([1i64, 2i64, 3i64])))), ({ let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })])));
+    println!("{} {} {}", format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", format_slice(&rows)), format!("{}", 3usize));
+    
+    let mut ns = Arc::new(Mutex::new(Some(Names(Arc::new(Mutex::new(Some(vec!["a".to_string()])))))));
+    { let new_val = { let __base = { let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push("b".to_string()); Arc::new(Mutex::new(Some(Names(Arc::new(Mutex::new(Some(__values))))))) }; let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *ns.lock().unwrap() = __moved_val; };
+    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+    
+    let mut c = Arc::new(Mutex::new(Some(Counts(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("x".to_string(), Arc::new(Mutex::new(Some(1i64))))]))))))));
+    { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {}", format!("{}", format_map(&{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map })), format!("{}", { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }));
+}
+
+#[derive(Debug, Clone)]
 pub struct Row(pub Arc<Mutex<Option<[i64; 3]>>>);
 
 impl Default for Row {
@@ -1328,11 +1343,8 @@ impl Display for Row {
     }
 }
 
-    let mut r: Arc<Mutex<Option<Row>>> = Arc::new(Mutex::new(Some(Row(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0))))))));
-    { let __idx = (1) as usize; let __rhs = 5; (*{ let __named_array = (*r.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    let mut rows = Arc::new(Mutex::new(Some(vec![Row(Arc::new(Mutex::new(Some([1i64, 2i64, 3i64])))), ({ let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })])));
-    println!("{} {} {}", format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", format_slice(&rows)), format!("{}", 3usize));
-    #[derive(Debug, Clone, Default)]
+
+#[derive(Debug, Clone, Default)]
 pub struct Names(pub Arc<Mutex<Option<Vec<String>>>>);
 
 impl Display for Names {
@@ -1341,19 +1353,12 @@ impl Display for Names {
     }
 }
 
-    let mut ns = Arc::new(Mutex::new(Some(Names(Arc::new(Mutex::new(Some(vec!["a".to_string()])))))));
-    { let new_val = { let __base = { let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push("b".to_string()); Arc::new(Mutex::new(Some(Names(Arc::new(Mutex::new(Some(__values))))))) }; let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *ns.lock().unwrap() = __moved_val; };
-    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
-    #[derive(Debug, Clone, Default)]
+
+#[derive(Debug, Clone, Default)]
 pub struct Counts(pub Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>);
 
 impl Display for Counts {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
         write!(f, "{}", format_map(&self.0))
     }
-}
-
-    let mut c = Arc::new(Mutex::new(Some(Counts(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("x".to_string(), Arc::new(Mutex::new(Some(1i64))))]))))))));
-    { let __map_key = "y".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    println!("{} {}", format!("{}", format_map(&{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map })), format!("{}", { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }));
 }

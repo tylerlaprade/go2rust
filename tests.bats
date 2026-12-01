@@ -2140,6 +2140,14 @@ run_xfail_test() {
     run_test "tests/function_literals_closures"
 }
 
+@test "function_local_collection_types_in_interfaces" {
+    run_test "tests/function_local_collection_types_in_interfaces"
+}
+
+@test "function_local_collection_types_in_interfaces_goroutines" {
+    run_test "tests/function_local_collection_types_in_interfaces_goroutines"
+}
+
 @test "function_local_interface_impls" {
     run_test "tests/function_local_interface_impls"
 }
