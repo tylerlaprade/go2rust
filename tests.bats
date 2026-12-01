@@ -1660,6 +1660,14 @@ run_xfail_test() {
     run_test "tests/dependency_local_types_in_interfaces_goroutines"
 }
 
+@test "dependency_named_collection_prints" {
+    run_test "tests/dependency_named_collection_prints"
+}
+
+@test "dependency_named_collection_prints_goroutines" {
+    run_test "tests/dependency_named_collection_prints_goroutines"
+}
+
 @test "dependency_types_in_interfaces" {
     run_test "tests/dependency_types_in_interfaces"
 }
