@@ -138,7 +138,7 @@ func main() {
 	show(&Status{1})
 }
 `)
-			want := "value.downcast_ref::<Rc<RefCell<Option<Status>>>>() {\n        match (*v.borrow()).as_ref() { Some(__pointee) => format!(\"{}\", __pointee), None => \"<nil>\".to_string() }"
+			want := "value.downcast_ref::<Rc<RefCell<Option<Status>>>>() {\n        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!(\"{}\", __pointee), None => \"<nil>\".to_string() }"
 			if !strings.Contains(rust, want) {
 				t.Fatalf("missing %q in:\n%s", want, rust)
 			}
