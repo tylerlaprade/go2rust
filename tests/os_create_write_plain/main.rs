@@ -1383,7 +1383,7 @@ fn main() {
     }
     }
         let f_defer_captured = f.clone(); __defer_stack.push(Box::new(move || {
-        (*f_defer_captured.borrow_mut().as_mut().unwrap()).close();
+        { let __recv = f_defer_captured.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.close(); __result };
     }));
         let mut total = Rc::new(RefCell::new(Some(0i64)));
         let mut i = Rc::new(RefCell::new(Some(1i64)));
@@ -1392,11 +1392,11 @@ fn main() {
         { let __rhs = n; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-        let (mut n, _) = (*f.borrow_mut().as_mut().unwrap()).write_string(Rc::new(RefCell::new(Some("end\n".to_string()))));
+        let (mut n, _) = { let __recv = f.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.write_string(Rc::new(RefCell::new(Some("end\n".to_string())))); __result };
         { let __rhs = n; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-        (*f.borrow_mut().as_mut().unwrap()).write(Rc::new(RefCell::new(Some(vec![('!' as u8), ('\n' as u8)]))));
+        { let __recv = f.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.write(Rc::new(RefCell::new(Some(vec![('!' as u8), ('\n' as u8)])))); __result };
         println!("{}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }));
-        (*f.borrow_mut().as_mut().unwrap()).close();
+        { let __recv = f.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.close(); __result };
         let (mut data, __tmp_1) = os::read_file({ let __arg_holder = path.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }); let __moved_tmp_1 = { let mut __guard = __tmp_1.borrow_mut(); __guard.take() }; *err.borrow_mut() = __moved_tmp_1;;
         let mut data = { let __slice_header = GoSliceHeader::go_slice_header(&data); Rc::new(RefCell::new(__slice_header)) };
         print!("{}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((data.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));

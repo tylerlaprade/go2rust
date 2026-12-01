@@ -1635,9 +1635,9 @@ fn main() {
     });
     started.recv().unwrap_or_default();
     let mut l: Arc<Mutex<Option<List__string>>> = Arc::new(Mutex::new(Some(Default::default())));
-    (*l.lock().unwrap().as_mut().unwrap()).push(Arc::new(Mutex::new(Some("c".to_string()))));
-    (*l.lock().unwrap().as_mut().unwrap()).push(Arc::new(Mutex::new(Some("b".to_string()))));
-    (*l.lock().unwrap().as_mut().unwrap()).push(Arc::new(Mutex::new(Some("a".to_string()))));
+    { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(Mutex::new(Some("c".to_string())))); __result };
+    { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(Mutex::new(Some("b".to_string())))); __result };
+    { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(Mutex::new(Some("a".to_string())))); __result };
     println!("{} {}", format!("{}", format_slice(&(*l.lock().unwrap().as_ref().unwrap()).slice())), format!("{}", (*{ let __field = (*l.lock().unwrap().as_ref().unwrap()).size.clone(); __field }.lock().unwrap().as_ref().unwrap())));
     let mut nums = Arc::new(Mutex::new(Some(List__int { head: Default::default(), size: Arc::new(Mutex::new(Some(0))) })));
     let mut i = Arc::new(Mutex::new(Some(0i64)));

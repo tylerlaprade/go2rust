@@ -1147,7 +1147,7 @@ fn main() {
     go_install_panic_exit();
     let mut h = Arc::new(Mutex::new(Some(Holder { ch: Default::default() })));
     println!("{}", format!("{}", (*h.lock().unwrap().as_ref().unwrap()).ready()));
-    (*h.lock().unwrap().as_mut().unwrap()).fill();
+    { let __recv = h.clone(); let __recv_ptr: *mut Holder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Holder }; let __result = unsafe { &mut *__recv_ptr }.fill(); __result };
 
     let mut h2 = Arc::new(Mutex::new(Some(Holder { ch: GoChannel::<i64>::new_buffered(1 as usize), ..Default::default() })));
     println!("{}", format!("{}", (*h2.lock().unwrap().as_ref().unwrap()).ready()));

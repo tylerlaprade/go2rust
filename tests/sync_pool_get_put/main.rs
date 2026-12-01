@@ -363,7 +363,7 @@ pub fn render(n: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> {
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut b = ({
-        let val = (*bufs.lock().unwrap().as_mut().unwrap()).get().clone();
+        let val = { let __recv = bufs.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.get(); __result }.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             any_val.downcast_ref::<Arc<Mutex<Option<bytes::buffer::Buffer>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "*bytes.Buffer")).clone()
@@ -373,7 +373,7 @@ pub fn render(n: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> {
     }).clone();
         { let __recv = b.clone(); let __recv_ptr: *mut bytes::buffer::Buffer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bytes::buffer::Buffer }; let __result = unsafe { &mut *__recv_ptr }.reset(); __result };
         let b_defer_captured = b.clone(); __defer_stack.push(Box::new(move || {
-        (*bufs.lock().unwrap().as_mut().unwrap()).put(b_defer_captured.clone());
+        { let __recv = bufs.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.put(b_defer_captured.clone()); __result };
     }));
         { let __s = format!("item-{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }); (*b.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
         {
@@ -415,7 +415,7 @@ fn main() {
 
     __go_init_all();
     println!("{}", format!("{}", (*bytes::__go_nil_recv_buffer_string(({
-        let val = (*bufs.lock().unwrap().as_mut().unwrap()).get().clone();
+        let val = { let __recv = bufs.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.get(); __result }.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             any_val.downcast_ref::<Arc<Mutex<Option<bytes::buffer::Buffer>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "*bytes.Buffer")).clone()
@@ -428,7 +428,7 @@ fn main() {
         { let __idx = (i) as usize; let __rhs = (*render(Arc::new(Mutex::new(Some(i as i64)))).lock().unwrap().as_ref().unwrap()).clone(); (*out.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     println!("{}", format!("{}", format_slice(&out)));
-    let mut got = (*bare.lock().unwrap().as_mut().unwrap()).get();
+    let mut got = { let __recv = bare.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.get(); __result };
     let (mut v, mut ok) = ({
         let val = got.clone();
         let guard = val.lock().unwrap();
@@ -443,7 +443,7 @@ fn main() {
         }
     });
     println!("{} {} {}", format!("{}", { let __nil_result = (*got.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result }), format!("{}", ok));
-    (*bare.lock().unwrap().as_mut().unwrap()).put(Arc::new(Mutex::new(Some(bytes::buffer::Buffer::default()))));
+    { let __recv = bare.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.put(Arc::new(Mutex::new(Some(bytes::buffer::Buffer::default())))); __result };
 }
 
 pub(crate) fn __go_init_all() {

@@ -888,8 +888,8 @@ impl Counter {
 fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(Counter { mu: GoMutex::new(), n: Rc::new(RefCell::new(Some(0))) })));
-    (*c.borrow_mut().as_mut().unwrap()).inc();
-    (*c.borrow_mut().as_mut().unwrap()).add_branch(Rc::new(RefCell::new(Some(true))));
-    (*c.borrow_mut().as_mut().unwrap()).add_branch(Rc::new(RefCell::new(Some(false))));
+    { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
+    { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.add_branch(Rc::new(RefCell::new(Some(true)))); __result };
+    { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.add_branch(Rc::new(RefCell::new(Some(false)))); __result };
     println!("{}", format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 }

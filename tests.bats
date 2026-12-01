@@ -4168,6 +4168,14 @@ run_xfail_test() {
     run_test "tests/pointer_field_handle_assignment"
 }
 
+@test "pointer_method_reads_receiver_again" {
+    run_test "tests/pointer_method_reads_receiver_again"
+}
+
+@test "pointer_method_reads_receiver_again_goroutines" {
+    run_test "tests/pointer_method_reads_receiver_again_goroutines"
+}
+
 @test "pointer_method_value_of_receiver" {
     run_test "tests/pointer_method_value_of_receiver"
 }

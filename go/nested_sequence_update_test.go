@@ -74,7 +74,7 @@ func use() int {
 }
 `)
 
-	if !strings.Contains(rust, "{ let __method_args = (") || !strings.Contains(rust, ",); (*c.borrow_mut().as_mut().unwrap()).add(__method_args.0) }") {
+	if !strings.Contains(rust, "{ let __method_args = (") || !strings.Contains(rust, ",); { let __recv = c.clone(); let __recv_ptr: *mut Counter = ") || !strings.Contains(rust, "unsafe { &mut *__recv_ptr }.add(__method_args.0); __result } }") {
 		t.Fatalf("an argument that reads the receiver should be evaluated before the receiver is borrowed:\n%s", rust)
 	}
 	if strings.Count(rust, "__method_args") != 2 {

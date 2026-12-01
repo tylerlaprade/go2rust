@@ -851,20 +851,20 @@ fn main() {
     go_install_panic_exit();
         // Counter methods
     let mut counter = Rc::new(RefCell::new(Some(Counter { value: Rc::new(RefCell::new(Some(0))), ..Default::default() })));
-    println!("{} {}", format!("{}", "Initial value:".to_string()), format!("{}", (*counter.borrow().as_ref().unwrap()).get_value()));
+    println!("{} {}", format!("{}", "Initial value:".to_string()), format!("{}", { let __recv = counter.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.get_value(); __result }));
 
-    (*counter.borrow_mut().as_mut().unwrap()).increment();
-    println!("{} {}", format!("{}", "After increment:".to_string()), format!("{}", (*counter.borrow().as_ref().unwrap()).get_value()));
+    { let __recv = counter.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.increment(); __result };
+    println!("{} {}", format!("{}", "After increment:".to_string()), format!("{}", { let __recv = counter.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.get_value(); __result }));
 
-    (*counter.borrow_mut().as_mut().unwrap()).add(Rc::new(RefCell::new(Some(5))));
-    println!("{} {}", format!("{}", "After adding 5:".to_string()), format!("{}", (*counter.borrow().as_ref().unwrap()).get_value()));
+    { let __recv = counter.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.add(Rc::new(RefCell::new(Some(5)))); __result };
+    println!("{} {}", format!("{}", "After adding 5:".to_string()), format!("{}", { let __recv = counter.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.get_value(); __result }));
 
-    let mut doubled = (*counter.borrow_mut().as_mut().unwrap()).double();
+    let mut doubled = { let __recv = counter.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.double(); __result };
     println!("{} {}", format!("{}", "After doubling:".to_string()), format!("{}", doubled));
 
         // Person methods
     let mut person = Rc::new(RefCell::new(Some(Person { name: Rc::new(RefCell::new(Some("Alice".to_string()))), age: Rc::new(RefCell::new(Some(25))), ..Default::default() })));
-    (*person.borrow().as_ref().unwrap()).greet();
-    (*person.borrow_mut().as_mut().unwrap()).have_birthday();
-    (*person.borrow().as_ref().unwrap()).greet();
+    { let __recv = person.clone(); let __recv_ptr: *const Person = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Person }; let __result = unsafe { &*__recv_ptr }.greet(); __result };
+    { let __recv = person.clone(); let __recv_ptr: *mut Person = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Person }; let __result = unsafe { &mut *__recv_ptr }.have_birthday(); __result };
+    { let __recv = person.clone(); let __recv_ptr: *const Person = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Person }; let __result = unsafe { &*__recv_ptr }.greet(); __result };
 }

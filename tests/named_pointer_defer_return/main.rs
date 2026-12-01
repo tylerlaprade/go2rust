@@ -955,7 +955,7 @@ fn main() {
         std::panic::panic_any(format!("{}", (*err.borrow().as_ref().unwrap())));
     }
     {
-            let __go_print_arg_0 = format!("{}", (*pkg.borrow().as_ref().unwrap()).complete());
+            let __go_print_arg_0 = format!("{}", { let __recv = pkg.clone(); let __recv_ptr: *const Package = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Package }; let __result = unsafe { &*__recv_ptr }.complete(); __result });
             eprintln!("{}", __go_print_arg_0)
         };
 }
