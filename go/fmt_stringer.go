@@ -65,10 +65,10 @@ impl fmt_Stringer {
     /// that the element's Display prints its value: the text is text of a
     /// copy of the pointee (#467).
     pub fn __go_from_text_cell<%[2]s + Clone>(cell: %[5]s, text: fn(&T) -> String) -> Self {
-        let text_cell = cell.clone();
+        let __text_cell = cell.clone();
         let boxed = cell.clone();
         let __into_any: %[11]s = %[3]s::new(move || Box::new(boxed.clone()) as %[10]s);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: %[3]s::new(cell), __go_text: Some(%[3]s::new(move || { let __pointee = (*text_cell%[6]s).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_default() })), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: %[3]s::new(cell), __go_text: Some(%[3]s::new(move || { let __pointee = (*__text_cell%[6]s).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_default() })), __go_box: Some(__into_any) }
     }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.

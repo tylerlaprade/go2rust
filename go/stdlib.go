@@ -8971,8 +8971,8 @@ where
 
 fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<Mutex<Option<T>>>], text: fn(&T) -> String) -> String {
     let formatted: Vec<String> = slice.iter().map(|v| {
-        let pointee = (*v.lock().unwrap()).clone();
-        match pointee.as_ref() {
+        let __pointee = (*v.lock().unwrap()).clone();
+        match __pointee.as_ref() {
             Some(value) => text(value),
             None => "<nil>".to_string(),
         }
@@ -9091,8 +9091,8 @@ where
 
 fn format_slice_wrapped_text_values<T: Clone>(slice: &[Rc<RefCell<Option<T>>>], text: fn(&T) -> String) -> String {
     let formatted: Vec<String> = slice.iter().map(|v| {
-        let pointee = (*v.borrow()).clone();
-        match pointee.as_ref() {
+        let __pointee = (*v.borrow()).clone();
+        match __pointee.as_ref() {
             Some(value) => text(value),
             None => "<nil>".to_string(),
         }
