@@ -7151,6 +7151,21 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(".as_ref().unwrap())\n")
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
+			} else if typeDefinitionIsAnySlice(typeSpec) {
+				// A defined []any prints each element as fmt prints an
+				// interface value, as a []any does (#573).
+				TrackImport("Display")
+				TrackImport("Formatter")
+				TrackImport("Any")
+				NeedFormatAnySlice()
+
+				out.WriteString("\nimpl Display for ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" {\n")
+				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
+				out.WriteString("        write!(f, \"{}\", format_any_slice(&self.0))\n")
+				out.WriteString("    }\n")
+				out.WriteString("}\n")
 			} else if arrayFormatter, ok := typeDefinitionArrayDisplayFormatter(typeSpec); ok {
 				TrackImport("Display")
 				TrackImport("Formatter")
@@ -7428,6 +7443,25 @@ func typeDefinitionUnderlyingNamedArray(typeSpec *ast.TypeSpec) (*types.Named, b
 	return named, true
 }
 
+// typeDefinitionIsAnySlice reports whether typeSpec defines a slice of the
+// empty interface, type list []any, which is a newtype around the handle a
+// []any has.
+func typeDefinitionIsAnySlice(typeSpec *ast.TypeSpec) bool {
+	if typeSpec == nil || typeSpec.Name == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return false
+	}
+	slice, ok := types.Unalias(obj.Type()).Underlying().(*types.Slice)
+	return ok && isEmptyInterfaceType(slice.Elem())
+}
+
 func typeDefinitionArrayDisplayFormatter(typeSpec *ast.TypeSpec) (string, bool) {
 	if typeSpec == nil || typeSpec.Name == nil {
 		return "", false
@@ -7698,6 +7732,10 @@ func namedCollectionHasGeneratedDisplay(named *types.Named) bool {
 		_, ok := compositeMapDisplay(under)
 		return ok
 	case *types.Slice:
+		if isEmptyInterfaceType(under.Elem()) {
+			// type list []any prints through format_any_slice (#573).
+			return true
+		}
 		_, ok := sequenceDisplayFormatter(under.Elem())
 		return ok
 	case *types.Array:

@@ -66,8 +66,11 @@ func writeAnySequenceElementClone(out *strings.Builder, expr ast.Expr) bool {
 		value()
 		out.WriteString("; ")
 	}, func() {
-		TranspileExpressionContext(out, index.X, LValue)
-		out.WriteString(".clone()")
+		// A defined []any holds its slice's handle (#573).
+		if !writeNamedSliceInnerHandleClone(out, index.X) {
+			TranspileExpressionContext(out, index.X, LValue)
+			out.WriteString(".clone()")
+		}
 	}, func() {
 		writeExpressionAsUsize(out, index.Index)
 	})

@@ -5854,7 +5854,11 @@ func writeNamedSliceCompositeLiteral(out *strings.Builder, e *ast.CompositeLit, 
 			out.WriteString(", ")
 		}
 		if elt == nil {
-			out.WriteString(collectionElementZeroValue(sliceType.Elem()))
+			writeNestedCollectionLiteralZero(out, sliceType.Elem())
+		} else if isEmptyInterfaceType(sliceType.Elem()) {
+			// An element of a defined []any is boxed, as one of a []any
+			// literal is (#573).
+			writeNestedCollectionLiteralElement(out, elt, sliceType.Elem())
 		} else if !writeArraySliceLiteralElementValue(out, elt, sliceType.Elem()) && !writeOwnedExpressionValue(out, elt) {
 			TranspileExpression(out, elt)
 		}
@@ -17596,6 +17600,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					writeExpressionAsUsize(out, e.Index)
 					out.WriteString("] }")
 				}
+			} else if isNamedSliceExpression(e.X) && writeAnySequenceElementClone(out, e) {
+				// An element of a defined []any is copied with
+				// go_any_clone, as one of a []any is (#573).
 			} else if writeNamedSliceIndexValue(out, e.X, e.Index) {
 				// Named slice element emitted by helper.
 			} else if writeGoPtrPointedNamedArrayIndexValue(out, e.X, e.Index) {
@@ -24186,6 +24193,10 @@ func writeAnySliceElementAssertionCommaOk(out *strings.Builder, e *ast.TypeAsser
 // read from. A []any held bare, as rows[0] of a [][]any, goes in a handle of
 // its own.
 func writeAnySliceAssertionHolder(out *strings.Builder, x ast.Expr) {
+	// A defined []any holds the slice's handle (#573).
+	if writeNamedSliceInnerHandleClone(out, x) {
+		return
+	}
 	if formatSliceArgumentIsBareValue(x) {
 		WriteWrapperPrefix(out)
 		TranspileExpression(out, x)

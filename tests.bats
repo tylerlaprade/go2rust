@@ -1532,6 +1532,14 @@ run_xfail_test() {
     run_test "tests/defer_statements"
 }
 
+@test "defined_any_slice_values" {
+    run_test "tests/defined_any_slice_values"
+}
+
+@test "defined_any_slice_values_goroutines" {
+    run_test "tests/defined_any_slice_values_goroutines"
+}
+
 @test "defined_array_key_fields" {
     run_test "tests/defined_array_key_fields"
 }
