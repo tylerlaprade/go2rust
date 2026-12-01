@@ -337,20 +337,126 @@ func writeBinaryWithRightOperandFirst(out *strings.Builder, e *ast.BinaryExpr, c
 // { let __go_lhs_N = <left>; let __go_binary_value = __go_lhs_N op <right>; __go_binary_value },
 // which keeps Go's left-to-right order and ends the left operand's borrows
 // before the right operand's call runs.
+//
+// gc runs the calls of both operands before it reads the left operand's
+// variables, elements and fields (#544): in m[idx()] + drop() it calls idx,
+// then drop, and only then looks m up. So when the left operand reads
+// storage beside its calls, its calls go into bindings first, then the
+// right operand into a temporary, and the left operand reads the bindings:
+// { let __go_lhs_call_N = idx(); { let __go_rhs_M = drop(); ... m[__go_lhs_call_N] + __go_rhs_M ... } }.
 func writeBinaryWithLeftOperandFirst(out *strings.Builder, e *ast.BinaryExpr, ctx ExprContext) {
-	writeBinaryWithOperandInTemporary(out, e, ctx, true)
+	operations := effectfulOperations(e.X)
+	if !binaryOperandReadsStorageBesideOperations(e.X, operations) {
+		writeBinaryWithOperandInTemporary(out, e, ctx, true)
+		return
+	}
+	out.WriteString("{ ")
+	defer stageBinaryOperations(out, e, operations, "__go_lhs_call_")()
+	writeBinaryWithOperandInTemporary(out, e, ctx, false)
+	out.WriteString(" }")
 }
 
-func writeBinaryWithOperandInTemporary(out *strings.Builder, e *ast.BinaryExpr, ctx ExprContext, left bool) {
-	typeInfo := GetTypeInfo()
-	staged, prefix := e.Y, "__go_rhs_"
-	if left {
-		staged, prefix = e.X, "__go_lhs_"
+// binaryCallsFirstComparisons holds the comparisons being written with
+// their operands' calls in bindings, so that writing one again goes the
+// usual way.
+var binaryCallsFirstComparisons = map[*ast.BinaryExpr]bool{}
+
+// binaryComparisonNeedsCallsFirst reports whether e is an == or != of
+// operands that are not basic, whose right operand has a call and whose
+// left operand reads storage beside its own calls, which gc reads after
+// every call of the comparison (#544): in vals[key()] == swap() it calls
+// key, then swap, and only then looks vals up.
+// binaryNeedsRightOperandFirst and binaryNeedsLeftOperandFirst order
+// operands of basic types.
+func binaryComparisonNeedsCallsFirst(e *ast.BinaryExpr) bool {
+	if e == nil || binaryCallsFirstComparisons[e] || binaryRightOperandTemps[e] {
+		return false
 	}
-	stagedType := typeInfo.GetType(staged)
-	// The temporary takes a name that no identifier of the expression has,
-	// in Go or in Rust, and that Rust writes as it is: a package variable of
-	// the same name would make a local of it __go_rhs_N_local.
+	if e.Op != token.EQL && e.Op != token.NEQ {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil {
+		return false
+	}
+	if isConstantExpression(e.X) || isConstantExpression(e.Y) {
+		return false
+	}
+	if binaryOperandTypeIsBasic(typeInfo.GetType(e.X)) && binaryOperandTypeIsBasic(typeInfo.GetType(e.Y)) {
+		return false
+	}
+	if !binaryOperandHasCall(e.Y, false) {
+		return false
+	}
+	return binaryOperandReadsStorageBesideOperations(e.X, effectfulOperations(e.X))
+}
+
+// writeBinaryComparisonWithCallsFirst writes e as
+// { let __go_cmp_call_N = <call>; ...; let __go_binary_value = <e>; __go_binary_value },
+// binding the calls of both operands in source order, so the comparison
+// reads the operands' storage after them.
+func writeBinaryComparisonWithCallsFirst(out *strings.Builder, e *ast.BinaryExpr, ctx ExprContext) {
+	operations := append(effectfulOperations(e.X), effectfulOperations(e.Y)...)
+	out.WriteString("{ ")
+	defer stageBinaryOperations(out, e, operations, "__go_cmp_call_")()
+	binaryCallsFirstComparisons[e] = true
+	defer delete(binaryCallsFirstComparisons, e)
+	out.WriteString("let __go_binary_value = ")
+	TranspileExpressionContext(out, e, ctx)
+	out.WriteString("; __go_binary_value }")
+}
+
+// stageBinaryOperations binds each of operations, in order, to a name no
+// identifier of e has, and has the expressions that hold them read the
+// bindings through stagedOperandBindings until the function it returns
+// runs.
+func stageBinaryOperations(out *strings.Builder, e *ast.BinaryExpr, operations []ast.Expr, prefix string) func() {
+	for _, operation := range operations {
+		name := binaryTemporaryName(e, prefix)
+		out.WriteString("let ")
+		out.WriteString(name)
+		out.WriteString(" = ")
+		TranspileExpression(out, operation)
+		out.WriteString("; ")
+		stagedOperandBindings[operation] = name
+	}
+	return func() {
+		for _, operation := range operations {
+			delete(stagedOperandBindings, operation)
+		}
+	}
+}
+
+// binaryOperandReadsStorageBesideOperations reports whether expr reads
+// storage a call can change other than inside operations, the parts of it
+// that effectfulOperations returned.
+func binaryOperandReadsStorageBesideOperations(expr ast.Expr, operations []ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	staged := map[ast.Node]bool{}
+	for _, operation := range operations {
+		staged[operation] = true
+	}
+	found := false
+	ast.Inspect(expr, func(node ast.Node) bool {
+		if found || node == nil || staged[node] {
+			return false
+		}
+		if _, ok := node.(*ast.FuncLit); ok {
+			return false
+		}
+		if e, ok := node.(ast.Expr); ok && binaryOperandReadsStorageNode(typeInfo, e) {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// binaryTemporaryName returns prefix and a number, a name that no
+// identifier of e has, in Go or in Rust, and that Rust writes as it is: a
+// package variable of the same name would make a local of it
+// __go_rhs_N_local.
+func binaryTemporaryName(e *ast.BinaryExpr, prefix string) string {
 	used := map[string]bool{}
 	ast.Inspect(e, func(node ast.Node) bool {
 		if ident, ok := node.(*ast.Ident); ok {
@@ -365,6 +471,17 @@ func writeBinaryWithOperandInTemporary(out *strings.Builder, e *ast.BinaryExpr, 
 		binaryRightOperandTempCount++
 		name = fmt.Sprintf("%s%d", prefix, binaryRightOperandTempCount)
 	}
+	return name
+}
+
+func writeBinaryWithOperandInTemporary(out *strings.Builder, e *ast.BinaryExpr, ctx ExprContext, left bool) {
+	typeInfo := GetTypeInfo()
+	staged, prefix := e.Y, "__go_rhs_"
+	if left {
+		staged, prefix = e.X, "__go_lhs_"
+	}
+	stagedType := typeInfo.GetType(staged)
+	name := binaryTemporaryName(e, prefix)
 	use := &ast.Ident{NamePos: staged.Pos(), Name: name}
 	v := types.NewVar(staged.Pos(), typeInfo.pkg, name, stagedType)
 	typeInfo.info.Uses[use] = v

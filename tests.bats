@@ -772,6 +772,14 @@ run_xfail_test() {
     run_test "tests/asserted_collections_shared_goroutines"
 }
 
+@test "assign_through_interface_pointer" {
+    run_test "tests/assign_through_interface_pointer"
+}
+
+@test "assign_through_interface_pointer_goroutines" {
+    run_test "tests/assign_through_interface_pointer_goroutines"
+}
+
 @test "atomic_add_int64_deltas" {
     run_test "tests/atomic_add_int64_deltas"
 }
@@ -2686,6 +2694,14 @@ run_xfail_test() {
 
 @test "late_address_of" {
     run_test "tests/late_address_of"
+}
+
+@test "left_operand_reads_after_both_calls" {
+    run_test "tests/left_operand_reads_after_both_calls"
+}
+
+@test "left_operand_reads_after_both_calls_goroutines" {
+    run_test "tests/left_operand_reads_after_both_calls_goroutines"
 }
 
 @test "legacy_octal_literals" {
