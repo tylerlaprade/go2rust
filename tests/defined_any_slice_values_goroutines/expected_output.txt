@@ -12,3 +12,4 @@ changed {4} {9}
 7 99
 changed x <nil> {4} 2.5 [1] 99
 [{4}] true other {4}
+3 true

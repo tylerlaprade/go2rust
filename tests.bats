@@ -1532,6 +1532,14 @@ run_xfail_test() {
     run_test "tests/defer_statements"
 }
 
+@test "defined_any_slice_from_dependency" {
+    run_test "tests/defined_any_slice_from_dependency"
+}
+
+@test "defined_any_slice_from_dependency_goroutines" {
+    run_test "tests/defined_any_slice_from_dependency_goroutines"
+}
+
 @test "defined_any_slice_values" {
     run_test "tests/defined_any_slice_values"
 }

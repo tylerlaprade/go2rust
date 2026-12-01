@@ -50,7 +50,9 @@ func writeAnySequenceElementClone(out *strings.Builder, expr ast.Expr) bool {
 	NeedAnyClone()
 	WriteWrapperPrefix(out)
 	defer WriteWrapperSuffix(out)
-	if isExpressionResultBare(index.X) {
+	// A defined []any is read through its handle below, a conversion
+	// List(xs)[0] too.
+	if isExpressionResultBare(index.X) && !isNamedSliceExpression(index.X) {
 		out.WriteString("go_any_clone(")
 		TranspileExpressionContext(out, index.X, LValue)
 		out.WriteString("[")

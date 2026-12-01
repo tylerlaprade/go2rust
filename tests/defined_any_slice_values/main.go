@@ -50,4 +50,5 @@ func main() {
 	fmt.Println(l...)
 	back, ok := v.(list)
 	fmt.Println(back, ok, describe(back[0]))
+	fmt.Println(list([]any{"conv", 3})[1], list{true}[0])
 }

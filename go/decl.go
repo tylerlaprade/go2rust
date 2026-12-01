@@ -7392,6 +7392,11 @@ func namedTypeHasGeneratedDisplay(named *types.Named) bool {
 	case *types.Struct:
 		return true
 	case *types.Slice:
+		if isEmptyInterfaceType(underlying.Elem()) {
+			// A defined []any prints through format_any_slice, or
+			// through the defined type it's declared as (#573).
+			return true
+		}
 		_, ok := sequenceDisplayFormatter(underlying.Elem())
 		return ok
 	case *types.Array:
@@ -7444,8 +7449,9 @@ func typeDefinitionUnderlyingNamedArray(typeSpec *ast.TypeSpec) (*types.Named, b
 }
 
 // typeDefinitionIsAnySlice reports whether typeSpec defines a slice of the
-// empty interface, type list []any, which is a newtype around the handle a
-// []any has.
+// empty interface written out, type list []any, which is a newtype around
+// the handle a []any has. type Other p.List holds a p.List, which prints
+// through its own Display.
 func typeDefinitionIsAnySlice(typeSpec *ast.TypeSpec) bool {
 	if typeSpec == nil || typeSpec.Name == nil {
 		return false
@@ -7454,11 +7460,7 @@ func typeDefinitionIsAnySlice(typeSpec *ast.TypeSpec) bool {
 	if typeInfo == nil || typeInfo.info == nil {
 		return false
 	}
-	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
-	if !ok {
-		return false
-	}
-	slice, ok := types.Unalias(obj.Type()).Underlying().(*types.Slice)
+	slice, ok := types.Unalias(typeInfo.GetType(typeSpec.Type)).(*types.Slice)
 	return ok && isEmptyInterfaceType(slice.Elem())
 }
 
