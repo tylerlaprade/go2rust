@@ -26,6 +26,10 @@ func main() {
 	fmt.Println(len(r), r[1][0], r[2][0], len(r[3]), r[4][0])
 	r = append(r, rows{{"y"}, {"z"}}...)
 	fmt.Println(len(r), r[6][0])
+	// A row of r appended again is that row: they share their elements.
+	r = append(r, r[1], (r[6]))
+	r[1][0] = "g"
+	fmt.Println(len(r), r[7][0], r[8][0])
 
 	var g grid
 	g[1] = append(g[1], 4, 5)

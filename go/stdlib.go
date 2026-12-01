@@ -7555,6 +7555,12 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 		// A row of "type rows [][]string" is the row's own slice, not a
 		// handle to it, as the literal rows{{"a"}} writes it (#588).
 		if _, isSlice := types.Unalias(sliceType.Elem()).(*types.Slice); isSlice {
+			// rows[i] is already one of those rows (writeNamedSliceIndexValue),
+			// and a copy of it shares its elements, as Go's does.
+			if index, ok := unwrapParens(expr).(*ast.IndexExpr); ok && isNamedSliceExpression(index.X) {
+				TranspileExpression(out, expr)
+				return
+			}
 			if !writeBareSliceCompositeLiteral(out, expr, sliceType.Elem()) {
 				writeSliceCloneOrEmpty(out, expr)
 			}
