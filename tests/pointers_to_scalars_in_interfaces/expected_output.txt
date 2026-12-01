@@ -13,3 +13,7 @@ code 7 *main.code
 true true false 2
 9
 gauge 4 of 4
+seen 5
+5
+missing mark label 3
+&[item 1 of 2 item 2 of 2]

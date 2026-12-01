@@ -37,11 +37,14 @@ func main() {
 	}
 }
 
-// A pointer to a scalar whose String method is called through it gives the
-// method a copy of the pointee, with the cell's lock released, so a method
-// that reads the pointee again through another pointer does not wait on
-// that lock (pointers_to_scalars_in_interfaces_goroutines).
-func TestScalarPointerStringRunsOnACopyOfThePointee(t *testing.T) {
+// A pointer to a scalar printed through its text method holds no lock of
+// the pointee's cell while the method runs (pointers_to_scalars_in_interfaces).
+// A value-receiver method runs on a copy of the value. A pointer-receiver
+// method runs on a copy that shares the pointee's storage, so its write
+// reaches the variable, and one with no name for its receiver runs for a
+// nil pointer too. A method that compares its receiver with nil is called
+// through its nil-receiver helper with the pointer.
+func TestScalarPointerTextMethodsRunWithTheCellUnlocked(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
 import "fmt"
@@ -50,13 +53,40 @@ type gauge int
 
 func (g gauge) String() string { return fmt.Sprint(int(g)) }
 
+type counter int
+
+func (c *counter) String() string { *c++; return "seen" }
+
+type mark int
+
+func (*mark) String() string { return "mark" }
+
+type label int
+
+func (l *label) String() string {
+	if l == nil {
+		return "missing"
+	}
+	return "label"
+}
+
+type items []gauge
+
 func main() {
-	g := gauge(4)
-	fmt.Println(any(&g))
+	g, k, m, l := gauge(4), counter(1), mark(2), label(3)
+	its := items{1}
+	fmt.Println(any(&g), any(&k), any(&m), any(&l), any(&its))
 }
 `)
-	want := `match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`
-	if !strings.Contains(rust, want) {
-		t.Fatalf("missing %q:\n%s", want, rust)
+	for _, want := range []string{
+		`{ let __pointee = (*v.borrow()).clone(); match __pointee { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }`,
+		`let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); match __pointee { Some(mut __receiver) => (*__receiver.string().borrow().as_ref().unwrap()).clone(), None => "<nil>".to_string() } }`,
+		`let mut __receiver = __pointee.unwrap_or_default(); (*__receiver.string().borrow().as_ref().unwrap()).clone() }`,
+		`(*__go_nil_recv_label__string(v.clone()).borrow().as_ref().unwrap()).clone()`,
+		`|| match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })`,
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
 	}
 }

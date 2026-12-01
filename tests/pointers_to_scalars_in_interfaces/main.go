@@ -19,6 +19,36 @@ type code int
 
 func (c *code) String() string { return fmt.Sprintf("code %d", int(*c)) }
 
+type counter int
+
+// String counts its calls, through its pointer receiver.
+func (c *counter) String() string { *c++; return fmt.Sprint("seen ", int(*c)) }
+
+type label int
+
+func (l *label) String() string {
+	if l == nil {
+		return "missing"
+	}
+	return fmt.Sprint("label ", int(*l))
+}
+
+type mark int
+
+func (*mark) String() string { return "mark" }
+
+type item int
+
+var shownItems *items
+
+// String reads the items holding it again, through shownItems.
+func (i item) String() string {
+	all := *shownItems
+	return fmt.Sprint("item ", int(i), " of ", len(all))
+}
+
+type items []item
+
 type gauge int
 
 var current *gauge
@@ -28,17 +58,30 @@ var current *gauge
 func (g gauge) String() string { return fmt.Sprintf("gauge %d of %d", int(g), int(*current)) }
 
 // shape says how fmt printed a pointer: as an address, or as & and the
-// value it points to; the address itself differs from run to run.
+// value it points to; the address itself differs from run to run. Only a
+// whole 0x token is an address, so any other text still shows.
 func shape(text string) string {
 	switch {
-	case strings.HasPrefix(text, "0x"):
+	case isAddress(text):
 		return "address"
-	case strings.HasPrefix(text, "["):
-		return "[" + shape(strings.TrimPrefix(text, "[")) + "]"
-	case strings.HasPrefix(text, "{"):
-		return "{" + shape(strings.TrimPrefix(text, "{")) + "}"
+	case strings.HasPrefix(text, "[") && strings.HasSuffix(text, "]"):
+		return "[" + shape(text[1:len(text)-1]) + "]"
+	case strings.HasPrefix(text, "{") && strings.HasSuffix(text, "}"):
+		return "{" + shape(text[1:len(text)-1]) + "}"
 	}
 	return text
+}
+
+func isAddress(text string) bool {
+	if !strings.HasPrefix(text, "0x") || len(text) == 2 {
+		return false
+	}
+	for _, r := range text[2:] {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+	return true
 }
 
 func main() {
@@ -70,4 +113,16 @@ func main() {
 	current = &g
 	shown := current
 	fmt.Println(any(shown))
+
+	k := counter(4)
+	fmt.Println(any(&k))
+	fmt.Println(int(k))
+	var nl *label
+	var nm *mark
+	lb := label(3)
+	fmt.Println(any(nl), any(nm), any(&lb))
+	its := items{1, 2}
+	shownItems = &its
+	ip := shownItems
+	fmt.Println(any(ip))
 }
