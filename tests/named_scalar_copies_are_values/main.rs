@@ -1573,7 +1573,7 @@ impl Flag {
 }
 
 pub fn bump(c: Rc<RefCell<Option<Counter>>>) -> Rc<RefCell<Option<Counter>>> {
-    (*c.borrow_mut().as_mut().unwrap()).inc();
+    { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     { let __owned = c.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) }
 }
 
@@ -1581,22 +1581,22 @@ fn main() {
     go_install_panic_exit();
     let mut a = Rc::new(RefCell::new(Some(Counter(Rc::new(RefCell::new(Some(1 as i64)))))));
     let mut b = { let __owned = a.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
-    (*b.borrow_mut().as_mut().unwrap()).inc();
+    { let __recv = b.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     { let __go_print_arg_1 = bump(Rc::new(RefCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); let __go_print_value = println!("{} {} {} {}", format!("{}", { let __v = (*a.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*a.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
 
     let mut x = Rc::new(RefCell::new(Some(Celsius(Rc::new(RefCell::new(Some(1.0 as f64)))))));
     let mut y = { let __owned = x.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
-    (*y.borrow_mut().as_mut().unwrap()).warm();
+    { let __recv = y.clone(); let __recv_ptr: *mut Celsius = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Celsius }; let __result = unsafe { &mut *__recv_ptr }.warm(); __result };
     println!("{} {}", format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*y.borrow().as_ref().unwrap()).clone(); __v }));
 
     let mut n = Rc::new(RefCell::new(Some(Name(Rc::new(RefCell::new(Some("go".to_string())))))));
     let mut m = { let __owned = n.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
-    (*m.borrow_mut().as_mut().unwrap()).shout();
+    { let __recv = m.clone(); let __recv_ptr: *mut Name = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Name }; let __result = unsafe { &mut *__recv_ptr }.shout(); __result };
     println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*m.borrow().as_ref().unwrap()).clone(); __v }));
 
     let mut f = Rc::new(RefCell::new(Some(Flag(Rc::new(RefCell::new(Some(false)))))));
     let mut g = { let __owned = f.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
-    (*g.borrow_mut().as_mut().unwrap()).toggle();
+    { let __recv = g.clone(); let __recv_ptr: *mut Flag = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Flag }; let __result = unsafe { &mut *__recv_ptr }.toggle(); __result };
     println!("{} {}", format!("{}", { let __v = (*f.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*g.borrow().as_ref().unwrap()).clone(); __v }));
 
     let mut s = Rc::new(RefCell::new(Some(Stats { hits: Rc::new(RefCell::new(Some(Counter(Rc::new(RefCell::new(Some(5 as i64))))))), temp: Rc::new(RefCell::new(Some(Celsius(Rc::new(RefCell::new(Some(20.0))))))), ..Default::default() })));
@@ -1607,7 +1607,7 @@ fn main() {
 
     let mut counters = Rc::new(RefCell::new(Some(vec![Counter(Rc::new(RefCell::new(Some(1 as i64)))), Counter(Rc::new(RefCell::new(Some(2 as i64)))), Counter(Rc::new(RefCell::new(Some(3 as i64))))])));
     let mut first = Rc::new(RefCell::new(Some(Counter(Rc::new(RefCell::new(Some((*(*counters.borrow().as_ref().unwrap())[(0) as usize].clone().0.borrow().as_ref().unwrap()))))))));
-    (*first.borrow_mut().as_mut().unwrap()).inc();
+    { let __recv = first.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     { let __range_holder = counters.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for mut c in __range_values.iter().cloned() {
         c.inc();
     } }
@@ -1618,6 +1618,6 @@ fn main() {
     println!("{} {}", format!("{}", { let __v = (*a.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*p.borrow().as_ref().unwrap()).clone(); __v }));
     let mut byName = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Counter>>>>::from([("k".to_string(), Rc::new(RefCell::new(Some(Counter(Rc::new(RefCell::new(Some(10 as i64))))))))]))));
     let mut v = Rc::new(RefCell::new(Some(Counter(Rc::new(RefCell::new(Some((*{ let __map_holder = byName.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| Counter(Rc::new(RefCell::new(Some(0))))) }.0.borrow().as_ref().unwrap()))))))));
-    (*v.borrow_mut().as_mut().unwrap()).inc();
+    { let __recv = v.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     println!("{} {}", format!("{}", { let __map_holder = byName.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| Counter(Rc::new(RefCell::new(Some(0))))) }), format!("{}", { let __v = (*v.borrow().as_ref().unwrap()).clone(); __v }));
 }

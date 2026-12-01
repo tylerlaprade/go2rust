@@ -308,9 +308,9 @@ fn main() {
     sort::ints(keys.clone());
     println!("{} {}", format!("{}", "keys:".to_string()), format!("{}", format_slice(&keys)));
     let mut lst = Arc::new(Mutex::new(Some(List__int { head: Default::default(), tail: Default::default() })));
-    (*lst.lock().unwrap().as_mut().unwrap()).push(Arc::new(Mutex::new(Some(10))));
-    (*lst.lock().unwrap().as_mut().unwrap()).push(Arc::new(Mutex::new(Some(13))));
-    (*lst.lock().unwrap().as_mut().unwrap()).push(Arc::new(Mutex::new(Some(23))));
+    { let __recv = lst.clone(); let __recv_ptr: *mut List__int = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut List__int }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(Mutex::new(Some(10)))); __result };
+    { let __recv = lst.clone(); let __recv_ptr: *mut List__int = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut List__int }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(Mutex::new(Some(13)))); __result };
+    { let __recv = lst.clone(); let __recv_ptr: *mut List__int = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut List__int }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(Mutex::new(Some(23)))); __result };
 }
 
 impl GoValueClone for List__int {

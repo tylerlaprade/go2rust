@@ -6989,9 +6989,18 @@ func CompareComments(a, b *CommentGroup) int {
 	if strings.Contains(rust, "cmp::compare::<Pos>({ let __recv = a.clone()") {
 		t.Fatalf("source-mapped ordered call should pass the raw method result, not the result handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".pos(); __result }.borrow().as_ref().unwrap()).clone()") &&
-		!strings.Contains(rust, ".pos(); __result }.lock().unwrap().as_ref().unwrap()).clone()") {
-		t.Fatalf("source-mapped ordered call should unwrap method results before comparing:\n%s", rust)
+	// Each operand of the comparison unwraps its own method result.
+	start := strings.Index(rust, "cmp::compare::<Pos>(")
+	if start < 0 {
+		t.Fatalf("missing the Pos comparison:\n%s", rust)
+	}
+	compare := rust[start:]
+	if end := strings.Index(compare, "\n"); end >= 0 {
+		compare = compare[:end]
+	}
+	if strings.Count(compare, ".pos(); __result }.borrow().as_ref().unwrap()).clone()")+
+		strings.Count(compare, ".pos(); __result }.lock().unwrap().as_ref().unwrap()).clone()") != 2 {
+		t.Fatalf("source-mapped ordered call should unwrap both method results before comparing:\n%s", rust)
 	}
 	if strings.Contains(rust, "cmp::compare::<String>(import_comment(a.clone()),") {
 		t.Fatalf("source-mapped ordered call should pass the raw function result, not the result handle:\n%s", rust)

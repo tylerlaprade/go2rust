@@ -1620,7 +1620,7 @@ fn main() {
         ..Default::default()
     })));
     println!("{} {} {}", format!("{}", (*(*d.lock().unwrap().as_ref().unwrap()).speak().lock().unwrap().as_ref().unwrap())), format!("{}", "|".to_string()), format!("{}", (*(*(*d.lock().unwrap().as_ref().unwrap()).animal.lock().unwrap().as_ref().unwrap()).speak().lock().unwrap().as_ref().unwrap())));
-    (*d.lock().unwrap().as_mut().unwrap()).rename(Arc::new(Mutex::new(Some("Max".to_string()))));
+    { let __recv = d.clone(); let __recv_ptr: *mut Dog = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Dog }; let __result = unsafe { &mut *__recv_ptr }.rename(Arc::new(Mutex::new(Some("Max".to_string())))); __result };
     println!("{} {}", format!("{}", (*(*(*d.lock().unwrap().as_ref().unwrap()).animal.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*{ let __field = (*d.lock().unwrap().as_ref().unwrap()).breed.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));
     let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))]))));
     {

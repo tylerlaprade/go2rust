@@ -1241,7 +1241,7 @@ fn main() {
     }
     sort::strings(keys.clone());
     println!("{} {}", format!("{}", format_slice(&keys)), format!("{}", { let __map = { let __map_holder = (*bld.lock().unwrap().as_ref().unwrap()).parts.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
-    { let __recv = (*bld.lock().unwrap().as_mut().unwrap()).chain(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(Mutex::new(Some("deep".to_string())))); __result };
+    { let __recv = { let __recv = bld.clone(); let __recv_ptr: *mut Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Builder }; let __result = unsafe { &mut *__recv_ptr }.chain(); __result }; let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(Mutex::new(Some("deep".to_string())))); __result };
     println!("{}", format!("{}", {
         let __go_cond_0 = { let __nil_target = (*bld.lock().unwrap().as_ref().unwrap()).next.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_some(); __nil_result };
         if __go_cond_0 {

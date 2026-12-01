@@ -1544,9 +1544,9 @@ fn main() {
     ::cmp::__go_init_all();
 
     let mut l: Rc<RefCell<Option<List__string>>> = Rc::new(RefCell::new(Some(Default::default())));
-    (*l.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some("c".to_string()))));
-    (*l.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some("b".to_string()))));
-    (*l.borrow_mut().as_mut().unwrap()).push(Rc::new(RefCell::new(Some("a".to_string()))));
+    { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some("c".to_string())))); __result };
+    { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some("b".to_string())))); __result };
+    { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some("a".to_string())))); __result };
     println!("{} {}", format!("{}", format_slice(&(*l.borrow().as_ref().unwrap()).slice())), format!("{}", (*(*l.borrow().as_ref().unwrap()).size.borrow().as_ref().unwrap())));
     let mut nums = Rc::new(RefCell::new(Some(List__int { head: Default::default(), size: Rc::new(RefCell::new(Some(0))) })));
     let mut i = Rc::new(RefCell::new(Some(0i64)));

@@ -50,8 +50,14 @@ func main() {
 	m.Fire(m.state + 1)
 	fmt.Println(m.state, m.log)
 
+	// A Machine variable, not a pointer, whose callback reads it too.
+	var v Machine
+	v.onEnter = map[int]func(int){3: func(from int) { v.log = append(v.log, fmt.Sprint("entered 3 from ", from, " at ", v.state)) }}
+	v.Fire(3)
+	fmt.Println(v.state, v.log)
+
 	t := &Tree{}
 	t.Add(3)
 	t.Add(4)
-	fmt.Println(t.size, len(t.nodes), t.nodes[1].val)
+	fmt.Println(t.size, len(t.nodes), t.nodes[1].val, t.nodes[1].tree == t)
 }

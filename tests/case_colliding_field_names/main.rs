@@ -1046,7 +1046,7 @@ fn main() {
     go_install_panic_exit();
     println!("{}", format!("{}", pair { n__lower: Rc::new(RefCell::new(Some("a".to_string()))), n: Rc::new(RefCell::new(Some("b".to_string()))), ..Default::default() }));
     let mut p = Rc::new(RefCell::new(Some(pair { n__lower: Rc::new(RefCell::new(Some("x".to_string()))), n: Rc::new(RefCell::new(Some("y".to_string()))), ..Default::default() })));
-    (*p.borrow_mut().as_mut().unwrap()).swap();
+    { let __recv = p.clone(); let __recv_ptr: *mut pair = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut pair }; let __result = unsafe { &mut *__recv_ptr }.swap(); __result };
     { let __go_print_arg_1 = (*p.borrow().as_ref().unwrap()).both(); let __go_print_value = println!("{} {} {}", format!("{}", (*(*p.borrow().as_ref().unwrap()).n__lower.borrow().as_ref().unwrap()).clone()), format!("{}", (*(*p.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap()).clone()), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
     print!("{:#}\n", (*p.borrow().as_ref().unwrap()));
 

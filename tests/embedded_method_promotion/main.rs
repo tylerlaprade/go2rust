@@ -1123,12 +1123,12 @@ fn main() {
 
         // Call promoted methods from Logger
     (*svc.borrow().as_ref().unwrap()).log(Rc::new(RefCell::new(Some("Service started".to_string()))));
-    (*svc.borrow_mut().as_mut().unwrap()).set_prefix(Rc::new(RefCell::new(Some("SERVICE".to_string()))));
+    { let __recv = svc.clone(); let __recv_ptr: *mut Service = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Service }; let __result = unsafe { &mut *__recv_ptr }.set_prefix(Rc::new(RefCell::new(Some("SERVICE".to_string())))); __result };
     (*svc.borrow().as_ref().unwrap()).log(Rc::new(RefCell::new(Some("Prefix changed".to_string()))));
 
         // Call promoted methods from Counter
-    (*svc.borrow_mut().as_mut().unwrap()).increment();
-    (*svc.borrow_mut().as_mut().unwrap()).add(Rc::new(RefCell::new(Some(5))));
+    { let __recv = svc.clone(); let __recv_ptr: *mut Service = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Service }; let __result = unsafe { &mut *__recv_ptr }.increment(); __result };
+    { let __recv = svc.clone(); let __recv_ptr: *mut Service = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Service }; let __result = unsafe { &mut *__recv_ptr }.add(Rc::new(RefCell::new(Some(5)))); __result };
     print!("Counter value (via promoted method): {}\n", (*(*svc.borrow().as_ref().unwrap()).counter.borrow().as_ref().unwrap()).value());
 
         // Call Service's own methods
@@ -1155,7 +1155,7 @@ fn main() {
 
         // Methods promoted from Base through Middle
     print!("ID (promoted from Base): {}\n", (*top.borrow().as_ref().unwrap()).get_i_d());
-    (*top.borrow_mut().as_mut().unwrap()).set_i_d(Rc::new(RefCell::new(Some(200))));
+    { let __recv = top.clone(); let __recv_ptr: *mut Top = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Top }; let __result = unsafe { &mut *__recv_ptr }.set_i_d(Rc::new(RefCell::new(Some(200)))); __result };
     print!("ID after SetID: {}\n", (*top.borrow().as_ref().unwrap()).get_i_d());
 
         // Methods promoted from Middle

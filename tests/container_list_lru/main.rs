@@ -1392,7 +1392,7 @@ fn main() {
     { let __range_holder = kvs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, e) in __range_values.iter().enumerate() {
         let e = &e.__go_value_clone();
         if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        (*sb.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(", ".to_string()))));
+        { let __recv = sb.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some(", ".to_string())))); __result };
     }
         (*sb.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(format!("{}={}", format!("{}", (*e.k.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*e.n.lock().unwrap().as_ref().unwrap())))))));
     } }
