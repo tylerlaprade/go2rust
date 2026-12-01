@@ -7554,20 +7554,27 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 		}
 		// A row of "type rows [][]string" is the row's own slice, not a
 		// handle to it, as the literal rows{{"a"}} writes it (#588).
+		// Most expressions are written as their value, below: rows[i],
+		// grid[i], *p. Those written as a handle have the row read out of
+		// it: a variable (or nil, or a range variable's reference), a slice
+		// literal, which makes its own cell, and whatever the type checker
+		// says yields a handle, as a call's result, a field or s[i:j].
 		if _, isSlice := types.Unalias(sliceType.Elem()).(*types.Slice); isSlice {
-			// An expression whose Rust value is the row itself, rows[i] or
-			// grid[i], is appended as it is, and the copy shares its
-			// elements, as Go's does. A range variable is read out of its
-			// reference below.
-			inner := unwrapParens(expr)
-			if _, isIdent := inner.(*ast.Ident); !isIdent && isExpressionResultBare(inner) {
-				TranspileExpression(out, expr)
+			switch inner := unwrapParens(expr).(type) {
+			case *ast.CompositeLit:
+				if !writeBareSliceCompositeLiteral(out, expr, sliceType.Elem()) {
+					writeSliceCloneOrEmpty(out, expr)
+				}
 				return
+			case *ast.Ident:
+				writeSliceCloneOrEmpty(out, inner)
+				return
+			default:
+				if typeInfo := GetTypeInfo(); typeInfo != nil && expressionReturnsWrappedValueForExtraction(typeInfo, inner) {
+					writeSliceCloneOrEmpty(out, inner)
+					return
+				}
 			}
-			if !writeBareSliceCompositeLiteral(out, expr, sliceType.Elem()) {
-				writeSliceCloneOrEmpty(out, expr)
-			}
-			return
 		}
 		if !writeOwnedExpressionValue(out, expr) {
 			TranspileExpression(out, expr)

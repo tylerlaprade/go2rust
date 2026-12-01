@@ -13,6 +13,12 @@ type table [][]int
 
 func more() []string { return []string{"m"} }
 
+func ints() []int { return []int{7} }
+
+type named []int
+
+type holder struct{ row []int }
+
 func main() {
 	// A goroutine makes every variable a locked one.
 	done := make(chan string, 1)
@@ -44,6 +50,19 @@ func main() {
 	g[1][0] = 40
 	u[0][0] = 60
 	fmt.Println(t0, len(t0))
+	// Every other kind of row: through a pointer, a field, a call, a
+	// conversion, a reslice, a range variable.
+	src := []int{1}
+	ptr := &src
+	h := holder{[]int{2}}
+	t1 := table{}
+	t1 = append(t1, *ptr, h.row, ints(), []int(named{9}), src[0:1])
+	for _, x := range u {
+		t1 = append(t1, x)
+	}
+	src[0] = 10
+	h.row[0] = 20
+	fmt.Println(t1, len(t1))
 
 	t := table{{1}, nil}
 	t[1] = append(t[1], 2, 3)

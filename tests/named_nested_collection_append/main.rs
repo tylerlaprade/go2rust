@@ -893,8 +893,44 @@ impl Display for table_ {
 }
 
 
+#[derive(Debug, Clone, Default)]
+pub struct named(pub Rc<RefCell<Option<Vec<i64>>>>);
+
+impl Display for named {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
+#[derive(Debug, Clone, Default)]
+pub struct holder {
+    pub row: Rc<RefCell<Option<Vec<i64>>>>,
+}
+
+impl holder {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.row.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            row: __go_clone_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for holder {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", format_slice(&self.row));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
 pub fn more() -> Rc<RefCell<Option<Vec<String>>>> {
     Rc::new(RefCell::new(Some(vec!["m".to_string()])))
+}
+
+pub fn ints() -> Rc<RefCell<Option<Vec<i64>>>> {
+    Rc::new(RefCell::new(Some(vec![7i64])))
 }
 
 fn main() {
@@ -926,6 +962,20 @@ fn main() {
     { let __seq = { let __named_array = (*g.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __outer_idx = (1) as usize; let __idx = (0) as usize; let __rhs = 40; (*__seq.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     { let __outer_idx = (0) as usize; let __idx = (0) as usize; let __rhs = 60; (*u.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     println!("{} {}", format!("{}", format_nested_slice(&{ let __named_slice = (*t0.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*t0.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+
+        // Every other kind of row: through a pointer, a field, a call, a
+        // conversion, a reslice, a range variable.
+    let mut src = Rc::new(RefCell::new(Some(vec![1i64])));
+    let mut ptr = src.clone();
+    let mut h = Rc::new(RefCell::new(Some(holder { row: Rc::new(RefCell::new(Some(vec![2i64]))), ..Default::default() })));
+    let mut t1 = Rc::new(RefCell::new(Some(table_(Rc::new(RefCell::new(Some(Vec::<Vec<i64>>::new())))))));
+    { let new_val = { let __base = { let __named_slice = (*t1.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.borrow(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.extend(vec![{ let __v = (*ptr.borrow().as_ref().unwrap()).clone(); __v }, { let __slice_holder = (*h.borrow().as_ref().unwrap()).row.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }, { let __slice_holder = ints().clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }, { let __slice_holder = { let __named_slice = named(Rc::new(RefCell::new(Some(vec![9i64])))); __named_slice.0.clone() }.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }, { let __slice_holder = Rc::new(RefCell::new(Some({ let __seq_holder = src.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = (0) as usize; let __high = (1) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }]); Rc::new(RefCell::new(Some(table_(Rc::new(RefCell::new(Some(__values))))))) }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *t1.borrow_mut() = __moved_val; };
+    { let __range_holder = u.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter() {
+        { let new_val = { let __base = { let __named_slice = (*t1.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.borrow(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push((*x).clone()); Rc::new(RefCell::new(Some(table_(Rc::new(RefCell::new(Some(__values))))))) }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *t1.borrow_mut() = __moved_val; };
+    } }
+    { let __idx = (0) as usize; let __rhs = 10; (*src.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    { let __idx = (0) as usize; let __rhs = 20; (*(*h.borrow().as_ref().unwrap()).row.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {}", format!("{}", format_nested_slice(&{ let __named_slice = (*t1.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*t1.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
 
     let mut t = Rc::new(RefCell::new(Some(table_(Rc::new(RefCell::new(Some(vec![vec![1i64], Vec::new()])))))));
     { let __idx = (1) as usize; let __rhs = { let __append_idx = (1) as usize; let __append_values = vec![2, 3]; let mut __appended = (*{ let __named_slice = (*t.borrow().as_ref().unwrap()).0.clone(); __named_slice }.borrow().as_ref().unwrap())[__append_idx].clone(); __appended.extend(__append_values); __appended }; (*{ let __named_slice = (*t.borrow().as_ref().unwrap()).0.clone(); __named_slice }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
