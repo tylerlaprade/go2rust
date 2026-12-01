@@ -2918,8 +2918,9 @@ func writeNamedArrayInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 			out.WriteString(".0.clone()")
 			return true
 		}
+		// A package global's slot holds the pointer (#538).
 		out.WriteString("{ let __named_array = (*")
-		TranspileExpressionContext(out, star.X, LValue)
+		writeMapPointerHandle(out, star.X)
 		WriteBorrowMethod(out, false)
 		out.WriteString(".as_ref().unwrap()).0.clone(); __named_array }")
 		return true
@@ -3002,8 +3003,9 @@ func writeNamedSliceInnerHandleCloneWithNilSlot(out *strings.Builder, expr ast.E
 			out.WriteString(".0.clone()")
 			return true
 		}
+		// A package global's slot holds the pointer (#538).
 		out.WriteString("{ let __named_slice = (*")
-		TranspileExpressionContext(out, star.X, LValue)
+		writeMapPointerHandle(out, star.X)
 		WriteBorrowMethod(out, false)
 		out.WriteString(".as_ref().unwrap()).0.clone(); __named_slice }")
 		return true
@@ -11513,6 +11515,15 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 	// An interface value holds a copy of a func value: assigning the
 	// variable afterwards does not change it.
 	if isFunctionSignatureType(typ) && writeFuncValueFreshCellFromStorage(out, expr, typ) {
+		return true
+	}
+	// A package-level pointer's cell holds the pointer; the box holds the
+	// pointer, not the variable (#538). The block lets go of the cell before
+	// anything else reads it, as []any{current, current} does.
+	if ident, ok := packageGlobalPointerIdent(unwrapParens(expr)); ok {
+		out.WriteString("{ let __global_ptr = ")
+		writePackageGlobalPointerHandleClone(out, ident)
+		out.WriteString("; __global_ptr }")
 		return true
 	}
 	TranspileExpressionContext(out, expr, LValue)
