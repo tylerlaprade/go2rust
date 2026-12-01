@@ -6489,6 +6489,27 @@ func callSignatureFromTypeInfo(call *ast.CallExpr) (*types.Signature, bool) {
 	return nil, false
 }
 
+// writeGoErrorEqualityOperand writes the error handle one side of an error
+// comparison is: the error variable's handle, or a concrete error value
+// boxed as the error it is.
+func writeGoErrorEqualityOperand(out *strings.Builder, expr ast.Expr) {
+	typeInfo := GetTypeInfo()
+	// error(Pair{1, 2}) is the error Pair{1, 2} is.
+	if call, ok := ast.Unparen(expr).(*ast.CallExpr); ok && typeInfo != nil && len(call.Args) == 1 && typeInfo.IsTypeConversion(call) && isGoErrorType(typeInfo.GetType(call)) && isConcreteGoErrorValue(typeInfo.GetType(call.Args[0])) {
+		expr = call.Args[0]
+	}
+	if typeInfo != nil && isConcreteGoErrorValue(typeInfo.GetType(expr)) {
+		var handle strings.Builder
+		if writeGoErrorHandleValue(&handle, expr) {
+			out.WriteString("(")
+			out.WriteString(handle.String())
+			out.WriteString(")")
+			return
+		}
+	}
+	TranspileExpressionContext(out, expr, LValue)
+}
+
 func writeGoErrorEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
 	if expr == nil || expr.Op != token.EQL && expr.Op != token.NEQ {
 		return false
@@ -6500,10 +6521,19 @@ func writeGoErrorEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
 	leftType := typeInfo.GetType(expr.X)
 	rightType := typeInfo.GetType(expr.Y)
 	if isGoErrorType(leftType) && isConcreteGoErrorValue(rightType) {
-		return writeGoErrorConcreteEquality(out, expr.X, expr.Y, rightType, expr.Op)
+		if writeGoErrorConcreteEquality(out, expr.X, expr.Y, rightType, expr.Op) {
+			return true
+		}
+		// err == Pair{1, 2} compares err with the error Pair{1, 2} is.
+		writeGoErrorHandleEquality(out, expr.X, expr.Y, expr.Op)
+		return true
 	}
 	if isConcreteGoErrorValue(leftType) && isGoErrorType(rightType) {
-		return writeGoErrorConcreteEquality(out, expr.Y, expr.X, leftType, expr.Op)
+		if writeGoErrorConcreteEquality(out, expr.Y, expr.X, leftType, expr.Op) {
+			return true
+		}
+		writeGoErrorHandleEquality(out, expr.X, expr.Y, expr.Op)
+		return true
 	}
 	if !isGoErrorType(leftType) || !isGoErrorType(rightType) {
 		return false
@@ -6515,9 +6545,9 @@ func writeGoErrorEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
 func writeGoErrorHandleEquality(out *strings.Builder, left ast.Expr, right ast.Expr, op token.Token) {
 	trackWrapperImports()
 	out.WriteString("{ let __left = ")
-	TranspileExpressionContext(out, left, LValue)
+	writeGoErrorEqualityOperand(out, left)
 	out.WriteString(".clone(); let __right = ")
-	TranspileExpressionContext(out, right, LValue)
+	writeGoErrorEqualityOperand(out, right)
 	out.WriteString(".clone(); let __same_handle = ")
 	if NeedsConcurrentWrapper() {
 		out.WriteString("Arc::ptr_eq(&__left, &__right)")
@@ -6529,8 +6559,14 @@ func writeGoErrorHandleEquality(out *strings.Builder, left ast.Expr, right ast.E
 	out.WriteString("; let __right_guard = __right")
 	WriteBorrowMethod(out, false)
 	// Two errors are equal when they are the same error: both nil, or both
-	// pointers to one allocation.
-	out.WriteString("; match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; ")
+	// pointers to one allocation, or equal values of a comparable error
+	// type whose value is the error (#510).
+	out.WriteString("; match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r)")
+	if errorValueEqualityArms() != "" {
+		NeedGoErrorValueEq()
+		out.WriteString(" || go_error_value_eq(__l, __r)")
+	}
+	out.WriteString(", (None, None) => true, _ => false } }; ")
 	if op == token.EQL {
 		out.WriteString("__eq")
 	} else {
@@ -15774,6 +15810,12 @@ func writePackageGlobalIdentMethodReceiver(out *strings.Builder, receiver *ast.I
 
 // TranspileExpressionContext transpiles an expression with context about how it's used
 func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprContext) {
+	if slot := pendingBinaryOperand; slot != nil && slot.child == expr {
+		pendingBinaryOperand = nil
+		if writeBinaryOperandGrouped(out, slot, ctx) {
+			return
+		}
+	}
 	if name, ok := stagedOperandBindings[expr]; ok && ctx != AddressOf {
 		out.WriteString(name)
 		return
@@ -17155,8 +17197,13 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		wrapType, wrapMethod, wraps := signedDivisionWrap(e)
 		if wraps {
 			out.WriteString(wrapType + "::" + wrapMethod + "(")
+		} else {
+			// The operands are written beside the operator, where Rust
+			// groups a binary operand by its own precedence.
+			pendingBinaryOperand = &binaryOperandSlot{parent: e, child: e.X, left: true}
 		}
 		writeOperator := func() {
+			pendingBinaryOperand = nil
 			if wraps {
 				out.WriteString(", ")
 				return
@@ -17164,6 +17211,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			out.WriteString(" ")
 			out.WriteString(rustBinaryOp(e.Op))
 			out.WriteString(" ")
+			pendingBinaryOperand = &binaryOperandSlot{parent: e, child: e.Y}
 		}
 		if needsUnwrapX || needsUnwrapY || xIsStringLit || yIsStringLit {
 			// At least one operand needs special handling
@@ -17285,6 +17333,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				TranspileExpression(out, e.Y)
 			}
 		}
+		pendingBinaryOperand = nil
 		if wraps {
 			out.WriteString(")")
 		}

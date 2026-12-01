@@ -859,7 +859,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     std::any::type_name_of_val(val)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct notFound {
     pub name: Rc<RefCell<Option<String>>>,
 }

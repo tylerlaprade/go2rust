@@ -714,6 +714,8 @@ fn format_any(value: &dyn Any) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
+    } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<i64>>>>() {
+        if v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Rc::as_ptr(v)) }
     } else if let Some(v) = value.downcast_ref::<point>() {
         format!("{}", v)
     } else {

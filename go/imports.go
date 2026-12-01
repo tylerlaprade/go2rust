@@ -199,6 +199,7 @@ type HelperTracker struct {
 	needsGoComplexDisplay      bool // the program has complex numbers
 	needsGoFloatSliceDisplay   bool // a map holds []float64 or []float32 values
 	needsGoErrorChain          bool
+	needsGoErrorValueEq        bool
 	needsGoSprintf             bool
 	needsGoFmtScan             bool
 	needsGoSprintfSpread       bool
@@ -614,6 +615,9 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if ht.needsGoErrorChain {
 		generateGoErrorChainHelper(&result)
 	}
+	if ht.needsGoErrorValueEq || (ht.needsGoErrorChain && errorValueEqualityArms() != "") {
+		generateGoErrorValueEqHelper(&result)
+	}
 
 	if ht.needsGoSprintf {
 		generateGoSprintf(&result, ht.needsGoSprintfSpread, anyFormatArms, ht.needsGoNilAny)
@@ -742,6 +746,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoFloatString ||
 		ht.needsGoDisplayValue ||
 		ht.needsGoErrorChain ||
+		ht.needsGoErrorValueEq ||
 		ht.needsBase64 ||
 		ht.needsSha256 ||
 		ht.needsHexFormat ||
@@ -794,11 +799,16 @@ func (ht *HelperTracker) generateHelperModule(publicHelpers bool) string {
 	defer func() {
 		generatingPublicHelpers = prevPublicHelpers
 	}()
-	SetTranspileContext(&TranspileContext{
+	helperCtx := &TranspileContext{
 		File:    fileState,
 		Imports: imports,
 		Helpers: &helperCopy,
-	})
+	}
+	if parentCtx != nil {
+		// The error helpers name the translated packages' error types.
+		helperCtx.PackageMapping = parentCtx.PackageMapping
+	}
+	SetTranspileContext(helperCtx)
 	helpersStr := helperCopy.GenerateHelpers()
 	SetTranspileContext(parentCtx)
 
@@ -975,6 +985,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoErrorChain {
 		add("GoWrapError", "go_error_wrap", "go_errors_join", "go_error_chain", "go_errors_unwrap", "go_errors_is")
+	}
+	if ht.needsGoErrorValueEq || (ht.needsGoErrorChain && errorValueEqualityArms() != "") {
+		add("go_error_value_eq")
 	}
 	if ht.needsGoSprintf {
 		add("go_sprintf", "GoFormatNil")

@@ -1676,6 +1676,15 @@ func NeedGoAtomicPointer() {
 }
 
 // NeedGoTypeName marks that we need the go_type_name helper function
+// NeedGoErrorValueEq marks that we need go_error_value_eq, which compares
+// two errors of a comparable error type by value.
+func NeedGoErrorValueEq() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoErrorValueEq = true
+		TrackImport("Error")
+	}
+}
+
 // NeedGoErrorChain marks that we need the errors written by fmt.Errorf with
 // %w and errors.Join, and the walk over them that errors.Is, errors.As and
 // errors.Unwrap make.

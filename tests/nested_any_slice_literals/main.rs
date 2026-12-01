@@ -804,6 +804,8 @@ fn format_any(value: &dyn Any) -> String {
         format_map(v)
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>() {
         format_slice(v)
+    } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<i64>>>>() {
+        if v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Rc::as_ptr(v)) }
     } else if let Some(v) = value.downcast_ref::<pair>() {
         format!("{}", v)
     } else {

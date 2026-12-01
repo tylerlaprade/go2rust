@@ -739,7 +739,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct customError {
     pub msg: Rc<RefCell<Option<String>>>,
 }
