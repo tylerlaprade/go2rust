@@ -513,8 +513,14 @@ func declare(obj object) {
 	if strings.Contains(rust, "(**self).__go_eq_positioner(other)") {
 		t.Fatalf("structural interface adapter should not delegate equality to a non-embedded helper:\n%s", rust)
 	}
-	if !strings.Contains(rust, `panic!("interface equality for structurally adapted object as positioner")`) {
-		t.Fatalf("structural interface adapter equality should be loud when it cannot preserve Go semantics:\n%s", rust)
+	// The adapter compares the object it holds (#531): as an object with
+	// another value adapted from object, and through the other value's
+	// own equality otherwise.
+	if strings.Contains(rust, "interface equality for structurally adapted") {
+		t.Fatalf("structural interface adapter equality compares instead of panicking:\n%s", rust)
+	}
+	if !strings.Contains(rust, "downcast_ref::<Box<dyn object>>()) {\n            return (**self).__go_eq_object(__other.as_ref());") || !strings.Contains(rust, "let __eq = other.__go_eq_positioner(self);") {
+		t.Fatalf("structural interface adapter equality compares the object it holds:\n%s", rust)
 	}
 	if !strings.Contains(rust, "Box::new((*obj.borrow().as_ref().unwrap()).clone()) as Box<dyn positioner") &&
 		!strings.Contains(rust, "Box::new({ let __arg_holder = obj.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn positioner") {
