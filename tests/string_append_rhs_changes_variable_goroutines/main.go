@@ -54,6 +54,32 @@ func step() int {
 	return 2
 }
 
+var (
+	first, second = 1, 10
+	slots         = []*int{&first}
+	holder        = &struct{ p *int }{p: &first}
+)
+
+// slotAt and swap stand for the calls in *slots[slotAt()] += swap() and
+// *where().p += swap(): Go calls slotAt or where, then swap, and only then
+// reads the pointer, which swap has replaced.
+func slotAt() int {
+	order = append(order, "slotAt")
+	return 0
+}
+
+func where() *struct{ p *int } {
+	order = append(order, "where")
+	return holder
+}
+
+func swap() int {
+	order = append(order, "swap")
+	slots[0] = &second
+	holder.p = &second
+	return 2
+}
+
 // s += f(), where f reads or assigns s: Go appends f's result to the value
 // s holds once f returns (#512).
 func main() {
@@ -94,6 +120,12 @@ func main() {
 	(*pickN())++
 	pickBox().s += tail()
 	fmt.Println(picked, count, boxed.s, order)
+	order = nil
+	*slots[slotAt()] += swap()
+	*where().p += swap()
+	picked += (tail())
+	picked += "!"
+	fmt.Println(first, second, picked, order)
 
 	n := tag("m")
 	more := func() tag { n = "n"; return "o" }

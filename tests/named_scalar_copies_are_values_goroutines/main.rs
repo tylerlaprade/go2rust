@@ -1933,7 +1933,7 @@ impl Celsius {
 
 impl Name {
     pub fn shout(&mut self) {
-        { let __rhs = ("!".to_string()).to_string(); (*self.0.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = ("!".to_string()); (*self.0.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
 }
 

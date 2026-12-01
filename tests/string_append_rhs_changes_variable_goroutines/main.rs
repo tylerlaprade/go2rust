@@ -1326,6 +1326,14 @@ pub(crate) static count_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<O
 
 pub(crate) static boxed_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<text>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
 
+pub(crate) static first_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<i64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+pub(crate) static second_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<i64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+pub(crate) static slots: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Vec<Arc<Mutex<Option<i64>>>>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+pub(crate) static holder: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Arc<Mutex<Option<AnonymousStruct1>>>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
 
 fn __go_init_globals() {
     *global.lock().unwrap() = Some(String::new());
@@ -1333,10 +1341,23 @@ fn __go_init_globals() {
     *picked.lock().unwrap() = Some(String::new());
     *count_1.lock().unwrap() = Some(0);
     *boxed_1.lock().unwrap() = Some(Default::default());
+    *first_1.lock().unwrap() = Some(0);
+    *second_1.lock().unwrap() = Some(0);
+    *slots.lock().unwrap() = Some(Vec::nil());
+    *holder.lock().unwrap() = Some(Arc::new(Mutex::new(None)));
     *global.lock().unwrap() = Some("g".to_string());
     *picked.lock().unwrap() = Some("a".to_string());
     *count_1.lock().unwrap() = Some(1);
     *boxed_1.lock().unwrap() = Some(text { s: Arc::new(Mutex::new(Some("x".to_string()))), ..Default::default() });
+    *first_1.lock().unwrap() = Some(1);
+    *second_1.lock().unwrap() = Some(10);
+    {
+        let mut __go_slice = Vec::<Arc<Mutex<Option<i64>>>>::with_capacity(1);
+        __go_slice.push(first_1.clone());
+        let __go_slice = Vec::from(__go_slice.into_boxed_slice().into_vec());
+        *slots.lock().unwrap() = Some(__go_slice);
+    }
+    *holder.lock().unwrap() = Some(Arc::new(Mutex::new(Some(AnonymousStruct1 { p: first_1.clone().clone() }))));
 }
 
 
@@ -1378,6 +1399,26 @@ pub fn tail() -> Arc<Mutex<Option<String>>> {
 
 pub fn step() -> i64 {
     { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "step".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    2
+}
+
+/// slotAt and swap stand for the calls in *slots[slotAt()] += swap() and
+/// *where().p += swap(): Go calls slotAt or where, then swap, and only then
+/// reads the pointer, which swap has replaced.
+pub fn slot_at() -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "slotAt".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    0
+}
+
+pub fn r#where() -> Arc<Mutex<Option<AnonymousStruct1>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "where".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    (*holder.lock().unwrap().as_ref().unwrap()).clone()
+}
+
+pub fn swap() -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "swap".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    { let __idx = (0) as usize; let __rhs = second_1.clone(); (*slots.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    { let new_val = second_1.clone().clone(); (*(*holder.lock().unwrap().as_ref().unwrap()).lock().unwrap().as_mut().unwrap()).p = new_val; };
     2
 }
 
@@ -1462,11 +1503,17 @@ fn main() {
     }; let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*p.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {}", format!("{}", { let __v = (*str.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
-    { let __target = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
-    { let __target = pick_n(); let __rhs = step(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    { let __target = pick_n(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    { let __target_operand_0 = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); let __target = __target_operand_0; (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target_operand_0 = pick_n(); let __rhs = step(); let __target = __target_operand_0; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __target_operand_0 = pick_n(); let __target = __target_operand_0; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     { let __target = (*pick_box().lock().unwrap().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {} {} {}", format!("{}", { let __v = (*picked.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*{ let __field = (*boxed_1.lock().unwrap().as_ref().unwrap()).s.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", format_slice(&order.clone())));
+    { let new_val = None; *order.lock().unwrap() = new_val; };
+    { let __target_operand_0 = slot_at(); let __rhs = swap(); let __target = { let __seq = { let __seq_holder = slots.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__target_operand_0) as usize].clone() }; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __target_operand_0 = r#where(); let __rhs = swap(); let __target = (*__target_operand_0.lock().unwrap().as_ref().unwrap()).p.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __rhs = ({ let __s = tail(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*picked.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ("!".to_string()); (*picked.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    println!("{} {} {} {}", format!("{}", { let __v = (*first_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*second_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*picked.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&order.clone())));
 
     let mut n = Arc::new(Mutex::new(Some(tag(Arc::new(Mutex::new(Some("m".to_string())))))));
     let mut n_closure_clone = n.clone(); let mut more = Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<tag>>> {
@@ -1482,6 +1529,28 @@ fn main() {
     }.lock().unwrap().as_ref().unwrap()).clone(); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
     println!("{}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }
+
+#[derive(Debug, Clone, Default)]
+pub struct AnonymousStruct1 {
+    pub p: Arc<Mutex<Option<i64>>>,
+}
+impl AnonymousStruct1 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.p.clone();
+        Self {
+            p: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl std::fmt::Display for AnonymousStruct1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", { let __guard = self.p.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
 
 pub(crate) fn __go_init_all() {
     static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();

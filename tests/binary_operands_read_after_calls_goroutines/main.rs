@@ -1338,7 +1338,7 @@ pub fn fill(s: Arc<Mutex<Option<Vec<i64>>>>, v: Arc<Mutex<Option<i64>>>) {
 }
 
 pub fn tag(p: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
-    { let __rhs = ("!".to_string()).to_string(); (*p.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ("!".to_string()); (*p.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     Arc::new(Mutex::new(Some("t".to_string())))
 }
 

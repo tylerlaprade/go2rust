@@ -2074,7 +2074,7 @@ fn __go_init_globals() {
 
 
 pub fn tag(p: Arc<Mutex<Option<String>>>) {
-    { let __rhs = ("!".to_string()).to_string(); (*p.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ("!".to_string()); (*p.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
 }
 
 pub fn bump(p: Arc<Mutex<Option<i64>>>) {

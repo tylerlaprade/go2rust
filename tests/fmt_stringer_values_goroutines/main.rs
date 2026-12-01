@@ -1369,7 +1369,7 @@ pub fn join(items: Arc<Mutex<Option<Vec<fmt_Stringer>>>>) -> Arc<Mutex<Option<St
     let mut out = Arc::new(Mutex::new(Some("".to_string())));
     { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, it) in __range_values.iter().enumerate() {
         if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*out.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*out.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = it.string(); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*out.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } }

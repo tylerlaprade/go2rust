@@ -948,7 +948,7 @@ fn main() {
 
     let mut names = Rc::new(RefCell::new(Some(BTreeMap::<i64, Rc<RefCell<Option<String>>>>::from([(1i64, Rc::new(RefCell::new(Some("one".to_string()))))]))));
     let (mut name, mut ok) = { let __map_holder = names.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&1)) { /* MAP_COMMA_OK */ Some(v) => (Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone()))), true), None => (Rc::new(RefCell::new(Some(String::new()))), false) } };
-    { let __rhs = ("!".to_string()).to_string(); (*name.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ("!".to_string()); (*name.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {} {} {}", format!("{}", "string".to_string()), format!("{}", { let __v = (*name.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", ok), format!("{}", { let __map_holder = names.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&1)).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }));
 
     {

@@ -1852,7 +1852,7 @@ impl Perm {
         if Perm::has(self, Arc::new(Mutex::new(Some({ let __selector_holder = x.bit.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))) {
         { let __rhs = ({ let __s = Arc::new(Mutex::new(Some(({ let __selector_holder = x.ch.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as char).to_string()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } else {
-        { let __rhs = ("-".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = ("-".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
     }
         return { let __owned = s.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };

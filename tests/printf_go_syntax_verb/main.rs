@@ -3563,7 +3563,7 @@ fn main() {
         let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = {
             let __f: Arc<dyn Fn(local) -> Arc<Mutex<Option<String>>> + Send + Sync> = __go2rust_gosyntaxL0_53_closure_clone.lock().unwrap().as_ref().unwrap().clone();
@@ -3716,7 +3716,7 @@ pub fn __go2rust_gosyntax0_10(v: Arc<Mutex<Option<Vec<i64>>>>) -> Arc<Mutex<Opti
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_3(Arc::new(Mutex::new(Some({ let __arg_value = { let __seq = { let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -3766,7 +3766,7 @@ pub fn __go2rust_gosyntax0_11(v: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Opt
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*keys.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({
             let mut __s = String::new();
@@ -3807,7 +3807,7 @@ pub fn __go2rust_gosyntax0_16(v: Arc<Mutex<Option<IDs>>>) -> Arc<Mutex<Option<St
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = ({ let __slice_holder = { let __named_slice = (*v.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_3(Arc::new(Mutex::new(Some({ let __seq_holder = { let __named_slice = (*v.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -3857,7 +3857,7 @@ pub fn __go2rust_gosyntax0_17(v: Arc<Mutex<Option<Tags>>>) -> Arc<Mutex<Option<S
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*keys.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({
             let mut __s = String::new();
@@ -3895,7 +3895,7 @@ pub fn __go2rust_gosyntax0_22(v: Arc<Mutex<Option<Vec<i32>>>>) -> Arc<Mutex<Opti
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_21(Arc::new(Mutex::new(Some({ let __arg_value = { let __seq = { let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -3952,7 +3952,7 @@ pub fn __go2rust_gosyntax0_26(v: Arc<Mutex<Option<Vec<String>>>>) -> Arc<Mutex<O
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_8(Arc::new(Mutex::new(Some({ let __arg_value = { let __seq = { let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -4002,7 +4002,7 @@ pub fn __go2rust_gosyntax0_27(v: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Opt
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*keys.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({
             let mut __s = String::new();
@@ -4062,7 +4062,7 @@ pub fn __go2rust_gosyntax0_28(v: Arc<Mutex<Option<BTreeMap<bool, Arc<Mutex<Optio
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*keys.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({
             let mut __s = String::new();
@@ -4091,7 +4091,7 @@ pub fn __go2rust_gosyntax0_30(v: Arc<Mutex<Option<[[i64; 2]; 2]>>>) -> Arc<Mutex
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = 2; __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_31(Arc::new(Mutex::new(Some({ let __arg_value = { let __seq = { let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -4104,7 +4104,7 @@ pub fn __go2rust_gosyntax0_31(v: Arc<Mutex<Option<[i64; 2]>>>) -> Arc<Mutex<Opti
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = 2; __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_3(Arc::new(Mutex::new(Some({ let __arg_value = { let __seq = { let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -4133,7 +4133,7 @@ pub fn __go2rust_gosyntax0_33(v: Arc<Mutex<Option<Vec<u8>>>>) -> Arc<Mutex<Optio
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_34(Arc::new(Mutex::new(Some({ let __arg_value = { let __seq = { let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -4300,7 +4300,7 @@ pub fn __go2rust_gosyntax0_44(v: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Point>>>>
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_25({ let __seq = { let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -4320,7 +4320,7 @@ pub fn __go2rust_gosyntax0_46(v: Arc<Mutex<Option<Vec<Version>>>>) -> Arc<Mutex<
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_45(Arc::new(Mutex::new(Some({ let __arg_value = { let __seq = { let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -4372,7 +4372,7 @@ pub fn __go2rust_gosyntax0_49(v: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_36(Arc::new(Mutex::new(Some({ let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -4427,7 +4427,7 @@ pub fn __go2rust_gosyntax0_50(v: Arc<Mutex<Option<BTreeMap<Point, Arc<Mutex<Opti
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*keys.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({
             let mut __s = String::new();
@@ -4491,7 +4491,7 @@ pub fn __go2rust_gosyntax0_56(v: Arc<Mutex<Option<[i64; 0]>>>) -> Arc<Mutex<Opti
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = 0; __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = __go2rust_gosyntax0_3(Arc::new(Mutex::new(Some({ let __arg_value = { let __seq = { let __seq_holder = v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -4541,7 +4541,7 @@ pub fn __go2rust_gosyntax0_57(v: Arc<Mutex<Option<BTreeMap<i64, Arc<Mutex<Option
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*keys.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({
             let mut __s = String::new();
@@ -4609,7 +4609,7 @@ pub fn __go2rust_gosyntax0_59(v: Arc<Mutex<Option<BTreeMap<Square, Arc<Mutex<Opt
     let mut i = Arc::new(Mutex::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*keys.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __rhs = (", ".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (", ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({
             let mut __s = String::new();

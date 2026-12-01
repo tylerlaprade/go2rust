@@ -980,6 +980,14 @@ pub(crate) static count_1: GoGlobal<i64> = GoGlobal::new();
 
 pub(crate) static boxed_1: GoGlobal<text> = GoGlobal::new();
 
+pub(crate) static first_1: GoGlobal<i64> = GoGlobal::new();
+
+pub(crate) static second_1: GoGlobal<i64> = GoGlobal::new();
+
+pub(crate) static slots: GoGlobal<Vec<Rc<RefCell<Option<i64>>>>> = GoGlobal::new();
+
+pub(crate) static holder: GoGlobal<Rc<RefCell<Option<AnonymousStruct1>>>> = GoGlobal::new();
+
 
 fn __go_init_globals() {
     *global.borrow_mut() = Some(String::new());
@@ -987,10 +995,23 @@ fn __go_init_globals() {
     *picked.borrow_mut() = Some(String::new());
     *count_1.borrow_mut() = Some(0);
     *boxed_1.borrow_mut() = Some(Default::default());
+    *first_1.borrow_mut() = Some(0);
+    *second_1.borrow_mut() = Some(0);
+    *slots.borrow_mut() = Some(Vec::nil());
+    *holder.borrow_mut() = Some(Rc::new(RefCell::new(None)));
     *global.borrow_mut() = Some("g".to_string());
     *picked.borrow_mut() = Some("a".to_string());
     *count_1.borrow_mut() = Some(1);
     *boxed_1.borrow_mut() = Some(text { s: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() });
+    *first_1.borrow_mut() = Some(1);
+    *second_1.borrow_mut() = Some(10);
+    {
+        let mut __go_slice = Vec::<Rc<RefCell<Option<i64>>>>::with_capacity(1);
+        __go_slice.push(first_1.address());
+        let __go_slice = Vec::from(__go_slice.into_boxed_slice().into_vec());
+        *slots.borrow_mut() = Some(__go_slice);
+    }
+    *holder.borrow_mut() = Some(Rc::new(RefCell::new(Some(AnonymousStruct1 { p: first_1.address().clone() }))));
 }
 
 
@@ -1032,6 +1053,26 @@ pub fn tail() -> Rc<RefCell<Option<String>>> {
 
 pub fn step() -> i64 {
     { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "step".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
+    2
+}
+
+/// slotAt and swap stand for the calls in *slots[slotAt()] += swap() and
+/// *where().p += swap(): Go calls slotAt or where, then swap, and only then
+/// reads the pointer, which swap has replaced.
+pub fn slot_at() -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "slotAt".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
+    0
+}
+
+pub fn r#where() -> Rc<RefCell<Option<AnonymousStruct1>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "where".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
+    (*holder.borrow().as_ref().unwrap()).clone()
+}
+
+pub fn swap() -> i64 {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "swap".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
+    { let __idx = (0) as usize; let __rhs = second_1.address(); (*slots.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    { let new_val = second_1.address().clone(); (*(*holder.borrow().as_ref().unwrap()).borrow_mut().as_mut().unwrap()).p = new_val; };
     2
 }
 
@@ -1080,11 +1121,17 @@ fn main() {
     { let __rhs = ({ let __s = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = grow.borrow().as_ref().unwrap().clone(); (__f)() }; let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*p.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {}", format!("{}", { let __v = (*str.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*p.borrow().as_ref().unwrap()).clone(); __v }));
 
-    { let __target = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
-    { let __target = pick_n(); let __rhs = step(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    { let __target = pick_n(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    { let __target_operand_0 = pick_s(); let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); let __target = __target_operand_0; (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __target_operand_0 = pick_n(); let __rhs = step(); let __target = __target_operand_0; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __target_operand_0 = pick_n(); let __target = __target_operand_0; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     { let __target = (*pick_box().borrow().as_ref().unwrap()).s.clone(); let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{} {} {} {}", format!("{}", { let __v = (*picked.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*(*boxed_1.borrow().as_ref().unwrap()).s.borrow().as_ref().unwrap()).clone()), format!("{}", format_slice(&order.clone())));
+    { let new_val = None; *order.borrow_mut() = new_val; };
+    { let __target_operand_0 = slot_at(); let __rhs = swap(); let __target = (*slots.borrow().as_ref().unwrap())[(__target_operand_0) as usize].clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __target_operand_0 = r#where(); let __rhs = swap(); let __target = (*__target_operand_0.borrow().as_ref().unwrap()).p.clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __rhs = ({ let __s = tail(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*picked.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ("!".to_string()); (*picked.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    println!("{} {} {} {}", format!("{}", { let __v = (*first_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*second_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*picked.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&order.clone())));
 
     let mut n = Rc::new(RefCell::new(Some(tag(Rc::new(RefCell::new(Some("m".to_string())))))));
     let mut n_closure_clone = n.clone(); let mut more = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<tag>>> {
@@ -1095,6 +1142,28 @@ fn main() {
     { let __rhs = (*{ let __f: Rc<dyn Fn() -> Rc<RefCell<Option<tag>>>> = more.borrow().as_ref().unwrap().clone(); (__f)() }.borrow().as_ref().unwrap()).clone(); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
     println!("{}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }));
 }
+
+#[derive(Debug, Clone, Default)]
+pub struct AnonymousStruct1 {
+    pub p: Rc<RefCell<Option<i64>>>,
+}
+impl AnonymousStruct1 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.p.clone();
+        Self {
+            p: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl std::fmt::Display for AnonymousStruct1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", { let __guard = self.p.borrow(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
 
 pub(crate) fn __go_init_all() {
     static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();

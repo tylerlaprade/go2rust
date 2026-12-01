@@ -71,12 +71,40 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		"{ let __target = get_s(); let __rhs = (",
-		"(*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); }",
-		"{ let __target = get_n(); let __rhs = more();",
+		"{ let __target_operand_0 = get_s(); let __rhs = (",
+		"let __target = __target_operand_0; (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); }",
+		"{ let __target_operand_0 = get_n(); let __rhs = more(); let __target = __target_operand_0; let mut guard = __target.borrow_mut();",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)
 		}
+	}
+}
+
+// *ps[index()] += rhs() calls index, then rhs, and only then reads
+// ps[...], as gc does, so a pointer rhs stores there is the one updated.
+func TestCompoundAssignThroughAnElementPointerReadsItAfterTheRHS(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+var a, b = 1, 10
+var ps = []*int{&a}
+
+func index() int { return 0 }
+func rhs() int   { ps[0] = &b; return 2 }
+
+func main() {
+	*ps[index()] += rhs()
+}
+`)
+	start := strings.Index(rust, "{ let __target_operand_0 = index();")
+	if start < 0 {
+		t.Fatalf("index is not called first:\n%s", rust)
+	}
+	stmt := rust[start:]
+	stmt = stmt[:strings.Index(stmt, "\n")]
+	call := strings.Index(stmt, "let __rhs = rhs();")
+	read := strings.Index(stmt, "let __target = ")
+	if call < 0 || read < 0 || call > read || !strings.Contains(stmt[read:], "__target_operand_0") {
+		t.Fatalf("rhs runs before ps[index()] is read:\n%s", stmt)
 	}
 }

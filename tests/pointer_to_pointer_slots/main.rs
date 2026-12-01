@@ -1109,7 +1109,7 @@ impl List {
         let mut n = self.head.clone();
     while { let __nil_result = (*n.borrow()).is_some(); __nil_result } {
         if { let __left = n.clone(); let __right = self.head.clone(); let __both_nil = (*__left.borrow()).is_none() && (*__right.borrow()).is_none(); let __eq = __both_nil || Rc::ptr_eq(&__left, &__right) || { let __left_id = __left.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.v) as *const () as usize); let __right_id = __right.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.v) as *const () as usize); __left_id.is_some() && __left_id == __right_id }; !__eq } {
-        { let __rhs = (" ".to_string()).to_string(); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+        { let __rhs = (" ".to_string()); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", (*(*n.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         { let new_val = (*n.borrow().as_ref().unwrap()).next.clone(); n = new_val; };

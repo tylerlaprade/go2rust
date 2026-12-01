@@ -1901,7 +1901,7 @@ fn main() {
     { let __rhs = 2; let mut guard = q.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap() << __rhs); };
     let mut names = Rc::new(RefCell::new(Some(vec!["a".to_string(), "b".to_string()])));
     let mut n: Option<GoSliceElemPtr<String>> = Some(GoSliceElemPtr::new(names.clone(), (1) as usize));
-    { let __rhs = ("c".to_string()).to_string(); (*n.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ("c".to_string()); (*n.as_ref().unwrap().borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     let mut typed = Rc::new(RefCell::new(Some(vec![Name(Rc::new(RefCell::new(Some("x".to_string()))))])));
     let mut t: Option<GoSliceElemPtr<Name>> = Some(GoSliceElemPtr::new(typed.clone(), (0) as usize));
     { let __rhs = "y"; let mut guard = t.as_ref().unwrap().borrow_mut(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };

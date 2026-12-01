@@ -1318,7 +1318,7 @@ pub fn set(p: Arc<Mutex<Option<i64>>>, v: Arc<Mutex<Option<i64>>>) {
 }
 
 pub fn rename(s: Arc<Mutex<Option<String>>>) {
-    { let __rhs = ("!".to_string()).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = ("!".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
 }
 
 pub fn swap(a: Arc<Mutex<Option<i64>>>, b: Arc<Mutex<Option<i64>>>) {
