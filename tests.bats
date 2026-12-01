@@ -2888,6 +2888,14 @@ run_xfail_test() {
     run_test "tests/local_shadows_package_constant"
 }
 
+@test "local_struct_function_values" {
+    run_test "tests/local_struct_function_values"
+}
+
+@test "local_struct_function_values_goroutines" {
+    run_test "tests/local_struct_function_values_goroutines"
+}
+
 @test "local_struct_map_key" {
     run_test "tests/local_struct_map_key"
 }

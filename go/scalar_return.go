@@ -80,6 +80,28 @@ func typeExprIsRegisteredBareStructAlias(expr ast.Expr) bool {
 	return typeIsRegisteredBareStructAlias(t)
 }
 
+// localVarTypeToRust is the Rust type of a variable declared with the type
+// expression expr. A function-local struct type is the bare struct its
+// alias names, but a variable of it is a cell, as one of any other struct
+// type is: var q pair (#594).
+func localVarTypeToRust(expr ast.Expr) string {
+	if ident, ok := expr.(*ast.Ident); ok && IsBareStructAlias(ident.Name) {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeIsRegisteredBareStructAlias(typeInfo.GetType(ident)) {
+			trackWrapperImports()
+			return GetOuterWrapperType() + "<" + GetInnerWrapperType() + "<Option<" + RustTypeNameForUse(ident.Name) + ">>>"
+		}
+	}
+	return GoTypeToRust(expr)
+}
+
+// callReturnsBareStructAlias reports whether call gives a value of a
+// function-local struct type, which a function literal returns as the
+// struct itself (#594).
+func callReturnsBareStructAlias(call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	return call != nil && typeInfo != nil && typeIsRegisteredBareStructAlias(typeInfo.GetType(call))
+}
+
 func typeIsRegisteredBareStructAlias(t types.Type) bool {
 	if t == nil {
 		return false

@@ -1237,6 +1237,11 @@ func isExpressionResultBare(expr ast.Expr) bool {
 		if appendCallReturnsBareIndexedSlice(e) {
 			return true
 		}
+		// A function literal's result of a function-local struct type is
+		// the struct itself (#594).
+		if callReturnsBareStructAlias(e) {
+			return true
+		}
 		// Calls whose signature has a single bare-scalar result lower to a
 		// bare Rust value at the call site; their consumers must not wrap
 		// the result through .borrow().as_ref().unwrap().

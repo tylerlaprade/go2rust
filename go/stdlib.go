@@ -1414,7 +1414,9 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 	}
 	// Check if this is a function call that returns a wrapped value
 	if callExpr, ok := arg.(*ast.CallExpr); ok {
-		if callReturnsBareScalar(callExpr) {
+		// A function literal's result of a function-local struct type is
+		// the struct itself (#594).
+		if callReturnsBareScalar(callExpr) || callReturnsBareStructAlias(callExpr) {
 			TranspileExpression(out, arg)
 			return
 		}
@@ -5357,7 +5359,9 @@ func transpileSlicesSortFunc(out *strings.Builder, call *ast.CallExpr) {
 			elemIsInterface = true
 		}
 		if elemType := typeInfo.GetSliceElemType(call.Args[0]); elemType != nil {
-			elemHasInherentWrapper = TypeHasInherentWrapper(elemType)
+			// A function-local struct type's comparison takes the
+			// struct itself, so the element goes as its clone (#594).
+			elemHasInherentWrapper = TypeHasInherentWrapper(elemType) || typeIsRegisteredBareStructAlias(elemType)
 		}
 	}
 
