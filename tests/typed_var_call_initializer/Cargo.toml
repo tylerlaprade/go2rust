@@ -1,0 +1,11 @@
+[package]
+name = "typed_var_call_initializer"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "typed_var_call_initializer"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

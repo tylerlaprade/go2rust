@@ -1,169 +1,133 @@
-use std::error::Error as StdError;
+#[allow(unused_macros)]
+macro_rules! vec {
+    () => (GoSlice::new());
+    ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
+    ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
+}
+use go2rust_stdlib_stubs::*;
+use std::any::Any;
 use std::sync::{Arc, Mutex};
 
-#[derive(Debug, Clone, Default)]
-pub struct exec_Cmd {
-    pub args: Arc<Mutex<Option<Vec<String>>>>,
-}
 
-impl std::fmt::Display for exec_Cmd {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "<exec_Cmd>")
-    }
-}
-
-impl exec_Cmd {
-    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
-        None
-    }
-
-    fn __go_error(message: String) -> Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some::<Box<dyn StdError + Send + Sync>>(Box::<dyn StdError + Send + Sync>::from(message))))
-    }
-
-    fn __go_run_output(&self) -> Result<std::process::Output, std::io::Error> {
-        let args = self.args.lock().unwrap().as_ref().cloned().unwrap_or_default();
-        if args.is_empty() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "empty command"));
-        }
-        let mut command = std::process::Command::new(&args[0]);
-        command.args(&args[1..]);
-        command.output()
-    }
-
-    fn __go_write_output(&self, output: &std::process::Output) {
-    }
-
-    pub fn output(&self) -> (Arc<Mutex<Option<Vec<u8>>>>, Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>>) {
-        match self.__go_run_output() {
-            Ok(output) => {
-                let err = if output.status.success() {
-                    Arc::new(Mutex::new(None::<Box<dyn StdError + Send + Sync>>))
-                } else {
-                    Self::__go_error(format!("exit status {}", output.status))
-                };
-                (Arc::new(Mutex::new(Some::<Vec<u8>>(output.stdout))), err)
+fn go_install_panic_exit() {
+    // Go lets a program call main again; the hook goes in once, so a
+    // later call keeps the hook that go_silence_panic_hook wrapped around it.
+    static __GO_PANIC_EXIT: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_EXIT.call_once(|| {
+        std::panic::set_hook(Box::new(|__info| {
+            let __text = go_panic_payload_text(__info.payload());
+            {
+                use std::io::Write;
+                std::io::stdout().flush().ok();
             }
-            Err(err) => (Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::new()))), Self::__go_error(err.to_string())),
-        }
-    }
-
-    pub fn run(&self) -> Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>> {
-        self.start()
-    }
-
-    pub fn start(&self) -> Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>> {
-        match self.__go_run_output() {
-            Ok(output) => {
-                self.__go_write_output(&output);
-                if output.status.success() {
-                    Arc::new(Mutex::new(None::<Box<dyn StdError + Send + Sync>>))
-                } else {
-                    Self::__go_error(format!("exit status {}", output.status))
-                }
-            }
-            Err(err) => Self::__go_error(err.to_string()),
-        }
-    }
-
-    pub fn wait(&self) -> Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>> {
-        Arc::new(Mutex::new(None::<Box<dyn StdError + Send + Sync>>))
-    }
+            eprintln!("panic: {}", __text);
+            std::process::exit(2);
+        }));
+    });
 }
 
-
-pub mod exec {
-    use super::*;
-
-    pub trait GoStringArg {
-        fn into_go_string(self) -> String;
+fn go_panic_payload_text(__payload: &dyn Any) -> String {
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return go_runtime_error_text(__text.to_string());
     }
-
-    impl GoStringArg for String {
-        fn into_go_string(self) -> String {
-            self
-        }
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return go_runtime_error_text_of_string(__text.clone());
     }
-
-    impl<'a> GoStringArg for &'a str {
-        fn into_go_string(self) -> String {
-            self.to_string()
-        }
-    }
-
-    impl<'a> GoStringArg for &'a String {
-        fn into_go_string(self) -> String {
-            self.clone()
-        }
-    }
-
-    impl GoStringArg for Arc<Mutex<Option<String>>> {
-        fn into_go_string(self) -> String {
-            self.lock().unwrap().as_ref().cloned().unwrap_or_default()
-        }
-    }
-
-    pub trait GoExecCommandArgs {
-        fn into_exec_args(self) -> Vec<String>;
-    }
-
-    impl GoExecCommandArgs for () {
-        fn into_exec_args(self) -> Vec<String> {
-            Vec::new()
-        }
-    }
-
-    impl GoExecCommandArgs for Arc<Mutex<Option<Vec<String>>>> {
-        fn into_exec_args(self) -> Vec<String> {
-            self.lock().unwrap().as_ref().cloned().unwrap_or_default()
-        }
-    }
-
-    impl<T0: GoStringArg> GoExecCommandArgs for (T0,) {
-        fn into_exec_args(self) -> Vec<String> {
-            vec![self.0.into_go_string()]
-        }
-    }
-
-    impl<T0: GoStringArg, T1: GoStringArg> GoExecCommandArgs for (T0, T1) {
-        fn into_exec_args(self) -> Vec<String> {
-            vec![self.0.into_go_string(), self.1.into_go_string()]
-        }
-    }
-
-    impl<T0: GoStringArg, T1: GoStringArg, T2: GoStringArg> GoExecCommandArgs for (T0, T1, T2) {
-        fn into_exec_args(self) -> Vec<String> {
-            vec![self.0.into_go_string(), self.1.into_go_string(), self.2.into_go_string()]
-        }
-    }
-
-    impl<T0: GoStringArg, T1: GoStringArg, T2: GoStringArg, T3: GoStringArg> GoExecCommandArgs for (T0, T1, T2, T3) {
-        fn into_exec_args(self) -> Vec<String> {
-            vec![self.0.into_go_string(), self.1.into_go_string(), self.2.into_go_string(), self.3.into_go_string()]
-        }
-    }
-
-    impl<T0: GoStringArg, T1: GoStringArg, T2: GoStringArg, T3: GoStringArg, T4: GoStringArg> GoExecCommandArgs for (T0, T1, T2, T3, T4) {
-        fn into_exec_args(self) -> Vec<String> {
-            vec![self.0.into_go_string(), self.1.into_go_string(), self.2.into_go_string(), self.3.into_go_string(), self.4.into_go_string()]
-        }
-    }
-
-    impl<T0: GoStringArg, T1: GoStringArg, T2: GoStringArg, T3: GoStringArg, T4: GoStringArg, T5: GoStringArg> GoExecCommandArgs for (T0, T1, T2, T3, T4, T5) {
-        fn into_exec_args(self) -> Vec<String> {
-            vec![self.0.into_go_string(), self.1.into_go_string(), self.2.into_go_string(), self.3.into_go_string(), self.4.into_go_string(), self.5.into_go_string()]
-        }
-    }
-
-    pub fn command<T0: GoStringArg, T1: GoExecCommandArgs>(_arg0: T0, _arg1: T1) -> Arc<Mutex<Option<exec_Cmd>>> {
-        let mut args = vec![_arg0.into_go_string()];
-        args.extend(_arg1.into_exec_args());
-        Arc::new(Mutex::new(Some::<exec_Cmd>(exec_Cmd { args: Arc::new(Mutex::new(Some::<Vec<String>>(args))), ..Default::default() })))
-    }
+    go_panic_value_text(__payload)
 }
 
+fn go_panic_value_text(__payload: &dyn Any) -> String {
+    // A boxed payload holds the Go value itself, so its string is printed
+    // as it is.
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return __text.clone();
+    }
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return __text.to_string();
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send + Sync>>() {
+        let __text = go_panic_value_text(&**__inner);
+        return __text;
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+        return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
+    }
+    macro_rules! go_panic_display_text {
+        ($($t:ty),*) => {
+            $(if let Some(__value) = __payload.downcast_ref::<$t>() {
+                return __value.to_string();
+            })*
+        };
+    }
+    go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
+    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
+    // to float64 first, as Go's print does.
+    let __float = __payload
+        .downcast_ref::<f64>()
+        .copied()
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
+    if let Some(__value) = __float {
+        if __value.is_nan() {
+            return String::from("NaN");
+        }
+        if __value.is_infinite() {
+            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
+        }
+        let __text = format!("{:+.6e}", __value);
+        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
+            let __exponent: i32 = __exponent.parse().unwrap_or(0);
+            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
+        }
+        return __text;
+    }
+    String::from(GO_UNPRINTABLE_PANIC_VALUE)
+}
+
+const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
+
+fn go_runtime_error_text(__text: String) -> String {
+    if __text == "attempt to divide by zero" || __text == "attempt to calculate the remainder with a divisor of zero" {
+        return "runtime error: integer divide by zero".to_string();
+    }
+    if let Some(__rest) = __text.strip_prefix("index out of bounds: the len is ") {
+        if let Some((__len, __index)) = __rest.split_once(" but the index is ") {
+            return format!("runtime error: index out of range [{}] with length {}", __index, __len);
+        }
+    }
+    // A nil pointer's cell is empty, so reading through it unwraps None.
+    if __text == "called `Option::unwrap()` on a `None` value" || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return "runtime error: invalid memory address or nil pointer dereference".to_string();
+    }
+    __text
+}
+
+fn go_runtime_error_text_of_string(__text: String) -> String {
+    // panic(s) in Go raises a String, and so does a runtime error whose text
+    // Rust formats: an index out of range, or a nil pointer read through
+    // expect(). The constant runtime errors arrive as a &'static str, so a
+    // Go string that reads like one keeps its text.
+    if __text.starts_with("index out of bounds: ") || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return go_runtime_error_text(__text);
+    }
+    __text
+}
 
 fn main() {
+    go_install_panic_exit();
+    ::internal_bytealg::__go_init_all();
+    ::internal_stringslite::__go_init_all();
+    ::io::__go_init_all();
+    ::math_bits::__go_init_all();
+    ::strings::__go_init_all();
+    ::unicode::__go_init_all();
+    ::unicode_utf8::__go_init_all();
+
     let mut cmd = exec::command("go".to_string(), ("list".to_string(), "-export".to_string(), "-f".to_string(), "{{.Export}}".to_string(), "pkg".to_string()));
-    println!("{}", format!("{}", (*Arc::new(Mutex::new(Some({ let __parts = (*(*cmd.lock().unwrap().as_ref().unwrap()).args.lock().unwrap()).as_ref().cloned().unwrap_or_default(); let __sep = " ".to_string(); __parts.join(&__sep) }))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*strings::join({ let __field = (*cmd.lock().unwrap().as_ref().unwrap()).args.clone(); __field }, Arc::new(Mutex::new(Some(" ".to_string())))).lock().unwrap().as_ref().unwrap())));
 }

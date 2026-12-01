@@ -1,0 +1,9 @@
+int 5
+string xy
+float64 2.5
+bool true
+byte 7
+rune q
+celsius 10
+none true true true
+5 xy

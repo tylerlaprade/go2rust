@@ -1,8 +1,0 @@
-[package]
-name = "panic_recover"
-version = "0.1.0"
-edition = "2021"
-
-[[bin]]
-name = "panic_recover"
-path = "main.rs"

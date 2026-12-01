@@ -5,7 +5,9 @@ members = [
     "vendor/bytes",
     "vendor/go2rust_stdlib_stubs",
     "vendor/internal_bytealg",
-    "vendor/internal_cpu",
+    "vendor/io",
+    "vendor/math_bits",
+    "vendor/unicode",
     "vendor/unicode_utf8",
 ]
 
@@ -18,10 +20,14 @@ edition = "2021"
 name = "fprintf_user_defined_writer"
 path = "main.rs"
 
+[profile.dev]
+overflow-checks = false
+
 [dependencies]
-serde_json = "1"
 bytes = { path = "vendor/bytes" }
 go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
 internal_bytealg = { path = "vendor/internal_bytealg" }
-internal_cpu = { path = "vendor/internal_cpu" }
+io = { path = "vendor/io" }
+math_bits = { path = "vendor/math_bits" }
+unicode = { path = "vendor/unicode" }
 unicode_utf8 = { path = "vendor/unicode_utf8" }

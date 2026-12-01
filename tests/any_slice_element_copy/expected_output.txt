@@ -1,0 +1,8 @@
+[1 two <nil> {1 2}] [5 two <nil> {1 2}]
+2.5 changed
+{1 2} {9 9} {1 2}
+4 [1 two <nil> {1 2}]
+{1 2} {3 4}
+[a a b c]
+[<nil> {1 2}] 2
+true [two two <nil> {3 4}]

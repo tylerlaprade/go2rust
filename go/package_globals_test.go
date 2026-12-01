@@ -127,16 +127,16 @@ func main() {
 }
 `)
 
-	if strings.Contains(rust, "*table.lock().unwrap() = Some((*Arc::new(Mutex::new(Some([") {
+	if strings.Contains(rust, "*table_1.lock().unwrap() = Some((*Arc::new(Mutex::new(Some([") {
 		t.Fatalf("package global array literal should not emit one nested wrapper expression:\n%s", rust)
 	}
 	for _, want := range []string{
-		"let mut __go_array = Vec::<u32>::with_capacity(4);",
+		"let mut __go_array = std::vec::Vec::<u32>::with_capacity(4);",
 		"__go_array.push(1 as u32);",
 		"__go_array.push(0);",
 		"__go_array.push(3 as u32);",
 		"let __go_array: [u32; 4] = match __go_array.try_into()",
-		"*table.lock().unwrap() = Some(__go_array);",
+		"*table_1.lock().unwrap() = Some(__go_array);",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("package global array literal should build a temporary array with statements, missing %q:\n%s", want, rust)
@@ -161,18 +161,18 @@ func main() {
 `)
 
 	for _, bad := range []string{
-		"Some(word(",
-		"Some(text(",
-		"Some(bytes(",
+		"Some(word_(",
+		"Some(text_(",
+		"Some(bytes_(",
 	} {
 		if strings.Contains(rust, bad) {
 			t.Fatalf("package-global any initializer should not store a concrete value directly in the Any slot (%q):\n%s", bad, rust)
 		}
 	}
 	for _, want := range []string{
-		"Some(Box::new(word(",
-		"Some(Box::new(text(",
-		"Some(Box::new(bytes(",
+		"Some(Box::new(word_(",
+		"Some(Box::new(text_(",
+		"Some(Box::new(bytes_(",
 		"as Box<dyn Any + Send + Sync>",
 	} {
 		if !strings.Contains(rust, want) {
@@ -253,7 +253,7 @@ var Interrupt Signal = dep.SIGINT
 		t.Fatalf("package-global interface selector const should not store the raw constant:\n%s", mainRS)
 	}
 	if (!strings.Contains(mainRS, "Box::new(example_com_dep::Sig(") && !strings.Contains(mainRS, "Box::new(example_com_dep::r#mod::Sig(")) ||
-		!strings.Contains(mainRS, "S_I_G_I_N_T as i32") ||
+		!strings.Contains(mainRS, "S_I_G_I_N_T as i64") ||
 		!strings.Contains(mainRS, "as Box<dyn Signal") {
 		t.Fatalf("package-global interface selector const should box the named value as the interface:\n%s", mainRS)
 	}
@@ -439,13 +439,13 @@ func main() {
 }
 `)
 
-	if !strings.Contains(rust, "static typ: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<GoPtr<Type>>>>>") {
+	if !strings.Contains(rust, "static typ_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<GoPtr<Type>>>>>") {
 		t.Fatalf("package-global pointer initialized from a GoPtr field should use GoPtr storage:\n%s", rust)
 	}
-	if strings.Contains(rust, "static typ: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Arc<Mutex<Option<Type>>>>>>>") {
+	if strings.Contains(rust, "static typ_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Arc<Mutex<Option<Type>>>>>>>") {
 		t.Fatalf("package-global pointer initialized from a GoPtr field should not keep wrapper storage:\n%s", rust)
 	}
-	if !strings.Contains(rust, "*typ.lock().unwrap() = Some(GoPtr::nil());") {
+	if !strings.Contains(rust, "*typ_1.lock().unwrap() = Some(GoPtr::nil());") {
 		t.Fatalf("package-global GoPtr zero value should be GoPtr::nil():\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __ptr = eface_of(sink.clone()); let __ptr_value = __ptr.borrow(); __ptr_value.as_ref().unwrap().typ.clone()") {
@@ -489,13 +489,13 @@ func main() {
 }
 `)
 
-	if !strings.Contains(rust, "static typ: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<GoPtr<Type>>>>>") {
+	if !strings.Contains(rust, "static typ_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<GoPtr<Type>>>>>") {
 		t.Fatalf("package-global pointer initialized from a GoPtr field should use GoPtr storage:\n%s", rust)
 	}
-	if strings.Contains(rust, "GoPtr::local((*typ") {
+	if strings.Contains(rust, "GoPtr::local((*typ_1") {
 		t.Fatalf("assignment from package-global GoPtr storage should not rewrap the stored handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let new_val = (*typ.lock().unwrap().as_ref().unwrap()).clone();") {
+	if !strings.Contains(rust, "let new_val = (*typ_1.lock().unwrap().as_ref().unwrap()).clone();") {
 		t.Fatalf("assignment from package-global GoPtr storage should clone the existing handle:\n%s", rust)
 	}
 }
@@ -621,7 +621,7 @@ func store[T any](x T) {
 	}
 	if !strings.Contains(rust, "let new_val = Box::new(") ||
 		!strings.Contains(rust, ".go_value_clone()") ||
-		!strings.Contains(rust, "*sink.borrow_mut() = Some(new_val)") {
+		!strings.Contains(rust, "*sink.address().borrow_mut() = Some(new_val)") {
 		t.Fatalf("assignment to package-global any should box into the global slot:\n%s", rust)
 	}
 }
@@ -695,7 +695,7 @@ var errEINVAL error = EINVAL
 	if strings.Contains(rust, "Some(E_I_N_V_A_L)") {
 		t.Fatalf("package global error const init should not store the raw const:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Some(Box::new(Errno(") {
+	if !strings.Contains(rust, "Some(Rc::new(Errno(") {
 		t.Fatalf("package global error const init should box the named error value:\n%s", rust)
 	}
 }
@@ -713,7 +713,7 @@ var errGlobal = error(errorString("bad"))
 	if strings.Contains(rust, "let __rhs_holder = errorString(") {
 		t.Fatalf("package global error conversion from concrete value should not move from a concrete newtype handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Some(Box::new(errorString(") {
+	if !strings.Contains(rust, "Some(Rc::new(errorString(") {
 		t.Fatalf("package global error conversion from concrete value should box the concrete error:\n%s", rust)
 	}
 }
@@ -753,8 +753,8 @@ var lstat = os.Lstat
 	if strings.Contains(rust, "Some(os::lstat);") {
 		t.Fatalf("package global function selector should box the function object:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Some(Box::new(os::lstat));") {
-		t.Fatalf("package global function selector should initialize with Box::new:\n%s", rust)
+	if !strings.Contains(rust, "Some(Rc::new(os::lstat));") {
+		t.Fatalf("package global function selector should initialize with Rc::new:\n%s", rust)
 	}
 }
 

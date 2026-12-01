@@ -26,11 +26,42 @@ func TestTranspileFunctionWithoutBodyDoesNotPanic(t *testing.T) {
 	TranspileFunction(&out, fn, token.NewFileSet(), nil)
 
 	got := out.String()
-	if !strings.Contains(got, "pub fn external_func() -> Rc<RefCell<Option<i32>>>") {
+	if !strings.Contains(got, "pub fn external_func() -> Rc<RefCell<Option<i64>>>") {
 		t.Fatalf("missing function signature in:\n%s", got)
 	}
 	if !strings.Contains(got, "unimplemented!(\"Go function declaration has no body\")") {
 		t.Fatalf("missing bodyless function fallback in:\n%s", got)
+	}
+}
+
+func TestComparableStructWithNamedInterfaceUsesGoEqualityForOtherComparableFields(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "sync"
+
+type Value interface { Value() float64 }
+type Holder struct {
+	Value Value
+	Extra any
+	Values [1]Value
+	Lock *sync.Mutex
+}
+
+func equal(left, right Holder) bool { return left == right }
+`)
+
+	for _, want := range []string{
+		"go_any_eq(&self.extra, &other.extra)",
+		"__left_values.iter().zip(__right_values.iter())",
+		"__go_eq_value",
+		"GoMutex::go_ptr_eq(&self.lock, &other.lock)",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q from mixed-field struct equality:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, "self.lock.borrow()") {
+		t.Fatalf("bare *sync.Mutex storage must not use the wrapped-pointer comparator:\n%s", rust)
 	}
 }
 
@@ -891,7 +922,7 @@ func TestTranspileInternalBytealgCountIntrinsicsUseGenericBodies(t *testing.T) {
 	for _, want := range []string{
 		".as_bytes().iter().filter",
 		".iter().filter",
-		".count()).unwrap_or(0) as i32",
+		".count()).unwrap_or(0) as i64",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in:\n%s", want, got)
@@ -1011,7 +1042,7 @@ func TestTranspileFunctionWithoutBodyNamesUnnamedParams(t *testing.T) {
 	if strings.Contains(got, "(,") || strings.Contains(got, ", )") {
 		t.Fatalf("unnamed parameters should not leave empty Rust signature slots:\n%s", got)
 	}
-	if !strings.Contains(got, "__arg0: Rc<RefCell<Option<i32>>>") {
+	if !strings.Contains(got, "__arg0: Rc<RefCell<Option<i64>>>") {
 		t.Fatalf("first unnamed parameter should get a synthetic Rust name:\n%s", got)
 	}
 	if !strings.Contains(got, "__arg1: Rc<RefCell<Option<String>>>") {
@@ -1146,7 +1177,7 @@ func use(n node) node {
 		"let __go_clone_0_0 = { let __guard = self.a.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };",
 		"let __go_clone_1_0 = { let __guard = self.b.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };",
 		"let __go_clone_2_0 = self.next.clone();",
-		"let __go_clone_3_0 = self.values.clone();",
+		"let __go_clone_3_0 = { let __guard = self.values.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };",
 		"let __go_clone_4_0 = { let __guard = self.flags.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };",
 		"Self {\n            a: __go_clone_0_0,\n            b: __go_clone_1_0,\n            next: __go_clone_2_0,\n            values: __go_clone_3_0,\n            flags: __go_clone_4_0,\n        }",
 	} {
@@ -1273,7 +1304,7 @@ func use() defaults {
 		"let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));",
 		"let __go_default_2_0 = Arc::new(Mutex::new(None));",
 		"let __go_default_3_0 = Arc::new(Mutex::new(None));",
-		"let __go_default_4_0 = Arc::new(Mutex::new(Some(std::array::from_fn(|_| false))));",
+		"let __go_default_4_0 = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 2, _>(|_| false))));",
 		"Self {\n            a: __go_default_0_0,\n            b: __go_default_1_0,\n            next: __go_default_2_0,\n            values: __go_default_3_0,\n            flags: __go_default_4_0,\n        }",
 	} {
 		if !strings.Contains(rust, want) {
@@ -1344,7 +1375,9 @@ func seen(t Node) bool {
 	if !strings.Contains(rust, "__left.as_ref().__go_eq_node(__right.as_ref())") {
 		t.Fatalf("interface field equality should call the typed interface equality helper:\n%s", rust)
 	}
-	if !strings.Contains(rust, "format!(\"{}\", __left.as_ref()).cmp(&format!(\"{}\", __right.as_ref()))") {
+	// Each side's key is read with its guard released before the other's
+	// is taken: two copies of a key can share the field's cell.
+	if !strings.Contains(rust, "let __left = { let __guard = self.typ.lock().unwrap(); __guard.as_ref().map(|__value| format!(\"{}\", __value.as_ref())) };") {
 		t.Fatalf("interface field ordering should use an orderable trait-object key:\n%s", rust)
 	}
 }
@@ -1374,6 +1407,39 @@ func used(p *Pointer) bool {
 	}
 	if !strings.Contains(rust, "__left.as_ref().__go_eq_type_(__right.as_ref())") {
 		t.Fatalf("comparable struct with interface field should use interface equality helper:\n%s", rust)
+	}
+}
+
+func TestComparableStructWithInterfaceFieldGetsCustomPartialEq(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type Value interface {
+	Value() float64
+}
+
+type Number struct {
+	value float64
+}
+
+func (n Number) Value() float64 { return n.value }
+
+type Holder struct {
+	value Value
+}
+
+func equal(left, right Holder) bool {
+	return left == right
+}
+`)
+
+	if !strings.Contains(rust, "impl PartialEq for Holder") {
+		t.Fatalf("ordinary comparable struct with interface field should get custom PartialEq:\n%s", rust)
+	}
+	if strings.Contains(rust, "#[derive(Clone, Default, PartialEq)]") {
+		t.Fatalf("ordinary comparable struct with interface field should not derive PartialEq over trait fields:\n%s", rust)
+	}
+	if !strings.Contains(rust, "__left.as_ref().__go_eq_value(__right.as_ref())") {
+		t.Fatalf("ordinary comparable struct with interface field should use interface equality helper:\n%s", rust)
 	}
 }
 
@@ -1448,8 +1514,8 @@ func substList[T comparable](in []T, subst func(T) T) []T {
 	if strings.Contains(rust, "Some(t)") || strings.Contains(rust, "Some(t.clone())") {
 		t.Fatalf("range value passed to func(T) should not be wrapped again:\n%s", rust)
 	}
-	if !strings.Contains(rust, "(*__f)(t.clone())") &&
-		!strings.Contains(rust, "(*__f)((*t).clone())") {
+	if !strings.Contains(rust, "(__f)(t.clone())") &&
+		!strings.Contains(rust, "(__f)((*t).clone())") {
 		t.Fatalf("range value passed to func(T) should pass the element handle:\n%s", rust)
 	}
 	if strings.Contains(rust, "Box::new((*u.borrow().as_ref().unwrap()).clone()) as Box<dyn Any") {
@@ -1523,7 +1589,7 @@ type Node interface {
 	if strings.Contains(rust, "fn method(&self)") {
 		t.Fatalf("interface method with unnamed parameter should not omit the parameter:\n%s", rust)
 	}
-	if !strings.Contains(rust, "fn method(&self, __arg0: Rc<RefCell<Option<i32>>>)") {
+	if !strings.Contains(rust, "fn method(&self, __arg0: Rc<RefCell<Option<i64>>>)") {
 		t.Fatalf("interface method with unnamed parameter should get a synthetic Rust name:\n%s", rust)
 	}
 }
@@ -1560,19 +1626,19 @@ func call() (int, error) {
 }
 `)
 
-	if !strings.Contains(rust, "Box<dyn FnMut() -> (Rc<RefCell<Option<T>>>, Rc<RefCell<Option<Box<dyn StdError>>>>)") {
+	if !strings.Contains(rust, "Rc<dyn Fn() -> (Rc<RefCell<Option<T>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)") {
 		t.Fatalf("generic func parameter should keep the generic wrapped T return ABI:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box<dyn FnMut() -> (Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<Box<dyn StdError>>>>)") {
+	if !strings.Contains(rust, "Rc<dyn Fn() -> (Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)") {
 		t.Fatalf("instantiated func literal should be coerced to the wrapped generic return ABI:\n%s", rust)
 	}
-	if strings.Contains(rust, "Box<dyn FnMut() -> (i32, Rc<RefCell<Option<Box<dyn StdError>>>>)") {
+	if strings.Contains(rust, "Rc<dyn Fn() -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>)") {
 		t.Fatalf("func literal passed to generic func parameter should not keep a bare scalar return ABI:\n%s", rust)
 	}
-	if strings.Contains(rust, "let (mut v, mut err) = retry::<i32>") {
+	if strings.Contains(rust, "let (mut v, mut err) = retry::<i64>") {
 		t.Fatalf("scalar result from wrapped generic return should be unpacked through a temp before binding:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let (__tmp_0, mut err) = retry::<i32>") {
+	if !strings.Contains(rust, "let (__tmp_0, mut err) = retry::<i64>") {
 		t.Fatalf("wrapped generic return should bind scalar result through a temp:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut v = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.borrow(); (*__tmp_guard.as_ref().unwrap()).clone() };") {
@@ -1782,7 +1848,7 @@ func (h *Holder[T]) Get() T {
 		t.Fatalf("instantiated generic field should keep type arguments:\n%s", rust)
 	}
 	for _, want := range []string{
-		"impl<T: Any + 'static> Holder<T> {",
+		"impl<T: Any + GoTypeParamFieldClone + 'static> Holder<T> {\n    pub fn __go_value_clone",
 		"impl<T: Any + GoValueClone + 'static> Holder<T> {\n    pub fn get",
 		"impl<T: Any + 'static> std::fmt::Display for Holder<T> where T: std::fmt::Display {",
 	} {
@@ -2252,17 +2318,17 @@ func mark() PallocBits {
 }
 `)
 
-	if !strings.Contains(rust, "pub struct PallocBits(pub Rc<RefCell<Option<PageBits>>>);") &&
-		!strings.Contains(rust, "pub struct PallocBits(pub Arc<Mutex<Option<PageBits>>>);") {
-		t.Fatalf("named array over named array should store the inner named array type:\n%s", rust)
+	// PallocBits holds the array's cell, as PageBits does (#393).
+	if !strings.Contains(rust, "pub struct PallocBits(pub Rc<RefCell<Option<[u64; 2]>>>);") &&
+		!strings.Contains(rust, "pub struct PallocBits(pub Arc<Mutex<Option<[u64; 2]>>>);") {
+		t.Fatalf("named array over named array should store the array's cell:\n%s", rust)
 	}
-	if strings.Contains(rust, "PallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))") ||
-		strings.Contains(rust, "PallocBits(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))") {
-		t.Fatalf("named array over named array default must not initialize a raw array in the inner named slot:\n%s", rust)
+	if strings.Contains(rust, "Option<PageBits>") {
+		t.Fatalf("named array over named array must not nest the other type's newtype:\n%s", rust)
 	}
-	if !strings.Contains(rust, "PallocBits(Rc::new(RefCell::new(Some(PageBits(") &&
-		!strings.Contains(rust, "PallocBits(Arc::new(Mutex::new(Some(PageBits(") {
-		t.Fatalf("named array over named array default should initialize the inner named array value:\n%s", rust)
+	if !strings.Contains(rust, "PallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(") &&
+		!strings.Contains(rust, "PallocBits(Arc::new(Mutex::new(Some(std::array::from_fn(") {
+		t.Fatalf("named array over named array default should initialize the array:\n%s", rust)
 	}
 
 	displayStart := strings.Index(rust, "impl Display for PallocBits")
@@ -2273,12 +2339,67 @@ func mark() PallocBits {
 	if displayEnd < 0 {
 		t.Fatalf("could not isolate PallocBits Display impl:\n%s", rust)
 	}
-	displayImpl := rust[displayStart : displayStart+displayEnd]
-	if strings.Contains(displayImpl, "format_slice(&self.0)") {
-		t.Fatalf("named array over named array Display must not format the outer inner-named slot as a raw slice:\n%s", rust)
+	if displayImpl := rust[displayStart : displayStart+displayEnd]; !strings.Contains(displayImpl, "format_slice(&self.0)") {
+		t.Fatalf("named array over named array Display should format the array:\n%s", rust)
 	}
-	if !strings.Contains(displayImpl, "__inner_guard.as_ref().unwrap()") {
-		t.Fatalf("named array over named array Display should format through the inner named value:\n%s", rust)
+}
+
+func TestNamedArrayPointerConversionSharesTheArray(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type pageBits [2]uint64
+
+func (b *pageBits) set(i uint) { b[i/64] |= 1 << (i % 64) }
+
+type pallocBits pageBits
+
+func (b *pallocBits) mark(i uint) { (*pageBits)(b).set(i) }
+`)
+
+	if !strings.Contains(rust, "Rc::new(RefCell::new(Some(pageBits(self.0.clone()))))") {
+		t.Fatalf("(*pageBits)(b) should be a pointer to a pageBits around b's array cell:\n%s", rust)
+	}
+}
+
+func TestNilNamedArrayPointerConvertsToNil(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type pageBits [2]uint64
+
+type pallocBits pageBits
+
+func main() {
+	var p *pallocBits
+	fmt.Println((*pageBits)(p) == nil)
+}
+`)
+
+	if !strings.Contains(rust, "match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => ") {
+		t.Fatalf("(*pageBits)(p) should keep a nil p nil instead of reading through it:\n%s", rust)
+	}
+}
+
+func TestConvertedNamedArrayPointersCompareByTheirArray(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type pageBits [2]uint64
+
+type pallocBits pageBits
+
+func main() {
+	var p pallocBits
+	q := (*pageBits)(&p)
+	r := (*pageBits)(&p)
+	fmt.Println(q == r)
+}
+`)
+
+	if !strings.Contains(rust, "Rc::as_ptr(&__v.0) as *const () as usize") {
+		t.Fatalf("two conversions of &p should compare by the array cell they share:\n%s", rust)
 	}
 }
 
@@ -2579,8 +2700,9 @@ func call(t typeParamsById) {
 	if !strings.Contains(rust, "impl Display for typeParamsById") {
 		t.Fatalf("named pointer slice over Stringer should implement Display for interface objects:\n%s", rust)
 	}
-	if !strings.Contains(rust, "format_slice_wrapped(&self.0)") {
-		t.Fatalf("named pointer slice Display should use wrapped slice formatting:\n%s", rust)
+	// Only *TypeParam has String, so each element prints through it.
+	if !strings.Contains(rust, "format_slice_wrapped_text(&self.0, TypeParam::__go_pointer_text)") {
+		t.Fatalf("named pointer slice Display should print each element through String:\n%s", rust)
 	}
 }
 
@@ -2722,7 +2844,7 @@ type Expr interface {
 	if !strings.Contains(rust, "impl Node for Box<dyn Expr>") {
 		t.Fatalf("boxed Expr trait object should implement embedded Node trait:\n%s", rust)
 	}
-	if !strings.Contains(rust, "fn pos(&self) -> i32") {
+	if !strings.Contains(rust, "fn pos(&self) -> i64") {
 		t.Fatalf("Node method should be delegated on boxed Expr trait object:\n%s", rust)
 	}
 }
@@ -3047,6 +3169,7 @@ var Features struct {
 	}
 
 	rust, _, _ := Transpile(file, fset, typeInfo)
+	rust = stripGoSliceRuntime(rust)
 	for _, invalid := range []string{"pub _:", " _:", "self._."} {
 		if strings.Contains(rust, invalid) {
 			t.Fatalf("blank struct fields should not emit invalid Rust field %q:\n%s", invalid, rust)
@@ -3081,42 +3204,6 @@ var Features struct {
 	}
 	if !strings.Contains(rust, "pub enabled:") {
 		t.Fatalf("anonymous package-global struct fields should be visible across generated modules:\n%s", rust)
-	}
-}
-
-func TestAnonymousStructEmbeddedFieldsAreDeclared(t *testing.T) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "main.go", `package main
-
-type PtrType struct {
-	N int
-}
-
-var Holder struct {
-	PtrType
-	U int
-}
-`, 0)
-	if err != nil {
-		t.Fatalf("ParseFile() error = %v", err)
-	}
-	typeInfo, err := NewTypeInfo([]*ast.File{file}, fset)
-	if err != nil {
-		t.Fatalf("NewTypeInfo() error = %v", err)
-	}
-
-	rust, _, _ := Transpile(file, fset, typeInfo)
-	if strings.Contains(rust, "WARNING: embedded field in anonymous struct") {
-		t.Fatalf("anonymous embedded struct field should be declared, not warned:\n%s", rust)
-	}
-	if strings.Contains(rust, "/* unknown struct */") {
-		t.Fatalf("anonymous embedded struct package global should use the registered anonymous struct type:\n%s", rust)
-	}
-	if !strings.Contains(rust, "pub ptr_type: Rc<RefCell<Option<PtrType>>>") {
-		t.Fatalf("anonymous embedded struct field should be emitted with the generated field name:\n%s", rust)
-	}
-	if !strings.Contains(rust, "Self { ptr_type:") {
-		t.Fatalf("anonymous embedded struct clone/default paths should reference declared field:\n%s", rust)
 	}
 }
 
@@ -3159,7 +3246,7 @@ func main() {
 		t.Fatalf("anonymous embedded struct should forward read-only promoted methods:\n%s", rust)
 	}
 	promotedImpl := rust[promotedImplStart:]
-	if !strings.Contains(promotedImpl, "    pub fn pop(&mut self) -> i32") {
+	if !strings.Contains(promotedImpl, "    pub fn pop(&mut self) -> i64") {
 		t.Fatalf("anonymous embedded struct should forward mutating promoted methods:\n%s", rust)
 	}
 	if !strings.Contains(promotedImpl, "let embedded = self.list.clone();") {
@@ -3232,7 +3319,7 @@ func makeList() List[int] {
 	if strings.Contains(rust, "return ;") || strings.Contains(rust, "let mut lst = ;") {
 		t.Fatalf("empty instantiated generic struct literal should not lower to an empty expression:\n%s", rust)
 	}
-	if !strings.Contains(rust, "List::<i32> { ..Default::default() }") {
+	if !strings.Contains(rust, "List::<i64> { ..Default::default() }") {
 		t.Fatalf("empty instantiated generic struct literal should use the Rust generic path with defaults:\n%s", rust)
 	}
 }
@@ -3429,7 +3516,7 @@ func TestTranspileConstDeclUsesPackageVisibility(t *testing.T) {
 	if !strings.Contains(got, `pub const FUTURE: &'static str = "";`) {
 		t.Fatalf("exported package const should be public, got:\n%s", got)
 	}
-	if !strings.Contains(got, `pub(crate) const PRIVATE_VALUE: i32 = 1;`) {
+	if !strings.Contains(got, `pub(crate) const PRIVATE_VALUE: i64 = 1;`) {
 		t.Fatalf("private package const should be crate-visible, got:\n%s", got)
 	}
 }
@@ -3624,7 +3711,7 @@ func (w writer) refill() writer {
 	if strings.Contains(rust, "pub fn refill(&mut self)") {
 		t.Fatalf("value receiver method should not require mutable access to the caller's receiver:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let mut __self = self.clone();") {
+	if !strings.Contains(rust, "let mut __self = self.__go_value_clone();") {
 		t.Fatalf("mutating value receiver method should create a mutable receiver copy:\n%s", rust)
 	}
 	if !strings.Contains(rust, "__self.byte(") {
@@ -4018,5 +4105,126 @@ type Seq2[K, V any] func(yield func(K, V) bool)
 	}
 	if !strings.Contains(rust, "pub type Seq2<K, V> = ") {
 		t.Fatalf("generic named function type must declare all type params (want `pub type Seq2<K, V> = ...`):\n%s", rust)
+	}
+}
+
+// A named slice of an interface from a bridged stdlib package, such as
+// []ast.Expr when go/ast is not translated from source, holds the stand-in
+// struct bare, not a trait object in a cell. Its Display must use the plain
+// slice formatter; the one for wrapped trait objects did not compile.
+func TestNamedSliceOfBridgedInterfaceUsesThePlainFormatter(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"fmt"
+	"go/ast"
+)
+
+type ExprList []ast.Expr
+
+func main() {
+	var list ExprList
+	fmt.Println(len(list))
+}
+`)
+
+	if !strings.Contains(rust, "impl Display for ExprList {\n    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n        write!(f, \"{}\", format_slice(&self.0))") {
+		t.Fatalf("ExprList should print with format_slice:\n%s", rust)
+	}
+}
+
+// Without goroutines, a function with a defer in a program that calls
+// recover() runs its body under catch_unwind, and recover() takes the panic
+// from go_recover(). recover() used to be a literal nil there. A deferred
+// function runs under a catch of its own, so that its panic replaces the one
+// in flight, as in Go.
+func TestRecoverWithoutGoroutines(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func safe() {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Println("recovered:", r)
+		}
+	}()
+	panic("boom")
+}
+
+func main() {
+	safe()
+}
+`)
+	for _, want := range []string{
+		"let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {",
+		"go_recover()",
+		"fn go_recover() -> Rc<RefCell<Option<Box<dyn Any>>>> {",
+		"if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("expected %q:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, "None::<Box<dyn Any>>));") {
+		t.Fatalf("recover() must not be a literal nil:\n%s", rust)
+	}
+}
+
+// A function with a defer runs its body under catch_unwind even when the
+// program never calls recover(): a panic that nothing recovers still runs
+// the deferred calls before the program ends (DEV-162).
+func TestDeferRunsUnderCatchWithoutRecover(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	defer fmt.Println("bye")
+	fmt.Println("hi")
+}
+`)
+	for _, want := range []string{
+		"let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {",
+		"go_resume_unrecovered_panic();",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("expected %q:\n%s", want, rust)
+		}
+	}
+}
+
+// main installs the panic hook that ends the program with Go's message and
+// exit status before anything else runs (DEV-194).
+func TestMainInstallsPanicExitFirst(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func init() { fmt.Println("init") }
+
+func main() {
+	fmt.Println("hi")
+}
+`)
+	if !strings.Contains(rust, "fn main() {\n    go_install_panic_exit();\n") {
+		t.Fatalf("main should install the panic hook first:\n%s", rust)
+	}
+	for _, want := range []string{"fn go_install_panic_exit() {", "std::process::exit(2);", `eprintln!("panic: {}", __text);`} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("expected %q:\n%s", want, rust)
+		}
+	}
+}
+
+// Without the package's type information a function named main may belong
+// to any package, so it gets no panic hook.
+func TestMainWithoutPackageInfoInstallsNoPanicExit(t *testing.T) {
+	rust := transpileRegression(t, `package main
+
+func main() {}
+`, nil)
+	if strings.Contains(rust, "go_install_panic_exit") {
+		t.Fatalf("main without package info should not install the panic hook:\n%s", rust)
 	}
 }

@@ -1,0 +1,15 @@
+recovered: send on closed channel
+1 true 0
+0 false
+recovered: send on closed channel
+false
+default while a receiver waits
+true 42
+12 false
+5 10
+10
+recovered: close of closed channel
+recovered: close of nil channel
+lost 0
+stolen 0
+nil not ready 0 true

@@ -1,0 +1,11 @@
+[package]
+name = "assign_through_interface_pointer"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "assign_through_interface_pointer"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
