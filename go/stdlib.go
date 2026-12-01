@@ -7452,6 +7452,9 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 
 func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 {
+		if writePointedArrayLength(out, call.Args[0]) {
+			return
+		}
 		if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
 			out.WriteString(RustStringLiteral(lit.Value))
 			out.WriteString(".len()")
@@ -7551,6 +7554,27 @@ func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 // writeNamedArrayLen writes len of a value of "type d [3]rune", which is
 // its type's length. Only a variable, field or element: anything else may
 // have effects to keep.
+// writePointedArrayLength writes len(*p) or cap(*p) of an array, named or
+// not, as the array's length: Go makes it a constant and does not evaluate
+// p, so a nil p does not panic (#546).
+func writePointedArrayLength(out *strings.Builder, expr ast.Expr) bool {
+	star, ok := unwrapParens(expr).(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	array, ok := types.Unalias(typeInfo.GetType(star)).Underlying().(*types.Array)
+	if !ok || binaryOperandHasCall(star.X, false) {
+		return false
+	}
+	out.WriteString(strconv.FormatInt(array.Len(), 10))
+	out.WriteString("usize")
+	return true
+}
+
 func writeNamedArrayLen(out *strings.Builder, expr ast.Expr) bool {
 	switch unwrapParens(expr).(type) {
 	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
@@ -7935,6 +7959,9 @@ func writeChannelCapacityAsUsize(out *strings.Builder, expr ast.Expr) {
 
 func transpileCap(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 {
+		if writePointedArrayLength(out, call.Args[0]) {
+			return
+		}
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.IsChannel(call.Args[0]) {
 			writeChannelExpression(out, call.Args[0])
