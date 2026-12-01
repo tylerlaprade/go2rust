@@ -4007,6 +4007,13 @@ func writeCompositeLiteralHandleCallArgument(out *strings.Builder, arg ast.Expr)
 			if _, _, ok := namedSliceTypeFromType(typ); ok {
 				return false
 			}
+			// So does one of a defined array type of another package
+			// translated from source, dep.Row{1, 2, 3} (#587).
+			if named, ok := types.Unalias(typ).(*types.Named); ok && named.Obj().Pkg() != typeInfo.pkg && namedTypeIsSourceMapped(named) {
+				if _, isArray := named.Underlying().(*types.Array); isArray {
+					return false
+				}
+			}
 		}
 	}
 	if _, ok := lit.Type.(*ast.StructType); ok {
@@ -15417,7 +15424,10 @@ func writeClonedWrappedExpression(out *strings.Builder, expr ast.Expr, holderNam
 
 func writeClonedValueFromGuard(out *strings.Builder, expr ast.Expr, guardName string) {
 	if unnamedSliceExpression(expr) {
-		if rangeSliceElementIsEmptyInterface(expr) {
+		// A GoSlice header shares its array without its elements being
+		// Clone, so a []any's slice or range sees the same elements, as
+		// in Go: t := l[:2]; t[0] = 9 sets l[0] (#581).
+		if rangeSliceElementIsEmptyInterface(expr) && !goSliceModeEnabled() {
 			NeedAnyClone()
 			out.WriteString(guardName)
 			out.WriteString(".as_ref().map(|__v| __v.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>()).unwrap_or_default()")
@@ -18123,6 +18133,19 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					if named, isNamed := types.Unalias(typ).(*types.Named); isNamed {
 						if sliceType, ok := typ.Underlying().(*types.Slice); ok {
 							writeNamedSliceCompositeLiteral(out, e, sliceType, goTypesNamedTypeToRust(named))
+							return
+						}
+						// dep.Row{1, 2, 3} with "type Row [3]int" in a
+						// package translated from source: the newtype over
+						// the array's cell, as for the program's own
+						// defined arrays (#587).
+						if _, isArray := typ.Underlying().(*types.Array); isArray && namedTypeIsSourceMapped(named) {
+							out.WriteString(goTypesNamedTypeToRust(named))
+							out.WriteString("(")
+							WriteWrapperPrefix(out)
+							writeBareFixedArrayCompositeLiteral(out, e, typ)
+							WriteWrapperSuffix(out)
+							out.WriteString(")")
 							return
 						}
 					}

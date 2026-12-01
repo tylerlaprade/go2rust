@@ -785,6 +785,49 @@ fn format_any_variadic(slice: &Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) -> String
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct GoNilAny;
 
+/// Go's append for a []any, whose elements have no Clone: in place while
+/// the slice has room, else into a new backing array holding __copy of the
+/// elements, so a full slice that shares its array with another one leaves
+/// that array as it was. An element __copy has no copy for, such as a
+/// channel or a function, leaves the append to GoSliceAppendBoxed.
+trait GoSliceAppendInterfaces<T> {
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> Option<T>);
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> Option<T>);
+}
+
+impl<T> GoSliceAppendInterfaces<T> for GoSlice<T>
+where
+    GoSlice<T>: GoSliceAppendBoxed<T>,
+{
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> Option<T>) {
+        if self.len() == self.capacity() {
+            go_slice_copy_into_own_array(self, &__copy);
+        }
+        GoSliceAppendBoxed::push(self, __value);
+    }
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> Option<T>) {
+        let __values = __values.into_boxed_values();
+        if self.len() + __values.len() > self.capacity() {
+            go_slice_copy_into_own_array(self, &__copy);
+        }
+        GoSliceAppendBoxed::extend(self, __values);
+    }
+}
+
+fn go_slice_copy_into_own_array<T>(__slice: &mut GoSlice<T>, __copy: &impl Fn(&T) -> Option<T>)
+where
+    GoSlice<T>: GoSliceAppendBoxed<T>,
+{
+    let mut __own = GoSlice::with_capacity(__slice.capacity());
+    for __elem in __slice.as_slice() {
+        match __copy(__elem) {
+            Some(__elem_copy) => GoSliceAppendBoxed::push(&mut __own, __elem_copy),
+            None => return,
+        }
+    }
+    *__slice = __own;
+}
+
 fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<i32>() { return Some(Box::new(*v) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<i64>() { return Some(Box::new(*v) as Box<dyn Any>); }
@@ -924,10 +967,10 @@ fn main() {
     let mut a: Rc<RefCell<Option<Vec<Box<dyn Any>>>>> = Rc::new(RefCell::new(Some((0..(2) as usize).map(|_| Box::new(GoNilAny) as Box<dyn Any>).collect::<Vec<Box<dyn Any>>>())));
     let mut b: Rc<RefCell<Option<Vec<Box<dyn Any>>>>> = Rc::new(RefCell::new(Some({ let mut v: Vec<Box<dyn Any>> = (0..(3) as usize).map(|_| Box::new(GoNilAny) as Box<dyn Any>).collect(); v.truncate((1) as usize); v })));
     { let __idx = (0) as usize; let __rhs = Box::new(1i64) as Box<dyn Any>; (*a.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = b.clone(); let __append_value = Box::new("x".to_string()) as Box<dyn Any>; let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *b.borrow_mut() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = b.clone(); let __append_value = Box::new("x".to_string()) as Box<dyn Any>; let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push_copying_with(__append_value, |__go_elem| go_any_try_clone(__go_elem.as_ref())); Rc::new(RefCell::new(Some(__appended))) })); *b.borrow_mut() = __slice_header; };
     println!("{} {} {} {}", format!("{}", format_any_slice(&a)), format!("{}", format_any_slice(&b)), format!("{}", ({ let __len = (*a.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*b.borrow()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)));
     let mut c: Rc<RefCell<Option<Vec<Box<dyn Any>>>>> = Rc::new(RefCell::new(Some({ let mut v: Vec<Box<dyn Any>> = (0..(2) as usize).map(|_| Box::new(GoNilAny) as Box<dyn Any>).collect(); v.truncate((0) as usize); v })));
-    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = c.clone(); let __append_values = vec![Box::new(2.5) as Box<dyn Any>, Box::new(GoNilAny) as Box<dyn Any>]; let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); Rc::new(RefCell::new(Some(__appended))) })); *c.borrow_mut() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = c.clone(); let __append_values = vec![Box::new(2.5) as Box<dyn Any>, Box::new(GoNilAny) as Box<dyn Any>]; let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend_copying_with(__append_values, |__go_elem| go_any_try_clone(__go_elem.as_ref())); Rc::new(RefCell::new(Some(__appended))) })); *c.borrow_mut() = __slice_header; };
     println!("{} {} {} {}", format!("{}", format_any_slice(&c)), format!("{}", { let __nil_result = (*Rc::new(RefCell::new(Some({ let __idx = (1) as usize; let __seq_holder = c.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))).borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __nil_result = (*Rc::new(RefCell::new(Some({ let __idx = (1) as usize; let __seq_holder = a.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))).borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __nil_result = (*Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = a.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))).borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
     let mut n = Rc::new(RefCell::new(Some(3i64)));
     let mut d: Rc<RefCell<Option<Vec<Box<dyn Any>>>>> = Rc::new(RefCell::new(Some((0..((*n.borrow().as_ref().unwrap())) as usize).map(|_| Box::new(GoNilAny) as Box<dyn Any>).collect::<Vec<Box<dyn Any>>>())));

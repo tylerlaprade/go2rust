@@ -1968,6 +1968,14 @@ func NeedJsonEscape() {
 	}
 }
 
+// NeedGoSliceAppendInterfaces marks that the program appends to a []any,
+// whose growth copies the elements with go_any_clone (#581).
+func NeedGoSliceAppendInterfaces() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoSliceAppendInterfaces = true
+	}
+}
+
 // NeedGoSliceAppendCopying marks that the program appends to a slice of
 // structs, whose growth copies the elements with go_slice_append_copying.
 func NeedGoSliceAppendCopying() {

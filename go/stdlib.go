@@ -3317,15 +3317,28 @@ func writeNamedArrayPrintArg(out *strings.Builder, arg ast.Expr, argType types.T
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || named.Obj() == nil || named.Obj().Pkg() != typeInfo.pkg {
+	// A package translated from source gives its defined arrays the same
+	// Display (#587).
+	if typeInfo == nil || named.Obj() == nil || (named.Obj().Pkg() != typeInfo.pkg && !namedTypeIsSourceMapped(named)) {
 		return false
 	}
 	// The newtype's Display prints the cells: "[3]int", or the rows of
 	// "[2][2]int", or cells with a Display of their own, as the Pairs of
 	// "type Grid [2]Pair" and the Points of "type Pair [2]Point" (#402),
 	// or the addresses of "[2]*int".
-	if _, pointers := definedArrayPointerCells(named); pointers {
+	// A call's result is the array's cell, which holds the newtype.
+	writeValue := func() {
+		if call, ok := unwrapParens(arg).(*ast.CallExpr); ok && expressionReturnsWrappedValueForExtraction(typeInfo, call) {
+			out.WriteString("(*")
+			TranspileExpression(out, arg)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap())")
+			return
+		}
 		TranspileExpression(out, arg)
+	}
+	if _, pointers := definedArrayPointerCells(named); pointers {
+		writeValue()
 		return true
 	}
 	if row, isRow := types.Unalias(array.Elem()).(*types.Array); isRow {
@@ -3342,7 +3355,7 @@ func writeNamedArrayPrintArg(out *strings.Builder, arg ast.Expr, argType types.T
 			return false
 		}
 	}
-	TranspileExpression(out, arg)
+	writeValue()
 	return true
 }
 
@@ -7461,6 +7474,19 @@ func appendStoreCopyingElements(call *ast.CallExpr, store string) string {
 		if t := typeInfo.GetType(call); t != nil {
 			sliceType, ok = t.Underlying().(*types.Slice)
 		}
+	}
+	if ok && isEmptyInterfaceType(sliceType.Elem()) {
+		// An interface value has no Clone: a full slice that shares its
+		// array copies the elements with go_any_try_clone (#581).
+		NeedAnyClone()
+		NeedGoSliceAppendInterfaces()
+		switch store {
+		case ".push(__append_value)":
+			return ".push_copying_with(__append_value, |__go_elem| go_any_try_clone(__go_elem.as_ref()))"
+		case ".extend(__append_values)":
+			return ".extend_copying_with(__append_values, |__go_elem| go_any_try_clone(__go_elem.as_ref()))"
+		}
+		return store
 	}
 	if !ok || !typeNeedsGoValueClone(sliceType.Elem()) {
 		return store

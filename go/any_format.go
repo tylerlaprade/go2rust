@@ -216,7 +216,9 @@ func anyFormatPackageIsTranslated(pkg *types.Package) bool {
 // implements Display: through String when the type has one, otherwise as
 // the value it holds, which is how Go prints both (DEV-47).
 // anyFormatTypeIsLocalNamedCollection reports whether typ is a named slice,
-// array or map type of the package being written.
+// array or map type of the package being written, or one declared at the
+// top level of another package translated from source, which gives it the
+// same Display (#582).
 func anyFormatTypeIsLocalNamedCollection(typ types.Type) bool {
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
@@ -231,7 +233,13 @@ func anyFormatTypeIsLocalNamedCollection(typ types.Type) bool {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	return typeInfo != nil && typeInfo.pkg != nil && named.Obj().Pkg() == typeInfo.pkg
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	if pkg := named.Obj().Pkg(); pkg != typeInfo.pkg {
+		return anyFormatPackageIsTranslated(pkg) && named.Obj().Parent() == pkg.Scope()
+	}
+	return true
 }
 
 func anyFormatTypeIsLocalNamedBasic(typ types.Type) bool {

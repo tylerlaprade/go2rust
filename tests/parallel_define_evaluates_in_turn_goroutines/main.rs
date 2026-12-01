@@ -52,6 +52,27 @@ where
         "[]".to_string()
     }
 }
+fn format_nested_slice<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[T]>,
+    T: Display,
+{
+    let guard = slice.lock().unwrap();
+    if let Some(ref s) = *guard {
+        format_nested_slice_values(s.as_ref())
+    } else {
+        "[]".to_string()
+    }
+}
+fn format_nested_slice_values<T, Inner>(slice: &[Inner]) -> String
+where
+    Inner: AsRef<[T]>,
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|inner| format_slice_values(inner.as_ref())).collect();
+    format!("[{}]", formatted.join(" "))
+}
 
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
@@ -258,6 +279,12 @@ impl std::fmt::Display for counter {
 
 #[derive(Debug, Clone, Default)]
 pub struct Matrix(pub Arc<Mutex<Option<Vec<Vec<f64>>>>>);
+
+impl Display for Matrix {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_nested_slice(&self.0))
+    }
+}
 
 
 impl Stack {
