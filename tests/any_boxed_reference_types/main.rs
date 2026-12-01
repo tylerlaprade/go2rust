@@ -1334,13 +1334,13 @@ pub fn classify_all(args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) -> Rc<RefCell<
     let _ts_val: Option<&dyn Any> = Some(_ts_ref.as_ref() as &dyn Any);
     let _ts_is_nil = _ts_val.map_or(false, |__v| __v.is::<GoNilAny>());
     if _ts_val.and_then(|__v| __v.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>()).is_some() {
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&"[]int ".to_string()); };;
+        { let __rhs = ("[]int ".to_string()); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>()).is_some() {
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&"map ".to_string()); };;
+        { let __rhs = ("map ".to_string()); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<Rc<RefCell<Option<Point>>>>()).is_some() {
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&"*Point ".to_string()); };;
+        { let __rhs = ("*Point ".to_string()); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };;
     } else {
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&"other ".to_string()); };;
+        { let __rhs = ("other ".to_string()); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };;
     }
     }
     } }

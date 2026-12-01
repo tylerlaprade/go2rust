@@ -1480,9 +1480,9 @@ impl List {
         let mut n = self.head.clone();
     while { let __nil_result = (*n.lock().unwrap()).is_some(); __nil_result } {
         if { let __left = n.clone(); let __right = self.head.clone(); let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none(); let __eq = __both_nil || Arc::ptr_eq(&__left, &__right) || { let __left_id = __left.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.v) as *const () as usize); let __right_id = __right.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.v) as *const () as usize); __left_id.is_some() && __left_id == __right_id }; !__eq } {
-        { (*s.lock().unwrap().as_mut().unwrap()).push_str(&" ".to_string()); };
+        { let __rhs = (" ".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
-        { (*s.lock().unwrap().as_mut().unwrap()).push_str(&{ let __s = Arc::new(Mutex::new(Some(format!("{}", format!("{}", (*{ let __field = (*n.lock().unwrap().as_ref().unwrap()).v.clone(); __field }.lock().unwrap().as_ref().unwrap())))))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Arc::new(Mutex::new(Some(format!("{}", format!("{}", (*{ let __field = (*n.lock().unwrap().as_ref().unwrap()).v.clone(); __field }.lock().unwrap().as_ref().unwrap())))))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         { let new_val = (*n.lock().unwrap().as_ref().unwrap()).next.clone(); n = new_val; };
     }
         return Arc::new(Mutex::new(Some(format!("{}{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }, "]".to_string()))));

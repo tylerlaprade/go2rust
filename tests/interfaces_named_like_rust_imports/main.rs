@@ -1194,7 +1194,7 @@ fn main() {
 
 pub fn __go2rust_gosyntax0_1(v: Rc<RefCell<Option<item>>>) -> Rc<RefCell<Option<String>>> {
     let mut s = Rc::new(RefCell::new(Some("main.item{".to_string())));
-    { (*s.borrow_mut().as_mut().unwrap()).push_str(&format!("{}{}", "n:".to_string(), (*__go2rust_gosyntax0_2(Rc::new(RefCell::new(Some({ let __selector_holder = (*v.borrow().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))).borrow().as_ref().unwrap()))); };
+    { let __rhs = (format!("{}{}", "n:".to_string(), (*__go2rust_gosyntax0_2(Rc::new(RefCell::new(Some({ let __selector_holder = (*v.borrow().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))).borrow().as_ref().unwrap()))).to_string(); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     return Rc::new(RefCell::new(Some(format!("{}{}", (*s.borrow().as_ref().unwrap()), "}".to_string()))));
 }
 

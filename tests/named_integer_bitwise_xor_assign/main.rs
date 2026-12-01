@@ -1185,16 +1185,16 @@ pub fn strip(mut mode: Rc<RefCell<Option<LoadMode>>>) -> Rc<RefCell<Option<Strin
         if (LoadMode(Rc::new(RefCell::new(Some(((*(*mode.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) & (*(*item.mode.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()))))))) != LoadMode(Rc::new(RefCell::new(Some(0 as i64)))) {
         { let __rhs = (*((*item.mode.borrow().as_ref().unwrap()).clone()).0.borrow().as_ref().unwrap()).clone(); let mut guard = mode.borrow_mut(); *guard = Some(guard.as_ref().unwrap().clone() ^ __rhs); };
         if (*out.borrow().as_ref().unwrap()).clone() != "".to_string() {
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&",".to_string()); };
+        { let __rhs = (",".to_string()); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&(*item.name.borrow().as_ref().unwrap()).clone()); };
+        { let __rhs = ((*item.name.borrow().as_ref().unwrap()).clone()).to_string(); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
     } }
     if (*mode.borrow().as_ref().unwrap()) != LoadMode(Rc::new(RefCell::new(Some(0 as i64)))) {
         if (*out.borrow().as_ref().unwrap()).clone() != "".to_string() {
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&",".to_string()); };
+        { let __rhs = (",".to_string()); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&{ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{:#x}", (*Rc::new(RefCell::new(Some((*(*mode.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap())))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{:#x}", (*Rc::new(RefCell::new(Some((*(*mode.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap())))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
     if (*out.borrow().as_ref().unwrap()).clone() == "".to_string() {
         return Rc::new(RefCell::new(Some("none".to_string())));

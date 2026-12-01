@@ -982,7 +982,7 @@ pub fn set(p: Rc<RefCell<Option<i64>>>, v: Rc<RefCell<Option<i64>>>) {
 }
 
 pub fn rename(s: Rc<RefCell<Option<String>>>) {
-    { (*s.borrow_mut().as_mut().unwrap()).push_str(&"!".to_string()); };
+    { let __rhs = ("!".to_string()); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
 }
 
 pub fn swap(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) {
