@@ -126,15 +126,32 @@ func monomorphizeGenericsMatching(path string, files []*ast.File, fset *token.Fi
 	}
 	for _, inst := range m.instances {
 		if obj, ok := inst.obj.(*types.TypeName); ok {
-			monoTypeGoNames[inst.name] = goReflectInstanceName(obj, inst.typeArgs)
+			setMonoTypeGoName(m.pkg, inst.name, goReflectInstanceName(obj, inst.typeArgs))
 		}
 	}
 	return out, true
 }
 
-// monoTypeGoNames maps the name of each instantiation of a generic type to
-// the name reflect gives it, Pair[string,int], which %T and %#v write.
+// monoTypeGoNames maps each package-level type the rewrite writes to the
+// name reflect gives the type it stands for, which %T and %#v write: an
+// instantiation of a generic type to Pair[string,int], and a function-local
+// type moved and renamed to the name it was declared with. The key is the
+// package path and the written name, so a type of the same name in another
+// package keeps its own.
 var monoTypeGoNames = map[string]string{}
+
+func setMonoTypeGoName(pkg *types.Package, name, goName string) {
+	monoTypeGoNames[pkg.Path()+"."+name] = goName
+}
+
+// monoTypeGoName is the name reflect gives the package-level type obj.
+func monoTypeGoName(obj *types.TypeName) (string, bool) {
+	if obj == nil || obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
+		return "", false
+	}
+	name, ok := monoTypeGoNames[obj.Pkg().Path()+"."+obj.Name()]
+	return name, ok
+}
 
 func goReflectInstanceName(obj *types.TypeName, typeArgs []types.Type) string {
 	var b strings.Builder

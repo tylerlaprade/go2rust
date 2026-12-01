@@ -108,22 +108,60 @@ func (m *monomorphizer) planLocalTypeHoists() {
 		moving[h.obj] = true
 	}
 	used := m.namesInUse(moving)
-	m.hoisted = map[*types.TypeName]string{}
-	m.hoistsByFunc = map[*ast.FuncDecl][]*localTypeHoist{}
+	embedded := m.embeddedTypeNames()
 	for _, h := range hoists {
 		base := h.obj.Name()
 		name := base
 		for n := 1; used[name]; n++ {
 			name = fmt.Sprintf("%s_%d", base, n)
 		}
+		if name != base && embedded[h.obj] {
+			// The new name would also be the name of the field that
+			// embeds the type, which %#v prints and selectors use.
+			return
+		}
 		used[name] = true
 		h.name = name
-		m.hoisted[h.obj] = name
+	}
+	m.hoisted = map[*types.TypeName]string{}
+	m.hoistsByFunc = map[*ast.FuncDecl][]*localTypeHoist{}
+	for _, h := range hoists {
+		m.hoisted[h.obj] = h.name
 		m.hoistsByFunc[h.fn] = append(m.hoistsByFunc[h.fn], h)
-		if name != base {
-			monoTypeGoNames[name] = base
+		if h.name != h.obj.Name() {
+			setMonoTypeGoName(m.pkg, h.name, h.obj.Name())
 		}
 	}
+}
+
+// embeddedTypeNames collects the types the package's structs embed, whose
+// names are also the names of the embedding fields.
+func (m *monomorphizer) embeddedTypeNames() map[*types.TypeName]bool {
+	embedded := map[*types.TypeName]bool{}
+	for _, file := range m.files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			st, ok := n.(*ast.StructType)
+			if !ok || st.Fields == nil {
+				return true
+			}
+			for _, field := range st.Fields.List {
+				if len(field.Names) > 0 {
+					continue
+				}
+				typ := field.Type
+				if star, ok := typ.(*ast.StarExpr); ok {
+					typ = star.X
+				}
+				if ident, ok := typ.(*ast.Ident); ok {
+					if tn, ok := m.info.Uses[ident].(*types.TypeName); ok {
+						embedded[tn] = true
+					}
+				}
+			}
+			return true
+		})
+	}
+	return embedded
 }
 
 // localTypeDecls finds the type declarations inside the package's functions.
