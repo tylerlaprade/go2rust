@@ -4088,6 +4088,14 @@ run_xfail_test() {
     run_test "tests/plus_v_through_interfaces_goroutines"
 }
 
+@test "pointer_assertion_of_basic_types" {
+    run_test "tests/pointer_assertion_of_basic_types"
+}
+
+@test "pointer_assertion_of_basic_types_goroutines" {
+    run_test "tests/pointer_assertion_of_basic_types_goroutines"
+}
+
 @test "pointer_composite_assignment" {
     run_test "tests/pointer_composite_assignment"
 }
