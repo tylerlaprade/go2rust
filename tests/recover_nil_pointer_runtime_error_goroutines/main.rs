@@ -1180,7 +1180,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         let w_closure_clone = w.clone(); safely(
             Arc::new(Mutex::new(Some("worker".to_string()))),
             Arc::new(Mutex::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", { let __text = match { let __field = (*w_closure_clone.lock().unwrap().as_ref().unwrap()).next.clone(); __field }.lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+        println!("{}", format!("{}", { let __text = match { let __pointee = (*{ let __field = (*w_closure_clone.lock().unwrap().as_ref().unwrap()).next.clone(); __field }.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
         );;
         while let Some(f) = __defer_stack.pop() {

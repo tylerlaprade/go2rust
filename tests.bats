@@ -4168,6 +4168,14 @@ run_xfail_test() {
     run_test "tests/pointer_string_calls_helper"
 }
 
+@test "pointer_string_reads_pointee_again" {
+    run_test "tests/pointer_string_reads_pointee_again"
+}
+
+@test "pointer_string_reads_pointee_again_goroutines" {
+    run_test "tests/pointer_string_reads_pointee_again_goroutines"
+}
+
 @test "pointer_to_array_literals" {
     run_test "tests/pointer_to_array_literals"
 }

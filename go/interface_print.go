@@ -31,11 +31,14 @@ func writePointerWrapperGoPrintMethod(out *strings.Builder, typeName string) {
 	if !ok {
 		return
 	}
+	// The pointee prints from a copy taken with the cell's lock released,
+	// since its String or Error can read it again through another pointer
+	// (#539).
 	out.WriteString("    fn __go_print(&self, plus: bool) -> String {\n")
-	out.WriteString("        let __guard = self.0")
+	out.WriteString("        let __pointee = (*self.0")
 	WriteBorrowMethod(out, false)
-	out.WriteString(";\n")
-	out.WriteString("        match __guard.as_ref() { Some(__v) => ")
+	out.WriteString(").clone();\n")
+	out.WriteString("        match __pointee.as_ref() { Some(__v) => ")
 	out.WriteString(pointee)
 	out.WriteString(", None => \"<nil>\".to_string() }\n")
 	out.WriteString("    }\n")
