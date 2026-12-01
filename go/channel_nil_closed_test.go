@@ -77,3 +77,30 @@ func main() {
 		t.Fatalf("the channel helper should not hold its values in an mpsc channel:\n%s", rust)
 	}
 }
+
+// A send blocked on a full buffer waits in line, and a receive that frees a
+// slot puts the oldest waiting value in it under the channel's lock: the
+// send completes then, so a close right after the receive doesn't make it
+// panic (#532, buffered_channel_blocked_send_admitted).
+func TestGoChannelReceiveAdmitsABlockedBufferedSend(t *testing.T) {
+	rust := transpileTypedConcurrentRegression(t, `package main
+
+func main() {
+	ch := make(chan int, 1)
+	ch <- 1
+	go func() { ch <- 2 }()
+	<-ch
+	close(ch)
+}
+`)
+	for _, want := range []string{
+		"pending: std::collections::VecDeque<(u64, T)>,",
+		"state.pending.push_back((ticket, val));",
+		"if let Some((ticket, pending)) = state.pending.pop_front() {\n            state.queue.push_back((ticket, true, pending));",
+		"while let Some((ticket, _)) = state.pending.pop_front() {\n            state.cancelled.insert(ticket);",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}
