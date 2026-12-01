@@ -3880,6 +3880,14 @@ run_xfail_test() {
     run_test "tests/package_nil_slice_print_goroutine"
 }
 
+@test "package_pointers_in_interfaces" {
+    run_test "tests/package_pointers_in_interfaces"
+}
+
+@test "package_pointers_in_interfaces_goroutines" {
+    run_test "tests/package_pointers_in_interfaces_goroutines"
+}
+
 @test "package_selector_pointer_argument" {
     run_test "tests/package_selector_pointer_argument"
 }
