@@ -2436,6 +2436,22 @@ run_xfail_test() {
     run_test "tests/interface_basic"
 }
 
+@test "interface_compare_adapted_and_redeclared" {
+    run_test "tests/interface_compare_adapted_and_redeclared"
+}
+
+@test "interface_compare_adapted_and_redeclared_goroutines" {
+    run_test "tests/interface_compare_adapted_and_redeclared_goroutines"
+}
+
+@test "interface_compare_with_embedded_interface" {
+    run_test "tests/interface_compare_with_embedded_interface"
+}
+
+@test "interface_compare_with_embedded_interface_goroutines" {
+    run_test "tests/interface_compare_with_embedded_interface_goroutines"
+}
+
 @test "interface_embed_upcast" {
     run_test "tests/interface_embed_upcast"
 }
@@ -2686,6 +2702,14 @@ run_xfail_test() {
 
 @test "len_of_computed_values_goroutines" {
     run_test "tests/len_of_computed_values_goroutines"
+}
+
+@test "len_of_pointed_arrays" {
+    run_test "tests/len_of_pointed_arrays"
+}
+
+@test "len_of_pointed_arrays_goroutines" {
+    run_test "tests/len_of_pointed_arrays_goroutines"
 }
 
 @test "len_short_decl" {

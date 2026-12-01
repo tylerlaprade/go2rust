@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -3269,11 +3270,28 @@ func localInterfaceHasEmbeddedInterfaces(ifaceName string) bool {
 	return interfaceTypeHasNamedEmbedded(localInterfaceTypesByName(ifaceName))
 }
 
+// goAsAnyDeclaringTrait is a trait that declares __go_as_any for interface
+// ifaceName: its own, or the first one it reaches by embedding that has no
+// embedded trait of its own.
+func goAsAnyDeclaringTrait(ifaceName string) string {
+	if roots := goAsAnyDeclaringTraits(ifaceName, localInterfaceTypesByName(ifaceName)); len(roots) > 0 {
+		return roots[0]
+	}
+	return ifaceName
+}
+
 // methodFromEmbeddedInterface reports whether the given method on the named
 // local interface is inherited from an embedded named local interface (rather
 // than declared directly in the interface body).
 func methodFromEmbeddedInterface(ifaceName, methodName string) bool {
-	iface := localInterfaceTypesByName(ifaceName)
+	return embeddedTraitHasMethod(localInterfaceTypesByName(ifaceName), methodName)
+}
+
+// embeddedTraitHasMethod reports whether an interface that iface embeds,
+// one whose trait is a supertrait of iface's, has the method. That trait
+// declares it, so iface's own trait does not, even when iface lists it
+// again: two traits declaring it would make calls to it ambiguous (E0034).
+func embeddedTraitHasMethod(iface *types.Interface, methodName string) bool {
 	if iface == nil {
 		return false
 	}
@@ -3384,6 +3402,31 @@ func writeTraitMethodSigFromTypes(out *strings.Builder, name string, sig *types.
 }
 
 func writeEmbeddedTraitObjectAdapters(out *strings.Builder, ifaceName string, embeddedTraits []string) {
+	// Every trait the interface's trait has as a supertrait, Inner too when
+	// it embeds Outer, which embeds Inner: the adapter for Outer is only an
+	// Outer when it is an Inner as well.
+	seen := make(map[string]bool, len(embeddedTraits))
+	for i := 0; i < len(embeddedTraits); i++ {
+		seen[embeddedTraits[i]] = true
+	}
+	for i := 0; i < len(embeddedTraits); i++ {
+		embeddedIface := localInterfaceTypesByName(embeddedTraits[i])
+		if embeddedIface == nil {
+			continue
+		}
+		for j := 0; j < embeddedIface.NumEmbeddeds(); j++ {
+			named, ok := types.Unalias(embeddedIface.EmbeddedType(j)).(*types.Named)
+			if !ok || !types.IsInterface(named) {
+				continue
+			}
+			name, ok := transpiledNamedInterfaceTypeNameFromTypes(named)
+			if !ok || seen[name] || localInterfaceTypesByName(name) == nil {
+				continue
+			}
+			seen[name] = true
+			embeddedTraits = append(embeddedTraits, name)
+		}
+	}
 	for _, embeddedName := range embeddedTraits {
 		embeddedIface := localInterfaceTypesByName(embeddedName)
 		if embeddedIface == nil {
@@ -3625,10 +3668,21 @@ func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedNa
 		out.WriteString(goAsAnyCall(goAsAnyQualifyingTraitByName(ifaceName), "(**self)", "&**self"))
 		out.WriteString("\n")
 		out.WriteString("    }\n")
+		if !delegateEquality {
+			out.WriteString("    fn __go_adapted(&self) -> Option<&dyn Any> {\n")
+			out.WriteString("        Some(self)\n")
+			out.WriteString("    }\n")
+		}
 	}
 	writeEmbeddedTraitObjectEq(out, ifaceName, embeddedName, delegateEquality)
 	for i := 0; i < embeddedIface.NumMethods(); i++ {
 		method := embeddedIface.Method(i)
+		if methodFromEmbeddedInterface(embeddedName, method.Name()) {
+			// The trait of the interface that declares it has it, and
+			// that trait's adapter writes it, even when the interface
+			// lists it again, as Outer interface { Inner; M() } does.
+			continue
+		}
 		writeEmbeddedTraitObjectMethod(out, method)
 	}
 	out.WriteString("}")
@@ -3655,12 +3709,40 @@ func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName st
 	out.WriteString(rustLocalInterfaceParamBare(embeddedName))
 	out.WriteString(") -> bool {\n")
 	if !delegateEquality {
-		out.WriteString("        let _ = other;\n")
-		out.WriteString("        panic!(\"interface equality for structurally adapted ")
-		out.WriteString(ifaceName)
-		out.WriteString(" as ")
-		out.WriteString(embeddedName)
-		out.WriteString("\")\n")
+		// Another value adapted from the same interface compares as a
+		// value of that interface. Any other value compares this one
+		// with its own equality, which reads this one's dynamic value
+		// through __go_as_any (#531). Two values adapted from two other
+		// interfaces would ask each other back forever: that stops.
+		adapted := "other.__go_adapted()"
+		if qualifier := goAsAnyQualifyingTraitByName(embeddedName); qualifier != "" {
+			adapted = qualifier + "::__go_adapted(other)"
+		}
+		out.WriteString("        if let Some(__other) = " + adapted + ".and_then(|__adapted| __adapted.downcast_ref::<" + rustLocalInterfaceTraitObject(ifaceName) + ">()) {\n")
+		out.WriteString("            return (**self).__go_eq_" + traitMethodSuffix(ifaceName) + "(__other.as_ref());\n")
+		out.WriteString("        }\n")
+		// Values of two dynamic types are not equal, whoever holds them.
+		// The adapter's own type can implement several traits that
+		// each have __go_as_any, so it names one that declares it among
+		// those it implements: the trait itself, or one it reaches by
+		// embedding, since a trait's path doesn't reach its supertraits'
+		// methods.
+		selfAny := rustInterfaceTraitName(goAsAnyDeclaringTrait(embeddedName)) + "::__go_as_any(self)"
+		otherAny := goAsAnyCall(goAsAnyQualifyingTraitByName(embeddedName), "other", "other")
+		out.WriteString("        if " + selfAny + ".type_id() != " + otherAny + ".type_id() {\n")
+		out.WriteString("            return false;\n")
+		out.WriteString("        }\n")
+		// Each adapter keeps its own list, and two of them call each other
+		// in turn: a pair seen before either way round is that loop.
+		out.WriteString("        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }\n")
+		out.WriteString("        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);\n")
+		out.WriteString("        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {\n")
+		out.WriteString("            panic!(\"interface equality between values adapted to " + embeddedName + " from two other interfaces\");\n")
+		out.WriteString("        }\n")
+		out.WriteString("        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));\n")
+		out.WriteString("        let __eq = other.__go_eq_" + traitSnake + "(self);\n")
+		out.WriteString("        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });\n")
+		out.WriteString("        __eq\n")
 		out.WriteString("    }\n")
 		return
 	}
@@ -6799,6 +6881,11 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		if len(embeddedTraits) == 0 {
 			out.WriteString("    fn __go_as_any(&self) -> &dyn Any;\n")
 			writeGoPrintTraitMethod(out)
+			if interfaceTraitIsStructuralAdapterRoot(rustTypeName) {
+				// A value adapted to this trait from another interface
+				// says which, so two of them compare as that one (#531).
+				out.WriteString("    fn __go_adapted(&self) -> Option<&dyn Any> { None }\n")
+			}
 		}
 		out.WriteString("    fn __go_eq_")
 		out.WriteString(traitSnake)
@@ -6821,6 +6908,11 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				// Named method
 				funcType, ok := method.Type.(*ast.FuncType)
 				if !ok {
+					continue
+				}
+				if methodFromEmbeddedInterface(typeSpec.Name.Name, method.Names[0].Name) {
+					// Listed again after an embedded interface that has
+					// it: that interface's trait declares it.
 					continue
 				}
 
@@ -11439,4 +11531,45 @@ func structDisplayFieldFloatKind(fieldType ast.Expr) int {
 		return 32
 	}
 	return 0
+}
+
+// interfaceTraitIsStructuralAdapterRoot reports whether root, the trait of a
+// local interface that embeds none, is a root of a trait a structural
+// adapter implements: writeAssignableInterfaceObjectAdapters adapts the box
+// of an interface to a package-level interface it is assignable to without
+// embedding it, and the adapter says so through root's __go_adapted (#531).
+func interfaceTraitIsStructuralAdapterRoot(root string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return false
+	}
+	var sources []*types.Named
+	for _, def := range typeInfo.info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg {
+			continue
+		}
+		if named, ok := typeName.Type().(*types.Named); ok && types.IsInterface(named) {
+			sources = append(sources, named)
+		}
+	}
+	scope := typeInfo.pkg.Scope()
+	for _, name := range scope.Names() {
+		targetNamed, targetIface := localInterfaceNamedTypeByName(name)
+		if targetNamed == nil || targetIface == nil || targetIface.NumMethods() == 0 {
+			continue
+		}
+		roots := goAsAnyDeclaringTraits(name, targetIface)
+		if !slices.Contains(roots, root) {
+			continue
+		}
+		for _, source := range sources {
+			sourceName := source.Obj().Name()
+			if sourceName == name || !types.AssignableTo(source, targetNamed) || localInterfaceCanRustTraitUpcast(sourceName, name) {
+				continue
+			}
+			return true
+		}
+	}
+	return false
 }

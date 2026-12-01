@@ -7783,9 +7783,24 @@ func writeLocalInterfaceReferenceBinding(out *strings.Builder, name string, expr
 	return false
 }
 
+// writeInterfaceOperandHandle writes a clone of the handle of an
+// interface-valued operand: a variable's or a field's cell, or for *p, the
+// cell p points to, where the interface is.
+func writeInterfaceOperandHandle(out *strings.Builder, expr ast.Expr) {
+	if _, _, ok := pointerDerefLocalInterfaceExpr(expr); ok {
+		writePointerDerefLocalInterfaceHandleClone(out, expr, nil)
+		return
+	}
+	TranspileExpressionContext(out, expr, LValue)
+	out.WriteString(".clone()")
+}
+
 func writeLocalInterfaceEquality(out *strings.Builder, left ast.Expr, right ast.Expr, op token.Token) bool {
 	if op != token.EQL && op != token.NEQ {
 		return false
+	}
+	if writeAssignableInterfacesEquality(out, left, right, op) {
+		return true
 	}
 	leftKind, rightKind, ifaceName, ifaceType, ok := interfaceEqualityKinds(left, right)
 	if !ok {
@@ -7806,6 +7821,136 @@ func writeLocalInterfaceEquality(out *strings.Builder, left ast.Expr, right ast.
 	}
 	out.WriteString("__eq }")
 	return true
+}
+
+// writeAssignableInterfacesEquality compares values of two interfaces of
+// which only one is assignable to the other, an Outer that embeds Inner
+// and an Inner, as Go does: by their dynamic types and values, as values
+// of the wider interface (#511). The narrower operand is the receiver of
+// the wider interface's equality when its trait has the wider one as a
+// supertrait. Otherwise its box is the wider trait through the adapter
+// writeAssignableInterfaceObjectAdapters gives it, and the wider operand's
+// equality compares with it.
+func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, right ast.Expr, op token.Token) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	leftType := expressionTypeForInterfaceEquality(typeInfo, left)
+	rightType := expressionTypeForInterfaceEquality(typeInfo, right)
+	leftName, _, leftIface := namedInterfaceForTraitEquality(leftType)
+	rightName, _, rightIface := namedInterfaceForTraitEquality(rightType)
+	if !leftIface || !rightIface || leftName == "" || rightName == "" {
+		return false
+	}
+	leftToRight, rightToLeft := types.AssignableTo(leftType, rightType), types.AssignableTo(rightType, leftType)
+	if leftToRight && rightToLeft && leftName != rightName {
+		// Two interfaces with the same methods, one embedding the other
+		// as Outer interface { Inner; M() } does, compare as the embedded
+		// one, whose trait is the other's supertrait.
+		switch {
+		case localInterfaceCanRustTraitUpcast(leftName, rightName):
+			rightToLeft = false
+		case localInterfaceCanRustTraitUpcast(rightName, leftName):
+			leftToRight = false
+		}
+	}
+	if leftToRight == rightToLeft {
+		// The same interface, or two that compare as either one, are
+		// compared by interfaceEqualityKinds; Go rejects the others.
+		return false
+	}
+	narrow, wide, narrowName, wideName := left, right, leftName, rightName
+	if rightToLeft {
+		narrow, wide, narrowName, wideName = right, left, rightName, leftName
+	}
+	supertrait := localInterfaceCanRustTraitUpcast(narrowName, wideName)
+	if !supertrait && !interfaceHasAssignableObjectAdapter(narrowName, wideName) {
+		return false
+	}
+	if !supertrait && isBareLocalInterfaceValue(narrow) {
+		// A bare value has no box to be the wider trait.
+		return false
+	}
+	out.WriteString("{ ")
+	// The operands are evaluated first, in the order gc evaluates them: a
+	// call runs before either interface's cell is borrowed, so it can
+	// assign the other operand's variable, and Inner(d) can read d. Each
+	// cell is borrowed once both are evaluated.
+	writeOperand := func(name string, expr ast.Expr, ifaceName string) {
+		if isBareLocalInterfaceValue(expr) {
+			out.WriteString("let " + name + "_bare: " + rustLocalInterfaceParamBare(ifaceName) + " = ")
+			TranspileExpression(out, expr)
+			out.WriteString("; ")
+			return
+		}
+		out.WriteString("let " + name + "_holder = ")
+		writeInterfaceOperandHandle(out, expr)
+		out.WriteString("; ")
+	}
+	borrowOperand := func(name string, expr ast.Expr, ifaceName string, box bool) {
+		if isBareLocalInterfaceValue(expr) {
+			out.WriteString("let " + name + "_opt: Option<" + rustLocalInterfaceParamBare(ifaceName) + "> = Some(" + name + "_bare); ")
+			return
+		}
+		out.WriteString("let " + name + "_guard = " + name + "_holder")
+		WriteBorrowMethod(out, false)
+		if box {
+			// The box itself, which implements the wider trait.
+			out.WriteString("; let " + name + "_opt = " + name + "_guard.as_ref(); ")
+			return
+		}
+		out.WriteString("; let " + name + "_opt: Option<" + rustLocalInterfaceParamBare(ifaceName) + "> = " + name + "_guard.as_ref().map(|__v| __v.as_ref()); ")
+	}
+	// gc runs a call in the right operand before it reads a left operand
+	// that has none, as binaryNeedsRightOperandFirst has it for basic
+	// values: m[0] == drop() reads m[0] after drop deletes it.
+	rightFirst := binaryOperandHasCall(right, false) && !binaryOperandHasCall(left, true) && binaryOperandReadsStorage(left)
+	if (narrow == left) != rightFirst {
+		writeOperand("__narrow", narrow, narrowName)
+		writeOperand("__wide", wide, wideName)
+	} else {
+		writeOperand("__wide", wide, wideName)
+		writeOperand("__narrow", narrow, narrowName)
+	}
+	borrowOperand("__narrow", narrow, narrowName, !supertrait)
+	borrowOperand("__wide", wide, wideName, false)
+	out.WriteString("let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => ")
+	suffix := traitMethodSuffix(wideName)
+	if supertrait {
+		out.WriteString("__narrow.__go_eq_" + suffix + "(__wide)")
+	} else {
+		out.WriteString("__wide.__go_eq_" + suffix + "(__narrow as " + rustLocalInterfaceParamBare(wideName) + ")")
+	}
+	out.WriteString(", _ => false }; ")
+	if op == token.NEQ {
+		out.WriteString("!")
+	}
+	out.WriteString("__eq }")
+	return true
+}
+
+// interfaceHasAssignableObjectAdapter reports whether the box of interface
+// source implements the trait of interface target through the adapter
+// writeAssignableInterfaceObjectAdapters writes for it.
+func interfaceHasAssignableObjectAdapter(source, target string) bool {
+	if strings.Contains(source, "::") || strings.Contains(target, "::") || source == target {
+		return false
+	}
+	sourceNamed, _ := localInterfaceNamedTypeByName(source)
+	typeInfo := GetTypeInfo()
+	if sourceNamed == nil || typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	targetObj, ok := typeInfo.pkg.Scope().Lookup(target).(*types.TypeName)
+	if !ok {
+		return false
+	}
+	targetNamed, targetIface := localInterfaceNamedTypeByName(target)
+	if targetNamed == nil || targetIface == nil || targetNamed.Obj() != targetObj || targetIface.NumMethods() == 0 {
+		return false
+	}
+	return types.AssignableTo(sourceNamed, targetNamed)
 }
 
 type interfaceEqualityOperandKind int
@@ -7834,8 +7979,7 @@ func writeInterfaceEqualityOptionBinding(out *strings.Builder, name string, expr
 	out.WriteString(name)
 	out.WriteString("_holder = ")
 	if kind == interfaceEqualityOperandInterface {
-		TranspileExpressionContext(out, expr, LValue)
-		out.WriteString(".clone()")
+		writeInterfaceOperandHandle(out, expr)
 	} else {
 		writePointerConcreteInterfaceHandle(out, expr)
 	}
