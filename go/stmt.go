@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -10421,12 +10422,84 @@ func writeWrappedMutationTargetClone(out *strings.Builder, expr ast.Expr) {
 	out.WriteString(".clone(); ")
 }
 
+// stringAppendRHSOwnership is what makes the right-hand side of a string +=
+// an owned value before the variable is borrowed: nothing for a call, whose
+// result is already a string of its own, or a constant, and a copy for a
+// read, as in s += s, which must end before s is borrowed.
+func stringAppendRHSOwnership(rhs ast.Expr) string {
+	if isConstantExpression(rhs) {
+		// A constant is written as a string of its own, or is a
+		// literal, and reads no variable.
+		return ""
+	}
+	if call, ok := unwrapParens(rhs).(*ast.CallExpr); ok {
+		if typeInfo := GetTypeInfo(); typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+			return ""
+		}
+	}
+	return ".to_string()"
+}
+
 func writeWrappedMutationTargetPrelude(out *strings.Builder, expr ast.Expr) bool {
+	if star, ok := stagedMutationTargetPointer(expr); ok {
+		// *f() += g() and *ps[i()] += g(): the calls in the pointer's
+		// expression run first, in order, then g, and only then is the
+		// pointer read, with their results, by
+		// writeWrappedMutationTargetLate, as gc reads variables and
+		// elements after the calls (#558).
+		staged := effectfulOperations(star.X)
+		for i, operation := range staged {
+			name := "__target_operand_" + strconv.Itoa(i)
+			out.WriteString("let " + name + " = ")
+			TranspileExpression(out, operation)
+			out.WriteString("; ")
+			stagedOperandBindings[operation] = name
+		}
+		stagedMutationTargetOperations[star] = staged
+		return true
+	}
 	if _, ok := expr.(*ast.SelectorExpr); !ok {
 		return false
 	}
 	writeWrappedMutationTargetClone(out, expr)
 	return true
+}
+
+// stagedMutationTargetOperations holds, for a *p target whose p has calls,
+// the calls writeWrappedMutationTargetPrelude bound, until
+// writeWrappedMutationTargetLate reads p with their results.
+var stagedMutationTargetOperations = map[*ast.StarExpr][]ast.Expr{}
+
+// writeWrappedMutationTargetLate binds __target, the handle of *p for a p
+// with calls, once the right-hand side has run: p is read then, with the
+// calls' results the prelude bound. The handle is a clone, so the guard
+// writeWrappedMutationTargetRef takes on it borrows no temporary.
+func writeWrappedMutationTargetLate(out *strings.Builder, expr ast.Expr) {
+	star, ok := stagedMutationTargetPointer(expr)
+	if !ok {
+		return
+	}
+	out.WriteString("let __target = ")
+	writePointerHandleExpression(out, unwrapParens(star.X))
+	out.WriteString("; ")
+	for _, operation := range stagedMutationTargetOperations[star] {
+		delete(stagedOperandBindings, operation)
+	}
+	delete(stagedMutationTargetOperations, star)
+}
+
+// stagedMutationTargetPointer reports whether the target of a compound
+// assignment or an increment is *p with a call in p, whose handle
+// writeWrappedMutationTargetPrelude binds to __target.
+func stagedMutationTargetPointer(expr ast.Expr) (*ast.StarExpr, bool) {
+	star, ok := ast.Unparen(expr).(*ast.StarExpr)
+	if !ok || !binaryOperandHasCall(star.X, true) {
+		return nil, false
+	}
+	if ident, ok := ast.Unparen(star.X).(*ast.Ident); ok && (isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name)) {
+		return nil, false
+	}
+	return star, true
 }
 
 // isElementPointerDeref reports whether expr is *p with p a pointer to a
@@ -10449,6 +10522,10 @@ func writeWrappedMutationTargetRef(out *strings.Builder, expr ast.Expr, mutable 
 	case *ast.SelectorExpr:
 		out.WriteString("__target")
 	case *ast.StarExpr:
+		if _, staged := stagedMutationTargetPointer(e); staged {
+			out.WriteString("__target")
+			break
+		}
 		// p := &s[i] is a slice element's pointer, p := &a[i] an array
 		// element's: the element's cell is reached through it (#504).
 		if ident, ok := ast.Unparen(e.X).(*ast.Ident); ok && isSliceElemPtrVar(ident.Name) {
@@ -10883,6 +10960,7 @@ func writeNamedIntegerIncDec(out *strings.Builder, expr ast.Expr, op token.Token
 
 	out.WriteString("{ ")
 	writeWrappedMutationTargetPrelude(out, expr)
+	writeWrappedMutationTargetLate(out, expr)
 	out.WriteString("let mut guard = ")
 	writeWrappedMutationTargetRef(out, expr, true)
 	// `guard.as_ref().unwrap().clone()` is already the named newtype value,
@@ -10911,6 +10989,7 @@ func writeIntegerTypeParamIncDec(out *strings.Builder, expr ast.Expr, op token.T
 	NeedGoInteger()
 	out.WriteString("{ ")
 	writeWrappedMutationTargetPrelude(out, expr)
+	writeWrappedMutationTargetLate(out, expr)
 	out.WriteString("let mut guard = ")
 	writeWrappedMutationTargetRef(out, expr, true)
 	out.WriteString("; *guard = Some(")
@@ -15491,18 +15570,23 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeStringAppendExpression(out, s.Rhs[0])
 					// An owned copy, not the string moved out of its
 					// variable's cell.
-					out.WriteString(").to_string(); (*")
+					out.WriteString(")" + stringAppendRHSOwnership(s.Rhs[0]) + "; (*")
 					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
 					out.WriteString(".as_mut().unwrap()).push_str(&__rhs); }")
 				} else if isString {
-					// For string +=, we need mutable access to the LHS
+					// s += f(): the right-hand side runs before the
+					// variable's cell is borrowed to append to it, so f can
+					// read or assign the variable, and the value it leaves
+					// there is the one appended to, as in Go (#512).
 					out.WriteString("{ ")
 					writeWrappedMutationTargetPrelude(out, s.Lhs[0])
+					out.WriteString("let __rhs = (")
+					writeStringAppendExpression(out, s.Rhs[0])
+					out.WriteString(")" + stringAppendRHSOwnership(s.Rhs[0]) + "; ")
+					writeWrappedMutationTargetLate(out, s.Lhs[0])
 					out.WriteString("(*")
 					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
-					out.WriteString(".as_mut().unwrap()).push_str(&")
-					writeStringAppendExpression(out, s.Rhs[0])
-					out.WriteString("); }")
+					out.WriteString(".as_mut().unwrap()).push_str(&__rhs); }")
 				} else {
 					// Numeric compound assignment for wrapped values.
 					// Evaluate RHS before taking the LHS borrow so RHS expressions
@@ -15518,7 +15602,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					}
 					expected = compoundAssignRHSExpectedType(s.Lhs[0], expected)
 					writeBareCompoundAssignValueForOp(out, s.Rhs[0], expected, s.Tok)
-					out.WriteString("; let mut guard = ")
+					out.WriteString("; ")
+					writeWrappedMutationTargetLate(out, s.Lhs[0])
+					out.WriteString("let mut guard = ")
 					writeWrappedMutationTargetRef(out, s.Lhs[0], true)
 					out.WriteString("; *guard = Some(")
 					if rustType, method, ok := signedDivisionWrapFor(s.Tok, expected, s.Rhs[0]); ok {
@@ -17923,6 +18009,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 			out.WriteString("{ ")
 			writeWrappedMutationTargetPrelude(out, s.X)
+			writeWrappedMutationTargetLate(out, s.X)
 			out.WriteString("let mut guard = ")
 			writeWrappedMutationTargetRef(out, s.X, true)
 			out.WriteString("; ")
@@ -20622,11 +20709,12 @@ func writeStringAppendExpression(out *strings.Builder, rhs ast.Expr) {
 	if writeBareStringSliceValue(out, rhs, types.Typ[types.String]) {
 		return
 	}
-	if call, ok := rhs.(*ast.CallExpr); ok {
+	// s += (f()) is s += f().
+	if call, ok := unwrapParens(rhs).(*ast.CallExpr); ok {
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.IsString(call) && typeInfo.ReturnsWrappedValue(call) && !isBareBuiltinReturn(call) && !callReturnsBareChannelValue(call) {
 			out.WriteString("{ let __s = ")
-			TranspileExpression(out, rhs)
+			TranspileExpression(out, call)
 			out.WriteString("; let __value = (*__s")
 			WriteBorrowMethod(out, false)
 			out.WriteString(".as_ref().unwrap()).clone(); __value }")
@@ -20634,7 +20722,7 @@ func writeStringAppendExpression(out *strings.Builder, rhs ast.Expr) {
 		}
 		if isPredeclaredTypeConversionTarget(call.Fun) {
 			out.WriteString("{ let __s = ")
-			TranspileExpression(out, rhs)
+			TranspileExpression(out, call)
 			out.WriteString("; let __value = (*__s")
 			WriteBorrowMethod(out, false)
 			out.WriteString(".as_ref().unwrap()).clone(); __value }")

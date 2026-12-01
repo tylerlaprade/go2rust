@@ -741,7 +741,7 @@ fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<p>>>>() {
-        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match (*v.lock().unwrap()).as_ref() { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
+        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<v>() {
@@ -1409,6 +1409,7 @@ pub trait I: std::fmt::Display + Any {
     fn __go_clone_box_i(&self) -> Box<dyn I + Send + Sync>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_adapted(&self) -> Option<&dyn Any> { None }
     fn __go_eq_i(&self, other: &(dyn I + Send + Sync)) -> bool;
     fn m(&self) -> Arc<Mutex<Option<String>>>;
 }
@@ -1521,9 +1522,25 @@ impl I for Box<dyn Wide + Send + Sync> {
     fn __go_as_any(&self) -> &dyn Any {
         (**self).__go_as_any()
     }
+    fn __go_adapted(&self) -> Option<&dyn Any> {
+        Some(self)
+    }
     fn __go_eq_i(&self, other: &(dyn I + Send + Sync)) -> bool {
-        let _ = other;
-        panic!("interface equality for structurally adapted Wide as I")
+        if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide + Send + Sync>>()) {
+            return (**self).__go_eq_wide(__other.as_ref());
+        }
+        if I::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
+            return false;
+        }
+        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
+        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);
+        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {
+            panic!("interface equality between values adapted to I from two other interfaces");
+        }
+        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));
+        let __eq = other.__go_eq_i(self);
+        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
+        __eq
     }
     fn m(&self) -> Arc<Mutex<Option<String>>> {
         (**self).m()
@@ -1611,8 +1628,8 @@ impl I for vPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_i(&self, other: &(dyn I + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<vPtr>() {
@@ -1663,8 +1680,8 @@ impl Wide for vPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_wide(&self, other: &(dyn Wide + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<vPtr>() {
@@ -1723,8 +1740,8 @@ impl I for pPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_i(&self, other: &(dyn I + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<pPtr>() {

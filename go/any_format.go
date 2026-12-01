@@ -51,9 +51,7 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			// the pointee does; fmt prints a nil one as <nil>, since the
 			// method cannot be called on it.
 			var expr strings.Builder
-			expr.WriteString("match (*v")
-			WriteBorrowMethod(&expr, false)
-			expr.WriteString(`).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`)
+			writeCopiedPointeeMatch(&expr, "v", `format!("{}", __pointee)`)
 			return anyFormatArm{expr: expr.String(), text: true}, true
 		}
 		if elemNamed, ok := types.Unalias(t.Elem()).(*types.Named); ok && anyFormatTypeIsLocalNamedCollection(elemNamed) && namedCollectionHasGeneratedDisplay(elemNamed) && !typeHasGoStringMethod(t) && !isConcreteGoErrorValue(t) {
@@ -63,13 +61,9 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			// printed from a copy, with the cell's lock released, since
 			// an element's String can read it again through the pointer.
 			var expr strings.Builder
-			if NeedsConcurrentWrapper() {
-				expr.WriteString("go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v")
-			} else {
-				expr.WriteString("go_format_any_pointer(nested, Rc::as_ptr(v) as *const (), || v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v")
-			}
-			WriteBorrowMethod(&expr, false)
-			expr.WriteString(`).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })`)
+			writeFormatAnyPointer(&expr)
+			writeCopiedPointeeMatch(&expr, "v", `format!("&{}", __pointee)`)
+			expr.WriteString(")")
 			return anyFormatArm{expr: expr.String(), needsFormatPointer: true}, true
 		}
 		if anyFormatTypeIsLocalStruct(t.Elem()) {
@@ -78,9 +72,7 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 				// Go prints a pointer that has a String or Error method
 				// through that method, wherever the pointer sits. The
 				// pointee's Display calls the method.
-				expr.WriteString("match (*v")
-				WriteBorrowMethod(&expr, false)
-				expr.WriteString(`).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`)
+				writeCopiedPointeeMatch(&expr, "v", `format!("{}", __pointee)`)
 				return anyFormatArm{expr: expr.String(), text: true}, true
 			}
 			// go_format_any_pointer expands the pointee only when the
@@ -89,13 +81,9 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			// to itself does not print forever. The nil check there must
 			// not wait for the handle: the expansion that reached it may be
 			// holding it.
-			if NeedsConcurrentWrapper() {
-				expr.WriteString("go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match (*v")
-			} else {
-				expr.WriteString("go_format_any_pointer(nested, Rc::as_ptr(v) as *const (), || v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false), || match (*v")
-			}
-			WriteBorrowMethod(&expr, false)
-			expr.WriteString(`).as_ref() { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })`)
+			writeFormatAnyPointer(&expr)
+			writeCopiedPointeeMatch(&expr, "v", `format!("&{}", __pointee)`)
+			expr.WriteString(")")
 			return anyFormatArm{expr: expr.String(), needsFormatPointer: true}, true
 		}
 	case *types.Slice:
@@ -277,6 +265,29 @@ func anyFormatElemImplementsDisplay(typ types.Type) bool {
 	// A defined basic type, type tally int, has a Display that prints as Go
 	// does, through its String method when it has one.
 	return anyFormatTypeIsLocalStruct(typ) || anyFormatTypeIsLocalNamedBasic(typ)
+}
+
+// writeFormatAnyPointer opens a go_format_any_pointer call for the pointer
+// v, up to its expansion closure. The nil check must not wait for the
+// handle: the expansion that reached it may be holding it.
+func writeFormatAnyPointer(expr *strings.Builder) {
+	if NeedsConcurrentWrapper() {
+		expr.WriteString("go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || ")
+	} else {
+		expr.WriteString("go_format_any_pointer(nested, Rc::as_ptr(v) as *const (), || v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false), || ")
+	}
+}
+
+// writeCopiedPointeeMatch writes a match on a copy of what the cell of the
+// pointer handle holds, taken with the cell's lock released: someArm with
+// __pointee for a value, <nil> for a nil pointer. The pointee's Display can
+// call its String or Error, which can read it again through another pointer
+// (#539). A struct's copy shares its fields' storage, so a method that
+// writes a field through its receiver writes the pointee's.
+func writeCopiedPointeeMatch(expr *strings.Builder, handle, someArm string) {
+	expr.WriteString("match { let __pointee = (*" + handle)
+	WriteBorrowMethod(expr, false)
+	expr.WriteString(").clone(); __pointee } { Some(__pointee) => " + someArm + `, None => "<nil>".to_string() }`)
 }
 
 // anyFormatKeyIsOrderedBasic reports whether typ is a key type format_map can

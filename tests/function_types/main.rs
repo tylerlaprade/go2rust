@@ -927,9 +927,9 @@ pub fn to_upper(s: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
     let mut result = Rc::new(RefCell::new(Some("".to_string())));
     for (_, char) in { let __range_string = (*s.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         if char >= 'a' && char <= 'z' {
-        { (*result.borrow_mut().as_mut().unwrap()).push_str(&{ let __s = Rc::new(RefCell::new(Some(char::from_u32(((((char as i32) - 32))) as u32).unwrap().to_string()))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(char::from_u32(((((char as i32) - 32))) as u32).unwrap().to_string()))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*result.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     } else {
-        { (*result.borrow_mut().as_mut().unwrap()).push_str(&{ let __s = Rc::new(RefCell::new(Some(char::from_u32(((char as i32)) as u32).unwrap().to_string()))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(char::from_u32(((char as i32)) as u32).unwrap().to_string()))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*result.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
     }
     return { let __owned = result.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };

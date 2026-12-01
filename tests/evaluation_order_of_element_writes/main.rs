@@ -839,17 +839,17 @@ fn main() {
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(1i64))))]))));
     let mut order_closure_clone = order.clone(); let mut key = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<String>>> {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"key ".to_string()); };
+        { let __rhs = ("key ".to_string()); (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         Rc::new(RefCell::new(Some("a".to_string())))
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>)));
     let mut order_closure_clone = order.clone(); let mut operand = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"operand ".to_string()); };
+        { let __rhs = ("operand ".to_string()); (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         5
     }) as Rc<dyn Fn() -> i64>)));
     let m_closure_clone = m.clone(); let mut order_closure_clone = order.clone(); let mut pick = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"map ".to_string()); };
+        { let __rhs = ("map ".to_string()); (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         return m_closure_clone.clone();
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>)));
     { let __map_operand = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>> = pick.borrow().as_ref().unwrap().clone(); (__f)() }; { let __map_holder = __map_operand.clone(); let __key = { let __map_key_holder = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = key.borrow().as_ref().unwrap().clone(); (__f)() }.clone(); let __map_key_guard = __map_key_holder.borrow(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __rhs = { let __f: Rc<dyn Fn() -> i64> = operand.borrow().as_ref().unwrap().clone(); (__f)() }; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); }; };
@@ -858,7 +858,7 @@ fn main() {
     let mut lists = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<i64>>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(vec![1i64]))))]))));
     let mut order_closure_clone = order.clone(); let mut value = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"value ".to_string()); };
+        { let __rhs = ("value ".to_string()); (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         2
     }) as Rc<dyn Fn() -> i64>)));
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
@@ -868,7 +868,7 @@ fn main() {
     let mut grid = Rc::new(RefCell::new(Some(vec![vec![1i64]])));
     let mut order_closure_clone = order.clone(); let mut idx = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"index ".to_string()); };
+        { let __rhs = ("index ".to_string()); (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         0
     }) as Rc<dyn Fn() -> i64>)));
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
@@ -882,7 +882,7 @@ fn main() {
 
     let mut order_closure_clone = order.clone(); let s_closure_clone = s.clone(); let mut get = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<Vec<i64>>>> {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"slice ".to_string()); };
+        { let __rhs = ("slice ".to_string()); (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         return s_closure_clone.clone();
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<Vec<i64>>>>>)));
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };
@@ -892,7 +892,7 @@ fn main() {
     let mut table = Rc::new(RefCell::new(Some(vec![vec![1i64, 2i64], vec![3i64, 4i64]])));
     let mut order_closure_clone = order.clone(); let table_closure_clone = table.clone(); let mut getTable = Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<Vec<Vec<i64>>>>> {
         let mut order_closure_clone = order_closure_clone.clone();
-        { (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&"table ".to_string()); };
+        { let __rhs = ("table ".to_string()); (*order_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         return table_closure_clone.clone();
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<Vec<Vec<i64>>>>>>)));
     { let new_val = "".to_string(); *order.borrow_mut() = Some(new_val); };

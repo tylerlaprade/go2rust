@@ -264,6 +264,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`interface` - Interface types** | |
 | └ Interface definitions | ✅ |
 | └ Interface embedding (methods inherited from embedded interfaces are callable on the outer trait object) | ✅ |
+| └ Interfaces embedded through another interface (`Deep` embeds `Outer`, which embeds `Inner`) convert to each one | ✅ |
 | └ Empty interface{} | ✅ |
 | └ Named empty interfaces and aliases of interface{} | ✅ |
 | └ Interfaces named like Rust imports (Display, Debug, Formatter, Any) | ✅ |
@@ -278,6 +279,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Interface values holding another package's defined types, including a function's own types, print, copy and compare | ✅ |
 | └ Interface values holding a struct type declared in a function compare | ✅ |
 | └ Pointers to numbers, strings, bools and named collections held in interfaces print as fmt prints them | ✅ |
+| └ Values of an interface and of one it is assignable to compare (`Outer == Inner`) | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |
 | └ Interface implementations | ✅ |

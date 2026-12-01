@@ -1295,6 +1295,9 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 			}
 			return
 		}
+		if writeScalarPointerTextPrintArg(out, arg, argType) {
+			return
+		}
 		if writePointerAddressPrintArg(out, arg, argType) {
 			return
 		}
@@ -1310,7 +1313,10 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 					out.WriteString("format!(\"{:p}\", self)")
 					return
 				}
-				out.WriteString(printValueOrNilStart)
+				// The struct prints from a copy taken with the cell's
+				// lock released, since its String or Error, or a field's,
+				// can read it again through another pointer (#539).
+				out.WriteString(printValueOrNilStart + "{ let __pointee = (*")
 				if ident, ok := arg.(*ast.Ident); ok {
 					out.WriteString(RustIdentForUse(ident))
 				} else if sel, ok := arg.(*ast.SelectorExpr); ok {
@@ -1318,7 +1324,8 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 				} else {
 					TranspileExpression(out, arg)
 				}
-				writePrintValueOrNil(out, pointerPrintFormat(ptr))
+				WriteBorrowMethod(out, false)
+				out.WriteString(").clone(); __pointee } { Some(__value) => format!(\"" + pointerPrintFormat(ptr) + "\", __value), None => \"<nil>\".to_string() }; __text }")
 				return
 			}
 		}
@@ -1454,6 +1461,26 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 
 	// For other cases, just use regular expression transpilation
 	TranspileExpression(out, arg)
+}
+
+// writeScalarPointerTextPrintArg prints a pointer to a defined scalar whose
+// method set has String or Error, given to fmt itself, through the method,
+// as format_any prints it from an interface (#540).
+func writeScalarPointerTextPrintArg(out *strings.Builder, arg ast.Expr, argType types.Type) bool {
+	ptr, ok := types.Unalias(argType).(*types.Pointer)
+	if !ok {
+		return false
+	}
+	arm, ok := anyFormatScalarPointerArm(ptr)
+	if !ok || !arm.text {
+		return false
+	}
+	out.WriteString("{ let __pointer = ")
+	writePointerHandleExpression(out, arg)
+	out.WriteString("; let v = &__pointer; ")
+	out.WriteString(arm.expr)
+	out.WriteString(" }")
+	return true
 }
 
 func writePointerAddressPrintArg(out *strings.Builder, arg ast.Expr, argType types.Type) bool {
@@ -4164,12 +4191,32 @@ func transpileOsRemove(out *strings.Builder, call *ast.CallExpr) {
 	out.WriteString(" } }")
 }
 
+// elemPtrVarInfo is the variable info of a variable that holds a pointer to
+// a slice or array element.
+func elemPtrVarInfo(name string) (*VarInfo, bool) {
+	if info, ok := sliceElemPtrVarInfo(name); ok {
+		return info, true
+	}
+	return arrayElemPtrVarInfo(name)
+}
+
 func writeAtomicTarget(out *strings.Builder, expr ast.Expr) {
 	// A pointer variable, parameter or field is the handle of the value it
 	// points to; reading it as a value would read the int instead.
 	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsPointer(expr) {
 		switch e := unwrapParens(expr).(type) {
 		case *ast.Ident:
+			// A variable holding a pointer to a slice or array element
+			// is the element pointer, or an Option of one; the operation
+			// works on the element (#516).
+			if info, ok := elemPtrVarInfo(e.Name); ok {
+				TranspileExpressionContext(out, e, LValue)
+				if info.WrapLevel == WrapOption {
+					out.WriteString(".as_ref().unwrap()")
+				}
+				out.WriteString(".clone()")
+				return
+			}
 			if !isGoPtrIdent(e) {
 				writePointerHandleExpression(out, e)
 				return

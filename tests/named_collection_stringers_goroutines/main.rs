@@ -722,7 +722,7 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Tags>>>>() {
-        match (*v.lock().unwrap()).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Counts>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Tags>() {
@@ -2073,7 +2073,7 @@ impl Grid {
     pub fn string(&self) -> Arc<Mutex<Option<String>>> {
         let mut s = Arc::new(Mutex::new(Some("".to_string())));
         { let __range_holder = self.0.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for row in __range_values.iter() {
-        { (*s.lock().unwrap().as_mut().unwrap()).push_str(&format!("{}{}", (*Arc::new(Mutex::new(Some((row).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>()))).lock().unwrap().as_ref().unwrap()), "/".to_string())); };
+        { let __rhs = (format!("{}{}", (*Arc::new(Mutex::new(Some((row).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>()))).lock().unwrap().as_ref().unwrap()), "/".to_string())).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } }
         return { let __owned = s.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };
     }

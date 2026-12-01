@@ -780,6 +780,14 @@ run_xfail_test() {
     run_test "tests/atomic_add_int64_deltas_goroutines"
 }
 
+@test "atomic_captured_element_pointers" {
+    run_test "tests/atomic_captured_element_pointers"
+}
+
+@test "atomic_captured_element_pointers_goroutines" {
+    run_test "tests/atomic_captured_element_pointers_goroutines"
+}
+
 @test "atomic_element_pointers_goroutines" {
     run_test "tests/atomic_element_pointers_goroutines"
 }
@@ -2434,6 +2442,22 @@ run_xfail_test() {
 
 @test "interface_basic" {
     run_test "tests/interface_basic"
+}
+
+@test "interface_compare_adapted_and_redeclared" {
+    run_test "tests/interface_compare_adapted_and_redeclared"
+}
+
+@test "interface_compare_adapted_and_redeclared_goroutines" {
+    run_test "tests/interface_compare_adapted_and_redeclared_goroutines"
+}
+
+@test "interface_compare_with_embedded_interface" {
+    run_test "tests/interface_compare_with_embedded_interface"
+}
+
+@test "interface_compare_with_embedded_interface_goroutines" {
+    run_test "tests/interface_compare_with_embedded_interface_goroutines"
 }
 
 @test "interface_embed_upcast" {
@@ -4144,6 +4168,14 @@ run_xfail_test() {
     run_test "tests/pointer_string_calls_helper"
 }
 
+@test "pointer_string_reads_pointee_again" {
+    run_test "tests/pointer_string_reads_pointee_again"
+}
+
+@test "pointer_string_reads_pointee_again_goroutines" {
+    run_test "tests/pointer_string_reads_pointee_again_goroutines"
+}
+
 @test "pointer_to_array_literals" {
     run_test "tests/pointer_to_array_literals"
 }
@@ -4836,6 +4868,14 @@ run_xfail_test() {
     run_test "tests/rust_keyword_identifiers"
 }
 
+@test "scalar_pointer_text_printed_directly" {
+    run_test "tests/scalar_pointer_text_printed_directly"
+}
+
+@test "scalar_pointer_text_printed_directly_goroutines" {
+    run_test "tests/scalar_pointer_text_printed_directly_goroutines"
+}
+
 @test "scalar_return_unwrapped" {
     run_test "tests/scalar_return_unwrapped"
 }
@@ -5486,6 +5526,14 @@ run_xfail_test() {
 
 @test "strconv_quote_empty" {
     run_test "tests/strconv_quote_empty"
+}
+
+@test "string_append_rhs_changes_variable" {
+    run_test "tests/string_append_rhs_changes_variable"
+}
+
+@test "string_append_rhs_changes_variable_goroutines" {
+    run_test "tests/string_append_rhs_changes_variable_goroutines"
 }
 
 @test "string_append_sprintf_selector_slice" {

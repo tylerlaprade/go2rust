@@ -1,0 +1,13 @@
+meter 4 of 4
+meter 4 of 4
+meter 4 of 4 meter 4 of 4
+[meter 4 of 4 meter 4 of 4]
+meter 4 of 4
+meter 4 of 4
+gauge 2 of 2
+gauge 3 of 3
+3
+fault 7 of 7 fault 7 of 7
+2 labels of 2
+false true
+<nil> <nil>
