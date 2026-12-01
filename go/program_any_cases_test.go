@@ -16,6 +16,7 @@ func TestSharedAnyRuntimeRegistryErasesCallerTypes(t *testing.T) {
 		"pub fn go_registered_any_type_name(value: &dyn Any) -> Option<&'static str>",
 		"pub fn go_registered_any_is_error(value: &dyn Any) -> bool",
 		"pub fn go_registered_any_error(value: &dyn Any) -> Option<std::rc::Rc<dyn std::error::Error>>",
+		"pub fn go_registered_any_eq(left: &dyn Any, right: &dyn Any) -> Option<bool>",
 	} {
 		if !strings.Contains(helpers, want) {
 			t.Fatalf("shared any registry missing %q:\n%s", want, helpers)
