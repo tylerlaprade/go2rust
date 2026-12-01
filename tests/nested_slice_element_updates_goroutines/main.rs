@@ -1263,6 +1263,12 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct Grid(pub Arc<Mutex<Option<Vec<Vec<i64>>>>>);
 
+impl Display for Grid {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_nested_slice(&self.0))
+    }
+}
+
 
 #[derive(Debug, Clone, Default)]
 pub struct Sheet {
