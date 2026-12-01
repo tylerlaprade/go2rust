@@ -2516,6 +2516,10 @@ run_xfail_test() {
     run_test "tests/interface_slice_nil_element"
 }
 
+@test "interface_trait_renames_by_owner_dependency" {
+    run_test "tests/interface_trait_renames_by_owner_dependency"
+}
+
 @test "interface_type_name_embedded_and_func" {
     run_test "tests/interface_type_name_embedded_and_func"
 }
@@ -2530,6 +2534,34 @@ run_xfail_test() {
 
 @test "interfaces_basic" {
     run_test "tests/interfaces_basic"
+}
+
+@test "interfaces_named_like_rust_imports" {
+    run_test "tests/interfaces_named_like_rust_imports"
+}
+
+@test "interfaces_named_like_rust_imports_adapters" {
+    run_test "tests/interfaces_named_like_rust_imports_adapters"
+}
+
+@test "interfaces_named_like_rust_imports_dependency" {
+    run_test "tests/interfaces_named_like_rust_imports_dependency"
+}
+
+@test "interfaces_named_like_rust_imports_embedded" {
+    run_test "tests/interfaces_named_like_rust_imports_embedded"
+}
+
+@test "interfaces_named_like_rust_imports_goroutines" {
+    run_test "tests/interfaces_named_like_rust_imports_goroutines"
+}
+
+@test "interfaces_named_like_rust_imports_transitive" {
+    run_test "tests/interfaces_named_like_rust_imports_transitive"
+}
+
+@test "interfaces_named_with_trailing_underscores" {
+    run_test "tests/interfaces_named_with_trailing_underscores"
 }
 
 @test "interfaces_simple" {
@@ -3206,6 +3238,10 @@ run_xfail_test() {
 
 @test "named_const_method_call" {
     run_test "tests/named_const_method_call"
+}
+
+@test "named_empty_interfaces" {
+    run_test "tests/named_empty_interfaces"
 }
 
 @test "named_float_string_bool_values" {
