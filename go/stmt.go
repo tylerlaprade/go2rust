@@ -1154,11 +1154,23 @@ func compositeLiteralEmitsBareStructValue(lit *ast.CompositeLit) bool {
 		return false
 	}
 	switch types.Unalias(typ).Underlying().(type) {
-	case *types.Struct, *types.Array:
+	case *types.Struct:
 		return true
+	case *types.Array:
+		// A defined array of a package translated from source is a newtype
+		// a variable holds in its cell, as the program's own are (#587).
+		named, isNamed := types.Unalias(typ).(*types.Named)
+		return !isNamed || !namedTypeIsSourceMapped(named)
 	default:
 		return false
 	}
+}
+
+// namedTypeIsSourceMapped reports whether named is declared in a package
+// translated from source, whose types are written as the program's own
+// are, rather than in a bridged stdlib package.
+func namedTypeIsSourceMapped(named *types.Named) bool {
+	return named != nil && named.Obj() != nil && named.Obj().Pkg() != nil && isSourceMappedPackagePath(named.Obj().Pkg().Path())
 }
 
 // compositeLiteralNeedsLocalValueWrapper reports whether a composite literal

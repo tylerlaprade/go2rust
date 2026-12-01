@@ -7595,7 +7595,7 @@ func sequenceDisplayFormatter(elem types.Type) (string, bool) {
 // this package, and false when it gives it none.
 func definedArrayDisplayFormatter(named *types.Named) (string, bool) {
 	typeInfo := GetTypeInfo()
-	if named == nil || named.Obj() == nil || typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg {
+	if named == nil || named.Obj() == nil || typeInfo == nil || typeInfo.pkg == nil || (named.Obj().Pkg() != typeInfo.pkg && !namedTypeIsSourceMapped(named)) {
 		return "", false
 	}
 	if _, nested := zeroValueForNamedOverNamedArray(named); nested {
