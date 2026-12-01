@@ -2,6 +2,7 @@ package main
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 )
 
@@ -26,27 +27,8 @@ func (pl *PackageLoader) rewriteMainMethodExpressionCalls() {
 	if pkg == nil || pkg.Types == nil || pkg.TypesInfo == nil || len(pkg.Syntax) == 0 {
 		return
 	}
-	type rewrite struct {
-		call *ast.CallExpr
-		fun  ast.Expr
-		args []ast.Expr
-	}
-	var done []rewrite
-	for _, file := range pkg.Syntax {
-		ast.Inspect(file, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			if fun, args, ok := methodExpressionCallAsMethodCall(pkg.TypesInfo, call); ok {
-				done = append(done, rewrite{call: call, fun: call.Fun, args: call.Args})
-				call.Fun = fun
-				call.Args = args
-			}
-			return true
-		})
-	}
-	if len(done) == 0 {
+	undo, ok := rewriteMethodExpressionCalls(pkg.TypesInfo, pkg.Syntax)
+	if !ok {
 		return
 	}
 	fileSet := pkg.Fset
@@ -55,14 +37,44 @@ func (pl *PackageLoader) rewriteMainMethodExpressionCalls() {
 	}
 	ti, err := NewTypeInfoWithImporter(pkg.PkgPath, pkg.Syntax, fileSet, pl.projectImporter())
 	if err != nil || ti == nil {
-		for i := len(done) - 1; i >= 0; i-- {
-			done[i].call.Fun = done[i].fun
-			done[i].call.Args = done[i].args
-		}
+		undo()
 		return
 	}
 	pkg.Types = ti.pkg
 	pkg.TypesInfo = ti.info
+}
+
+// rewriteMethodExpressionCalls writes the files' direct method-expression
+// calls as method calls. It returns a function that puts them back, and
+// whether it rewrote any; the caller type-checks the files again.
+func rewriteMethodExpressionCalls(info *types.Info, files []*ast.File) (func(), bool) {
+	type rewrite struct {
+		call *ast.CallExpr
+		fun  ast.Expr
+		args []ast.Expr
+	}
+	var done []rewrite
+	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if fun, args, ok := methodExpressionCallAsMethodCall(info, call); ok {
+				done = append(done, rewrite{call: call, fun: call.Fun, args: call.Args})
+				call.Fun = fun
+				call.Args = args
+			}
+			return true
+		})
+	}
+	undo := func() {
+		for i := len(done) - 1; i >= 0; i-- {
+			done[i].call.Fun = done[i].fun
+			done[i].call.Args = done[i].args
+		}
+	}
+	return undo, len(done) > 0
 }
 
 // methodExpressionCallAsMethodCall returns the function and the arguments
@@ -90,6 +102,15 @@ func methodExpressionCallAsMethodCall(info *types.Info, call *ast.CallExpr) (ast
 	}
 	// R.Times(pair()) passes two results; its one argument's type is a
 	// tuple, which the check above already turns away.
+	// An argument that calls or receives can reach the receiver, through a
+	// closure or a pointer, and change it. The function's lowering
+	// evaluates every argument before it reads the receiver; a method
+	// call's still reads the receiver first (docs/core_model.md).
+	for _, arg := range call.Args[1:] {
+		if argumentCallsOrReceives(info, arg) {
+			return nil, nil, false
+		}
+	}
 	var x ast.Expr = recv
 	switch recv.(type) {
 	case *ast.Ident, *ast.SelectorExpr, *ast.CallExpr, *ast.IndexExpr, *ast.IndexListExpr, *ast.ParenExpr:
@@ -98,4 +119,28 @@ func methodExpressionCallAsMethodCall(info *types.Info, call *ast.CallExpr) (ast
 	}
 	fun := &ast.SelectorExpr{X: x, Sel: &ast.Ident{NamePos: sel.Sel.NamePos, Name: sel.Sel.Name}}
 	return fun, call.Args[1:], true
+}
+
+// argumentCallsOrReceives reports whether evaluating arg calls a function or
+// receives from a channel. A conversion calls nothing, and a function
+// literal runs nothing until it is called.
+func argumentCallsOrReceives(info *types.Info, arg ast.Expr) bool {
+	found := false
+	ast.Inspect(arg, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			if tv, ok := info.Types[unwrapParens(n.Fun)]; ok && tv.IsType() {
+				return true
+			}
+			found = true
+		case *ast.UnaryExpr:
+			if n.Op == token.ARROW {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }

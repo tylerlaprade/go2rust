@@ -3292,6 +3292,14 @@ run_xfail_test() {
     run_test "tests/method_closure_receiver_capture"
 }
 
+@test "method_expression_arguments_change_receiver" {
+    run_test "tests/method_expression_arguments_change_receiver"
+}
+
+@test "method_expression_arguments_change_receiver_goroutines" {
+    run_test "tests/method_expression_arguments_change_receiver_goroutines"
+}
+
 @test "method_expression_calls" {
     run_test "tests/method_expression_calls"
 }
