@@ -273,6 +273,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Local interface values clone, store, return, compare, and work with `slices.Contains` via generated trait-object helpers | ✅ |
 | └ Interface comparisons against concrete package-global pointers | ✅ |
 | └ Interface values holding structs, arrays, defined types or pointers compare their dynamic values | ✅ |
+| └ Interface values holding a struct type declared in a function compare | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |
 | └ Interface implementations | ✅ |
