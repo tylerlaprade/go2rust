@@ -16894,6 +16894,10 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			writeBinaryWithLeftOperandFirst(out, e, ctx)
 			return
 		}
+		if binaryComparisonNeedsCallsFirst(e) {
+			writeBinaryComparisonWithCallsFirst(out, e, ctx)
+			return
+		}
 		if writeFoldedConstantComparisonOrShift(out, e) {
 			return
 		}
@@ -25048,6 +25052,13 @@ func pointerAssertionPointeeRustType(star *ast.StarExpr) string {
 		return aliasElem
 	}
 	if ident, ok := star.X.(*ast.Ident); ok {
+		// *int is a pointer to i64: a basic type's Go name is not its
+		// Rust name.
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			if basic, ok := types.Unalias(typeInfo.GetType(star.X)).(*types.Basic); ok {
+				return goTypesTypeToRust(basic)
+			}
+		}
 		return RustTypeNameForUse(ident.Name)
 	}
 	return goTypeToRustBase(star.X)
