@@ -1,0 +1,11 @@
+[package]
+name = "interface_literal_element_releases_variable_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "interface_literal_element_releases_variable_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

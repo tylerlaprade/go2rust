@@ -9949,7 +9949,12 @@ func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, el
 	} else if ident, ok := elt.(*ast.Ident); ok && ident.Name != "nil" && ident.Name != "_" && ident.Name != "true" && ident.Name != "false" {
 		if _, isRangeVar := rangeLoopVars[ident.Name]; !isRangeVar {
 			if _, isLocalConst := localConstants[ident.Name]; !isLocalConst {
-				out.WriteString("(*")
+				// The copy goes into a let of its own, so the borrow or
+				// lock of the variable ends with it. A temporary guard
+				// would last for the whole statement, and with goroutines
+				// a later element that locks the variable again, &it
+				// printed through its String, would wait forever (#564).
+				out.WriteString("{ let __element = (*")
 				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap())")
@@ -9960,6 +9965,7 @@ func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, el
 					copyCall = goValueCopyCallForType(typeInfo.GetType(ident))
 				}
 				out.WriteString(copyCall)
+				out.WriteString("; __element }")
 			} else {
 				TranspileExpression(out, elt)
 			}
