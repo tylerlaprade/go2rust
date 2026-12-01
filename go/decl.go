@@ -3270,11 +3270,28 @@ func localInterfaceHasEmbeddedInterfaces(ifaceName string) bool {
 	return interfaceTypeHasNamedEmbedded(localInterfaceTypesByName(ifaceName))
 }
 
+// goAsAnyDeclaringTrait is a trait that declares __go_as_any for interface
+// ifaceName: its own, or the first one it reaches by embedding that has no
+// embedded trait of its own.
+func goAsAnyDeclaringTrait(ifaceName string) string {
+	if roots := goAsAnyDeclaringTraits(ifaceName, localInterfaceTypesByName(ifaceName)); len(roots) > 0 {
+		return roots[0]
+	}
+	return ifaceName
+}
+
 // methodFromEmbeddedInterface reports whether the given method on the named
 // local interface is inherited from an embedded named local interface (rather
 // than declared directly in the interface body).
 func methodFromEmbeddedInterface(ifaceName, methodName string) bool {
-	iface := localInterfaceTypesByName(ifaceName)
+	return embeddedTraitHasMethod(localInterfaceTypesByName(ifaceName), methodName)
+}
+
+// embeddedTraitHasMethod reports whether an interface that iface embeds,
+// one whose trait is a supertrait of iface's, has the method. That trait
+// declares it, so iface's own trait does not, even when iface lists it
+// again: two traits declaring it would make calls to it ambiguous (E0034).
+func embeddedTraitHasMethod(iface *types.Interface, methodName string) bool {
 	if iface == nil {
 		return false
 	}
@@ -3662,7 +3679,8 @@ func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedNa
 		method := embeddedIface.Method(i)
 		if methodFromEmbeddedInterface(embeddedName, method.Name()) {
 			// The trait of the interface that declares it has it, and
-			// that trait's adapter writes it.
+			// that trait's adapter writes it, even when the interface
+			// lists it again, as Outer interface { Inner; M() } does.
 			continue
 		}
 		writeEmbeddedTraitObjectMethod(out, method)
@@ -3705,8 +3723,11 @@ func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName st
 		out.WriteString("        }\n")
 		// Values of two dynamic types are not equal, whoever holds them.
 		// The adapter's own type can implement several traits that
-		// each have __go_as_any, so it names the one it implements.
-		selfAny := rustInterfaceTraitName(embeddedName) + "::__go_as_any(self)"
+		// each have __go_as_any, so it names one that declares it among
+		// those it implements: the trait itself, or one it reaches by
+		// embedding, since a trait's path doesn't reach its supertraits'
+		// methods.
+		selfAny := rustInterfaceTraitName(goAsAnyDeclaringTrait(embeddedName)) + "::__go_as_any(self)"
 		otherAny := goAsAnyCall(goAsAnyQualifyingTraitByName(embeddedName), "other", "other")
 		out.WriteString("        if " + selfAny + ".type_id() != " + otherAny + ".type_id() {\n")
 		out.WriteString("            return false;\n")
@@ -6887,6 +6908,11 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				// Named method
 				funcType, ok := method.Type.(*ast.FuncType)
 				if !ok {
+					continue
+				}
+				if methodFromEmbeddedInterface(typeSpec.Name.Name, method.Names[0].Name) {
+					// Listed again after an embedded interface that has
+					// it: that interface's trait declares it.
 					continue
 				}
 

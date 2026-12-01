@@ -176,3 +176,127 @@ func main() {
 		t.Fatalf("the adapter compares instead of panicking:\n%s", rust)
 	}
 }
+
+// An interface that lists a method of one it embeds again leaves it to the
+// embedded interface's trait, so a call to it is not ambiguous, and two
+// such interfaces compare through the supertrait
+// (interface_compare_adapted_and_redeclared).
+func TestInterfaceListingAnEmbeddedMethodAgain(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Inner interface{ M() int }
+
+type Outer interface {
+	Inner
+	M() int
+}
+
+type v struct{ n int }
+
+func (x v) M() int { return x.n }
+
+func main() {
+	var o Outer = v{1}
+	var i Inner = v{1}
+	fmt.Println(o == i, o.M())
+}
+`)
+	outer := rust[strings.Index(rust, "pub trait Outer"):]
+	outer = outer[:strings.Index(outer, "\n}\n")]
+	if strings.Contains(outer, "fn m(") {
+		t.Fatalf("Outer's trait declares Inner's m again:\n%s", outer)
+	}
+	impl := rust[strings.Index(rust, "impl Outer for v {"):]
+	impl = impl[:strings.Index(impl, "\n}\n")]
+	if strings.Contains(impl, "fn m(") {
+		t.Fatalf("impl Outer for v writes Inner's m:\n%s", impl)
+	}
+	if !strings.Contains(rust, "(Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide)") {
+		t.Fatalf("o == i compares as Inner:\n%s", rust)
+	}
+}
+
+// The adapter to an interface that embeds two others names a trait that
+// declares __go_as_any, and *p of a pointer to an interface is compared
+// through the handle p points to.
+func TestAdapterToAJoinedInterfaceAndADereferencedOperand(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type A interface{ Fa() int }
+
+type B interface{ Fb() int }
+
+type Joined interface {
+	A
+	B
+}
+
+type Both interface {
+	Fa() int
+	Fb() int
+	W() int
+}
+
+type j struct{ n int }
+
+func (x j) Fa() int { return x.n }
+func (x j) Fb() int { return x.n }
+func (x j) W() int  { return 0 }
+
+func main() {
+	var both Both = j{1}
+	var x Joined = both
+	var y Joined = j{1}
+	p := &x
+	fmt.Println(x == y, *p == y)
+}
+`)
+	for _, want := range []string{
+		"if A::__go_as_any(self).type_id() != ",
+		"let __left_holder = p.clone();",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, "Joined::__go_as_any(self)") {
+		t.Fatalf("Joined's path does not reach __go_as_any:\n%s", rust)
+	}
+}
+
+// A comparison of Inner reaches the equality of an interface adapted to
+// it, which must panic for an uncomparable dynamic type too.
+func TestAdaptedInterfaceEqualityPanicsForAnUncomparableType(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Inner interface{ A() int }
+
+type Wide interface {
+	A() int
+	W() int
+}
+
+type V struct{ S []int }
+
+func (x V) A() int { return len(x.S) }
+func (x V) W() int { return 0 }
+
+func main() {
+	w := Wide(V{})
+	var a Inner = w
+	var b Inner = w
+	fmt.Println(a == b)
+}
+`)
+	impl := rust[strings.Index(rust, "impl Wide for V {"):]
+	impl = impl[:strings.Index(impl, "\n}\n")]
+	if !strings.Contains(impl, `panic!("interface comparison with uncomparable dynamic type")`) {
+		t.Fatalf("V's Wide equality panics:\n%s", impl)
+	}
+}

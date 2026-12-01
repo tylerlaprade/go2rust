@@ -2436,6 +2436,14 @@ run_xfail_test() {
     run_test "tests/interface_basic"
 }
 
+@test "interface_compare_adapted_and_redeclared" {
+    run_test "tests/interface_compare_adapted_and_redeclared"
+}
+
+@test "interface_compare_adapted_and_redeclared_goroutines" {
+    run_test "tests/interface_compare_adapted_and_redeclared_goroutines"
+}
+
 @test "interface_compare_with_embedded_interface" {
     run_test "tests/interface_compare_with_embedded_interface"
 }

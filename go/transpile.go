@@ -1013,6 +1013,40 @@ func mapKeyTypeFromMapType(typeInfo *TypeInfo, mapType *ast.MapType) types.Type 
 	return typeInfo.GetType(mapType.Key)
 }
 
+// withAssignableLocalInterfaces adds to the local interfaces compared with
+// == and != each local interface whose values can be put in one of them. A
+// comparison of the wider one compares such a value through its own
+// interface's equality, by an adapter or a supertrait, so that equality
+// must panic for an uncomparable dynamic type too.
+func withAssignableLocalInterfaces(compared map[string]bool) map[string]bool {
+	typeInfo := GetTypeInfo()
+	if len(compared) == 0 || typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
+		return compared
+	}
+	scope := typeInfo.pkg.Scope()
+	widened := make(map[string]bool, len(compared))
+	for name := range compared {
+		widened[name] = true
+	}
+	for _, name := range scope.Names() {
+		if widened[name] {
+			continue
+		}
+		source, _ := localInterfaceNamedTypeByName(name)
+		if source == nil {
+			continue
+		}
+		for target := range compared {
+			targetNamed, _ := localInterfaceNamedTypeByName(target)
+			if targetNamed != nil && types.AssignableTo(source, targetNamed) {
+				widened[name] = true
+				break
+			}
+		}
+	}
+	return widened
+}
+
 func collectLocalInterfaceEqualityTypes(file *ast.File) map[string]bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
@@ -2491,7 +2525,8 @@ func typeAliasSkipsLocalImpl(typeName string) bool {
 }
 
 // explicitInterfaceMethods are the methods an interface's own trait
-// declares: its explicit methods, and those of an embedded interface from a
+// declares: its explicit methods but those an embedded trait declares, and
+// those of an embedded interface from a
 // stub-backed package, whose interface is a struct and no supertrait
 // (writeStubEmbeddedInterfaceMethods).
 func explicitInterfaceMethods(iface *types.Interface) []*types.Func {
@@ -2501,8 +2536,14 @@ func explicitInterfaceMethods(iface *types.Interface) []*types.Func {
 	methods := make([]*types.Func, 0, iface.NumExplicitMethods())
 	seen := map[string]bool{}
 	for i := 0; i < iface.NumExplicitMethods(); i++ {
-		methods = append(methods, iface.ExplicitMethod(i))
-		seen[iface.ExplicitMethod(i).Name()] = true
+		method := iface.ExplicitMethod(i)
+		if embeddedTraitHasMethod(iface, method.Name()) {
+			// Listed again after an embedded interface that has it: that
+			// interface's trait declares it.
+			continue
+		}
+		methods = append(methods, method)
+		seen[method.Name()] = true
 	}
 	for i := 0; i < iface.NumEmbeddeds(); i++ {
 		named, ok := types.Unalias(iface.EmbeddedType(i)).(*types.Named)
@@ -4403,7 +4444,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 			currentContext.Package.LocalInterfaceMapKeyTypes[name] = true
 		}
 	}
-	localInterfaceEqualityTypes = fileAnalysis.localInterfaceEqualityTypes
+	localInterfaceEqualityTypes = withAssignableLocalInterfaces(fileAnalysis.localInterfaceEqualityTypes)
 	anonymousInterfaceAssertionTraits = make(map[string]anonymousInterfaceAssertionTrait)
 	defer func() {
 		comparableStructTypes = prevComparableStructTypes

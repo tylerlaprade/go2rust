@@ -7781,6 +7781,18 @@ func writeLocalInterfaceReferenceBinding(out *strings.Builder, name string, expr
 	return false
 }
 
+// writeInterfaceOperandHandle writes a clone of the handle of an
+// interface-valued operand: a variable's or a field's cell, or for *p, the
+// cell p points to, where the interface is.
+func writeInterfaceOperandHandle(out *strings.Builder, expr ast.Expr) {
+	if _, _, ok := pointerDerefLocalInterfaceExpr(expr); ok {
+		writePointerDerefLocalInterfaceHandleClone(out, expr, nil)
+		return
+	}
+	TranspileExpressionContext(out, expr, LValue)
+	out.WriteString(".clone()")
+}
+
 func writeLocalInterfaceEquality(out *strings.Builder, left ast.Expr, right ast.Expr, op token.Token) bool {
 	if op != token.EQL && op != token.NEQ {
 		return false
@@ -7830,6 +7842,17 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 		return false
 	}
 	leftToRight, rightToLeft := types.AssignableTo(leftType, rightType), types.AssignableTo(rightType, leftType)
+	if leftToRight && rightToLeft && leftName != rightName {
+		// Two interfaces with the same methods, one embedding the other
+		// as Outer interface { Inner; M() } does, compare as the embedded
+		// one, whose trait is the other's supertrait.
+		switch {
+		case localInterfaceCanRustTraitUpcast(leftName, rightName):
+			rightToLeft = false
+		case localInterfaceCanRustTraitUpcast(rightName, leftName):
+			leftToRight = false
+		}
+	}
 	if leftToRight == rightToLeft {
 		// The same interface, or two that compare as either one, are
 		// compared by interfaceEqualityKinds; Go rejects the others.
@@ -7860,8 +7883,8 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 			return
 		}
 		out.WriteString("let " + name + "_holder = ")
-		TranspileExpressionContext(out, expr, LValue)
-		out.WriteString(".clone(); ")
+		writeInterfaceOperandHandle(out, expr)
+		out.WriteString("; ")
 	}
 	borrowOperand := func(name string, expr ast.Expr, ifaceName string, box bool) {
 		if isBareLocalInterfaceValue(expr) {
@@ -7954,8 +7977,7 @@ func writeInterfaceEqualityOptionBinding(out *strings.Builder, name string, expr
 	out.WriteString(name)
 	out.WriteString("_holder = ")
 	if kind == interfaceEqualityOperandInterface {
-		TranspileExpressionContext(out, expr, LValue)
-		out.WriteString(".clone()")
+		writeInterfaceOperandHandle(out, expr)
 	} else {
 		writePointerConcreteInterfaceHandle(out, expr)
 	}
