@@ -205,9 +205,17 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 		if pkg != nil {
 			renameShadowingNilBindings(pkg.TypesInfo, pkg.Syntax)
 			renameLocalConstantsBoundAgain(pkg.TypesInfo, pkg.Syntax)
+			unparenTypeDeclarations(pkg.Syntax)
 		}
 	}
 	pl.monomorphizeMainPackage()
+	// The packages the stdlib generic copies import are collected there,
+	// after the loop above.
+	for _, pkg := range pl.allPackages {
+		if pkg != nil {
+			unparenTypeDeclarations(pkg.Syntax)
+		}
+	}
 	pl.rewriteMainGoSyntaxVerbs()
 	pl.rewriteMainPointerSlots()
 	pl.boxCapturedReboundVariables()
