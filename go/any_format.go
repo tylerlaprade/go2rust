@@ -42,6 +42,9 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			return anyFormatArm{expr: `format!("{}", v)`}, true
 		}
 	case *types.Pointer:
+		if arm, ok := anyFormatScalarPointerArm(t); ok {
+			return arm, true
+		}
 		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeHasGoStringMethod(t.Elem()) {
 			// A pointer to a named slice, array or map with a
 			// value-receiver String method prints through the method, as
@@ -52,6 +55,22 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			WriteBorrowMethod(&expr, false)
 			expr.WriteString(`).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`)
 			return anyFormatArm{expr: expr.String(), text: true}, true
+		}
+		if elemNamed, ok := types.Unalias(t.Elem()).(*types.Named); ok && anyFormatTypeIsLocalNamedCollection(elemNamed) && namedCollectionHasGeneratedDisplay(elemNamed) && !typeHasGoStringMethod(t) && !isConcreteGoErrorValue(t) {
+			// A pointer to a named slice, array or map prints as & and
+			// the collection, as a pointer to a struct does; inside
+			// another value, as its address (#520). The collection is
+			// printed from a copy, with the cell's lock released, since
+			// an element's String can read it again through the pointer.
+			var expr strings.Builder
+			if NeedsConcurrentWrapper() {
+				expr.WriteString("go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v")
+			} else {
+				expr.WriteString("go_format_any_pointer(nested, Rc::as_ptr(v) as *const (), || v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v")
+			}
+			WriteBorrowMethod(&expr, false)
+			expr.WriteString(`).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })`)
+			return anyFormatArm{expr: expr.String(), needsFormatPointer: true}, true
 		}
 		if anyFormatTypeIsLocalStruct(t.Elem()) {
 			var expr strings.Builder
@@ -266,4 +285,110 @@ func anyFormatElemImplementsDisplay(typ types.Type) bool {
 func anyFormatKeyIsOrderedBasic(typ types.Type) bool {
 	basic, ok := types.Unalias(typ).(*types.Basic)
 	return ok && basic.Info()&(types.IsBoolean|types.IsInteger|types.IsString) != 0 && basic.Info()&types.IsUntyped == 0
+}
+
+// anyFormatScalarPointerArm prints a pointer to a number, a string or a
+// bool, or to a type defined as one, as fmt does: as its address, or <nil>,
+// at any depth, since fmt expands only a pointer to a struct, an array, a
+// slice or a map. A pointer whose method set has String or Error prints
+// through that method, as the pointee does (#520).
+func anyFormatScalarPointerArm(ptr *types.Pointer) (anyFormatArm, bool) {
+	elem := types.Unalias(ptr.Elem())
+	switch e := elem.(type) {
+	case *types.Basic:
+		if e.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) == 0 {
+			return anyFormatArm{}, false
+		}
+	case *types.Named:
+		if !anyFormatTypeIsLocalNamedBasic(e) {
+			return anyFormatArm{}, false
+		}
+	default:
+		return anyFormatArm{}, false
+	}
+	var expr strings.Builder
+	if method := scalarPointerTextMethod(ptr); method != nil {
+		writeScalarPointerTextMethodCall(&expr, method)
+		return anyFormatArm{expr: expr.String(), text: true}, true
+	}
+	// The cell a nil pointer holds is empty. One that is locked, as by an
+	// expansion that reached it, holds a value.
+	if NeedsConcurrentWrapper() {
+		expr.WriteString(`if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }`)
+	} else {
+		expr.WriteString(`if v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Rc::as_ptr(v)) }`)
+	}
+	return anyFormatArm{expr: expr.String()}, true
+}
+
+// writeScalarPointerTextMethodCall prints a pointer to a defined scalar
+// through its Error or String method, as fmt does. No lock of the pointee's
+// cell is held while the method runs, since the method can read the pointee
+// again through another pointer:
+//   - A method written for a nil receiver, one that compares it with nil,
+//     is called through its nil-receiver helper with the pointer itself.
+//   - A pointer-receiver method runs on a copy of the pointee that shares
+//     its storage, so a write through the receiver reaches the variable. One
+//     that has no name for its receiver runs for a nil pointer too, on a
+//     zero value it cannot read.
+//   - A value-receiver method runs on a copy of the value.
+//
+// The method is the one fmt chooses, Error before String, called directly.
+//
+// Otherwise a nil pointer prints <nil>, as fmt prints it when the method
+// panics on the nil receiver.
+func writeScalarPointerTextMethodCall(expr *strings.Builder, method *types.Func) {
+	if methodHasPointerReceiver(method) && nilAwareMethodHelpers[methodOverrideKey(method)] {
+		expr.WriteString("(*")
+		expr.WriteString(nilPointerReceiverMethodHelperName(method))
+		expr.WriteString("(v.clone())")
+		WriteBorrowMethod(expr, false)
+		expr.WriteString(".as_ref().unwrap()).clone()")
+		return
+	}
+	expr.WriteString("{ let __pointee = (*v")
+	WriteBorrowMethod(expr, false)
+	// The method is called directly, not through the newtype's Display,
+	// which calls String before Error and calls it on a clone.
+	call := func(receiver string) string {
+		var text strings.Builder
+		text.WriteString("(*" + receiver + "." + rustMethodNameForTypesFunc(method) + "()")
+		WriteBorrowMethod(&text, false)
+		text.WriteString(".as_ref().unwrap()).clone()")
+		return text.String()
+	}
+	if !methodHasPointerReceiver(method) {
+		expr.WriteString(").clone(); match __pointee { Some(mut __receiver) => " + call("__receiver") + `, None => "<nil>".to_string() } }`)
+		return
+	}
+	// The newtype's clone has storage of its own; the copy takes the
+	// pointee's.
+	expr.WriteString(").as_ref().map(|__n| { let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); ")
+	if name := method.Type().(*types.Signature).Recv().Name(); name == "" || name == "_" {
+		expr.WriteString("let mut __receiver = __pointee.unwrap_or_default(); " + call("__receiver") + " }")
+		return
+	}
+	expr.WriteString("match __pointee { Some(mut __receiver) => " + call("__receiver") + `, None => "<nil>".to_string() } }`)
+}
+
+// scalarPointerTextMethod is the method fmt prints ptr through: its Error,
+// or else its String, or nil when it has neither with fmt's signature.
+func scalarPointerTextMethod(ptr *types.Pointer) *types.Func {
+	methods := types.NewMethodSet(ptr)
+	for _, name := range []string{"Error", "String"} {
+		selection := methods.Lookup(nil, name)
+		if selection == nil {
+			continue
+		}
+		method, ok := selection.Obj().(*types.Func)
+		if !ok {
+			continue
+		}
+		// fmt asks for error and fmt.Stringer, whose methods return
+		// string itself: Error() int or String() Label is neither.
+		if sig, ok := method.Type().(*types.Signature); ok && sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Typ[types.String]) {
+			return method
+		}
+	}
+	return nil
 }

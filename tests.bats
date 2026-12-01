@@ -4160,6 +4160,14 @@ run_xfail_test() {
     run_test "tests/pointers_simple"
 }
 
+@test "pointers_to_scalars_in_interfaces" {
+    run_test "tests/pointers_to_scalars_in_interfaces"
+}
+
+@test "pointers_to_scalars_in_interfaces_goroutines" {
+    run_test "tests/pointers_to_scalars_in_interfaces_goroutines"
+}
+
 @test "positional_struct_nil_slice_field" {
     run_test "tests/positional_struct_nil_slice_field"
 }

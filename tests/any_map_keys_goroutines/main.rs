@@ -135,6 +135,8 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         format_map(v)
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<i64>>>>>() {
         format_slice(v)
+    } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<i64>>>>() {
+        if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }
     } else if let Some(v) = value.downcast_ref::<Bag>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Count>() {
