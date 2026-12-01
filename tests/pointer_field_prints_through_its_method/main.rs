@@ -780,17 +780,32 @@ where
 
 
 // A slice of pointers whose element type's String has a pointer receiver:
-// each pointee prints as text gives it, from a copy (#467).
+// each pointee prints as text gives it, from a copy (#467). The pointers
+// are copied out first, and the slice's lock released, since String can
+// read the slice again.
 fn format_slice_wrapped_text<T, C>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
 where
     C: AsRef<[Rc<RefCell<Option<T>>>]>,
     T: Clone,
 {
-    let guard = slice.borrow();
-    if let Some(ref s) = *guard {
-        format_slice_wrapped_text_values(s.as_ref(), text)
-    } else {
-        "[]".to_string()
+    let __elems: Option<std::vec::Vec<Rc<RefCell<Option<T>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    match __elems {
+        Some(s) => format_slice_wrapped_text_values(&s, text),
+        None => "[]".to_string(),
+    }
+}
+
+// A slice of slices of such pointers, [][]*T, row by row.
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Clone,
+{
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Rc<RefCell<Option<T>>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    match __rows {
+        Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
+        None => "[]".to_string(),
     }
 }
 
@@ -1247,7 +1262,7 @@ impl Default for Panel {
 impl std::fmt::Display for Panel {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_plus = f.alternate();
-        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_guard = self.by_name.borrow(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.borrow()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Gauge::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_holder = &(self.by_name); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.borrow()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Gauge::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_text(&self.list, Gauge::__go_pointer_text)));
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_text(&self.pair, Gauge::__go_pointer_text)));
         if __go_plus {

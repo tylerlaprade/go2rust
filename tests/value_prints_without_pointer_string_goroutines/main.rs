@@ -769,17 +769,32 @@ where
 
 
 // A slice of pointers whose element type's String has a pointer receiver:
-// each pointee prints as text gives it, from a copy (#467).
+// each pointee prints as text gives it, from a copy (#467). The pointers
+// are copied out first, and the slice's lock released, since String can
+// read the slice again.
 fn format_slice_wrapped_text<T, C>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
 where
     C: AsRef<[Arc<Mutex<Option<T>>>]>,
     T: Clone,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
-        format_slice_wrapped_text_values(s.as_ref(), text)
-    } else {
-        "[]".to_string()
+    let __elems: Option<std::vec::Vec<Arc<Mutex<Option<T>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    match __elems {
+        Some(s) => format_slice_wrapped_text_values(&s, text),
+        None => "[]".to_string(),
+    }
+}
+
+// A slice of slices of such pointers, [][]*T, row by row.
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[Arc<Mutex<Option<T>>>]>,
+    T: Clone,
+{
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Arc<Mutex<Option<T>>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    match __rows {
+        Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
+        None => "[]".to_string(),
     }
 }
 
@@ -2107,21 +2122,24 @@ impl fmt_Stringer {
     }
     /// A pointer whose element type has a String method. The text comes
     /// from a copy of the pointee taken with the cell's lock released, since
-    /// String can read it again through another pointer.
+    /// String can read it again through another pointer. A nil one prints
+    /// <nil>, as fmt prints a nil pointer whose String panics.
     pub fn __go_from_display_cell<T: std::fmt::Display + Send + Sync + 'static + Clone>(cell: Arc<Mutex<Option<T>>>) -> Self {
         let text = cell.clone();
         let boxed = cell.clone();
         let __into_any: Arc<dyn Fn() -> Box<dyn std::any::Any + Send + Sync> + Send + Sync> = Arc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any + Send + Sync>);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Arc::new(cell), __go_text: Some(Arc::new(move || { let __pointee = (*text.lock().unwrap()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Arc::new(cell), __go_text: Some(Arc::new(move || { let __pointee = (*text.lock().unwrap()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_else(|| "<nil>".to_string()) })), __go_box: Some(__into_any) }
     }
     /// A pointer whose element type's String has a pointer receiver, so
     /// that the element's Display prints its value: the text is text of a
     /// copy of the pointee (#467).
-    pub fn __go_from_text_cell<T: std::fmt::Display + Send + Sync + 'static + Clone>(cell: Arc<Mutex<Option<T>>>, text: fn(&T) -> String) -> Self {
+    /// A nil one prints <nil>, as fmt prints a nil pointer whose String
+    /// panics.
+    pub fn __go_from_text_cell<T: 'static + Send + Sync + Clone>(cell: Arc<Mutex<Option<T>>>, text: fn(&T) -> String) -> Self {
         let __text_cell = cell.clone();
         let boxed = cell.clone();
         let __into_any: Arc<dyn Fn() -> Box<dyn std::any::Any + Send + Sync> + Send + Sync> = Arc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any + Send + Sync>);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Arc::new(cell), __go_text: Some(Arc::new(move || { let __pointee = (*__text_cell.lock().unwrap()).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_default() })), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Arc::new(cell), __go_text: Some(Arc::new(move || { let __pointee = (*__text_cell.lock().unwrap()).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_else(|| "<nil>".to_string()) })), __go_box: Some(__into_any) }
     }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.
@@ -3073,7 +3091,7 @@ fn main() {
     println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", format!("{}", { let __v = (*it.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", { let __text = match { let __pointee = (*it.clone().lock().unwrap()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text })))).lock().unwrap().as_ref().unwrap())));
 
     let mut byName = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Item>>>>::from([("a".to_string(), it.clone().clone())]))));
-    println!("{} {}", format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_guard = byName.lock().unwrap(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.lock().unwrap()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Item::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }), format!("{}", format_slice(&Arc::new(Mutex::new(Some(vec![pair { i: Arc::new(Mutex::new(Some({ let __arg_holder = it.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() }]))))));
+    println!("{} {}", format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_holder = &(byName); let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.lock().unwrap()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Item::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }), format!("{}", format_slice(&Arc::new(Mutex::new(Some(vec![pair { i: Arc::new(Mutex::new(Some({ let __arg_holder = it.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() }]))))));
     let mut vals = Arc::new(Mutex::new(Some(vec![Box::new({ let __element = (*it.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __element }) as Box<dyn Any + Send + Sync>, Box::new(it.clone().clone()) as Box<dyn Any + Send + Sync>])));
     println!("{} {}", go_format_plus(false, || format!("{}", format_any_slice(&vals))), format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", format_slice_wrapped_text(&ptrs, Item::__go_pointer_text))))).lock().unwrap().as_ref().unwrap())));
     let mut x: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(it.clone().clone()) as Box<dyn Any + Send + Sync>)));

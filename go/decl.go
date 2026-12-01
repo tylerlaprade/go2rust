@@ -214,8 +214,13 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				// pointer receiver prints each through String, which the
 				// element's Display doesn't call (#467).
 				ptrSliceText := ""
-				if typeInfo := GetTypeInfo(); ptrSlice && typeInfo != nil && ast.IsExported(name.Name) {
-					ptrSliceText = pointerOnlyStringSequenceTextFn(typeInfo.GetType(field.Type))
+				if typeInfo := GetTypeInfo(); (ptrSlice || nestedSliceWrapped) && typeInfo != nil && ast.IsExported(name.Name) {
+					fieldType := typeInfo.GetType(field.Type)
+					if nestedSliceWrapped {
+						// [][]*T: the rows' elements.
+						fieldType = sequenceElemType(fieldType)
+					}
+					ptrSliceText = pointerOnlyStringSequenceTextFn(fieldType)
 				}
 				fields = append(fields, fieldEntry{
 					pointerText:               pointerText,
@@ -341,6 +346,13 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString(")")
 		} else if f.zeroLenArray {
 			out.WriteString("\"[]\"")
+		} else if f.nestedSliceWrapped && f.ptrSliceText != "" {
+			NeedFormatSliceWrappedStringer()
+			out.WriteString("format_nested_slice_wrapped_text(&self.")
+			out.WriteString(f.name)
+			out.WriteString(", ")
+			out.WriteString(f.ptrSliceText)
+			out.WriteString(")")
 		} else if f.nestedSliceWrapped {
 			NeedFormatNestedSliceWrapped()
 			out.WriteString("format_nested_slice_wrapped(&self.")
@@ -1058,9 +1070,26 @@ func namedTypeStringIsPointerOnly(typeName string) bool {
 	return !typeHasGoStringMethod(obj.Type()) && typeIsFmtStringer(types.NewPointer(obj.Type()))
 }
 
+// sequenceElemType is the element type of a slice or array type, or nil.
+func sequenceElemType(typ types.Type) types.Type {
+	if typ == nil {
+		return nil
+	}
+	switch seq := types.Unalias(typ).Underlying().(type) {
+	case *types.Slice:
+		return seq.Elem()
+	case *types.Array:
+		return seq.Elem()
+	}
+	return nil
+}
+
 // pointerOnlyStringSequenceTextFn returns T::__go_pointer_text for a slice
 // or array of *T whose String has a pointer receiver, and "" otherwise.
 func pointerOnlyStringSequenceTextFn(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
 	var elem types.Type
 	switch seq := types.Unalias(typ).Underlying().(type) {
 	case *types.Slice:

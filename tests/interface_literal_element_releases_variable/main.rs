@@ -1001,21 +1001,24 @@ impl fmt_Stringer {
     }
     /// A pointer whose element type has a String method. The text comes
     /// from a copy of the pointee taken with the cell's lock released, since
-    /// String can read it again through another pointer.
+    /// String can read it again through another pointer. A nil one prints
+    /// <nil>, as fmt prints a nil pointer whose String panics.
     pub fn __go_from_display_cell<T: std::fmt::Display + 'static + Clone>(cell: Rc<RefCell<Option<T>>>) -> Self {
         let text = cell.clone();
         let boxed = cell.clone();
         let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any>);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*text.borrow()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*text.borrow()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_else(|| "<nil>".to_string()) })), __go_box: Some(__into_any) }
     }
     /// A pointer whose element type's String has a pointer receiver, so
     /// that the element's Display prints its value: the text is text of a
     /// copy of the pointee (#467).
-    pub fn __go_from_text_cell<T: std::fmt::Display + 'static + Clone>(cell: Rc<RefCell<Option<T>>>, text: fn(&T) -> String) -> Self {
+    /// A nil one prints <nil>, as fmt prints a nil pointer whose String
+    /// panics.
+    pub fn __go_from_text_cell<T: 'static + Clone>(cell: Rc<RefCell<Option<T>>>, text: fn(&T) -> String) -> Self {
         let __text_cell = cell.clone();
         let boxed = cell.clone();
         let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any>);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*__text_cell.borrow()).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_default() })), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*__text_cell.borrow()).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_else(|| "<nil>".to_string()) })), __go_box: Some(__into_any) }
     }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.

@@ -1006,8 +1006,12 @@ func writeMapDisplayForType(out *strings.Builder, mapType types.Type, writeHandl
 				// from a copy of the pointee, though the element's
 				// Display prints its value (#467). The entries are copied
 				// out first, as format_map copies them.
-				out.WriteString("{ let __map_items: Option<Vec<(_, _)>> = { let __map_guard = ")
+				// The handle is bound first, by reference: a package-level
+				// map's is a clone, which the guard can't outlive, and a
+				// field's is a place, which can't be moved out of.
+				out.WriteString("{ let __map_items: Option<Vec<(_, _)>> = { let __map_holder = &(")
 				writeHandle()
+				out.WriteString("); let __map_guard = __map_holder")
 				WriteBorrowMethod(out, false)
 				out.WriteString("; __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!(\"map[{}]\", __items.iter().map(|(__k, __v)| { let __value = (*__v")
 				WriteBorrowMethod(out, false)
@@ -3171,9 +3175,20 @@ func writeMapWithArrayKeysDisplayOf(out *strings.Builder, mapType types.Type, wr
 		WriteBorrowMethod(out, false)
 		out.WriteString("; __value_guard.as_ref().map(|__value| format_any_nested(__value.as_ref())).unwrap_or_else(|| \"<nil>\".to_string()) } None => \"<nil>\".to_string() }; ")
 	} else {
+		// A pointer whose element type's String has a pointer receiver
+		// prints through String, which the element's Display doesn't call
+		// (#467).
+		valueText := "go_display_value(__value)"
+		if m, ok := types.Unalias(mapType).Underlying().(*types.Map); ok {
+			if ptr, ok := types.Unalias(m.Elem()).(*types.Pointer); ok && !isConcreteGoErrorValue(ptr) {
+				if textFn, ok := pointerOnlyStringTextFn(ptr); ok {
+					valueText = textFn + "(__value)"
+				}
+			}
+		}
 		out.WriteString("let __value_copy = { let __value_guard = __value")
 		WriteBorrowMethod(out, false)
-		out.WriteString("; __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| go_display_value(__value)).unwrap_or_else(|| \"<nil>\".to_string()); ")
+		out.WriteString("; __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| " + valueText + ").unwrap_or_else(|| \"<nil>\".to_string()); ")
 	}
 	out.WriteString("format!(\"{}:{}\", " + mapArrayKeyText(mapType, "__key") + ", __value_text) }).collect::<Vec<_>>().join(\" \")), None => \"map[]\".to_string() } }")
 }
@@ -8993,17 +9008,32 @@ where
 			out.WriteString(`
 
 // A slice of pointers whose element type's String has a pointer receiver:
-// each pointee prints as text gives it, from a copy (#467).
+// each pointee prints as text gives it, from a copy (#467). The pointers
+// are copied out first, and the slice's lock released, since String can
+// read the slice again.
 fn format_slice_wrapped_text<T, C>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
 where
     C: AsRef<[Arc<Mutex<Option<T>>>]>,
     T: Clone,
 {
-    let guard = slice.lock().unwrap();
-    if let Some(ref s) = *guard {
-        format_slice_wrapped_text_values(s.as_ref(), text)
-    } else {
-        "[]".to_string()
+    let __elems: Option<std::vec::Vec<Arc<Mutex<Option<T>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    match __elems {
+        Some(s) => format_slice_wrapped_text_values(&s, text),
+        None => "[]".to_string(),
+    }
+}
+
+// A slice of slices of such pointers, [][]*T, row by row.
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[Arc<Mutex<Option<T>>>]>,
+    T: Clone,
+{
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Arc<Mutex<Option<T>>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    match __rows {
+        Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
+        None => "[]".to_string(),
     }
 }
 
@@ -9113,17 +9143,32 @@ where
 			out.WriteString(`
 
 // A slice of pointers whose element type's String has a pointer receiver:
-// each pointee prints as text gives it, from a copy (#467).
+// each pointee prints as text gives it, from a copy (#467). The pointers
+// are copied out first, and the slice's lock released, since String can
+// read the slice again.
 fn format_slice_wrapped_text<T, C>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
 where
     C: AsRef<[Rc<RefCell<Option<T>>>]>,
     T: Clone,
 {
-    let guard = slice.borrow();
-    if let Some(ref s) = *guard {
-        format_slice_wrapped_text_values(s.as_ref(), text)
-    } else {
-        "[]".to_string()
+    let __elems: Option<std::vec::Vec<Rc<RefCell<Option<T>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    match __elems {
+        Some(s) => format_slice_wrapped_text_values(&s, text),
+        None => "[]".to_string(),
+    }
+}
+
+// A slice of slices of such pointers, [][]*T, row by row.
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Clone,
+{
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Rc<RefCell<Option<T>>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    match __rows {
+        Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
+        None => "[]".to_string(),
     }
 }
 

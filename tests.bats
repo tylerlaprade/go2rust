@@ -4216,6 +4216,14 @@ run_xfail_test() {
     run_test "tests/pointer_only_string_from_dependency_goroutines"
 }
 
+@test "pointer_only_string_in_collections" {
+    run_test "tests/pointer_only_string_in_collections"
+}
+
+@test "pointer_only_string_in_collections_goroutines" {
+    run_test "tests/pointer_only_string_in_collections_goroutines"
+}
+
 @test "pointer_package_global" {
     run_test "tests/pointer_package_global"
 }

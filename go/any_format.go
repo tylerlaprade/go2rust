@@ -45,7 +45,9 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 		if arm, ok := anyFormatScalarPointerArm(t); ok {
 			return arm, true
 		}
-		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeHasGoStringMethod(t) && !isConcreteGoErrorValue(t) {
+		// fmt calls String only when it returns string itself: a String
+		// that returns a defined string type is no fmt.Stringer.
+		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeIsFmtStringer(t) && !isConcreteGoErrorValue(t) {
 			// A pointer to a named slice, array or map with a String
 			// method prints through the method; fmt prints a nil one as
 			// <nil>, since the method cannot be called on it. A
@@ -55,7 +57,7 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			writeCopiedPointeeMatch(&expr, "v", pointeeTextExpr(t.Elem(), "__pointee"))
 			return anyFormatArm{expr: expr.String(), text: true}, true
 		}
-		if elemNamed, ok := types.Unalias(t.Elem()).(*types.Named); ok && anyFormatTypeIsLocalNamedCollection(elemNamed) && namedCollectionHasGeneratedDisplay(elemNamed) && !typeHasGoStringMethod(t) && !isConcreteGoErrorValue(t) {
+		if elemNamed, ok := types.Unalias(t.Elem()).(*types.Named); ok && anyFormatTypeIsLocalNamedCollection(elemNamed) && namedCollectionHasGeneratedDisplay(elemNamed) && !typeIsFmtStringer(t) && !isConcreteGoErrorValue(t) {
 			// A pointer to a named slice, array or map prints as & and
 			// the collection, as a pointer to a struct does; inside
 			// another value, as its address (#520). The collection is
@@ -69,7 +71,7 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 		}
 		if anyFormatTypeIsLocalStruct(t.Elem()) {
 			var expr strings.Builder
-			if typeHasGoStringMethod(t) || isConcreteGoErrorValue(t) {
+			if typeIsFmtStringer(t) || isConcreteGoErrorValue(t) {
 				// Go prints a pointer that has a String or Error method
 				// through that method, wherever the pointer sits. The
 				// pointee's Display calls the method, or for a

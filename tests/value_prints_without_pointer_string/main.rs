@@ -769,17 +769,32 @@ where
 
 
 // A slice of pointers whose element type's String has a pointer receiver:
-// each pointee prints as text gives it, from a copy (#467).
+// each pointee prints as text gives it, from a copy (#467). The pointers
+// are copied out first, and the slice's lock released, since String can
+// read the slice again.
 fn format_slice_wrapped_text<T, C>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
 where
     C: AsRef<[Rc<RefCell<Option<T>>>]>,
     T: Clone,
 {
-    let guard = slice.borrow();
-    if let Some(ref s) = *guard {
-        format_slice_wrapped_text_values(s.as_ref(), text)
-    } else {
-        "[]".to_string()
+    let __elems: Option<std::vec::Vec<Rc<RefCell<Option<T>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    match __elems {
+        Some(s) => format_slice_wrapped_text_values(&s, text),
+        None => "[]".to_string(),
+    }
+}
+
+// A slice of slices of such pointers, [][]*T, row by row.
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Clone,
+{
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Rc<RefCell<Option<T>>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    match __rows {
+        Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
+        None => "[]".to_string(),
     }
 }
 
@@ -1626,21 +1641,24 @@ impl fmt_Stringer {
     }
     /// A pointer whose element type has a String method. The text comes
     /// from a copy of the pointee taken with the cell's lock released, since
-    /// String can read it again through another pointer.
+    /// String can read it again through another pointer. A nil one prints
+    /// <nil>, as fmt prints a nil pointer whose String panics.
     pub fn __go_from_display_cell<T: std::fmt::Display + 'static + Clone>(cell: Rc<RefCell<Option<T>>>) -> Self {
         let text = cell.clone();
         let boxed = cell.clone();
         let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any>);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*text.borrow()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*text.borrow()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_else(|| "<nil>".to_string()) })), __go_box: Some(__into_any) }
     }
     /// A pointer whose element type's String has a pointer receiver, so
     /// that the element's Display prints its value: the text is text of a
     /// copy of the pointee (#467).
-    pub fn __go_from_text_cell<T: std::fmt::Display + 'static + Clone>(cell: Rc<RefCell<Option<T>>>, text: fn(&T) -> String) -> Self {
+    /// A nil one prints <nil>, as fmt prints a nil pointer whose String
+    /// panics.
+    pub fn __go_from_text_cell<T: 'static + Clone>(cell: Rc<RefCell<Option<T>>>, text: fn(&T) -> String) -> Self {
         let __text_cell = cell.clone();
         let boxed = cell.clone();
         let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any>);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*__text_cell.borrow()).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_default() })), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*__text_cell.borrow()).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_else(|| "<nil>".to_string()) })), __go_box: Some(__into_any) }
     }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.
@@ -2567,7 +2585,7 @@ fn main() {
     println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", format!("{}", (*it.borrow().as_ref().unwrap())))))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", { let __text = match { let __pointee = (*it.clone().borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text })))).borrow().as_ref().unwrap())));
 
     let mut byName = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Item>>>>::from([("a".to_string(), it.clone().clone())]))));
-    println!("{} {}", format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_guard = byName.borrow(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.borrow()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Item::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }), format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![pair { i: Rc::new(RefCell::new(Some({ let __arg_holder = it.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() }]))))));
+    println!("{} {}", format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_holder = &(byName); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.borrow()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Item::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }), format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![pair { i: Rc::new(RefCell::new(Some({ let __arg_holder = it.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() }]))))));
     let mut vals = Rc::new(RefCell::new(Some(vec![Box::new({ let __element = (*it.borrow().as_ref().unwrap()).__go_value_clone(); __element }) as Box<dyn Any>, Box::new(it.clone().clone()) as Box<dyn Any>])));
     println!("{} {}", go_format_plus(false, || format!("{}", format_any_slice(&vals))), format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", format_slice_wrapped_text(&ptrs, Item::__go_pointer_text))))).borrow().as_ref().unwrap())));
     let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(it.clone().clone()) as Box<dyn Any>)));
