@@ -1883,6 +1883,10 @@ type localInterfaceAssertionCandidate struct {
 	rustType string
 	external bool
 	typ      types.Type
+	// handleWrapper, for a candidate an interface{} holds as a pointer's
+	// handle, is the pointer wrapper that implements the interface: a
+	// match is wrapped in it.
+	handleWrapper string
 }
 
 type anonymousInterfaceAssertionTrait struct {
@@ -2400,8 +2404,40 @@ func localInterfaceAssertionTarget(e *ast.TypeAssertExpr) (string, *types.Interf
 	if !ok || ifaceType.NumMethods() == 0 {
 		return "", nil, nil, nil, false
 	}
-	candidates := localInterfaceAssertionCandidates(ifaceType, sourceType)
+	candidates := withAnyPointerHandleCandidates(localInterfaceAssertionCandidates(ifaceType, sourceType), sourceType)
 	return ifaceName, ifaceType, sourceType, candidates, true
+}
+
+// withAnyPointerHandleCandidates adds, when the source is an interface{},
+// a candidate for the handle of each pointer whose wrapper implements the
+// interface: an interface{} holds a pointer as its handle, as &T and a
+// pointer taken out of one of the program's interfaces are boxed (#523).
+func withAnyPointerHandleCandidates(candidates []localInterfaceAssertionCandidate, sourceType types.Type) []localInterfaceAssertionCandidate {
+	if sourceType == nil || !isEmptyInterfaceType(sourceType) {
+		return candidates
+	}
+	extended := append([]localInterfaceAssertionCandidate(nil), candidates...)
+	for _, candidate := range candidates {
+		ptr, ok := types.Unalias(candidate.typ).(*types.Pointer)
+		if !ok || candidate.handleWrapper != "" || candidateIsOpenGeneric(candidate) {
+			continue
+		}
+		named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+		if !ok || candidate.rustType == goTypesNamedTypeToRust(named) {
+			continue
+		}
+		handle, ok := anyCloneRustType(candidate.typ)
+		if !ok || handle == candidate.rustType {
+			continue
+		}
+		extended = append(extended, localInterfaceAssertionCandidate{
+			rustType:      handle,
+			external:      candidate.external,
+			typ:           candidate.typ,
+			handleWrapper: candidate.rustType,
+		})
+	}
+	return extended
 }
 
 // anonInterfaceMethodSet returns the *types.Interface for a type expression that
@@ -5136,7 +5172,7 @@ func writeNamedGoTypeParamFieldCloneTraitImpls(out *strings.Builder, first *bool
 		}
 		*first = false
 		rustName := RustTypeNameForUse(typeSpec.Name.Name)
-		if isLocalScalarNewtype(obj) && !localScalarTypeIsHoisted(obj) {
+		if isLocalHoistedNewtype(obj) && !localScalarTypeIsHoisted(obj) {
 			rustName = localScalarTypeModuleName(obj) + "::" + rustName
 		}
 		out.WriteString("impl GoValueClone for ")

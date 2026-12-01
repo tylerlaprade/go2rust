@@ -73,8 +73,10 @@ func g() {
 	if !strings.Contains(rust, "\npub struct Only(") {
 		t.Fatalf("a uniquely named local scalar type is hoisted:\n%s", rust)
 	}
-	if strings.Contains(rust, "downcast_ref::<L>") {
-		t.Fatalf("the helpers must not name a collection type declared in a function:\n%s", rust)
+	// A uniquely named local slice type is hoisted too, so the helpers
+	// can name it (#519).
+	if !strings.Contains(rust, "\npub struct L(") || !strings.Contains(rust, "downcast_ref::<L>") {
+		t.Fatalf("a uniquely named local collection type is hoisted and printed:\n%s", rust)
 	}
 }
 

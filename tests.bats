@@ -2140,6 +2140,14 @@ run_xfail_test() {
     run_test "tests/function_literals_closures"
 }
 
+@test "function_local_collection_types_in_interfaces" {
+    run_test "tests/function_local_collection_types_in_interfaces"
+}
+
+@test "function_local_collection_types_in_interfaces_goroutines" {
+    run_test "tests/function_local_collection_types_in_interfaces_goroutines"
+}
+
 @test "function_local_interface_impls" {
     run_test "tests/function_local_interface_impls"
 }
@@ -2594,6 +2602,14 @@ run_xfail_test() {
 
 @test "interface_type_name_embedded_and_func" {
     run_test "tests/interface_type_name_embedded_and_func"
+}
+
+@test "interface_value_into_any" {
+    run_test "tests/interface_value_into_any"
+}
+
+@test "interface_value_into_any_goroutines" {
+    run_test "tests/interface_value_into_any_goroutines"
 }
 
 @test "interface_values_are_copied" {
@@ -4506,6 +4522,14 @@ run_xfail_test() {
 
 @test "range_index_int_comparison" {
     run_test "tests/range_index_int_comparison"
+}
+
+@test "range_index_less_than_comparison" {
+    run_test "tests/range_index_less_than_comparison"
+}
+
+@test "range_index_less_than_comparison_goroutines" {
+    run_test "tests/range_index_less_than_comparison_goroutines"
 }
 
 @test "range_index_map_int_value" {
