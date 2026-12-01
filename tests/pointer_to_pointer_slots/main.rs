@@ -1109,9 +1109,9 @@ impl List {
         let mut n = self.head.clone();
     while { let __nil_result = (*n.borrow()).is_some(); __nil_result } {
         if { let __left = n.clone(); let __right = self.head.clone(); let __both_nil = (*__left.borrow()).is_none() && (*__right.borrow()).is_none(); let __eq = __both_nil || Rc::ptr_eq(&__left, &__right) || { let __left_id = __left.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.v) as *const () as usize); let __right_id = __right.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.v) as *const () as usize); __left_id.is_some() && __left_id == __right_id }; !__eq } {
-        { (*s.borrow_mut().as_mut().unwrap()).push_str(&" ".to_string()); };
+        { let __rhs = (" ".to_string()); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
-        { (*s.borrow_mut().as_mut().unwrap()).push_str(&{ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", (*(*n.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", (*(*n.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         { let new_val = (*n.borrow().as_ref().unwrap()).next.clone(); n = new_val; };
     }
         return Rc::new(RefCell::new(Some(format!("{}{}", (*s.borrow().as_ref().unwrap()), "]".to_string()))));
@@ -1249,8 +1249,8 @@ fn main() {
     }) as Rc<dyn Fn(Rc<RefCell<Option<List>>>) -> Rc<RefCell<Option<__ptrSlot_LNode>>>>))); let __f: Rc<dyn Fn(Rc<RefCell<Option<List>>>) -> Rc<RefCell<Option<__ptrSlot_LNode>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(l.clone()) }, Rc::new(RefCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))));
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    println!("{}", format!("{}", { let __text = match l.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{} {} {} {}", format!("{}", remove(l.clone(), Rc::new(RefCell::new(Some(3))))), format!("{}", remove(l.clone(), Rc::new(RefCell::new(Some(4))))), format!("{}", remove(l.clone(), Rc::new(RefCell::new(Some(9))))), format!("{}", { let __text = match l.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*l.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {} {} {}", format!("{}", remove(l.clone(), Rc::new(RefCell::new(Some(3))))), format!("{}", remove(l.clone(), Rc::new(RefCell::new(Some(4))))), format!("{}", remove(l.clone(), Rc::new(RefCell::new(Some(9))))), format!("{}", { let __text = match { let __pointee = (*l.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 
     let mut head: Rc<RefCell<Option<LNode>>> = Rc::new(RefCell::new(None));
     let mut __cell_head_2 = Rc::new(RefCell::new(Some(AnonymousStruct2 { v: head.clone() })));
@@ -1264,7 +1264,7 @@ fn main() {
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<LNode>>>> }))), set: Rc::new(RefCell::new(Some({ let __cell_head_2_closure_clone_closure_clone = __cell_head_2_closure_clone.clone(); Rc::new(move |__slot_v18: Rc<RefCell<Option<LNode>>>| {
         { let new_val = __slot_v18.clone(); (*__cell_head_2_closure_clone_closure_clone.borrow_mut().as_mut().unwrap()).v = new_val; };
     }) as Rc<dyn Fn(Rc<RefCell<Option<LNode>>>) -> ()> }))), ..Default::default() }; __arg_value }))), Rc::new(RefCell::new(Some(2))));
-    println!("{}", format!("{}", { let __text = match Rc::new(RefCell::new(Some(List { head: { let __field = (*__cell_head_2.borrow().as_ref().unwrap()).v.clone(); __field }, ..Default::default() }))).borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*Rc::new(RefCell::new(Some(List { head: { let __field = (*__cell_head_2.borrow().as_ref().unwrap()).v.clone(); __field }, ..Default::default() }))).borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 
     let mut arr = Rc::new(RefCell::new(Some([Rc::new(RefCell::new(None)), Rc::new(RefCell::new(None))])));
     push({ let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move |__slot_s19: Rc<RefCell<Option<[Rc<RefCell<Option<LNode>>>; 2]>>>, __slot_i20: Rc<RefCell<Option<i64>>>| -> Rc<RefCell<Option<__ptrSlot_LNode>>> {
@@ -1281,7 +1281,7 @@ fn main() {
         { let __idx = ((*__slot_i23_closure_clone_closure_clone.borrow().as_ref().unwrap())) as usize; let __rhs = __slot_v24.clone(); (*__slot_s22_closure_clone_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }) as Rc<dyn Fn(Rc<RefCell<Option<LNode>>>) -> ()> }))), ..Default::default() })));
     }) as Rc<dyn Fn(Rc<RefCell<Option<[Rc<RefCell<Option<LNode>>>; 2]>>>, Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<__ptrSlot_LNode>>>>))); let __f: Rc<dyn Fn(Rc<RefCell<Option<[Rc<RefCell<Option<LNode>>>; 2]>>>, Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<__ptrSlot_LNode>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(arr.clone(), Rc::new(RefCell::new(Some(0)))) }, Rc::new(RefCell::new(Some(8))));
-    println!("{} {}", format!("{}", { let __text = match Rc::new(RefCell::new(Some(List { head: (*arr.borrow().as_ref().unwrap())[(0) as usize].clone().clone(), ..Default::default() }))).borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __nil_result = (*(*arr.borrow().as_ref().unwrap())[(1) as usize].clone().borrow()).is_none(); __nil_result }));
+    println!("{} {}", format!("{}", { let __text = match { let __pointee = (*Rc::new(RefCell::new(Some(List { head: (*arr.borrow().as_ref().unwrap())[(0) as usize].clone().clone(), ..Default::default() }))).borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __nil_result = (*(*arr.borrow().as_ref().unwrap())[(1) as usize].clone().borrow()).is_none(); __nil_result }));
 
     let mut links = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(None)), Rc::new(RefCell::new(None))])));
     push({ let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move |__slot_s25: Rc<RefCell<Option<Vec<Rc<RefCell<Option<LNode>>>>>>>, __slot_i26: Rc<RefCell<Option<i64>>>| -> Rc<RefCell<Option<__ptrSlot_LNode>>> {
@@ -1313,7 +1313,7 @@ fn main() {
         { let new_val = __slot_v31.clone(); (*__cell_head_2_closure_clone_closure_clone.borrow_mut().as_mut().unwrap()).v = new_val; };
     }) as Rc<dyn Fn(Rc<RefCell<Option<LNode>>>) -> ()> }))), ..Default::default() }))), ..Default::default() })));
     push(Rc::new(RefCell::new(Some({ let __selector_holder = (*h.borrow().as_ref().unwrap()).slot.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = __selector_guard.as_ref().unwrap().__go_value_clone(); std::mem::drop(__selector_guard); __cloned }))), Rc::new(RefCell::new(Some(3))));
-    println!("{} {}", format!("{}", { let __text = match Rc::new(RefCell::new(Some(List { head: { let __field = (*__cell_head_2.borrow().as_ref().unwrap()).v.clone(); __field }, ..Default::default() }))).borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __nil_target = (*(*h.borrow().as_ref().unwrap()).slot.borrow().as_ref().unwrap()).get.clone(); let __nil_result = (*__nil_target.borrow()).is_some(); __nil_result }));
+    println!("{} {}", format!("{}", { let __text = match { let __pointee = (*Rc::new(RefCell::new(Some(List { head: { let __field = (*__cell_head_2.borrow().as_ref().unwrap()).v.clone(); __field }, ..Default::default() }))).borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __nil_target = (*(*h.borrow().as_ref().unwrap()).slot.borrow().as_ref().unwrap()).get.clone(); let __nil_result = (*__nil_target.borrow()).is_some(); __nil_result }));
 
     let mut empty: Rc<RefCell<Option<Holder>>> = Rc::new(RefCell::new(Some(Default::default())));
     println!("{}", format!("{}", { let __nil_target = (*(*empty.borrow().as_ref().unwrap()).slot.borrow().as_ref().unwrap()).get.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }));

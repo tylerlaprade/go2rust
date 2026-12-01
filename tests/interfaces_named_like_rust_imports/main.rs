@@ -1062,8 +1062,8 @@ impl Debug_ for itemPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_debug(&self, other: &dyn Debug_) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<itemPtr>() {
@@ -1106,8 +1106,8 @@ impl Display_ for itemPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_display(&self, other: &dyn Display_) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<itemPtr>() {
@@ -1194,7 +1194,7 @@ fn main() {
 
 pub fn __go2rust_gosyntax0_1(v: Rc<RefCell<Option<item>>>) -> Rc<RefCell<Option<String>>> {
     let mut s = Rc::new(RefCell::new(Some("main.item{".to_string())));
-    { (*s.borrow_mut().as_mut().unwrap()).push_str(&format!("{}{}", "n:".to_string(), (*__go2rust_gosyntax0_2(Rc::new(RefCell::new(Some({ let __selector_holder = (*v.borrow().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))).borrow().as_ref().unwrap()))); };
+    { let __rhs = (format!("{}{}", "n:".to_string(), (*__go2rust_gosyntax0_2(Rc::new(RefCell::new(Some({ let __selector_holder = (*v.borrow().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))).borrow().as_ref().unwrap()))).to_string(); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     return Rc::new(RefCell::new(Some(format!("{}{}", (*s.borrow().as_ref().unwrap()), "}".to_string()))));
 }
 

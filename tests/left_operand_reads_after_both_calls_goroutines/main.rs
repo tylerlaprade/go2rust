@@ -1518,7 +1518,7 @@ fn main() {
 
         )
     }; let __go_binary_value = format!("{}{}", { let __seq = { let __seq_holder = words.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__go_lhs_call_18) as usize].clone() }, { let __v = (*__go_rhs_19.lock().unwrap().as_ref().unwrap()).clone(); __v }); __go_binary_value } })));
-    { (*total.lock().unwrap().as_mut().unwrap()).push_str(&{ let __go_lhs_call_20 = {
+    { let __rhs = ({ let __go_lhs_call_20 = {
         let __f: Arc<dyn Fn() -> i64 + Send + Sync> = idx.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
 
@@ -1528,7 +1528,7 @@ fn main() {
         (__f)(
 
         )
-    }; let __go_binary_value = format!("{}{}", { let __seq = { let __seq_holder = words.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__go_lhs_call_20) as usize].clone() }, { let __v = (*__go_rhs_21.lock().unwrap().as_ref().unwrap()).clone(); __v }); __go_binary_value } }); };
+    }; let __go_binary_value = format!("{}{}", { let __seq = { let __seq_holder = words.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__go_lhs_call_20) as usize].clone() }, { let __v = (*__go_rhs_21.lock().unwrap().as_ref().unwrap()).clone(); __v }); __go_binary_value } }).to_string(); (*total.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
         // == between values that are not numbers, strings or booleans.

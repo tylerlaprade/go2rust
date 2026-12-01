@@ -728,9 +728,9 @@ fn format_any(value: &dyn Any) -> String {
     } else if let Some(v) = value.downcast_ref::<Plain>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() {
-        match (*v.borrow()).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Counter>>>>() {
-        match (*v.borrow()).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -1091,12 +1091,14 @@ impl fmt_Stringer {
         let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new((*boxed).clone()) as Box<dyn std::any::Any>);
         Self { __go_id: __go_next_external_interface_id(), __go_value: shared, __go_text: Some(Rc::new(move || text.to_string())), __go_box: Some(__into_any) }
     }
-    /// A pointer whose element type has a String method.
-    pub fn __go_from_display_cell<T: std::fmt::Display + 'static>(cell: Rc<RefCell<Option<T>>>) -> Self {
+    /// A pointer whose element type has a String method. The text comes
+    /// from a copy of the pointee taken with the cell's lock released, since
+    /// String can read it again through another pointer.
+    pub fn __go_from_display_cell<T: std::fmt::Display + 'static + Clone>(cell: Rc<RefCell<Option<T>>>) -> Self {
         let text = cell.clone();
         let boxed = cell.clone();
         let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any>);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || text.borrow().as_ref().map(|__v| __v.to_string()).unwrap_or_default())), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*text.borrow()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
     }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.
@@ -1281,9 +1283,9 @@ pub fn join(items: Rc<RefCell<Option<Vec<fmt_Stringer>>>>) -> Rc<RefCell<Option<
     let mut out = Rc::new(RefCell::new(Some("".to_string())));
     { let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, it) in __range_values.iter().enumerate() {
         if i as i64 > 0 {
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&", ".to_string()); };
+        { let __rhs = (", ".to_string()); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
-        { (*out.borrow_mut().as_mut().unwrap()).push_str(&{ let __s = it.string(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = it.string(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     } }
     return { let __owned = out.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
 }

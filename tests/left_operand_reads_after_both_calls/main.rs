@@ -1056,7 +1056,7 @@ fn main() {
         Rc::new(RefCell::new(Some("!".to_string())))
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>)));
     let mut total = Rc::new(RefCell::new(Some({ let __go_lhs_call_18 = { let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }; { let __go_rhs_19 = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = mark.borrow().as_ref().unwrap().clone(); (__f)() }; let __go_binary_value = format!("{}{}", (*words.borrow().as_ref().unwrap())[(__go_lhs_call_18) as usize].clone(), (*__go_rhs_19.borrow().as_ref().unwrap())); __go_binary_value } })));
-    { (*total.borrow_mut().as_mut().unwrap()).push_str(&{ let __go_lhs_call_20 = { let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }; { let __go_rhs_21 = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = mark.borrow().as_ref().unwrap().clone(); (__f)() }; let __go_binary_value = format!("{}{}", (*words.borrow().as_ref().unwrap())[(__go_lhs_call_20) as usize].clone(), (*__go_rhs_21.borrow().as_ref().unwrap())); __go_binary_value } }); };
+    { let __rhs = ({ let __go_lhs_call_20 = { let __f: Rc<dyn Fn() -> i64> = idx.borrow().as_ref().unwrap().clone(); (__f)() }; { let __go_rhs_21 = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = mark.borrow().as_ref().unwrap().clone(); (__f)() }; let __go_binary_value = format!("{}{}", (*words.borrow().as_ref().unwrap())[(__go_lhs_call_20) as usize].clone(), (*__go_rhs_21.borrow().as_ref().unwrap())); __go_binary_value } }).to_string(); (*total.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     println!("{}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }));
 
         // == between values that are not numbers, strings or booleans.

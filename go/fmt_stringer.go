@@ -52,12 +52,14 @@ impl fmt_Stringer {
         let __into_any: %[11]s = %[3]s::new(move || Box::new((*boxed).clone()) as %[10]s);
         Self { __go_id: __go_next_external_interface_id(), __go_value: shared, __go_text: Some(%[3]s::new(move || text.to_string())), __go_box: Some(__into_any) }
     }
-    /// A pointer whose element type has a String method.
-    pub fn __go_from_display_cell<%[2]s>(cell: %[5]s) -> Self {
+    /// A pointer whose element type has a String method. The text comes
+    /// from a copy of the pointee taken with the cell's lock released, since
+    /// String can read it again through another pointer.
+    pub fn __go_from_display_cell<%[2]s + Clone>(cell: %[5]s) -> Self {
         let text = cell.clone();
         let boxed = cell.clone();
         let __into_any: %[11]s = %[3]s::new(move || Box::new(boxed.clone()) as %[10]s);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: %[3]s::new(cell), __go_text: Some(%[3]s::new(move || text%[6]s.as_ref().map(|__v| __v.to_string()).unwrap_or_default())), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: %[3]s::new(cell), __go_text: Some(%[3]s::new(move || { let __pointee = (*text%[6]s).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
     }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.
