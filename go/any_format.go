@@ -42,6 +42,9 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			return anyFormatArm{expr: `format!("{}", v)`}, true
 		}
 	case *types.Pointer:
+		if arm, ok := anyFormatScalarPointerArm(t); ok {
+			return arm, true
+		}
 		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeHasGoStringMethod(t.Elem()) {
 			// A pointer to a named slice, array or map with a
 			// value-receiver String method prints through the method, as
@@ -52,6 +55,20 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			WriteBorrowMethod(&expr, false)
 			expr.WriteString(`).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`)
 			return anyFormatArm{expr: expr.String(), text: true}, true
+		}
+		if elemNamed, ok := types.Unalias(t.Elem()).(*types.Named); ok && anyFormatTypeIsLocalNamedCollection(elemNamed) && namedCollectionHasGeneratedDisplay(elemNamed) && !typeHasGoStringMethod(t) && !isConcreteGoErrorValue(t) {
+			// A pointer to a named slice, array or map prints as & and
+			// the collection, as a pointer to a struct does; inside
+			// another value, as its address (#520).
+			var expr strings.Builder
+			if NeedsConcurrentWrapper() {
+				expr.WriteString("go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match (*v")
+			} else {
+				expr.WriteString("go_format_any_pointer(nested, Rc::as_ptr(v) as *const (), || v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false), || match (*v")
+			}
+			WriteBorrowMethod(&expr, false)
+			expr.WriteString(`).as_ref() { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })`)
+			return anyFormatArm{expr: expr.String(), needsFormatPointer: true}, true
 		}
 		if anyFormatTypeIsLocalStruct(t.Elem()) {
 			var expr strings.Builder
@@ -266,4 +283,40 @@ func anyFormatElemImplementsDisplay(typ types.Type) bool {
 func anyFormatKeyIsOrderedBasic(typ types.Type) bool {
 	basic, ok := types.Unalias(typ).(*types.Basic)
 	return ok && basic.Info()&(types.IsBoolean|types.IsInteger|types.IsString) != 0 && basic.Info()&types.IsUntyped == 0
+}
+
+// anyFormatScalarPointerArm prints a pointer to a number, a string or a
+// bool, or to a type defined as one, as fmt does: as its address, or <nil>,
+// at any depth, since fmt expands only a pointer to a struct, an array, a
+// slice or a map. A pointer whose method set has String or Error prints
+// through that method, as the pointee does (#520).
+func anyFormatScalarPointerArm(ptr *types.Pointer) (anyFormatArm, bool) {
+	elem := types.Unalias(ptr.Elem())
+	switch e := elem.(type) {
+	case *types.Basic:
+		if e.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) == 0 {
+			return anyFormatArm{}, false
+		}
+	case *types.Named:
+		if !anyFormatTypeIsLocalNamedBasic(e) {
+			return anyFormatArm{}, false
+		}
+	default:
+		return anyFormatArm{}, false
+	}
+	var expr strings.Builder
+	if typeHasGoStringMethod(ptr) || isConcreteGoErrorValue(ptr) {
+		expr.WriteString("match (*v")
+		WriteBorrowMethod(&expr, false)
+		expr.WriteString(`).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`)
+		return anyFormatArm{expr: expr.String(), text: true}, true
+	}
+	// The cell a nil pointer holds is empty. One that is locked, as by an
+	// expansion that reached it, holds a value.
+	if NeedsConcurrentWrapper() {
+		expr.WriteString(`if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }`)
+	} else {
+		expr.WriteString(`if v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Rc::as_ptr(v)) }`)
+	}
+	return anyFormatArm{expr: expr.String()}, true
 }

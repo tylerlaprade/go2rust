@@ -1,0 +1,14 @@
+address *int
+address *string
+address *bool
+address *float64
+address *main.level
+&[a b] *main.names
+address *main.ratio
+21.5C *main.celsius
+code 7 *main.code
+<nil> *int
+[address] [address]
+{address}
+true true false 2
+9
