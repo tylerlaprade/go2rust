@@ -4841,7 +4841,8 @@ func registerTypeDefinitionForTypeExpr(name string, expr ast.Expr) {
 // that is itself a newtype (declared in this package or translated from
 // source, as time.Duration is), B stores the basic value, as `type B int64`
 // does: Go gives B the underlying type of A and none of its methods, and B's
-// conversions read and write its cell as that basic type. Where A is a map or
+// conversions read and write its cell as that basic type. So does B where A
+// is an alias of a basic type, type Integer = int. Where A is a map or
 // slice type of this package, B stores what A stores, A's map or slice, for
 // the same reason. For any other type it is expr.
 func typeDefinitionStoredTypeExpr(expr ast.Expr) ast.Expr {
@@ -4852,6 +4853,13 @@ func typeDefinitionStoredTypeExpr(expr ast.Expr) ast.Expr {
 	typ, ok := typeInfoTypeForTypeExpr(expr)
 	if !ok || typ == nil {
 		return expr
+	}
+	if alias, ok := typ.(*types.Alias); ok {
+		// type Code Integer, with type Integer = int, stores an int as
+		// type Code int does, and gets its equality and operators.
+		if basic, ok := types.Unalias(alias).(*types.Basic); ok && basic.Kind() != types.UnsafePointer && basic.Info()&types.IsUntyped == 0 {
+			return storedBasicTypeIdent(expr, basic, typeInfo)
+		}
 	}
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.TypeArgs().Len() > 0 {
@@ -4877,6 +4885,12 @@ func typeDefinitionStoredTypeExpr(expr ast.Expr) ast.Expr {
 	if pkg := named.Obj().Pkg(); pkg != typeInfo.pkg && isStubBackedStdlibPackagePath(pkg.Path()) {
 		return expr
 	}
+	return storedBasicTypeIdent(expr, basic, typeInfo)
+}
+
+// storedBasicTypeIdent is the identifier of the basic type a type definition
+// stores in place of expr, with its type information.
+func storedBasicTypeIdent(expr ast.Expr, basic *types.Basic, typeInfo *TypeInfo) ast.Expr {
 	stored := &ast.Ident{NamePos: expr.Pos(), Name: basic.Name()}
 	typeInfo.info.Types[stored] = types.TypeAndValue{Type: basic}
 	if obj, ok := types.Universe.Lookup(basic.Name()).(*types.TypeName); ok {

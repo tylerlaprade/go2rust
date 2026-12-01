@@ -278,6 +278,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Interface values holding structs, arrays, defined types or pointers compare their dynamic values | ✅ |
 | └ Interface values holding another package's defined types, including a function's own types, print, copy and compare | ✅ |
 | └ Interface values holding a struct type declared in a function compare | ✅ |
+| └ Pointers to numbers, strings, bools and named collections held in interfaces print as fmt prints them | ✅ |
 | └ Values of an interface and of one it is assignable to compare (`Outer == Inner`) | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |
@@ -291,6 +292,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Imported transpiled interfaces implemented by current-package concrete types | ✅ |
 | └ Boxed error values asserted back to `error` | ✅ |
 | └ Wrapped `error` arguments and sentinel comparisons | ✅ |
+| └ `errors.Is`, `==` and `switch` compare comparable value error types by value (not yet: types holding interface fields, or used through pointers) | ✅ |
 | └ Concrete values implementing `error` passed to `error` parameters | ✅ |
 | └ Conversions and calls giving a type that implements `error`, passed to another package's, a method's or a function value's `error` parameter | ✅ |
 | └ Package-qualified stdlib concrete error variables passed to `error` parameters | ✅ |
@@ -481,6 +483,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Pointer type assertions passed to pointer parameters | ✅ |
 | └ Address-of slice elements with named integer indexes | ✅ |
 | └ Address-of struct fields and slice elements | ✅ |
+| └ Compound assignment through a pointer to a slice or array element | ✅ |
 | └ Declared pointers to slice elements | ✅ |
 | └ Field access through ranged slice pointers | ✅ |
 | **String Operations** | |

@@ -1108,6 +1108,17 @@ impl<T> Iterator for GoChannel<T> {
     }
 }
 
+pub trait GoAtomicUpdate<T> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R;
+}
+
+impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut guard = self.lock().unwrap();
+        f(guard.as_mut().expect("nil pointer dereference"))
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct stats {
     pub hits: Arc<Mutex<Option<i64>>>,
@@ -1131,7 +1142,7 @@ impl std::fmt::Display for stats {
 
 
 pub fn bump(p: Arc<Mutex<Option<i32>>>, by: Arc<Mutex<Option<i32>>>) -> i32 {
-    (*Arc::new(Mutex::new(Some({ let __target = p.clone(); let __delta = (({ let __v = (*by.lock().unwrap().as_ref().unwrap()); __v })) as i32; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value }))).lock().unwrap().as_ref().unwrap())
+    (*Arc::new(Mutex::new(Some({ let __target = p.clone(); let __delta = (({ let __v = (*by.lock().unwrap().as_ref().unwrap()); __v })) as i32; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) }))).lock().unwrap().as_ref().unwrap())
 }
 
 fn main() {
@@ -1150,33 +1161,33 @@ fn main() {
     let mut a: Arc<Mutex<Option<i32>>> = Arc::new(Mutex::new(Some(0)));
     let mut first = bump(a.clone(), Arc::new(Mutex::new(Some(5 as i32))));
     let mut second = bump(a.clone(), Arc::new(Mutex::new(Some(-2 as i32))));
-    println!("{} {} {}", format!("{}", first), format!("{}", second), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = a.clone(); let mut __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", first), format!("{}", second), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = a.clone(); __target.atomic_update(|__value| *__value) }))).lock().unwrap().as_ref().unwrap())));
 
     let mut b: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(10)));
     let mut hits = b.clone();
     let mut s = Arc::new(Mutex::new(Some(stats { hits: hits.clone(), ..Default::default() })));
-    Arc::new(Mutex::new(Some({ let __target = (*s.lock().unwrap().as_ref().unwrap()).hits.clone(); let __delta = (7) as i64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));
-    let mut loaded = Arc::new(Mutex::new(Some({ let __target = b.clone(); let __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() })));
-    let mut old = Arc::new(Mutex::new(Some({ let __target = b.clone(); let __stored = (100) as i64; let mut __guard = __target.lock().unwrap(); std::mem::replace(__guard.as_mut().unwrap(), __stored) })));
+    Arc::new(Mutex::new(Some({ let __target = (*s.lock().unwrap().as_ref().unwrap()).hits.clone(); let __delta = (7) as i64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
+    let mut loaded = Arc::new(Mutex::new(Some({ let __target = b.clone(); __target.atomic_update(|__value| *__value) })));
+    let mut old = Arc::new(Mutex::new(Some({ let __target = b.clone(); let __stored = (100) as i64; __target.atomic_update(|__value| { std::mem::replace(__value, __stored) }) })));
     println!("{} {} {}", format!("{}", { let __v = (*loaded.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*old.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut u: Arc<Mutex<Option<u32>>> = Arc::new(Mutex::new(Some(1)));
-    Arc::new(Mutex::new(Some({ let __target = u.clone(); let __delta = (!0 as u32) as u32; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));
+    Arc::new(Mutex::new(Some({ let __target = u.clone(); let __delta = (!0 as u32) as u32; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
     println!("{}", format!("{}", { let __v = (*u.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    let mut swapped = Arc::new(Mutex::new(Some({ let __target = u.clone(); let __old = (0) as u32; let __new = (9) as u32; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); if *__value == __old { *__value = __new; true } else { false } })));
-    let mut again = Arc::new(Mutex::new(Some({ let __target = u.clone(); let __old = (0) as u32; let __new = (1) as u32; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); if *__value == __old { *__value = __new; true } else { false } })));
+    let mut swapped = Arc::new(Mutex::new(Some({ let __target = u.clone(); let __old = (0) as u32; let __new = (9) as u32; __target.atomic_update(|__value| { if *__value == __old { *__value = __new; true } else { false } }) })));
+    let mut again = Arc::new(Mutex::new(Some({ let __target = u.clone(); let __old = (0) as u32; let __new = (1) as u32; __target.atomic_update(|__value| { if *__value == __old { *__value = __new; true } else { false } }) })));
     println!("{} {} {}", format!("{}", { let __v = (*swapped.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*again.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut big: Arc<Mutex<Option<u64>>> = Arc::new(Mutex::new(Some((((1 as u128) << (64 as u128)) - (1 as u128)) as u64)));
-    println!("{}", format!("{}", (*Arc::new(Mutex::new(Some({ let __target = big.clone(); let __delta = (2) as u64; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value }))).lock().unwrap().as_ref().unwrap())));
-    { let __target = big.clone(); let __stored = (42) as u64; let mut __guard = __target.lock().unwrap(); *__guard.as_mut().unwrap() = __stored; };
-    let mut before = Arc::new(Mutex::new(Some({ let __target = big.clone(); let mut __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() })));
-    let mut prev = Arc::new(Mutex::new(Some({ let __target = big.clone(); let __stored = (7) as u64; let mut __guard = __target.lock().unwrap(); std::mem::replace(__guard.as_mut().unwrap(), __stored) })));
-    println!("{} {} {}", format!("{}", { let __v = (*before.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*prev.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = big.clone(); let mut __guard = __target.lock().unwrap(); *__guard.as_ref().unwrap() }))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*Arc::new(Mutex::new(Some({ let __target = big.clone(); let __delta = (2) as u64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) }))).lock().unwrap().as_ref().unwrap())));
+    { let __target = big.clone(); let __stored = (42) as u64; __target.atomic_update(|__value| { *__value = __stored; }) };
+    let mut before = Arc::new(Mutex::new(Some({ let __target = big.clone(); __target.atomic_update(|__value| *__value) })));
+    let mut prev = Arc::new(Mutex::new(Some({ let __target = big.clone(); let __stored = (7) as u64; __target.atomic_update(|__value| { std::mem::replace(__value, __stored) }) })));
+    println!("{} {} {}", format!("{}", { let __v = (*before.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*prev.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*Arc::new(Mutex::new(Some({ let __target = big.clone(); __target.atomic_update(|__value| *__value) }))).lock().unwrap().as_ref().unwrap())));
 
     let mut p: Arc<Mutex<Option<usize>>> = Arc::new(Mutex::new(Some(3)));
-    { let __target = p.clone(); let __stored = (8) as usize; let mut __guard = __target.lock().unwrap(); *__guard.as_mut().unwrap() = __stored; };
-    let mut sum = Arc::new(Mutex::new(Some({ let __target = p.clone(); let __delta = (1) as usize; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); *__value = __value.wrapping_add(__delta); *__value })));
-    let mut cas = Arc::new(Mutex::new(Some({ let __target = a.clone(); let __old = (3) as i32; let __new = (4) as i32; let mut __guard = __target.lock().unwrap(); let __value = __guard.as_mut().unwrap(); if *__value == __old { *__value = __new; true } else { false } })));
+    { let __target = p.clone(); let __stored = (8) as usize; __target.atomic_update(|__value| { *__value = __stored; }) };
+    let mut sum = Arc::new(Mutex::new(Some({ let __target = p.clone(); let __delta = (1) as usize; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
+    let mut cas = Arc::new(Mutex::new(Some({ let __target = a.clone(); let __old = (3) as i32; let __new = (4) as i32; __target.atomic_update(|__value| { if *__value == __old { *__value = __new; true } else { false } }) })));
     println!("{} {} {}", format!("{}", { let __v = (*sum.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*cas.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }

@@ -514,6 +514,13 @@ impl std::fmt::Display for NotFound {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
     }
 }
+impl PartialEq for NotFound {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.name.lock().unwrap().as_ref().cloned() }; let __right = { other.name.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
 
 
 /// Node can point at itself through its interface field.
@@ -617,6 +624,13 @@ impl Default for Missing {
 impl std::fmt::Display for Missing {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
+    }
+}
+impl PartialEq for Missing {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.line.lock().unwrap().as_ref().cloned() }; let __right = { other.line.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
     }
 }
 
