@@ -17817,6 +17817,26 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			// GoPtr pointer-to-array helper slice.
 		} else if !isStringSlice && writeArrayCellSliceExpression(out, e) {
 			// A slice of an array in a cell shares the array's elements.
+		} else if sliceSubject := unwrapParens(e.X); !isStringSlice && isNamedSliceExpression(sliceSubject) {
+			// A defined slice type's newtype holds the slice's handle,
+			// which s[low:high] and s[low:high:max] slice (#580).
+			named, _, _ := namedSliceTypeForExpr(sliceSubject)
+			rustNamedType := goTypesNamedTypeToRust(named)
+			out.WriteString(rustNamedType)
+			out.WriteString("(")
+			WriteWrapperPrefix(out)
+			out.WriteString("{ let __slice_holder = ")
+			writeNamedSliceInnerHandleClone(out, sliceSubject)
+			out.WriteString("; let __slice_guard = __slice_holder")
+			WriteBorrowMethod(out, false)
+			out.WriteString("; let __source_cap = __slice_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __slice_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__slice_guard)")
+			var max ast.Expr
+			if e.Slice3 {
+				max = e.Max
+			}
+			writeSliceVecFromSeq(out, e.Low, e.High, max, "__source_cap", true)
+			WriteWrapperSuffix(out)
+			out.WriteString(")")
 		} else if e.Slice3 && e.Max != nil && !isStringSlice {
 			// Three-index slice: s[low:high:max] → cap = max - low
 			WriteWrapperPrefix(out)
@@ -17838,20 +17858,6 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			WriteWrapperPrefix(out)
 			writeStringSliceValue(out, e.X, e.Low, e.High)
 			WriteWrapperSuffix(out)
-		} else if sliceSubject := unwrapParens(e.X); isNamedSliceExpression(sliceSubject) {
-			named, _, _ := namedSliceTypeForExpr(sliceSubject)
-			rustNamedType := goTypesNamedTypeToRust(named)
-			out.WriteString(rustNamedType)
-			out.WriteString("(")
-			WriteWrapperPrefix(out)
-			out.WriteString("{ let __slice_holder = ")
-			writeNamedSliceInnerHandleClone(out, sliceSubject)
-			out.WriteString("; let __slice_guard = __slice_holder")
-			WriteBorrowMethod(out, false)
-			out.WriteString("; let __source_cap = __slice_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __slice_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__slice_guard)")
-			writeSliceVecFromSeq(out, e.Low, e.High, nil, "__source_cap", true)
-			WriteWrapperSuffix(out)
-			out.WriteString(")")
 		} else if writePointerDerefSequenceSliceExpression(out, e) {
 			// Pointer-to-slice/array dereference is represented by the pointee sequence handle.
 		} else if isExpressionResultBare(e.X) {
