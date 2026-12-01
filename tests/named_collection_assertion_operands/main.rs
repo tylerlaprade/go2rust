@@ -1382,6 +1382,8 @@ fn main() {
                 // len of an array is a constant: the assertion isn't evaluated.
         let mut none: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
         println!("{}", format!("{}", 3usize));
+        let mut empty: Rc<RefCell<Option<Vec<Box<dyn Any>>>>> = Rc::new(RefCell::new(None));
+        println!("{} {}", format!("{}", 3usize), format!("{}", 3usize));
         __defer_stack.push(Box::new(move || {
         { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || {
         println!("{} {}", format!("{}", "recovered:".to_string()), format!("{}", !{ let __nil_result = (*go_recover().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));

@@ -1718,6 +1718,8 @@ fn main() {
                 // len of an array is a constant: the assertion isn't evaluated.
         let mut none: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(None));
         println!("{}", format!("{}", 3usize));
+        let mut empty: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>> = Arc::new(Mutex::new(None));
+        println!("{} {}", format!("{}", 3usize), format!("{}", 3usize));
         __defer_stack.push(Box::new(move || {
         { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
         println!("{} {}", format!("{}", "recovered:".to_string()), format!("{}", !{ let __nil_result = (*go_recover().lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));

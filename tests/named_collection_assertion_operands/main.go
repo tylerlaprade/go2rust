@@ -42,6 +42,8 @@ func main() {
 	// len of an array is a constant: the assertion isn't evaluated.
 	var none any
 	fmt.Println(len(none.(grid)))
+	var empty []any
+	fmt.Println(len(empty[len("a")].(grid)), len(empty[0].(grid)))
 	defer func() { fmt.Println("recovered:", recover() != nil) }()
 	fmt.Println(len(none.(names)))
 }
