@@ -299,6 +299,7 @@ func (analysis *transpileFileAnalysis) inspect(file *ast.File, typeInfo *TypeInf
 		case *ast.SwitchStmt:
 			if n.Tag != nil && typeInfo != nil && typeInfo.info != nil && switchComparesInterfaceValues(typeInfo.info, n) {
 				markBoxableComparableStructs(analysis.comparableStructTypes, typeInfo.pkg)
+				analysis.markBoxableLocalComparableStructs(typeInfo)
 			}
 		case *ast.MapType:
 			analysis.inspectMapType(n, typeInfo, mapKeyTypeInfo)
@@ -403,6 +404,7 @@ func (analysis *transpileFileAnalysis) inspectBinaryExpr(expr *ast.BinaryExpr, t
 	}
 	if typeInfo.info != nil && comparesInterfaceValues(typeInfo.info, expr.X, expr.Y) {
 		markBoxableComparableStructs(analysis.comparableStructTypes, typeInfo.pkg)
+		analysis.markBoxableLocalComparableStructs(typeInfo)
 	}
 	markComparableStructType(analysis.comparableStructTypes, typeInfo.GetType(expr.X))
 	markComparableStructType(analysis.comparableStructTypes, typeInfo.GetType(expr.Y))
@@ -1199,6 +1201,63 @@ func markBoxableComparableStructs(result map[string]bool, pkg *types.Package) {
 			markComparableStructWithFields(result, named, pkg)
 		}
 	}
+}
+
+// markBoxableLocalComparableStructs marks each comparable struct type
+// declared in a function of the package as compared. Such a type is written
+// as the anonymous struct of its fields, which markBoxableComparableStructs
+// does not reach, and a value of it can be what the compared interfaces
+// hold (#521).
+func (analysis *transpileFileAnalysis) markBoxableLocalComparableStructs(typeInfo *TypeInfo) {
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return
+	}
+	var locals []*types.Named
+	for _, def := range typeInfo.info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg || typeName.Parent() == typeInfo.pkg.Scope() {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
+			locals = append(locals, named)
+		}
+	}
+	for _, named := range locals {
+		st := named.Underlying().(*types.Struct)
+		if localStructShapeIsShared(named, st, locals, typeInfo) {
+			// Another type is written as the same anonymous struct, so a
+			// value of either would compare equal to a value of the
+			// other; Go compares them as unequal types. They stay
+			// without equality, and comparing them panics as it did.
+			continue
+		}
+		analysis.markComparedAnonymousStruct(st, typeInfo)
+	}
+}
+
+// localStructShapeIsShared reports whether a type other than named, local
+// to a function too or an unnamed struct a value has, has the fields of st:
+// it is written as the same anonymous struct, which cannot tell the two
+// types apart.
+func localStructShapeIsShared(named *types.Named, st *types.Struct, locals []*types.Named, typeInfo *TypeInfo) bool {
+	for _, other := range locals {
+		if other != named && types.Identical(other.Underlying(), st) {
+			return true
+		}
+	}
+	for _, tv := range typeInfo.info.Types {
+		if tv.IsType() || tv.Type == nil {
+			continue
+		}
+		if unnamed, ok := types.Unalias(tv.Type).(*types.Struct); ok && types.Identical(unnamed, st) {
+			return true
+		}
+	}
+	return false
 }
 
 // markBoxableMapKeyStructs marks each comparable struct type of the package
