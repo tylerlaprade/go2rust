@@ -1592,6 +1592,14 @@ run_xfail_test() {
     run_test "tests/defined_type_of_defined_collection_goroutines"
 }
 
+@test "dependency_local_types_in_interfaces" {
+    run_test "tests/dependency_local_types_in_interfaces"
+}
+
+@test "dependency_local_types_in_interfaces_goroutines" {
+    run_test "tests/dependency_local_types_in_interfaces_goroutines"
+}
+
 @test "dependency_types_in_interfaces" {
     run_test "tests/dependency_types_in_interfaces"
 }
