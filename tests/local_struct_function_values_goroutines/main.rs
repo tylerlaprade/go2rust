@@ -271,17 +271,26 @@ fn main() {
     let mut ls = Arc::new(Mutex::new(Some(vec![local { x: Arc::new(Mutex::new(Some(2))), ..Default::default() }, local { x: Arc::new(Mutex::new(Some(3))), ..Default::default() }, local { x: Arc::new(Mutex::new(Some(1))), ..Default::default() }])));
     { let __cmp_holder = Arc::new(Mutex::new(Some(Arc::new(move |a: local, b: local| -> i64 {
         cmp::compare::<i64>({ let __selector_holder = a.x.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }, { let __selector_holder = b.x.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })
-    }) as Arc<dyn Fn(local, local) -> i64 + Send + Sync>))); let mut __sort_guard = ls.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.lock().unwrap(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.clone(), __b.clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
+    }) as Arc<dyn Fn(local, local) -> i64 + Send + Sync>))); let mut __sort_guard = ls.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.lock().unwrap(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
     println!("{}", format!("{}", format_slice(&ls)));
     { let __cmp_holder = Arc::new(Mutex::new(Some(Arc::new(move |a: local, b: local| -> i64 {
         return { let __tmp_x = (*b.x.lock().unwrap().as_ref().unwrap()); let __tmp_y = (*a.x.lock().unwrap().as_ref().unwrap()); __tmp_x - __tmp_y };
-    }) as Arc<dyn Fn(local, local) -> i64 + Send + Sync>))); let mut __sort_guard = ls.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.lock().unwrap(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.clone(), __b.clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
+    }) as Arc<dyn Fn(local, local) -> i64 + Send + Sync>))); let mut __sort_guard = ls.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.lock().unwrap(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
+    println!("{}", format!("{}", format_slice(&ls)));
+    { let __cmp_holder = Arc::new(Mutex::new(Some(Arc::new(move |a: local, b: local| -> i64 {
+        { let __target = a.x.clone(); let __rhs = 100; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
+        return {
+            let __tmp_x = (*a.x.lock().unwrap().as_ref().unwrap());
+            let __tmp_y = { let __tmp_x = (*b.x.lock().unwrap().as_ref().unwrap()); let __tmp_y = 100; __tmp_x * __tmp_y };
+            __tmp_x - __tmp_y
+        };
+    }) as Arc<dyn Fn(local, local) -> i64 + Send + Sync>))); let mut __sort_guard = ls.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.lock().unwrap(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
     println!("{}", format!("{}", format_slice(&ls)));
     type pair = AnonymousStruct2;
     let mut ps = Arc::new(Mutex::new(Some(vec![pair { name: Arc::new(Mutex::new(Some("b".to_string()))), n: Arc::new(Mutex::new(Some(2))), ..Default::default() }, pair { name: Arc::new(Mutex::new(Some("a".to_string()))), n: Arc::new(Mutex::new(Some(1))), ..Default::default() }])));
     { let __cmp_holder = Arc::new(Mutex::new(Some(Arc::new(move |a: pair, b: pair| -> i64 {
         return { let __tmp_x = (*a.n.lock().unwrap().as_ref().unwrap()); let __tmp_y = (*b.n.lock().unwrap().as_ref().unwrap()); __tmp_x - __tmp_y };
-    }) as Arc<dyn Fn(pair, pair) -> i64 + Send + Sync>))); let mut __sort_guard = ps.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.lock().unwrap(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.clone(), __b.clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
+    }) as Arc<dyn Fn(pair, pair) -> i64 + Send + Sync>))); let mut __sort_guard = ps.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.lock().unwrap(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
     let ps_closure_clone = ps.clone(); let mut first: Arc<Mutex<Option<pair>>> = Arc::new(Mutex::new(Some({ let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || -> pair {
         return { let __seq = { let __seq_holder = ps_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() };
     }) as Arc<dyn Fn() -> pair + Send + Sync>))); let __f: Arc<dyn Fn() -> pair + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() })));

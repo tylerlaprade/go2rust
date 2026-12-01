@@ -6,7 +6,7 @@ import (
 )
 
 // A function literal takes and returns a function-local struct type as the
-// struct itself: the sort's comparison gets each element's clone, a call's
+// struct itself: the sort's comparison gets a copy of each element, a call's
 // result goes in a variable's cell, and a variable declared with the type
 // is a cell (#594).
 func TestFunctionLocalStructValuesMatchTheirFunctionLiterals(t *testing.T) {
@@ -25,7 +25,7 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		"(*__cmp_fn)(__a.clone(), __b.clone())",
+		"(*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone())",
 		"let mut w = Rc::new(RefCell::new(Some({",
 		"let mut q: Rc<RefCell<Option<local>>> = ",
 	} {
@@ -64,5 +64,25 @@ func main() {
 	local, pkg := rhs("c"), rhs("q")
 	if strings.ReplaceAll(local, "v.", "p.") != pkg {
 		t.Fatalf("c := local(v) should be written as q := pkg(p) is, got\n%s\nand\n%s", local, pkg)
+	}
+}
+
+// A generic function whose Rust stays generic returns its type parameter's
+// value in a cell, a function-local struct's too, so the result is not
+// wrapped again (review on #606).
+func TestGenericResultOfAFunctionLocalStructIsNotWrappedAgain(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func Id[T any](v T) T { return v }
+
+func main() {
+	type local struct{ x int }
+	v := local{3}
+	w := Id(v)
+	_ = w
+}
+`)
+	if !strings.Contains(rust, "let mut w = id::<local>(") {
+		t.Fatalf("Id's result is already a cell:\n%s", rust)
 	}
 }

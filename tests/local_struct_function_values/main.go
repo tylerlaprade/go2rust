@@ -26,6 +26,10 @@ func main() {
 	fmt.Println(ls)
 	slices.SortFunc(ls, func(a, b local) int { return b.x - a.x })
 	fmt.Println(ls)
+	// The comparison's parameters are copies: changing one leaves the
+	// slice's elements as they are.
+	slices.SortFunc(ls, func(a, b local) int { a.x *= 100; return a.x - b.x*100 })
+	fmt.Println(ls)
 	type pair struct {
 		name string
 		n    int

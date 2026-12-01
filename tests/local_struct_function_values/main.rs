@@ -181,17 +181,22 @@ fn main() {
     let mut ls = Rc::new(RefCell::new(Some(vec![local { x: Rc::new(RefCell::new(Some(2))), ..Default::default() }, local { x: Rc::new(RefCell::new(Some(3))), ..Default::default() }, local { x: Rc::new(RefCell::new(Some(1))), ..Default::default() }])));
     { let __cmp_holder = Rc::new(RefCell::new(Some(Rc::new(move |a: local, b: local| -> i64 {
         cmp::compare::<i64>({ let __selector_holder = a.x.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }, { let __selector_holder = b.x.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })
-    }) as Rc<dyn Fn(local, local) -> i64>))); let mut __sort_guard = ls.borrow_mut(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.borrow_mut(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.clone(), __b.clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
+    }) as Rc<dyn Fn(local, local) -> i64>))); let mut __sort_guard = ls.borrow_mut(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.borrow_mut(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
     println!("{}", format!("{}", format_slice(&ls)));
     { let __cmp_holder = Rc::new(RefCell::new(Some(Rc::new(move |a: local, b: local| -> i64 {
         return (*b.x.borrow().as_ref().unwrap()) - (*a.x.borrow().as_ref().unwrap());
-    }) as Rc<dyn Fn(local, local) -> i64>))); let mut __sort_guard = ls.borrow_mut(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.borrow_mut(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.clone(), __b.clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
+    }) as Rc<dyn Fn(local, local) -> i64>))); let mut __sort_guard = ls.borrow_mut(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.borrow_mut(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
+    println!("{}", format!("{}", format_slice(&ls)));
+    { let __cmp_holder = Rc::new(RefCell::new(Some(Rc::new(move |a: local, b: local| -> i64 {
+        { let __target = a.x.clone(); let __rhs = 100; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
+        return (*a.x.borrow().as_ref().unwrap()) - (*b.x.borrow().as_ref().unwrap()) * 100 as i64;
+    }) as Rc<dyn Fn(local, local) -> i64>))); let mut __sort_guard = ls.borrow_mut(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.borrow_mut(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
     println!("{}", format!("{}", format_slice(&ls)));
     type pair = AnonymousStruct2;
     let mut ps = Rc::new(RefCell::new(Some(vec![pair { name: Rc::new(RefCell::new(Some("b".to_string()))), n: Rc::new(RefCell::new(Some(2))), ..Default::default() }, pair { name: Rc::new(RefCell::new(Some("a".to_string()))), n: Rc::new(RefCell::new(Some(1))), ..Default::default() }])));
     { let __cmp_holder = Rc::new(RefCell::new(Some(Rc::new(move |a: pair, b: pair| -> i64 {
         return (*a.n.borrow().as_ref().unwrap()) - (*b.n.borrow().as_ref().unwrap());
-    }) as Rc<dyn Fn(pair, pair) -> i64>))); let mut __sort_guard = ps.borrow_mut(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.borrow_mut(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.clone(), __b.clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
+    }) as Rc<dyn Fn(pair, pair) -> i64>))); let mut __sort_guard = ps.borrow_mut(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = { let mut __cmp_guard = __cmp_holder.borrow_mut(); let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(__a.__go_value_clone(), __b.__go_value_clone()) }; let __ord = __cmp.cmp(&0); __ord }); } };
     let ps_closure_clone = ps.clone(); let mut first: Rc<RefCell<Option<pair>>> = Rc::new(RefCell::new(Some({ let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || -> pair {
         return (*ps_closure_clone.borrow().as_ref().unwrap())[(0) as usize].clone();
     }) as Rc<dyn Fn() -> pair>))); let __f: Rc<dyn Fn() -> pair> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() })));

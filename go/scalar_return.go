@@ -97,10 +97,20 @@ func localVarTypeToRust(expr ast.Expr) string {
 // callReturnsBareStructAlias reports whether call gives a value of a
 // function-local struct type, which a function literal returns as the
 // struct itself (#594). A conversion, local(v), is not a call: it passes
-// v's cell through.
+// v's cell through. A generic function whose Rust stays generic returns a
+// type parameter's value in a cell whatever the type argument is, so the
+// shape of the result comes from callResultShapeSignature, as for a bare
+// scalar.
 func callReturnsBareStructAlias(call *ast.CallExpr) bool {
 	typeInfo := GetTypeInfo()
-	return call != nil && typeInfo != nil && !typeInfo.IsTypeConversion(call) && typeIsRegisteredBareStructAlias(typeInfo.GetType(call))
+	if call == nil || typeInfo == nil || typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	sig, ok := callResultShapeSignature(call)
+	if !ok || sig.Results().Len() != 1 {
+		return false
+	}
+	return typeIsRegisteredBareStructAlias(sig.Results().At(0).Type())
 }
 
 func typeIsRegisteredBareStructAlias(t types.Type) bool {
