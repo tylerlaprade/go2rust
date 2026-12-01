@@ -3340,6 +3340,14 @@ run_xfail_test() {
     run_test "tests/named_basic_value_in_interface_goroutines"
 }
 
+@test "named_collection_assertion_operands" {
+    run_test "tests/named_collection_assertion_operands"
+}
+
+@test "named_collection_assertion_operands_goroutines" {
+    run_test "tests/named_collection_assertion_operands_goroutines"
+}
+
 @test "named_collection_stringers" {
     run_test "tests/named_collection_stringers"
 }
