@@ -15417,7 +15417,10 @@ func writeClonedWrappedExpression(out *strings.Builder, expr ast.Expr, holderNam
 
 func writeClonedValueFromGuard(out *strings.Builder, expr ast.Expr, guardName string) {
 	if unnamedSliceExpression(expr) {
-		if rangeSliceElementIsEmptyInterface(expr) {
+		// A GoSlice header shares its array without its elements being
+		// Clone, so a []any's slice or range sees the same elements, as
+		// in Go: t := l[:2]; t[0] = 9 sets l[0] (#581).
+		if rangeSliceElementIsEmptyInterface(expr) && !goSliceModeEnabled() {
 			NeedAnyClone()
 			out.WriteString(guardName)
 			out.WriteString(".as_ref().map(|__v| __v.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>()).unwrap_or_default()")
