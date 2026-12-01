@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // A variable named like one of the translation's temporaries is still the
 // variable wherever it's read.
@@ -54,4 +57,10 @@ func main() {
 	__y_ := 2
 	u__y := 3
 	fmt.Println(__y, __y_, u__y, rebind(a))
+	// A reader named like one is scanned through. (Scanning a reader makes
+	// any program a locked one, so only this variant has it.)
+	__r := strings.NewReader("42 7")
+	var n1, n2 int
+	fmt.Fscan(__r, &n1, &n2)
+	fmt.Println(n1 + n2)
 }
