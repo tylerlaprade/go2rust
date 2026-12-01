@@ -2925,7 +2925,7 @@ func writeNamedArrayInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 		out.WriteString(".as_ref().unwrap()).0.clone(); __named_array }")
 		return true
 	}
-	if isExpressionResultBare(inner) {
+	if isExpressionResultBare(inner) || isNamedCollectionAssertion(inner) {
 		out.WriteString("{ let __named_array = ")
 		TranspileExpression(out, expr)
 		out.WriteString("; __named_array.0.clone() }")
@@ -2983,6 +2983,29 @@ func writeNamedArrayNestedInnerPeels(out *strings.Builder, named *types.Named) {
 	}
 }
 
+// isNamedCollectionAssertion reports whether expr is v.(T) for T a defined
+// slice, array or map type, which gives the newtype value itself, with no
+// cell around it (#566).
+func isNamedCollectionAssertion(expr ast.Expr) bool {
+	assert, ok := unwrapParens(expr).(*ast.TypeAssertExpr)
+	if !ok || assert.Type == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	named, ok := types.Unalias(typeInfo.GetType(assert)).(*types.Named)
+	if !ok {
+		return false
+	}
+	switch named.Underlying().(type) {
+	case *types.Slice, *types.Array, *types.Map:
+		return true
+	}
+	return false
+}
+
 func writeNamedSliceInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 	return writeNamedSliceInnerHandleCloneWithNilSlot(out, expr, false)
 }
@@ -3024,7 +3047,7 @@ func writeNamedSliceInnerHandleCloneWithNilSlot(out *strings.Builder, expr ast.E
 		out.WriteString("; __named_slice.0.clone() }")
 		return true
 	}
-	if isExpressionResultBare(inner) {
+	if isExpressionResultBare(inner) || isNamedCollectionAssertion(inner) {
 		out.WriteString("{ let __named_slice = ")
 		TranspileExpression(out, expr)
 		out.WriteString("; __named_slice.0.clone() }")
@@ -3263,8 +3286,9 @@ func writeNamedMapInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 			return true
 		}
 	}
-	if isNamedMapConversion(inner) {
-		// counts(m) is the newtype around m's handle, written as it is.
+	if isNamedMapConversion(inner) || isNamedCollectionAssertion(inner) {
+		// counts(m) is the newtype around m's handle, written as it is,
+		// and so is v.(counts).
 		out.WriteString("{ let __named_map = ")
 		TranspileExpression(out, inner)
 		out.WriteString("; __named_map.0.clone() }")
@@ -3332,7 +3356,7 @@ func writeNilTolerantNamedMapInnerHandleClone(out *strings.Builder, expr ast.Exp
 	if _, _, ok := namedMapTypeForExpr(expr); !ok {
 		return false
 	}
-	if isCurrentReceiverNamedCollectionExpr(expr) || isNamedMapConversion(expr) {
+	if isCurrentReceiverNamedCollectionExpr(expr) || isNamedMapConversion(expr) || isNamedCollectionAssertion(expr) {
 		return writeNamedMapInnerHandleClone(out, expr)
 	}
 	out.WriteString("{ let __named_map_holder = ")
@@ -3476,7 +3500,7 @@ func writeNamedMapLen(out *strings.Builder, expr ast.Expr) bool {
 	if !isNamedMapExpression(expr) {
 		return false
 	}
-	if !isExpressionResultBare(expr) && !isCurrentReceiverNamedCollectionExpr(expr) {
+	if !isExpressionResultBare(expr) && !isCurrentReceiverNamedCollectionExpr(expr) && !isNamedCollectionAssertion(expr) {
 		out.WriteString("{ let __named_map_holder = ")
 		writeNamedMapCell(out, expr)
 		out.WriteString(".clone(); let __named_map_guard = __named_map_holder")
@@ -9925,7 +9949,12 @@ func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, el
 	} else if ident, ok := elt.(*ast.Ident); ok && ident.Name != "nil" && ident.Name != "_" && ident.Name != "true" && ident.Name != "false" {
 		if _, isRangeVar := rangeLoopVars[ident.Name]; !isRangeVar {
 			if _, isLocalConst := localConstants[ident.Name]; !isLocalConst {
-				out.WriteString("(*")
+				// The copy goes into a let of its own, so the borrow or
+				// lock of the variable ends with it. A temporary guard
+				// would last for the whole statement, and with goroutines
+				// a later element that locks the variable again, &it
+				// printed through its String, would wait forever (#564).
+				out.WriteString("{ let __element = (*")
 				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap())")
@@ -9936,6 +9965,7 @@ func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, el
 					copyCall = goValueCopyCallForType(typeInfo.GetType(ident))
 				}
 				out.WriteString(copyCall)
+				out.WriteString("; __element }")
 			} else {
 				TranspileExpression(out, elt)
 			}
