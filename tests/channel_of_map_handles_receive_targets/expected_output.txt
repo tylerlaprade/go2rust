@@ -1,0 +1,18 @@
+3
+2
+2
+3
+4
+4
+map[a:1 b:2 c:3 d:4] 4
+nil map
+5 true
+6
+8 true
+10 1
+13 true true true
+true true true false
+true 13 13 true
+true false false true
+4 true
+true true true 1 false

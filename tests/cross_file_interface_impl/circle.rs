@@ -82,8 +82,8 @@ impl std::fmt::Display for CirclePtr {
 
 impl Shape for CirclePtr {
     fn area(&self) -> i64 {
-        let __recv_guard = self.0.borrow();
-        let __recv = __recv_guard.as_ref().unwrap();
+        let __recv_ptr: *const Circle = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const Circle };
+        let __recv = unsafe { &*__recv_ptr };
         Circle::area(__recv)
     }
     fn __go_clone_box_shape(&self) -> Box<dyn Shape> {
@@ -91,6 +91,10 @@ impl Shape for CirclePtr {
     }
     fn __go_as_any(&self) -> &dyn Any {
         self
+    }
+    fn __go_print(&self, plus: bool) -> String {
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_shape(&self, other: &dyn Shape) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<CirclePtr>() {

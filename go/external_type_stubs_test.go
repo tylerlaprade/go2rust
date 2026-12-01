@@ -179,7 +179,7 @@ func TestGenericExternalPackageStubFunctionUsesSignatureTypeParams(t *testing.T)
 		false,
 	)
 
-	RegisterExternalPackageStubFunction("slices", "clip", sig)
+	RegisterExternalPackageStubFunction("slices", "slices", "clip", sig)
 	got := GenerateExternalTypeStubs()
 	for _, want := range []string{
 		"pub fn clip<S, E>(",
@@ -464,6 +464,50 @@ func TestJsonSupportHelpersDecodeUnsignedAndFixedArrays(t *testing.T) {
 	}
 }
 
+func TestJsonValidStubChecksCompleteJsonInput(t *testing.T) {
+	pkg := &externalPackageStub{
+		Functions: map[string]externalPackageStubFunction{
+			"valid": {ParamCount: 1, ReturnTypes: []string{"bool"}},
+		},
+	}
+	if !externalStubsNeedJsonSupport(nil, map[string]*externalPackageStub{"json": pkg}) {
+		t.Fatal("json.Valid should request the existing JSON input helpers")
+	}
+
+	var out strings.Builder
+	writeJsonPackageStub(&out, pkg)
+	got := out.String()
+	if strings.Contains(got, "generic stub function body has no implementation") {
+		t.Fatalf("json.Valid should not use the generic stub panic:\n%s", got)
+	}
+	for _, want := range []string{
+		"pub fn valid<T0: GoJsonInputArg>",
+		"let bytes = _arg0.into_go_json_bytes()",
+		"let mut depth = 0usize",
+		"if depth > 10_000 { return false; }",
+		"let text = String::from_utf8_lossy(&bytes)",
+		"serde_json::from_str::<Box<serde_json::value::RawValue>>(&text).is_ok()",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("json.Valid shim should include %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestJsonSupportHelpersFullyQualifyBTreeMap(t *testing.T) {
+	var out strings.Builder
+	writeJsonSupportHelpers(&out)
+	got := out.String()
+	for _, want := range []string{
+		"impl<V> GoJsonDecode for std::collections::BTreeMap<String, V>",
+		"let mut out = std::collections::BTreeMap::new()",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("JSON support helpers should include %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestPackageExternalStubsDoNotEmitJsonSupportByDefault(t *testing.T) {
 	pkg := NewPackageState()
 	pkg.ExternalPackageStubs["path"] = &externalPackageStub{
@@ -544,7 +588,7 @@ func TestSharedStdlibStubCrateIncludesSerdeJsonWhenJsonDecodeNeeded(t *testing.T
 	if err != nil {
 		t.Fatalf("ReadFile(Cargo.toml) error = %v", err)
 	}
-	if !strings.Contains(string(cargoToml), "serde_json = \"1\"") {
+	if !strings.Contains(string(cargoToml), "serde_json = { version = \"1\", features = [\"raw_value\"] }") {
 		t.Fatalf("JSON shared stdlib stub crate should depend on serde_json:\n%s", cargoToml)
 	}
 }
@@ -871,7 +915,7 @@ func TestFsFileModeStubImplementsIsDirMethod(t *testing.T) {
 	}
 }
 
-func TestFsFileModeStubImplementsIsRegularMethod(t *testing.T) {
+func TestFsFileModeStubImplementsPermMethod(t *testing.T) {
 	got := generateExternalStubs(
 		map[string]bool{"fs_FileMode": true},
 		nil,
@@ -880,49 +924,21 @@ func TestFsFileModeStubImplementsIsRegularMethod(t *testing.T) {
 		nil,
 		map[string]map[string]externalTypeStubMethod{
 			"fs_FileMode": {
-				"is_regular": {ReturnTypes: []string{"bool"}},
+				"perm": {ReturnTypes: []string{wrappedExternalStubType("fs_FileMode")}},
 			},
 		},
 		nil,
 		nil,
 	)
 	if strings.Contains(got, "generic stub method body has no implementation") {
-		t.Fatalf("fs.FileMode IsRegular shim should not use the generic method panic:\n%s", got)
+		t.Fatalf("fs.FileMode Perm shim should not use the generic method panic:\n%s", got)
 	}
 	for _, want := range []string{
-		"pub fn is_regular(&self) -> bool",
-		"(self.0 & 0x8f28_0000) == 0",
+		"pub fn perm(&self) -> " + wrappedExternalStubType("fs_FileMode"),
+		"fs_FileMode(self.0 & 0o777)",
 	} {
 		if !strings.Contains(got, want) {
-			t.Fatalf("fs.FileMode IsRegular shim should include %q:\n%s", want, got)
-		}
-	}
-}
-
-func TestFsFileModeStubImplementsTypeMethod(t *testing.T) {
-	got := generateExternalStubs(
-		map[string]bool{"fs_FileMode": true},
-		nil,
-		map[string]string{"fs_FileMode": "u32"},
-		nil,
-		nil,
-		map[string]map[string]externalTypeStubMethod{
-			"fs_FileMode": {
-				"r#type": {ReturnTypes: []string{wrappedExternalStubType("fs_FileMode")}},
-			},
-		},
-		nil,
-		nil,
-	)
-	if strings.Contains(got, "generic stub method body has no implementation") {
-		t.Fatalf("fs.FileMode Type shim should not use the generic method panic:\n%s", got)
-	}
-	for _, want := range []string{
-		"pub fn r#type(&self) -> " + wrappedExternalStubType("fs_FileMode"),
-		"fs_FileMode(self.0 & 0x8f28_0000)",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("fs.FileMode Type shim should include %q:\n%s", want, got)
+			t.Fatalf("fs.FileMode Perm shim should include %q:\n%s", want, got)
 		}
 	}
 }
@@ -939,6 +955,58 @@ func TestExecCmdStubImplementsEnvironMethod(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("exec.Cmd Environ shim should include %q:\n%s", want, got)
 		}
+	}
+}
+
+func TestExecLookPathStubSearchesHostPath(t *testing.T) {
+	var out strings.Builder
+	writeExecLookPathStub(&out, externalPackageStubFunction{
+		ParamCount: 1,
+		ReturnTypes: []string{
+			wrappedExternalStubType("String"),
+			wrappedExternalStubType(rustErrorPayloadTypeFor("std::error::Error", NeedsConcurrentWrapper())),
+		},
+	})
+	got := out.String()
+	for _, want := range []string{
+		"pub fn look_path<T0: GoStringArg>",
+		"std::env::var_os(\"PATH\")",
+		"file.as_bytes().contains(&b'/')",
+		"std::vec::Vec<(std::path::PathBuf, bool)>",
+		"std::vec![(file_path, false)]",
+		"if path.is_empty() { return std::vec![]; }",
+		"std::env::split_paths(&path)",
+		"clean_path(dir.join(&file))",
+		"std::path::Component::ParentDir",
+		"let relative = !dir.is_absolute()",
+		"std::fs::metadata(&candidate)",
+		"faccessat(-100, path.as_ptr(), 1, 0x200)",
+		"if errno != 1 && errno != 38",
+		"std::os::unix::fs::PermissionsExt",
+		"mode() & 0o111",
+		"let Some(candidate_text) = candidate.to_str()",
+		"cannot run executable found relative to current directory",
+		"executable file not found",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("exec.LookPath stub should include %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestAliasedExecLookPathStubIncludesStringCoercion(t *testing.T) {
+	got := generateExternalStubs(
+		nil, nil, nil, nil, nil, nil, nil,
+		map[string]*externalPackageStub{
+			"runner": {
+				Functions: map[string]externalPackageStubFunction{
+					"look_path": {ParamCount: 1, ReturnTypes: []string{wrappedExternalStubType("String"), wrappedExternalStubType(rustErrorPayloadType())}},
+				},
+			},
+		},
+	)
+	if !strings.Contains(got, "pub mod runner") || !strings.Contains(got, "pub trait GoStringArg") || !strings.Contains(got, "pub fn look_path<T0: GoStringArg>") {
+		t.Fatalf("aliased os/exec LookPath stub must include its string coercion trait:\n%s", got)
 	}
 }
 
@@ -990,7 +1058,7 @@ func TestOsFileStubImplementsReadAtMethod(t *testing.T) {
 	for _, want := range []string{
 		"pub fn read_at<T0: 'static, T1: 'static>",
 		"let offset =",
-		"target[..count].copy_from_slice(&data[start..start + count]);",
+		"target[..__done].copy_from_slice(&data[start..start + __done]);",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("os.File ReadAt shim should include %q:\n%s", want, got)
@@ -1014,6 +1082,7 @@ func TestOsGetenvStubUsesHostEnv(t *testing.T) {
 	}
 	for _, want := range []string{
 		"std::env::var(key).unwrap_or_default()",
+		"&dyn std::any::Any",
 		"downcast_ref::<" + wrappedExternalStubType("String") + ">",
 		externalStubBorrowExpr("v") + ".as_ref().cloned().unwrap_or_default()",
 		"os.Getenv bridge: expected string argument",
@@ -1048,6 +1117,65 @@ func TestOsGetwdStubUsesCurrentDir(t *testing.T) {
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("os.Getwd shim should include %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestOsExecutableStubUsesCurrentExe(t *testing.T) {
+	var out strings.Builder
+	writeOsPackageStub(&out, &externalPackageStub{
+		Functions: map[string]externalPackageStubFunction{
+			"executable": {
+				ReturnTypes: []string{
+					wrappedExternalStubType("String"),
+					wrappedExternalStubType(rustErrorPayloadTypeFor("std::error::Error", NeedsConcurrentWrapper())),
+				},
+			},
+		},
+	}, nil)
+	got := out.String()
+	if strings.Contains(got, "generic stub function body has no implementation") {
+		t.Fatalf("os.Executable should not use the generic stub panic:\n%s", got)
+	}
+	for _, want := range []string{
+		"pub fn executable()",
+		"std::env::current_exe()",
+		"path.to_string_lossy().into_owned()",
+		"io_error(err)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("os.Executable shim should include %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestOsHostnameStubUsesHostRuntime(t *testing.T) {
+	var out strings.Builder
+	writeOsPackageStub(&out, &externalPackageStub{
+		Functions: map[string]externalPackageStubFunction{
+			"hostname": {
+				ReturnTypes: []string{
+					wrappedExternalStubType("String"),
+					wrappedExternalStubType(rustErrorPayloadTypeFor("std::error::Error", NeedsConcurrentWrapper())),
+				},
+			},
+		},
+	}, nil)
+	got := out.String()
+	if strings.Contains(got, "generic stub function body has no implementation") {
+		t.Fatalf("os.Hostname should not use the generic stub panic:\n%s", got)
+	}
+	for _, want := range []string{
+		"pub fn hostname()",
+		"std::env::var(\"COMPUTERNAME\")",
+		"std::fs::read(\"/proc/sys/kernel/hostname\")",
+		"std::process::Command::new(\"hostname\").output()",
+		"while matches!(bytes.last(), Some(b'\\n' | b'\\r'))",
+		"String::from_utf8(bytes)",
+		"std::io::ErrorKind::InvalidData",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("os.Hostname shim should include %q:\n%s", want, got)
 		}
 	}
 }
@@ -1097,7 +1225,7 @@ func TestOsLstatStubUsesSymlinkMetadata(t *testing.T) {
 	}
 	for _, want := range []string{
 		"std::fs::symlink_metadata(&path)",
-		"fs_FileInfo { name, is_dir: metadata.is_dir(), size: metadata.len() as i64 }",
+		"fs_FileInfo { name, is_dir: metadata.is_dir(), size: metadata.len() as i64, mod_time: metadata.modified()",
 		"fs_FileInfo::default()",
 		"io_error(err)",
 	} {
@@ -1128,10 +1256,71 @@ func TestOsOpenStubReadsFileBytes(t *testing.T) {
 		"std::fs::read(&path)",
 		"os_File { __go_data: std::sync::Arc::new(std::sync::Mutex::new(data))",
 		"None::<os_File>",
-		"io_error(err)",
+		"path_error(\"open\", path, err)",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("os.Open shim should include %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestOsReadDirStubDoesNotEmitOpenOnlyPathErrorHelper(t *testing.T) {
+	var out strings.Builder
+	writeOsPackageStub(&out, &externalPackageStub{
+		Functions: map[string]externalPackageStubFunction{
+			"read_dir": {
+				ParamCount: 1,
+				ReturnTypes: []string{
+					wrappedExternalStubType("[]fs_DirEntry"),
+					wrappedExternalStubType(externalStubErrorInnerType()),
+				},
+			},
+		},
+	}, nil)
+	got := out.String()
+	if strings.Contains(got, "fn path_error(") || strings.Contains(got, "fs_PathError {") {
+		t.Fatalf("os.ReadDir without os.Open must not emit the open-only PathError helper:\n%s", got)
+	}
+}
+
+func TestOsOpenStubEmitsConcretePathError(t *testing.T) {
+	got := generateExternalStubsForPackage(
+		map[string]bool{},
+		map[string]bool{},
+		map[string]string{},
+		map[string]string{},
+		map[string]map[string]string{},
+		map[string]map[string]externalTypeStubMethod{},
+		map[string]map[string]bool{},
+		map[string]*externalPackageStub{
+			"fs": {
+				Variables: map[string]string{
+					"ErrNotExist": wrappedExternalStubType(externalStubErrorInnerType()),
+				},
+			},
+			"os": {
+				Functions: map[string]externalPackageStubFunction{
+					"open": {
+						ParamCount: 1,
+						ReturnTypes: []string{
+							wrappedExternalStubType("os_File"),
+							wrappedExternalStubType(externalStubErrorInnerType()),
+						},
+					},
+				},
+			},
+		},
+		false,
+	)
+	for _, want := range []string{
+		"pub struct fs_PathError",
+		"impl std::error::Error for fs_PathError",
+		"pub fn unwrap(&self)",
+		"path_error(\"open\", path, err)",
+		"std::io::ErrorKind::NotFound",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("os.Open concrete error support should include %q:\n%s", want, got)
 		}
 	}
 }
@@ -1706,5 +1895,85 @@ stdlib, don't bridge it". To resolve:
 			stubsPath, len(shimLines), shimLines,
 			registryPath, registryRowCount, shimsHeader,
 			registryPath)
+	}
+}
+
+// A struct that embeds one of the package's interfaces forwards the
+// interface's methods to the field. Without the forwarder, Loud::name(self)
+// in the impl of Animal was the trait method itself, and recursed.
+func TestEmbeddedLocalInterfaceMethodsAreForwarded(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Animal interface {
+	Name() string
+	sound() string
+}
+
+type Dog struct{}
+
+func (Dog) Name() string  { return "rex" }
+func (Dog) sound() string { return "woof" }
+
+type Loud struct{ Animal }
+
+type Outer struct{ *Loud }
+
+func main() {
+	l := &Loud{Dog{}}
+	o := Outer{l}
+	var a Animal = o
+	fmt.Println(l.Name(), o.sound(), a.Name())
+}
+`)
+
+	for _, want := range []string{
+		"impl Loud {\n    pub fn name(&self) -> Rc<RefCell<Option<String>>> {\n        let embedded = self.animal.clone();",
+		"    pub fn sound(&self) -> Rc<RefCell<Option<String>>> {\n        let embedded = self.animal.clone();",
+		"    pub fn sound(&self) -> Rc<RefCell<Option<String>>> {\n        let embedded = self.loud.clone();",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q in:\n%s", want, rust)
+		}
+	}
+}
+
+func TestExternalStubScalarFieldsDefaultToGoZeroValues(t *testing.T) {
+	integerTypes := map[string]string{"token_Pos": "i64"}
+	cases := []struct {
+		fieldType string
+		want      string
+	}{
+		{"Rc<RefCell<Option<String>>>", "Rc::new(RefCell::new(Some(String::new())))"},
+		{"Arc<Mutex<Option<bool>>>", "Arc::new(Mutex::new(Some(false)))"},
+		{"Rc<RefCell<Option<i64>>>", "Rc::new(RefCell::new(Some(0)))"},
+		{"Rc<RefCell<Option<f64>>>", "Rc::new(RefCell::new(Some(0.0)))"},
+		{"Rc<RefCell<Option<token_Pos>>>", "Rc::new(RefCell::new(Some(token_Pos::default())))"},
+		{"Rc<RefCell<Option<Vec<i64>>>>", "Default::default()"},
+		{"Rc<RefCell<Option<ast_Object>>>", "Default::default()"},
+	}
+	// go/types says name is a scalar field; a *int field has the same Rust
+	// type as an int one, and stays nil.
+	markExternalStubScalarField("test_ScalarZero", "name")
+	for _, tc := range cases {
+		if got := externalStubStructFieldDefault("test_ScalarZero", "name", tc.fieldType, integerTypes); got != tc.want {
+			t.Errorf("field %s: got %q, want %q", tc.fieldType, got, tc.want)
+		}
+	}
+	if got := externalStubStructFieldDefault("test_ScalarZero", "pid_fd", "Rc<RefCell<Option<i64>>>", integerTypes); got != "Default::default()" {
+		t.Errorf("a pointer field stays nil, got %q", got)
+	}
+	fields := map[string]string{"name": "Rc<RefCell<Option<String>>>"}
+	if !externalStubFieldsHaveScalarZero("test_ScalarZero", fields, integerTypes) {
+		t.Fatalf("a string field should need the zero-value Default impl")
+	}
+	if externalStubFieldsHaveScalarZero("test_ScalarZero", map[string]string{"pid_fd": "Rc<RefCell<Option<i64>>>", "obj": "Rc<RefCell<Option<ast_Object>>>"}, integerTypes) {
+		t.Fatalf("pointer and struct fields should keep the derived Default")
+	}
+	var out strings.Builder
+	writeExternalStubStructDefault(&out, "test_ScalarZero", fields, integerTypes)
+	if !strings.Contains(out.String(), "name: Rc::new(RefCell::new(Some(String::new())))") {
+		t.Fatalf("Default impl should hold the empty string:\n%s", out.String())
 	}
 }

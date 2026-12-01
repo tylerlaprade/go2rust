@@ -1,0 +1,15 @@
+x
+x true x
+x string x x false true
+x string
+x 3 int 3
+3 <nil> nil true
+[<nil> 3] 2
+3
+through p
+10
+[7 2] 2
+2 {1 2}
+t
+true
+other

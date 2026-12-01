@@ -1,0 +1,11 @@
+[package]
+name = "channel_of_map_handles_more_targets"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "channel_of_map_handles_more_targets"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

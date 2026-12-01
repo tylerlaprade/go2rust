@@ -138,7 +138,7 @@ func alias(x nat) {
 	}
 }
 
-func TestSliceElemPointerEqualityComparesHandleAndIndex(t *testing.T) {
+func TestSliceElemPointerEqualityComparesIdentity(t *testing.T) {
 	rust := transpileTypedSliceElemPtrRegression(t, `package main
 
 type Word uint
@@ -152,8 +152,8 @@ func alias(x, y nat) bool {
 	if strings.Contains(rust, "__left.borrow") || strings.Contains(rust, "__left.lock") {
 		t.Fatalf("slice element pointer equality should not treat GoSliceElemPtr as a wrapped pointer handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "::ptr_eq(&__left.slice, &__right.slice)") || !strings.Contains(rust, "__left.index == __right.index") {
-		t.Fatalf("slice element pointer equality should compare the sequence handle and index:\n%s", rust)
+	if !strings.Contains(rust, "__left.identity() == __right.identity()") {
+		t.Fatalf("slice element pointer equality should compare the elements' identities:\n%s", rust)
 	}
 }
 
@@ -1367,7 +1367,7 @@ func use(w writer) {
 }
 `)
 
-	if !strings.Contains(rust, "Box<dyn FnMut(GoPtr<p>) -> ()") {
+	if !strings.Contains(rust, "Rc<dyn Fn(GoPtr<p>) -> ()") {
 		t.Fatalf("function literal parameter should use the GoPtr ABI:\n%s", rust)
 	}
 	if !strings.Contains(rust, "pub fn write(&self, pp: GoPtr<p>)") &&
@@ -1791,14 +1791,14 @@ func forceConcurrent(ch chan bool) {
 }
 `)
 
-	if !strings.Contains(rust, "pub fn controls(") || !strings.Contains(rust, " -> GoPtr<word>") {
-		t.Fatalf("method returning a GoPtr named scalar should return GoPtr<word>:\n%s", rust)
+	if !strings.Contains(rust, "pub fn controls(") || !strings.Contains(rust, " -> GoPtr<word_>") {
+		t.Fatalf("method returning a GoPtr named scalar should return GoPtr<word_>:\n%s", rust)
 	}
 	if strings.Contains(rust, ".controls().lock()") || strings.Contains(rust, ".controls().borrow()") {
 		t.Fatalf("named scalar value method on GoPtr call result should not borrow the returned handle as a wrapper:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __recv = (*h.") ||
-		!strings.Contains(rust, ".controls(); let __recv_value = __recv.borrow(); __recv_value.as_ref().unwrap().clone()") {
+	if !strings.Contains(rust, "let __recv = { let __recv = h.clone();") ||
+		!strings.Contains(rust, ".controls(); __result }; let __recv_value = __recv.borrow(); __recv_value.as_ref().unwrap().clone()") {
 		t.Fatalf("named scalar value method on GoPtr call result should borrow through GoPtr:\n%s", rust)
 	}
 	if strings.Contains(rust, "controls.lock()") || strings.Contains(rust, "controls.borrow().as_ref().unwrap()") {
@@ -2449,14 +2449,17 @@ func (s *span) fault() {
 	if !strings.Contains(rust, "pub fn insert(s: GoPtr<span>)") {
 		t.Fatalf("callee receiving a slice element pointer should use a GoPtr parameter:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let mut s_closure_clone = (*self).clone();") {
-		t.Fatalf("function literal should clone the receiver before moving into the closure:\n%s", rust)
+	// The receiver escapes into insert, so the method binds it to the
+	// handle it was called on and the closure captures that handle
+	// (DEV-165).
+	if !strings.Contains(rust, "let s_closure_clone = s.clone();") {
+		t.Fatalf("function literal should clone the receiver's handle before moving into the closure:\n%s", rust)
 	}
-	if strings.Contains(rust, "Some(self.clone())") {
+	if strings.Contains(rust, "GoPtr::local(Rc::new(RefCell::new(Some(self.clone()))))") {
 		t.Fatalf("GoPtr current receiver argument inside closure should not capture self directly:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Some(s_closure_clone.clone())") {
-		t.Fatalf("GoPtr current receiver argument inside closure should use the captured receiver clone:\n%s", rust)
+	if !strings.Contains(rust, "insert(GoPtr::local(s_closure_clone.clone()))") {
+		t.Fatalf("GoPtr current receiver argument inside closure should use the captured receiver handle:\n%s", rust)
 	}
 }
 
@@ -2714,7 +2717,7 @@ func hasCurrent(h *holder) bool {
 	if strings.Contains(rust, ".current().borrow()") || strings.Contains(rust, ".current().lock()") {
 		t.Fatalf("GoPtr call result nil comparison should not use ordinary pointer wrapper borrows:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".current().is_nil()") {
+	if !strings.Contains(rust, ".current(); __result }.is_nil()") {
 		t.Fatalf("GoPtr call result nil comparison should call is_nil():\n%s", rust)
 	}
 }
@@ -4230,7 +4233,8 @@ func pick(bucket []entry) *entry {
 	if strings.Contains(rust, `unimplemented!("slice element pointer return requires pointer representation support")`) {
 		t.Fatalf("direct slice element pointer return should not hit the loud fallback:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Some(GoSliceElemPtr::new(bucket.clone(),") {
+	// The index reads the slice, so it is bound before the pointer is built.
+	if !strings.Contains(rust, "Some({ let __elem_slice = bucket.clone(); let __elem_index = ") || !strings.Contains(rust, "GoSliceElemPtr::new(__elem_slice, __elem_index) })") {
 		t.Fatalf("direct slice element pointer return should preserve slice/index identity:\n%s", rust)
 	}
 }
@@ -4474,7 +4478,7 @@ func use(p *prog) int {
 	if !strings.Contains(rust, "return i.clone()") {
 		t.Fatalf("returning a slice element pointer local should preserve the handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "i = (*p.") || !strings.Contains(rust, ".skip(") || strings.Contains(rust, "slice element pointer assignment") {
+	if !strings.Contains(rust, "i = { let __recv = p.clone();") || !strings.Contains(rust, ".skip(") || strings.Contains(rust, "slice element pointer assignment") {
 		t.Fatalf("assignment from a slice element pointer returning call should preserve the handle:\n%s", rust)
 	}
 	if strings.Contains(rust, "i.lock()") {
@@ -6763,9 +6767,13 @@ func use(buf []byte) {
 	if !strings.Contains(rust, "mutate(__arg0.clone())") {
 		t.Fatalf("noescape slice element pointer argument should pass the temporary pointer handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "*__elem_guard_0 = (*__arg0.borrow()).clone();") &&
-		!strings.Contains(rust, "*__elem_guard_0 = (*__arg0.lock().unwrap()).clone();") {
+	if !strings.Contains(rust, "*__ptr.borrow_mut() = (*__arg0.borrow()).clone();") &&
+		!strings.Contains(rust, "*__ptr.borrow_mut() = (*__arg0.lock().unwrap()).clone();") {
 		t.Fatalf("noescape slice element pointer argument should write the temporary handle back:\n%s", rust)
+	}
+	// The write-back runs from a guard, so a panic in the call keeps it.
+	if !strings.Contains(rust, "let __write_back = GoWriteBack(|| {") || !strings.Contains(rust, "drop(__write_back);") {
+		t.Fatalf("noescape slice element pointer argument should write back from a guard:\n%s", rust)
 	}
 }
 
@@ -6796,8 +6804,8 @@ func use(values *[8]byte) {
 	if !strings.Contains(rust, "mutate(__arg0.clone())") {
 		t.Fatalf("noescape array element pointer call result should pass the temporary pointer handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "*__elem_guard_0 = (*__arg0.borrow()).clone();") &&
-		!strings.Contains(rust, "*__elem_guard_0 = (*__arg0.lock().unwrap()).clone();") {
+	if !strings.Contains(rust, "*__ptr.borrow_mut() = (*__arg0.borrow()).clone();") &&
+		!strings.Contains(rust, "*__ptr.borrow_mut() = (*__arg0.lock().unwrap()).clone();") {
 		t.Fatalf("noescape array element pointer call result should write the temporary handle back:\n%s", rust)
 	}
 }
@@ -6830,8 +6838,8 @@ func use(s *stats) {
 	if !strings.Contains(rust, "add(__arg0.clone(),") {
 		t.Fatalf("noescape struct array field element argument should pass the temporary pointer handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "*__elem_guard_0 = (*__arg0.borrow()).clone();") &&
-		!strings.Contains(rust, "*__elem_guard_0 = (*__arg0.lock().unwrap()).clone();") {
+	if !strings.Contains(rust, "*__ptr.borrow_mut() = (*__arg0.borrow()).clone();") &&
+		!strings.Contains(rust, "*__ptr.borrow_mut() = (*__arg0.lock().unwrap()).clone();") {
 		t.Fatalf("noescape struct array field element argument should write the temporary handle back:\n%s", rust)
 	}
 }
@@ -6862,8 +6870,8 @@ func use(cache *[4]uint64, ch uint64, h uint64) {
 	if !strings.Contains(rust, "store(\n") {
 		t.Fatalf("noescape call should use multiline arguments in concurrent mode:\n%s", rust)
 	}
-	if !strings.Contains(rust, "*__elem_guard_0 = (*__arg0.borrow()).clone();") &&
-		!strings.Contains(rust, "*__elem_guard_0 = (*__arg0.lock().unwrap()).clone();") {
+	if !strings.Contains(rust, "*__ptr.borrow_mut() = (*__arg0.borrow()).clone();") &&
+		!strings.Contains(rust, "*__ptr.borrow_mut() = (*__arg0.lock().unwrap()).clone();") {
 		t.Fatalf("noescape array element argument should still write the temporary handle back:\n%s", rust)
 	}
 }
@@ -6888,8 +6896,8 @@ func use(chunks [][]int) int {
 		t.Fatalf("read-only pointer parameter passed through a function literal should not receive a cloned pointee:\n%s", rust)
 	}
 	if !strings.Contains(rust, "pub fn dump(values: GoPtr<Vec<i64>>) -> i64") ||
-		!strings.Contains(rust, "Box<dyn FnMut(GoPtr<Vec<i64>>) -> i64>") ||
-		!strings.Contains(rust, "(*__f)(values.clone())") ||
+		!strings.Contains(rust, "Rc<dyn Fn(GoPtr<Vec<i64>>) -> i64>") ||
+		!strings.Contains(rust, "(__f)(values.clone())") ||
 		!strings.Contains(rust, "dump(GoPtr::slice_elem(GoSliceElemPtr::new(chunks.clone(), (0) as usize)))") {
 		t.Fatalf("read-only pointer parameter passed through a function literal should preserve GoPtr handles:\n%s", rust)
 	}
@@ -6927,7 +6935,7 @@ func via() {
 	if !strings.Contains(rust, "pub fn handle(p: GoPtr<node>)") {
 		t.Fatalf("direct call should promote handle's pointer parameter to GoPtr:\n%s", rust)
 	}
-	if strings.Contains(rust, "{ handle(__arg0) }) as Box<dyn FnMut") {
+	if strings.Contains(rust, "{ handle(__arg0) }) as Rc<dyn Fn") {
 		t.Fatalf("function value adapter should not forward the old pointer wrapper into a GoPtr parameter:\n%s", rust)
 	}
 	if !strings.Contains(rust, "handle(GoPtr::local(__arg0.clone()))") {
@@ -6975,18 +6983,18 @@ func runLiteral(addr uintptr) {
 }
 `)
 
-	if !strings.Contains(rust, "Box<dyn FnMut(GoPtr<node>) -> ()") {
+	if !strings.Contains(rust, "Rc<dyn Fn(GoPtr<node>) -> ()") {
 		t.Fatalf("function value parameter and field should use GoPtr ABI:\n%s", rust)
 	}
-	if strings.Contains(rust, "Box<dyn FnMut(Rc<RefCell<Option<node>>>)") ||
-		strings.Contains(rust, "Box<dyn FnMut(Arc<Mutex<Option<node>>>)") {
+	if strings.Contains(rust, "Rc<dyn Fn(Rc<RefCell<Option<node>>>)") ||
+		strings.Contains(rust, "Rc<dyn Fn(Arc<Mutex<Option<node>>>)") {
 		t.Fatalf("function value parameter and field should not use old pointer-wrapper ABI:\n%s", rust)
 	}
-	if !strings.Contains(rust, "(*__f)(p.clone())") {
+	if !strings.Contains(rust, "(__f)(p.clone())") {
 		t.Fatalf("function value calls should pass existing GoPtr handles:\n%s", rust)
 	}
-	if strings.Contains(rust, "Box::new(move |p: Rc<RefCell<Option<node>>>|") ||
-		strings.Contains(rust, "Box::new(move |p: Arc<Mutex<Option<node>>>|") {
+	if strings.Contains(rust, "Rc::new(move |p: Rc<RefCell<Option<node>>>|") ||
+		strings.Contains(rust, "Arc::new(move |p: Arc<Mutex<Option<node>>>|") {
 		t.Fatalf("GoPtr-aware function value literal should not use old pointer-wrapper param ABI:\n%s", rust)
 	}
 }
@@ -7020,14 +7028,14 @@ func fatal(gp *g, mp *m, flag bool) bool {
 	if !strings.Contains(rust, "pub fn fatal(mut gp: GoPtr<g>") {
 		t.Fatalf("test setup should promote fatal's pointer parameter to GoPtr:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box<dyn FnMut(GoPtr<g>) -> bool>") {
+	if !strings.Contains(rust, "Rc<dyn Fn(GoPtr<g>) -> bool>") {
 		t.Fatalf("function value called with a promoted GoPtr parameter should use the GoPtr ABI:\n%s", rust)
 	}
-	if strings.Contains(rust, "Box<dyn FnMut(Rc<RefCell<Option<g>>>) -> bool>") ||
-		strings.Contains(rust, "Box<dyn FnMut(Arc<Mutex<Option<g>>>) -> bool>") {
+	if strings.Contains(rust, "Rc<dyn Fn(Rc<RefCell<Option<g>>>) -> bool>") ||
+		strings.Contains(rust, "Rc<dyn Fn(Arc<Mutex<Option<g>>>) -> bool>") {
 		t.Fatalf("function value called with a promoted GoPtr parameter should not keep the old pointer-wrapper ABI:\n%s", rust)
 	}
-	if !strings.Contains(rust, "(*__f)(gp.clone())") {
+	if !strings.Contains(rust, "(__f)(gp.clone())") {
 		t.Fatalf("function value call should pass the existing GoPtr handle:\n%s", rust)
 	}
 }

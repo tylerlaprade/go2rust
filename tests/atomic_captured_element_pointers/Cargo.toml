@@ -1,0 +1,11 @@
+[package]
+name = "atomic_captured_element_pointers"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "atomic_captured_element_pointers"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
