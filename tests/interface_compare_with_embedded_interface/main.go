@@ -34,6 +34,16 @@ type p struct{ n int }
 func (*p) A() string { return "pa" }
 func (*p) B() string { return "pb" }
 
+func innerOf(tag string, value Inner) Inner {
+	fmt.Print(tag, " ")
+	return value
+}
+
+func outerOf(tag string, value Outer) Outer {
+	fmt.Print(tag, " ")
+	return value
+}
+
 func main() {
 	var d Outer = v{1}
 	var e Inner = d
@@ -56,6 +66,10 @@ func main() {
 
 	var w Wide = v{1}
 	fmt.Println(w == e, e == w, w == f, f == w)
+
+	// The operands run in source order, whichever is the wider.
+	fmt.Println(innerOf("inner first", v{1}) == outerOf("then outer", v{1}))
+	fmt.Println(outerOf("outer first", v{1}) == innerOf("then inner", v{2}))
 
 	var nilOuter Outer
 	var nilInner Inner

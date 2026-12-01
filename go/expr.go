@@ -7794,12 +7794,25 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 		return false
 	}
 	out.WriteString("{ ")
-	writeInterfaceEqualityOptionBinding(out, "__narrow", narrow, narrowName, narrowType, interfaceEqualityOperandInterface)
-	if !supertrait {
-		// The box itself, which implements the wider trait.
-		out.WriteString("let __narrow_opt = __narrow_guard.as_ref(); ")
+	writeNarrow := func() {
+		writeInterfaceEqualityOptionBinding(out, "__narrow", narrow, narrowName, narrowType, interfaceEqualityOperandInterface)
+		if !supertrait {
+			// The box itself, which implements the wider trait.
+			out.WriteString("let __narrow_opt = __narrow_guard.as_ref(); ")
+		}
 	}
-	writeInterfaceEqualityOptionBinding(out, "__wide", wide, wideName, nil, interfaceEqualityOperandInterface)
+	writeWide := func() {
+		writeInterfaceEqualityOptionBinding(out, "__wide", wide, wideName, nil, interfaceEqualityOperandInterface)
+	}
+	// The operands are read in source order, as Go evaluates them, whichever
+	// of them is the wider.
+	if narrow == left {
+		writeNarrow()
+		writeWide()
+	} else {
+		writeWide()
+		writeNarrow()
+	}
 	out.WriteString("let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => ")
 	suffix := traitMethodSuffix(wideName)
 	if supertrait {

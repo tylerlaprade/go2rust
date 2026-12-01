@@ -62,3 +62,35 @@ func main() {
 		t.Fatalf("Outer's adapter writes only Outer's own methods; A is Inner's:\n%s", outerAdapter)
 	}
 }
+
+// The operands are read in source order even when the wider interface is
+// on the left, where the narrower one is the receiver of the equality.
+func TestAssignableInterfaceOperandsAreReadInSourceOrder(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Inner interface{ A() string }
+
+type Outer interface {
+	Inner
+	B() string
+}
+
+type v struct{}
+
+func (v) A() string { return "a" }
+func (v) B() string { return "b" }
+
+func inner() Inner { return v{} }
+func outer() Outer { return v{} }
+
+func main() {
+	fmt.Println(inner() == outer())
+}
+`)
+	wide, narrow := strings.Index(rust, "let __wide_holder = inner()"), strings.Index(rust, "let __narrow_holder = outer()")
+	if wide < 0 || narrow < 0 || wide > narrow {
+		t.Fatalf("inner() is read before outer():\n%s", rust)
+	}
+}
