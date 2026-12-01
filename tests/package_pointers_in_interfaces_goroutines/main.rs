@@ -769,6 +769,33 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct GoNilAny;
 
+fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Send + Sync>> {
+    if let Some(v) = value.downcast_ref::<i32>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<i64>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<i8>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<i16>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<u32>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<u64>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<u8>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<u16>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<usize>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<isize>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<f64>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<f32>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<&'static str>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<bool>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<gauge>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<items_>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    None
+}
+
+fn go_any_clone(value: &(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync> {
+    go_any_try_clone(value).unwrap_or_else(|| panic!("go_any_clone: unsupported dynamic type; add typed lowering instead of cloning Box<dyn Any>"))
+}
+
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
     // later call keeps the hook that go_silence_panic_hook wrapped around it.
@@ -2137,7 +2164,7 @@ fn main() {
 
     let mut g = Arc::new(Mutex::new(Some(gauge(Arc::new(Mutex::new(Some(4 as i64)))))));
     { let new_val = g.clone().clone(); *current_1.lock().unwrap() = Some(new_val); };
-    let mut x: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new((*current_1.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn Any + Send + Sync>)));
+    let mut x: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new({ let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }) as Box<dyn Any + Send + Sync>)));
     let (mut p, mut ok) = ({
         let val = x.clone();
         let guard = val.lock().unwrap();
@@ -2155,7 +2182,7 @@ fn main() {
     { let new_val = gauge(Arc::new(Mutex::new(Some(5 as i64)))); *p.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", { let __v = (*g.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*(*current_1.lock().unwrap().as_ref().unwrap()).lock().unwrap().as_ref().unwrap()).clone()));
 
-    let mut n: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new((*unsetSpot.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn Any + Send + Sync>)));
+    let mut n: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new({ let __global_ptr = (*unsetSpot.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }) as Box<dyn Any + Send + Sync>)));
     let (_, mut isGauge) = ({
         let val = n.clone();
         let guard = val.lock().unwrap();
@@ -2174,8 +2201,8 @@ fn main() {
     let mut its = Arc::new(Mutex::new(Some(items_(Arc::new(Mutex::new(Some(vec![item_(Arc::new(Mutex::new(Some(1 as i64)))), item_(Arc::new(Mutex::new(Some(2 as i64))))])))))));
     { let new_val = its.clone().clone(); *shown.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = (*(*shown.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __seq_holder = { let __named_slice = (*(*shown.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
-    let mut all = Arc::new(Mutex::new(Some(vec![Box::new((*current_1.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn Any + Send + Sync>, Box::new((*shown.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn Any + Send + Sync>])));
-    println!("{} {}", format!("{}", ({ let __len = (*all.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", {
+    let mut all = Arc::new(Mutex::new(Some(vec![Box::new({ let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }) as Box<dyn Any + Send + Sync>, Box::new({ let __global_ptr = (*shown.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }) as Box<dyn Any + Send + Sync>, Box::new({ let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }) as Box<dyn Any + Send + Sync>])));
+    println!("{} {} {}", format!("{}", ({ let __len = (*all.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", {
         let __left = ({
         let __idx = (1) as usize;
         let __seq_holder = all.clone();
@@ -2187,7 +2214,7 @@ fn main() {
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right);
         __eq
-    }));
+    }), format!("{}", go_any_eq(&Arc::new(Mutex::new(Some({ let __idx = (0) as usize; let __seq_holder = all.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))), &Arc::new(Mutex::new(Some({ let __idx = (2) as usize; let __seq_holder = all.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))))));
 
     let mut gr = Arc::new(Mutex::new(Some(grid(Arc::new(Mutex::new(Some([7i64, 8i64])))))));
     { let new_val = gr.clone().clone(); *board.lock().unwrap() = Some(new_val); };

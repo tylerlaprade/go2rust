@@ -11338,9 +11338,12 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 		return true
 	}
 	// A package-level pointer's cell holds the pointer; the box holds the
-	// pointer, not the variable (#538).
+	// pointer, not the variable (#538). The block lets go of the cell before
+	// anything else reads it, as []any{current, current} does.
 	if ident, ok := packageGlobalPointerIdent(unwrapParens(expr)); ok {
+		out.WriteString("{ let __global_ptr = ")
 		writePackageGlobalPointerHandleClone(out, ident)
+		out.WriteString("; __global_ptr }")
 		return true
 	}
 	TranspileExpressionContext(out, expr, LValue)

@@ -36,8 +36,8 @@ func main() {
 	its := items{1, 2}
 	shown = &its
 	fmt.Println(len(*shown), (*shown)[1])
-	all := []any{current, shown}
-	fmt.Println(len(all), all[1].(*items) == shown)
+	all := []any{current, shown, current}
+	fmt.Println(len(all), all[1].(*items) == shown, all[0] == all[2])
 
 	gr := grid{7, 8}
 	board = &gr
