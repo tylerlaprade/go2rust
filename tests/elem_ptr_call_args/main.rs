@@ -1010,6 +1010,9 @@ pub struct GoSliceElemMutRef<T: Clone> {
     slice: Rc<RefCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 pub trait GoArrayElemBacking<T: Clone + 'static, const N: usize> {
@@ -1131,6 +1134,9 @@ pub struct GoArrayElemMutRef<T: Clone + 'static, const N: usize> {
     backing: Rc<dyn GoArrayElemBacking<T, N>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -1191,6 +1197,7 @@ impl<T: Clone> GoSliceElemPtr<T> {
             slice: self.slice.clone(),
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
+            dirty: false,
         }
     }
 }
@@ -1235,6 +1242,7 @@ impl<T: Clone + 'static, const N: usize> GoArrayElemPtr<T, N> {
             backing: self.backing.clone(),
             index: self.index,
             value: self.backing.borrow_at(self.index),
+            dirty: false,
         }
     }
 
@@ -1275,12 +1283,16 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone> Drop for GoSliceElemMutRef<T> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Some(value) = self.value.clone() {
             if let Some(values) = self.slice.borrow_mut().as_mut() {
                 values[self.index] = value;
@@ -1307,12 +1319,16 @@ impl<T: Clone + 'static, const N: usize> std::ops::Deref for GoArrayElemMutRef<T
 
 impl<T: Clone + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone + 'static, const N: usize> Drop for GoArrayElemMutRef<T, N> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.backing.assign_at(self.index, self.value.clone());
     }
 }
