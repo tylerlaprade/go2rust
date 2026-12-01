@@ -2798,7 +2798,7 @@ func writeExternalLocalInterfaceImpls(out *strings.Builder, first *bool, impls m
 			}
 			*first = false
 			out.WriteString("impl ")
-			out.WriteString(ifaceName)
+			out.WriteString(rustInterfaceTraitName(ifaceName))
 			out.WriteString(" for ")
 			out.WriteString(concreteType)
 			out.WriteString(" {\n")
@@ -4450,7 +4450,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 							}
 						}
 						// Track interfaces
-						if ifaceType, ok := typeSpec.Type.(*ast.InterfaceType); ok {
+						if ifaceType, ok := typeSpec.Type.(*ast.InterfaceType); ok && !isEmptyInterfaceExpr(ifaceType) {
 							interfaces[typeSpec.Name.Name] = ifaceType
 							RegisterInterfaceType(typeSpec.Name.Name)
 						}
@@ -4473,6 +4473,9 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	defer restoreNilPointerReceiverMethodHelpers()
 	localFunctionInterfaces := fileAnalysis.functionLocalInterfaces
 	for name, ifaceType := range localFunctionInterfaces {
+		if isEmptyInterfaceExpr(ifaceType) {
+			continue
+		}
 		interfaces[name] = ifaceType
 		localInterfaces[name] = true
 		RegisterInterfaceType(name)
@@ -4789,7 +4792,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 				}
 				body.WriteString("\n\n")
 				body.WriteString("impl ")
-				body.WriteString(ifaceName)
+				body.WriteString(rustInterfaceTraitName(ifaceName))
 				body.WriteString(" for ")
 				body.WriteString(rustTypeName)
 				body.WriteString(" {\n")
@@ -4828,7 +4831,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 				}
 				body.WriteString("\n\n")
 				body.WriteString("impl ")
-				body.WriteString(ifaceName)
+				body.WriteString(rustInterfaceTraitName(ifaceName))
 				body.WriteString(" for ")
 				body.WriteString(rustTypeName)
 				body.WriteString(" {\n")

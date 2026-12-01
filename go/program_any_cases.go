@@ -342,3 +342,19 @@ var standardRustTypeNames = map[string]bool{
 	"BTreeMap": true, "Any": true, "StdError": true, "Send": true, "Sync": true,
 	"Fn": true, "FnMut": true, "FnOnce": true,
 }
+
+// runtimeRegistersProgramNamedType says a named type other than a struct
+// still goes into the run-time registry when it is boxed: a type one of the
+// program's own packages declares, boxed in one of them. A package can get
+// such a value from another one through an interface without ever naming
+// its type, as when a dependency returns a function's own type in an any,
+// and only the registry tells that package's format_any, %T and copy
+// helpers what the value is (#506).
+func runtimeRegistersProgramNamedType(named *types.Named) bool {
+	shared := currentProgramAnyCases
+	if shared == nil || !shared.takesPart() || named.Obj() == nil {
+		return false
+	}
+	pkg := named.Obj().Pkg()
+	return pkg != nil && !isStdlibPackage(pkg.Path())
+}
