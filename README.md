@@ -265,6 +265,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Interface definitions | ✅ |
 | └ Interface embedding (methods inherited from embedded interfaces are callable on the outer trait object) | ✅ |
 | └ Empty interface{} | ✅ |
+| └ Named empty interfaces and aliases of interface{} | ✅ |
+| └ Interfaces named like Rust imports (Display, Debug, Formatter, Any) | ✅ |
 | └ Named `any` returns default to nil | ✅ |
 | └ Selector fields returned as `any` preserve the interface handle | ✅ |
 | └ Existing `any` values assigned to `any` fields preserve the interface handle | ✅ |
@@ -273,6 +275,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Local interface values clone, store, return, compare, and work with `slices.Contains` via generated trait-object helpers | ✅ |
 | └ Interface comparisons against concrete package-global pointers | ✅ |
 | └ Interface values holding structs, arrays, defined types or pointers compare their dynamic values | ✅ |
+| └ Interface values holding another package's defined types, including a function's own types, print, copy and compare | ✅ |
 | └ Interface values holding a struct type declared in a function compare | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |

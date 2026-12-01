@@ -107,6 +107,25 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     }
 }
 
+struct GoAnyEqProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyEqByPartialEq {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T: PartialEq> GoAnyEqByPartialEq for GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { self.0 == self.1 }
+}
+
+#[allow(dead_code)]
+trait GoAnyEqUncomparable {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T> GoAnyEqUncomparable for &GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { panic!("interface comparison with uncomparable dynamic type") }
+}
+
 fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Send + Sync>> {
     if let Some(v) = value.downcast_ref::<i32>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<i64>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
@@ -383,10 +402,10 @@ fn main() {
     }
     });
     done.recv().unwrap_or_default();
-    let mut a: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new({ let __v = example_com_deptypesanygo_dep::new(); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)));
-    let mut b: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new({ let __v = example_com_deptypesanygo_dep::label(); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)));
-    let mut c: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some({ go_register_any_runtime_type::<example_com_deptypesanygo_dep::r#mod::point>("dep.point", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::point>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::point>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None); Box::new({ let __v = example_com_deptypesanygo_dep::p(); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync> })));
-    let mut d: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new({ let __v = example_com_deptypesanygo_dep::n(); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)));
+    let mut a: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some({ go_register_any_runtime_type::<example_com_deptypesanygo_dep::r#mod::tally>("dep.tally", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::tally>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::tally>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_deptypesanygo_dep::r#mod::tally>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_deptypesanygo_dep::r#mod::tally>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new({ let __v = example_com_deptypesanygo_dep::new(); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync> })));
+    let mut b: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some({ go_register_any_runtime_type::<example_com_deptypesanygo_dep::r#mod::label_>("dep.label", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::label_>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::label_>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_deptypesanygo_dep::r#mod::label_>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_deptypesanygo_dep::r#mod::label_>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new({ let __v = example_com_deptypesanygo_dep::label(); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync> })));
+    let mut c: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some({ go_register_any_runtime_type::<example_com_deptypesanygo_dep::r#mod::point>("dep.point", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::point>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::point>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_deptypesanygo_dep::r#mod::point>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_deptypesanygo_dep::r#mod::point>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new({ let __v = example_com_deptypesanygo_dep::p(); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync> })));
+    let mut d: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some({ go_register_any_runtime_type::<example_com_deptypesanygo_dep::r#mod::named>("dep.named", |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::named>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_deptypesanygo_dep::r#mod::named>().expect("registered interface clone type mismatch"); Box::new(__typed.clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_deptypesanygo_dep::r#mod::named>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_deptypesanygo_dep::r#mod::named>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new({ let __v = example_com_deptypesanygo_dep::n(); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync> })));
     let mut e: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(example_com_deptypesanygo_dep::scores().clone()) as Box<dyn Any + Send + Sync>)));
     show(go_any_handle_copy(&a));
     show(go_any_handle_copy(&b));
