@@ -49,3 +49,22 @@ func main() {
 		t.Fatalf("rows should be declared in main:\n%s", rust)
 	}
 }
+
+// type numbers base, with base a local alias, is declared with base, which
+// is in the function, so numbers stays there too.
+func TestFunctionLocalSliceSpelledWithALocalAliasStaysInItsFunction(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	type base = []int
+	type numbers base
+	ns := numbers{1}
+	_ = ns
+}
+`)
+	body := strings.Index(rust, "fn main()")
+	decl := strings.Index(rust, "pub struct numbers(")
+	if body < 0 || decl < 0 || decl < body {
+		t.Fatalf("numbers should be declared in main:\n%s", rust)
+	}
+}

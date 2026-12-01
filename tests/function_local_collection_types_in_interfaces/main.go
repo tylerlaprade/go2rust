@@ -55,9 +55,13 @@ func main() {
 	fmt.Println(inner())
 
 	// A type that names another function-local type stays in the
-	// function, and still works there.
+	// function, and still works there, spelled with a local alias too.
 	type row struct{ A int }
 	type rows []row
 	rs := rows{{1}, {2}}
 	fmt.Println(len(rs), rs[1].A)
+	type base = []int
+	type numbers base
+	ns := numbers{4, 5}
+	fmt.Println(len(ns), ns[1])
 }

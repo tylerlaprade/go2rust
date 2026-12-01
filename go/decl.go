@@ -4699,7 +4699,7 @@ func recordHelperBindingTypeRenames(renames map[string]map[string]string, files 
 		if !ok || typeName.IsAlias() || typeName.Parent() == nil || typeName.Pkg() == nil || typeName.Parent() == typeName.Pkg().Scope() {
 			continue
 		}
-		if !isLocalHoistedNewtype(typeName) || !helperBindingTypeNeedsRename(typeName) {
+		if !(isLocalScalarNewtype(typeName) || isLocalCollectionNewtypeIn(typeName, info)) || !helperBindingTypeNeedsRename(typeName) {
 			continue
 		}
 		if !localTypeNameIsUnique(typeName, info, typeName.Pkg()) {

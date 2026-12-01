@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"sort"
 	"strings"
 )
 
@@ -1252,8 +1253,21 @@ func isLocalHoistedNewtype(obj types.Object) bool {
 // declaration names no type of a function, so it means the same at the top
 // level. type rows []row with row declared beside it stays in the function.
 func isLocalCollectionNewtype(obj types.Object) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || obj == nil || obj.Pkg() != typeInfo.pkg {
+		return false
+	}
+	return isLocalCollectionNewtypeIn(obj, typeInfo.info)
+}
+
+// isLocalCollectionNewtypeIn is isLocalCollectionNewtype for a type of the
+// package info describes.
+func isLocalCollectionNewtypeIn(obj types.Object, info *types.Info) bool {
 	typeName, ok := obj.(*types.TypeName)
 	if !ok || typeName.IsAlias() || typeName.Pkg() == nil || typeName.Parent() == nil || typeName.Parent() == typeName.Pkg().Scope() {
+		return false
+	}
+	if typeDeclarationStartsWithLocalTypeName(typeName, info) {
 		return false
 	}
 	named, ok := typeName.Type().(*types.Named)
@@ -1269,6 +1283,48 @@ func isLocalCollectionNewtype(obj types.Object) bool {
 		return false
 	}
 	return !typeNamesFunctionLocalType(named.Underlying(), map[types.Type]bool{})
+}
+
+// typeNameUsesByInfo holds, for each types.Info, its uses of type names in
+// source order.
+var typeNameUsesByInfo = map[*types.Info][]typeNameUse{}
+
+type typeNameUse struct {
+	pos token.Pos
+	obj *types.TypeName
+}
+
+// typeDeclarationStartsWithLocalTypeName reports whether typeName is
+// declared as a type or an alias declared in a function, as type numbers
+// base is with type base = []int beside it. go/types gives numbers the type
+// base stands for and keeps no trace of base, which the declaration is
+// still written with. Such a name is the first type name used after the
+// declared one, and its type has numbers' underlying type. A type name
+// inside the declaration, []row, is in the type go/types gives, which
+// typeNamesFunctionLocalType looks at.
+func typeDeclarationStartsWithLocalTypeName(typeName *types.TypeName, info *types.Info) bool {
+	if info == nil {
+		return false
+	}
+	uses, ok := typeNameUsesByInfo[info]
+	if !ok {
+		for ident, obj := range info.Uses {
+			if used, isTypeName := obj.(*types.TypeName); isTypeName {
+				uses = append(uses, typeNameUse{ident.Pos(), used})
+			}
+		}
+		sort.Slice(uses, func(i, j int) bool { return uses[i].pos < uses[j].pos })
+		typeNameUsesByInfo[info] = uses
+	}
+	i := sort.Search(len(uses), func(i int) bool { return uses[i].pos > typeName.Pos() })
+	if i == len(uses) {
+		return false
+	}
+	used := uses[i].obj
+	if used == typeName || used.Pkg() == nil || used.Parent() == nil || used.Parent() == used.Pkg().Scope() {
+		return false
+	}
+	return types.Identical(used.Type().Underlying(), typeName.Type().Underlying())
 }
 
 // typeNamesFunctionLocalType reports whether typ, as written, names a type

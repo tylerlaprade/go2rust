@@ -1582,7 +1582,7 @@ fn main() {
     }).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
 
         // A type that names another function-local type stays in the
-        // function, and still works there.
+        // function, and still works there, spelled with a local alias too.
     type row = AnonymousStruct1;
     #[derive(Debug, Clone, Default)]
 pub struct rows(pub Arc<Mutex<Option<Vec<row>>>>);
@@ -1595,6 +1595,18 @@ impl Display for rows {
 
     let mut rs = Arc::new(Mutex::new(Some(rows(Arc::new(Mutex::new(Some(vec![row { a: Arc::new(Mutex::new(Some(1))), ..Default::default() }, row { a: Arc::new(Mutex::new(Some(2))), ..Default::default() }])))))));
     println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = (*rs.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", (*{ let __seq_holder = { let __named_slice = (*rs.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.a.lock().unwrap().as_ref().unwrap())));
+    type base = Arc<Mutex<Option<Vec<i64>>>>;
+    #[derive(Debug, Clone, Default)]
+pub struct numbers(pub base);
+
+impl Display for numbers {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+    let mut ns = Arc::new(Mutex::new(Some(numbers(Arc::new(Mutex::new(Some(vec![4i64, 5i64])))))));
+    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __seq_holder = { let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
 }
 
 #[derive(Debug, Clone)]
