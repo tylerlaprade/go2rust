@@ -49,6 +49,13 @@ func (i item) String() string {
 
 type items []item
 
+// both prints through Error, which fmt prefers to String.
+type both int
+
+func (b both) Error() string { return "error" }
+
+func (b *both) String() string { return "string" }
+
 type gauge int
 
 var current *gauge
@@ -129,4 +136,6 @@ func main() {
 	shownItems = &its
 	ip := shownItems
 	fmt.Println(any(ip))
+	bo := both(1)
+	fmt.Println(any(&bo))
 }

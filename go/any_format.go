@@ -333,6 +333,8 @@ func anyFormatScalarPointerArm(ptr *types.Pointer) (anyFormatArm, bool) {
 //     zero value it cannot read.
 //   - A value-receiver method runs on a copy of the value.
 //
+// The method is the one fmt chooses, Error before String, called directly.
+//
 // Otherwise a nil pointer prints <nil>, as fmt prints it when the method
 // panics on the nil receiver.
 func writeScalarPointerTextMethodCall(expr *strings.Builder, ptr *types.Pointer) {
@@ -347,14 +349,12 @@ func writeScalarPointerTextMethodCall(expr *strings.Builder, ptr *types.Pointer)
 	}
 	expr.WriteString("{ let __pointee = (*v")
 	WriteBorrowMethod(expr, false)
-	if method == nil || !methodHasPointerReceiver(method) {
+	if method == nil {
 		expr.WriteString(`).clone(); match __pointee { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }`)
 		return
 	}
-	// The newtype's clone has storage of its own; the copy takes the
-	// pointee's, and the method is called on it directly, since the
-	// newtype's Display calls it on a clone.
-	expr.WriteString(").as_ref().map(|__n| { let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); ")
+	// The method is called directly, not through the newtype's Display,
+	// which calls String before Error and calls it on a clone.
 	call := func(receiver string) string {
 		var text strings.Builder
 		text.WriteString("(*" + receiver + "." + rustMethodNameForTypesFunc(method) + "()")
@@ -362,6 +362,13 @@ func writeScalarPointerTextMethodCall(expr *strings.Builder, ptr *types.Pointer)
 		text.WriteString(".as_ref().unwrap()).clone()")
 		return text.String()
 	}
+	if !methodHasPointerReceiver(method) {
+		expr.WriteString(").clone(); match __pointee { Some(mut __receiver) => " + call("__receiver") + `, None => "<nil>".to_string() } }`)
+		return
+	}
+	// The newtype's clone has storage of its own; the copy takes the
+	// pointee's.
+	expr.WriteString(").as_ref().map(|__n| { let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); ")
 	if name := method.Type().(*types.Signature).Recv().Name(); name == "" || name == "_" {
 		expr.WriteString("let mut __receiver = __pointee.unwrap_or_default(); " + call("__receiver") + " }")
 		return
