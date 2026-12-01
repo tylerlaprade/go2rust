@@ -2776,6 +2776,14 @@ run_xfail_test() {
     run_test "tests/local_struct_map_key_goroutines"
 }
 
+@test "local_struct_values_compare_in_interfaces" {
+    run_test "tests/local_struct_values_compare_in_interfaces"
+}
+
+@test "local_struct_values_compare_in_interfaces_goroutines" {
+    run_test "tests/local_struct_values_compare_in_interfaces_goroutines"
+}
+
 @test "local_sync_mutex_forms" {
     run_test "tests/local_sync_mutex_forms"
 }
