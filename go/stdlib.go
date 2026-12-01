@@ -7452,7 +7452,7 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 
 func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 {
-		if writePointedArrayLength(out, call.Args[0]) {
+		if writePointedArrayLength(out, call) {
 			return
 		}
 		if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
@@ -7551,30 +7551,37 @@ func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 	}
 }
 
-// writeNamedArrayLen writes len of a value of "type d [3]rune", which is
-// its type's length. Only a variable, field or element: anything else may
-// have effects to keep.
 // writePointedArrayLength writes len(*p) or cap(*p) of an array, named or
-// not, as the array's length: Go makes it a constant and does not evaluate
-// p, so a nil p does not panic (#546).
-func writePointedArrayLength(out *strings.Builder, expr ast.Expr) bool {
-	star, ok := unwrapParens(expr).(*ast.StarExpr)
-	if !ok {
+// not, as the array's length when go/types makes the call a constant: then
+// Go does not evaluate p, so a nil p does not panic (#546). A p with a call
+// or a receive in it, even len(s), is evaluated, and so is the call.
+func writePointedArrayLength(out *strings.Builder, call *ast.CallExpr) bool {
+	if len(call.Args) != 1 {
+		return false
+	}
+	if _, ok := unwrapParens(call.Args[0]).(*ast.StarExpr); !ok {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil {
+	if typeInfo == nil || typeInfo.info == nil {
 		return false
 	}
-	array, ok := types.Unalias(typeInfo.GetType(star)).Underlying().(*types.Array)
-	if !ok || binaryOperandHasCall(star.X, false) {
+	tv, ok := typeInfo.info.Types[call]
+	if !ok || tv.Value == nil {
 		return false
 	}
-	out.WriteString(strconv.FormatInt(array.Len(), 10))
+	length, exact := constant.Int64Val(constant.ToInt(tv.Value))
+	if !exact {
+		return false
+	}
+	out.WriteString(strconv.FormatInt(length, 10))
 	out.WriteString("usize")
 	return true
 }
 
+// writeNamedArrayLen writes len of a value of "type d [3]rune", which is
+// its type's length. Only a variable, field or element: anything else may
+// have effects to keep.
 func writeNamedArrayLen(out *strings.Builder, expr ast.Expr) bool {
 	switch unwrapParens(expr).(type) {
 	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
@@ -7959,7 +7966,7 @@ func writeChannelCapacityAsUsize(out *strings.Builder, expr ast.Expr) {
 
 func transpileCap(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 {
-		if writePointedArrayLength(out, call.Args[0]) {
+		if writePointedArrayLength(out, call) {
 			return
 		}
 		typeInfo := GetTypeInfo()

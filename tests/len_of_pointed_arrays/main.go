@@ -6,6 +6,15 @@ type grid [2]int
 
 type row [3]string
 
+var calls int
+
+// counted counts its calls: len(*counted(p)) is not a constant, so the
+// call is made.
+func counted(p *[3]int) *[3]int {
+	calls++
+	return p
+}
+
 // len and cap of an array a pointer points to are the array's length, a
 // constant: the pointer is not evaluated, so a nil one does not panic
 // (#546).
@@ -23,4 +32,8 @@ func main() {
 		total += (*pa)[i]
 	}
 	fmt.Println(total)
+	var ps [1]*[3]int
+	fmt.Println(len(*ps[0]))
+	n := len(*counted(&[3]int{}))
+	fmt.Println(n, calls)
 }

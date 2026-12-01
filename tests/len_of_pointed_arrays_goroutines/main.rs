@@ -1831,11 +1831,27 @@ impl Display for row {
 }
 
 
+pub(crate) static calls: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<i64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+
+
+fn __go_init_globals() {
+    *calls.lock().unwrap() = Some(0);
+}
+
+
+/// counted counts its calls: len(*counted(p)) is not a constant, so the
+/// call is made.
+pub fn counted(p: Arc<Mutex<Option<[i64; 3]>>>) -> Arc<Mutex<Option<[i64; 3]>>> {
+    { let mut guard = calls.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    p.clone()
+}
+
 /// len and cap of an array a pointer points to are the array's length, a
 /// constant: the pointer is not evaluated, so a nil one does not panic
 /// (#546).
 fn main() {
     go_install_panic_exit();
+    __go_init_all();
     let mut done = GoChannel::<bool>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
@@ -1863,4 +1879,15 @@ fn main() {
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let mut ps: Arc<Mutex<Option<[Arc<Mutex<Option<[i64; 3]>>>; 1]>>> = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 1, _>(|_| Arc::new(Mutex::new(None))))));
+    println!("{}", format!("{}", 3usize));
+    let mut n = Arc::new(Mutex::new(Some(({ let __len = (*(*counted(Arc::new(Mutex::new(Some([0, 0, 0])))).lock().unwrap().as_mut().unwrap()).lock().unwrap().as_ref().unwrap()).len(); __len }) as i64)));
+    println!("{} {}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*calls.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+}
+
+pub(crate) fn __go_init_all() {
+    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    __GO_INIT_ONCE.call_once(|| {
+        self::__go_init_globals();
+    });
 }

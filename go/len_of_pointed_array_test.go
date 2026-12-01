@@ -25,3 +25,29 @@ func main() {
 		t.Fatalf("len(*pg), cap(*pg) and len(*pa) are the arrays' lengths:\n%s", rust)
 	}
 }
+
+// len(*ps[len(s)]) is not a constant, as go/types says and Go 1.25 runs it:
+// the index is evaluated and may panic, so it is not written as 3usize.
+func TestLenOfAPointedArrayThroughANonConstantIndexIsEvaluated(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func through(ps [1]*[3]int, s []int) int {
+	return len(*ps[len(s)])
+}
+
+func main() {
+	var ps [1]*[3]int
+	fmt.Println(len(*ps[0]), through(ps, nil))
+}
+`)
+	fn := rust[strings.Index(rust, "pub fn through"):]
+	fn = fn[:strings.Index(fn, "\n}\n")]
+	if strings.Contains(fn, "3usize") || !strings.Contains(fn, ".len()") {
+		t.Fatalf("len(*ps[len(s)]) reads the element at len(s):\n%s", fn)
+	}
+	if !strings.Contains(rust, `format!("{}", 3usize)`) {
+		t.Fatalf("len(*ps[0]) is a constant:\n%s", rust)
+	}
+}

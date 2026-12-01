@@ -1453,11 +1453,52 @@ impl Display for row {
 }
 
 
+pub(crate) struct GoGlobal<T> {
+    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,
+}
+unsafe impl<T> Sync for GoGlobal<T> {}
+impl<T> GoGlobal<T> {
+    pub(crate) const fn new() -> Self {
+        Self { value: std::cell::UnsafeCell::new(None) }
+    }
+    fn handle(&'static self) -> &'static std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        unsafe { (*self.value.get()).get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(None))) }
+    }
+    pub(crate) fn borrow(&'static self) -> &'static Option<T> {
+        unsafe { &*self.handle().as_ptr() }
+    }
+    pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {
+        unsafe { &mut *self.handle().as_ptr() }
+    }
+    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {
+        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))
+    }
+    pub(crate) fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        self.handle().clone()
+    }
+}
+
+pub(crate) static calls: GoGlobal<i64> = GoGlobal::new();
+
+
+fn __go_init_globals() {
+    *calls.borrow_mut() = Some(0);
+}
+
+
+/// counted counts its calls: len(*counted(p)) is not a constant, so the
+/// call is made.
+pub fn counted(p: Rc<RefCell<Option<[i64; 3]>>>) -> Rc<RefCell<Option<[i64; 3]>>> {
+    { let mut guard = calls.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    p.clone()
+}
+
 /// len and cap of an array a pointer points to are the array's length, a
 /// constant: the pointer is not evaluated, so a nil one does not panic
 /// (#546).
 fn main() {
     go_install_panic_exit();
+    __go_init_all();
     let mut gr = Rc::new(RefCell::new(Some(grid(Rc::new(RefCell::new(Some([7i64, 8i64])))))));
     let mut pg = gr.clone();
     let mut nilGrid: Rc<RefCell<Option<grid>>> = Rc::new(RefCell::new(None));
@@ -1473,4 +1514,15 @@ fn main() {
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }));
+    let mut ps: Rc<RefCell<Option<[Rc<RefCell<Option<[i64; 3]>>>; 1]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None))))));
+    println!("{}", format!("{}", 3usize));
+    let mut n = Rc::new(RefCell::new(Some((*(*counted(Rc::new(RefCell::new(Some([0, 0, 0])))).borrow_mut().as_mut().unwrap()).borrow().as_ref().unwrap()).len() as i64)));
+    println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*calls.borrow().as_ref().unwrap()).clone(); __v }));
+}
+
+pub(crate) fn __go_init_all() {
+    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    __GO_INIT_ONCE.call_once(|| {
+        self::__go_init_globals();
+    });
 }
