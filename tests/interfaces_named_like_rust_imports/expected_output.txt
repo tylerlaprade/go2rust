@@ -1,0 +1,8 @@
+7
+item 2 {2}
+main.item{n:3}
+12 item 4
+8
+item 5
+item 2
+map[x:1 y:two]
