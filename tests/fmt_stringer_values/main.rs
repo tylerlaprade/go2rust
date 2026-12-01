@@ -730,7 +730,7 @@ fn format_any(value: &dyn Any) -> String {
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() {
         match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Counter>>>>() {
-        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() }
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -1093,12 +1093,24 @@ impl fmt_Stringer {
     }
     /// A pointer whose element type has a String method. The text comes
     /// from a copy of the pointee taken with the cell's lock released, since
-    /// String can read it again through another pointer.
+    /// String can read it again through another pointer. A nil one prints
+    /// <nil>, as fmt prints a nil pointer whose String panics.
     pub fn __go_from_display_cell<T: std::fmt::Display + 'static + Clone>(cell: Rc<RefCell<Option<T>>>) -> Self {
         let text = cell.clone();
         let boxed = cell.clone();
         let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any>);
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*text.borrow()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*text.borrow()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_else(|| "<nil>".to_string()) })), __go_box: Some(__into_any) }
+    }
+    /// A pointer whose element type's String has a pointer receiver, so
+    /// that the element's Display prints its value: the text is text of a
+    /// copy of the pointee (#467).
+    /// A nil one prints <nil>, as fmt prints a nil pointer whose String
+    /// panics.
+    pub fn __go_from_text_cell<T: 'static + Clone>(cell: Rc<RefCell<Option<T>>>, text: fn(&T) -> String) -> Self {
+        let __text_cell = cell.clone();
+        let boxed = cell.clone();
+        let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any>);
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*__text_cell.borrow()).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_else(|| "<nil>".to_string()) })), __go_box: Some(__into_any) }
     }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.
@@ -1219,9 +1231,17 @@ impl Default for Counter {
     }
 }
 
+impl Counter {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().borrow().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
 impl std::fmt::Display for Counter {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
+        let __go_fmt_0 = format!("{}", (*self.n.borrow().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
     }
 }
 
@@ -1307,7 +1327,7 @@ pub fn describe(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<Strin
         __any
     });
     if _ts_val.and_then(|__v| __v.downcast_ref::<fmt_Stringer>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Celsius>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Rc<RefCell<Option<Celsius>>>>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Rc<RefCell<Option<Counter>>>>()).is_some() {
-        let x: Rc<RefCell<Option<fmt_Stringer>>> = if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<fmt_Stringer>()) { Rc::new(RefCell::new(Some(typed_val.clone()))) } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Celsius>()) { Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))) } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Rc<RefCell<Option<Celsius>>>>()) { Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))) } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Rc<RefCell<Option<Counter>>>>()) { Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))) } else { Rc::new(RefCell::new(None)) };
+        let x: Rc<RefCell<Option<fmt_Stringer>>> = if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<fmt_Stringer>()) { Rc::new(RefCell::new(Some(typed_val.clone()))) } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Celsius>()) { Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))) } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Rc<RefCell<Option<Celsius>>>>()) { Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))) } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Rc<RefCell<Option<Counter>>>>()) { Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_text_cell(typed_val.clone(), Counter::__go_pointer_text)))) } else { Rc::new(RefCell::new(None)) };
         std::mem::drop(_ts_guard);
         return Rc::new(RefCell::new(Some(format!("{}{}", "stringer ".to_string(), (*(*x.borrow().as_ref().unwrap()).string().borrow().as_ref().unwrap())))));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<i64>()).is_some() {
@@ -1329,7 +1349,7 @@ pub fn label(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>
         let val = v.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Rc::new(RefCell::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Rc::new(RefCell::new(None::<fmt_Stringer>)), false) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Rc::new(RefCell::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_text_cell(typed_val.clone(), Counter::__go_pointer_text)))), true) } else { (Rc::new(RefCell::new(None::<fmt_Stringer>)), false) }
         } else {
             (Rc::new(RefCell::new(None::<fmt_Stringer>)), false)
         }
@@ -1365,7 +1385,7 @@ pub fn must_string(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<St
         let __stringer: Result<fmt_Stringer, String> = {
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_text_cell(typed_val.clone(), Counter::__go_pointer_text)) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
         } else {
             Err("interface conversion: interface is nil, not fmt.Stringer".to_string())
         }
@@ -1405,11 +1425,11 @@ fn main() {
     println!("{}", format!("{}", match s.borrow().as_ref() { Some(__iface) => format!("{}", __iface), None => "<nil>".to_string() }));
 
     let mut c = Rc::new(RefCell::new(Some(Counter { n: Rc::new(RefCell::new(Some(1))), ..Default::default() })));
-    show(Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(c.clone())))));
+    show(Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_text_cell(c.clone(), Counter::__go_pointer_text)))));
     { let new_val = 2; *(*c.borrow().as_ref().unwrap()).n.borrow_mut() = Some(new_val); };
-    show(Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(c.clone())))));
+    show(Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_text_cell(c.clone(), Counter::__go_pointer_text)))));
 
-    println!("{}", format!("{}", (*join(Rc::new(RefCell::new(Some({ let __arg_value = Vec::<fmt_Stringer>::from([fmt_Stringer::__go_from_display(Celsius { deg: Rc::new(RefCell::new(Some(-3))), ..Default::default() }), fmt_Stringer::__go_from_display_cell(Rc::new(RefCell::new(Some(Counter { n: Rc::new(RefCell::new(Some(9))), ..Default::default() })))), (*s.borrow().as_ref().unwrap()).clone()]); __arg_value })))).borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*join(Rc::new(RefCell::new(Some({ let __arg_value = Vec::<fmt_Stringer>::from([fmt_Stringer::__go_from_display(Celsius { deg: Rc::new(RefCell::new(Some(-3))), ..Default::default() }), fmt_Stringer::__go_from_text_cell(Rc::new(RefCell::new(Some(Counter { n: Rc::new(RefCell::new(Some(9))), ..Default::default() }))), Counter::__go_pointer_text), (*s.borrow().as_ref().unwrap()).clone()]); __arg_value })))).borrow().as_ref().unwrap())));
 
     println!("{}", format!("{}", (*describe(Rc::new(RefCell::new(Some(Box::new(Celsius { deg: Rc::new(RefCell::new(Some(5))), ..Default::default() }) as Box<dyn Any>)))).borrow().as_ref().unwrap())));
     println!("{}", format!("{}", (*describe(Rc::new(RefCell::new(Some(Box::new(c.clone()) as Box<dyn Any>)))).borrow().as_ref().unwrap())));
@@ -1436,7 +1456,7 @@ fn main() {
         let val = Rc::new(RefCell::new(Some(Box::new(Celsius { deg: Rc::new(RefCell::new(Some(10))), ..Default::default() }) as Box<dyn Any>))).clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Rc::new(RefCell::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Rc::new(RefCell::new(None::<fmt_Stringer>)), false) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Rc::new(RefCell::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_text_cell(typed_val.clone(), Counter::__go_pointer_text)))), true) } else { (Rc::new(RefCell::new(None::<fmt_Stringer>)), false) }
         } else {
             (Rc::new(RefCell::new(None::<fmt_Stringer>)), false)
         }
@@ -1445,7 +1465,7 @@ fn main() {
             println!("{} {}", format!("{}", "in place".to_string()), format!("{}", (*(*st.borrow().as_ref().unwrap()).string().borrow().as_ref().unwrap())));;
         }
     }
-    print!("{} {} {}\n", match (s).borrow().as_ref() { Some(__stringer) => __go_type_name(&*__stringer.__go_value), None => "<nil>" }, match (stringer(Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(c.clone())))))).borrow().as_ref() { Some(__stringer) => __go_type_name(&*__stringer.__go_value), None => "<nil>" }, match s.borrow().as_ref() { Some(__iface) => format!("{}", __iface), None => "<nil>".to_string() });
+    print!("{} {} {}\n", match (s).borrow().as_ref() { Some(__stringer) => __go_type_name(&*__stringer.__go_value), None => "<nil>" }, match (stringer(Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_text_cell(c.clone(), Counter::__go_pointer_text)))))).borrow().as_ref() { Some(__stringer) => __go_type_name(&*__stringer.__go_value), None => "<nil>" }, match s.borrow().as_ref() { Some(__iface) => format!("{}", __iface), None => "<nil>".to_string() });
 
         // A call's result, an assertion printed directly, and %T of one.
     let mut made: Rc<RefCell<Option<fmt_Stringer>>> = Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display((*make_celsius(Rc::new(RefCell::new(Some(11)))).borrow().as_ref().unwrap()).clone()))));
@@ -1455,7 +1475,7 @@ fn main() {
         let __stringer: Result<fmt_Stringer, String> = {
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_text_cell(typed_val.clone(), Counter::__go_pointer_text)) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
         } else {
             Err("interface conversion: interface is nil, not fmt.Stringer".to_string())
         }
@@ -1467,7 +1487,7 @@ fn main() {
         let __stringer: Result<fmt_Stringer, String> = {
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_text_cell(typed_val.clone(), Counter::__go_pointer_text)) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
         } else {
             Err("interface conversion: interface is nil, not fmt.Stringer".to_string())
         }

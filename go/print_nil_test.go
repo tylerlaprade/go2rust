@@ -37,16 +37,18 @@ func main() {
 // fmt prints a pointer to a struct as & and the struct, a nil one as <nil>,
 // and one whose type has a String or Error method through that method.
 func TestPrintingAPointerFollowsItsMethodSet(t *testing.T) {
+	// A String with a pointer receiver isn't Point's own, so the pointee's
+	// text is __go_pointer_text (#467). An Error is Point's Display.
 	for name, test := range map[string]struct {
 		method string
-		format string
+		text   string
 	}{
-		"no method":               {"", "&{}"},
-		"value receiver String":   {"func (p Point) String() string { return \"p\" }", "{}"},
-		"pointer receiver String": {"func (p *Point) String() string { return \"p\" }", "{}"},
-		"pointer receiver Error":  {"func (p *Point) Error() string { return \"p\" }", "{}"},
-		"unrelated method":        {"func (p *Point) Name() string { return \"p\" }", "&{}"},
-		"String with a parameter": {"func (p *Point) String(prefix string) string { return prefix }", "&{}"},
+		"no method":               {"", `format!("&{}", __value)`},
+		"value receiver String":   {"func (p Point) String() string { return \"p\" }", `format!("{}", __value)`},
+		"pointer receiver String": {"func (p *Point) String() string { return \"p\" }", "__value.__go_pointer_text()"},
+		"pointer receiver Error":  {"func (p *Point) Error() string { return \"p\" }", `format!("{}", __value)`},
+		"unrelated method":        {"func (p *Point) Name() string { return \"p\" }", `format!("&{}", __value)`},
+		"String with a parameter": {"func (p *Point) String(prefix string) string { return prefix }", `format!("&{}", __value)`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rust := transpileTypedRegression(t, `package main
@@ -62,7 +64,7 @@ func main() {
 	fmt.Println(p)
 }
 `)
-			want := `{ let __text = match { let __pointee = (*p.borrow()).clone(); __pointee } { Some(__value) => format!("` + test.format + `", __value), None => "<nil>".to_string() }; __text }`
+			want := `{ let __text = match { let __pointee = (*p.borrow()).clone(); __pointee } { Some(__value) => ` + test.text + `, None => "<nil>".to_string() }; __text }`
 			if !strings.Contains(rust, want) {
 				t.Fatalf("missing %q in:\n%s", want, rust)
 			}

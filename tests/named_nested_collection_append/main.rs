@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use std::any::Any;
 use std::cell::{RefCell};
-use std::fmt::{Display};
+use std::fmt::{Display, Formatter};
 use std::rc::{Rc};
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
@@ -721,6 +721,27 @@ where
         "[]".to_string()
     }
 }
+fn format_nested_slice<T, C, Inner>(slice: &Rc<RefCell<Option<C>>>) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[T]>,
+    T: Display,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        format_nested_slice_values(s.as_ref())
+    } else {
+        "[]".to_string()
+    }
+}
+fn format_nested_slice_values<T, Inner>(slice: &[Inner]) -> String
+where
+    Inner: AsRef<[T]>,
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|inner| format_slice_values(inner.as_ref())).collect();
+    format!("[{}]", formatted.join(" "))
+}
 
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
@@ -833,6 +854,12 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct rows_(pub Rc<RefCell<Option<Vec<Vec<String>>>>>);
 
+impl Display for rows_ {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_nested_slice(&self.0))
+    }
+}
+
 
 #[derive(Debug, Clone)]
 pub struct grid(pub Rc<RefCell<Option<[Vec<i64>; 2]>>>);
@@ -849,9 +876,21 @@ impl grid {
     }
 }
 
+impl Display for grid {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_nested_slice(&self.0))
+    }
+}
+
 
 #[derive(Debug, Clone, Default)]
 pub struct table_(pub Rc<RefCell<Option<Vec<Vec<i64>>>>>);
+
+impl Display for table_ {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_nested_slice(&self.0))
+    }
+}
 
 
 pub fn more() -> Rc<RefCell<Option<Vec<String>>>> {

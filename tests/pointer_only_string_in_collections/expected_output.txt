@@ -1,0 +1,9 @@
+{[[item2] [item2 <nil>]]}
+map[[1]:item2]
+&[1]
+1 handlers
+box 7
+map[a:item1]
+{[gauge1/2 gauge2/2]}
+[gauge1/2 gauge2/2]
+<nil>

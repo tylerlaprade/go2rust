@@ -1414,7 +1414,7 @@ fn main() {
             let __seq_holder = d.clone();
             let __seq_guard = __seq_holder.lock().unwrap();
             let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
-            let mut __seq = __seq_guard.as_ref().map(|__v| __v.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>()).unwrap_or_default();
+            let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default();
             std::mem::drop(__seq_guard);
             let __low = (2) as usize;
             let __high = __seq.len();

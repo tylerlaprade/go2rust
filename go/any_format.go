@@ -45,16 +45,19 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 		if arm, ok := anyFormatScalarPointerArm(t); ok {
 			return arm, true
 		}
-		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeHasGoStringMethod(t.Elem()) {
-			// A pointer to a named slice, array or map with a
-			// value-receiver String method prints through the method, as
-			// the pointee does; fmt prints a nil one as <nil>, since the
-			// method cannot be called on it.
+		// fmt calls String only when it returns string itself: a String
+		// that returns a defined string type is no fmt.Stringer.
+		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeIsFmtStringer(t) && !isConcreteGoErrorValue(t) {
+			// A pointer to a named slice, array or map with a String
+			// method prints through the method; fmt prints a nil one as
+			// <nil>, since the method cannot be called on it. A
+			// pointer-receiver String is the pointee's __go_pointer_text,
+			// as its Display prints its value (#467).
 			var expr strings.Builder
-			writeCopiedPointeeMatch(&expr, "v", `format!("{}", __pointee)`)
+			writeCopiedPointeeMatch(&expr, "v", pointeeTextExpr(t.Elem(), "__pointee"))
 			return anyFormatArm{expr: expr.String(), text: true}, true
 		}
-		if elemNamed, ok := types.Unalias(t.Elem()).(*types.Named); ok && anyFormatTypeIsLocalNamedCollection(elemNamed) && namedCollectionHasGeneratedDisplay(elemNamed) && !typeHasGoStringMethod(t) && !isConcreteGoErrorValue(t) {
+		if elemNamed, ok := types.Unalias(t.Elem()).(*types.Named); ok && anyFormatTypeIsLocalNamedCollection(elemNamed) && namedCollectionHasGeneratedDisplay(elemNamed) && !typeIsFmtStringer(t) && !isConcreteGoErrorValue(t) {
 			// A pointer to a named slice, array or map prints as & and
 			// the collection, as a pointer to a struct does; inside
 			// another value, as its address (#520). The collection is
@@ -68,11 +71,12 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 		}
 		if anyFormatTypeIsLocalStruct(t.Elem()) {
 			var expr strings.Builder
-			if typeHasGoStringMethod(t) || isConcreteGoErrorValue(t) {
+			if typeIsFmtStringer(t) || isConcreteGoErrorValue(t) {
 				// Go prints a pointer that has a String or Error method
 				// through that method, wherever the pointer sits. The
-				// pointee's Display calls the method.
-				writeCopiedPointeeMatch(&expr, "v", `format!("{}", __pointee)`)
+				// pointee's Display calls the method, or for a
+				// pointer-receiver String, its __go_pointer_text (#467).
+				writeCopiedPointeeMatch(&expr, "v", pointeeTextExpr(t.Elem(), "__pointee"))
 				return anyFormatArm{expr: expr.String(), text: true}, true
 			}
 			// go_format_any_pointer expands the pointee only when the
@@ -212,7 +216,9 @@ func anyFormatPackageIsTranslated(pkg *types.Package) bool {
 // implements Display: through String when the type has one, otherwise as
 // the value it holds, which is how Go prints both (DEV-47).
 // anyFormatTypeIsLocalNamedCollection reports whether typ is a named slice,
-// array or map type of the package being written.
+// array or map type of the package being written, or one declared at the
+// top level of another package translated from source, which gives it the
+// same Display (#582).
 func anyFormatTypeIsLocalNamedCollection(typ types.Type) bool {
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
@@ -227,7 +233,13 @@ func anyFormatTypeIsLocalNamedCollection(typ types.Type) bool {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	return typeInfo != nil && typeInfo.pkg != nil && named.Obj().Pkg() == typeInfo.pkg
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	if pkg := named.Obj().Pkg(); pkg != typeInfo.pkg {
+		return anyFormatPackageIsTranslated(pkg) && named.Obj().Parent() == pkg.Scope()
+	}
+	return true
 }
 
 func anyFormatTypeIsLocalNamedBasic(typ types.Type) bool {
