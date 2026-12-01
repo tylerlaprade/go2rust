@@ -9780,6 +9780,17 @@ func anyBoxedCallResultIsValue(call *ast.CallExpr) bool {
 // array literal whose elements are interfaceName: boxed, or for a local named
 // interface wrapped, as every element of such a literal is.
 func writeInterfaceSliceLiteralElement(out *strings.Builder, elt ast.Expr, elemType types.Type, interfaceName string, wrapInterfaceElements bool) {
+	// An element of a []any carries its type to the run-time registry, as
+	// every other boxing of a value does (#506).
+	if typeInfo := GetTypeInfo(); typeInfo != nil && isEmptyInterfaceType(elemType) && writeRuntimeAnyRegistrationStart(out, typeInfo.GetType(elt)) {
+		writeInterfaceSliceLiteralElementBox(out, elt, elemType, interfaceName, wrapInterfaceElements)
+		out.WriteString(" }")
+		return
+	}
+	writeInterfaceSliceLiteralElementBox(out, elt, elemType, interfaceName, wrapInterfaceElements)
+}
+
+func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, elemType types.Type, interfaceName string, wrapInterfaceElements bool) {
 	if wrapInterfaceElements {
 		if elemType == nil {
 			out.WriteString(`unimplemented!("type info required to lower local interface slice literal element")`)
@@ -10435,15 +10446,26 @@ func writeRuntimeRegisteredAnyBox(out *strings.Builder, expr ast.Expr) bool {
 	if typeInfo == nil {
 		return false
 	}
+	if !writeRuntimeAnyRegistrationStart(out, typeInfo.GetType(expr)) {
+		return false
+	}
+	writeInterfaceBoxedValueRaw(out, expr)
+	out.WriteString(" }")
+	return true
+}
+
+// writeRuntimeAnyRegistrationStart opens a block that registers typ before
+// the value that follows is boxed, when typ goes into the run-time registry.
+// The caller writes the box and then " }". It writes nothing and reports
+// false for every other type.
+func writeRuntimeAnyRegistrationStart(out *strings.Builder, typ types.Type) bool {
 	var registration strings.Builder
-	if !writeRuntimeAnyTypeRegistration(&registration, typeInfo.GetType(expr)) {
+	if !writeRuntimeAnyTypeRegistration(&registration, typ) {
 		return false
 	}
 	out.WriteString("{ ")
 	out.WriteString(registration.String())
 	out.WriteString("; ")
-	writeInterfaceBoxedValueRaw(out, expr)
-	out.WriteString(" }")
 	return true
 }
 
@@ -10465,8 +10487,18 @@ func writeRuntimeAnyTypeRegistration(out *strings.Builder, typ types.Type) bool 
 	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.TypeParams().Len() != 0 || named.TypeArgs().Len() != 0 {
 		return false
 	}
-	if _, ok := named.Underlying().(*types.Struct); !ok || !typeNeedsGoValueClone(named) {
+	valueClone := false
+	if _, ok := named.Underlying().(*types.Struct); ok {
+		if !typeNeedsGoValueClone(named) {
+			return false
+		}
+		valueClone = !pointer
+	} else if types.IsInterface(named) || !runtimeRegistersProgramNamedType(named) {
 		return false
+	} else {
+		// A named array with a copy helper is copied with it, as a struct
+		// is; every other named type's Clone is the copy Go makes.
+		valueClone = !pointer && typeNeedsGoValueClone(named)
 	}
 	formatArm, ok := anyFormatArmForType(typ)
 	if !ok {
@@ -10509,10 +10541,10 @@ func writeRuntimeAnyTypeRegistration(out *strings.Builder, typ types.Type) bool 
 	out.WriteString(" }, |__value| { let __typed = __value.downcast_ref::<")
 	out.WriteString(rustType)
 	out.WriteString(">().expect(\"registered interface clone type mismatch\"); Box::new(")
-	if pointer {
-		out.WriteString("__typed.clone()")
-	} else {
+	if valueClone {
 		out.WriteString("__typed.__go_value_clone()")
+	} else {
+		out.WriteString("__typed.clone()")
 	}
 	out.WriteString(") as ")
 	out.WriteString(rustAnyTraitObject())
@@ -10525,16 +10557,45 @@ func writeRuntimeAnyTypeRegistration(out *strings.Builder, typ types.Type) bool 
 		if pointer {
 			NeedGoPointerError()
 			out.WriteString("GoPointerError::new(__typed.clone())")
-		} else {
+		} else if valueClone {
 			out.WriteString("__typed.__go_value_clone()")
+		} else {
+			// type Code int has no copy helper; its Clone is Go's copy.
+			out.WriteString("__typed.clone()")
 		}
 		out.WriteString(rustErrorFromValueEnd())
 		out.WriteString(" })")
 	} else {
 		out.WriteString("None")
 	}
+	out.WriteString(", ")
+	writeRuntimeAnyTypeEquality(out, typ, rustType)
 	out.WriteString(")")
 	return true
+}
+
+// writeRuntimeAnyTypeEquality writes the equality a registration gives its
+// type: Go's == on two of its values, which a package that cannot name the
+// type compares them with (#506), or None for a type Go cannot compare.
+func writeRuntimeAnyTypeEquality(out *strings.Builder, typ types.Type, rustType string) {
+	kind := anyPayloadEqKind(typ)
+	if kind == "" {
+		out.WriteString("None")
+		return
+	}
+	expr, usesProbe := anyEqualityArmExpr(kind, NeedsConcurrentWrapper(), "__l", "__r")
+	if usesProbe {
+		if helpers := activeHelperTracker(); helpers != nil {
+			helpers.needsAnyEqProbe = true
+		}
+	}
+	out.WriteString("Some(|__left, __right| { let __l = __left.downcast_ref::<")
+	out.WriteString(rustType)
+	out.WriteString(">().expect(\"registered interface equality type mismatch\"); __right.downcast_ref::<")
+	out.WriteString(rustType)
+	out.WriteString(">().map_or(false, |__r| ")
+	out.WriteString(expr)
+	out.WriteString(") })")
 }
 
 func replaceRustIdent(expr, old, replacement string) string {
@@ -20586,7 +20647,14 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 			}
 		}
 		WriteWrapperPrefix(out)
+		// The box carries its type to the run-time registry, as every
+		// other boxing of a value does (#506).
+		registrationEnd := ""
+		if typeInfo != nil && writeRuntimeAnyRegistrationStart(out, typeInfo.GetType(arg)) {
+			registrationEnd = " }"
+		}
 		if writeFmtStringerAnyBox(out, arg) {
+			out.WriteString(registrationEnd)
 			WriteWrapperSuffix(out)
 			return
 		}
@@ -20622,6 +20690,7 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 		}
 		out.WriteString(") as ")
 		out.WriteString(rustAnyTraitObject())
+		out.WriteString(registrationEnd)
 		WriteWrapperSuffix(out)
 		return
 	// Float types
