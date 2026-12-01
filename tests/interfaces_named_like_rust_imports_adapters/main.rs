@@ -963,9 +963,22 @@ impl Viewer for Box<dyn Display_> {
     fn __go_as_any(&self) -> &dyn Any {
         (**self).__go_as_any()
     }
+    fn __go_adapted(&self) -> Option<&dyn Any> {
+        Some(self)
+    }
     fn __go_eq_viewer(&self, other: &dyn Viewer) -> bool {
-        let _ = other;
-        panic!("interface equality for structurally adapted Display as Viewer")
+        if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Display_>>()) {
+            return (**self).__go_eq_display(__other.as_ref());
+        }
+        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
+        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);
+        if COMPARING.with(|__comparing| __comparing.borrow().contains(&(__pair.1, __pair.0))) {
+            panic!("interface equality between values adapted to Viewer from two other interfaces");
+        }
+        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));
+        let __eq = other.__go_eq_viewer(self);
+        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
+        __eq
     }
     fn show(&self) -> Rc<RefCell<Option<String>>> {
         (**self).show()
@@ -976,6 +989,7 @@ pub trait Viewer: std::fmt::Display + Any {
     fn __go_clone_box_viewer(&self) -> Box<dyn Viewer>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_adapted(&self) -> Option<&dyn Any> { None }
     fn __go_eq_viewer(&self, other: &dyn Viewer) -> bool;
     fn show(&self) -> Rc<RefCell<Option<String>>>;
 }
@@ -1023,6 +1037,7 @@ pub trait Inner: std::fmt::Display + Any {
     fn __go_clone_box_inner(&self) -> Box<dyn Inner>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_adapted(&self) -> Option<&dyn Any> { None }
     fn __go_eq_inner(&self, other: &dyn Inner) -> bool;
     fn less(&self, other: Rc<RefCell<Option<Box<dyn Inner>>>>) -> bool;
 }
