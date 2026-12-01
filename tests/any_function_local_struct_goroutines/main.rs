@@ -759,23 +759,24 @@ struct GoNilAny;
 /// Go's append for a []any, whose elements have no Clone: in place while
 /// the slice has room, else into a new backing array holding __copy of the
 /// elements, so a full slice that shares its array with another one leaves
-/// that array as it was.
+/// that array as it was. An element __copy has no copy for, such as a
+/// channel or a function, leaves the append to GoSliceAppendBoxed.
 trait GoSliceAppendInterfaces<T> {
-    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> T);
-    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> T);
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> Option<T>);
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> Option<T>);
 }
 
 impl<T> GoSliceAppendInterfaces<T> for GoSlice<T>
 where
     GoSlice<T>: GoSliceAppendBoxed<T>,
 {
-    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> T) {
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> Option<T>) {
         if self.len() == self.capacity() {
             go_slice_copy_into_own_array(self, &__copy);
         }
         GoSliceAppendBoxed::push(self, __value);
     }
-    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> T) {
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> Option<T>) {
         let __values = __values.into_boxed_values();
         if self.len() + __values.len() > self.capacity() {
             go_slice_copy_into_own_array(self, &__copy);
@@ -784,13 +785,16 @@ where
     }
 }
 
-fn go_slice_copy_into_own_array<T>(__slice: &mut GoSlice<T>, __copy: &impl Fn(&T) -> T)
+fn go_slice_copy_into_own_array<T>(__slice: &mut GoSlice<T>, __copy: &impl Fn(&T) -> Option<T>)
 where
     GoSlice<T>: GoSliceAppendBoxed<T>,
 {
     let mut __own = GoSlice::with_capacity(__slice.capacity());
     for __elem in __slice.as_slice() {
-        GoSliceAppendBoxed::push(&mut __own, __copy(__elem));
+        match __copy(__elem) {
+            Some(__elem_copy) => GoSliceAppendBoxed::push(&mut __own, __elem_copy),
+            None => return,
+        }
     }
     *__slice = __own;
 }
@@ -1469,7 +1473,7 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match ({ let __map = { let __map_holder = vals.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"t".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match ({ let __map = { let __map_holder = vals.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"p".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
 
     let mut items = Arc::new(Mutex::new(Some(vec![Box::new(T { n: Arc::new(Mutex::new(Some(6))), ..Default::default() }) as Box<dyn Any + Send + Sync>, Box::new(U { name: Arc::new(Mutex::new(Some("i".to_string()))), n: Arc::new(Mutex::new(Some(7))), ..Default::default() }) as Box<dyn Any + Send + Sync>])));
-    let mut copied = { let __append_target = Arc::new(Mutex::new(Some(Vec::<Box<dyn Any + Send + Sync>>::new()))).clone(); let __append_values: Vec<_> = { let __slice_holder = items.clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().map(|__go_elem| go_any_clone(__go_elem.as_ref())).collect(); let mut __appended: Vec<Box<dyn Any + Send + Sync>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend_copying_with(__append_values, |__go_elem| go_any_clone(__go_elem.as_ref())); let __append_was_nil = (*__append_target.lock().unwrap()).is_none(); Arc::new(Mutex::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) };
+    let mut copied = { let __append_target = Arc::new(Mutex::new(Some(Vec::<Box<dyn Any + Send + Sync>>::new()))).clone(); let __append_values: Vec<_> = { let __slice_holder = items.clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().map(|__go_elem| go_any_clone(__go_elem.as_ref())).collect(); let mut __appended: Vec<Box<dyn Any + Send + Sync>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend_copying_with(__append_values, |__go_elem| go_any_try_clone(__go_elem.as_ref())); let __append_was_nil = (*__append_target.lock().unwrap()).is_none(); Arc::new(Mutex::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) };
     { let __idx = (0) as usize; let __rhs = Box::new(T { n: Arc::new(Mutex::new(Some(60))), ..Default::default() }) as Box<dyn Any + Send + Sync>; (*copied.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {}", format!("{}", format_any_slice(&items)), format!("{}", format_any_slice(&copied)));
 }

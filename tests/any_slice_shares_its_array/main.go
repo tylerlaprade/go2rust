@@ -35,4 +35,11 @@ func main() {
 	parts = append(parts, l[:1], l[1:])
 	parts[1][0] = "mid"
 	fmt.Println(l, parts)
+	// A channel or a function held there has no copy of its own: a full
+	// slice still appends, and its channel is the same channel.
+	ch := make(chan int, 1)
+	withChan := []any{ch, func() int { return 3 }}
+	grown := append(withChan, 1)
+	grown[0].(chan int) <- 9
+	fmt.Println(len(grown), <-ch, grown[1].(func() int)(), grown[2])
 }

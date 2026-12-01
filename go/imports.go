@@ -6833,25 +6833,26 @@ func generateGoSliceAppendInterfaces(out *strings.Builder) {
 /// Go's append for a []any, whose elements have no Clone: in place while
 /// the slice has room, else into a new backing array holding __copy of the
 /// elements, so a full slice that shares its array with another one leaves
-/// that array as it was.
+/// that array as it was. An element __copy has no copy for, such as a
+/// channel or a function, leaves the append to GoSliceAppendBoxed.
 `)
 	out.WriteString(visibility)
 	out.WriteString(`trait GoSliceAppendInterfaces<T> {
-    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> T);
-    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> T);
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> Option<T>);
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> Option<T>);
 }
 
 impl<T> GoSliceAppendInterfaces<T> for GoSlice<T>
 where
     GoSlice<T>: GoSliceAppendBoxed<T>,
 {
-    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> T) {
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> Option<T>) {
         if self.len() == self.capacity() {
             go_slice_copy_into_own_array(self, &__copy);
         }
         GoSliceAppendBoxed::push(self, __value);
     }
-    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> T) {
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> Option<T>) {
         let __values = __values.into_boxed_values();
         if self.len() + __values.len() > self.capacity() {
             go_slice_copy_into_own_array(self, &__copy);
@@ -6860,13 +6861,16 @@ where
     }
 }
 
-fn go_slice_copy_into_own_array<T>(__slice: &mut GoSlice<T>, __copy: &impl Fn(&T) -> T)
+fn go_slice_copy_into_own_array<T>(__slice: &mut GoSlice<T>, __copy: &impl Fn(&T) -> Option<T>)
 where
     GoSlice<T>: GoSliceAppendBoxed<T>,
 {
     let mut __own = GoSlice::with_capacity(__slice.capacity());
     for __elem in __slice.as_slice() {
-        GoSliceAppendBoxed::push(&mut __own, __copy(__elem));
+        match __copy(__elem) {
+            Some(__elem_copy) => GoSliceAppendBoxed::push(&mut __own, __elem_copy),
+            None => return,
+        }
     }
     *__slice = __own;
 }
