@@ -16175,7 +16175,24 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									// *p = v with p a *any stores the cell's
 									// whole Option: None for nil.
 									anyTarget := expected != nil && isEmptyInterfaceType(expected)
-									if anyTarget {
+									// *p = v with p a pointer to one of the
+									// program's interfaces stores the cell's
+									// whole Option too: None for nil, and
+									// otherwise a copy of the value v holds,
+									// as an assignment to the variable does
+									// (#554).
+									ifaceTarget := false
+									if !anyTarget && expected != nil {
+										_, ifaceTarget = transpiledNamedInterfaceTypeNameFromTypes(expected)
+									}
+									var ifaceHandle strings.Builder
+									if ifaceTarget && writeLocalInterfaceReferenceCallArgument(&ifaceHandle, s.Rhs[0], expected) {
+										out.WriteString("{ let __iface_handle = ")
+										out.WriteString(ifaceHandle.String())
+										out.WriteString("; let __iface_value = (*__iface_handle")
+										WriteBorrowMethod(out, false)
+										out.WriteString(").clone(); __iface_value }")
+									} else if anyTarget {
 										if ident, ok := unwrapParens(s.Rhs[0]).(*ast.Ident); ok && ident.Name == "nil" {
 											out.WriteString("None")
 										} else {
@@ -16206,7 +16223,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 										TranspileExpressionContext(out, star.X, LValue)
 									}
 									WriteBorrowMethod(out, true)
-									if isGoErrorType(expected) || anyTarget {
+									if isGoErrorType(expected) || anyTarget || ifaceTarget {
 										out.WriteString(" = new_val; }")
 									} else {
 										out.WriteString(" = Some(new_val); }")

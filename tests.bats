@@ -772,6 +772,14 @@ run_xfail_test() {
     run_test "tests/asserted_collections_shared_goroutines"
 }
 
+@test "assign_through_interface_pointer" {
+    run_test "tests/assign_through_interface_pointer"
+}
+
+@test "assign_through_interface_pointer_goroutines" {
+    run_test "tests/assign_through_interface_pointer_goroutines"
+}
+
 @test "atomic_add_int64_deltas" {
     run_test "tests/atomic_add_int64_deltas"
 }
