@@ -875,9 +875,9 @@ fn main() {
 
     let mut n = Rc::new(RefCell::new(Some(0i64)));
     let mut c = Rc::new(RefCell::new(Some(Counter { hits: n.clone().clone(), ..Default::default() })));
-    (*c.borrow_mut().as_mut().unwrap()).hit();
-    (*c.borrow_mut().as_mut().unwrap()).hit();
-    (*c.borrow().as_ref().unwrap()).add(Rc::new(RefCell::new(Some(3))));
+    { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.hit(); __result };
+    { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.hit(); __result };
+    { let __recv = c.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.add(Rc::new(RefCell::new(Some(3)))); __result };
     println!("{}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }));
 
     let mut y = Rc::new(RefCell::new(Some(1i64)));

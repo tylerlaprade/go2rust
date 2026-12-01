@@ -952,6 +952,6 @@ impl writer {
 fn main() {
     go_install_panic_exit();
     let mut w = Rc::new(RefCell::new(Some(writer { p: Rc::new(RefCell::new(Some(exporter { indent: Rc::new(RefCell::new(Some(0))) }))).clone(), ..Default::default() })));
-    (*w.borrow_mut().as_mut().unwrap()).do_trace();
+    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.do_trace(); __result };
     println!("{}", format!("{}", (*(*{ let __base = (*w.borrow().as_ref().unwrap()).p.clone(); __base }.borrow().as_ref().unwrap()).indent.borrow().as_ref().unwrap())));
 }

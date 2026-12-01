@@ -764,5 +764,5 @@ impl Loader {
 fn main() {
     go_install_panic_exit();
     let mut loader = Rc::new(RefCell::new(Some(Loader {  })));
-    println!("{}", format!("{}", (*loader.borrow().as_ref().unwrap()).load(Rc::new(RefCell::new(Some(vec![".".to_string()]))))));
+    println!("{}", format!("{}", { let __recv = loader.clone(); let __recv_ptr: *const Loader = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Loader }; let __result = unsafe { &*__recv_ptr }.load(Rc::new(RefCell::new(Some(vec![".".to_string()])))); __result }));
 }

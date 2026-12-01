@@ -933,7 +933,7 @@ fn main() {
 
     let mut items = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Item { pos: Rc::new(RefCell::new(Some(3))), ..Default::default() }))), Rc::new(RefCell::new(Some(Item { pos: Rc::new(RefCell::new(Some(1))), ..Default::default() }))), Rc::new(RefCell::new(Some(Item { pos: Rc::new(RefCell::new(Some(2))), ..Default::default() })))])));
     __slices__sort_func__slice_ptr__item__ptr__item(items.clone(), Rc::new(RefCell::new(Some(Rc::new(move |a: Rc<RefCell<Option<Item>>>, b: Rc<RefCell<Option<Item>>>| -> i64 {
-        (*a.borrow().as_ref().unwrap()).pos() - (*b.borrow().as_ref().unwrap()).pos()
+        ({ let __recv = a.clone(); let __recv_ptr: *const Item = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Item }; let __result = unsafe { &*__recv_ptr }.pos(); __result } - { let __recv = b.clone(); let __recv_ptr: *const Item = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Item }; let __result = unsafe { &*__recv_ptr }.pos(); __result })
     }) as Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64>))));
     { let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for it in __range_values.iter() {
         println!("{}", format!("{}", (*(*it.borrow().as_ref().unwrap()).pos.borrow().as_ref().unwrap())));
@@ -1049,7 +1049,7 @@ pub fn __slices_break_patterns_cmp_func__ptr__item(data: Rc<RefCell<Option<Vec<R
         let mut modulus = __slices_next_power_of_two(Rc::new(RefCell::new(Some({ let __arg_holder = length.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))));
         let mut idx = Rc::new(RefCell::new(Some((*a.borrow().as_ref().unwrap()) + ((*length.borrow().as_ref().unwrap()) / 4) * 2 - 1)));
     while (*idx.borrow().as_ref().unwrap()) <= (*a.borrow().as_ref().unwrap()) + ((*length.borrow().as_ref().unwrap()) / 4) * 2 + 1 {
-        let mut other = Rc::new(RefCell::new(Some((((*Rc::new(RefCell::new(Some((*random.borrow_mut().as_mut().unwrap()).next() as u64))).borrow().as_ref().unwrap()) & (modulus - 1 as u64))) as i64)));
+        let mut other = Rc::new(RefCell::new(Some((((*Rc::new(RefCell::new(Some({ let __recv = random.clone(); let __recv_ptr: *mut __slices_xorshift = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut __slices_xorshift }; let __result = unsafe { &mut *__recv_ptr }.next(); __result } as u64))).borrow().as_ref().unwrap()) & (modulus - 1 as u64))) as i64)));
         if (*other.borrow().as_ref().unwrap()) >= (*length.borrow().as_ref().unwrap()) {
         { let __rhs = (*length.borrow().as_ref().unwrap()); let mut guard = other.borrow_mut(); *guard = Some(guard.as_ref().unwrap() - __rhs); };
     }

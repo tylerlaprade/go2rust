@@ -180,7 +180,8 @@ func run() (any, bool) {
 
 	for _, want := range []string{
 		".store(go_any_handle_copy(&x.clone()));",
-		"let mut y = go_any_handle_copy(&(*v.borrow_mut().as_mut().unwrap()).load());",
+		"let mut y = go_any_handle_copy(&{ let __recv = v.clone(); let __recv_ptr: *mut atomic_Value = ",
+		"let __result = unsafe { &mut *__recv_ptr }.load(); __result });",
 		"(Some(stored), Some(old)) => Self::__go_values_eq(stored.as_ref(), old.as_ref()),",
 		`panic!("go2rust: atomic.Value.CompareAndSwap cannot compare values of this type yet")`,
 	} {

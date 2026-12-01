@@ -895,5 +895,5 @@ fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(cache { items: Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(None)); (1) as usize]))), ..Default::default() })));
     let mut n = Rc::new(RefCell::new(Some(node { name: Rc::new(RefCell::new(Some("alpha".to_string()))), ..Default::default() })));
-    (*c.borrow_mut().as_mut().unwrap()).store(n.clone());
+    { let __recv = c.clone(); let __recv_ptr: *mut cache = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut cache }; let __result = unsafe { &mut *__recv_ptr }.store(n.clone()); __result };
 }

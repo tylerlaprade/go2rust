@@ -1012,7 +1012,7 @@ fn main() {
     println!("{} {} {} {}", format!("{}", "append a part of the slice".to_string()), format!("{}", ({ let __len = (*n.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*n.borrow().as_ref().unwrap())[(12) as usize].clone()), format!("{}", (*n.borrow().as_ref().unwrap())[(13) as usize].clone()));
 
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*b.borrow().as_ref().unwrap()).items.clone(); let __append_value = (*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap())[(0) as usize].clone(); let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *(*b.borrow().as_ref().unwrap()).items.borrow_mut() = __slice_header; };
-    (*b.borrow_mut().as_mut().unwrap()).dup();
+    { let __recv = b.clone(); let __recv_ptr: *mut Box_ = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Box_ }; let __result = unsafe { &mut *__recv_ptr }.dup(); __result };
     println!("{} {}", format!("{}", "append to a field".to_string()), format!("{}", { let __slice_field = (*b.borrow().as_ref().unwrap()).items.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())) } }));
 
     let n_closure_clone = n.clone(); let mut total = Rc::new(RefCell::new(Some(Rc::new(move || -> i64 {

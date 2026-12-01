@@ -1149,14 +1149,14 @@ fn main() {
         return;
     }
     {
-        let mut err = (*read.borrow_mut().as_mut().unwrap()).close();;
+        let mut err = { let __recv = read.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.close(); __result };;
         if { let __nil_result = (*err.borrow()).is_some(); __nil_result } {
             println!("{}", format!("{}", "read close error".to_string()));;
             return;;
         }
     }
     {
-        let mut err = (*write.borrow_mut().as_mut().unwrap()).close();;
+        let mut err = { let __recv = write.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.close(); __result };;
         if { let __nil_result = (*err.borrow()).is_some(); __nil_result } {
             println!("{}", format!("{}", "write close error".to_string()));;
             return;;

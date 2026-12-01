@@ -824,7 +824,7 @@ impl cache {
 }
 
 pub fn exercise(T: Rc<RefCell<Option<types_Type>>>, c: Rc<RefCell<Option<cache>>>) {
-    (*c.borrow().as_ref().unwrap()).r#use(T.clone());
+    { let __recv = c.clone(); let __recv_ptr: *const cache = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const cache }; let __result = unsafe { &*__recv_ptr }.r#use(T.clone()); __result };
     let mut seen = Rc::new(RefCell::new(Some(BTreeMap::<types_Type, Rc<RefCell<Option<i64>>>>::from([((*T.borrow().as_ref().unwrap()).clone(), Rc::new(RefCell::new(Some(1i64))))]))));
     println!("{}", format!("{}", { let __map_holder = seen.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&(*T.borrow().as_ref().unwrap()).clone())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 }

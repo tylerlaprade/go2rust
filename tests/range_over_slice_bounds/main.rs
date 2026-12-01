@@ -901,6 +901,6 @@ fn main() {
     print_indices(Rc::new(RefCell::new(Some(3))));
     print_indices(Rc::new(RefCell::new(Some(4))));
     let mut s = Rc::new(RefCell::new(Some(scanner { offset: Rc::new(RefCell::new(Some(2))), data: Rc::new(RefCell::new(Some((" aBC d".to_string()).as_bytes().to_go_slice()))), ..Default::default() })));
-    (*s.borrow_mut().as_mut().unwrap()).advance();
+    { let __recv = s.clone(); let __recv_ptr: *mut scanner = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut scanner }; let __result = unsafe { &mut *__recv_ptr }.advance(); __result };
     println!("{}", format!("{}", (*(*s.borrow().as_ref().unwrap()).offset.borrow().as_ref().unwrap())));
 }

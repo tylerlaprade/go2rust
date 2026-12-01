@@ -509,6 +509,29 @@ func namedIntegerTypeDefinitionStoresNamedValue(named *types.Named) bool {
 	}
 }
 
+// writeShiftedRangeIndex writes the left operand of i << n or i >> n, for i
+// a range index, which Rust holds as a usize, as the Go int the shift
+// gives: i << 1 < n compares two ints (#578).
+func writeShiftedRangeIndex(out *strings.Builder, shift *ast.BinaryExpr) bool {
+	if shift == nil || (shift.Op != token.SHL && shift.Op != token.SHR) || !expressionIsUsizeRangeVar(shift.X) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	basic, ok := types.Unalias(typeInfo.GetType(shift)).Underlying().(*types.Basic)
+	if !ok || basic.Info()&types.IsInteger == 0 || basic.Info()&types.IsUntyped != 0 {
+		return false
+	}
+	out.WriteString("(")
+	TranspileExpression(out, shift.X)
+	out.WriteString(" as ")
+	out.WriteString(goTypesTypeToRust(basic))
+	out.WriteString(")")
+	return true
+}
+
 func writeConstShiftLeftOperandForResult(out *strings.Builder, expr ast.Expr, shift *ast.BinaryExpr) bool {
 	if shift == nil || (shift.Op != token.SHL && shift.Op != token.SHR) || expr != shift.X {
 		return false
@@ -785,8 +808,23 @@ func writeSignedUnaryMinus(out *strings.Builder, expr ast.Expr) bool {
 		return false
 	}
 	out.WriteString("-(")
-	writeNumericConversionValue(out, expr)
+	if !writeRangeIndexAsGoInt(out, expr) {
+		writeNumericConversionValue(out, expr)
+	}
 	out.WriteString(")")
+	return true
+}
+
+// writeRangeIndexAsGoInt writes expr, a range index Rust holds as a usize,
+// as the Go int it is, which -i and ^i need: a usize has no negation, and
+// its complement is another number (#578).
+func writeRangeIndexAsGoInt(out *strings.Builder, expr ast.Expr) bool {
+	if !expressionIsUsizeRangeVar(expr) {
+		return false
+	}
+	out.WriteString("(")
+	TranspileExpression(out, expr)
+	out.WriteString(" as " + rustIntType() + ")")
 	return true
 }
 
@@ -5878,7 +5916,11 @@ func writeNamedSliceCompositeLiteral(out *strings.Builder, e *ast.CompositeLit, 
 			out.WriteString(", ")
 		}
 		if elt == nil {
-			out.WriteString(collectionElementZeroValue(sliceType.Elem()))
+			writeNestedCollectionLiteralZero(out, sliceType.Elem())
+		} else if isEmptyInterfaceType(sliceType.Elem()) {
+			// An element of a defined []any is boxed, as one of a []any
+			// literal is (#573).
+			writeNestedCollectionLiteralElement(out, elt, sliceType.Elem())
 		} else if !writeArraySliceLiteralElementValue(out, elt, sliceType.Elem()) && !writeOwnedExpressionValue(out, elt) {
 			TranspileExpression(out, elt)
 		}
@@ -16898,7 +16940,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		case token.XOR:
 			// Go's unary ^ is bitwise complement; Rust spells it as !.
 			out.WriteString("!")
-			writeNumericConversionValue(out, e.X)
+			if !writeRangeIndexAsGoInt(out, e.X) {
+				writeNumericConversionValue(out, e.X)
+			}
 		case token.NOT:
 			if writeNamedBoolNotExpression(out, e) {
 				return
@@ -17427,10 +17471,18 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				if writeShiftCountPrimitiveOperand(out, expr, e) {
 					return
 				}
+				if expr == e.X && writeShiftedRangeIndex(out, e) {
+					return
+				}
 				if writeConstShiftLeftOperandForResult(out, expr, e) {
 					return
 				}
 				if writeConstOperand(writeConstExpressionForBinaryPeer, expr, other, expr == e.X) {
+					return
+				}
+				// A range index is a usize the Go int peer needs as an int,
+				// as the operands outside a block of temporaries have it.
+				if typeInfo != nil && !expressionContainsBareLenCap(other) && writeRangeIndexForExpectedType(out, expr, typeInfo.GetType(other)) {
 					return
 				}
 				if lit, ok := expr.(*ast.BasicLit); ok && lit.Kind == token.INT && isFloatExpression(other) {
@@ -17534,6 +17586,8 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			// Special handling for numeric literals with float operations
 			if typeInfo != nil && writeStdlibInterfaceComparableConversion(out, e.X, typeInfo.GetType(e.Y)) {
 				// Concrete stdlib value converted for comparison with stdlib interface.
+			} else if writeShiftedRangeIndex(out, e) {
+				// i << 1 of a range index is a Go int, as i is (#578).
 			} else if writeLenCapBinaryOperand(out, e.X, e.Y) {
 				// len/cap emitted as Go int representation for this binary expression.
 			} else if writeLenCapExpressionBinaryOperand(out, e.X, e.Y) {
@@ -17734,6 +17788,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					writeExpressionAsUsize(out, e.Index)
 					out.WriteString("] }")
 				}
+			} else if isNamedSliceExpression(e.X) && writeAnySequenceElementClone(out, e) {
+				// An element of a defined []any is copied with
+				// go_any_clone, as one of a []any is (#573).
 			} else if writeNamedSliceIndexValue(out, e.X, e.Index) {
 				// Named slice element emitted by helper.
 			} else if writeGoPtrPointedNamedArrayIndexValue(out, e.X, e.Index) {
@@ -24330,6 +24387,10 @@ func writeAnySliceElementAssertionCommaOk(out *strings.Builder, e *ast.TypeAsser
 // read from. A []any held bare, as rows[0] of a [][]any, goes in a handle of
 // its own.
 func writeAnySliceAssertionHolder(out *strings.Builder, x ast.Expr) {
+	// A defined []any holds the slice's handle (#573).
+	if writeNamedSliceInnerHandleClone(out, x) {
+		return
+	}
 	if formatSliceArgumentIsBareValue(x) {
 		WriteWrapperPrefix(out)
 		TranspileExpression(out, x)
@@ -27285,7 +27346,13 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					// Wrapped type - need to unwrap
 					// Use mutable borrow only for pointer receiver methods
 					needsMut := methodCallNeedsMutableReceiver(sel)
-					if NeedsConcurrentWrapper() && typeInfo != nil && typeInfo.IsPointer(ident) {
+					if typeInfo != nil && (typeInfo.IsPointer(ident) || needsMut) {
+						// The call holds no borrow of the receiver's cell
+						// while the method runs, with goroutines or
+						// without, for a pointer and for a variable a
+						// pointer method is called on: the method can run
+						// code that reads the receiver again, a callback
+						// that captured it, say (#542).
 						recvType := methodReceiverPointeeRustType(ident)
 						out.WriteString("{ let __recv = ")
 						out.WriteString(receiverName)
