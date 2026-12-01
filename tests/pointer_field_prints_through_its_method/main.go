@@ -25,6 +25,13 @@ type Node struct {
 	Raw   *plain
 }
 
+// Panel holds pointers to Gauges in a map, a slice and an array.
+type Panel struct {
+	ByName map[string]*Gauge
+	List   []*Gauge
+	Pair   [2]*Gauge
+}
+
 // A struct field holding a pointer whose method set has String or Error
 // prints through the method, as fmt calls it for a field too (#551).
 func main() {
@@ -39,4 +46,7 @@ func main() {
 	fmt.Println([]Node{{Name: "n", Level: &Gauge{3}}})
 	head.Raw = &plain{1}
 	fmt.Println(head.Raw != nil)
+	panel := Panel{ByName: map[string]*Gauge{"a": {5}}, List: []*Gauge{{6}, nil}, Pair: [2]*Gauge{{8}}}
+	fmt.Println(panel)
+	fmt.Printf("%+v\n", panel)
 }

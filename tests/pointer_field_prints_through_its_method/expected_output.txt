@@ -5,3 +5,5 @@
 { <nil> <nil> <nil> <nil>}
 [{n <nil> gauge 3 <nil> <nil>}]
 true
+{map[a:gauge 5] [gauge 6 <nil>] [gauge 8 <nil>]}
+{ByName:map[a:gauge 5] List:[gauge 6 <nil>] Pair:[gauge 8 <nil>]}

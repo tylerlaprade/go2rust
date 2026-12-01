@@ -118,9 +118,12 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		nestedPointerSlice        bool
 		nestedPointerSliceWrapped bool
 		ptrSlice                  bool
-		ptrToSlice                bool
-		ptrToPtrSlice             bool
-		isPointer                 bool
+		// ptrSliceText is the function a ptrSlice field's elements print
+		// through, T::__go_pointer_text, or "" for their Display.
+		ptrSliceText  string
+		ptrToSlice    bool
+		ptrToPtrSlice bool
+		isPointer     bool
 		// pointerText prints the pointee of a pointer field whose type
 		// has String or Error, as fmt calls the method for a field too
 		// (#551); empty for any other field.
@@ -207,8 +210,16 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 						pointerText = pointeeTextExpr(ptr.Elem(), "__pointee")
 					}
 				}
+				// A slice or array of pointers whose type's String has a
+				// pointer receiver prints each through String, which the
+				// element's Display doesn't call (#467).
+				ptrSliceText := ""
+				if typeInfo := GetTypeInfo(); ptrSlice && typeInfo != nil && ast.IsExported(name.Name) {
+					ptrSliceText = pointerOnlyStringSequenceTextFn(typeInfo.GetType(field.Type))
+				}
 				fields = append(fields, fieldEntry{
 					pointerText:               pointerText,
+					ptrSliceText:              ptrSliceText,
 					methodsHidden:             methodsHidden,
 					hiddenShape:               hiddenShape,
 					hiddenKind:                hiddenKind,
@@ -368,6 +379,13 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			NeedFormatSlice()
 			out.WriteString("format_slice(&self.")
 			out.WriteString(f.name)
+			out.WriteString(")")
+		} else if f.ptrSlice && f.ptrSliceText != "" {
+			NeedFormatSliceWrappedStringer()
+			out.WriteString("format_slice_wrapped_text(&self.")
+			out.WriteString(f.name)
+			out.WriteString(", ")
+			out.WriteString(f.ptrSliceText)
 			out.WriteString(")")
 		} else if f.ptrSlice {
 			NeedFormatSlice()
@@ -1038,6 +1056,29 @@ func namedTypeStringIsPointerOnly(typeName string) bool {
 		return false
 	}
 	return !typeHasGoStringMethod(obj.Type()) && typeIsFmtStringer(types.NewPointer(obj.Type()))
+}
+
+// pointerOnlyStringSequenceTextFn returns T::__go_pointer_text for a slice
+// or array of *T whose String has a pointer receiver, and "" otherwise.
+func pointerOnlyStringSequenceTextFn(typ types.Type) string {
+	var elem types.Type
+	switch seq := types.Unalias(typ).Underlying().(type) {
+	case *types.Slice:
+		elem = seq.Elem()
+	case *types.Array:
+		elem = seq.Elem()
+	default:
+		return ""
+	}
+	ptr, ok := types.Unalias(elem).(*types.Pointer)
+	if !ok || isConcreteGoErrorValue(ptr) {
+		return ""
+	}
+	fn, ok := pointerOnlyStringTextFn(ptr)
+	if !ok {
+		return ""
+	}
+	return fn
 }
 
 // typeIsFmtStringer reports whether typ's method set has fmt.Stringer's

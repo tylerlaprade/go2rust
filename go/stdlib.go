@@ -1056,6 +1056,15 @@ func mapDisplayHasOwnForm(mapType types.Type) bool {
 	if mapValuesAreAnySlices(mapType) {
 		return true
 	}
+	// A map of pointers whose type's String has a pointer receiver prints
+	// each value through String, which format_map's Display doesn't (#467).
+	if m, ok := types.Unalias(mapType).Underlying().(*types.Map); ok {
+		if ptr, ok := types.Unalias(m.Elem()).(*types.Pointer); ok && !isConcreteGoErrorValue(ptr) {
+			if _, ok := pointerOnlyStringTextFn(ptr); ok {
+				return true
+			}
+		}
+	}
 	if m, ok := types.Unalias(mapType).Underlying().(*types.Map); ok {
 		if slice, ok := types.Unalias(m.Elem()).Underlying().(*types.Slice); ok {
 			return anyFormatElemImplementsDisplay(slice.Elem())

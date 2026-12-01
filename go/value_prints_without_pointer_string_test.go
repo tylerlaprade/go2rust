@@ -105,3 +105,33 @@ func main() {
 		t.Fatalf("*tagged should not print through String() Label:\n%s", rust)
 	}
 }
+
+// A map, slice or array field of pointers whose type's String has a
+// pointer receiver prints each pointer through String too.
+func TestPointerCollectionFieldsPrintThroughPointerString(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Gauge struct{ L int }
+
+func (g *Gauge) String() string { return fmt.Sprintf("gauge %d", g.L) }
+
+type Panel struct {
+	ByName map[string]*Gauge
+	List   []*Gauge
+}
+
+func main() {
+	fmt.Println(Panel{})
+}
+`)
+	for _, want := range []string{
+		"format_slice_wrapped_text(&self.list, Gauge::__go_pointer_text)",
+		"Some(__val) => Gauge::__go_pointer_text(__val)",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}

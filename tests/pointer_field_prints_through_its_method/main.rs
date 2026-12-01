@@ -6,6 +6,8 @@ macro_rules! vec {
 }
 use std::any::Any;
 use std::cell::{RefCell};
+use std::cmp::Ord;
+use std::collections::BTreeMap;
 use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
 use std::rc::{Rc};
@@ -698,6 +700,42 @@ fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce()
     }
     if is_nil() { "<nil>".to_string() } else { format!("{:p}", address) }
 }
+fn format_map<K: Display + Ord + Clone, V>(map: &Rc<RefCell<Option<BTreeMap<K, Rc<RefCell<Option<V>>>>>>>) -> String
+where
+    V: Display + Clone,
+{
+    format_map_nil(map, "<nil>")
+}
+
+// format_map_nil prints a value the map holds no value for as __nil_text:
+// [] for a nil slice, as Go prints one.
+fn format_map_nil<K: Display + Ord + Clone, V>(map: &Rc<RefCell<Option<BTreeMap<K, Rc<RefCell<Option<V>>>>>>>, __nil_text: &str) -> String
+where
+    V: Display + Clone,
+{
+    // The entries are copied out first, in key order, so a value's String
+    // method that reads this map does not wait on the lock printing holds.
+    let items: Option<Vec<(K, Rc<RefCell<Option<V>>>)>> = { let guard = map.borrow(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) };
+    if let Some(items) = items {
+        let formatted: Vec<String> = items
+            .iter()
+            .map(|(k, v)| {
+                // The value is copied out too, so its String method may
+                // read its own entry.
+                let value = { let v_guard = v.borrow(); v_guard.clone() };
+                if let Some(ref val) = value {
+                    format!("{}:{}", go_display_value(k), go_display_value(val))
+                } else {
+                    format!("{}:{}", go_display_value(k), __nil_text)
+                }
+            })
+            .collect();
+
+        format!("map[{}]", formatted.join(" "))
+    } else {
+        "map[]".to_string()
+    }
+}
 fn format_slice<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
 where
     C: AsRef<[T]>,
@@ -738,6 +776,60 @@ where
     } else {
         "[]".to_string()
     }
+}
+
+
+// A slice of pointers whose element type's String has a pointer receiver:
+// each pointee prints as text gives it, from a copy (#467).
+fn format_slice_wrapped_text<T, C>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Clone,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        format_slice_wrapped_text_values(s.as_ref(), text)
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_wrapped_text_values<T: Clone>(slice: &[Rc<RefCell<Option<T>>>], text: fn(&T) -> String) -> String {
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let __pointee = (*v.borrow()).clone();
+        match __pointee.as_ref() {
+            Some(value) => text(value),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
+fn format_slice_wrapped_stringer<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+where
+    C: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Display,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        format_slice_wrapped_stringer_values(s.as_ref())
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_wrapped_stringer_values<T>(slice: &[Rc<RefCell<Option<T>>>]) -> String
+where
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let inner = v.borrow();
+        match inner.as_ref() {
+            Some(value) => value.to_string(),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
 }
 
 fn format_any(value: &dyn Any) -> String {
@@ -1117,6 +1209,55 @@ impl std::fmt::Display for Node {
 }
 
 
+/// Panel holds pointers to Gauges in a map, a slice and an array.
+#[derive(Debug, Clone)]
+pub struct Panel {
+    pub by_name: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<Gauge>>>>>>>,
+    pub list: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Gauge>>>>>>>,
+    pub pair: Rc<RefCell<Option<[Rc<RefCell<Option<Gauge>>>; 2]>>>,
+}
+
+impl Panel {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.by_name.clone();
+        let __go_clone_1_0 = { let __guard = self.list.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        let __go_clone_2_0 = { let __guard = self.pair.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            by_name: __go_clone_0_0,
+            list: __go_clone_1_0,
+            pair: __go_clone_2_0,
+        }
+    }
+}
+
+
+impl Default for Panel {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(None));
+        let __go_default_1_0 = Rc::new(RefCell::new(None));
+        let __go_default_2_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Rc::new(RefCell::new(None))))));
+        Self {
+            by_name: __go_default_0_0,
+            list: __go_default_1_0,
+            pair: __go_default_2_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Panel {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_plus = f.alternate();
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_guard = self.by_name.borrow(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.borrow()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Gauge::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_text(&self.list, Gauge::__go_pointer_text)));
+        let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_text(&self.pair, Gauge::__go_pointer_text)));
+        if __go_plus {
+            return write!(f, "{{ByName:{} List:{} Pair:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2);
+        }
+        write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
+    }
+}
+
+
 impl Meter {
     pub fn string(&self) -> Rc<RefCell<Option<String>>> {
         Rc::new(RefCell::new(Some(format!("meter {}", (*self.n.borrow().as_ref().unwrap())))))
@@ -1153,4 +1294,7 @@ fn main() {
     println!("{}", format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![Node { name: Rc::new(RefCell::new(Some("n".to_string()))), level: Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(3))), ..Default::default() }))).clone(), ..Default::default() }]))))));
     { let new_val = Rc::new(RefCell::new(Some(plain { x: Rc::new(RefCell::new(Some(1))), ..Default::default() }))).clone(); (*head.borrow_mut().as_mut().unwrap()).raw = new_val; };
     println!("{}", format!("{}", { let __nil_target = (*head.borrow().as_ref().unwrap()).raw.clone(); let __nil_result = (*__nil_target.borrow()).is_some(); __nil_result }));
+    let mut panel = Rc::new(RefCell::new(Some(Panel { by_name: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Gauge>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(5))), ..Default::default() }))).clone())])))), list: Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(6))), ..Default::default() }))), Rc::new(RefCell::new(None))]))), pair: Rc::new(RefCell::new(Some([Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(8))), ..Default::default() }))), Rc::new(RefCell::new(None))]))), ..Default::default() })));
+    println!("{}", format!("{}", (*panel.borrow().as_ref().unwrap())));
+    print!("{:#}\n", (*panel.borrow().as_ref().unwrap()));
 }

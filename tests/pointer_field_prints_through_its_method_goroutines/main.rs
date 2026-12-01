@@ -5,6 +5,8 @@ macro_rules! vec {
     ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
 use std::any::Any;
+use std::cmp::Ord;
+use std::collections::BTreeMap;
 use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
 use std::sync::{Arc, Mutex};
@@ -698,6 +700,42 @@ fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce()
     }
     if is_nil() { "<nil>".to_string() } else { format!("{:p}", address) }
 }
+fn format_map<K: Display + Ord + Clone, V>(map: &Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<V>>>>>>>) -> String
+where
+    V: Display + Clone,
+{
+    format_map_nil(map, "<nil>")
+}
+
+// format_map_nil prints a value the map holds no value for as __nil_text:
+// [] for a nil slice, as Go prints one.
+fn format_map_nil<K: Display + Ord + Clone, V>(map: &Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<V>>>>>>>, __nil_text: &str) -> String
+where
+    V: Display + Clone,
+{
+    // The entries are copied out first, in key order, so a value's String
+    // method that reads this map does not wait on the lock printing holds.
+    let items: Option<Vec<(K, Arc<Mutex<Option<V>>>)>> = { let guard = map.lock().unwrap(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) };
+    if let Some(items) = items {
+        let formatted: Vec<String> = items
+            .iter()
+            .map(|(k, v)| {
+                // The value is copied out too, so its String method may
+                // read its own entry.
+                let value = { let v_guard = v.lock().unwrap(); v_guard.clone() };
+                if let Some(ref val) = value {
+                    format!("{}:{}", go_display_value(k), go_display_value(val))
+                } else {
+                    format!("{}:{}", go_display_value(k), __nil_text)
+                }
+            })
+            .collect();
+
+        format!("map[{}]", formatted.join(" "))
+    } else {
+        "map[]".to_string()
+    }
+}
 fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
@@ -738,6 +776,60 @@ where
     } else {
         "[]".to_string()
     }
+}
+
+
+// A slice of pointers whose element type's String has a pointer receiver:
+// each pointee prints as text gives it, from a copy (#467).
+fn format_slice_wrapped_text<T, C>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    T: Clone,
+{
+    let guard = slice.lock().unwrap();
+    if let Some(ref s) = *guard {
+        format_slice_wrapped_text_values(s.as_ref(), text)
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<Mutex<Option<T>>>], text: fn(&T) -> String) -> String {
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let __pointee = (*v.lock().unwrap()).clone();
+        match __pointee.as_ref() {
+            Some(value) => text(value),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
+fn format_slice_wrapped_stringer<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+where
+    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    T: Display,
+{
+    let guard = slice.lock().unwrap();
+    if let Some(ref s) = *guard {
+        format_slice_wrapped_stringer_values(s.as_ref())
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_wrapped_stringer_values<T>(slice: &[Arc<Mutex<Option<T>>>]) -> String
+where
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let inner = v.lock().unwrap();
+        match inner.as_ref() {
+            Some(value) => value.to_string(),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
 }
 
 fn format_any(value: &(dyn Any + Send + Sync)) -> String {
@@ -1491,6 +1583,55 @@ impl std::fmt::Display for Node {
 }
 
 
+/// Panel holds pointers to Gauges in a map, a slice and an array.
+#[derive(Debug, Clone)]
+pub struct Panel {
+    pub by_name: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<Gauge>>>>>>>,
+    pub list: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Gauge>>>>>>>,
+    pub pair: Arc<Mutex<Option<[Arc<Mutex<Option<Gauge>>>; 2]>>>,
+}
+
+impl Panel {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.by_name.clone();
+        let __go_clone_1_0 = { let __guard = self.list.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_2_0 = { let __guard = self.pair.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        Self {
+            by_name: __go_clone_0_0,
+            list: __go_clone_1_0,
+            pair: __go_clone_2_0,
+        }
+    }
+}
+
+
+impl Default for Panel {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(Mutex::new(None));
+        let __go_default_1_0 = Arc::new(Mutex::new(None));
+        let __go_default_2_0 = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 2, _>(|_| Arc::new(Mutex::new(None))))));
+        Self {
+            by_name: __go_default_0_0,
+            list: __go_default_1_0,
+            pair: __go_default_2_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Panel {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_plus = f.alternate();
+        let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_guard = self.by_name.lock().unwrap(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.lock().unwrap()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Gauge::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
+        let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_text(&self.list, Gauge::__go_pointer_text)));
+        let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_text(&self.pair, Gauge::__go_pointer_text)));
+        if __go_plus {
+            return write!(f, "{{ByName:{} List:{} Pair:{}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2);
+        }
+        write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
+    }
+}
+
+
 impl Meter {
     pub fn string(&self) -> Arc<Mutex<Option<String>>> {
         Arc::new(Mutex::new(Some(format!("meter {}", (*self.n.lock().unwrap().as_ref().unwrap())))))
@@ -1548,4 +1689,12 @@ fn main() {
     }]))))));
     { let new_val = Arc::new(Mutex::new(Some(plain { x: Arc::new(Mutex::new(Some(1))), ..Default::default() }))).clone(); (*head.lock().unwrap().as_mut().unwrap()).raw = new_val; };
     println!("{}", format!("{}", { let __nil_target = (*head.lock().unwrap().as_ref().unwrap()).raw.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_some(); __nil_result }));
+    let mut panel = Arc::new(Mutex::new(Some(Panel {
+        by_name: Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Gauge>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(Gauge { l: Arc::new(Mutex::new(Some(5))), ..Default::default() }))).clone())])))),
+        list: Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Gauge { l: Arc::new(Mutex::new(Some(6))), ..Default::default() }))), Arc::new(Mutex::new(None))]))),
+        pair: Arc::new(Mutex::new(Some([Arc::new(Mutex::new(Some(Gauge { l: Arc::new(Mutex::new(Some(8))), ..Default::default() }))), Arc::new(Mutex::new(None))]))),
+        ..Default::default()
+    })));
+    println!("{}", format!("{}", { let __v = (*panel.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
+    print!("{:#}\n", { let __v = (*panel.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
 }
