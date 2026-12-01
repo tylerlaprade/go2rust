@@ -57,6 +57,11 @@ type monomorphizer struct {
 	queue      []*monoInstance
 	extraTypes map[*ast.File]map[string]string // file -> import path -> name
 	err        error
+
+	// Function-local types moved to package level, with their new names
+	// (monomorphize_local_types.go).
+	hoisted      map[*types.TypeName]string
+	hoistsByFunc map[*ast.FuncDecl][]*localTypeHoist
 }
 
 // monomorphizeGenerics returns the files with every generic declaration of
@@ -111,6 +116,7 @@ func monomorphizeGenericsMatching(path string, files []*ast.File, fset *token.Fi
 	if len(m.genericFuncs) == 0 && len(m.genericTypes) == 0 {
 		return nil, false
 	}
+	m.planLocalTypeHoists()
 	out, ok := m.rewrite()
 	if !ok {
 		if m.err != nil && os.Getenv("GO2RUST_DEBUG_MONO") != "" {
@@ -309,6 +315,7 @@ func (m *monomorphizer) instantiate(obj types.Object, typeArgs []types.Type) str
 		}
 		key.WriteString("|")
 		key.WriteString(types.TypeString(arg, nil))
+		key.WriteString(m.hoistedKey(arg))
 	}
 	if inst, ok := m.instances[key.String()]; ok {
 		return inst.name
@@ -382,7 +389,7 @@ func (m *monomorphizer) mangleType(t types.Type) string {
 		}
 		return m.mangleType(types.Unalias(t))
 	case *types.Named:
-		name := t.Obj().Name()
+		name := m.hoistedTypeName(t.Obj())
 		if pkg := t.Obj().Pkg(); pkg != nil && pkg != m.pkg {
 			name = pkg.Name() + "_" + name
 		}
@@ -571,6 +578,9 @@ func (m *monomorphizer) namedTypeExpr(obj *types.TypeName, file *ast.File) ast.E
 		return ast.NewIdent(obj.Name())
 	}
 	if obj.Pkg() == m.pkg {
+		if name, ok := m.hoisted[obj]; ok {
+			return ast.NewIdent(name)
+		}
 		if obj.Parent() != nil && obj.Parent() != m.pkg.Scope() {
 			m.fail("type %s is declared inside a function", obj.Name())
 		}
@@ -633,7 +643,7 @@ type monoCopier struct {
 }
 
 func (c *monoCopier) copyNode(n ast.Node) ast.Node {
-	return astCopier{rewrite: c.rewriteExpr}.copyNode(n)
+	return astCopier{rewrite: c.rewriteExpr, stmt: c.rewriteStmt}.copyNode(n)
 }
 
 // astCopier deep-copies syntax. rewrite, when set, may replace an
@@ -642,10 +652,12 @@ func (c *monoCopier) copyNode(n ast.Node) ast.Node {
 type astCopier struct {
 	rewrite func(ast.Expr) (ast.Expr, bool)
 	ident   func(*ast.Ident) (*ast.Ident, bool)
+	stmt    func(ast.Stmt) (ast.Stmt, bool)
 }
 
 var (
 	astExprType  = reflect.TypeOf((*ast.Expr)(nil)).Elem()
+	astStmtType  = reflect.TypeOf((*ast.Stmt)(nil)).Elem()
 	astIdentType = reflect.TypeOf((*ast.Ident)(nil))
 	astObjType   = reflect.TypeOf((*ast.Object)(nil))
 	astScopeType = reflect.TypeOf((*ast.Scope)(nil))
@@ -669,6 +681,15 @@ func (c astCopier) copyValue(v reflect.Value) reflect.Value {
 			if e, ok := v.Interface().(ast.Expr); ok {
 				if replaced, ok := c.rewrite(e); ok {
 					out := reflect.New(astExprType).Elem()
+					out.Set(reflect.ValueOf(replaced))
+					return out
+				}
+			}
+		}
+		if v.Type() == astStmtType && c.stmt != nil {
+			if s, ok := v.Interface().(ast.Stmt); ok {
+				if replaced, ok := c.stmt(s); ok {
+					out := reflect.New(astStmtType).Elem()
 					out.Set(reflect.ValueOf(replaced))
 					return out
 				}
@@ -735,6 +756,9 @@ func (c *monoCopier) rewriteExpr(e ast.Expr) (ast.Expr, bool) {
 	switch x := e.(type) {
 	case *ast.Ident:
 		if typeName, ok := info.Uses[x].(*types.TypeName); ok {
+			if name, ok := c.m.hoisted[typeName]; ok {
+				return &ast.Ident{NamePos: x.NamePos, Name: name}, true
+			}
 			if tp, ok := typeName.Type().(*types.TypeParam); ok {
 				if arg, ok := c.subst[tp]; ok {
 					return c.m.typeExpr(arg, c.file), true
@@ -849,6 +873,9 @@ func (m *monomorphizer) rewrite() ([]*ast.File, bool) {
 					}
 					continue
 				}
+			}
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				pf.decls = append(pf.decls, m.hoistedDecls(c, fn)...)
 			}
 			pf.decls = append(pf.decls, c.copyNode(decl).(ast.Decl))
 			if m.err != nil {

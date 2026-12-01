@@ -129,8 +129,31 @@ func main() {
 }
 
 func TestStdlibGenericsStayStubsWhenTheCopiesCannotMonomorphize(t *testing.T) {
-	// A type declared inside a function cannot be named at package level,
-	// so the instantiation with it cannot be written.
+	// A type declared inside a function that uses the function's own
+	// constant can't be moved to package level, so the instantiation with
+	// it cannot be written.
+	_, src := loadStdlibInlineProgram(t, `package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func main() {
+	const n = 2
+	type pair [n]int
+	ps := []pair{{2, 1}, {1, 2}}
+	fmt.Println(slices.Contains(ps, pair{1, 2}))
+}
+`)
+	if !strings.Contains(src, "slices.Contains(ps,") || strings.Contains(src, "__slices_") {
+		t.Errorf("the program should be left as it was:\n%s", src)
+	}
+}
+
+func TestStdlibGenericsAreCopiedForATypeDeclaredInAFunction(t *testing.T) {
+	// The local type moves to package level, and every call is copied,
+	// the one that doesn't use it too (#595).
 	_, src := loadStdlibInlineProgram(t, `package main
 
 import (
@@ -141,11 +164,11 @@ import (
 func main() {
 	type pair struct{ k, v int }
 	ps := []pair{{2, 1}, {1, 2}}
-	fmt.Println(slices.Contains(ps, pair{1, 2}))
+	fmt.Println(slices.Contains(ps, pair{1, 2}), slices.Index([]string{"a"}, "a"))
 }
 `)
-	if !strings.Contains(src, "slices.Contains(ps,") || strings.Contains(src, "__slices_") {
-		t.Errorf("the program should be left as it was:\n%s", src)
+	if strings.Contains(src, "slices.Contains(") || strings.Contains(src, "slices.Index(") || !strings.Contains(src, "type pair struct") {
+		t.Errorf("both calls should go to the copies, with pair at package level:\n%s", src)
 	}
 }
 
