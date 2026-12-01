@@ -1295,6 +1295,9 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 			}
 			return
 		}
+		if writeScalarPointerTextPrintArg(out, arg, argType) {
+			return
+		}
 		if writePointerAddressPrintArg(out, arg, argType) {
 			return
 		}
@@ -1458,6 +1461,26 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 
 	// For other cases, just use regular expression transpilation
 	TranspileExpression(out, arg)
+}
+
+// writeScalarPointerTextPrintArg prints a pointer to a defined scalar whose
+// method set has String or Error, given to fmt itself, through the method,
+// as format_any prints it from an interface (#540).
+func writeScalarPointerTextPrintArg(out *strings.Builder, arg ast.Expr, argType types.Type) bool {
+	ptr, ok := types.Unalias(argType).(*types.Pointer)
+	if !ok {
+		return false
+	}
+	arm, ok := anyFormatScalarPointerArm(ptr)
+	if !ok || !arm.text {
+		return false
+	}
+	out.WriteString("{ let __pointer = ")
+	writePointerHandleExpression(out, arg)
+	out.WriteString("; let v = &__pointer; ")
+	out.WriteString(arm.expr)
+	out.WriteString(" }")
+	return true
 }
 
 func writePointerAddressPrintArg(out *strings.Builder, arg ast.Expr, argType types.Type) bool {

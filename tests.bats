@@ -4852,6 +4852,14 @@ run_xfail_test() {
     run_test "tests/rust_keyword_identifiers"
 }
 
+@test "scalar_pointer_text_printed_directly" {
+    run_test "tests/scalar_pointer_text_printed_directly"
+}
+
+@test "scalar_pointer_text_printed_directly_goroutines" {
+    run_test "tests/scalar_pointer_text_printed_directly_goroutines"
+}
+
 @test "scalar_return_unwrapped" {
     run_test "tests/scalar_return_unwrapped"
 }
