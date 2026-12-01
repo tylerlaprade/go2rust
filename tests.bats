@@ -3616,6 +3616,14 @@ run_xfail_test() {
     run_test "tests/one_statement_reads_a_variable_twice_goroutines"
 }
 
+@test "operator_precedence_mixed_levels" {
+    run_test "tests/operator_precedence_mixed_levels"
+}
+
+@test "operator_precedence_mixed_levels_goroutines" {
+    run_test "tests/operator_precedence_mixed_levels_goroutines"
+}
+
 @test "os_args" {
     run_test "tests/os_args"
 }

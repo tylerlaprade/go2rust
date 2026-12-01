@@ -15774,6 +15774,12 @@ func writePackageGlobalIdentMethodReceiver(out *strings.Builder, receiver *ast.I
 
 // TranspileExpressionContext transpiles an expression with context about how it's used
 func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprContext) {
+	if slot := pendingBinaryOperand; slot != nil && slot.child == expr {
+		pendingBinaryOperand = nil
+		if writeBinaryOperandGrouped(out, slot, ctx) {
+			return
+		}
+	}
 	if name, ok := stagedOperandBindings[expr]; ok && ctx != AddressOf {
 		out.WriteString(name)
 		return
@@ -17155,8 +17161,13 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		wrapType, wrapMethod, wraps := signedDivisionWrap(e)
 		if wraps {
 			out.WriteString(wrapType + "::" + wrapMethod + "(")
+		} else {
+			// The operands are written beside the operator, where Rust
+			// groups a binary operand by its own precedence.
+			pendingBinaryOperand = &binaryOperandSlot{parent: e, child: e.X, left: true}
 		}
 		writeOperator := func() {
+			pendingBinaryOperand = nil
 			if wraps {
 				out.WriteString(", ")
 				return
@@ -17164,6 +17175,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			out.WriteString(" ")
 			out.WriteString(rustBinaryOp(e.Op))
 			out.WriteString(" ")
+			pendingBinaryOperand = &binaryOperandSlot{parent: e, child: e.Y}
 		}
 		if needsUnwrapX || needsUnwrapY || xIsStringLit || yIsStringLit {
 			// At least one operand needs special handling
@@ -17285,6 +17297,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				TranspileExpression(out, e.Y)
 			}
 		}
+		pendingBinaryOperand = nil
 		if wraps {
 			out.WriteString(")")
 		}
