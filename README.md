@@ -134,6 +134,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Type switches over temporary call results | ✅ |
 | **`chan` - Channel types** | ✅ |
 | └ Channel struct fields with nil checks, send/receive, `len`, and `cap` | ✅ |
+| └ Nil and closed channels: blocking on nil, panics on a closed send or a bad close, blocked senders panic on close | ✅ |
+| └ `select` probes that don't wait on a receive blocked on the same channel | ✅ |
 | └ Package-level channel globals initialized with `make` | ✅ |
 | └ Channels of funcs: send function literals, named functions, method values and nil; receive, range and select callable func values | ✅ |
 | └ Channels of maps carry the map itself: the receiver shares the sent map, and a nil map, or a receive from a closed channel once its buffer is drained, gives a nil map, through receives, comma-ok, `range`, `select` and every target a received map is stored in (#346) | ✅ |
@@ -262,7 +264,10 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`interface` - Interface types** | |
 | └ Interface definitions | ✅ |
 | └ Interface embedding (methods inherited from embedded interfaces are callable on the outer trait object) | ✅ |
+| └ Interfaces embedded through another interface (`Deep` embeds `Outer`, which embeds `Inner`) convert to each one | ✅ |
 | └ Empty interface{} | ✅ |
+| └ Named empty interfaces and aliases of interface{} | ✅ |
+| └ Interfaces named like Rust imports (Display, Debug, Formatter, Any) | ✅ |
 | └ Named `any` returns default to nil | ✅ |
 | └ Selector fields returned as `any` preserve the interface handle | ✅ |
 | └ Existing `any` values assigned to `any` fields preserve the interface handle | ✅ |
@@ -271,6 +276,10 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Local interface values clone, store, return, compare, and work with `slices.Contains` via generated trait-object helpers | ✅ |
 | └ Interface comparisons against concrete package-global pointers | ✅ |
 | └ Interface values holding structs, arrays, defined types or pointers compare their dynamic values | ✅ |
+| └ Interface values holding another package's defined types, including a function's own types, print, copy and compare | ✅ |
+| └ Interface values holding a struct type declared in a function compare | ✅ |
+| └ Pointers to numbers, strings, bools and named collections held in interfaces print as fmt prints them | ✅ |
+| └ Values of an interface and of one it is assignable to compare (`Outer == Inner`) | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |
 | └ Interface implementations | ✅ |
@@ -283,7 +292,9 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Imported transpiled interfaces implemented by current-package concrete types | ✅ |
 | └ Boxed error values asserted back to `error` | ✅ |
 | └ Wrapped `error` arguments and sentinel comparisons | ✅ |
+| └ `errors.Is`, `==` and `switch` compare comparable value error types by value (not yet: types holding interface fields, or used through pointers) | ✅ |
 | └ Concrete values implementing `error` passed to `error` parameters | ✅ |
+| └ Conversions and calls giving a type that implements `error`, passed to another package's, a method's or a function value's `error` parameter | ✅ |
 | └ Package-qualified stdlib concrete error variables passed to `error` parameters | ✅ |
 | └ `Error()` calls on wrapped `error` interface values and fields | ✅ |
 | └ Error selector fields returned through `error` results | ✅ |
@@ -402,10 +413,12 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Struct types | ✅ |
 | └ Type aliases | ✅ |
 | └ Type definitions | ✅ |
+| └ Types in parentheses in a type declaration, `type twin (pair)` and `type failures [](error)` | ✅ |
 | └ Go type names that collide with Rust prelude types are escaped in generated Rust | ✅ |
 | └ Named scalar newtypes usable across generated modules | ✅ |
 | └ Named scalar equality comparisons | ✅ |
 | └ Scalar type definitions declared in a function | ✅ |
+| └ Function-local scalar types that share a name with another type | ✅ |
 | └ Instantiated generic function type aliases | ✅ |
 | └ Generic functions and types, written once per instantiation | ✅ |
 | └ Numeric conversions from literals and expressions | ✅ |
@@ -471,6 +484,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Pointer type assertions passed to pointer parameters | ✅ |
 | └ Address-of slice elements with named integer indexes | ✅ |
 | └ Address-of struct fields and slice elements | ✅ |
+| └ Compound assignment through a pointer to a slice or array element | ✅ |
 | └ Declared pointers to slice elements | ✅ |
 | └ Field access through ranged slice pointers | ✅ |
 | **String Operations** | |

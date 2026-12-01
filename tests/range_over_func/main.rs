@@ -960,7 +960,7 @@ pub fn named() -> Rc<RefCell<Option<String>>> {
         let mut __rf_done_2_closure_clone = __rf_done_2_closure_clone.clone();
         let mut out_closure_clone = out_closure_clone.clone();
         let mut v = { let __owned = __rf_param_2_0.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
-        { (*out_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&{ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", { let __v = (*v.borrow().as_ref().unwrap()).clone(); __v }))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", { let __v = (*v.borrow().as_ref().unwrap()).clone(); __v }))))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*out_closure_clone.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
         if (*v.borrow().as_ref().unwrap()) == 2 {
         {
             { let __idx = (0) as usize; let __rhs = (*out_closure_clone.borrow().as_ref().unwrap()).clone(); (*__rf_result_2_0_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
@@ -1014,7 +1014,7 @@ fn main() {
     let mut t = Rc::new(RefCell::new(Some(Tree { val: Rc::new(RefCell::new(Some(2))), left: Rc::new(RefCell::new(Some(Tree { val: Rc::new(RefCell::new(Some(1))), ..Default::default() }))).clone(), right: Rc::new(RefCell::new(Some(Tree { val: Rc::new(RefCell::new(Some(3))), ..Default::default() }))).clone(), ..Default::default() })));
     let mut vals: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(None));
     let mut __rf_done_4: Rc<RefCell<Option<bool>>> = Rc::new(RefCell::new(Some(false)));
-    let mut vals_closure_clone = vals.clone(); { let __f_holder = (*t.borrow().as_ref().unwrap()).walk(); let __f: Rc<dyn Fn(Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> bool>>>>) -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(Rc::new(move |__rf_param_4_0: Rc<RefCell<Option<i64>>>| -> bool {
+    let mut vals_closure_clone = vals.clone(); { let __f_holder = { let __recv = t.clone(); let __recv_ptr: *const Tree = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Tree }; let __result = unsafe { &*__recv_ptr }.walk(); __result }; let __f: Rc<dyn Fn(Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> bool>>>>) -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(Rc::new(move |__rf_param_4_0: Rc<RefCell<Option<i64>>>| -> bool {
         let mut vals_closure_clone = vals_closure_clone.clone();
         let mut v = { let __owned = __rf_param_4_0.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = vals_closure_clone.clone(); let __append_value = (*v.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *vals_closure_clone.borrow_mut() = __slice_header; };

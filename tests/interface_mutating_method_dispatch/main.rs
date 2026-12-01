@@ -929,8 +929,8 @@ impl Node for wordPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_node(&self, other: &dyn Node) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<wordPtr>() {
@@ -1009,8 +1009,8 @@ impl Visitor for collectorPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_visitor(&self, other: &dyn Visitor) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<collectorPtr>() {
@@ -1024,7 +1024,7 @@ impl Visitor for collectorPtr {
 pub fn walk(mut v: Rc<RefCell<Option<Box<dyn Visitor>>>>, nodes: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Box<dyn Node>>>>>>>>) {
     let mut v: Rc<RefCell<Option<Box<dyn Visitor>>>> = Rc::new(RefCell::new(v.borrow().as_ref().map(|__v| Visitor::__go_clone_box_visitor(__v.as_ref()))));
     { let __range_holder = nodes.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for n in __range_values.iter() {
-        { let __iface_handle = { let __recv = v.clone(); let __result = (*__recv.borrow_mut().as_mut().unwrap()).visit(n.clone()).clone(); __result }; let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *v.borrow_mut() = __iface_value; };
+        { let __iface_handle = { let __recv = v.clone(); let __result = { let __recv = __recv.clone(); let __recv_ptr: *mut Box<dyn Visitor> = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Box<dyn Visitor> }; let __result = unsafe { &mut *__recv_ptr }.visit(n.clone()); __result }.clone(); __result }; let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *v.borrow_mut() = __iface_value; };
         if { let __nil_result = (*v.borrow()).is_none(); __nil_result } {
         return;
     }

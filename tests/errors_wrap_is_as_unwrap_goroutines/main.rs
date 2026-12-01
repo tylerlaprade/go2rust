@@ -716,9 +716,9 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>() {
         match (*v.lock().unwrap()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<NotFound>>>>() {
-        match (*v.lock().unwrap()).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<QueryError>>>>() {
-        match (*v.lock().unwrap()).as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Code>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
@@ -893,130 +893,278 @@ fn go_any_type_metadata(value: &(dyn Any + Send + Sync)) -> Option<GoAnyTypeMeta
         .or_else(|| go_any_type_metadata_registry().lock().unwrap().get(&value.type_id()).copied())
 }
 
+struct GoChannelState<T> {
+    // The values a receive can take: a buffered channel's values, and the
+    // values of unbuffered sends blocked until a receiver takes them, each
+    // with its send's ticket and whether the send completed.
+    queue: std::collections::VecDeque<(u64, bool, T)>,
+    closed: bool,
+    // The receivers blocked in recv, oldest first, by ticket. A send hands
+    // its value to the oldest, which no other receive can take then.
+    waiters: std::collections::VecDeque<u64>,
+    handoffs: std::collections::HashMap<u64, T>,
+    // The last ticket a send or a receive took.
+    next: u64,
+    // The tickets of blocked sends whose values a close took back: those
+    // sends panic.
+    cancelled: std::collections::HashSet<u64>,
+    // The sends blocked on a full buffer, oldest first, with their values.
+    // A receive that frees a slot moves the oldest into it, and that send
+    // completes then (#532).
+    pending: std::collections::VecDeque<(u64, T)>,
+}
+
+struct GoChannelShared<T> {
+    state: std::sync::Mutex<GoChannelState<T>>,
+    changed: std::sync::Condvar,
+}
+
 struct GoChannel<T> {
-    tx: std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::SyncSender<T>>>>,
-    rx: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<T>>>,
-    is_nil: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    len: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    shared: std::sync::Arc<GoChannelShared<T>>,
+    is_nil: bool,
     capacity: usize,
 }
 
 impl<T> GoChannel<T> {
     fn new() -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(0);
-        GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: 0,
-        }
+        Self::with_capacity(0, false)
     }
 
     fn new_buffered(cap: usize) -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(cap);
+        Self::with_capacity(cap, false)
+    }
+
+    fn with_capacity(capacity: usize, is_nil: bool) -> Self {
         GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: cap,
+            shared: std::sync::Arc::new(GoChannelShared {
+                state: std::sync::Mutex::new(GoChannelState {
+                    queue: std::collections::VecDeque::new(),
+                    closed: false,
+                    waiters: std::collections::VecDeque::new(),
+                    handoffs: std::collections::HashMap::new(),
+                    next: 0,
+                    cancelled: std::collections::HashSet::new(),
+                    pending: std::collections::VecDeque::new(),
+                }),
+                changed: std::sync::Condvar::new(),
+            }),
+            is_nil,
+            capacity,
         }
+    }
+
+    // The channel's state. A panic while it was held, as a send on a
+    // closed channel that a goroutine recovers from, leaves it usable.
+    fn state(&self) -> std::sync::MutexGuard<'_, GoChannelState<T>> {
+        self.shared.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn wait<'a>(&'a self, guard: std::sync::MutexGuard<'a, GoChannelState<T>>) -> std::sync::MutexGuard<'a, GoChannelState<T>> {
+        self.shared.changed.wait(guard).unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    // A send or a receive on the nil channel blocks forever, as in Go.
+    fn block_forever() -> ! {
+        loop {
+            std::thread::park();
+        }
+    }
+
+    fn ticket(state: &mut GoChannelState<T>) -> u64 {
+        state.next += 1;
+        state.next
+    }
+
+    // Completes a send now if it can: hands val to the oldest receiver
+    // waiting, or queues it in a buffered channel with room. Gives val back
+    // otherwise.
+    fn complete_send(&self, state: &mut GoChannelState<T>, val: T) -> Option<T> {
+        if let Some(receiver) = state.waiters.pop_front() {
+            state.handoffs.insert(receiver, val);
+        } else if self.capacity > 0 && state.queue.len() < self.capacity {
+            let ticket = Self::ticket(state);
+            state.queue.push_back((ticket, true, val));
+        } else {
+            return Some(val);
+        }
+        self.shared.changed.notify_all();
+        None
     }
 
     fn send(&self, val: T) {
         if self.is_nil() {
-            return;
+            Self::block_forever();
         }
-        let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.send(val).is_ok() && self.capacity > 0 {
-                self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut state = self.state();
+        let mut val = val;
+        loop {
+            if state.closed {
+                drop(state);
+                panic!("send on closed channel");
+            }
+            match self.complete_send(&mut state, val) {
+                None => return,
+                Some(back) => val = back,
+            }
+            if self.capacity > 0 {
+                // A buffered send with the buffer full waits in line. A
+                // receive that frees a slot puts the oldest waiting value
+                // in it, and the send completes then, as in Go; a close
+                // before that takes the value back, and the send panics.
+                let ticket = Self::ticket(&mut state);
+                state.pending.push_back((ticket, val));
+                loop {
+                    if state.cancelled.remove(&ticket) {
+                        drop(state);
+                        panic!("send on closed channel");
+                    }
+                    if !state.pending.iter().any(|(queued, _)| *queued == ticket) {
+                        return;
+                    }
+                    state = self.wait(state);
+                }
+            }
+            // An unbuffered send with no receiver waiting blocks until one
+            // takes its value. A close before that takes the value back,
+            // and the send panics.
+            let ticket = Self::ticket(&mut state);
+            state.queue.push_back((ticket, false, val));
+            self.shared.changed.notify_all();
+            loop {
+                if state.cancelled.remove(&ticket) {
+                    drop(state);
+                    panic!("send on closed channel");
+                }
+                if !state.queue.iter().any(|(queued, _, _)| *queued == ticket) {
+                    return;
+                }
+                state = self.wait(state);
             }
         }
     }
 
+    // A select case's send, or a ticker's: false for the nil channel, a
+    // full buffered one or an unbuffered one with no receiver waiting,
+    // which aren't ready. A closed channel is ready, and sending on it
+    // panics.
     fn try_send(&self, val: T) -> bool {
         if self.is_nil() {
             return false;
         }
-        let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.try_send(val).is_ok() {
-                if self.capacity > 0 {
-                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                }
-                true
-            } else {
-                false
-            }
-        } else {
-            false
+        let mut state = self.state();
+        if state.closed {
+            drop(state);
+            panic!("send on closed channel");
         }
+        self.complete_send(&mut state, val).is_none()
+    }
+
+    // Takes the next value a receive can take, if there is one.
+    fn take(&self, state: &mut GoChannelState<T>) -> Option<T> {
+        let (_, _, value) = state.queue.pop_front()?;
+        // The oldest send blocked on the full buffer takes the slot this
+        // frees, before anything else can happen to the channel.
+        if let Some((ticket, pending)) = state.pending.pop_front() {
+            state.queue.push_back((ticket, true, pending));
+        }
+        self.shared.changed.notify_all();
+        Some(value)
     }
 
     fn recv(&self) -> Option<T> {
         if self.is_nil() {
+            Self::block_forever();
+        }
+        let mut state = self.state();
+        if let Some(value) = self.take(&mut state) {
+            return Some(value);
+        }
+        if state.closed {
             return None;
         }
-        let value = self.rx.lock().unwrap().recv().ok();
-        if value.is_some() && self.capacity > 0 {
-            let _ = self.len.fetch_update(
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-                |__go_current| __go_current.checked_sub(1),
-            );
+        // Wait for a send to hand a value to this receiver.
+        let ticket = Self::ticket(&mut state);
+        state.waiters.push_back(ticket);
+        self.shared.changed.notify_all();
+        loop {
+            if let Some(value) = state.handoffs.remove(&ticket) {
+                return Some(value);
+            }
+            if state.closed {
+                state.waiters.retain(|waiting| *waiting != ticket);
+                return None;
+            }
+            state = self.wait(state);
         }
-        value
     }
 
     fn try_recv(&self) -> Option<T> {
         if self.is_nil() {
             return None;
         }
-        let value = self.rx.lock().unwrap().try_recv().ok();
-        if value.is_some() && self.capacity > 0 {
-            let _ = self.len.fetch_update(
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-                |__go_current| __go_current.checked_sub(1),
-            );
-        }
-        value
+        let mut state = self.state();
+        self.take(&mut state)
     }
 
     // A select case's receive: Some(Some(v)) for a value, Some(None) when
     // the channel is closed and drained, None when nothing is ready yet.
+    // It never waits on a receive blocked on the channel, and never takes
+    // a value a send handed to one.
     fn try_recv_select(&self) -> Option<Option<T>> {
         if self.is_nil() {
             return None;
         }
-        match self.rx.lock().unwrap().try_recv() {
-            Ok(value) => {
-                if self.capacity > 0 {
-                    let _ = self.len.fetch_update(
-                        std::sync::atomic::Ordering::SeqCst,
-                        std::sync::atomic::Ordering::SeqCst,
-                        |__go_current| __go_current.checked_sub(1),
-                    );
-                }
-                Some(Some(value))
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
-            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+        let mut state = self.state();
+        if let Some(value) = self.take(&mut state) {
+            return Some(Some(value));
+        }
+        if state.closed {
+            Some(None)
+        } else {
+            None
         }
     }
 
     fn close(&self) {
-        *self.tx.lock().unwrap() = None;
+        if self.is_nil() {
+            panic!("close of nil channel");
+        }
+        let mut state = self.state();
+        if state.closed {
+            drop(state);
+            panic!("close of closed channel");
+        }
+        state.closed = true;
+        // The values of blocked unbuffered sends were never received: their
+        // sends panic. A buffered value, or one a send handed to a waiting
+        // receiver, is still received.
+        let mut kept = std::collections::VecDeque::new();
+        while let Some((ticket, completed, value)) = state.queue.pop_front() {
+            if completed {
+                kept.push_back((ticket, completed, value));
+            } else {
+                state.cancelled.insert(ticket);
+            }
+        }
+        state.queue = kept;
+        // The sends still waiting for a slot panic too.
+        while let Some((ticket, _)) = state.pending.pop_front() {
+            state.cancelled.insert(ticket);
+        }
+        drop(state);
+        self.shared.changed.notify_all();
     }
 
     fn is_nil(&self) -> bool {
-        self.is_nil.load(std::sync::atomic::Ordering::SeqCst)
+        self.is_nil
     }
 
     fn len(&self) -> usize {
-        self.len.load(std::sync::atomic::Ordering::SeqCst)
+        if self.capacity == 0 {
+            0
+        } else {
+            self.state().queue.len()
+        }
     }
 
     fn capacity(&self) -> usize {
@@ -1027,10 +1175,8 @@ impl<T> GoChannel<T> {
 impl<T> Clone for GoChannel<T> {
     fn clone(&self) -> Self {
         GoChannel {
-            tx: self.tx.clone(),
-            rx: self.rx.clone(),
-            is_nil: self.is_nil.clone(),
-            len: self.len.clone(),
+            shared: self.shared.clone(),
+            is_nil: self.is_nil,
             capacity: self.capacity,
         }
     }
@@ -1038,14 +1184,7 @@ impl<T> Clone for GoChannel<T> {
 
 impl<T> Default for GoChannel<T> {
     fn default() -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(0);
-        GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: 0,
-        }
+        Self::with_capacity(0, true)
     }
 }
 
@@ -1059,7 +1198,7 @@ impl<T> std::fmt::Debug for GoChannel<T> {
 // them in Go, or both nil.
 impl<T> PartialEq for GoChannel<T> {
     fn eq(&self, other: &Self) -> bool {
-        (self.is_nil() && other.is_nil()) || std::sync::Arc::ptr_eq(&self.rx, &other.rx)
+        (self.is_nil() && other.is_nil()) || std::sync::Arc::ptr_eq(&self.shared, &other.shared)
     }
 }
 
@@ -1212,9 +1351,16 @@ fn go_errors_unwrap(err: Option<Arc<dyn StdError + Send + Sync>>) -> Option<Arc<
 fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc<dyn StdError + Send + Sync>>) -> bool {
     match (err, target) {
         (None, None) => true,
-        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target)),
+        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target) || go_error_value_eq(e, &target)),
         _ => false,
     }
+}
+
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<Code>(), target.downcast_ref::<Code>()) { return __a == __b; }
+    false
 }
 
 // Whether value has a String or an Error method. fmt prints such a value as
@@ -2530,7 +2676,7 @@ pub fn run() -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
 
 pub fn user_unwrap() {
     let mut err = run();
-    println!("{} {} {}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = ErrTimeout.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __left = Arc::new(Mutex::new(go_errors_unwrap({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }))).clone(); let __right = ErrTimeout.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
+    println!("{} {} {}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = ErrTimeout.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __left = Arc::new(Mutex::new(go_errors_unwrap({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }))).clone(); let __right = ErrTimeout.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }));
     let mut wrapped = Arc::new(Mutex::new(Some(go_error_wrap(format!("db: {}", match { let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
     let mut qe: Arc<Mutex<Option<QueryError>>> = Arc::new(Mutex::new(None));
     println!("{} {} {}", format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = ErrTimeout.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(__as_value) = __as_err.downcast_ref::<QueryError>() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { let new_val = Arc::new(Mutex::new(Some(__as_value))); qe = new_val; true } None => false } }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*qe.lock().unwrap().as_ref().unwrap()).query.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));
@@ -2555,18 +2701,18 @@ fn main() {
     let mut wrapped = Arc::new(Mutex::new(Some(go_error_wrap(format!("ctx: {}", match { let __err_handle = { let __err_source = base.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = { let __err_source = base.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
     let mut other = Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("base".to_string())))));
     println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = base.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = other.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())));
-    println!("{} {}", format!("{}", { let __left = Arc::new(Mutex::new(go_errors_unwrap({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }))).clone(); let __right = base.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }), format!("{}", { let __nil_result = (*Arc::new(Mutex::new(go_errors_unwrap({ let __err_handle = { let __err_source = base.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }))).lock().unwrap()).is_none(); __nil_result }));
+    println!("{} {}", format!("{}", { let __left = Arc::new(Mutex::new(go_errors_unwrap({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }))).clone(); let __right = base.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }), format!("{}", { let __nil_result = (*Arc::new(Mutex::new(go_errors_unwrap({ let __err_handle = { let __err_source = base.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }))).lock().unwrap()).is_none(); __nil_result }));
     println!("{}", format!("{}", { let __text = match wrapped.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 
     let mut err = load(Arc::new(Mutex::new(Some("k".to_string()))));
     println!("{} {} {}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = ErrNotFound.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = ErrDenied.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())));
     let mut inner = Arc::new(Mutex::new(go_errors_unwrap({ let __err_handle = Arc::new(Mutex::new(go_errors_unwrap({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })));
-    println!("{} {}", format!("{}", { let __left = inner.clone(); let __right = ErrNotFound.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }), format!("{}", { let __text = match inner.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", format!("{}", { let __left = inner.clone(); let __right = ErrNotFound.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }), format!("{}", { let __text = match inner.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 
     { let __rhs_holder = load(Arc::new(Mutex::new(Some("".to_string())))).clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
     let mut nf: Arc<Mutex<Option<NotFound>>> = Arc::new(Mutex::new(None));
     if (*Arc::new(Mutex::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(__as_value) = __as_err.downcast_ref::<NotFound>() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { let new_val = Arc::new(Mutex::new(Some(__as_value))); nf = new_val; true } None => false } }))).lock().unwrap().as_ref().unwrap()) {
-        println!("{} {} {}", format!("{}", "as:".to_string()), format!("{}", (*{ let __field = (*nf.lock().unwrap().as_ref().unwrap()).key.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __text = match nf.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+        println!("{} {} {}", format!("{}", "as:".to_string()), format!("{}", (*{ let __field = (*nf.lock().unwrap().as_ref().unwrap()).key.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __text = match { let __pointee = (*nf.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     }
     let mut code: Arc<Mutex<Option<Code>>> = Arc::new(Mutex::new(Some(Code(Arc::new(Mutex::new(Some(0)))))));
     println!("{}", format!("{}", (*Arc::new(Mutex::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(__as_value) = __as_err.downcast_ref::<Code>() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { *code.lock().unwrap() = Some(__as_value); true } None => false } }))).lock().unwrap().as_ref().unwrap())));

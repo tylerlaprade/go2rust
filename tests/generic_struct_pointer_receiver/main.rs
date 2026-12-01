@@ -172,18 +172,18 @@ pub fn store_and_copy<T: Any + GoValueClone + GoTypeParamFieldClone + 'static>(c
 fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(C::<i64> { ..Default::default() })));
-    let mut f = (*c.borrow_mut().as_mut().unwrap()).later_nested();
+    let mut f = { let __recv = c.clone(); let __recv_ptr: *mut C<i64> = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut C<i64> }; let __result = unsafe { &mut *__recv_ptr }.later_nested(); __result };
     let mut f = Rc::new(RefCell::new(GoFuncValue::go_func_value(&f)));
     { let __f: Rc<dyn Fn() -> ()> = f.borrow().as_ref().unwrap().clone(); (__f)() };
     { let __f: Rc<dyn Fn() -> ()> = f.borrow().as_ref().unwrap().clone(); (__f)() };
     println!("{} {}", format!("{}", "nested field through a closure".to_string()), format!("{}", (*(*(*c.borrow().as_ref().unwrap()).p.borrow().as_ref().unwrap()).x.borrow().as_ref().unwrap())));
 
-    let mut g = (*c.borrow_mut().as_mut().unwrap()).later_direct();
+    let mut g = { let __recv = c.clone(); let __recv_ptr: *mut C<i64> = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut C<i64> }; let __result = unsafe { &mut *__recv_ptr }.later_direct(); __result };
     let mut g = Rc::new(RefCell::new(GoFuncValue::go_func_value(&g)));
     { let __f: Rc<dyn Fn() -> ()> = g.borrow().as_ref().unwrap().clone(); (__f)() };
     println!("{} {}", format!("{}", "direct field through a closure".to_string()), format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 
-    let mut k = (*c.borrow_mut().as_mut().unwrap()).later_items();
+    let mut k = { let __recv = c.clone(); let __recv_ptr: *mut C<i64> = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut C<i64> }; let __result = unsafe { &mut *__recv_ptr }.later_items(); __result };
     let mut k = Rc::new(RefCell::new(GoFuncValue::go_func_value(&k)));
     { let __f: Rc<dyn Fn() -> ()> = k.borrow().as_ref().unwrap().clone(); (__f)() };
     println!("{} {}", format!("{}", "array of structs through a closure".to_string()), format!("{}", (*(*(*c.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap())[(1) as usize].clone().x.borrow().as_ref().unwrap())));

@@ -778,24 +778,24 @@ impl counter {
 fn main() {
     go_install_panic_exit();
     let mut literalSum = Rc::new(RefCell::new(Some(0i64)));
-    for i in 0..(5) {
+    for i in 0..((5) as i64) {
         { let __rhs = i; let mut guard = literalSum.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
 
     let mut count = Rc::new(RefCell::new(Some(0i64)));
-    for _ in 0..(3) {
+    for _ in 0..((3) as i64) {
         { let mut guard = count.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
 
     let mut n = Rc::new(RefCell::new(Some(4i64)));
     let mut variableSum = Rc::new(RefCell::new(Some(0i64)));
-    for i in 0..({ let __range_len = (*n.borrow().as_ref().unwrap()); __range_len }) {
+    for i in 0..(({ let __range_len = (*n.borrow().as_ref().unwrap()); __range_len }) as i64) {
         { let __rhs = i; let mut guard = variableSum.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
 
     let mut methodSum = Rc::new(RefCell::new(Some(0i64)));
     let mut c = Rc::new(RefCell::new(Some(counter { n: Rc::new(RefCell::new(Some(4))), ..Default::default() })));
-    for i in 0..({ let __range_len = (*c.borrow().as_ref().unwrap()).len(); __range_len }) {
+    for i in 0..(({ let __range_len = { let __recv = c.clone(); let __recv_ptr: *const counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const counter }; let __result = unsafe { &*__recv_ptr }.len(); __result }; __range_len }) as i64) {
         { let __rhs = i; let mut guard = methodSum.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
 

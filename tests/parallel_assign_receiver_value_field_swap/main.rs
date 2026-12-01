@@ -793,7 +793,7 @@ impl r#box {
 fn main() {
     go_install_panic_exit();
     let mut x = Rc::new(RefCell::new(Some(r#box { a: Rc::new(RefCell::new(Some(1))), b: Rc::new(RefCell::new(Some(2))), ..Default::default() })));
-    let mut r = (*x.borrow_mut().as_mut().unwrap()).rotate(Rc::new(RefCell::new(Some(9))));
+    let mut r = { let __recv = x.clone(); let __recv_ptr: *mut r#box = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut r#box }; let __result = unsafe { &mut *__recv_ptr }.rotate(Rc::new(RefCell::new(Some(9)))); __result };
     {
             let __go_print_arg_0 = format!("{}", r);
             eprintln!("{}", __go_print_arg_0)

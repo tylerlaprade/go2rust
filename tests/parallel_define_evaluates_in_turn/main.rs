@@ -51,6 +51,27 @@ where
         "[]".to_string()
     }
 }
+fn format_nested_slice<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[T]>,
+    T: Display,
+{
+    let guard = slice.lock().unwrap();
+    if let Some(ref s) = *guard {
+        format_nested_slice_values(s.as_ref())
+    } else {
+        "[]".to_string()
+    }
+}
+fn format_nested_slice_values<T, Inner>(slice: &[Inner]) -> String
+where
+    Inner: AsRef<[T]>,
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|inner| format_slice_values(inner.as_ref())).collect();
+    format!("[{}]", formatted.join(" "))
+}
 
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
@@ -258,6 +279,12 @@ impl std::fmt::Display for counter {
 #[derive(Debug, Clone, Default)]
 pub struct Matrix(pub Arc<Mutex<Option<Vec<Vec<f64>>>>>);
 
+impl Display for Matrix {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_nested_slice(&self.0))
+    }
+}
+
 
 impl Stack {
     pub fn push(&mut self, v: Arc<Mutex<Option<i64>>>) {
@@ -290,19 +317,19 @@ pub fn eval_r_p_n(expr: Arc<Mutex<Option<String>>>) -> i64 {
     { let __range_holder = strings::fields(Arc::new(Mutex::new(Some({ let __arg_holder = expr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for t in __range_values.iter() {
         { let _switch_val = (*t).clone();
     if _switch_val == ("+".to_string()) || _switch_val == ("*".to_string()) {
-            let (mut b, mut a) = ({ let __tuple_value = (*st.lock().unwrap().as_mut().unwrap()).pop(); __tuple_value }, { let __tuple_value = (*st.lock().unwrap().as_mut().unwrap()).pop(); __tuple_value });
+            let (mut b, mut a) = ({ let __tuple_value = { let __recv = st.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.pop(); __result }; __tuple_value }, { let __tuple_value = { let __recv = st.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.pop(); __result }; __tuple_value });
             if { let __tmp_x = (*t).clone(); let __tmp_y = "+".to_string(); __tmp_x == __tmp_y } {
-        (*st.lock().unwrap().as_mut().unwrap()).push(Arc::new(Mutex::new(Some({ let __tmp_x = a; let __tmp_y = b; __tmp_x + __tmp_y }))));
+        { let __recv = st.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(Mutex::new(Some({ let __tmp_x = a; let __tmp_y = b; __tmp_x + __tmp_y })))); __result };
     } else {
-        (*st.lock().unwrap().as_mut().unwrap()).push(Arc::new(Mutex::new(Some({ let __tmp_x = a; let __tmp_y = b; __tmp_x * __tmp_y }))));
+        { let __recv = st.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(Mutex::new(Some({ let __tmp_x = a; let __tmp_y = b; __tmp_x * __tmp_y })))); __result };
     }
         } else {
             let (mut n, _) = strconv::atoi(Arc::new(Mutex::new(Some((*t).clone()))));
-            (*st.lock().unwrap().as_mut().unwrap()).push(Arc::new(Mutex::new(Some(n))));
+            { let __recv = st.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(Mutex::new(Some(n)))); __result };
         }
     }
     } }
-    return (*st.lock().unwrap().as_mut().unwrap()).pop();
+    return { let __recv = st.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.pop(); __result };
 }
 
 fn main() {

@@ -519,9 +519,16 @@ fn go_errors_unwrap(err: Option<Arc<dyn StdError + Send + Sync>>) -> Option<Arc<
 fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc<dyn StdError + Send + Sync>>) -> bool {
     match (err, target) {
         (None, None) => true,
-        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target)),
+        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target) || go_error_value_eq(e, &target)),
         _ => false,
     }
+}
+
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<StockError>(), target.downcast_ref::<StockError>()) { return __a == __b; }
+    false
 }
 
 // Whether value has a String or an Error method. fmt prints such a value as
@@ -1798,6 +1805,15 @@ impl std::fmt::Display for StockError {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
     }
 }
+impl PartialEq for StockError {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.name.lock().unwrap().as_ref().cloned() }; let __right = { other.name.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left = { self.have.lock().unwrap().as_ref().cloned() }; let __right = { other.have.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left = { self.want.lock().unwrap().as_ref().cloned() }; let __right = { other.want.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
 
 
 pub static ErrNotFound: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Arc<dyn StdError + Send + Sync>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
@@ -2008,7 +2024,7 @@ fn main() {
     { let __recv = inv.clone(); let __recv_ptr: *mut Inventory = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Inventory }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(Mutex::new(Some("gadget".to_string()))), Arc::new(Mutex::new(Some(Money(Arc::new(Mutex::new(Some(1999 as i64))))))), Arc::new(Mutex::new(Some(2))), Arc::new(Mutex::new(Some(vec![])))); __result };
     { let __recv = inv.clone(); let __recv_ptr: *mut Inventory = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Inventory }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(Mutex::new(Some("widget".to_string()))), Arc::new(Mutex::new(Some(Money(Arc::new(Mutex::new(Some(250 as i64))))))), Arc::new(Mutex::new(Some(5))), Arc::new(Mutex::new(Some(vec![])))); __result };
     let mut apple = { let __recv = inv.clone(); let __recv_ptr: *mut Inventory = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Inventory }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(Mutex::new(Some("apple".to_string()))), Arc::new(Mutex::new(Some(Money(Arc::new(Mutex::new(Some(45 as i64))))))), Arc::new(Mutex::new(Some(30))), Arc::new(Mutex::new(Some(vec!["food".to_string()])))); __result };
-    println!("{} {}", format!("{}", (*{ let __recv = apple.clone(); let __recv_ptr: *const Item = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Item }; let __result = unsafe { &*__recv_ptr }.describe(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __text = match apple.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", format!("{}", (*{ let __recv = apple.clone(); let __recv_ptr: *const Item = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Item }; let __result = unsafe { &*__recv_ptr }.describe(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __text = match { let __pointee = (*apple.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{} {} {} {}", format!("{}", "names:".to_string()), format!("{}", format_slice(&{ let __recv = inv.clone(); let __recv_ptr: *const Inventory = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Inventory }; let __result = unsafe { &*__recv_ptr }.names(); __result })), format!("{}", "value:".to_string()), format!("{}", (*{ let __recv = inv.clone(); let __recv_ptr: *const Inventory = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Inventory }; let __result = unsafe { &*__recv_ptr }.value(); __result }.lock().unwrap().as_ref().unwrap())));
     for req in &vec![
         AnonymousStruct1 { name: Arc::new(Mutex::new(Some("widget".to_string()))), qty: Arc::new(Mutex::new(Some(3))), ..Default::default() },

@@ -847,6 +847,9 @@ pub struct GoSliceElemMutRef<T: Clone> {
     slice: Rc<RefCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 pub trait GoArrayElemBacking<T: Clone + 'static, const N: usize> {
@@ -968,6 +971,9 @@ pub struct GoArrayElemMutRef<T: Clone + 'static, const N: usize> {
     backing: Rc<dyn GoArrayElemBacking<T, N>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -1028,6 +1034,7 @@ impl<T: Clone> GoSliceElemPtr<T> {
             slice: self.slice.clone(),
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
+            dirty: false,
         }
     }
 }
@@ -1072,6 +1079,7 @@ impl<T: Clone + 'static, const N: usize> GoArrayElemPtr<T, N> {
             backing: self.backing.clone(),
             index: self.index,
             value: self.backing.borrow_at(self.index),
+            dirty: false,
         }
     }
 
@@ -1112,12 +1120,16 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone> Drop for GoSliceElemMutRef<T> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Some(value) = self.value.clone() {
             if let Some(values) = self.slice.borrow_mut().as_mut() {
                 values[self.index] = value;
@@ -1144,12 +1156,16 @@ impl<T: Clone + 'static, const N: usize> std::ops::Deref for GoArrayElemMutRef<T
 
 impl<T: Clone + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone + 'static, const N: usize> Drop for GoArrayElemMutRef<T, N> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.backing.assign_at(self.index, self.value.clone());
     }
 }
@@ -1456,7 +1472,7 @@ fn main() {
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = both.clone(); let __append_values: Vec<_> = { let __slice_holder = cheap.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().cloned().collect(); let mut __appended: Vec<GoPtr<Item>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.borrow()).is_none(); Rc::new(RefCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) })); *both.borrow_mut() = __slice_header; };
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = both.clone(); let __append_values = vec![GoPtr::slice_elem(GoSliceElemPtr::new(items.clone(), (0) as usize)), GoPtr::slice_elem(GoSliceElemPtr::new(items.clone(), (2) as usize))]; let mut __appended: Vec<GoPtr<Item>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); Rc::new(RefCell::new(Some(__appended))) })); *both.borrow_mut() = __slice_header; };
     { let __range_holder = both.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for p in __range_values.iter() {
-        { let __target = (*p.borrow().as_ref().unwrap()).title.clone(); (*__target.borrow_mut().as_mut().unwrap()).push_str(&"!".to_string()); };
+        { let __target = (*p.borrow().as_ref().unwrap()).title.clone(); let __rhs = ("!".to_string()); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     } }
     println!("{} {}", format!("{}", format_slice(&items)), format!("{}", ({ let __len = (*both.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }

@@ -120,13 +120,13 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 pub fn wrap(name: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
     let mut out: Arc<Mutex<Option<strings::builder::Builder>>> = Arc::new(Mutex::new(Some(Default::default())));
-    (*out.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some({
+    { let __recv = out.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some({
         let mut __s = String::new();
         __s.push_str(&format!("{}", "(".to_string()));
         __s.push_str(&format!("{}", { let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }));
         __s.push_str(&format!("{}", ")".to_string()));
         __s
-    }))));
+    })))); __result };
     return (*out.lock().unwrap().as_ref().unwrap()).string();
 }
 

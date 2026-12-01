@@ -482,8 +482,8 @@ impl Animal for DogPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_animal(&self, other: &(dyn Animal + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<DogPtr>() {
@@ -557,8 +557,8 @@ impl Animal for LoudPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_animal(&self, other: &(dyn Animal + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<LoudPtr>() {
@@ -647,8 +647,8 @@ impl Store for mapStorePtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_store(&self, other: &(dyn Store + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<mapStorePtr>() {
@@ -738,8 +738,8 @@ impl Store for loggedPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_store(&self, other: &(dyn Store + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<loggedPtr>() {
@@ -833,8 +833,8 @@ impl Store for upperPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_store(&self, other: &(dyn Store + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<upperPtr>() {
@@ -884,7 +884,7 @@ fn main() {
 let mut __go_print_arg_1 = { let __slice_header = GoSliceHeader::go_slice_header(&__go_print_arg_1); Arc::new(Mutex::new(__slice_header)) }; let __go_print_value = println!("{} {} {} {}", format!("{}", { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ok), format!("{}", { let __slice_field = (*lg.lock().unwrap().as_ref().unwrap()).log.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*lg.lock().unwrap().as_ref().unwrap()).log.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", format_slice(&__go_print_arg_1))); __go_print_value };
     dump(Arc::new(Mutex::new(Some(Box::new(loggedPtr(lg.clone())) as Box<dyn Store + Send + Sync>))));
     let mut u = Arc::new(Mutex::new(Some(upper { logged: lg.clone(), ..Default::default() })));
-    (*u.lock().unwrap().as_mut().unwrap()).put(Arc::new(Mutex::new(Some("c".to_string()))), Arc::new(Mutex::new(Some("z".to_string()))));
+    { let __recv = u.clone(); let __recv_ptr: *mut upper = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut upper }; let __result = unsafe { &mut *__recv_ptr }.put(Arc::new(Mutex::new(Some("c".to_string()))), Arc::new(Mutex::new(Some("z".to_string())))); __result };
     dump(Arc::new(Mutex::new(Some({ let __arg_value = Box::new({ let __arg_holder = u.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Store + Send + Sync>; __arg_value }))));
     { let __go_print_arg_2 = Arc::new(Mutex::new(Some(({ let __len = (*(*u.lock().unwrap().as_ref().unwrap()).keys().lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))); let __go_print_value = println!("{} {}", format!("{}", format_slice_values(&(*(*(*u.lock().unwrap().as_ref().unwrap()).logged.lock().unwrap().as_ref().unwrap()).log.lock().unwrap().as_ref().unwrap()).clone())), format!("{}", { let __v = (*__go_print_arg_2.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
     let mut s: Arc<Mutex<Option<Box<dyn Store + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new({ let __arg_holder = u.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Store + Send + Sync>)));

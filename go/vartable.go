@@ -46,6 +46,8 @@ type VarInfo struct {
 // Scope holds variables at one nesting level.
 type Scope struct {
 	vars map[string]*VarInfo
+	// onExit runs, last first, when the scope is popped.
+	onExit []func()
 }
 
 // VarTable is a scope-aware variable tracking system.
@@ -75,8 +77,21 @@ func (vt *VarTable) PushScope() {
 
 func (vt *VarTable) PopScope() {
 	if len(vt.scopes) > 1 {
+		onExit := vt.scopes[len(vt.scopes)-1].onExit
 		vt.scopes = vt.scopes[:len(vt.scopes)-1]
+		for i := len(onExit) - 1; i >= 0; i-- {
+			onExit[i]()
+		}
 	}
+}
+
+// OnScopeExit runs f when the innermost scope is popped, as at the end of
+// the block that declared a type whose registration f restores.
+func (vt *VarTable) OnScopeExit(f func()) {
+	if len(vt.scopes) == 0 {
+		vt.scopes = append(vt.scopes, Scope{vars: make(map[string]*VarInfo)})
+	}
+	vt.scopes[len(vt.scopes)-1].onExit = append(vt.scopes[len(vt.scopes)-1].onExit, f)
 }
 
 func (vt *VarTable) Register(name string, info *VarInfo) {

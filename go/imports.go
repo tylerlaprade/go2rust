@@ -174,52 +174,58 @@ type HelperTracker struct {
 	needsGoConstStrEq          bool
 	needsGoAnyTypeMetadata     bool
 	needsGoAnyRuntimeOps       bool
+	// needsAnyEqProbe says a registration in the run-time registry compares
+	// its type's values with GoAnyEqProbe (#506).
+	needsAnyEqProbe bool
 	// needsAnyPointerFormatter says a run-time registration of a pointer
 	// type formats it with go_format_any_pointer.
-	needsAnyPointerFormatter   bool
-	needsEmbeddedOwnerRegistry bool
-	needsGoByteSequence        bool
-	needsGoInteger             bool
-	needsGoTimeRuntime         bool
-	needsGoChannelIdentity     bool
-	needsGoChannel             bool
-	needsGoSelectSend          bool
-	needsWaitGroup             bool
-	needsGoMutex               bool
-	needsGoRWMutex             bool
-	needsGoOnce                bool
-	needsGoAtomicPointer       bool
-	needsGoTypeName            bool
-	needsGoFloatString         bool
-	needsGoDisplayValue        bool
-	needsGoComplexDisplay      bool // the program has complex numbers
-	needsGoFloatSliceDisplay   bool // a map holds []float64 or []float32 values
-	needsGoErrorChain          bool
-	needsGoSprintf             bool
-	needsGoFmtScan             bool
-	needsGoSprintfSpread       bool
-	needsBase64                bool
-	needsSha256                bool
-	needsHexFormat             bool
-	needsStrconvFormat         bool
-	needsUrl                   bool
-	needsJsonEscape            bool
-	needsGoNilAny              bool
-	needsGoSliceAppendCopying  bool
-	needsGoFuncValue           bool
-	needsOsArgs                bool
-	needsSliceElemPtr          bool
-	needsGoTime                bool
-	needsGoTimer               bool
-	needsGoAfter               bool
-	needsGoTicker              bool
-	needsGoTick                bool
-	needsGoContext             bool
-	needsGoRand                bool
-	needsReflect               bool
-	needsGoHttpResponse        bool
-	needsGoPtrKey              bool
-	needsGoAnyPtrKey           bool
+	needsAnyPointerFormatter     bool
+	needsEmbeddedOwnerRegistry   bool
+	needsGoByteSequence          bool
+	needsGoInteger               bool
+	needsGoTimeRuntime           bool
+	needsGoChannelIdentity       bool
+	needsGoChannel               bool
+	needsGoSelectSend            bool
+	needsWaitGroup               bool
+	needsGoMutex                 bool
+	needsGoRWMutex               bool
+	needsGoOnce                  bool
+	needsGoAtomicPointer         bool
+	needsGoAtomicUpdate          bool // a sync/atomic read-modify-write with goroutines
+	needsGoTypeName              bool
+	needsGoFloatString           bool
+	needsGoDisplayValue          bool
+	needsGoComplexDisplay        bool // the program has complex numbers
+	needsGoFloatSliceDisplay     bool // a map holds []float64 or []float32 values
+	needsGoErrorChain            bool
+	needsGoErrorValueEq          bool
+	needsGoSprintf               bool
+	needsGoFmtScan               bool
+	needsGoSprintfSpread         bool
+	needsBase64                  bool
+	needsSha256                  bool
+	needsHexFormat               bool
+	needsStrconvFormat           bool
+	needsUrl                     bool
+	needsJsonEscape              bool
+	needsGoNilAny                bool
+	needsGoSliceAppendCopying    bool
+	needsGoSliceAppendInterfaces bool
+	needsGoFuncValue             bool
+	needsOsArgs                  bool
+	needsSliceElemPtr            bool
+	needsGoTime                  bool
+	needsGoTimer                 bool
+	needsGoAfter                 bool
+	needsGoTicker                bool
+	needsGoTick                  bool
+	needsGoContext               bool
+	needsGoRand                  bool
+	needsReflect                 bool
+	needsGoHttpResponse          bool
+	needsGoPtrKey                bool
+	needsGoAnyPtrKey             bool
 	// omitGoSlice is set on the copy that leaves out the helpers a shared
 	// stub crate provides; GoSlice is one of them.
 	omitGoSlice   bool
@@ -468,8 +474,13 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		eqTypes = shared.eqTypesFor(ht)
 		unhashableTypes = shared.unhashableTypesFor(ht)
 	}
+	wroteEqProbe := false
 	if ht.needsAnyEq {
-		generateAnyEquality(&result, eqTypes)
+		wroteEqProbe = generateAnyEquality(&result, eqTypes, programAnyRuntimeOpsEnabled())
+	}
+	if ht.needsAnyEqProbe && !wroteEqProbe {
+		// A registration of a comparable type compares its values with it.
+		writeAnyEqualityProbe(&result)
 	}
 
 	if ht.needsGoAnyKey {
@@ -482,6 +493,10 @@ func (ht *HelperTracker) GenerateHelpers() string {
 
 	if ht.needsGoSliceAppendCopying {
 		generateGoSliceAppendCopying(&result)
+	}
+
+	if ht.needsGoSliceAppendInterfaces {
+		generateGoSliceAppendInterfaces(&result)
 	}
 
 	if ht.needsGoFuncValue {
@@ -590,6 +605,10 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateGoAtomicPointerHelper(&result)
 	}
 
+	if ht.needsGoAtomicUpdate {
+		generateGoAtomicUpdateHelper(&result)
+	}
+
 	if ht.needsGoTypeName {
 		generateGoTypeNameHelper(&result, anyTypeNames, programAnyRuntimeOpsEnabled())
 	}
@@ -600,6 +619,9 @@ func (ht *HelperTracker) GenerateHelpers() string {
 
 	if ht.needsGoErrorChain {
 		generateGoErrorChainHelper(&result)
+	}
+	if ht.needsGoErrorValueEq || (ht.needsGoErrorChain && errorValueEqualityArms() != "") {
+		generateGoErrorValueEqHelper(&result)
 	}
 
 	if ht.needsGoSprintf {
@@ -697,6 +719,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsFormatAnySlice ||
 		ht.needsFormatAnyMap ||
 		ht.needsAnyEq ||
+		ht.needsAnyEqProbe ||
 		ht.needsGoAnyKey ||
 		ht.needsAnyClone ||
 		ht.needsAnyHandleCopy ||
@@ -723,10 +746,12 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoRWMutex ||
 		ht.needsGoOnce ||
 		ht.needsGoAtomicPointer ||
+		ht.needsGoAtomicUpdate ||
 		ht.needsGoTypeName ||
 		ht.needsGoFloatString ||
 		ht.needsGoDisplayValue ||
 		ht.needsGoErrorChain ||
+		ht.needsGoErrorValueEq ||
 		ht.needsBase64 ||
 		ht.needsSha256 ||
 		ht.needsHexFormat ||
@@ -735,6 +760,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsJsonEscape ||
 		ht.needsGoNilAny ||
 		ht.needsGoSliceAppendCopying ||
+		ht.needsGoSliceAppendInterfaces ||
 		ht.needsGoFuncValue ||
 		ht.needsSliceElemPtr ||
 		ht.needsGoTime ||
@@ -779,11 +805,16 @@ func (ht *HelperTracker) generateHelperModule(publicHelpers bool) string {
 	defer func() {
 		generatingPublicHelpers = prevPublicHelpers
 	}()
-	SetTranspileContext(&TranspileContext{
+	helperCtx := &TranspileContext{
 		File:    fileState,
 		Imports: imports,
 		Helpers: &helperCopy,
-	})
+	}
+	if parentCtx != nil {
+		// The error helpers name the translated packages' error types.
+		helperCtx.PackageMapping = parentCtx.PackageMapping
+	}
+	SetTranspileContext(helperCtx)
 	helpersStr := helperCopy.GenerateHelpers()
 	SetTranspileContext(parentCtx)
 
@@ -826,7 +857,7 @@ func (ht *HelperTracker) ImportNames() []string {
 			add("format_slice_wrapped_values")
 		}
 		if ht.needsFormatSliceWrappedStringer {
-			add("format_slice_wrapped_stringer", "format_slice_wrapped_stringer_values")
+			add("format_slice_wrapped_stringer", "format_slice_wrapped_stringer_values", "format_slice_wrapped_text", "format_slice_wrapped_text_values", "format_nested_slice_wrapped_text")
 		}
 	}
 	if ht.needsFormatNestedSlice {
@@ -861,6 +892,11 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsAnyEq {
 		add("go_any_eq")
+	}
+	if ht.needsAnyEqProbe {
+		// A registration in another file compares with the probe and
+		// needs both of its traits for the method to resolve.
+		add("GoAnyEqProbe", "GoAnyEqByPartialEq", "GoAnyEqUncomparable")
 	}
 	if ht.needsAnyClone || ht.needsAnyHandleCopy {
 		add("go_any_clone", "go_any_try_clone")
@@ -902,7 +938,7 @@ func (ht *HelperTracker) ImportNames() []string {
 		add("go_format_plus", "go_format_plus_active")
 	}
 	if ht.needsGoAnyRuntimeOps {
-		add("go_register_any_runtime_type", "go_format_registered_any", "go_clone_registered_any", "go_registered_any_type_name", "go_registered_any_is_error", "go_registered_any_error")
+		add("go_register_any_runtime_type", "go_format_registered_any", "go_clone_registered_any", "go_registered_any_type_name", "go_registered_any_is_error", "go_registered_any_error", "go_registered_any_eq")
 	}
 	if ht.needsEmbeddedOwnerRegistry {
 		add("go_lookup_embedded_owner", "go_register_embedded_owner")
@@ -937,6 +973,10 @@ func (ht *HelperTracker) ImportNames() []string {
 	if ht.needsGoAtomicPointer {
 		add("GoAtomicPointer")
 	}
+	if ht.needsGoAtomicUpdate {
+		// The trait's method resolves only where the trait is in scope.
+		add("GoAtomicUpdate")
+	}
 	if ht.needsGoTypeName {
 		add(goTypeNameHelperRustName)
 	}
@@ -951,6 +991,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoErrorChain {
 		add("GoWrapError", "go_error_wrap", "go_errors_join", "go_error_chain", "go_errors_unwrap", "go_errors_is")
+	}
+	if ht.needsGoErrorValueEq || (ht.needsGoErrorChain && errorValueEqualityArms() != "") {
+		add("go_error_value_eq")
 	}
 	if ht.needsGoSprintf {
 		add("go_sprintf", "GoFormatNil")
@@ -984,6 +1027,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoSliceAppendCopying {
 		add("GoSliceAppendCopying")
+	}
+	if ht.needsGoSliceAppendInterfaces {
+		add("GoSliceAppendInterfaces")
 	}
 	if ht.needsGoFuncValue {
 		add("GoFuncValue")
@@ -2498,6 +2544,7 @@ func generateGoAnyRuntimeOps(out *strings.Builder) {
     clone_value: fn(&(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync>,
     type_name: &'static str,
     as_error: Option<fn(&(dyn Any + Send + Sync)) -> std::sync::Arc<dyn std::error::Error + Send + Sync>>,
+    eq: Option<fn(&(dyn Any + Send + Sync), &(dyn Any + Send + Sync)) -> bool>,
 }
 
 fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::HashMap<std::any::TypeId, GoAnyRuntimeOps>> {
@@ -2510,9 +2557,10 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     format: fn(&(dyn Any + Send + Sync)) -> String,
     clone_value: fn(&(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync>,
     as_error: Option<fn(&(dyn Any + Send + Sync)) -> std::sync::Arc<dyn std::error::Error + Send + Sync>>,
+    eq: Option<fn(&(dyn Any + Send + Sync), &(dyn Any + Send + Sync)) -> bool>,
 ) {
     go_any_runtime_ops_registry().lock().unwrap().entry(std::any::TypeId::of::<T>())
-        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error });
+        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error, eq });
 }
 
 %[1]sfn go_format_registered_any(value: &(dyn Any + Send + Sync)) -> Option<String> {
@@ -2537,6 +2585,13 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().and_then(|ops| ops.as_error);
     op.map(|as_error| as_error(value))
 }
+
+// go_registered_any_eq compares two values of one registered type with the
+// type's Go equality. It gives None for a type registered without one.
+%[1]sfn go_registered_any_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sync)) -> Option<bool> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&left.type_id()).copied().and_then(|ops| ops.eq);
+    op.map(|eq| eq(left, right))
+}
 `, visibility)
 		return
 	}
@@ -2547,6 +2602,7 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     clone_value: fn(&dyn Any) -> Box<dyn Any>,
     type_name: &'static str,
     as_error: Option<fn(&dyn Any) -> std::rc::Rc<dyn std::error::Error>>,
+    eq: Option<fn(&dyn Any, &dyn Any) -> bool>,
 }
 
 fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::HashMap<std::any::TypeId, GoAnyRuntimeOps>> {
@@ -2559,9 +2615,10 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     format: fn(&dyn Any) -> String,
     clone_value: fn(&dyn Any) -> Box<dyn Any>,
     as_error: Option<fn(&dyn Any) -> std::rc::Rc<dyn std::error::Error>>,
+    eq: Option<fn(&dyn Any, &dyn Any) -> bool>,
 ) {
     go_any_runtime_ops_registry().lock().unwrap().entry(std::any::TypeId::of::<T>())
-        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error });
+        .or_insert(GoAnyRuntimeOps { format, clone_value, type_name, as_error, eq });
 }
 
 %[1]sfn go_format_registered_any(value: &dyn Any) -> Option<String> {
@@ -2586,10 +2643,21 @@ fn go_any_runtime_ops_registry() -> &'static std::sync::Mutex<std::collections::
     let op = go_any_runtime_ops_registry().lock().unwrap().get(&value.type_id()).copied().and_then(|ops| ops.as_error);
     op.map(|as_error| as_error(value))
 }
+
+// go_registered_any_eq compares two values of one registered type with the
+// type's Go equality. It gives None for a type registered without one.
+%[1]sfn go_registered_any_eq(left: &dyn Any, right: &dyn Any) -> Option<bool> {
+    let op = go_any_runtime_ops_registry().lock().unwrap().get(&left.type_id()).copied().and_then(|ops| ops.eq);
+    op.map(|eq| eq(left, right))
+}
 `, visibility)
 }
 
-func generateAnyEquality(out *strings.Builder, eqTypes map[string]string) {
+// generateAnyEquality writes go_any_eq and go_any_values_eq. With runtimeOps,
+// a value of a type with no arm here is compared by the operations its
+// package registered when it boxed it (#506). It reports whether it wrote
+// GoAnyEqProbe.
+func generateAnyEquality(out *strings.Builder, eqTypes map[string]string, runtimeOps bool) bool {
 	TrackImport("Any")
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
@@ -2634,13 +2702,14 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
 `)
 		usesProbe := writeAnyEqualityTypeArms(out, eqTypes, true)
+		writeAnyEqualityRegisteredFallback(out, runtimeOps)
 		out.WriteString(`    panic!("interface comparison with uncomparable dynamic type")
 }
 `)
 		if usesProbe {
 			writeAnyEqualityProbe(out)
 		}
-		return
+		return usesProbe
 	}
 	TrackImport("Rc")
 	TrackImport("RefCell")
@@ -2684,11 +2753,22 @@ fn go_any_values_eq(left: &dyn Any, right: &dyn Any) -> bool {
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
 `)
 	usesProbe := writeAnyEqualityTypeArms(out, eqTypes, false)
+	writeAnyEqualityRegisteredFallback(out, runtimeOps)
 	out.WriteString(`    panic!("interface comparison with uncomparable dynamic type")
 }
 `)
 	if usesProbe {
 		writeAnyEqualityProbe(out)
+	}
+	return usesProbe
+}
+
+// writeAnyEqualityRegisteredFallback lets go_any_values_eq compare a value
+// of a type another package declared and registered, which this crate
+// cannot name (#506).
+func writeAnyEqualityRegisteredFallback(out *strings.Builder, runtimeOps bool) {
+	if runtimeOps {
+		out.WriteString("    if let Some(__go_eq) = go_registered_any_eq(left, right) { return __go_eq; }\n")
 	}
 }
 
@@ -2705,6 +2785,22 @@ func writeAnyEqualityTypeArms(out *strings.Builder, eqTypes map[string]string, c
 	}
 	slices.Sort(names)
 	usesProbe := false
+	for _, rustType := range names {
+		trackImportsForAnyPayloadType(rustType)
+		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { return right.downcast_ref::<" + rustType + ">().map_or(false, |r| ")
+		expr, probe := anyEqualityArmExpr(eqTypes[rustType], concurrent, "v", "r")
+		out.WriteString(expr)
+		usesProbe = usesProbe || probe
+		out.WriteString("); }\n")
+	}
+	return usesProbe
+}
+
+// anyEqualityArmExpr is how two boxed values left and right of one payload
+// type compare, kind as anyPayloadEqKind gives it: a pointer by address, two
+// nil pointers of one type equal, and a value with its Go equality through
+// GoAnyEqProbe, which it reports using.
+func anyEqualityArmExpr(kind string, concurrent bool, left, right string) (string, bool) {
 	ptrEq, isNone := "Rc::ptr_eq", ".borrow().is_none()"
 	if concurrent {
 		// The cell a pointer points to can be one go_any_eq holds locked,
@@ -2712,21 +2808,13 @@ func writeAnyEqualityTypeArms(out *strings.Builder, eqTypes map[string]string, c
 		// holds a value, as one being compared does.
 		ptrEq, isNone = "Arc::ptr_eq", ".try_lock().map_or(false, |__guard| __guard.is_none())"
 	}
-	for _, rustType := range names {
-		trackImportsForAnyPayloadType(rustType)
-		out.WriteString("    if let Some(v) = left.downcast_ref::<" + rustType + ">() { return right.downcast_ref::<" + rustType + ">().map_or(false, |r| ")
-		switch eqTypes[rustType] {
-		case "pointer":
-			out.WriteString(ptrEq + "(v, r) || (v" + isNone + " && r" + isNone + ")")
-		case "pointer-address":
-			out.WriteString(ptrEq + "(v, r)")
-		default:
-			out.WriteString("(&GoAnyEqProbe(v, r)).go_any_eq_probe()")
-			usesProbe = true
-		}
-		out.WriteString("); }\n")
+	switch kind {
+	case "pointer":
+		return ptrEq + "(" + left + ", " + right + ") || (" + left + isNone + " && " + right + isNone + ")", false
+	case "pointer-address":
+		return ptrEq + "(" + left + ", " + right + ")", false
 	}
-	return usesProbe
+	return "(&GoAnyEqProbe(" + left + ", " + right + ")).go_any_eq_probe()", true
 }
 
 // writeAnyEqualityProbe writes GoAnyEqProbe, which compares two values of a
@@ -3149,19 +3237,17 @@ impl<T> GoChannel<T> {
         if self.is_nil() {
             return false;
         }
-        let sender = self.tx.lock().unwrap().clone().expect("send on closed channel");
-        match sender.try_send(pending.take().unwrap()) {
-            Ok(()) => {
-                if self.capacity > 0 {
-                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                }
-                true
-            }
-            Err(std::sync::mpsc::TrySendError::Full(value)) => {
-                *pending = Some(value);
+        let mut state = self.state();
+        if state.closed {
+            drop(state);
+            panic!("send on closed channel");
+        }
+        match self.complete_send(&mut state, pending.take().unwrap()) {
+            None => true,
+            Some(back) => {
+                *pending = Some(back);
                 false
             }
-            Err(std::sync::mpsc::TrySendError::Disconnected(_)) => panic!("send on closed channel"),
         }
     }
 }
@@ -3169,130 +3255,278 @@ impl<T> GoChannel<T> {
 
 func generateGoChannelHelper(out *strings.Builder, needsGoTypeParamFieldClone bool, needsIdentity bool) {
 	code := `
+struct GoChannelState<T> {
+    // The values a receive can take: a buffered channel's values, and the
+    // values of unbuffered sends blocked until a receiver takes them, each
+    // with its send's ticket and whether the send completed.
+    queue: std::collections::VecDeque<(u64, bool, T)>,
+    closed: bool,
+    // The receivers blocked in recv, oldest first, by ticket. A send hands
+    // its value to the oldest, which no other receive can take then.
+    waiters: std::collections::VecDeque<u64>,
+    handoffs: std::collections::HashMap<u64, T>,
+    // The last ticket a send or a receive took.
+    next: u64,
+    // The tickets of blocked sends whose values a close took back: those
+    // sends panic.
+    cancelled: std::collections::HashSet<u64>,
+    // The sends blocked on a full buffer, oldest first, with their values.
+    // A receive that frees a slot moves the oldest into it, and that send
+    // completes then (#532).
+    pending: std::collections::VecDeque<(u64, T)>,
+}
+
+struct GoChannelShared<T> {
+    state: std::sync::Mutex<GoChannelState<T>>,
+    changed: std::sync::Condvar,
+}
+
 struct GoChannel<T> {
-    tx: std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::SyncSender<T>>>>,
-    rx: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<T>>>,
-    is_nil: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    len: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    shared: std::sync::Arc<GoChannelShared<T>>,
+    is_nil: bool,
     capacity: usize,
 }
 
 impl<T> GoChannel<T> {
     fn new() -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(0);
-        GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: 0,
-        }
+        Self::with_capacity(0, false)
     }
 
     fn new_buffered(cap: usize) -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(cap);
+        Self::with_capacity(cap, false)
+    }
+
+    fn with_capacity(capacity: usize, is_nil: bool) -> Self {
         GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: cap,
+            shared: std::sync::Arc::new(GoChannelShared {
+                state: std::sync::Mutex::new(GoChannelState {
+                    queue: std::collections::VecDeque::new(),
+                    closed: false,
+                    waiters: std::collections::VecDeque::new(),
+                    handoffs: std::collections::HashMap::new(),
+                    next: 0,
+                    cancelled: std::collections::HashSet::new(),
+                    pending: std::collections::VecDeque::new(),
+                }),
+                changed: std::sync::Condvar::new(),
+            }),
+            is_nil,
+            capacity,
         }
+    }
+
+    // The channel's state. A panic while it was held, as a send on a
+    // closed channel that a goroutine recovers from, leaves it usable.
+    fn state(&self) -> std::sync::MutexGuard<'_, GoChannelState<T>> {
+        self.shared.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn wait<'a>(&'a self, guard: std::sync::MutexGuard<'a, GoChannelState<T>>) -> std::sync::MutexGuard<'a, GoChannelState<T>> {
+        self.shared.changed.wait(guard).unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    // A send or a receive on the nil channel blocks forever, as in Go.
+    fn block_forever() -> ! {
+        loop {
+            std::thread::park();
+        }
+    }
+
+    fn ticket(state: &mut GoChannelState<T>) -> u64 {
+        state.next += 1;
+        state.next
+    }
+
+    // Completes a send now if it can: hands val to the oldest receiver
+    // waiting, or queues it in a buffered channel with room. Gives val back
+    // otherwise.
+    fn complete_send(&self, state: &mut GoChannelState<T>, val: T) -> Option<T> {
+        if let Some(receiver) = state.waiters.pop_front() {
+            state.handoffs.insert(receiver, val);
+        } else if self.capacity > 0 && state.queue.len() < self.capacity {
+            let ticket = Self::ticket(state);
+            state.queue.push_back((ticket, true, val));
+        } else {
+            return Some(val);
+        }
+        self.shared.changed.notify_all();
+        None
     }
 
     fn send(&self, val: T) {
         if self.is_nil() {
-            return;
+            Self::block_forever();
         }
-        let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.send(val).is_ok() && self.capacity > 0 {
-                self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut state = self.state();
+        let mut val = val;
+        loop {
+            if state.closed {
+                drop(state);
+                panic!("send on closed channel");
+            }
+            match self.complete_send(&mut state, val) {
+                None => return,
+                Some(back) => val = back,
+            }
+            if self.capacity > 0 {
+                // A buffered send with the buffer full waits in line. A
+                // receive that frees a slot puts the oldest waiting value
+                // in it, and the send completes then, as in Go; a close
+                // before that takes the value back, and the send panics.
+                let ticket = Self::ticket(&mut state);
+                state.pending.push_back((ticket, val));
+                loop {
+                    if state.cancelled.remove(&ticket) {
+                        drop(state);
+                        panic!("send on closed channel");
+                    }
+                    if !state.pending.iter().any(|(queued, _)| *queued == ticket) {
+                        return;
+                    }
+                    state = self.wait(state);
+                }
+            }
+            // An unbuffered send with no receiver waiting blocks until one
+            // takes its value. A close before that takes the value back,
+            // and the send panics.
+            let ticket = Self::ticket(&mut state);
+            state.queue.push_back((ticket, false, val));
+            self.shared.changed.notify_all();
+            loop {
+                if state.cancelled.remove(&ticket) {
+                    drop(state);
+                    panic!("send on closed channel");
+                }
+                if !state.queue.iter().any(|(queued, _, _)| *queued == ticket) {
+                    return;
+                }
+                state = self.wait(state);
             }
         }
     }
 
+    // A select case's send, or a ticker's: false for the nil channel, a
+    // full buffered one or an unbuffered one with no receiver waiting,
+    // which aren't ready. A closed channel is ready, and sending on it
+    // panics.
     fn try_send(&self, val: T) -> bool {
         if self.is_nil() {
             return false;
         }
-        let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.try_send(val).is_ok() {
-                if self.capacity > 0 {
-                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                }
-                true
-            } else {
-                false
-            }
-        } else {
-            false
+        let mut state = self.state();
+        if state.closed {
+            drop(state);
+            panic!("send on closed channel");
         }
+        self.complete_send(&mut state, val).is_none()
+    }
+
+    // Takes the next value a receive can take, if there is one.
+    fn take(&self, state: &mut GoChannelState<T>) -> Option<T> {
+        let (_, _, value) = state.queue.pop_front()?;
+        // The oldest send blocked on the full buffer takes the slot this
+        // frees, before anything else can happen to the channel.
+        if let Some((ticket, pending)) = state.pending.pop_front() {
+            state.queue.push_back((ticket, true, pending));
+        }
+        self.shared.changed.notify_all();
+        Some(value)
     }
 
     fn recv(&self) -> Option<T> {
         if self.is_nil() {
+            Self::block_forever();
+        }
+        let mut state = self.state();
+        if let Some(value) = self.take(&mut state) {
+            return Some(value);
+        }
+        if state.closed {
             return None;
         }
-        let value = self.rx.lock().unwrap().recv().ok();
-        if value.is_some() && self.capacity > 0 {
-            let _ = self.len.fetch_update(
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-                |__go_current| __go_current.checked_sub(1),
-            );
+        // Wait for a send to hand a value to this receiver.
+        let ticket = Self::ticket(&mut state);
+        state.waiters.push_back(ticket);
+        self.shared.changed.notify_all();
+        loop {
+            if let Some(value) = state.handoffs.remove(&ticket) {
+                return Some(value);
+            }
+            if state.closed {
+                state.waiters.retain(|waiting| *waiting != ticket);
+                return None;
+            }
+            state = self.wait(state);
         }
-        value
     }
 
     fn try_recv(&self) -> Option<T> {
         if self.is_nil() {
             return None;
         }
-        let value = self.rx.lock().unwrap().try_recv().ok();
-        if value.is_some() && self.capacity > 0 {
-            let _ = self.len.fetch_update(
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-                |__go_current| __go_current.checked_sub(1),
-            );
-        }
-        value
+        let mut state = self.state();
+        self.take(&mut state)
     }
 
     // A select case's receive: Some(Some(v)) for a value, Some(None) when
     // the channel is closed and drained, None when nothing is ready yet.
+    // It never waits on a receive blocked on the channel, and never takes
+    // a value a send handed to one.
     fn try_recv_select(&self) -> Option<Option<T>> {
         if self.is_nil() {
             return None;
         }
-        match self.rx.lock().unwrap().try_recv() {
-            Ok(value) => {
-                if self.capacity > 0 {
-                    let _ = self.len.fetch_update(
-                        std::sync::atomic::Ordering::SeqCst,
-                        std::sync::atomic::Ordering::SeqCst,
-                        |__go_current| __go_current.checked_sub(1),
-                    );
-                }
-                Some(Some(value))
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
-            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+        let mut state = self.state();
+        if let Some(value) = self.take(&mut state) {
+            return Some(Some(value));
+        }
+        if state.closed {
+            Some(None)
+        } else {
+            None
         }
     }
 
     fn close(&self) {
-        *self.tx.lock().unwrap() = None;
+        if self.is_nil() {
+            panic!("close of nil channel");
+        }
+        let mut state = self.state();
+        if state.closed {
+            drop(state);
+            panic!("close of closed channel");
+        }
+        state.closed = true;
+        // The values of blocked unbuffered sends were never received: their
+        // sends panic. A buffered value, or one a send handed to a waiting
+        // receiver, is still received.
+        let mut kept = std::collections::VecDeque::new();
+        while let Some((ticket, completed, value)) = state.queue.pop_front() {
+            if completed {
+                kept.push_back((ticket, completed, value));
+            } else {
+                state.cancelled.insert(ticket);
+            }
+        }
+        state.queue = kept;
+        // The sends still waiting for a slot panic too.
+        while let Some((ticket, _)) = state.pending.pop_front() {
+            state.cancelled.insert(ticket);
+        }
+        drop(state);
+        self.shared.changed.notify_all();
     }
 
     fn is_nil(&self) -> bool {
-        self.is_nil.load(std::sync::atomic::Ordering::SeqCst)
+        self.is_nil
     }
 
     fn len(&self) -> usize {
-        self.len.load(std::sync::atomic::Ordering::SeqCst)
+        if self.capacity == 0 {
+            0
+        } else {
+            self.state().queue.len()
+        }
     }
 
     fn capacity(&self) -> usize {
@@ -3303,10 +3537,8 @@ impl<T> GoChannel<T> {
 impl<T> Clone for GoChannel<T> {
     fn clone(&self) -> Self {
         GoChannel {
-            tx: self.tx.clone(),
-            rx: self.rx.clone(),
-            is_nil: self.is_nil.clone(),
-            len: self.len.clone(),
+            shared: self.shared.clone(),
+            is_nil: self.is_nil,
             capacity: self.capacity,
         }
     }
@@ -3314,14 +3546,7 @@ impl<T> Clone for GoChannel<T> {
 
 impl<T> Default for GoChannel<T> {
     fn default() -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(0);
-        GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: 0,
-        }
+        Self::with_capacity(0, true)
     }
 }
 
@@ -3335,7 +3560,7 @@ impl<T> std::fmt::Debug for GoChannel<T> {
 // them in Go, or both nil.
 impl<T> PartialEq for GoChannel<T> {
     fn eq(&self, other: &Self) -> bool {
-        (self.is_nil() && other.is_nil()) || std::sync::Arc::ptr_eq(&self.rx, &other.rx)
+        (self.is_nil() && other.is_nil()) || std::sync::Arc::ptr_eq(&self.shared, &other.shared)
     }
 }
 
@@ -3357,7 +3582,7 @@ impl<T> GoChannel<T> {
         if self.is_nil() {
             0
         } else {
-            std::sync::Arc::as_ptr(&self.rx) as *const () as usize
+            std::sync::Arc::as_ptr(&self.shared) as *const () as usize
         }
     }
 }
@@ -3366,6 +3591,8 @@ impl<T> GoChannel<T> {
 	if generatingPublicHelpers {
 		code = strings.ReplaceAll(code, "    fn go_identity(", "    pub fn go_identity(")
 		code = strings.ReplaceAll(code, "struct GoChannel<T>", "pub struct GoChannel<T>")
+		code = strings.ReplaceAll(code, "struct GoChannelState<T>", "pub struct GoChannelState<T>")
+		code = strings.ReplaceAll(code, "struct GoChannelShared<T>", "pub struct GoChannelShared<T>")
 		code = strings.ReplaceAll(code, "    fn new(", "    pub fn new(")
 		code = strings.ReplaceAll(code, "    fn new_buffered(", "    pub fn new_buffered(")
 		code = strings.ReplaceAll(code, "    fn send(", "    pub fn send(")
@@ -4330,6 +4557,27 @@ func writeSliceElemPtrConstructor(out *strings.Builder, outer string, cell strin
 	out.WriteString("        (" + outer + "::as_ptr(&self.slice) as *const () as usize, self.index)\n    }\n\n")
 }
 
+// generateGoAtomicUpdateHelper writes GoAtomicUpdate, which runs a sync/atomic
+// read-modify-write on a variable under the variable's lock, as one step.
+// An element pointer and GoPtr have a method of the same name, which runs it
+// under the lock of what holds the element.
+func generateGoAtomicUpdateHelper(out *strings.Builder) {
+	TrackImport("Arc")
+	TrackImport("Mutex")
+	out.WriteString(`
+pub trait GoAtomicUpdate<T> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R;
+}
+
+impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {
+    fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut guard = self.lock().unwrap();
+        f(guard.as_mut().expect("nil pointer dereference"))
+    }
+}
+`)
+}
+
 func generateSliceElemPtrHelper(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
@@ -4352,11 +4600,29 @@ pub struct GoSliceElemMutRef<T: Clone> {
     slice: Arc<Mutex<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
+}
+
+/// Held for one step on a slice element: an element guard's write-back, or
+/// a sync/atomic read-modify-write. Two slices can share a backing array
+/// under two header locks, as a slice passed to a goroutine's function and
+/// the caller's slice do, and with only the header's lock two such steps on
+/// one element could overlap. It is taken after the header's lock, and
+/// nothing else is locked or run while it is held.
+fn go_elem_step_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner())
 }
 
 pub trait GoArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize>: Send + Sync {
     fn borrow_at(&self, index: usize) -> Option<T>;
     fn assign_at(&self, index: usize, value: Option<T>);
+    /// Changes the element in place under the lock of the array that holds
+    /// it, so a write to one element of a row leaves the row's others as
+    /// they are now.
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T));
     fn identity_at(&self, index: usize) -> (*const (), usize);
 }
 
@@ -4376,6 +4642,12 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
             if let Some(values) = self.array.lock().unwrap().as_mut() {
                 values[index] = value;
             }
+        }
+    }
+
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        if let Some(values) = self.array.lock().unwrap().as_mut() {
+            f(&mut values[index]);
         }
     }
 
@@ -4404,6 +4676,12 @@ impl<T: Clone + Send + Sync + 'static, const N: usize, const OUT: usize> GoArray
         }
     }
 
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        if let Some(values) = self.outer.lock().unwrap().as_mut() {
+            f(&mut values[self.outer_index][index]);
+        }
+    }
+
     fn identity_at(&self, index: usize) -> (*const (), usize) {
         (Arc::as_ptr(&self.outer) as *const (), self.outer_index.wrapping_mul(N).wrapping_add(index))
     }
@@ -4421,12 +4699,18 @@ impl<T: Clone + Send + Sync + 'static, const N: usize, const OUT: usize> GoArray
     }
 
     fn assign_at(&self, index: usize, value: Option<T>) {
-        if let Some(value) = value {
-            let mut inner = self.parent.borrow_mut();
-            if let Some(values) = inner.as_mut() {
-                values[index] = value;
+        // Only this element of the row is written: a copy of the whole row
+        // written back would undo a write to another of its elements.
+        let mut value = value;
+        self.update_at(index, &mut |slot| {
+            if let Some(value) = value.take() {
+                *slot = value;
             }
-        }
+        });
+    }
+
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        self.parent.backing.update_at(self.parent.index, &mut |row: &mut [T; N]| f(&mut row[index]));
     }
 
     fn identity_at(&self, index: usize) -> (*const (), usize) {
@@ -4454,6 +4738,10 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
         }
     }
 
+    fn update_at(&self, index: usize, f: &mut dyn FnMut(&mut T)) {
+        self.parent.atomic_update(|values| f(&mut values[index]));
+    }
+
     fn identity_at(&self, index: usize) -> (*const (), usize) {
         (self.parent.addr() as *const (), index)
     }
@@ -4473,6 +4761,9 @@ pub struct GoArrayElemMutRef<T: Clone + Send + Sync + 'static, const N: usize> {
     backing: Arc<dyn GoArrayElemBacking<T, N> + Send + Sync>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -4501,7 +4792,28 @@ impl<T: Clone> GoSliceElemPtr<T> {
             slice: self.slice.clone(),
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
+            dirty: false,
         }
+    }
+
+    /// The element as the guard of a cell, for code written against a
+    /// Mutex-held value: *p and *p += v in a goroutine's function (#504).
+    #[allow(dead_code)]
+    pub fn lock(&self) -> Result<GoSliceElemMutRef<T>, std::convert::Infallible> {
+        Ok(self.borrow_mut())
+    }
+
+    /// A sync/atomic read-modify-write of the element: f runs under the
+    /// slice's lock and the element step lock, so two goroutines'
+    /// operations on the element do not both start from its old value,
+    /// even through two slices over one backing array. The locks are held
+    /// for f only.
+    #[allow(dead_code)]
+    pub fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut guard = self.slice.lock().unwrap();
+        let _step = go_elem_step_lock();
+        let values = guard.as_mut().expect("nil pointer dereference");
+        f(values.get_mut(self.index).expect("nil pointer dereference"))
     }
 }
 
@@ -4545,6 +4857,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
             backing: self.backing.clone(),
             index: self.index,
             value: self.backing.borrow_at(self.index),
+            dirty: false,
         }
     }
 
@@ -4553,6 +4866,19 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
     #[allow(dead_code)]
     pub fn lock(&self) -> Result<GoArrayElemMutRef<T, N>, std::convert::Infallible> {
         Ok(self.borrow_mut())
+    }
+
+    /// A sync/atomic read-modify-write of the element, under the lock of
+    /// the array that holds it, as a slice element's is.
+    #[allow(dead_code)]
+    pub fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut result = None;
+        let mut callback = Some(f);
+        self.backing.update_at(self.index, &mut |value| {
+            let f = callback.take().expect("array element atomic update called twice");
+            result = Some(f(value));
+        });
+        result.expect("nil pointer dereference")
     }
 
     pub fn with_mut<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
@@ -4585,14 +4911,20 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone> Drop for GoSliceElemMutRef<T> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Some(value) = self.value.clone() {
-            if let Some(values) = self.slice.lock().unwrap().as_mut() {
+            let mut slice = self.slice.lock().unwrap();
+            let _step = go_elem_step_lock();
+            if let Some(values) = slice.as_mut() {
                 values[self.index] = value;
             }
         }
@@ -4617,12 +4949,16 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> std::ops::Deref for GoArr
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> Drop for GoArrayElemMutRef<T, N> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.backing.assign_at(self.index, self.value.clone());
     }
 }
@@ -4631,6 +4967,10 @@ pub trait GoArrayElemPtrDyn<T: Send + Sync + 'static>: Send + Sync {
     fn borrow_dyn(&self) -> Option<T>;
     fn assign_dyn(&self, value: Option<T>);
     fn with_mut_dyn(&self, f: &mut dyn FnMut(&mut T));
+    /// Changes the element in place under the lock of what holds it.
+    fn update_dyn(&self, f: &mut dyn FnMut(&mut T)) {
+        self.with_mut_dyn(f)
+    }
     fn identity_dyn(&self) -> (*const (), usize);
 }
 
@@ -4670,6 +5010,10 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtrDyn<T> for 
 
     fn with_mut_dyn(&self, f: &mut dyn FnMut(&mut T)) {
         self.with_mut(|value| f(value));
+    }
+
+    fn update_dyn(&self, f: &mut dyn FnMut(&mut T)) {
+        self.backing.update_at(self.index, f);
     }
 
     fn identity_dyn(&self) -> (*const (), usize) {
@@ -4836,6 +5180,26 @@ impl<T: Clone + Send + Sync + 'static> GoPtr<T> {
         Ok(self.borrow())
     }
 
+    /// A sync/atomic read-modify-write of the pointee, under the lock of
+    /// what holds it.
+    #[allow(dead_code)]
+    pub fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        match self {
+            GoPtr::SliceElem(slot) => slot.atomic_update(f),
+            GoPtr::ArrayElem(slot) => {
+                let mut result = None;
+                let mut callback = Some(f);
+                slot.update_dyn(&mut |value| {
+                    let f = callback.take().expect("array element atomic update called twice");
+                    result = Some(f(value));
+                });
+                result.expect("nil pointer dereference")
+            }
+            // with_mut holds the variable's lock while f runs.
+            _ => self.with_mut(f),
+        }
+    }
+
     pub fn borrow(&self) -> Option<T> {
         match self {
             GoPtr::Nil => None,
@@ -4894,6 +5258,9 @@ pub struct GoSliceElemMutRef<T: Clone> {
     slice: Rc<RefCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 pub trait GoArrayElemBacking<T: Clone + 'static, const N: usize> {
@@ -5015,6 +5382,9 @@ pub struct GoArrayElemMutRef<T: Clone + 'static, const N: usize> {
     backing: Rc<dyn GoArrayElemBacking<T, N>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -5043,6 +5413,7 @@ impl<T: Clone> GoSliceElemPtr<T> {
             slice: self.slice.clone(),
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
+            dirty: false,
         }
     }
 }
@@ -5087,6 +5458,7 @@ impl<T: Clone + 'static, const N: usize> GoArrayElemPtr<T, N> {
             backing: self.backing.clone(),
             index: self.index,
             value: self.backing.borrow_at(self.index),
+            dirty: false,
         }
     }
 
@@ -5127,12 +5499,16 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone> Drop for GoSliceElemMutRef<T> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Some(value) = self.value.clone() {
             if let Some(values) = self.slice.borrow_mut().as_mut() {
                 values[self.index] = value;
@@ -5159,12 +5535,16 @@ impl<T: Clone + 'static, const N: usize> std::ops::Deref for GoArrayElemMutRef<T
 
 impl<T: Clone + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone + 'static, const N: usize> Drop for GoArrayElemMutRef<T, N> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.backing.assign_at(self.index, self.value.clone());
     }
 }
@@ -6443,6 +6823,59 @@ func generateGoFloatStringHelper(out *strings.Builder, complexDisplay bool, floa
 // goNilAnyType is the payload of a bare Box<dyn Any> that holds a nil
 // interface value (see NeedGoNilAny).
 const goNilAnyType = "GoNilAny"
+
+func generateGoSliceAppendInterfaces(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	out.WriteString(`
+/// Go's append for a []any, whose elements have no Clone: in place while
+/// the slice has room, else into a new backing array holding __copy of the
+/// elements, so a full slice that shares its array with another one leaves
+/// that array as it was. An element __copy has no copy for, such as a
+/// channel or a function, leaves the append to GoSliceAppendBoxed.
+`)
+	out.WriteString(visibility)
+	out.WriteString(`trait GoSliceAppendInterfaces<T> {
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> Option<T>);
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> Option<T>);
+}
+
+impl<T> GoSliceAppendInterfaces<T> for GoSlice<T>
+where
+    GoSlice<T>: GoSliceAppendBoxed<T>,
+{
+    fn push_copying_with(&mut self, __value: T, __copy: impl Fn(&T) -> Option<T>) {
+        if self.len() == self.capacity() {
+            go_slice_copy_into_own_array(self, &__copy);
+        }
+        GoSliceAppendBoxed::push(self, __value);
+    }
+    fn extend_copying_with<I: GoSliceBoxedValues<T>>(&mut self, __values: I, __copy: impl Fn(&T) -> Option<T>) {
+        let __values = __values.into_boxed_values();
+        if self.len() + __values.len() > self.capacity() {
+            go_slice_copy_into_own_array(self, &__copy);
+        }
+        GoSliceAppendBoxed::extend(self, __values);
+    }
+}
+
+fn go_slice_copy_into_own_array<T>(__slice: &mut GoSlice<T>, __copy: &impl Fn(&T) -> Option<T>)
+where
+    GoSlice<T>: GoSliceAppendBoxed<T>,
+{
+    let mut __own = GoSlice::with_capacity(__slice.capacity());
+    for __elem in __slice.as_slice() {
+        match __copy(__elem) {
+            Some(__elem_copy) => GoSliceAppendBoxed::push(&mut __own, __elem_copy),
+            None => return,
+        }
+    }
+    *__slice = __own;
+}
+`)
+}
 
 func generateGoSliceAppendCopying(out *strings.Builder) {
 	visibility := ""

@@ -1010,7 +1010,7 @@ fn main() {
     println!("{}", format!("{}", format_slice(&counts)));
 
     let mut buf = Rc::new(RefCell::new(Some(appendWriter(Rc::new(RefCell::new(Some({ let mut v: Vec<u8> = (0..(8) as usize).map(|_| 0).collect(); v.truncate((0) as usize); v })))))));
-    (*buf.borrow_mut().as_mut().unwrap()).write_string(Rc::new(RefCell::new(Some("hello".to_string()))));
-    (*buf.borrow_mut().as_mut().unwrap()).write(Rc::new(RefCell::new(Some((", world".to_string()).as_bytes().to_go_slice()))));
+    { let __recv = buf.clone(); let __recv_ptr: *mut appendWriter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut appendWriter }; let __result = unsafe { &mut *__recv_ptr }.write_string(Rc::new(RefCell::new(Some("hello".to_string())))); __result };
+    { let __recv = buf.clone(); let __recv_ptr: *mut appendWriter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut appendWriter }; let __result = unsafe { &mut *__recv_ptr }.write(Rc::new(RefCell::new(Some((", world".to_string()).as_bytes().to_go_slice())))); __result };
     println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from({ let __bytes = { let __named_slice = (*buf.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __bytes_guard = __bytes.borrow(); let __bytes_value = __bytes_guard.as_ref().cloned().unwrap_or_default(); __bytes_value })).unwrap()))).borrow().as_ref().unwrap())), format!("{}", { let __slice_holder = { let __named_slice = (*buf.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
 }

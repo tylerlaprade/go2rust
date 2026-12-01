@@ -129,9 +129,9 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let mut builder: Arc<Mutex<Option<strings::builder::Builder>>> = Arc::new(Mutex::new(Some(Default::default())));
-    (*builder.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some("Hello".to_string()))));
-    (*builder.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(" ".to_string()))));
-    (*builder.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some("World".to_string()))));
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("Hello".to_string())))); __result };
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some(" ".to_string())))); __result };
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("World".to_string())))); __result };
     let mut result = (*builder.lock().unwrap().as_ref().unwrap()).string();
     println!("{}", format!("{}", { let __v = (*result.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }

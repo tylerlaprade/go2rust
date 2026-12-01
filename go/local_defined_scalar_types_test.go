@@ -42,10 +42,10 @@ func main() {
 }
 
 // TestLocalDefinedTypesHoistOnlyUniqueScalarNames checks that a local
-// defined basic type whose name another type of the package has stays in
-// its function, so one top-level name never stands for two declarations,
-// and that the interface helpers name no local collection type, which is
-// declared inside its function.
+// defined basic type whose name another type of the package has is
+// declared in a module of its own, so one top-level name never stands for
+// two declarations, and that the interface helpers name no local
+// collection type, which is declared inside its function.
 func TestLocalDefinedTypesHoistOnlyUniqueScalarNames(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -67,14 +67,16 @@ func g() {
 	fmt.Println(s, l)
 }
 `)
-	if strings.Contains(rust, "pub struct T(") {
-		t.Fatalf("a local type whose name the package has twice is not hoisted:\n%s", rust)
+	if strings.Count(rust, "pub struct T(") != 2 || strings.Count(rust, "pub mod __go_local_type_") != 2 {
+		t.Fatalf("each local type whose name the package has twice is declared in a module of its own:\n%s", rust)
 	}
 	if !strings.Contains(rust, "\npub struct Only(") {
 		t.Fatalf("a uniquely named local scalar type is hoisted:\n%s", rust)
 	}
-	if strings.Contains(rust, "downcast_ref::<L>") {
-		t.Fatalf("the helpers must not name a collection type declared in a function:\n%s", rust)
+	// A uniquely named local slice type is hoisted too, so the helpers
+	// can name it (#519).
+	if !strings.Contains(rust, "\npub struct L(") || !strings.Contains(rust, "downcast_ref::<L>") {
+		t.Fatalf("a uniquely named local collection type is hoisted and printed:\n%s", rust)
 	}
 }
 
@@ -156,7 +158,7 @@ func main() {
 
 // A type named as a trait the Rust code imports, use std::fmt::{Display,
 // Formatter}, takes another name, hoisted from a function or declared in the
-// package. An interface's trait keeps its name.
+// package. An interface's trait takes another name too (#469).
 func TestTypeNamedLikeImportedRustTraitIsRenamed(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -172,12 +174,12 @@ func main() {
 	fmt.Println(d, Formatter{1})
 }
 `)
-	for _, want := range []string{"\npub struct Display_(", "\npub struct Formatter_ {", "\npub trait Debug"} {
+	for _, want := range []string{"\npub struct Display_(", "\npub struct Formatter_ {", "\npub trait Debug_:"} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in:\n%s", want, rust)
 		}
 	}
-	for _, unwanted := range []string{"\npub struct Display(", "\npub struct Formatter {", "\npub trait Debug_"} {
+	for _, unwanted := range []string{"\npub struct Display(", "\npub struct Formatter {", "\npub trait Debug:"} {
 		if strings.Contains(rust, unwanted) {
 			t.Errorf("unexpected %q in:\n%s", unwanted, rust)
 		}
@@ -187,7 +189,7 @@ func main() {
 // TestLocalTypeNamedLikePackageValueIsNotHoisted checks that a local scalar
 // type sharing its name with a package-level function or variable, in Go or
 // in a function's Rust spelling, is not hoisted next to it.
-func TestLocalTypeNamedLikePackageValueIsNotHoisted(t *testing.T) {
+func TestLocalTypeNamedLikePackageValueGetsAModule(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
 func measure() int { return 4 }
@@ -212,9 +214,15 @@ func main() {
 }
 `)
 	for _, name := range []string{"measure", "read_value", "total"} {
-		if strings.Contains(rust, "\npub struct "+name+"(") {
-			t.Fatalf("%s shares a package-level name and must not be hoisted:\n%s", name, rust)
+		if strings.Count(rust, "pub struct "+name+"(") != 1 {
+			t.Fatalf("%s is declared once:\n%s", name, rust)
 		}
+	}
+	if strings.Count(rust, "pub mod __go_local_type_") != 3 || strings.Count(rust, "use self::__go_local_type_") != 3 {
+		t.Fatalf("each type sharing a package-level name is declared in a module that main imports:\n%s", rust)
+	}
+	if !strings.Contains(rust, "self::read_value()") {
+		t.Fatalf("readValue() is the function, not the local read_value type:\n%s", rust)
 	}
 	if !strings.Contains(rust, "\npub struct unique(") {
 		t.Fatalf("a name nothing else has is hoisted:\n%s", rust)
@@ -320,9 +328,9 @@ func main() {
 }
 
 // A function's integer type that is not hoisted, named like a package
-// function, is an alias of the integer: a range over it reads the integer,
-// with no newtype to look inside or to make keys of.
-func TestRangeOverAliasBackedLocalIntegerReadsTheInteger(t *testing.T) {
+// function, is a newtype too (#490): a range over it reads the integer
+// inside it and makes keys of the newtype.
+func TestRangeOverModuleLocalIntegerReadsTheInteger(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
 func Steps() {}
@@ -335,11 +343,8 @@ func main() {
 	}
 }
 `)
-	if !strings.Contains(rust, "for i in 0..({ let __range_len = (*n.borrow().as_ref().unwrap()); __range_len })") {
-		t.Fatalf("the bound should be n's integer:\n%s", rust)
-	}
-	if strings.Contains(rust, ".map(|__range_value|") {
-		t.Fatalf("an alias makes no newtype keys:\n%s", rust)
+	if !strings.Contains(rust, "for i in (0..({ let __range_len = (*(*n.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()); __range_len })).map(|__range_value| Steps(") {
+		t.Fatalf("the bound should be the integer inside n, and the keys Steps:\n%s", rust)
 	}
 }
 

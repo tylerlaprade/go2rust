@@ -840,9 +840,17 @@ impl Default for Gauge {
     }
 }
 
+impl Gauge {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().borrow().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
 impl std::fmt::Display for Gauge {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
+        let __go_fmt_0 = format!("{}", (*self.level.borrow().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
     }
 }
 
@@ -880,7 +888,7 @@ impl std::fmt::Display for Broken {
 
 
 /// Timeout is an error through its value.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Timeout {
     pub seconds: Rc<RefCell<Option<i64>>>,
 }
@@ -977,29 +985,29 @@ fn main() {
 
         // A nil pointer prints as <nil>.
     let mut p: Rc<RefCell<Option<Point>>> = Rc::new(RefCell::new(None));
-    println!("{}", format!("{}", { let __text = match p.borrow().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{} {}", format!("{}", "point:".to_string()), format!("{}", { let __text = match p.borrow().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
-    print!("{}\n", { let __text = match p.borrow().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text });
-    println!("{}", format!("{}", { let __text = match lookup(Rc::new(RefCell::new(Some(false)))).borrow().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*p.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", format!("{}", "point:".to_string()), format!("{}", { let __text = match { let __pointee = (*p.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    print!("{}\n", { let __text = match { let __pointee = (*p.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text });
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*lookup(Rc::new(RefCell::new(Some(false)))).borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
     { let new_val = lookup(Rc::new(RefCell::new(Some(true)))).clone(); p = new_val; };
-    println!("{}", format!("{}", { let __text = match p.borrow().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{}", format!("{}", { let __text = match lookup(Rc::new(RefCell::new(Some(true)))).borrow().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*p.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*lookup(Rc::new(RefCell::new(Some(true)))).borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
 
         // A pointer whose type has a String or Error method prints through the
         // method, with no & in front. A nil one prints as <nil>.
     let mut s = Rc::new(RefCell::new(Some(Status { code: Rc::new(RefCell::new(Some(7))), ..Default::default() })));
-    println!("{}", format!("{}", { let __text = match s.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    print!("{} {}\n", { let __text = match s.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }, { let __text = match s.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text });
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*s.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    print!("{} {}\n", { let __text = match { let __pointee = (*s.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }, { let __text = match { let __pointee = (*s.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text });
     let mut g = Rc::new(RefCell::new(Some(Gauge { level: Rc::new(RefCell::new(Some(3))), ..Default::default() })));
-    println!("{}", format!("{}", { let __text = match g.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", { let __text = match g.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text })))).borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*g.borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", { let __text = match { let __pointee = (*g.borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text })))).borrow().as_ref().unwrap())));
     let mut b = Rc::new(RefCell::new(Some(Broken { why: Rc::new(RefCell::new(Some("z".to_string()))), ..Default::default() })));
-    println!("{}", format!("{}", { let __text = match b.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{} {} {} {}", format!("{}", "gauge:".to_string()), format!("{}", { let __text = match g.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", "broken:".to_string()), format!("{}", { let __text = match b.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*b.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {} {} {}", format!("{}", "gauge:".to_string()), format!("{}", { let __text = match { let __pointee = (*g.borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }), format!("{}", "broken:".to_string()), format!("{}", { let __text = match { let __pointee = (*b.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut none: Rc<RefCell<Option<Status>>> = Rc::new(RefCell::new(None));
-    println!("{}", format!("{}", { let __text = match none.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*none.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut empty: Rc<RefCell<Option<Gauge>>> = Rc::new(RefCell::new(None));
-    println!("{}", format!("{}", { let __text = match empty.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*empty.borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }));
 
         // A struct or a pointer that implements error can start an error
         // variable, and prints as the error it is.

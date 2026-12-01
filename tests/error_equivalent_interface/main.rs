@@ -964,9 +964,16 @@ fn go_errors_unwrap(err: Option<Rc<dyn StdError>>) -> Option<Rc<dyn StdError>> {
 fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>) -> bool {
     match (err, target) {
         (None, None) => true,
-        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target)),
+        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target) || go_error_value_eq(e, &target)),
         _ => false,
     }
+}
+
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<customError>(), target.downcast_ref::<customError>()) { return __a == __b; }
+    false
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -1109,8 +1116,8 @@ impl failer for customErrorPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
     }
     fn __go_eq_failer(&self, other: &dyn failer) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<customErrorPtr>() {

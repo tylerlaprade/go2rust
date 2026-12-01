@@ -903,9 +903,21 @@ impl Default for Robot {
     }
 }
 
+impl Robot {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().borrow().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
 impl std::fmt::Display for Robot {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
+        let __go_plus = f.alternate();
+        let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.i_d.borrow().as_ref().unwrap())) } else { format!("{}", (*self.i_d.borrow().as_ref().unwrap())) };
+        if __go_plus {
+            return write!(f, "{{ID:{}}}", __go_fmt_0);
+        }
+        write!(f, "{{{}}}", __go_fmt_0)
     }
 }
 
@@ -964,8 +976,8 @@ impl Named for PersonPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_named(&self, other: &dyn Named) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<PersonPtr>() {
@@ -1034,8 +1046,8 @@ impl Named for PetPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
     }
     fn __go_eq_named(&self, other: &dyn Named) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<PetPtr>() {
@@ -1098,8 +1110,8 @@ impl Named for RobotPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => __v.__go_pointer_text(), None => "<nil>".to_string() }
     }
     fn __go_eq_named(&self, other: &dyn Named) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<RobotPtr>() {

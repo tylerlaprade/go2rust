@@ -539,8 +539,8 @@ impl Stringer for PointPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
     }
     fn __go_eq_stringer(&self, other: &(dyn Stringer + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<PointPtr>() {
@@ -599,8 +599,8 @@ impl Stringer for TempPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
     }
     fn __go_eq_stringer(&self, other: &(dyn Stringer + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<TempPtr>() {
@@ -689,7 +689,7 @@ fn main() {
     });
     started.recv().unwrap_or_default();
     let mut sb: Arc<Mutex<Option<strings::builder::Builder>>> = Arc::new(Mutex::new(Some(Default::default())));
-    (*sb.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some("built".to_string()))));
+    { let __recv = sb.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("built".to_string())))); __result };
     println!("{}", format!("{}", (*(*sb.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())));
     for v in &vec![
         Box::new("plain".to_string()) as Box<dyn Any + Send + Sync>,

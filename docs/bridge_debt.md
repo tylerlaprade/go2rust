@@ -389,6 +389,12 @@ against the `// TEMPORARY:` comments of that one file.
   `%w` produces the `wrapError` that the translated `errors` unwraps through
   an interface assertion. A type's own `Is` and `As` methods are not called
   yet; that waits for the same change.
+- `go_errors_is` compares each link with the target through
+  `go_error_value_eq` as well as by address (#510). That helper is not part
+  of this bridge: it is the language-level `==` on two error values, which
+  the transpiler writes for `err == target` in any program and which the
+  translated `errors.Is` will call through `err == target` too. It stays
+  when this row retires.
 - Added: 2026-11-20
 
 **exec-cmd-io-field-bridge**

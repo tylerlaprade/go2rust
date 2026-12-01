@@ -1009,6 +1009,9 @@ pub struct GoSliceElemMutRef<T: Clone> {
     slice: Rc<RefCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 pub trait GoArrayElemBacking<T: Clone + 'static, const N: usize> {
@@ -1130,6 +1133,9 @@ pub struct GoArrayElemMutRef<T: Clone + 'static, const N: usize> {
     backing: Rc<dyn GoArrayElemBacking<T, N>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -1190,6 +1196,7 @@ impl<T: Clone> GoSliceElemPtr<T> {
             slice: self.slice.clone(),
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
+            dirty: false,
         }
     }
 }
@@ -1234,6 +1241,7 @@ impl<T: Clone + 'static, const N: usize> GoArrayElemPtr<T, N> {
             backing: self.backing.clone(),
             index: self.index,
             value: self.backing.borrow_at(self.index),
+            dirty: false,
         }
     }
 
@@ -1274,12 +1282,16 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone> Drop for GoSliceElemMutRef<T> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Some(value) = self.value.clone() {
             if let Some(values) = self.slice.borrow_mut().as_mut() {
                 values[self.index] = value;
@@ -1306,12 +1318,16 @@ impl<T: Clone + 'static, const N: usize> std::ops::Deref for GoArrayElemMutRef<T
 
 impl<T: Clone + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone + 'static, const N: usize> Drop for GoArrayElemMutRef<T, N> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.backing.assign_at(self.index, self.value.clone());
     }
 }
@@ -1668,9 +1684,9 @@ fn main() {
     println!("{}", format!("{}", (*{ let __ptr_value = { let __ptr_value = { let __ptr_base = (*arr.borrow().as_ref().unwrap())[(0) as usize].clone().next.clone(); __ptr_base }.with_mut(|__ptr_value| __ptr_value.next.clone()); __ptr_value }.borrow(); __ptr_value.as_ref().unwrap().val.clone() }.borrow().as_ref().unwrap())));
 
     let mut l = Rc::new(RefCell::new(Some(List { nodes: Rc::new(RefCell::new(Some(vec![Node { val: Rc::new(RefCell::new(Some(1))), ..Default::default() }, Node { val: Rc::new(RefCell::new(Some(2))), ..Default::default() }, Node { val: Rc::new(RefCell::new(Some(3))), ..Default::default() }]))), ..Default::default() })));
-    (*l.borrow_mut().as_mut().unwrap()).link();
+    { let __recv = l.clone(); let __recv_ptr: *mut List = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List }; let __result = unsafe { &mut *__recv_ptr }.link(); __result };
     { let new_val = 20; *(*(*l.borrow().as_ref().unwrap()).nodes.borrow().as_ref().unwrap())[(1) as usize].clone().val.borrow_mut() = Some(new_val); };
-    println!("{}", format!("{}", (*l.borrow().as_ref().unwrap()).sum()));
+    println!("{}", format!("{}", { let __recv = l.clone(); let __recv_ptr: *const List = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const List }; let __result = unsafe { &*__recv_ptr }.sum(); __result }));
     { let __idx = ((({ let __len_target = { let __field = (*l.borrow().as_ref().unwrap()).nodes.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as i64) - (1 as i64)) as usize; let new_val = GoPtr::slice_elem(GoSliceElemPtr::new((*l.borrow().as_ref().unwrap()).nodes.clone(), (0) as usize)); let __seq_handle = (*l.borrow().as_ref().unwrap()).nodes.clone(); let mut __seq_guard = __seq_handle.borrow_mut(); let __len = __seq_guard.as_ref().map(|__seq| __seq.len()).unwrap_or(0); if __idx >= __len { std::mem::drop(__seq_guard); panic!("index out of bounds: the len is {} but the index is {}", __len, __idx); } (*__seq_guard.as_mut().unwrap())[__idx].next = new_val; };
     println!("{}", format!("{}", (*{ let __ptr_value = (*(*l.borrow().as_ref().unwrap()).nodes.borrow().as_ref().unwrap())[(2) as usize].clone().next.borrow(); __ptr_value.as_ref().unwrap().val.clone() }.borrow().as_ref().unwrap())));
     order_and_recover();

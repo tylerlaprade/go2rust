@@ -206,9 +206,18 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 		// A program may name a variable nil, shadowing the predeclared nil.
 		if pkg != nil {
 			renameShadowingNilBindings(pkg.TypesInfo, pkg.Syntax)
+			renameLocalConstantsBoundAgain(pkg.TypesInfo, pkg.Syntax)
+			unparenTypeDeclarations(pkg.Syntax)
 		}
 	}
 	pl.monomorphizeMainPackage()
+	// The packages the stdlib generic copies import are collected there,
+	// after the loop above.
+	for _, pkg := range pl.allPackages {
+		if pkg != nil {
+			unparenTypeDeclarations(pkg.Syntax)
+		}
+	}
 	pl.rewriteMainGoSyntaxVerbs()
 	pl.rewriteMainPointerSlots()
 	pl.boxCapturedReboundVariables()
@@ -218,27 +227,59 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 // FileMode is declared by io/fs and re-exported by os. Pure FileMode
 // operations can use its Go methods without importing an os filesystem handle.
 // Mixing those handles with source io/fs still introduces a Cargo cycle.
+func fileModeSourceCompatible(obj types.Object) bool {
+	if obj == nil || obj.Pkg() == nil || (obj.Pkg().Path() != "os" && obj.Pkg().Path() != "io/fs") {
+		return true
+	}
+	switch o := obj.(type) {
+	case *types.Func:
+		if isFSFileMode(receiverNamed(o)) {
+			return true
+		}
+		// Simple native calls such as os.Getenv do not carry filesystem
+		// handles, interfaces or error types across the crate boundary.
+		sig := o.Type().(*types.Signature)
+		if o.Pkg().Path() != "os" || sig.Recv() != nil {
+			return false
+		}
+		for _, tuple := range []*types.Tuple{sig.Params(), sig.Results()} {
+			for i := 0; i < tuple.Len(); i++ {
+				if _, ok := types.Unalias(tuple.At(i).Type()).(*types.Basic); !ok {
+					return false
+				}
+			}
+		}
+	case *types.TypeName:
+		named, _ := types.Unalias(o.Type()).(*types.Named)
+		return isFSFileMode(named)
+	case *types.Var:
+		return false
+	}
+	return true
+}
+
 func sourceFileModeUses(info *types.Info) (usesMethods, compatible bool) {
 	if info == nil {
 		return false, false
 	}
+	var fileMode *types.Named
 	for _, obj := range info.Uses {
-		if obj.Pkg() == nil || (obj.Pkg().Path() != "os" && obj.Pkg().Path() != "io/fs") {
-			continue
-		}
-		switch obj := obj.(type) {
-		case *types.Func:
-			named := receiverNamed(obj)
-			if !isFSFileMode(named) {
-				return false, false
-			}
-			usesMethods = true
-		case *types.Var:
+		if !fileModeSourceCompatible(obj) {
 			return false, false
-		case *types.TypeName:
-			named, _ := types.Unalias(obj.Type()).(*types.Named)
-			if !isFSFileMode(named) {
-				return false, false
+		}
+		if fn, ok := obj.(*types.Func); ok && isFSFileMode(receiverNamed(fn)) {
+			usesMethods = true
+		}
+		if named, ok := types.Unalias(obj.Type()).(*types.Named); ok && isFSFileMode(named) {
+			fileMode = named
+		}
+	}
+	if !usesMethods && fileMode != nil {
+		for _, selection := range info.Selections {
+			iface, isInterface := selection.Recv().Underlying().(*types.Interface)
+			if isInterface && selection.Kind() == types.MethodVal && types.Implements(fileMode, iface) {
+				usesMethods = true
+				break
 			}
 		}
 	}
@@ -262,6 +303,11 @@ func (pl *PackageLoader) collectFileModeMethodPackage() {
 		needed = needed || methods
 	}
 	if needed && !pl.isSourceStdlibPackage("io/fs") {
+		for obj := range pl.computeSourceStdlibReachable() {
+			if !fileModeSourceCompatible(obj) {
+				return
+			}
+		}
 		if fs := loadedPackagesByPath(pl.mainPkg)["io/fs"]; fs != nil {
 			pl.sourceStdlibPackages[fs.PkgPath] = true
 			pl.collectAllPackagesFrom(fs, false)

@@ -127,8 +127,10 @@ func localInterfacePointerFormatArm(pointer types.Type) anyFormatArm {
 		return anyFormatArm{expr: `format!("{}", v)`}
 	}
 	var expr strings.Builder
-	expr.WriteString("{ let __guard = v.0")
-	WriteBorrowMethod(&expr, false)
-	expr.WriteString(`; match __guard.as_ref() { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }`)
+	elem := pointer
+	if ptr, ok := types.Unalias(pointer).(*types.Pointer); ok {
+		elem = ptr.Elem()
+	}
+	writeCopiedPointeeMatch(&expr, "v.0", pointeeTextExpr(elem, "__pointee"))
 	return anyFormatArm{expr: expr.String(), text: true}
 }

@@ -270,9 +270,21 @@ impl Default for Dir {
     }
 }
 
+impl Dir {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
 impl std::fmt::Display for Dir {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        let __go_plus = f.alternate();
+        let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.name.lock().unwrap().as_ref().unwrap())) };
+        if __go_plus {
+            return write!(f, "{{name:{}}}", __go_fmt_0);
+        }
+        write!(f, "{{{}}}", __go_fmt_0)
     }
 }
 impl PartialEq for Dir {
@@ -821,8 +833,8 @@ impl Named for FilePtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_named(&self, other: &(dyn Named + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<FilePtr>() {
@@ -865,8 +877,8 @@ impl Sized for FilePtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_sized(&self, other: &(dyn Sized + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<FilePtr>() {
@@ -959,8 +971,8 @@ impl Named for DirPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => __v.__go_pointer_text(), None => "<nil>".to_string() }
     }
     fn __go_eq_named(&self, other: &(dyn Named + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<DirPtr>() {
@@ -1003,8 +1015,8 @@ impl Sized for DirPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => __v.__go_pointer_text(), None => "<nil>".to_string() }
     }
     fn __go_eq_sized(&self, other: &(dyn Sized + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<DirPtr>() {
@@ -1070,8 +1082,8 @@ impl Named for ProblemPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
     }
     fn __go_eq_named(&self, other: &(dyn Named + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<ProblemPtr>() {

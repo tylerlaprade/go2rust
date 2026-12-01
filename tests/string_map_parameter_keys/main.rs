@@ -900,7 +900,7 @@ impl cache {
 fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(cache { index: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<u64>>>>::from([])))), ..Default::default() })));
-    println!("{}", format!("{}", (*c.borrow_mut().as_mut().unwrap()).off(Rc::new(RefCell::new(Some("abc".to_string()))))));
-    println!("{}", format!("{}", (*c.borrow_mut().as_mut().unwrap()).off(Rc::new(RefCell::new(Some("abc".to_string()))))));
-    println!("{}", format!("{}", (*c.borrow_mut().as_mut().unwrap()).remember(Rc::new(RefCell::new(Some(position { filename: Rc::new(RefCell::new(Some("xyz".to_string()))), ..Default::default() }))))));
+    println!("{}", format!("{}", { let __recv = c.clone(); let __recv_ptr: *mut cache = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut cache }; let __result = unsafe { &mut *__recv_ptr }.off(Rc::new(RefCell::new(Some("abc".to_string())))); __result }));
+    println!("{}", format!("{}", { let __recv = c.clone(); let __recv_ptr: *mut cache = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut cache }; let __result = unsafe { &mut *__recv_ptr }.off(Rc::new(RefCell::new(Some("abc".to_string())))); __result }));
+    println!("{}", format!("{}", { let __recv = c.clone(); let __recv_ptr: *mut cache = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut cache }; let __result = unsafe { &mut *__recv_ptr }.remember(Rc::new(RefCell::new(Some(position { filename: Rc::new(RefCell::new(Some("xyz".to_string()))), ..Default::default() })))); __result }));
 }

@@ -1489,9 +1489,9 @@ impl Perm {
         for x in &vec![AnonymousStruct1 { bit: Rc::new(RefCell::new(Some(Perm(Rc::new(RefCell::new(Some(READ as u8))))))), ch: Rc::new(RefCell::new(Some(('r' as u8)))), ..Default::default() }, AnonymousStruct1 { bit: Rc::new(RefCell::new(Some(Perm(Rc::new(RefCell::new(Some(WRITE as u8))))))), ch: Rc::new(RefCell::new(Some(('w' as u8)))), ..Default::default() }, AnonymousStruct1 { bit: Rc::new(RefCell::new(Some(Perm(Rc::new(RefCell::new(Some(EXEC as u8))))))), ch: Rc::new(RefCell::new(Some(('x' as u8)))), ..Default::default() }] {
         let x = &x.__go_value_clone();
         if Perm::has(self, Rc::new(RefCell::new(Some({ let __selector_holder = x.bit.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))) {
-        { (*s.borrow_mut().as_mut().unwrap()).push_str(&{ let __s = Rc::new(RefCell::new(Some(({ let __selector_holder = x.ch.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as char).to_string()))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); };
+        { let __rhs = ({ let __s = Rc::new(RefCell::new(Some(({ let __selector_holder = x.ch.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as char).to_string()))); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }).to_string(); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     } else {
-        { (*s.borrow_mut().as_mut().unwrap()).push_str(&"-".to_string()); };
+        { let __rhs = ("-".to_string()); (*s.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
     }
         return { let __owned = s.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };

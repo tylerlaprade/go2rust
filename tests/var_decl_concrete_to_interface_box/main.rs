@@ -849,8 +849,8 @@ impl Expr for IdentPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_expr(&self, other: &dyn Expr) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<IdentPtr>() {
@@ -870,7 +870,7 @@ impl parser {
 fn main() {
     go_install_panic_exit();
     let mut p = Rc::new(RefCell::new(Some(parser {  })));
-    let mut x: Rc<RefCell<Option<Box<dyn Expr>>>> = Rc::new(RefCell::new(Some(Box::new(IdentPtr((*p.borrow().as_ref().unwrap()).parse_ident().clone())) as Box<dyn Expr>)));
+    let mut x: Rc<RefCell<Option<Box<dyn Expr>>>> = Rc::new(RefCell::new(Some(Box::new(IdentPtr({ let __recv = p.clone(); let __recv_ptr: *const parser = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const parser }; let __result = unsafe { &*__recv_ptr }.parse_ident(); __result }.clone())) as Box<dyn Expr>)));
     {
             let __go_print_arg_0 = format!("{}", (*(*x.borrow().as_ref().unwrap()).kind().borrow().as_ref().unwrap()));
             eprintln!("{}", __go_print_arg_0)

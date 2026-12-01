@@ -5993,7 +5993,7 @@ func caller(it *iter, seed int) int {
 `)
 
 	if !strings.Contains(rust, "let (mut x, _, mut ok) = it.pair") &&
-		!strings.Contains(rust, "let (mut x, _, mut ok) = (*it") {
+		!strings.Contains(rust, "let (mut x, _, mut ok) = { let __recv = it.clone();") {
 		t.Fatalf("later tuple short declaration should bind a new bare ok result:\n%s", rust)
 	}
 	if !strings.Contains(rust, "if !ok {") {
@@ -10576,7 +10576,10 @@ func main() {
 		"ints.send((*true_.lock().unwrap().as_ref().unwrap()))",
 		"bools.send(false)",
 		"seen_thread.send((*value_thread.lock().unwrap().as_ref().unwrap()))",
-		"seen_thread.send(value)",
+		// The constant value shares its name with the variable value, so
+		// it is value_const (#494).
+		"const value_const: i64 = 9;",
+		"seen_thread.send(value_const)",
 		"seen_thread.send((*variable_thread.lock().unwrap().as_ref().unwrap()))",
 		"let mut variable =",
 		"seen_thread.send((*variable.lock().unwrap().as_ref().unwrap()))",

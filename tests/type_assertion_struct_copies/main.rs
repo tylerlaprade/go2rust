@@ -1072,8 +1072,8 @@ impl Shape for Vec_Ptr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_shape(&self, other: &dyn Shape) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<Vec_Ptr>() {
@@ -1096,7 +1096,7 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.Vec")
         }
     }))));
-    (*v1.borrow_mut().as_mut().unwrap()).scale(Rc::new(RefCell::new(Some(2))));
+    { let __recv = v1.clone(); let __recv_ptr: *mut Vec_ = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Vec_ }; let __result = unsafe { &mut *__recv_ptr }.scale(Rc::new(RefCell::new(Some(2)))); __result };
     let (mut v2, _) = ({
         let val = a.clone();
         let guard = val.borrow();
@@ -1149,7 +1149,7 @@ fn main() {
             panic!("type assertion on nil interface")
         }
     }))));
-    (*r.borrow_mut().as_mut().unwrap()).scale(Rc::new(RefCell::new(Some(9))));
+    { let __recv = r.clone(); let __recv_ptr: *mut Vec_ = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Vec_ }; let __result = unsafe { &mut *__recv_ptr }.scale(Rc::new(RefCell::new(Some(9)))); __result };
     let (mut r2, mut ok) = ({
         let val = s.clone();
         let guard = val.borrow();

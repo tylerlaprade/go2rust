@@ -84,6 +84,8 @@ func NewTypeInfoWithImporter(path string, files []*ast.File, fset *token.FileSet
 	}
 
 	renameShadowingNilBindings(info, files)
+	unparenTypeDeclarations(files)
+	renameLocalConstantsBoundAgain(info, files)
 	typeInfo := &TypeInfo{
 		info: info,
 		pkg:  pkg,

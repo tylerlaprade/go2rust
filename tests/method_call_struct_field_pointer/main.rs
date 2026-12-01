@@ -805,7 +805,7 @@ fn main() {
     go_install_panic_exit();
     if false {
         let mut c = Rc::new(RefCell::new(Some(cache { child: Default::default() })));
-        println!("{}", format!("{}", { let __text = match (*c.borrow().as_ref().unwrap()).get().borrow().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+        println!("{}", format!("{}", { let __text = match { let __pointee = (*{ let __recv = c.clone(); let __recv_ptr: *const cache = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const cache }; let __result = unsafe { &*__recv_ptr }.get(); __result }.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
     }
     println!("{}", format!("{}", "ok".to_string()));
 }

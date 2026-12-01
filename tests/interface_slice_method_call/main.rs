@@ -723,6 +723,47 @@ where
 }
 
 
+// A slice of pointers whose element type's String has a pointer receiver:
+// each pointee prints as text gives it, from a copy (#467). The pointers
+// are copied out first, and the slice's lock released, since String can
+// read the slice again.
+fn format_slice_wrapped_text<T, C>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Clone,
+{
+    let __elems: Option<std::vec::Vec<Rc<RefCell<Option<T>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    match __elems {
+        Some(s) => format_slice_wrapped_text_values(&s, text),
+        None => "[]".to_string(),
+    }
+}
+
+// A slice of slices of such pointers, [][]*T, row by row.
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Clone,
+{
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Rc<RefCell<Option<T>>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    match __rows {
+        Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
+        None => "[]".to_string(),
+    }
+}
+
+fn format_slice_wrapped_text_values<T: Clone>(slice: &[Rc<RefCell<Option<T>>>], text: fn(&T) -> String) -> String {
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let __pointee = (*v.borrow()).clone();
+        match __pointee.as_ref() {
+            Some(value) => text(value),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
 fn format_slice_wrapped_stringer<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
 where
     C: AsRef<[Rc<RefCell<Option<T>>>]>,
@@ -974,8 +1015,8 @@ impl Expr for LitPtr {
         self
     }
     fn __go_print(&self, plus: bool) -> String {
-        let __guard = self.0.borrow();
-        match __guard.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
     fn __go_eq_expr(&self, other: &dyn Expr) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<LitPtr>() {
@@ -997,5 +1038,5 @@ impl Assign {
 fn main() {
     go_install_panic_exit();
     let mut a = Rc::new(RefCell::new(Some(Assign { lhs: Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Box::new(Lit { p: Rc::new(RefCell::new(Some(7))), ..Default::default() }) as Box<dyn Expr>))), Rc::new(RefCell::new(Some(Box::new(Lit { p: Rc::new(RefCell::new(Some(9))), ..Default::default() }) as Box<dyn Expr>)))]))), ..Default::default() })));
-    println!("{}", format!("{}", (*a.borrow().as_ref().unwrap()).first_pos()));
+    println!("{}", format!("{}", { let __recv = a.clone(); let __recv_ptr: *const Assign = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Assign }; let __result = unsafe { &*__recv_ptr }.first_pos(); __result }));
 }

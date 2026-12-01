@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,7 +73,10 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		return
 	}
 
-	if namedTypeHasGoStringMethod(structName) {
+	if namedTypeStringIsPointerOnly(structName) {
+		// Only *T prints through String: T prints its fields (#467).
+		writeGoPointerTextMethod(out, generics, rustStructName, structName)
+	} else if namedTypeHasGoStringMethod(structName) {
 		writeRustTraitImplHeader(out, generics, "std::fmt::Display", rustStructName)
 		out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
 		writeStringerDisplayBody(out, structName, "        ")
@@ -114,14 +118,21 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		nestedPointerSlice        bool
 		nestedPointerSliceWrapped bool
 		ptrSlice                  bool
-		ptrToSlice                bool
-		ptrToPtrSlice             bool
-		isPointer                 bool
-		goPtr                     bool
-		goPtrSlice                bool
-		goPtrArray                bool
-		interfaceSlice            bool
-		zeroLenArray              bool
+		// ptrSliceText is the function a ptrSlice field's elements print
+		// through, T::__go_pointer_text, or "" for their Display.
+		ptrSliceText  string
+		ptrToSlice    bool
+		ptrToPtrSlice bool
+		isPointer     bool
+		// pointerText prints the pointee of a pointer field whose type
+		// has String or Error, as fmt calls the method for a field too
+		// (#551); empty for any other field.
+		pointerText    string
+		goPtr          bool
+		goPtrSlice     bool
+		goPtrArray     bool
+		interfaceSlice bool
+		zeroLenArray   bool
 		// floatKind is 64 or 32 for a float64 or float32 field, which
 		// fmt prints as %v does, and 0 otherwise.
 		floatKind int
@@ -191,7 +202,29 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				_, goPtrSliceField := sliceElemPtrSliceFieldInfoForStructField(nil, structType, structName, name.Name)
 				_, goPtrArrayField := goPtrArrayFieldInfoForStructField(nil, structType, structName, name.Name)
 				hiddenShape, hiddenKind, methodsHidden := structDisplayFieldHidesMethods(name, field.Type)
+				// fmt calls no method on an unexported field: it can't
+				// reach the value, so a pointer there prints its address.
+				pointerText := ""
+				if typeInfo := GetTypeInfo(); isPointer && typeInfo != nil && ast.IsExported(name.Name) {
+					if ptr, ok := types.Unalias(typeInfo.GetType(field.Type)).(*types.Pointer); ok && (typeIsFmtStringer(ptr) || isConcreteGoErrorValue(ptr)) {
+						pointerText = pointeeTextExpr(ptr.Elem(), "__pointee")
+					}
+				}
+				// A slice or array of pointers whose type's String has a
+				// pointer receiver prints each through String, which the
+				// element's Display doesn't call (#467).
+				ptrSliceText := ""
+				if typeInfo := GetTypeInfo(); (ptrSlice || nestedSliceWrapped) && typeInfo != nil && ast.IsExported(name.Name) {
+					fieldType := typeInfo.GetType(field.Type)
+					if nestedSliceWrapped {
+						// [][]*T: the rows' elements.
+						fieldType = sequenceElemType(fieldType)
+					}
+					ptrSliceText = pointerOnlyStringSequenceTextFn(fieldType)
+				}
 				fields = append(fields, fieldEntry{
+					pointerText:               pointerText,
+					ptrSliceText:              ptrSliceText,
 					methodsHidden:             methodsHidden,
 					hiddenShape:               hiddenShape,
 					hiddenKind:                hiddenKind,
@@ -313,6 +346,13 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString(")")
 		} else if f.zeroLenArray {
 			out.WriteString("\"[]\"")
+		} else if f.nestedSliceWrapped && f.ptrSliceText != "" {
+			NeedFormatSliceWrappedStringer()
+			out.WriteString("format_nested_slice_wrapped_text(&self.")
+			out.WriteString(f.name)
+			out.WriteString(", ")
+			out.WriteString(f.ptrSliceText)
+			out.WriteString(")")
 		} else if f.nestedSliceWrapped {
 			NeedFormatNestedSliceWrapped()
 			out.WriteString("format_nested_slice_wrapped(&self.")
@@ -352,6 +392,13 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString("format_slice(&self.")
 			out.WriteString(f.name)
 			out.WriteString(")")
+		} else if f.ptrSlice && f.ptrSliceText != "" {
+			NeedFormatSliceWrappedStringer()
+			out.WriteString("format_slice_wrapped_text(&self.")
+			out.WriteString(f.name)
+			out.WriteString(", ")
+			out.WriteString(f.ptrSliceText)
+			out.WriteString(")")
 		} else if f.ptrSlice {
 			NeedFormatSlice()
 			out.WriteString("format_slice_wrapped(&self.")
@@ -367,6 +414,12 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString("format_slice_wrapped_stringer(&self.")
 			out.WriteString(f.name)
 			out.WriteString(")")
+		} else if f.isPointer && f.pointerText != "" {
+			// The pointee prints through its String or Error, from a copy
+			// taken with its cell's lock released (#551).
+			out.WriteString("{ ")
+			writeCopiedPointeeMatch(out, "self."+f.name, f.pointerText)
+			out.WriteString(" }")
 		} else if f.isPointer {
 			out.WriteString("{ let __guard = self.")
 			out.WriteString(f.name)
@@ -949,6 +1002,9 @@ func namedTypeHasGoStringMethod(typeName string) bool {
 	if IsStringerImplType(typeName) {
 		return true
 	}
+	if shadowedPackageTypeNames[typeName] > 0 {
+		return false
+	}
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
 		return false
@@ -993,6 +1049,153 @@ func namedTypeGoStringMethodRequiresMutableReceiver(typeName string) bool {
 		}
 	}
 	return false
+}
+
+// namedTypeStringIsPointerOnly reports whether the String method of the
+// program's type typeName has a pointer receiver, so that only *T's method
+// set has it: fmt prints a T as its value and a *T through String (#467).
+// An error type prints through Error either way.
+func namedTypeStringIsPointerOnly(typeName string) bool {
+	if shadowedPackageTypeNames[typeName] > 0 || IsErrorImplType(typeName) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
+		return false
+	}
+	obj, ok := typeInfo.pkg.Scope().Lookup(typeName).(*types.TypeName)
+	if !ok {
+		return false
+	}
+	return !typeHasGoStringMethod(obj.Type()) && typeIsFmtStringer(types.NewPointer(obj.Type()))
+}
+
+// sequenceElemType is the element type of a slice or array type, or nil.
+func sequenceElemType(typ types.Type) types.Type {
+	if typ == nil {
+		return nil
+	}
+	switch seq := types.Unalias(typ).Underlying().(type) {
+	case *types.Slice:
+		return seq.Elem()
+	case *types.Array:
+		return seq.Elem()
+	}
+	return nil
+}
+
+// pointerOnlyStringSequenceTextFn returns T::__go_pointer_text for a slice
+// or array of *T whose String has a pointer receiver, and "" otherwise.
+func pointerOnlyStringSequenceTextFn(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	var elem types.Type
+	switch seq := types.Unalias(typ).Underlying().(type) {
+	case *types.Slice:
+		elem = seq.Elem()
+	case *types.Array:
+		elem = seq.Elem()
+	default:
+		return ""
+	}
+	ptr, ok := types.Unalias(elem).(*types.Pointer)
+	if !ok || isConcreteGoErrorValue(ptr) {
+		return ""
+	}
+	fn, ok := pointerOnlyStringTextFn(ptr)
+	if !ok {
+		return ""
+	}
+	return fn
+}
+
+// typeDefinitionPointerOnlyStringTextFn is pointerOnlyStringSequenceTextFn
+// for the slice or array type typeSpec defines.
+func typeDefinitionPointerOnlyStringTextFn(typeSpec *ast.TypeSpec) string {
+	typeInfo := GetTypeInfo()
+	if typeSpec == nil || typeSpec.Name == nil || typeInfo == nil || typeInfo.info == nil {
+		return ""
+	}
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return ""
+	}
+	return pointerOnlyStringSequenceTextFn(obj.Type())
+}
+
+// typeIsFmtStringer reports whether typ's method set has fmt.Stringer's
+// String, whose result is string itself: fmt prints a *T whose String
+// returns a defined string type, String() Label, as an address.
+func typeIsFmtStringer(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	selection := types.NewMethodSet(typ).Lookup(nil, "String")
+	if selection == nil {
+		return false
+	}
+	sig, ok := selection.Obj().Type().(*types.Signature)
+	return ok && sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Typ[types.String])
+}
+
+// typeStringIsPointerOnly is namedTypeStringIsPointerOnly for a go/types
+// type: of the package, or of another package translated from source,
+// whose translation gives the type the same __go_pointer_text.
+func typeStringIsPointerOnly(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	obj := named.Obj()
+	if obj.Parent() != obj.Pkg().Scope() {
+		return false
+	}
+	if obj.Pkg() == typeInfo.pkg {
+		return namedTypeStringIsPointerOnly(obj.Name())
+	}
+	if !anyFormatPackageIsTranslated(obj.Pkg()) {
+		return false
+	}
+	// An error type keeps printing through Error there, as
+	// IsErrorImplType has it for the package's own types.
+	if isConcreteGoErrorValue(types.NewPointer(named)) {
+		return false
+	}
+	return !typeHasGoStringMethod(named) && typeIsFmtStringer(types.NewPointer(named))
+}
+
+// writeGoPointerTextMethod writes __go_pointer_text, the text fmt prints
+// for a *T whose String has a pointer receiver, called on the pointee. T's
+// own Display prints its value (#467).
+func writeGoPointerTextMethod(out *strings.Builder, generics rustTypeGenerics, rustTypeName string, typeName string) {
+	writeRustInherentImplHeader(out, generics, rustTypeName)
+	out.WriteString("    pub fn __go_pointer_text(&self) -> String {\n")
+	if namedTypeGoStringMethodRequiresMutableReceiver(typeName) {
+		out.WriteString("        let mut __self = self.clone();\n")
+		out.WriteString("        let __text = (*__self.string()")
+	} else {
+		out.WriteString("        let __text = (*self.string()")
+	}
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap()).clone();\n")
+	out.WriteString("        __text\n")
+	out.WriteString("    }\n")
+	out.WriteString("}\n\n")
+}
+
+// pointeeTextExpr is the text fmt prints for the pointee value of a *T held
+// as value: through T's Display, which calls String, or through
+// __go_pointer_text when String has a pointer receiver.
+func pointeeTextExpr(elem types.Type, value string) string {
+	if typeStringIsPointerOnly(elem) {
+		return value + ".__go_pointer_text()"
+	}
+	return "format!(\"{}\", " + value + ")"
 }
 
 func writeStringerDisplayBody(out *strings.Builder, typeName string, indent string) {
@@ -3163,7 +3366,8 @@ func packageLocalInterfaceNames(fileInterfaces map[string]*ast.InterfaceType) []
 			if !ok {
 				continue
 			}
-			if _, ok := named.Underlying().(*types.Interface); ok {
+			// type Empty interface{} has no trait to implement.
+			if intf, ok := named.Underlying().(*types.Interface); ok && !intf.Empty() {
 				add(name)
 			}
 		}
@@ -3265,11 +3469,28 @@ func localInterfaceHasEmbeddedInterfaces(ifaceName string) bool {
 	return interfaceTypeHasNamedEmbedded(localInterfaceTypesByName(ifaceName))
 }
 
+// goAsAnyDeclaringTrait is a trait that declares __go_as_any for interface
+// ifaceName: its own, or the first one it reaches by embedding that has no
+// embedded trait of its own.
+func goAsAnyDeclaringTrait(ifaceName string) string {
+	if roots := goAsAnyDeclaringTraits(ifaceName, localInterfaceTypesByName(ifaceName)); len(roots) > 0 {
+		return roots[0]
+	}
+	return ifaceName
+}
+
 // methodFromEmbeddedInterface reports whether the given method on the named
 // local interface is inherited from an embedded named local interface (rather
 // than declared directly in the interface body).
 func methodFromEmbeddedInterface(ifaceName, methodName string) bool {
-	iface := localInterfaceTypesByName(ifaceName)
+	return embeddedTraitHasMethod(localInterfaceTypesByName(ifaceName), methodName)
+}
+
+// embeddedTraitHasMethod reports whether an interface that iface embeds,
+// one whose trait is a supertrait of iface's, has the method. That trait
+// declares it, so iface's own trait does not, even when iface lists it
+// again: two traits declaring it would make calls to it ambiguous (E0034).
+func embeddedTraitHasMethod(iface *types.Interface, methodName string) bool {
 	if iface == nil {
 		return false
 	}
@@ -3380,6 +3601,31 @@ func writeTraitMethodSigFromTypes(out *strings.Builder, name string, sig *types.
 }
 
 func writeEmbeddedTraitObjectAdapters(out *strings.Builder, ifaceName string, embeddedTraits []string) {
+	// Every trait the interface's trait has as a supertrait, Inner too when
+	// it embeds Outer, which embeds Inner: the adapter for Outer is only an
+	// Outer when it is an Inner as well.
+	seen := make(map[string]bool, len(embeddedTraits))
+	for i := 0; i < len(embeddedTraits); i++ {
+		seen[embeddedTraits[i]] = true
+	}
+	for i := 0; i < len(embeddedTraits); i++ {
+		embeddedIface := localInterfaceTypesByName(embeddedTraits[i])
+		if embeddedIface == nil {
+			continue
+		}
+		for j := 0; j < embeddedIface.NumEmbeddeds(); j++ {
+			named, ok := types.Unalias(embeddedIface.EmbeddedType(j)).(*types.Named)
+			if !ok || !types.IsInterface(named) {
+				continue
+			}
+			name, ok := transpiledNamedInterfaceTypeNameFromTypes(named)
+			if !ok || seen[name] || localInterfaceTypesByName(name) == nil {
+				continue
+			}
+			seen[name] = true
+			embeddedTraits = append(embeddedTraits, name)
+		}
+	}
 	for _, embeddedName := range embeddedTraits {
 		embeddedIface := localInterfaceTypesByName(embeddedName)
 		if embeddedIface == nil {
@@ -3396,7 +3642,7 @@ func writeLocalInterfaceGoValueCloneImpl(out *strings.Builder, ifaceName, traitS
 	out.WriteString(" {\n")
 	out.WriteString("    fn go_value_clone(&self) -> Self {\n")
 	out.WriteString("        ")
-	out.WriteString(ifaceName)
+	out.WriteString(rustInterfaceTraitName(ifaceName))
 	out.WriteString("::__go_clone_box_")
 	out.WriteString(traitSnake)
 	out.WriteString("(self.as_ref())\n")
@@ -3594,6 +3840,12 @@ func writeAssignableInterfaceObjectAdapters(out *strings.Builder, ifaceName stri
 		if localInterfaceCanRustTraitUpcast(ifaceName, name) {
 			continue
 		}
+		// Wrapped interface{ Inner }, a subtrait of Inner with no methods
+		// of its own, can't be implemented for Box<dyn Inner>, which is
+		// no Inner.
+		if localInterfaceCanRustTraitUpcast(name, ifaceName) {
+			continue
+		}
 		targetNames = append(targetNames, name)
 	}
 	sort.Strings(targetNames)
@@ -3604,7 +3856,7 @@ func writeAssignableInterfaceObjectAdapters(out *strings.Builder, ifaceName stri
 
 func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedName string, embeddedIface *types.Interface, delegateEquality bool) {
 	out.WriteString("\n\nimpl ")
-	out.WriteString(embeddedName)
+	out.WriteString(rustInterfaceTraitName(embeddedName))
 	out.WriteString(" for ")
 	out.WriteString(rustLocalInterfaceTraitObject(ifaceName))
 	out.WriteString(" {\n")
@@ -3615,10 +3867,21 @@ func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedNa
 		out.WriteString(goAsAnyCall(goAsAnyQualifyingTraitByName(ifaceName), "(**self)", "&**self"))
 		out.WriteString("\n")
 		out.WriteString("    }\n")
+		if !delegateEquality {
+			out.WriteString("    fn __go_adapted(&self) -> Option<&dyn Any> {\n")
+			out.WriteString("        Some(self)\n")
+			out.WriteString("    }\n")
+		}
 	}
 	writeEmbeddedTraitObjectEq(out, ifaceName, embeddedName, delegateEquality)
 	for i := 0; i < embeddedIface.NumMethods(); i++ {
 		method := embeddedIface.Method(i)
+		if methodFromEmbeddedInterface(embeddedName, method.Name()) {
+			// The trait of the interface that declares it has it, and
+			// that trait's adapter writes it, even when the interface
+			// lists it again, as Outer interface { Inner; M() } does.
+			continue
+		}
 		writeEmbeddedTraitObjectMethod(out, method)
 	}
 	out.WriteString("}")
@@ -3645,12 +3908,40 @@ func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName st
 	out.WriteString(rustLocalInterfaceParamBare(embeddedName))
 	out.WriteString(") -> bool {\n")
 	if !delegateEquality {
-		out.WriteString("        let _ = other;\n")
-		out.WriteString("        panic!(\"interface equality for structurally adapted ")
-		out.WriteString(ifaceName)
-		out.WriteString(" as ")
-		out.WriteString(embeddedName)
-		out.WriteString("\")\n")
+		// Another value adapted from the same interface compares as a
+		// value of that interface. Any other value compares this one
+		// with its own equality, which reads this one's dynamic value
+		// through __go_as_any (#531). Two values adapted from two other
+		// interfaces would ask each other back forever: that stops.
+		adapted := "other.__go_adapted()"
+		if qualifier := goAsAnyQualifyingTraitByName(embeddedName); qualifier != "" {
+			adapted = qualifier + "::__go_adapted(other)"
+		}
+		out.WriteString("        if let Some(__other) = " + adapted + ".and_then(|__adapted| __adapted.downcast_ref::<" + rustLocalInterfaceTraitObject(ifaceName) + ">()) {\n")
+		out.WriteString("            return (**self).__go_eq_" + traitMethodSuffix(ifaceName) + "(__other.as_ref());\n")
+		out.WriteString("        }\n")
+		// Values of two dynamic types are not equal, whoever holds them.
+		// The adapter's own type can implement several traits that
+		// each have __go_as_any, so it names one that declares it among
+		// those it implements: the trait itself, or one it reaches by
+		// embedding, since a trait's path doesn't reach its supertraits'
+		// methods.
+		selfAny := rustInterfaceTraitName(goAsAnyDeclaringTrait(embeddedName)) + "::__go_as_any(self)"
+		otherAny := goAsAnyCall(goAsAnyQualifyingTraitByName(embeddedName), "other", "other")
+		out.WriteString("        if " + selfAny + ".type_id() != " + otherAny + ".type_id() {\n")
+		out.WriteString("            return false;\n")
+		out.WriteString("        }\n")
+		// Each adapter keeps its own list, and two of them call each other
+		// in turn: a pair seen before either way round is that loop.
+		out.WriteString("        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }\n")
+		out.WriteString("        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);\n")
+		out.WriteString("        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {\n")
+		out.WriteString("            panic!(\"interface equality between values adapted to " + embeddedName + " from two other interfaces\");\n")
+		out.WriteString("        }\n")
+		out.WriteString("        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));\n")
+		out.WriteString("        let __eq = other.__go_eq_" + traitSnake + "(self);\n")
+		out.WriteString("        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });\n")
+		out.WriteString("        __eq\n")
 		out.WriteString("    }\n")
 		return
 	}
@@ -3820,7 +4111,7 @@ func writeAnonymousStructEmbeddedInterfaceImpls(out *strings.Builder, typeName s
 		seen[ifaceName] = true
 		fieldName := rustStructFieldName(ast.NewIdent(getEmbeddedFieldName(field.Type)), fieldIndex, 0)
 		out.WriteString("\n\nimpl ")
-		out.WriteString(ifaceName)
+		out.WriteString(rustInterfaceTraitName(ifaceName))
 		out.WriteString(" for ")
 		out.WriteString(typeName)
 		out.WriteString(" {\n")
@@ -4035,7 +4326,7 @@ func writeFunctionTypeEmbeddedInterfaceImpls(out *strings.Builder, funcTypeName,
 func writeFunctionTypeInterfaceTraitImpl(out *strings.Builder, funcTypeName, wrapperName, ifaceName string, iface *types.Interface) {
 	traitSnake := traitMethodSuffix(ifaceName)
 	out.WriteString("impl ")
-	out.WriteString(ifaceName)
+	out.WriteString(rustInterfaceTraitName(ifaceName))
 	out.WriteString(" for ")
 	out.WriteString(wrapperName)
 	out.WriteString(" {\n")
@@ -4179,7 +4470,7 @@ func writePointerLocalInterfaceWrapper(out *strings.Builder, typeName, ifaceName
 	}
 
 	out.WriteString("impl ")
-	out.WriteString(ifaceName)
+	out.WriteString(rustInterfaceTraitName(ifaceName))
 	out.WriteString(" for ")
 	out.WriteString(wrapperName)
 	out.WriteString(" {\n")
@@ -4393,7 +4684,7 @@ func writeAssignedInterfaceParamShadows(out *strings.Builder, fn *ast.FuncDecl, 
 				out.WriteString(RustLocalIdent(name.Name))
 				out.WriteString(".borrow().as_ref().map(|__v| ")
 			}
-			out.WriteString(interfaceName)
+			out.WriteString(rustInterfaceTraitName(interfaceName))
 			out.WriteString("::__go_clone_box_")
 			out.WriteString(traitMethodSuffix(interfaceName))
 			out.WriteString("(__v.as_ref()))")
@@ -4471,8 +4762,13 @@ func registerPackageTypeModuleNamesForFile(pkgState *PackageState, file *ast.Fil
 		pkgState.MethodDeclModuleNames = make(map[*ast.FuncDecl]string)
 	}
 	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok {
-			registerFunctionLocalTypeModuleNames(pkgState, fn, moduleName)
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
+			registerFunctionLocalTypeModuleNames(pkgState, fn.Body, moduleName)
+		}
+		if genDecl, ok := decl.(*ast.GenDecl); ok && genDecl.Tok == token.VAR {
+			// var x = func() any { type Level int; ... }() declares Level
+			// in a function too (#507).
+			registerFunctionLocalTypeModuleNames(pkgState, genDecl, moduleName)
 		}
 		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv != nil {
 			pkgState.MethodDeclModuleNames[fn] = moduleName
@@ -4493,25 +4789,22 @@ func registerPackageTypeModuleNamesForFile(pkgState *PackageState, file *ast.Fil
 }
 
 // registerFunctionLocalTypeModuleNames records the module of the file a
-// function is in for each type declared in its body: a defined basic type
-// declared there whose name is the package's only one is hoisted to the
-// top level of that module, where the package helpers name it by its path,
-// as they do a package-level type.
-func registerFunctionLocalTypeModuleNames(pkgState *PackageState, fn *ast.FuncDecl, moduleName string) {
-	if fn.Body == nil {
-		return
-	}
+// function is in for each type declared in its body, or in the function
+// literals of a package-level var declaration: a defined basic type
+// declared there is hoisted to the top level of that module, where the
+// package helpers name it by its path, as they do a package-level type.
+func registerFunctionLocalTypeModuleNames(pkgState *PackageState, body ast.Node, moduleName string) {
 	if pkgState.LocalTypeModuleNames == nil {
-		pkgState.LocalTypeModuleNames = make(map[string]string)
+		pkgState.LocalTypeModuleNames = make(map[token.Pos]string)
 	}
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
+	ast.Inspect(body, func(n ast.Node) bool {
 		genDecl, ok := n.(*ast.GenDecl)
 		if !ok || genDecl.Tok != token.TYPE {
 			return true
 		}
 		for _, spec := range genDecl.Specs {
 			if typeSpec, ok := spec.(*ast.TypeSpec); ok && typeSpec.Name != nil {
-				pkgState.LocalTypeModuleNames[typeSpec.Name.Name] = moduleName
+				pkgState.LocalTypeModuleNames[typeSpec.Name.Pos()] = moduleName
 			}
 		}
 		return true
@@ -4597,15 +4890,15 @@ func recordHelperBindingTypeRenames(renames map[string]map[string]string, files 
 			}
 		}
 	}
-	// A defined basic type declared in a function whose name is the
-	// package's only one is hoisted to the top level, where the helpers'
-	// bindings meet it as they do a package-level type.
+	// A defined basic, slice, array or map type declared in a function
+	// whose name is the package's only one is hoisted to the top level,
+	// where the helpers' bindings meet it as they do a package-level type.
 	for _, def := range info.Defs {
 		typeName, ok := def.(*types.TypeName)
 		if !ok || typeName.IsAlias() || typeName.Parent() == nil || typeName.Pkg() == nil || typeName.Parent() == typeName.Pkg().Scope() {
 			continue
 		}
-		if _, basic := typeName.Type().Underlying().(*types.Basic); !basic || !helperBindingTypeNeedsRename(typeName) {
+		if !(isLocalScalarNewtype(typeName) || isLocalCollectionNewtypeIn(typeName, info)) || !helperBindingTypeNeedsRename(typeName) {
 			continue
 		}
 		if !localTypeNameIsUnique(typeName, info, typeName.Pkg()) {
@@ -4740,7 +5033,11 @@ func registerPackageTypeFact(typeSpec *ast.TypeSpec) {
 
 	_, isStruct := typeSpec.Type.(*ast.StructType)
 	if _, isInterface := typeSpec.Type.(*ast.InterfaceType); isInterface {
-		RegisterInterfaceType(typeSpec.Name.Name)
+		// type Empty interface{} is any by another name, a boxed Any, with
+		// no trait of its own.
+		if !isEmptyInterfaceExpr(typeSpec.Type) {
+			RegisterInterfaceType(typeSpec.Name.Name)
+		}
 		return
 	}
 	if !isStruct {
@@ -4764,7 +5061,8 @@ func registerTypeDefinitionForTypeExpr(name string, expr ast.Expr) {
 // that is itself a newtype (declared in this package or translated from
 // source, as time.Duration is), B stores the basic value, as `type B int64`
 // does: Go gives B the underlying type of A and none of its methods, and B's
-// conversions read and write its cell as that basic type. Where A is a map or
+// conversions read and write its cell as that basic type. So does B where A
+// is an alias of a basic type, type Integer = int. Where A is a map or
 // slice type of this package, B stores what A stores, A's map or slice, for
 // the same reason. For any other type it is expr.
 func typeDefinitionStoredTypeExpr(expr ast.Expr) ast.Expr {
@@ -4775,6 +5073,13 @@ func typeDefinitionStoredTypeExpr(expr ast.Expr) ast.Expr {
 	typ, ok := typeInfoTypeForTypeExpr(expr)
 	if !ok || typ == nil {
 		return expr
+	}
+	if alias, ok := typ.(*types.Alias); ok {
+		// type Code Integer, with type Integer = int, stores an int as
+		// type Code int does, and gets its equality and operators.
+		if basic, ok := types.Unalias(alias).(*types.Basic); ok && basic.Kind() != types.UnsafePointer && basic.Info()&types.IsUntyped == 0 {
+			return storedBasicTypeIdent(expr, basic, typeInfo)
+		}
 	}
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.TypeArgs().Len() > 0 {
@@ -4800,6 +5105,12 @@ func typeDefinitionStoredTypeExpr(expr ast.Expr) ast.Expr {
 	if pkg := named.Obj().Pkg(); pkg != typeInfo.pkg && isStubBackedStdlibPackagePath(pkg.Path()) {
 		return expr
 	}
+	return storedBasicTypeIdent(expr, basic, typeInfo)
+}
+
+// storedBasicTypeIdent is the identifier of the basic type a type definition
+// stores in place of expr, with its type information.
+func storedBasicTypeIdent(expr ast.Expr, basic *types.Basic, typeInfo *TypeInfo) ast.Expr {
 	stored := &ast.Ident{NamePos: expr.Pos(), Name: basic.Name()}
 	typeInfo.info.Types[stored] = types.TypeAndValue{Type: basic}
 	if obj, ok := types.Universe.Lookup(basic.Name()).(*types.TypeName); ok {
@@ -6728,6 +7039,21 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		emitStructTypeDeclBody(out, typeSpec, t)
 
 	case *ast.InterfaceType:
+		if isEmptyInterfaceExpr(t) {
+			// type Empty interface{} is any by another name: its values
+			// are boxed Any values, with no trait to implement. An alias,
+			// type Thing = interface{}, is any's cell, as an alias of
+			// another type is that type's.
+			if typeSpec.Assign != 0 {
+				out.WriteString("pub type ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" = ")
+				out.WriteString(GoTypeToRust(t))
+				out.WriteString(";\n")
+				RegisterTypeAlias(typeSpec.Name.Name)
+			}
+			return
+		}
 		// Generate a trait for the interface
 		// Add Display plus Any so trait object equality can downcast.
 		// Embedded named local interfaces become Rust supertraits so that
@@ -6740,7 +7066,7 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		out.WriteString(":")
 		for _, st := range embeddedTraits {
 			out.WriteString(" ")
-			out.WriteString(st)
+			out.WriteString(rustInterfaceTraitName(st))
 			out.WriteString(" +")
 		}
 		out.WriteString(" std::fmt::Display + Any {\n")
@@ -6754,6 +7080,11 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		if len(embeddedTraits) == 0 {
 			out.WriteString("    fn __go_as_any(&self) -> &dyn Any;\n")
 			writeGoPrintTraitMethod(out)
+			if interfaceTraitIsStructuralAdapterRoot(rustTypeName) {
+				// A value adapted to this trait from another interface
+				// says which, so two of them compare as that one (#531).
+				out.WriteString("    fn __go_adapted(&self) -> Option<&dyn Any> { None }\n")
+			}
 		}
 		out.WriteString("    fn __go_eq_")
 		out.WriteString(traitSnake)
@@ -6776,6 +7107,11 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				// Named method
 				funcType, ok := method.Type.(*ast.FuncType)
 				if !ok {
+					continue
+				}
+				if methodFromEmbeddedInterface(typeSpec.Name.Name, method.Names[0].Name) {
+					// Listed again after an embedded interface that has
+					// it: that interface's trait declares it.
 					continue
 				}
 
@@ -6832,17 +7168,24 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		out.WriteString("(self.as_ref())\n")
 		out.WriteString("    }\n")
 		out.WriteString("}")
-		if localInterfaceNeedsGoValueCloneImpl(rustTypeName) {
-			writeLocalInterfaceGoValueCloneImpl(out, rustTypeName, traitSnake)
+		// An interface whose trait took another name, Display_ for
+		// Display, is looked up by its Go name, which the trait writers
+		// rename.
+		metaName := rustTypeName
+		if goName, ok := renamedInterfaceTraitGoName(rustTypeName, ""); ok {
+			metaName = goName
 		}
-		if localInterfaceNeedsGoComparableImpl(rustTypeName) {
-			writeLocalInterfaceGoComparableImpl(out, rustTypeName, traitSnake)
+		if localInterfaceNeedsGoValueCloneImpl(metaName) || localInterfaceNeedsGoValueCloneImpl(rustTypeName) {
+			writeLocalInterfaceGoValueCloneImpl(out, metaName, traitSnake)
 		}
-		if localInterfaceNeedsMapKeyType(rustTypeName) {
-			writeLocalInterfaceMapKeyType(out, rustTypeName, traitSnake)
+		if localInterfaceNeedsGoComparableImpl(metaName) || localInterfaceNeedsGoComparableImpl(rustTypeName) {
+			writeLocalInterfaceGoComparableImpl(out, metaName, traitSnake)
 		}
-		writeEmbeddedTraitObjectAdapters(out, rustTypeName, embeddedTraits)
-		writeAssignableInterfaceObjectAdapters(out, rustTypeName)
+		if localInterfaceNeedsMapKeyType(metaName) || localInterfaceNeedsMapKeyType(rustTypeName) {
+			writeLocalInterfaceMapKeyType(out, metaName, traitSnake)
+		}
+		writeEmbeddedTraitObjectAdapters(out, metaName, embeddedTraits)
+		writeAssignableInterfaceObjectAdapters(out, metaName)
 		if iface := localInterfaceTypesByName(typeSpec.Name.Name); interfaceEmbedsOnlyOrderedTerms(iface) {
 			writeOrderedPrimitiveInterfaceImpls(out, rustTypeName)
 		}
@@ -6953,7 +7296,14 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			writeNamedArrayPartialEq(out, typeSpec, rustTypeName)
 
 			// Add Display implementation for displayable scalar type definitions
-			if IsStringerImplType(typeSpec.Name.Name) {
+			pointerOnlyString := namedTypeStringIsPointerOnly(typeSpec.Name.Name)
+			if pointerOnlyString {
+				// Only *T prints through String: T prints its value
+				// (#467).
+				out.WriteString("\n")
+				writeGoPointerTextMethod(out, rustTypeGenerics{}, rustTypeName, typeSpec.Name.Name)
+			}
+			if IsStringerImplType(typeSpec.Name.Name) && !pointerOnlyString {
 				TrackImport("Display")
 				TrackImport("Formatter")
 
@@ -7007,10 +7357,32 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(".as_ref().unwrap())\n")
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
+			} else if typeDefinitionIsAnySlice(typeSpec) {
+				// A defined []any prints each element as fmt prints an
+				// interface value, as a []any does (#573).
+				TrackImport("Display")
+				TrackImport("Formatter")
+				TrackImport("Any")
+				NeedFormatAnySlice()
+
+				out.WriteString("\nimpl Display for ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" {\n")
+				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
+				out.WriteString("        write!(f, \"{}\", format_any_slice(&self.0))\n")
+				out.WriteString("    }\n")
+				out.WriteString("}\n")
 			} else if arrayFormatter, ok := typeDefinitionArrayDisplayFormatter(typeSpec); ok {
 				TrackImport("Display")
 				TrackImport("Formatter")
-				if arrayFormatter == "format_slice_wrapped_stringer" {
+				// "type Items []*Item", where only *Item has String, prints
+				// each element through String, which Item's Display
+				// doesn't call (#467).
+				pointerText := ""
+				if arrayFormatter == "format_slice_wrapped" {
+					pointerText = typeDefinitionPointerOnlyStringTextFn(typeSpec)
+				}
+				if arrayFormatter == "format_slice_wrapped_stringer" || pointerText != "" {
 					NeedFormatSliceWrappedStringer()
 				} else if arrayFormatter == "format_nested_slice" {
 					NeedFormatNestedSlice()
@@ -7023,8 +7395,14 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(" {\n")
 				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
 				out.WriteString("        write!(f, \"{}\", ")
-				out.WriteString(arrayFormatter)
-				out.WriteString("(&self.0))\n")
+				if pointerText != "" {
+					out.WriteString("format_slice_wrapped_text(&self.0, ")
+					out.WriteString(pointerText)
+					out.WriteString("))\n")
+				} else {
+					out.WriteString(arrayFormatter)
+					out.WriteString("(&self.0))\n")
+				}
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
 			} else if typeDefinitionMapUnderlyingDisplayable(typeSpec) {
@@ -7233,6 +7611,11 @@ func namedTypeHasGeneratedDisplay(named *types.Named) bool {
 	case *types.Struct:
 		return true
 	case *types.Slice:
+		if isEmptyInterfaceType(underlying.Elem()) {
+			// A defined []any prints through format_any_slice, or
+			// through the defined type it's declared as (#573).
+			return true
+		}
 		_, ok := sequenceDisplayFormatter(underlying.Elem())
 		return ok
 	case *types.Array:
@@ -7282,6 +7665,22 @@ func typeDefinitionUnderlyingNamedArray(typeSpec *ast.TypeSpec) (*types.Named, b
 		return nil, false
 	}
 	return named, true
+}
+
+// typeDefinitionIsAnySlice reports whether typeSpec defines a slice of the
+// empty interface written out, type list []any, which is a newtype around
+// the handle a []any has. type Other p.List holds a p.List, which prints
+// through its own Display.
+func typeDefinitionIsAnySlice(typeSpec *ast.TypeSpec) bool {
+	if typeSpec == nil || typeSpec.Name == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	slice, ok := types.Unalias(typeInfo.GetType(typeSpec.Type)).(*types.Slice)
+	return ok && isEmptyInterfaceType(slice.Elem())
 }
 
 func typeDefinitionArrayDisplayFormatter(typeSpec *ast.TypeSpec) (string, bool) {
@@ -7407,6 +7806,13 @@ func sequenceDisplayFormatter(elem types.Type) (string, bool) {
 			return "format_slice", true
 		}
 	}
+	// "type rows [][]string" holds slices of numbers, strings or bools,
+	// which print row by row, as a [][]string does (#567).
+	if inner, ok := elem.(*types.Slice); ok && goTypeBasicDisplayable(inner.Elem()) {
+		if _, isBasic := types.Unalias(inner.Elem()).(*types.Basic); isBasic {
+			return "format_nested_slice", true
+		}
+	}
 	return "", false
 }
 
@@ -7415,7 +7821,7 @@ func sequenceDisplayFormatter(elem types.Type) (string, bool) {
 // this package, and false when it gives it none.
 func definedArrayDisplayFormatter(named *types.Named) (string, bool) {
 	typeInfo := GetTypeInfo()
-	if named == nil || named.Obj() == nil || typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg {
+	if named == nil || named.Obj() == nil || typeInfo == nil || typeInfo.pkg == nil || (named.Obj().Pkg() != typeInfo.pkg && !namedTypeIsSourceMapped(named)) {
 		return "", false
 	}
 	if _, nested := zeroValueForNamedOverNamedArray(named); nested {
@@ -7537,10 +7943,14 @@ func compositeMapDisplay(mapType *types.Map) (func(*strings.Builder), bool) {
 }
 
 // namedCollectionHasGeneratedDisplay reports whether the newtype of named, a
-// slice, array or map type the package declares, gets a Display that prints
-// it as fmt's %v does.
+// slice, array or map type the package declares, or one of its functions
+// declares at the top level (isLocalCollectionNewtype), gets a Display that
+// prints it as fmt's %v does.
 func namedCollectionHasGeneratedDisplay(named *types.Named) bool {
-	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Parent() != named.Obj().Pkg().Scope() {
+	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+	if named.Obj().Parent() != named.Obj().Pkg().Scope() && !isLocalCollectionNewtype(named.Obj()) {
 		return false
 	}
 	if named.TypeParams() != nil && named.TypeParams().Len() > 0 {
@@ -7554,6 +7964,10 @@ func namedCollectionHasGeneratedDisplay(named *types.Named) bool {
 		_, ok := compositeMapDisplay(under)
 		return ok
 	case *types.Slice:
+		if isEmptyInterfaceType(under.Elem()) {
+			// type list []any prints through format_any_slice (#573).
+			return true
+		}
 		_, ok := sequenceDisplayFormatter(under.Elem())
 		return ok
 	case *types.Array:
@@ -10552,6 +10966,9 @@ func getMethodReceiverType(fn *ast.FuncDecl) string {
 }
 
 func methodsForReceiverType(receiverType string) []*ast.FuncDecl {
+	if shadowedPackageTypeNames[receiverType] > 0 {
+		return nil
+	}
 	if receiverType != "" {
 		if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && len(ctx.Package.MethodsByType[receiverType]) > 0 {
 			return ctx.Package.MethodsByType[receiverType]
@@ -11384,4 +11801,45 @@ func structDisplayFieldFloatKind(fieldType ast.Expr) int {
 		return 32
 	}
 	return 0
+}
+
+// interfaceTraitIsStructuralAdapterRoot reports whether root, the trait of a
+// local interface that embeds none, is a root of a trait a structural
+// adapter implements: writeAssignableInterfaceObjectAdapters adapts the box
+// of an interface to a package-level interface it is assignable to without
+// embedding it, and the adapter says so through root's __go_adapted (#531).
+func interfaceTraitIsStructuralAdapterRoot(root string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return false
+	}
+	var sources []*types.Named
+	for _, def := range typeInfo.info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg {
+			continue
+		}
+		if named, ok := typeName.Type().(*types.Named); ok && types.IsInterface(named) {
+			sources = append(sources, named)
+		}
+	}
+	scope := typeInfo.pkg.Scope()
+	for _, name := range scope.Names() {
+		targetNamed, targetIface := localInterfaceNamedTypeByName(name)
+		if targetNamed == nil || targetIface == nil || targetIface.NumMethods() == 0 {
+			continue
+		}
+		roots := goAsAnyDeclaringTraits(name, targetIface)
+		if !slices.Contains(roots, root) {
+			continue
+		}
+		for _, source := range sources {
+			sourceName := source.Obj().Name()
+			if sourceName == name || !types.AssignableTo(source, targetNamed) || localInterfaceCanRustTraitUpcast(sourceName, name) {
+				continue
+			}
+			return true
+		}
+	}
+	return false
 }

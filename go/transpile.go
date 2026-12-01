@@ -299,6 +299,7 @@ func (analysis *transpileFileAnalysis) inspect(file *ast.File, typeInfo *TypeInf
 		case *ast.SwitchStmt:
 			if n.Tag != nil && typeInfo != nil && typeInfo.info != nil && switchComparesInterfaceValues(typeInfo.info, n) {
 				markBoxableComparableStructs(analysis.comparableStructTypes, typeInfo.pkg)
+				analysis.markBoxableLocalComparableStructs(typeInfo)
 			}
 		case *ast.MapType:
 			analysis.inspectMapType(n, typeInfo, mapKeyTypeInfo)
@@ -403,6 +404,7 @@ func (analysis *transpileFileAnalysis) inspectBinaryExpr(expr *ast.BinaryExpr, t
 	}
 	if typeInfo.info != nil && comparesInterfaceValues(typeInfo.info, expr.X, expr.Y) {
 		markBoxableComparableStructs(analysis.comparableStructTypes, typeInfo.pkg)
+		analysis.markBoxableLocalComparableStructs(typeInfo)
 	}
 	markComparableStructType(analysis.comparableStructTypes, typeInfo.GetType(expr.X))
 	markComparableStructType(analysis.comparableStructTypes, typeInfo.GetType(expr.Y))
@@ -1011,6 +1013,40 @@ func mapKeyTypeFromMapType(typeInfo *TypeInfo, mapType *ast.MapType) types.Type 
 	return typeInfo.GetType(mapType.Key)
 }
 
+// withAssignableLocalInterfaces adds to the local interfaces compared with
+// == and != each local interface whose values can be put in one of them. A
+// comparison of the wider one compares such a value through its own
+// interface's equality, by an adapter or a supertrait, so that equality
+// must panic for an uncomparable dynamic type too.
+func withAssignableLocalInterfaces(compared map[string]bool) map[string]bool {
+	typeInfo := GetTypeInfo()
+	if len(compared) == 0 || typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
+		return compared
+	}
+	scope := typeInfo.pkg.Scope()
+	widened := make(map[string]bool, len(compared))
+	for name := range compared {
+		widened[name] = true
+	}
+	for _, name := range scope.Names() {
+		if widened[name] {
+			continue
+		}
+		source, _ := localInterfaceNamedTypeByName(name)
+		if source == nil {
+			continue
+		}
+		for target := range compared {
+			targetNamed, _ := localInterfaceNamedTypeByName(target)
+			if targetNamed != nil && types.AssignableTo(source, targetNamed) {
+				widened[name] = true
+				break
+			}
+		}
+	}
+	return widened
+}
+
 func collectLocalInterfaceEqualityTypes(file *ast.File) map[string]bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
@@ -1199,6 +1235,63 @@ func markBoxableComparableStructs(result map[string]bool, pkg *types.Package) {
 			markComparableStructWithFields(result, named, pkg)
 		}
 	}
+}
+
+// markBoxableLocalComparableStructs marks each comparable struct type
+// declared in a function of the package as compared. Such a type is written
+// as the anonymous struct of its fields, which markBoxableComparableStructs
+// does not reach, and a value of it can be what the compared interfaces
+// hold (#521).
+func (analysis *transpileFileAnalysis) markBoxableLocalComparableStructs(typeInfo *TypeInfo) {
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return
+	}
+	var locals []*types.Named
+	for _, def := range typeInfo.info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg || typeName.Parent() == typeInfo.pkg.Scope() {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
+			locals = append(locals, named)
+		}
+	}
+	for _, named := range locals {
+		st := named.Underlying().(*types.Struct)
+		if localStructShapeIsShared(named, st, locals, typeInfo) {
+			// Another type is written as the same anonymous struct, so a
+			// value of either would compare equal to a value of the
+			// other; Go compares them as unequal types. They stay
+			// without equality, and comparing them panics as it did.
+			continue
+		}
+		analysis.markComparedAnonymousStruct(st, typeInfo)
+	}
+}
+
+// localStructShapeIsShared reports whether a type other than named, local
+// to a function too or an unnamed struct a value has, has the fields of st:
+// it is written as the same anonymous struct, which cannot tell the two
+// types apart.
+func localStructShapeIsShared(named *types.Named, st *types.Struct, locals []*types.Named, typeInfo *TypeInfo) bool {
+	for _, other := range locals {
+		if other != named && types.Identical(other.Underlying(), st) {
+			return true
+		}
+	}
+	for _, tv := range typeInfo.info.Types {
+		if tv.IsType() || tv.Type == nil {
+			continue
+		}
+		if unnamed, ok := types.Unalias(tv.Type).(*types.Struct); ok && types.Identical(unnamed, st) {
+			return true
+		}
+	}
+	return false
 }
 
 // markBoxableMapKeyStructs marks each comparable struct type of the package
@@ -1790,6 +1883,10 @@ type localInterfaceAssertionCandidate struct {
 	rustType string
 	external bool
 	typ      types.Type
+	// handleWrapper, for a candidate an interface{} holds as a pointer's
+	// handle, is the pointer wrapper that implements the interface: a
+	// match is wrapped in it.
+	handleWrapper string
 }
 
 type anonymousInterfaceAssertionTrait struct {
@@ -2307,8 +2404,40 @@ func localInterfaceAssertionTarget(e *ast.TypeAssertExpr) (string, *types.Interf
 	if !ok || ifaceType.NumMethods() == 0 {
 		return "", nil, nil, nil, false
 	}
-	candidates := localInterfaceAssertionCandidates(ifaceType, sourceType)
+	candidates := withAnyPointerHandleCandidates(localInterfaceAssertionCandidates(ifaceType, sourceType), sourceType)
 	return ifaceName, ifaceType, sourceType, candidates, true
+}
+
+// withAnyPointerHandleCandidates adds, when the source is an interface{},
+// a candidate for the handle of each pointer whose wrapper implements the
+// interface: an interface{} holds a pointer as its handle, as &T and a
+// pointer taken out of one of the program's interfaces are boxed (#523).
+func withAnyPointerHandleCandidates(candidates []localInterfaceAssertionCandidate, sourceType types.Type) []localInterfaceAssertionCandidate {
+	if sourceType == nil || !isEmptyInterfaceType(sourceType) {
+		return candidates
+	}
+	extended := append([]localInterfaceAssertionCandidate(nil), candidates...)
+	for _, candidate := range candidates {
+		ptr, ok := types.Unalias(candidate.typ).(*types.Pointer)
+		if !ok || candidate.handleWrapper != "" || candidateIsOpenGeneric(candidate) {
+			continue
+		}
+		named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+		if !ok || candidate.rustType == goTypesNamedTypeToRust(named) {
+			continue
+		}
+		handle, ok := anyCloneRustType(candidate.typ)
+		if !ok || handle == candidate.rustType {
+			continue
+		}
+		extended = append(extended, localInterfaceAssertionCandidate{
+			rustType:      handle,
+			external:      candidate.external,
+			typ:           candidate.typ,
+			handleWrapper: candidate.rustType,
+		})
+	}
+	return extended
 }
 
 // anonInterfaceMethodSet returns the *types.Interface for a type expression that
@@ -2432,7 +2561,8 @@ func typeAliasSkipsLocalImpl(typeName string) bool {
 }
 
 // explicitInterfaceMethods are the methods an interface's own trait
-// declares: its explicit methods, and those of an embedded interface from a
+// declares: its explicit methods but those an embedded trait declares, and
+// those of an embedded interface from a
 // stub-backed package, whose interface is a struct and no supertrait
 // (writeStubEmbeddedInterfaceMethods).
 func explicitInterfaceMethods(iface *types.Interface) []*types.Func {
@@ -2442,8 +2572,14 @@ func explicitInterfaceMethods(iface *types.Interface) []*types.Func {
 	methods := make([]*types.Func, 0, iface.NumExplicitMethods())
 	seen := map[string]bool{}
 	for i := 0; i < iface.NumExplicitMethods(); i++ {
-		methods = append(methods, iface.ExplicitMethod(i))
-		seen[iface.ExplicitMethod(i).Name()] = true
+		method := iface.ExplicitMethod(i)
+		if embeddedTraitHasMethod(iface, method.Name()) {
+			// Listed again after an embedded interface that has it: that
+			// interface's trait declares it.
+			continue
+		}
+		methods = append(methods, method)
+		seen[method.Name()] = true
 	}
 	for i := 0; i < iface.NumEmbeddeds(); i++ {
 		named, ok := types.Unalias(iface.EmbeddedType(i)).(*types.Named)
@@ -2798,7 +2934,7 @@ func writeExternalLocalInterfaceImpls(out *strings.Builder, first *bool, impls m
 			}
 			*first = false
 			out.WriteString("impl ")
-			out.WriteString(ifaceName)
+			out.WriteString(rustInterfaceTraitName(ifaceName))
 			out.WriteString(" for ")
 			out.WriteString(concreteType)
 			out.WriteString(" {\n")
@@ -4206,6 +4342,9 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	// does not depend on the files written before it.
 	receiveAssignmentTempCount = 0
 	stripCallSelectorParens(file)
+	if typeInfo != nil {
+		scopeLocalTypeDeclarations(typeInfo.info, []*ast.File{file})
+	}
 	// Each file numbers its operand temporaries from 1, so a file's Rust
 	// does not depend on the files written before it.
 	binaryRightOperandTempCount = 0
@@ -4324,6 +4463,9 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	for name := range fileAnalysis.comparableStructTypes {
 		comparableStructTypes[name] = true
 	}
+	// == on errors and errors.Is compare an error struct whose value is
+	// the error by its value (#510).
+	markValueComparedErrorStructs(comparableStructTypes)
 	if currentContext != nil && currentContext.Package != nil {
 		for name := range currentContext.Package.ComparableStructTypes {
 			comparableStructTypes[name] = true
@@ -4338,7 +4480,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 			currentContext.Package.LocalInterfaceMapKeyTypes[name] = true
 		}
 	}
-	localInterfaceEqualityTypes = fileAnalysis.localInterfaceEqualityTypes
+	localInterfaceEqualityTypes = withAssignableLocalInterfaces(fileAnalysis.localInterfaceEqualityTypes)
 	anonymousInterfaceAssertionTraits = make(map[string]anonymousInterfaceAssertionTrait)
 	defer func() {
 		comparableStructTypes = prevComparableStructTypes
@@ -4444,7 +4586,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 							}
 						}
 						// Track interfaces
-						if ifaceType, ok := typeSpec.Type.(*ast.InterfaceType); ok {
+						if ifaceType, ok := typeSpec.Type.(*ast.InterfaceType); ok && !isEmptyInterfaceExpr(ifaceType) {
 							interfaces[typeSpec.Name.Name] = ifaceType
 							RegisterInterfaceType(typeSpec.Name.Name)
 						}
@@ -4467,6 +4609,9 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	defer restoreNilPointerReceiverMethodHelpers()
 	localFunctionInterfaces := fileAnalysis.functionLocalInterfaces
 	for name, ifaceType := range localFunctionInterfaces {
+		if isEmptyInterfaceExpr(ifaceType) {
+			continue
+		}
 		interfaces[name] = ifaceType
 		localInterfaces[name] = true
 		RegisterInterfaceType(name)
@@ -4783,7 +4928,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 				}
 				body.WriteString("\n\n")
 				body.WriteString("impl ")
-				body.WriteString(ifaceName)
+				body.WriteString(rustInterfaceTraitName(ifaceName))
 				body.WriteString(" for ")
 				body.WriteString(rustTypeName)
 				body.WriteString(" {\n")
@@ -4822,7 +4967,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 				}
 				body.WriteString("\n\n")
 				body.WriteString("impl ")
-				body.WriteString(ifaceName)
+				body.WriteString(rustInterfaceTraitName(ifaceName))
 				body.WriteString(" for ")
 				body.WriteString(rustTypeName)
 				body.WriteString(" {\n")
@@ -5027,6 +5172,9 @@ func writeNamedGoTypeParamFieldCloneTraitImpls(out *strings.Builder, first *bool
 		}
 		*first = false
 		rustName := RustTypeNameForUse(typeSpec.Name.Name)
+		if isLocalHoistedNewtype(obj) && !localScalarTypeIsHoisted(obj) {
+			rustName = localScalarTypeModuleName(obj) + "::" + rustName
+		}
 		out.WriteString("impl GoValueClone for ")
 		out.WriteString(rustName)
 		out.WriteString(" {\n    fn go_value_clone(&self) -> Self { self")
@@ -5144,6 +5292,56 @@ func hoistLocalTypeDecl(typeSpec *ast.TypeSpec, genDecl *ast.GenDecl) {
 	}{typeSpec, genDecl})
 }
 
+// localScalarTypeModules names the module each function-local defined basic
+// type that is not hoisted under its own name is declared in.
+var localScalarTypeModules = map[types.Object]string{}
+
+// localScalarTypeModuleCounts counts the modules of each package's types in
+// localScalarTypeModules, which number its modules from 1.
+var localScalarTypeModuleCounts = map[*types.Package]int{}
+
+// hoistedLocalTypeModules is the set of the modules hoistedLocalTypeDecls
+// declares for the file being written.
+var hoistedLocalTypeModules = map[string]bool{}
+
+// localScalarTypeModuleName returns the name of the module the
+// function-local defined basic type obj is declared in when another type
+// of the package has its name.
+func localScalarTypeModuleName(obj types.Object) string {
+	if name, ok := localScalarTypeModules[obj]; ok {
+		return name
+	}
+	localScalarTypeModuleCounts[obj.Pkg()]++
+	name := fmt.Sprintf("__go_local_type_%d", localScalarTypeModuleCounts[obj.Pkg()])
+	localScalarTypeModules[obj] = name
+	return name
+}
+
+// hoistLocalTypeDeclInModule declares the function-local defined type of
+// typeSpec at the top level, in a module of its own, and returns the
+// module's name. type T int in two functions is two tuple structs named
+// T, which the top-level helpers name by their modules and each function
+// imports its own of.
+func hoistLocalTypeDeclInModule(typeSpec *ast.TypeSpec, genDecl *ast.GenDecl, obj types.Object) string {
+	moduleName := localScalarTypeModuleName(obj)
+	if hoistedLocalTypeModules[moduleName] {
+		return moduleName
+	}
+	hoistedLocalTypeModules[moduleName] = true
+	var decl strings.Builder
+	decl.WriteString("pub mod ")
+	decl.WriteString(moduleName)
+	decl.WriteString(" {\n#[allow(unused_imports)]\nuse super::*;\n\n")
+	TranspileTypeDecl(&decl, typeSpec, genDecl)
+	decl.WriteString("\n}")
+	hoistedLocalTypeDecls = append(hoistedLocalTypeDecls, decl.String())
+	hoistedLocalTypeSpecs = append(hoistedLocalTypeSpecs, struct {
+		spec *ast.TypeSpec
+		decl *ast.GenDecl
+	}{typeSpec, genDecl})
+	return moduleName
+}
+
 // writeHoistedLocalTypeDecls writes the hoisted declarations and returns
 // their type specs, which the trait-impl passes take with the file's own.
 func writeHoistedLocalTypeDecls(body *strings.Builder, first *bool) []struct {
@@ -5160,6 +5358,7 @@ func writeHoistedLocalTypeDecls(body *strings.Builder, first *bool) []struct {
 	specs := hoistedLocalTypeSpecs
 	hoistedLocalTypeDecls = nil
 	hoistedLocalTypeNames = map[string]bool{}
+	hoistedLocalTypeModules = map[string]bool{}
 	hoistedLocalTypeSpecs = nil
 	return specs
 }
