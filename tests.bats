@@ -2952,6 +2952,10 @@ run_xfail_test() {
     run_test "tests/local_variable_copies_of_slices_maps_channels_goroutines"
 }
 
+@test "locals_spelled_like_functions" {
+    run_test "tests/locals_spelled_like_functions"
+}
+
 @test "logical_four_part_condition" {
     run_test "tests/logical_four_part_condition"
 }

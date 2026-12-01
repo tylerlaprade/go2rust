@@ -609,7 +609,7 @@ func RustLocalIdent(s string) string {
 	// A binding renamed to <name>_local must not meet one the program gave
 	// that name, so a name that ends in _local takes another _local too:
 	// Count_local is Count_local_local next to a Count renamed Count_local.
-	if isPackageGlobalName(s) || isPackageTupleStructTypeName(s) || strings.HasSuffix(s, "_local") || isTakenTypeNameSpelling(s) {
+	if isPackageGlobalName(s) || isPackageTupleStructTypeName(s) || strings.HasSuffix(s, "_local") || isTakenTypeNameSpelling(s) || isPackageFunctionRustName(s) {
 		return EscapeRustIdent(s + "_local")
 	}
 	return EscapeRustIdent(s)
@@ -676,6 +676,68 @@ func isPackageGlobalName(s string) bool {
 	}
 	_, ok := typeInfo.pkg.Scope().Lookup(s).(*types.Var)
 	return ok
+}
+
+var localsMeetingFunctionNamesByPackage = map[*types.Package]map[string]bool{}
+
+// isPackageFunctionRustName reports whether s is the Rust name of a package
+// function that a binding named s would shadow. Go keeps a local do_it apart
+// from a function doIt, but Rust spells the function do_it, so a call to it
+// in the binding's scope would call the binding. A local that Go spells as
+// the function, hash := hash(key), shadows it in Go as well, and keeps its
+// name.
+func isPackageFunctionRustName(s string) bool {
+	for _, overrides := range []map[string]string{functionNameOverridesByGoName, packageFunctionNameOverrides} {
+		for goName, name := range overrides {
+			if name == s && goName != s {
+				return true
+			}
+		}
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return false
+	}
+	names, ok := localsMeetingFunctionNamesByPackage[typeInfo.pkg]
+	if !ok {
+		names = localsMeetingFunctionNames(typeInfo.pkg, typeInfo.info)
+		localsMeetingFunctionNamesByPackage[typeInfo.pkg] = names
+	}
+	return names[s]
+}
+
+// localsMeetingFunctionNames returns the names of the package's local
+// bindings that are the Rust name of a package function the program spells
+// otherwise, where that function is used in the binding's scope.
+func localsMeetingFunctionNames(pkg *types.Package, info *types.Info) map[string]bool {
+	uses := map[string][]token.Pos{}
+	for ident, obj := range info.Uses {
+		fn, ok := obj.(*types.Func)
+		if !ok || fn.Parent() == nil || fn.Parent() != pkg.Scope() {
+			continue
+		}
+		if rustName := RustFunctionName(fn.Name()); rustName != fn.Name() {
+			uses[rustName] = append(uses[rustName], ident.Pos())
+		}
+	}
+	names := map[string]bool{}
+	if len(uses) == 0 {
+		return names
+	}
+	// The identifier's name, not the object's: a binding renamed before
+	// this, as __x is to u__x, is written by its new name.
+	for ident, obj := range info.Defs {
+		if obj == nil || names[ident.Name] || obj.Parent() == nil || obj.Parent() == pkg.Scope() {
+			continue
+		}
+		for _, pos := range uses[ident.Name] {
+			if pos > ident.Pos() && obj.Parent().Contains(pos) {
+				names[ident.Name] = true
+				break
+			}
+		}
+	}
+	return names
 }
 
 func RustIdentForUse(ident *ast.Ident) string {
