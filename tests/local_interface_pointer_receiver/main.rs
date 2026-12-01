@@ -942,7 +942,7 @@ impl List for listPtr {
 fn main() {
     go_install_panic_exit();
     let mut l = Rc::new(RefCell::new(Some(list { labels: Rc::new(RefCell::new(Some(vec![3i64]))), ..Default::default() })));
-    let mut valid = (*l.borrow().as_ref().unwrap()).valid(Rc::new(RefCell::new(Some(0))));
-    let mut label = (*l.borrow().as_ref().unwrap()).label(Rc::new(RefCell::new(Some(0))));
+    let mut valid = { let __recv = l.clone(); let __recv_ptr: *const list = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const list }; let __result = unsafe { &*__recv_ptr }.valid(Rc::new(RefCell::new(Some(0)))); __result };
+    let mut label = { let __recv = l.clone(); let __recv_ptr: *const list = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const list }; let __result = unsafe { &*__recv_ptr }.label(Rc::new(RefCell::new(Some(0)))); __result };
     println!("{} {}", format!("{}", valid), format!("{}", label));
 }

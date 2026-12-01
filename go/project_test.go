@@ -6989,8 +6989,8 @@ func CompareComments(a, b *CommentGroup) int {
 	if strings.Contains(rust, "cmp::compare::<Pos>({ let __recv = a.clone()") {
 		t.Fatalf("source-mapped ordered call should pass the raw method result, not the result handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".pos().borrow().as_ref().unwrap()).clone()") &&
-		!strings.Contains(rust, ".pos().lock().unwrap().as_ref().unwrap()).clone()") {
+	if !strings.Contains(rust, ".pos(); __result }.borrow().as_ref().unwrap()).clone()") &&
+		!strings.Contains(rust, ".pos(); __result }.lock().unwrap().as_ref().unwrap()).clone()") {
 		t.Fatalf("source-mapped ordered call should unwrap method results before comparing:\n%s", rust)
 	}
 	if strings.Contains(rust, "cmp::compare::<String>(import_comment(a.clone()),") {

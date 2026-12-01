@@ -924,8 +924,8 @@ impl Cell__any {
 }
 
 pub fn r#use(c: Rc<RefCell<Option<Cell__any>>>) {
-    (*c.borrow_mut().as_mut().unwrap()).store(Rc::new(RefCell::new(Some(Box::new("value".to_string()) as Box<dyn Any>))));
-    println!("{}", format!("{}", match ((*c.borrow().as_ref().unwrap()).load()).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
+    { let __recv = c.clone(); let __recv_ptr: *mut Cell__any = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Cell__any }; let __result = unsafe { &mut *__recv_ptr }.store(Rc::new(RefCell::new(Some(Box::new("value".to_string()) as Box<dyn Any>)))); __result };
+    println!("{}", format!("{}", match ({ let __recv = c.clone(); let __recv_ptr: *const Cell__any = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Cell__any }; let __result = unsafe { &*__recv_ptr }.load(); __result }).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 }
 
 fn main() {

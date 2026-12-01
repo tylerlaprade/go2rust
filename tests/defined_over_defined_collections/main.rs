@@ -1195,7 +1195,7 @@ fn main() {
         // to nil without reading through it.
     let mut pp = p.clone();
     let mut qp = { let __named_array_source = pp.clone(); let __named_array_guard = __named_array_source.borrow(); match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => Rc::new(RefCell::new(None::<pageBits>)) } };
-    (*qp.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some(9 as u64))));
+    { let __recv = qp.clone(); let __recv_ptr: *mut pageBits = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut pageBits }; let __result = unsafe { &mut *__recv_ptr }.set(Rc::new(RefCell::new(Some(9 as u64)))); __result };
     println!("{}", format!("{}", (*p.borrow().as_ref().unwrap()).has(Rc::new(RefCell::new(Some(9 as u64))))));
 
         // Two conversions of one pointer, and a conversion back, are the same

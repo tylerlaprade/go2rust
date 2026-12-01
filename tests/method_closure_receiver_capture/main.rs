@@ -988,7 +988,7 @@ let mut f = Rc::new(RefCell::new(GoFuncValue::go_func_value(&f)));;
         }
     }
         { let __target = (*pk_closure_clone_closure_clone.borrow().as_ref().unwrap()).hits.clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-    }) as Rc<dyn Fn() -> ()> }))),); { let __recv = pk_closure_clone.clone(); let __result = (*__recv.borrow_mut().as_mut().unwrap()).later_for(__method_args.0, __method_args.1); __result } };
+    }) as Rc<dyn Fn() -> ()> }))),); { let __recv = pk_closure_clone.clone(); let __recv_ptr: *mut pkgReader = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut pkgReader }; let __result = unsafe { &mut *__recv_ptr }.later_for(__method_args.0, __method_args.1); __result } };
 }
 
 fn main() {
@@ -998,7 +998,7 @@ fn main() {
     let mut b = Rc::new(RefCell::new(Some(named { id: Rc::new(RefCell::new(Some("b".to_string()))), ..Default::default() })));
     let pr_closure_clone = pr.clone(); { let __method_args = (b.clone(), Rc::new(RefCell::new(Some({ let pr_closure_clone_closure_clone = pr_closure_clone.clone(); Rc::new(move || {
         { let __target = (*pr_closure_clone_closure_clone.borrow().as_ref().unwrap()).hits.clone(); let __rhs = 10; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    }) as Rc<dyn Fn() -> ()> }))),); { let __recv = pr_closure_clone.clone(); let __result = (*__recv.borrow_mut().as_mut().unwrap()).later_for(__method_args.0, __method_args.1); __result } };
+    }) as Rc<dyn Fn() -> ()> }))),); { let __recv = pr_closure_clone.clone(); let __recv_ptr: *mut pkgReader = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut pkgReader }; let __result = unsafe { &mut *__recv_ptr }.later_for(__method_args.0, __method_args.1); __result } };
     schedule(pr.clone(), a.clone(), b.clone());
     { let __f_holder = (*(*pr.borrow().as_ref().unwrap()).later_fns.borrow().as_ref().unwrap())[(1) as usize].clone(); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     println!("{}", format!("{}", (*(*pr.borrow().as_ref().unwrap()).hits.borrow().as_ref().unwrap())));

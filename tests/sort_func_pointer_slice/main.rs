@@ -933,7 +933,7 @@ fn main() {
 
     let mut items = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Item { pos: Rc::new(RefCell::new(Some(3))), ..Default::default() }))), Rc::new(RefCell::new(Some(Item { pos: Rc::new(RefCell::new(Some(1))), ..Default::default() }))), Rc::new(RefCell::new(Some(Item { pos: Rc::new(RefCell::new(Some(2))), ..Default::default() })))])));
     __slices__sort_func__slice_ptr__item__ptr__item(items.clone(), Rc::new(RefCell::new(Some(Rc::new(move |a: Rc<RefCell<Option<Item>>>, b: Rc<RefCell<Option<Item>>>| -> i64 {
-        (*a.borrow().as_ref().unwrap()).pos() - (*b.borrow().as_ref().unwrap()).pos()
+        ({ let __recv = a.clone(); let __recv_ptr: *const Item = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Item }; let __result = unsafe { &*__recv_ptr }.pos(); __result } - { let __recv = b.clone(); let __recv_ptr: *const Item = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Item }; let __result = unsafe { &*__recv_ptr }.pos(); __result })
     }) as Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64>))));
     { let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for it in __range_values.iter() {
         println!("{}", format!("{}", (*(*it.borrow().as_ref().unwrap()).pos.borrow().as_ref().unwrap())));

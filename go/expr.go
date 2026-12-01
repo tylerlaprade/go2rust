@@ -26902,7 +26902,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					// Wrapped type - need to unwrap
 					// Use mutable borrow only for pointer receiver methods
 					needsMut := methodCallNeedsMutableReceiver(sel)
-					if NeedsConcurrentWrapper() && typeInfo != nil && typeInfo.IsPointer(ident) {
+					if typeInfo != nil && typeInfo.IsPointer(ident) {
+						// The call holds no borrow of the receiver's cell
+						// while the method runs, with goroutines or
+						// without: the method can run code that reads the
+						// receiver again, a callback that captured it, say
+						// (#542).
 						recvType := methodReceiverPointeeRustType(ident)
 						out.WriteString("{ let __recv = ")
 						out.WriteString(receiverName)

@@ -163,12 +163,12 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 pub fn print_list(l: Rc<RefCell<Option<container_list::r#mod::List>>>) {
-    let mut e = (*l.borrow().as_ref().unwrap()).front();
+    let mut e = { let __recv = l.clone(); let __recv_ptr: *const container_list::r#mod::List = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::List }; let __result = unsafe { &*__recv_ptr }.front(); __result };
     while { let __nil_result = (*e.borrow()).is_some(); __nil_result } {
         print!("{}", { let mut __print_text = String::new(); let __print_part_0 = format!("{}", format!("{}", match (*e.borrow().as_ref().unwrap()).value.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })); let __print_is_string_0 = { let __print_holder = (*e.borrow().as_ref().unwrap()).value.clone(); let __print_guard = __print_holder.borrow(); __print_guard.as_ref().map_or(false, |__value| __value.is::<String>()) }; __print_text.push_str(&__print_part_0); let __print_part_1 = format!("{}", format!("{}", " ".to_string())); let __print_is_string_1 = true; if !__print_is_string_0 && !__print_is_string_1 { __print_text.push(' '); } __print_text.push_str(&__print_part_1); __print_text });
-        { let new_val = (*e.borrow().as_ref().unwrap()).next().clone(); e = new_val; };
+        { let new_val = { let __recv = e.clone(); let __recv_ptr: *const container_list::r#mod::Element = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::Element }; let __result = unsafe { &*__recv_ptr }.next(); __result }.clone(); e = new_val; };
     }
-    println!("{} {}", format!("{}", "| len".to_string()), format!("{}", (*l.borrow().as_ref().unwrap()).len()));
+    println!("{} {}", format!("{}", "| len".to_string()), format!("{}", { let __recv = l.clone(); let __recv_ptr: *const container_list::r#mod::List = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::List }; let __result = unsafe { &*__recv_ptr }.len(); __result }));
 }
 
 fn main() {
@@ -182,18 +182,18 @@ fn main() {
     { let __recv = l.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.insert_before(Rc::new(RefCell::new(Some(Box::new(3i64) as Box<dyn Any>))), e4.clone()); __result };
     { let __recv = l.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.insert_after(Rc::new(RefCell::new(Some(Box::new(2i64) as Box<dyn Any>))), e1.clone()); __result };
     print_list(l.clone());
-    (*l.borrow().as_ref().unwrap()).move_to_back(e1.clone());
-    (*l.borrow().as_ref().unwrap()).move_before(e4.clone(), (*l.borrow().as_ref().unwrap()).front());
+    { let __recv = l.clone(); let __recv_ptr: *const container_list::r#mod::List = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::List }; let __result = unsafe { &*__recv_ptr }.move_to_back(e1.clone()); __result };
+    { let __recv = l.clone(); let __recv_ptr: *const container_list::r#mod::List = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::List }; let __result = unsafe { &*__recv_ptr }.move_before(e4.clone(), { let __recv = l.clone(); let __recv_ptr: *const container_list::r#mod::List = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::List }; let __result = unsafe { &*__recv_ptr }.front(); __result }); __result };
     print_list(l.clone());
-    (*l.borrow_mut().as_mut().unwrap()).remove(e4.clone());
+    { let __recv = l.clone(); let __recv_ptr: *mut container_list::r#mod::List = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut container_list::r#mod::List }; let __result = unsafe { &mut *__recv_ptr }.remove(e4.clone()); __result };
     let mut other = container_list::new();
     { let __recv = other.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.push_back(Rc::new(RefCell::new(Some(Box::new(9i64) as Box<dyn Any>)))); __result };
     { let __recv = l.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.push_back_list(other.clone()); __result };
     print_list(l.clone());
-    let mut e = (*l.borrow().as_ref().unwrap()).back();
+    let mut e = { let __recv = l.clone(); let __recv_ptr: *const container_list::r#mod::List = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::List }; let __result = unsafe { &*__recv_ptr }.back(); __result };
     while { let __nil_result = (*e.borrow()).is_some(); __nil_result } {
         print!("{}", { let mut __print_text = String::new(); let __print_part_0 = format!("{}", format!("{}", match (*e.borrow().as_ref().unwrap()).value.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })); let __print_is_string_0 = { let __print_holder = (*e.borrow().as_ref().unwrap()).value.clone(); let __print_guard = __print_holder.borrow(); __print_guard.as_ref().map_or(false, |__value| __value.is::<String>()) }; __print_text.push_str(&__print_part_0); let __print_part_1 = format!("{}", format!("{}", " ".to_string())); let __print_is_string_1 = true; if !__print_is_string_0 && !__print_is_string_1 { __print_text.push(' '); } __print_text.push_str(&__print_part_1); __print_text });
-        { let new_val = (*e.borrow().as_ref().unwrap()).prev().clone(); e = new_val; };
+        { let new_val = { let __recv = e.clone(); let __recv_ptr: *const container_list::r#mod::Element = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::Element }; let __result = unsafe { &*__recv_ptr }.prev(); __result }.clone(); e = new_val; };
     }
     println!();
     let mut r = container_ring::new(Rc::new(RefCell::new(Some(4))));

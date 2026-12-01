@@ -1844,18 +1844,18 @@ pub fn add_to(c: Rc<RefCell<Option<Counter>>>) {
 fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(Counter { n: Rc::new(RefCell::new(Some(0))), last: Default::default() })));
-    (*c.borrow_mut().as_mut().unwrap()).inc();
+    { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     println!("{} {}", format!("{}", "method".to_string()), format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 
     { let __recv = { let __recv = c.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.self_(); __result }; let __result = (*__recv.borrow_mut().as_mut().unwrap()).inc(); __result };
     println!("{} {}", format!("{}", "returned receiver".to_string()), format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 
-    let mut later = (*c.borrow_mut().as_mut().unwrap()).later();
+    let mut later = { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.later(); __result };
     let mut later = Rc::new(RefCell::new(GoFuncValue::go_func_value(&later)));
     { let __f: Rc<dyn Fn() -> ()> = later.borrow().as_ref().unwrap().clone(); (__f)() };
     println!("{} {}", format!("{}", "closure over receiver".to_string()), format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 
-    (*c.borrow_mut().as_mut().unwrap()).deferred();
+    { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.deferred(); __result };
     println!("{} {}", format!("{}", "defer over receiver".to_string()), format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 
     apply(Rc::new(RefCell::new(Some({ let __arg_value = { let __recv = c.clone(); Rc::new(move || { let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; unsafe { &mut *__recv_ptr }.inc() }) as Rc<dyn Fn() -> ()> }; __arg_value }))));
@@ -1871,7 +1871,7 @@ fn main() {
 
     let mut v: Rc<RefCell<Option<Counter>>> = Rc::new(RefCell::new(Some(Default::default())));
     let mut p = v.clone();
-    (*p.borrow_mut().as_mut().unwrap()).inc();
+    { let __recv = p.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     println!("{} {}", format!("{}", "address of variable".to_string()), format!("{}", (*(*v.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 
     (*v.borrow_mut().as_mut().unwrap()).inc();

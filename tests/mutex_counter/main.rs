@@ -883,7 +883,7 @@ impl Counter {
 fn main() {
     go_install_panic_exit();
     let mut counter = Rc::new(RefCell::new(Some(Counter { mu: GoMutex::new(), value: Rc::new(RefCell::new(Some(0))) })));
-    (*counter.borrow_mut().as_mut().unwrap()).increment();
-    (*counter.borrow_mut().as_mut().unwrap()).increment();
-    println!("{} {}", format!("{}", "Counter value:".to_string()), format!("{}", (*counter.borrow().as_ref().unwrap()).value()));
+    { let __recv = counter.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.increment(); __result };
+    { let __recv = counter.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.increment(); __result };
+    println!("{} {}", format!("{}", "Counter value:".to_string()), format!("{}", { let __recv = counter.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.value(); __result }));
 }

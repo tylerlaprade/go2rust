@@ -1189,6 +1189,6 @@ impl scanner {
 fn main() {
     go_install_panic_exit();
     let mut s = Rc::new(RefCell::new(Some(scanner { nl_pos: Rc::new(RefCell::new(Some(Pos(Rc::new(RefCell::new(Some(7 as i64))))))), ..Default::default() })));
-    let (mut p, mut t, mut l) = (*s.borrow().as_ref().unwrap()).scan();
+    let (mut p, mut t, mut l) = { let __recv = s.clone(); let __recv_ptr: *const scanner = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const scanner }; let __result = unsafe { &*__recv_ptr }.scan(); __result };
     println!("{} {} {}", format!("{}", (*Rc::new(RefCell::new(Some((*(*p.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap())), format!("{}", t), format!("{}", { let __v = (*l.borrow().as_ref().unwrap()).clone(); __v }));
 }

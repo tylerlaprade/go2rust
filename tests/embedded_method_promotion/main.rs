@@ -1145,8 +1145,8 @@ fn main() {
         __owner
     };
 
-    (*svcPtr.borrow().as_ref().unwrap()).log(Rc::new(RefCell::new(Some("Pointer service".to_string()))));
-    (*svcPtr.borrow_mut().as_mut().unwrap()).increment();
+    { let __recv = svcPtr.clone(); let __recv_ptr: *const Service = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Service }; let __result = unsafe { &*__recv_ptr }.log(Rc::new(RefCell::new(Some("Pointer service".to_string())))); __result };
+    { let __recv = svcPtr.clone(); let __recv_ptr: *mut Service = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Service }; let __result = unsafe { &mut *__recv_ptr }.increment(); __result };
     print!("Pointer service counter: {}\n", (*(*svcPtr.borrow().as_ref().unwrap()).counter.borrow().as_ref().unwrap()).value());
 
         // Test multi-level embedding

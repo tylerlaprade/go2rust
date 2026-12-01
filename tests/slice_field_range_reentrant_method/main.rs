@@ -874,5 +874,5 @@ impl holder {
 fn main() {
     go_install_panic_exit();
     let mut h = Rc::new(RefCell::new(Some(holder { values: Rc::new(RefCell::new(Some(vec!["a".to_string(), "b".to_string()]))), ..Default::default() })));
-    println!("{}", format!("{}", (*h.borrow().as_ref().unwrap()).count_with_check()));
+    println!("{}", format!("{}", { let __recv = h.clone(); let __recv_ptr: *const holder = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const holder }; let __result = unsafe { &*__recv_ptr }.count_with_check(); __result }));
 }

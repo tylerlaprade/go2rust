@@ -1031,8 +1031,8 @@ fn main() {
         go_register_embedded_owner(__embedded_key, __owner.clone());
         __owner
     };
-    (*s.borrow_mut().as_mut().unwrap()).deposit(Rc::new(RefCell::new(Some(100.0))));
-    (*s.borrow_mut().as_mut().unwrap()).add_interest();
+    { let __recv = s.clone(); let __recv_ptr: *mut Savings = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Savings }; let __result = unsafe { &mut *__recv_ptr }.deposit(Rc::new(RefCell::new(Some(100.0)))); __result };
+    { let __recv = s.clone(); let __recv_ptr: *mut Savings = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Savings }; let __result = unsafe { &mut *__recv_ptr }.add_interest(); __result };
     println!("{} {} {}", format!("{}", (*(*(*s.borrow().as_ref().unwrap()).basic.borrow().as_ref().unwrap()).id.borrow().as_ref().unwrap()).clone()), { let __text = go_float_string(((*(*(*s.borrow().as_ref().unwrap()).basic.borrow().as_ref().unwrap()).balance.borrow().as_ref().unwrap())) as f64, false); __text }, format!("{}", format_slice_values(&(*(*(*s.borrow().as_ref().unwrap()).basic.borrow().as_ref().unwrap()).history.borrow().as_ref().unwrap()).clone())));
     let mut p = {
         let __owner = Rc::new(RefCell::new(Some(Premium { savings: {
@@ -1047,7 +1047,7 @@ fn main() {
         go_register_embedded_owner(__embedded_key, __owner.clone());
         __owner
     };
-    (*p.borrow_mut().as_mut().unwrap()).deposit(Rc::new(RefCell::new(Some(50.0))));
-    (*p.borrow_mut().as_mut().unwrap()).reward();
+    { let __recv = p.clone(); let __recv_ptr: *mut Premium = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Premium }; let __result = unsafe { &mut *__recv_ptr }.deposit(Rc::new(RefCell::new(Some(50.0)))); __result };
+    { let __recv = p.clone(); let __recv_ptr: *mut Premium = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Premium }; let __result = unsafe { &mut *__recv_ptr }.reward(); __result };
     print!("{} {:.2} {}\n", (*(*(*p.borrow().as_ref().unwrap()).savings.borrow().as_ref().unwrap().basic.borrow().as_ref().unwrap()).id.borrow().as_ref().unwrap()).clone(), (*(*(*p.borrow().as_ref().unwrap()).savings.borrow().as_ref().unwrap().basic.borrow().as_ref().unwrap()).balance.borrow().as_ref().unwrap()), format_slice_values(&(*(*(*p.borrow().as_ref().unwrap()).savings.borrow().as_ref().unwrap().basic.borrow().as_ref().unwrap()).history.borrow().as_ref().unwrap()).clone()));
 }

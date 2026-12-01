@@ -1012,11 +1012,11 @@ fn main() {
     { let new_val = true; *(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(2) as usize].clone()[(3) as usize].clone().alive.borrow_mut() = Some(new_val); };
     let mut i = Rc::new(RefCell::new(Some(0i64)));
     while (*i.borrow().as_ref().unwrap()) < 3 {
-        { let __range_holder = (*b.borrow().as_ref().unwrap()).render().clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for line in __range_values.iter() {
+        { let __range_holder = { let __recv = b.clone(); let __recv_ptr: *const Board = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Board }; let __result = unsafe { &*__recv_ptr }.render(); __result }.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for line in __range_values.iter() {
         println!("{}", format!("{}", line));
     } }
         println!();
-        { let new_val = (*b.borrow().as_ref().unwrap()).step().clone(); b = new_val; };
+        { let new_val = { let __recv = b.clone(); let __recv_ptr: *const Board = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Board }; let __result = unsafe { &*__recv_ptr }.step(); __result }.clone(); b = new_val; };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{} {}", format!("{}", (*(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(1) as usize].clone()[(2) as usize].clone().age.borrow().as_ref().unwrap())), format!("{}", (*(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(2) as usize].clone()[(2) as usize].clone().age.borrow().as_ref().unwrap())));

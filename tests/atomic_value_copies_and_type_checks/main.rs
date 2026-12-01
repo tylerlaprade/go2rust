@@ -1228,7 +1228,7 @@ fn main() {
     let mut b = Rc::new(RefCell::new(Some(r#box { v: Rc::new(RefCell::new(Some(Default::default()))) })));
     (*(*b.borrow().as_ref().unwrap()).v.borrow_mut().as_mut().unwrap()).store(Rc::new(RefCell::new(Some(Box::new(2i64) as Box<dyn Any>))));
     let mut p = (*b.borrow().as_ref().unwrap()).v.clone();
-    (*p.borrow_mut().as_mut().unwrap()).store(Rc::new(RefCell::new(Some(Box::new(3i64) as Box<dyn Any>))));
+    { let __recv = p.clone(); let __recv_ptr: *mut atomic_Value = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut atomic_Value }; let __result = unsafe { &mut *__recv_ptr }.store(Rc::new(RefCell::new(Some(Box::new(3i64) as Box<dyn Any>)))); __result };
     println!("{}", format!("{}", match (go_any_handle_copy(&(*(*b.borrow().as_ref().unwrap()).v.borrow_mut().as_mut().unwrap()).load())).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     let mut e: Rc<RefCell<Option<atomic_Value>>> = Rc::new(RefCell::new(Some(Default::default())));
     let e_closure_clone = e.clone(); r#try(Rc::new(RefCell::new(Some("empty".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
