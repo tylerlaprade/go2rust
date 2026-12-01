@@ -16918,6 +16918,10 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			writeBinaryWithLeftOperandFirst(out, e, ctx)
 			return
 		}
+		if binaryComparisonNeedsCallsFirst(e) {
+			writeBinaryComparisonWithCallsFirst(out, e, ctx)
+			return
+		}
 		if writeFoldedConstantComparisonOrShift(out, e) {
 			return
 		}
@@ -22677,6 +22681,13 @@ func writeNamedStringUnderlyingClone(out *strings.Builder, arg ast.Expr, named *
 	} else if isExpressionResultBare(arg) {
 		TranspileExpression(out, arg)
 		out.WriteString(".0")
+	} else if star, ok := unwrapParens(arg).(*ast.StarExpr); ok && derefReadsPointerHandleCell(star) {
+		// *p: the cell p's handle holds the newtype, which the deref
+		// itself would read out of it (#552).
+		out.WriteString("(*")
+		writePointerHandleExpression(out, star.X)
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()).0")
 	} else {
 		out.WriteString("(*")
 		TranspileExpressionContext(out, arg, LValue)
@@ -22685,6 +22696,22 @@ func writeNamedStringUnderlyingClone(out *strings.Builder, arg ast.Expr, named *
 	}
 	WriteBorrowMethod(out, false)
 	out.WriteString(".as_ref().unwrap()).clone()")
+}
+
+// derefReadsPointerHandleCell reports whether *p reads the cell of a
+// plain pointer handle: p is no slice, array or GoPtr element pointer,
+// whose pointee is reached another way.
+func derefReadsPointerHandleCell(star *ast.StarExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsPointer(star.X) {
+		return false
+	}
+	if ident, ok := unwrapParens(star.X).(*ast.Ident); ok {
+		if isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name) || isGoPtrIdent(ident) || isCurrentReceiverIdent(ident) {
+			return false
+		}
+	}
+	return !goPtrAddressExpressionPreferred(star.X)
 }
 
 func namedStringConversionSourceIsBareValue(arg ast.Expr) bool {
@@ -25049,6 +25076,13 @@ func pointerAssertionPointeeRustType(star *ast.StarExpr) string {
 		return aliasElem
 	}
 	if ident, ok := star.X.(*ast.Ident); ok {
+		// *int is a pointer to i64: a basic type's Go name is not its
+		// Rust name.
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			if basic, ok := types.Unalias(typeInfo.GetType(star.X)).(*types.Basic); ok {
+				return goTypesTypeToRust(basic)
+			}
+		}
 		return RustTypeNameForUse(ident.Name)
 	}
 	return goTypeToRustBase(star.X)
