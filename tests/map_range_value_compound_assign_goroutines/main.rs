@@ -942,7 +942,7 @@ fn main() {
     for (_, v) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         wg.add(1);
-        let mu_thread = mu.clone(); let mut total_thread = total.clone(); let v_thread = Arc::new(Mutex::new(Some((*v.lock().unwrap().as_ref().unwrap()).clone()))); let wg_thread = wg.clone(); std::thread::spawn(move || {
+        let mu_thread = mu.clone(); let mut total_thread = total.clone(); let v_thread = v.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();

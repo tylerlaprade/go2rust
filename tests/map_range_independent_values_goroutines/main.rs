@@ -1223,6 +1223,25 @@ fn main() {
         { let new_val = 5; *v.lock().unwrap() = Some(new_val); };
         println!("{} {} {}", format!("{}", "int".to_string()), format!("{}", (*v.lock().unwrap().as_mut().unwrap())), format!("{}", { let __map = { let __map_holder = numbers.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     }
+    for (_, v) in { let __range_holder = numbers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
+        let mut p = v.clone();
+        let mut ready = GoChannel::<bool>::new();
+        let mut got = GoChannel::<i64>::new();
+        let got_thread = got.clone(); let ready_thread = ready.clone(); let v_thread = v.clone(); std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        ready_thread.recv().unwrap_or_default();;
+        got_thread.send(v_thread.lock().unwrap().as_ref().unwrap().clone());;;
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
+        { let new_val = 2; *p.lock().unwrap() = Some(new_val); };
+        ready.send(true);
+        println!("{} {} {}", format!("{}", "captured".to_string()), format!("{}", got.recv().unwrap_or_default()), format!("{}", { let __map = { let __map_holder = numbers.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    }
     let mut sum = Arc::new(Mutex::new(Some(0i64)));
     let mut max = Arc::new(Mutex::new(Some(0i64)));
     for (_, v) in { let __range_holder = numbers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {

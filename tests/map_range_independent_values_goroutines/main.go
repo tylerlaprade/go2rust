@@ -17,6 +17,18 @@ func main() {
 		v = 5
 		fmt.Println("int", v, numbers["a"])
 	}
+	for _, v := range numbers {
+		p := &v
+		ready := make(chan bool)
+		got := make(chan int)
+		go func() {
+			<-ready
+			got <- v
+		}()
+		*p = 2
+		ready <- true
+		fmt.Println("captured", <-got, numbers["a"])
+	}
 	sum := 0
 	max := 0
 	for _, v := range numbers {

@@ -9268,6 +9268,12 @@ func writeMapRangeValueIterationCopy(out *strings.Builder, valueType types.Type,
 	WriteWrapperSuffix(out)
 	out.WriteString(";\n")
 
+	// A goroutine in this iteration must share the newly allocated cell with
+	// pointers to the same Go variable. Only reused loop cells need snapshots.
+	if ti := GetTypeInfo(); ti != nil && ti.info != nil {
+		delete(loopVariableObjects, ti.info.Defs[ident])
+	}
+
 	// The pattern binding above is a range value (and was registered as a
 	// bare binding), but the shadow is an ordinary wrapped Go variable. Keep
 	// VarTable in sync so assignment lowering writes through the fresh cell
