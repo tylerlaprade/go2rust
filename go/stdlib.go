@@ -7645,8 +7645,15 @@ func writeEvaluatedPointedArrayLength(out *strings.Builder, star *ast.StarExpr) 
 // its type's length. Only a variable, field or element: anything else may
 // have effects to keep.
 func writeNamedArrayLen(out *strings.Builder, expr ast.Expr) bool {
-	switch unwrapParens(expr).(type) {
+	// len of an array is a constant, and its operand isn't evaluated, when
+	// it has no call or receive: len(v.(grid)) doesn't assert (#566).
+	evaluate := false
+	switch e := unwrapParens(expr).(type) {
 	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
+	case *ast.TypeAssertExpr:
+		// With a call, f().(grid) runs, and may panic, before its
+		// length is taken.
+		evaluate = len(effectfulOperations(e.X)) > 0
 	default:
 		return false
 	}
@@ -7662,8 +7669,16 @@ func writeNamedArrayLen(out *strings.Builder, expr ast.Expr) bool {
 	if !ok {
 		return false
 	}
+	if evaluate {
+		out.WriteString("{ let _ = ")
+		TranspileExpression(out, expr)
+		out.WriteString("; ")
+	}
 	out.WriteString(strconv.FormatInt(array.Len(), 10))
 	out.WriteString("usize")
+	if evaluate {
+		out.WriteString(" }")
+	}
 	return true
 }
 
