@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -3643,6 +3644,11 @@ func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedNa
 		out.WriteString(goAsAnyCall(goAsAnyQualifyingTraitByName(ifaceName), "(**self)", "&**self"))
 		out.WriteString("\n")
 		out.WriteString("    }\n")
+		if !delegateEquality {
+			out.WriteString("    fn __go_adapted(&self) -> Option<&dyn Any> {\n")
+			out.WriteString("        Some(self)\n")
+			out.WriteString("    }\n")
+		}
 	}
 	writeEmbeddedTraitObjectEq(out, ifaceName, embeddedName, delegateEquality)
 	for i := 0; i < embeddedIface.NumMethods(); i++ {
@@ -3678,12 +3684,27 @@ func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName st
 	out.WriteString(rustLocalInterfaceParamBare(embeddedName))
 	out.WriteString(") -> bool {\n")
 	if !delegateEquality {
-		out.WriteString("        let _ = other;\n")
-		out.WriteString("        panic!(\"interface equality for structurally adapted ")
-		out.WriteString(ifaceName)
-		out.WriteString(" as ")
-		out.WriteString(embeddedName)
-		out.WriteString("\")\n")
+		// Another value adapted from the same interface compares as a
+		// value of that interface. Any other value compares this one
+		// with its own equality, which reads this one's dynamic value
+		// through __go_as_any (#531). Two values adapted from two other
+		// interfaces would ask each other back forever: that stops.
+		adapted := "other.__go_adapted()"
+		if qualifier := goAsAnyQualifyingTraitByName(embeddedName); qualifier != "" {
+			adapted = qualifier + "::__go_adapted(other)"
+		}
+		out.WriteString("        if let Some(__other) = " + adapted + ".and_then(|__adapted| __adapted.downcast_ref::<" + rustLocalInterfaceTraitObject(ifaceName) + ">()) {\n")
+		out.WriteString("            return (**self).__go_eq_" + traitMethodSuffix(ifaceName) + "(__other.as_ref());\n")
+		out.WriteString("        }\n")
+		out.WriteString("        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }\n")
+		out.WriteString("        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);\n")
+		out.WriteString("        if COMPARING.with(|__comparing| __comparing.borrow().contains(&(__pair.1, __pair.0))) {\n")
+		out.WriteString("            panic!(\"interface equality between values adapted to " + embeddedName + " from two other interfaces\");\n")
+		out.WriteString("        }\n")
+		out.WriteString("        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));\n")
+		out.WriteString("        let __eq = other.__go_eq_" + traitSnake + "(self);\n")
+		out.WriteString("        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });\n")
+		out.WriteString("        __eq\n")
 		out.WriteString("    }\n")
 		return
 	}
@@ -6789,6 +6810,11 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		if len(embeddedTraits) == 0 {
 			out.WriteString("    fn __go_as_any(&self) -> &dyn Any;\n")
 			writeGoPrintTraitMethod(out)
+			if interfaceTraitIsStructuralAdapterRoot(rustTypeName) {
+				// A value adapted to this trait from another interface
+				// says which, so two of them compare as that one (#531).
+				out.WriteString("    fn __go_adapted(&self) -> Option<&dyn Any> { None }\n")
+			}
 		}
 		out.WriteString("    fn __go_eq_")
 		out.WriteString(traitSnake)
@@ -11422,4 +11448,45 @@ func structDisplayFieldFloatKind(fieldType ast.Expr) int {
 		return 32
 	}
 	return 0
+}
+
+// interfaceTraitIsStructuralAdapterRoot reports whether root, the trait of a
+// local interface that embeds none, is a root of a trait a structural
+// adapter implements: writeAssignableInterfaceObjectAdapters adapts the box
+// of an interface to a package-level interface it is assignable to without
+// embedding it, and the adapter says so through root's __go_adapted (#531).
+func interfaceTraitIsStructuralAdapterRoot(root string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return false
+	}
+	var sources []*types.Named
+	for _, def := range typeInfo.info.Defs {
+		typeName, ok := def.(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg {
+			continue
+		}
+		if named, ok := typeName.Type().(*types.Named); ok && types.IsInterface(named) {
+			sources = append(sources, named)
+		}
+	}
+	scope := typeInfo.pkg.Scope()
+	for _, name := range scope.Names() {
+		targetNamed, targetIface := localInterfaceNamedTypeByName(name)
+		if targetNamed == nil || targetIface == nil || targetIface.NumMethods() == 0 {
+			continue
+		}
+		roots := goAsAnyDeclaringTraits(name, targetIface)
+		if !slices.Contains(roots, root) {
+			continue
+		}
+		for _, source := range sources {
+			sourceName := source.Obj().Name()
+			if sourceName == name || !types.AssignableTo(source, targetNamed) || localInterfaceCanRustTraitUpcast(sourceName, name) {
+				continue
+			}
+			return true
+		}
+	}
+	return false
 }

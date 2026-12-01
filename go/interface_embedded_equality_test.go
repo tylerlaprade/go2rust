@@ -99,3 +99,46 @@ func main() {
 		t.Fatalf("the operands' cells are borrowed after both are evaluated:\n%s", rust)
 	}
 }
+
+// An Inner holding a Wide, which has Inner's methods without embedding it,
+// compares as the Wide it holds: with another Inner holding a Wide through
+// Wide's equality, and with any other value through that value's equality
+// (#531).
+func TestStructurallyAdaptedInterfaceValuesCompare(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Inner interface{ A() string }
+
+type Wide interface {
+	A() string
+	W() string
+}
+
+type v struct{}
+
+func (v) A() string { return "a" }
+func (v) W() string { return "w" }
+
+func main() {
+	var w Wide = v{}
+	var i Inner = w
+	var j Inner = v{}
+	fmt.Println(i == j)
+}
+`)
+	for _, want := range []string{
+		"fn __go_adapted(&self) -> Option<&dyn Any> { None }",
+		"fn __go_adapted(&self) -> Option<&dyn Any> {\n        Some(self)",
+		"if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide>>()) {\n            return (**self).__go_eq_wide(__other.as_ref());",
+		"let __eq = other.__go_eq_inner(self);",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, "interface equality for structurally adapted") {
+		t.Fatalf("the adapter compares instead of panicking:\n%s", rust)
+	}
+}

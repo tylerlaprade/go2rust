@@ -86,6 +86,16 @@ func main() {
 	again := Outer(v{5})
 	fmt.Println(again == Inner(again), Inner(again) == again)
 
+	// An Inner holding a Wide compares as the Wide it holds, with another
+	// Inner and with a Wide (#531).
+	var wideOne Wide = v{1}
+	var innerOfWide Inner = wideOne
+	var innerOfV Inner = v{1}
+	var otherWide Wide = v{1}
+	var innerOfOther Inner = otherWide
+	fmt.Println(innerOfWide == innerOfV, innerOfV == innerOfWide, innerOfWide == f, innerOfWide == innerOfOther)
+	fmt.Println(wideOne == innerOfWide, innerOfWide == wideOne, w == innerOfWide)
+
 	var nilOuter Outer
 	var nilInner Inner
 	fmt.Println(nilOuter == nilInner, nilOuter == e, e == nilOuter)
