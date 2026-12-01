@@ -291,6 +291,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Boxed error values asserted back to `error` | ✅ |
 | └ Wrapped `error` arguments and sentinel comparisons | ✅ |
 | └ Concrete values implementing `error` passed to `error` parameters | ✅ |
+| └ Conversions and calls giving a type that implements `error`, passed to another package's, a method's or a function value's `error` parameter | ✅ |
 | └ Package-qualified stdlib concrete error variables passed to `error` parameters | ✅ |
 | └ `Error()` calls on wrapped `error` interface values and fields | ✅ |
 | └ Error selector fields returned through `error` results | ✅ |

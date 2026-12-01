@@ -876,6 +876,10 @@ run_xfail_test() {
     run_test "tests/break_loop_inside_switch"
 }
 
+@test "buffered_channel_blocked_send_admitted" {
+    run_test "tests/buffered_channel_blocked_send_admitted"
+}
+
 @test "bufio_reads_files" {
     run_test "tests/bufio_reads_files"
 }
@@ -1178,6 +1182,10 @@ run_xfail_test() {
 
 @test "concrete_error_call_argument" {
     run_test "tests/concrete_error_call_argument"
+}
+
+@test "concrete_errors_for_error_parameters" {
+    run_test "tests/concrete_errors_for_error_parameters"
 }
 
 @test "concrete_reassigned_to_interface_var" {
