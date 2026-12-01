@@ -62,7 +62,9 @@ func TestFmtStringerSwitchAndAssertionMatchStringMethodTypes(t *testing.T) {
 	for _, want := range []string{
 		"_ts_val.and_then(|__v| __v.downcast_ref::<fmt_Stringer>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<",
 		"else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) }",
-		"else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) }",
+		// Counter's String has a pointer receiver, so a *Counter's text
+		// is its __go_pointer_text, not Counter's Display (#467).
+		"else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_text_cell(typed_val.clone(), Counter::__go_pointer_text)) }",
 		// A value receiver's String makes *Celsius a Stringer too.
 		"else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) }",
 		`Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val)))`,

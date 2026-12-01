@@ -51,6 +51,10 @@ func writePointerWrapperGoPrintMethod(out *strings.Builder, typeName string) {
 func pointerWrapperPointeePrint(typeName string) (string, bool) {
 	// T's Display calls Error() or String() when T or *T has one; Go calls
 	// the same method through the pointer.
+	if namedTypeStringIsPointerOnly(typeName) {
+		// T's Display prints its value; *T prints through String (#467).
+		return "__v.__go_pointer_text()", true
+	}
 	if IsErrorImplType(typeName) || namedTypeHasGoStringMethod(typeName) {
 		return "format!(\"{}\", __v)", true
 	}

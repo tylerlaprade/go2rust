@@ -118,11 +118,15 @@ func main() {
 // Go prints a pointer through its String or Error method wherever the pointer
 // sits, so such a pointer has no top-level and nested forms.
 func TestBoxedPointerWithATextMethodPrintsThroughTheMethod(t *testing.T) {
-	for name, method := range map[string]string{
-		"value receiver String":   "func (s Status) String() string { return \"s\" }",
-		"pointer receiver String": "func (s *Status) String() string { return \"s\" }",
-		"value receiver Error":    "func (s Status) Error() string { return \"s\" }",
+	// A String with a pointer receiver isn't Status's own, whose Display
+	// prints its fields, so the pointer prints through __go_pointer_text
+	// (#467).
+	for name, c := range map[string]struct{ method, text string }{
+		"value receiver String":   {"func (s Status) String() string { return \"s\" }", `format!("{}", __pointee)`},
+		"pointer receiver String": {"func (s *Status) String() string { return \"s\" }", "__pointee.__go_pointer_text()"},
+		"value receiver Error":    {"func (s Status) Error() string { return \"s\" }", `format!("{}", __pointee)`},
 	} {
+		method := c.method
 		t.Run(name, func(t *testing.T) {
 			rust := transpileTypedRegression(t, `package main
 
@@ -138,7 +142,7 @@ func main() {
 	show(&Status{1})
 }
 `)
-			want := "value.downcast_ref::<Rc<RefCell<Option<Status>>>>() {\n        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!(\"{}\", __pointee), None => \"<nil>\".to_string() }"
+			want := "value.downcast_ref::<Rc<RefCell<Option<Status>>>>() {\n        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => " + c.text + ", None => \"<nil>\".to_string() }"
 			if !strings.Contains(rust, want) {
 				t.Fatalf("missing %q in:\n%s", want, rust)
 			}
@@ -269,7 +273,9 @@ func main() {
 	fmt.Printf("%s => %g\n", n, 1.5)
 }
 `)
-	want := `Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string()`
+	// Num's String has a pointer receiver, so the pointee's text is
+	// __go_pointer_text, not Num's Display (#467).
+	want := `Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string()`
 	if !strings.Contains(rust, want) {
 		t.Fatalf("missing the pointee format arm %q:\n%s", want, rust)
 	}

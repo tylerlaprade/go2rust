@@ -4232,6 +4232,14 @@ run_xfail_test() {
     run_test "tests/pointer_field_handle_assignment"
 }
 
+@test "pointer_field_prints_through_its_method" {
+    run_test "tests/pointer_field_prints_through_its_method"
+}
+
+@test "pointer_field_prints_through_its_method_goroutines" {
+    run_test "tests/pointer_field_prints_through_its_method_goroutines"
+}
+
 @test "pointer_method_reads_receiver_again" {
     run_test "tests/pointer_method_reads_receiver_again"
 }
@@ -4246,6 +4254,22 @@ run_xfail_test() {
 
 @test "pointer_nil_rebinds" {
     run_test "tests/pointer_nil_rebinds"
+}
+
+@test "pointer_only_string_from_dependency" {
+    run_test "tests/pointer_only_string_from_dependency"
+}
+
+@test "pointer_only_string_from_dependency_goroutines" {
+    run_test "tests/pointer_only_string_from_dependency_goroutines"
+}
+
+@test "pointer_only_string_in_collections" {
+    run_test "tests/pointer_only_string_in_collections"
+}
+
+@test "pointer_only_string_in_collections_goroutines" {
+    run_test "tests/pointer_only_string_in_collections_goroutines"
 }
 
 @test "pointer_package_global" {
@@ -6214,6 +6238,14 @@ run_xfail_test() {
 
 @test "url_parsing" {
     run_test "tests/url_parsing"
+}
+
+@test "value_prints_without_pointer_string" {
+    run_test "tests/value_prints_without_pointer_string"
+}
+
+@test "value_prints_without_pointer_string_goroutines" {
+    run_test "tests/value_prints_without_pointer_string_goroutines"
 }
 
 @test "values_basic" {

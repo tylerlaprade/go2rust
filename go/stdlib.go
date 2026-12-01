@@ -998,6 +998,28 @@ func writeMapDisplayForType(out *strings.Builder, mapType types.Type, writeHandl
 	NeedFormatMap()
 	TrackImport("Display")
 	TrackImport("Ord")
+	if m, ok := types.Unalias(mapType).Underlying().(*types.Map); ok {
+		if ptr, ok := types.Unalias(m.Elem()).(*types.Pointer); ok && !isConcreteGoErrorValue(ptr) {
+			if textFn, ok := pointerOnlyStringTextFn(ptr); ok {
+				// A map of pointers whose element type's String has a
+				// pointer receiver: each value prints through String,
+				// from a copy of the pointee, though the element's
+				// Display prints its value (#467). The entries are copied
+				// out first, as format_map copies them.
+				// The handle is bound first, by reference: a package-level
+				// map's is a clone, which the guard can't outlive, and a
+				// field's is a place, which can't be moved out of.
+				out.WriteString("{ let __map_items: Option<Vec<(_, _)>> = { let __map_holder = &(")
+				writeHandle()
+				out.WriteString("); let __map_guard = __map_holder")
+				WriteBorrowMethod(out, false)
+				out.WriteString("; __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!(\"map[{}]\", __items.iter().map(|(__k, __v)| { let __value = (*__v")
+				WriteBorrowMethod(out, false)
+				out.WriteString(").clone(); format!(\"{}:{}\", go_display_value(__k), match __value.as_ref() { Some(__val) => " + textFn + "(__val), None => \"<nil>\".to_string() }) }).collect::<Vec<_>>().join(\" \")), None => \"map[]\".to_string() } }")
+				return
+			}
+		}
+	}
 	if mapValuesAreSlices(mapType) {
 		// A nil slice value prints as [].
 		out.WriteString("format_map_nil(&")
@@ -1041,6 +1063,15 @@ func mapDisplayHasOwnForm(mapType types.Type) bool {
 	}
 	if mapValuesAreAnySlices(mapType) {
 		return true
+	}
+	// A map of pointers whose type's String has a pointer receiver prints
+	// each value through String, which format_map's Display doesn't (#467).
+	if m, ok := types.Unalias(mapType).Underlying().(*types.Map); ok {
+		if ptr, ok := types.Unalias(m.Elem()).(*types.Pointer); ok && !isConcreteGoErrorValue(ptr) {
+			if _, ok := pointerOnlyStringTextFn(ptr); ok {
+				return true
+			}
+		}
 	}
 	if m, ok := types.Unalias(mapType).Underlying().(*types.Map); ok {
 		if slice, ok := types.Unalias(m.Elem()).Underlying().(*types.Slice); ok {
@@ -1253,6 +1284,15 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 				return
 			}
 			if isPointerType(elemType) {
+				if ptr, ok := types.Unalias(elemType).(*types.Pointer); ok && typeHasGoStringMethod(elemType) && !isConcreteGoErrorValue(elemType) {
+					if textFn, ok := pointerOnlyStringTextFn(ptr); ok {
+						// T's Display prints its value; *T prints
+						// through String (#467).
+						NeedFormatSliceWrappedStringer()
+						writeFormatSliceCallWith(out, arg, "format_slice_wrapped_text", "format_slice_wrapped_text_values", textFn)
+						return
+					}
+				}
 				if typeHasGoStringMethod(elemType) {
 					NeedFormatSliceWrappedStringer()
 					writeFormatSliceCall(out, arg, "format_slice_wrapped_stringer", "format_slice_wrapped_stringer_values")
@@ -1329,7 +1369,13 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 					TranspileExpression(out, arg)
 				}
 				WriteBorrowMethod(out, false)
-				out.WriteString(").clone(); __pointee } { Some(__value) => format!(\"" + pointerPrintFormat(ptr) + "\", __value), None => \"<nil>\".to_string() }; __text }")
+				text := "format!(\"" + pointerPrintFormat(ptr) + "\", __value)"
+				if typeStringIsPointerOnly(ptr.Elem()) && !isConcreteGoErrorValue(ptr) {
+					// T's Display prints its value; *T prints through
+					// String (#467).
+					text = "__value.__go_pointer_text()"
+				}
+				out.WriteString(").clone(); __pointee } { Some(__value) => " + text + ", None => \"<nil>\".to_string() }; __text }")
 				return
 			}
 		}
@@ -1467,15 +1513,21 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 	TranspileExpression(out, arg)
 }
 
-// writeScalarPointerTextPrintArg prints a pointer to a defined scalar whose
-// method set has String or Error, given to fmt itself, through the method,
-// as format_any prints it from an interface (#540).
+// writeScalarPointerTextPrintArg prints a pointer to a defined scalar or a
+// named collection whose method set has String or Error, given to fmt
+// itself, through the method, as format_any prints it from an interface
+// (#540, #467).
 func writeScalarPointerTextPrintArg(out *strings.Builder, arg ast.Expr, argType types.Type) bool {
 	ptr, ok := types.Unalias(argType).(*types.Pointer)
 	if !ok {
 		return false
 	}
 	arm, ok := anyFormatScalarPointerArm(ptr)
+	if !ok && anyFormatTypeIsLocalNamedCollection(ptr.Elem()) {
+		// A pointer to a named slice, array or map with String or Error
+		// prints through it too (#467).
+		arm, ok = anyFormatArmForType(ptr)
+	}
 	if !ok || !arm.text {
 		return false
 	}
@@ -3123,9 +3175,20 @@ func writeMapWithArrayKeysDisplayOf(out *strings.Builder, mapType types.Type, wr
 		WriteBorrowMethod(out, false)
 		out.WriteString("; __value_guard.as_ref().map(|__value| format_any_nested(__value.as_ref())).unwrap_or_else(|| \"<nil>\".to_string()) } None => \"<nil>\".to_string() }; ")
 	} else {
+		// A pointer whose element type's String has a pointer receiver
+		// prints through String, which the element's Display doesn't call
+		// (#467).
+		valueText := "go_display_value(__value)"
+		if m, ok := types.Unalias(mapType).Underlying().(*types.Map); ok {
+			if ptr, ok := types.Unalias(m.Elem()).(*types.Pointer); ok && !isConcreteGoErrorValue(ptr) {
+				if textFn, ok := pointerOnlyStringTextFn(ptr); ok {
+					valueText = textFn + "(__value)"
+				}
+			}
+		}
 		out.WriteString("let __value_copy = { let __value_guard = __value")
 		WriteBorrowMethod(out, false)
-		out.WriteString("; __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| go_display_value(__value)).unwrap_or_else(|| \"<nil>\".to_string()); ")
+		out.WriteString("; __value_guard.as_ref().cloned() }; let __value_text = __value_copy.as_ref().map(|__value| " + valueText + ").unwrap_or_else(|| \"<nil>\".to_string()); ")
 	}
 	out.WriteString("format!(\"{}:{}\", " + mapArrayKeyText(mapType, "__key") + ", __value_text) }).collect::<Vec<_>>().join(\" \")), None => \"map[]\".to_string() } }")
 }
@@ -3702,31 +3765,41 @@ func callReturnsSliceBySyntax(call *ast.CallExpr) bool {
 }
 
 func writeFormatSliceCall(out *strings.Builder, arg ast.Expr, wrappedHelper string, valuesHelper string) {
+	writeFormatSliceCallWith(out, arg, wrappedHelper, valuesHelper, "")
+}
+
+// writeFormatSliceCallWith is writeFormatSliceCall with one more argument
+// for the helper, when extra is not empty.
+func writeFormatSliceCallWith(out *strings.Builder, arg ast.Expr, wrappedHelper string, valuesHelper string, extra string) {
+	closing := ")"
+	if extra != "" {
+		closing = ", " + extra + ")"
+	}
 	if ident, ok := arg.(*ast.Ident); ok {
 		if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
 			out.WriteString(valuesHelper)
 			out.WriteString("(")
 			out.WriteString(RustIdentForUse(ident))
-			out.WriteString(")")
+			out.WriteString(closing)
 			return
 		}
 		out.WriteString(wrappedHelper)
 		out.WriteString("(&")
 		writeCollectionFormatHandleIdent(out, ident)
-		out.WriteString(")")
+		out.WriteString(closing)
 		return
 	}
 	if formatSliceArgumentIsBareValue(arg) {
 		out.WriteString(valuesHelper)
 		out.WriteString("(&")
 		TranspileExpression(out, arg)
-		out.WriteString(")")
+		out.WriteString(closing)
 		return
 	}
 	out.WriteString(wrappedHelper)
 	out.WriteString("(&")
 	TranspileExpression(out, arg)
-	out.WriteString(")")
+	out.WriteString(closing)
 }
 
 // writeSliceOfMapsPrintArg prints a slice of maps, []map[string]int, as fmt
@@ -8960,6 +9033,47 @@ where
 		if includeWrappedStringer {
 			out.WriteString(`
 
+// A slice of pointers whose element type's String has a pointer receiver:
+// each pointee prints as text gives it, from a copy (#467). The pointers
+// are copied out first, and the slice's lock released, since String can
+// read the slice again.
+fn format_slice_wrapped_text<T, C>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    T: Clone,
+{
+    let __elems: Option<std::vec::Vec<Arc<Mutex<Option<T>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    match __elems {
+        Some(s) => format_slice_wrapped_text_values(&s, text),
+        None => "[]".to_string(),
+    }
+}
+
+// A slice of slices of such pointers, [][]*T, row by row.
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[Arc<Mutex<Option<T>>>]>,
+    T: Clone,
+{
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Arc<Mutex<Option<T>>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    match __rows {
+        Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
+        None => "[]".to_string(),
+    }
+}
+
+fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<Mutex<Option<T>>>], text: fn(&T) -> String) -> String {
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let __pointee = (*v.lock().unwrap()).clone();
+        match __pointee.as_ref() {
+            Some(value) => text(value),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
 fn format_slice_wrapped_stringer<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
     C: AsRef<[Arc<Mutex<Option<T>>>]>,
@@ -9053,6 +9167,47 @@ where
 		}
 		if includeWrappedStringer {
 			out.WriteString(`
+
+// A slice of pointers whose element type's String has a pointer receiver:
+// each pointee prints as text gives it, from a copy (#467). The pointers
+// are copied out first, and the slice's lock released, since String can
+// read the slice again.
+fn format_slice_wrapped_text<T, C>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Clone,
+{
+    let __elems: Option<std::vec::Vec<Rc<RefCell<Option<T>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    match __elems {
+        Some(s) => format_slice_wrapped_text_values(&s, text),
+        None => "[]".to_string(),
+    }
+}
+
+// A slice of slices of such pointers, [][]*T, row by row.
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Rc<RefCell<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Inner]>,
+    Inner: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Clone,
+{
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Rc<RefCell<Option<T>>>>>> = { let guard = slice.borrow(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    match __rows {
+        Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
+        None => "[]".to_string(),
+    }
+}
+
+fn format_slice_wrapped_text_values<T: Clone>(slice: &[Rc<RefCell<Option<T>>>], text: fn(&T) -> String) -> String {
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let __pointee = (*v.borrow()).clone();
+        match __pointee.as_ref() {
+            Some(value) => text(value),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
+}
 
 fn format_slice_wrapped_stringer<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
 where
