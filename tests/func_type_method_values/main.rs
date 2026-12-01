@@ -195,16 +195,31 @@ impl Clone for Box<dyn Applier + Send + Sync> {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct server {
     pub handle: Handler,
+    pub name: Arc<Mutex<Option<String>>>,
 }
 
 impl server {
     pub fn __go_value_clone(&self) -> Self {
         let __go_clone_0_0 = { let __guard = self.handle.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
         Self {
             handle: __go_clone_0_0,
+            name: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for server {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(Mutex::new(None));
+        let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));
+        Self {
+            handle: __go_default_0_0,
+            name: __go_default_1_0,
         }
     }
 }
@@ -212,7 +227,8 @@ impl server {
 impl std::fmt::Display for server {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", "<func>");
-        write!(f, "{{{}}}", __go_fmt_0)
+        let __go_fmt_1 = format!("{}", (*self.name.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
 
@@ -328,7 +344,18 @@ fn main() {
         (__f)(
             Arc::new(Mutex::new(Some("Go".to_string())))
         )
-    }.lock().unwrap().as_ref().unwrap())), format!("{}", (*(*srv.lock().unwrap().as_ref().unwrap()).handle.serve(Arc::new(Mutex::new(Some("Go".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*run(Arc::new(Mutex::new({ let __func_value = (*serve.lock().unwrap()).clone(); __func_value })), Arc::new(Mutex::new(Some("Rust".to_string())))).lock().unwrap().as_ref().unwrap())));
+    }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = (*srv.lock().unwrap().as_ref().unwrap()).handle.clone(); let __result = __recv.serve(Arc::new(Mutex::new(Some("Go".to_string())))); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*run(Arc::new(Mutex::new({ let __func_value = (*serve.lock().unwrap()).clone(); __func_value })), Arc::new(Mutex::new(Some("Rust".to_string())))).lock().unwrap().as_ref().unwrap())));
+    let mut named = Arc::new(Mutex::new(Some(server { name: Arc::new(Mutex::new(Some("srv".to_string()))), ..Default::default() })));
+    let named_closure_clone = named.clone(); { let __func_lit_target = (*named_closure_clone.lock().unwrap().as_ref().unwrap()).handle.clone(); let new_val = { let named_closure_clone_closure_clone = named_closure_clone.clone(); Arc::new(move |s: Arc<Mutex<Option<String>>>| -> Arc<Mutex<Option<String>>> {
+        return Arc::new(Mutex::new(Some({
+            let mut __s = String::new();
+            __s.push_str(&format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+            __s.push_str(&format!("{}", "@".to_string()));
+            __s.push_str(&format!("{}", (*{ let __field = (*named_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));
+            __s
+        })));
+    }) as Arc<dyn Fn(Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> + Send + Sync> }; *__func_lit_target.lock().unwrap() = Some(new_val); };
+    println!("{}", format!("{}", (*{ let __recv = (*named.lock().unwrap().as_ref().unwrap()).handle.clone(); let __result = __recv.serve(Arc::new(Mutex::new(Some("req".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
     let mut ap: Arc<Mutex<Option<Box<dyn Applier + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(OpAsApplier(add.clone())) as Box<dyn Applier + Send + Sync>)));
     let mut applyIt = Arc::new(Mutex::new(Some({ let mut __recv = ({ let __v = (*ap.lock().unwrap().as_ref().unwrap()).clone(); __v }); Arc::new(move |__arg0: Arc<Mutex<Option<i64>>>, __arg1: Arc<Mutex<Option<i64>>>| -> i64 { let mut __recv = __recv.clone(); __recv.apply(__arg0, __arg1) }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> })));
     println!("{} {}", format!("{}", (*ap.lock().unwrap().as_ref().unwrap()).apply(Arc::new(Mutex::new(Some(2))), Arc::new(Mutex::new(Some(5))))), format!("{}", {

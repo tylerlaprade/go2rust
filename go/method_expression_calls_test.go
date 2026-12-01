@@ -50,7 +50,7 @@ func main() {
 	for _, want := range []string{
 		"{ let mut __recv = { let __func_value = ",
 		"let __recv = __arg0.clone(); let __result = __recv.twice(",
-		").op.twice(",
+		".op.clone(); let __result = __recv.twice(",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)

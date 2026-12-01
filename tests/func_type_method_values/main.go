@@ -20,7 +20,10 @@ func (h Handler) Serve(s string) string { return "<" + h(s) + ">" }
 
 type Applier interface{ Apply(a, b int) int }
 
-type server struct{ handle Handler }
+type server struct {
+	handle Handler
+	name   string
+}
 
 func run(f func(string) string, s string) string { return f(s) }
 
@@ -37,6 +40,10 @@ func main() {
 	serve := srv.handle.Serve
 	srv.handle = strings.ToLower
 	fmt.Println(serve("Go"), srv.handle.Serve("Go"), run(serve, "Rust"))
+	// A handler that reads its server runs with the server free.
+	named := &server{name: "srv"}
+	named.handle = func(s string) string { return s + "@" + named.name }
+	fmt.Println(named.handle.Serve("req"))
 
 	var ap Applier = add
 	applyIt := ap.Apply

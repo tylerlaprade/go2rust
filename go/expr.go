@@ -27461,9 +27461,13 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			if typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(fieldSel)) {
 				// srv.handle.Serve(s) with "type Handler func(string)
 				// string": Handler's methods are implemented for the
-				// field's cell (#592).
+				// field's cell (#592), which is taken out first, so no
+				// guard on srv is held while the method runs: the
+				// handler can read srv again.
+				out.WriteString("{ let __recv = ")
 				TranspileExpressionContext(out, fieldSel, LValue)
-				out.WriteString(".")
+				out.WriteString(".clone(); let __result = __recv.")
+				closeReceiverBlock = true
 			} else if isBareSyncFieldMethodCall && !isLocalSourceMappedSyncMutexFieldSelector(fieldSel) {
 				// sync fields are bare helper types, not wrapped fields.
 				TranspileExpression(out, fieldSel.X)
