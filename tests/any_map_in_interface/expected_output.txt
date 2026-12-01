@@ -1,0 +1,5 @@
+map[inner:map[b:1 c:two] list:[1 x] n:3.5]
+map[k:map[z:2]] map[k:map[z:2]]
+map[1:map[deep:true] 2:two]|map[1:map[deep:true] 2:two]
+map[b:9 c:two]
+map[]

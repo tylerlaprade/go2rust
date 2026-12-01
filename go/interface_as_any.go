@@ -98,7 +98,7 @@ func goAsAnyCall(qualifyingTrait string, methodRecv string, refRecv string) stri
 	if qualifyingTrait == "" {
 		return methodRecv + ".__go_as_any()"
 	}
-	return qualifyingTrait + "::__go_as_any(" + refRecv + ")"
+	return rustInterfaceTraitName(qualifyingTrait) + "::__go_as_any(" + refRecv + ")"
 }
 
 // localInterfaceSupportQualifyingTrait picks the qualifying trait for an

@@ -151,12 +151,12 @@ func classifyViaCallback(d decl) bool {
 		t.Fatalf("type switch on local interface parameter should not treat boxed trait objects as bare Any:\n%s", rust)
 	}
 	callbackRust := rust[callbackIndex:]
-	closureIndex := strings.Index(callbackRust, "Box::new(move |d:")
+	closureIndex := strings.Index(callbackRust, "::new(move |d:")
 	if closureIndex < 0 {
 		t.Fatalf("generated Rust did not contain callback closure:\n%s", rust)
 	}
 	closureRust := callbackRust[closureIndex:]
-	if closureEnd := strings.Index(closureRust, "}) as Box<dyn FnMut"); closureEnd >= 0 {
+	if closureEnd := strings.Index(closureRust, "}) as Rc<dyn Fn"); closureEnd >= 0 {
 		closureRust = closureRust[:closureEnd]
 	}
 	if !strings.Contains(closureRust, "let __any = __v.__go_as_any();") {
@@ -455,6 +455,7 @@ func has(err error) bool {
 		return false
 	}
 }
+
 `)
 
 	if strings.Contains(rust, "downcast_ref::<multiPtr>()") {
@@ -476,6 +477,31 @@ func has(err error) bool {
 	}
 	if !strings.Contains(rust, "None::<Box<dyn GoAnonymousInterface") {
 		t.Fatalf("anonymous interface type-switch binding should initialize unreachable cases with typed nil:\n%s", rust)
+	}
+}
+
+func TestErrorAssertionPointerCandidateKeepsOriginalHandle(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type pointerError struct{ code int }
+func (e *pointerError) Error() string { return "" }
+
+func text(v any, p *pointerError) string {
+	switch err := v.(type) {
+	case error:
+		*p = pointerError{code: 8}
+		return err.Error()
+	}
+	return ""
+}
+`)
+
+	if !strings.Contains(rust, "GoPointerError::new(typed_val.clone())") {
+		t.Fatalf("pointer error binding should retain the original pointer handle:\n%s", rust)
+	}
+	if strings.Contains(rust, "Rc::new(__typed_error.clone()) as Rc<dyn StdError>") ||
+		strings.Contains(rust, "Arc::new(__typed_error.clone()) as Arc<dyn StdError + Send + Sync>") {
+		t.Fatalf("pointer error binding should not snapshot the pointee:\n%s", rust)
 	}
 }
 
@@ -666,6 +692,28 @@ func rewrite(args []any) []any {
 	}
 	if !strings.Contains(rust, "let _ts_ref = &arg;") {
 		t.Fatalf("type switch on bare any range value should borrow the subject for downcasts:\n%s", rust)
+	}
+}
+
+func TestAnySliceRangeReadsEachElementAtIterationTime(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func visit(values []any) {
+	for i, value := range values {
+		if i == 0 {
+			values[1] = "updated"
+		}
+		_ = value
+	}
+}
+`)
+
+	if strings.Contains(rust, "__v.iter().map(|__e| go_any_clone(__e.as_ref()))") {
+		t.Fatalf("[]any range must not snapshot dynamic payloads before the loop:\n%s", rust)
+	}
+	if !strings.Contains(rust, "let __range_values = 0..__range_len") ||
+		!strings.Contains(rust, "go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref())") {
+		t.Fatalf("[]any range should reread the current backing-array element for each iteration:\n%s", rust)
 	}
 }
 
@@ -1268,8 +1316,8 @@ func wait(files []string) {
 		strings.Contains(rust, ".add((*files.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0))") {
 		t.Fatalf("sync.WaitGroup.Add should not pass len() as usize:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".add((*files.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0) as i64)") &&
-		!strings.Contains(rust, ".add((*files.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0) as i64)") {
+	if !strings.Contains(rust, ".add(({ let __len = (*files.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)") &&
+		!strings.Contains(rust, ".add(({ let __len = (*files.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)") {
 		t.Fatalf("sync.WaitGroup.Add should cast len() to Go int:\n%s", rust)
 	}
 }
@@ -1601,8 +1649,8 @@ func search(a []int) int {
 		strings.Contains(rust, "let (mut i, mut j) = (Arc::new(Mutex::new(Some(0))), (*a.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0));") {
 		t.Fatalf("multi-name short declaration should not leave len as bare usize:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Rc::new(RefCell::new(Some((*a.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0) as i64)))") &&
-		!strings.Contains(rust, "Arc::new(Mutex::new(Some((*a.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0) as i64)))") {
+	if !strings.Contains(rust, "Rc::new(RefCell::new(Some(({ let __len = (*a.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)))") &&
+		!strings.Contains(rust, "Arc::new(Mutex::new(Some(({ let __len = (*a.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)))") {
 		t.Fatalf("multi-name short declaration should wrap len as Go int:\n%s", rust)
 	}
 }
@@ -1900,7 +1948,8 @@ func pick(v int) (res int) {
 	if strings.Contains(rust, "Unhandled statement type") {
 		t.Fatalf("empty statement should not emit a TODO:\n%s", rust)
 	}
-	if got := strings.Count(rust, "while let Some(f) = __defer_stack.pop()"); got != 2 {
+	// The panic path of the catch drains the defers too.
+	if got := strings.Count(rust, "while let Some(f) = __defer_stack.pop()") - strings.Count(rust, "catch_unwind(std::panic::AssertUnwindSafe(f))"); got != 2 {
 		t.Fatalf("terminating switch with trailing empty statement should not emit final defer drain, got %d drains:\n%s", got, rust)
 	}
 }
@@ -2140,7 +2189,7 @@ func main() {
 		t.Fatalf("pointer-to-map operations should use the map handle, not relock a raw BTreeMap:\n%s", rust)
 	}
 	if !strings.Contains(rust, "{ let __nil_result = (*flags.lock().unwrap()).is_none(); __nil_result }") ||
-		!strings.Contains(rust, "flags.lock().unwrap().as_mut().unwrap()).insert") ||
+		!strings.Contains(rust, "flags.lock().unwrap().as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))).insert") ||
 		!strings.Contains(rust, "{ let __map_holder = flags.clone(); ") ||
 		!strings.Contains(rust, "let mut __map_guard = __map_holder.lock().unwrap()") {
 		t.Fatalf("pointer-to-map operations should borrow through the pointer map handle:\n%s", rust)
@@ -2176,7 +2225,7 @@ func (c *checker) record(x *node) {
 	if !strings.Contains(rust, "if { let __nil_result = (*m.lock().unwrap()).is_some(); __nil_result }") {
 		t.Fatalf("map nil check should store the nil result before entering the body:\n%s", rust)
 	}
-	if !strings.Contains(rust, "(*m.lock().unwrap().as_mut().unwrap()).insert") {
+	if !strings.Contains(rust, "(*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))).insert") {
 		t.Fatalf("map assignment should still mutate the short-declared map handle:\n%s", rust)
 	}
 }
@@ -2583,6 +2632,41 @@ func assignFromIndex(nodes []Node) Node {
 		!strings.Contains(rust, "let __iface_handle = (*nodes.lock().unwrap().as_ref().unwrap())[(0) as usize].clone().clone(); let __iface_guard = __iface_handle.lock().unwrap(); *top.lock().unwrap() = (*__iface_guard).clone()") &&
 		!strings.Contains(rust, "top = { let __seq =") {
 		t.Fatalf("index assignment should replace the local interface handle from the slice element:\n%s", rust)
+	}
+}
+
+func TestMapLiteralAssignmentToEmptyInterfaceBoxesValue(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func assign() interface{} {
+	var x interface{}
+	x = map[string]int{"k": 3}
+	return x
+}
+`)
+
+	if strings.Contains(rust, "let __moved_val") {
+		t.Fatalf("map literal assigned to interface{} should be boxed, not moved into the interface slot as a map:\n%s", rust)
+	}
+	if !strings.Contains(rust, "Box::new") || !strings.Contains(rust, "BTreeMap::<") {
+		t.Fatalf("map literal assigned to interface{} should box the concrete map value:\n%s", rust)
+	}
+}
+
+func TestFunctionAssertionBindingKeepsCallableHandle(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func bind(x interface{}) int {
+	f := x.(func() int)
+	return f()
+}
+`)
+
+	if !strings.Contains(rust, "downcast_ref::<Rc<RefCell<Option<Rc<dyn Fn() -> i64>>>>>()") {
+		t.Fatalf("bound function assertion should downcast to and clone the callable handle:\n%s", rust)
+	}
+	if strings.Contains(rust, "downcast_ref::<Rc<dyn Fn() -> i64>>") {
+		t.Fatalf("bound function assertion must not try to clone the boxed callable itself:\n%s", rust)
 	}
 }
 
@@ -3080,10 +3164,12 @@ func Callee(info *types.Info, call *ast.CallExpr) types.Object {
 		"go/ast":   "go_ast",
 		"go/types": "go_types",
 	})
-	if strings.Contains(rust, ".get(&GoLocalPtrKey::new(") {
+	// The key's cell, a call, is taken in a let of its own before the
+	// helper's new looks into it.
+	if strings.Contains(rust, ".get(&GoLocalPtrKey::new(") || strings.Contains(rust, "; GoLocalPtrKey::new(__key_cell)") {
 		t.Fatalf("source-mapped map field lookup should not use the current crate pointer-key helper:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".get(&go_types::GoLocalPtrKey::new(used_ident(") {
+	if !strings.Contains(rust, ".get(&{ let __key_cell = used_ident(") || !strings.Contains(rust, "; go_types::GoLocalPtrKey::new(__key_cell) }") {
 		t.Fatalf("source-mapped map field lookup should use the owning package pointer-key helper:\n%s", rust)
 	}
 }
@@ -3333,7 +3419,15 @@ func BoxCommented(file *ast.File, comments []*ast.CommentGroup) any {
 		"go/ast":     "go_ast",
 		"go/printer": "go_printer",
 	})
-	if strings.Contains(rust, "Option<go_printer::CommentedNode>") {
+	// go_any_try_clone names the boxed pointer type in its arms; the slot of
+	// node itself must not hold the concrete struct.
+	var withoutCloneArms []string
+	for _, line := range strings.Split(rust, "\n") {
+		if !strings.Contains(line, "downcast_ref::<") {
+			withoutCloneArms = append(withoutCloneArms, line)
+		}
+	}
+	if strings.Contains(strings.Join(withoutCloneArms, "\n"), "Option<go_printer::CommentedNode>") {
 		t.Fatalf("assignment to any should not store the concrete source-mapped struct slot directly:\n%s", rust)
 	}
 	if strings.Contains(rust, "__moved_val") {
@@ -3413,8 +3507,8 @@ func (p *Printer) Qualify(pkg *types.Package) string {
 	if !strings.Contains(rust, "pub qual: go_types::Qualifier,") {
 		t.Fatalf("source-mapped function type alias field should use the imported alias handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "qual: qual.clone()") {
-		t.Fatalf("source-mapped function type alias field initializer should clone the imported alias handle:\n%s", rust)
+	if !strings.Contains(rust, "qual: Rc::new(RefCell::new({ let __func_value = (*qual.borrow()).clone(); __func_value }))") {
+		t.Fatalf("source-mapped function type alias field initializer should copy the func value into a cell of the imported alias type:\n%s", rust)
 	}
 }
 
@@ -3656,8 +3750,8 @@ func use(alias *Alias) {
 		!strings.Contains(rust, "*__dst_guard.as_ref().unwrap().lock().unwrap() = (*new_val.lock().unwrap()).clone();") {
 		t.Fatalf("pointer-to-pointer assignment should write through the pointee handle stored in the slot:\n%s", rust)
 	}
-	if !strings.Contains(rust, "collect(Rc::new(RefCell::new(Some((*alias.borrow().as_ref().unwrap()).tparams.clone()))))") &&
-		!strings.Contains(rust, "collect(Arc::new(Mutex::new(Some((*alias.lock().unwrap().as_ref().unwrap()).tparams.clone()))))") {
+	if !strings.Contains(rust, "collect(Rc::new(RefCell::new(Some({ let __arg_value = (*alias.borrow().as_ref().unwrap()).tparams.clone(); __arg_value }))))") &&
+		!strings.Contains(rust, "collect(Arc::new(Mutex::new(Some({ let __arg_value = (*alias.lock().unwrap().as_ref().unwrap()).tparams.clone(); __arg_value }))))") {
 		t.Fatalf("address-of pointer field should pass a pointer slot containing the field handle:\n%s", rust)
 	}
 }
@@ -3846,8 +3940,8 @@ func convertOp(ok bool) func(value) value {
 	if strings.Contains(rust, "cvtInt.clone()") {
 		t.Fatalf("returning a function identifier should not emit an untranslated Go identifier clone:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new(move |__arg0:") ||
-		!strings.Contains(rust, "{ cvt_int(__arg0) }) as Box<dyn FnMut") {
+	if !strings.Contains(rust, "::new(move |__arg0:") ||
+		!strings.Contains(rust, "{ cvt_int(__arg0) }) as Rc<dyn Fn") {
 		t.Fatalf("returning a function identifier should box a typed function value using the Rust function name:\n%s", rust)
 	}
 }
@@ -3921,7 +4015,7 @@ func use(field reflect.Value) {
 	if strings.Contains(rust, ".set_bool.clone()") {
 		t.Fatalf("method value assigned into function map should lower as a typed closure, not a field clone:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new(move |") || !strings.Contains(rust, ".set_bool(") {
+	if !strings.Contains(rust, "::new(move |") || !strings.Contains(rust, ".set_bool(") {
 		t.Fatalf("method value assigned into function map should emit a callable closure:\n%s", rust)
 	}
 }
@@ -4161,7 +4255,9 @@ func clear(x uint64) uint64 {
 }
 `)
 
-	if strings.Contains(rust, "as u32") {
+	// The checked shift's own count and width are u32; the uint values are not.
+	withoutShiftCheck := strings.NewReplacer("(__shift_c as u32)", "", "* 8) as u32", "").Replace(rust)
+	if strings.Contains(withoutShiftCheck, "as u32") {
 		t.Fatalf("uint conversion in uint64 bitmask path should not narrow to u32 on this target:\n%s", rust)
 	}
 	if !strings.Contains(rust, "as u64") {
@@ -4772,13 +4868,14 @@ func (x *node) current() *node {
 	if strings.Contains(rust, "let new_val = self.clone(); out = new_val") {
 		t.Fatalf("pointer receiver assignment should not assign the bare receiver value to a pointer handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let new_val = Rc::new(RefCell::new(Some(self.clone())))") &&
-		!strings.Contains(rust, "let new_val = Arc::new(Mutex::new(Some(self.clone())))") {
-		t.Fatalf("pointer receiver assignment should wrap the receiver clone as a pointer handle:\n%s", rust)
+	// The receiver escapes, so the method binds it to the handle it was
+	// called on and assigns that handle (DEV-165).
+	if !strings.Contains(rust, "let new_val = x.clone(); out = new_val") {
+		t.Fatalf("pointer receiver assignment should assign the receiver's handle:\n%s", rust)
 	}
 }
 
-func TestPointerReceiverReassignmentUsesLocalReceiverCopy(t *testing.T) {
+func TestPointerReceiverReassignmentRebindsLocalReceiverHandle(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
 type node struct {
@@ -4798,11 +4895,20 @@ func (x *node) reset() int {
 	if strings.Contains(rust, "self = new_val") {
 		t.Fatalf("pointer receiver reassignment should not assign a pointer handle to self:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let mut __self = self.clone();") {
-		t.Fatalf("pointer receiver reassignment should introduce a local receiver copy:\n%s", rust)
+	// The receiver is a local bound to the handle the method was called
+	// on, and the assignment rebinds that local to the new pointer; moving
+	// the pointee into a receiver copy took it out of its cell (DEV-165).
+	if !strings.Contains(rust, "if let Some(mut x) = go_take_receiver_handle::<Self>(") {
+		t.Fatalf("pointer receiver reassignment should bind the receiver to a local handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "__self = __moved_val") {
-		t.Fatalf("pointer receiver reassignment should move the pointed value into the local receiver copy:\n%s", rust)
+	if !strings.Contains(rust, "x = new_val") {
+		t.Fatalf("pointer receiver reassignment should rebind the local handle:\n%s", rust)
+	}
+	// Called with no handle, the method runs on a receiver copy, which the
+	// assignment points at the new pointee's field cells without taking the
+	// pointee out of its cell.
+	if strings.Contains(rust, "__guard.take()") || !strings.Contains(rust, "__guard.as_ref().unwrap().clone() }; __self = __moved_val") {
+		t.Fatalf("pointer receiver reassignment without a handle should share the new pointee:\n%s", rust)
 	}
 }
 
@@ -5377,7 +5483,7 @@ func use(t *timer, gp *g) {
 `)
 
 	for _, line := range strings.Split(rust, "\n") {
-		if strings.Contains(line, "let __recv =") && strings.Contains(line, "Box::new(move |") {
+		if strings.Contains(line, "let __recv =") && strings.Contains(line, "::new(move |") {
 			t.Fatalf("pointer receiver method call with function-value argument should not stay on one line:\n%s", rust)
 		}
 	}
@@ -5463,7 +5569,7 @@ func use() uintptr {
 `)
 
 	for _, line := range strings.Split(rust, "\n") {
-		if strings.Contains(line, "start(") && strings.Contains(line, "Box::new(move |") {
+		if strings.Contains(line, "start(") && strings.Contains(line, "::new(move |") {
 			t.Fatalf("single function-value call argument should not stay on the opening call line:\n%s", rust)
 		}
 	}
@@ -5533,7 +5639,7 @@ func use() uintptr {
 `)
 
 	for _, line := range strings.Split(rust, "\n") {
-		if strings.Contains(line, "let __go_binary_") && strings.Contains(line, "Box::new(move |") {
+		if strings.Contains(line, "let __go_binary_") && strings.Contains(line, "::new(move |") {
 			t.Fatalf("method-expression function value boxed into any should not stay on one line:\n%s", rust)
 		}
 	}
@@ -5887,7 +5993,7 @@ func caller(it *iter, seed int) int {
 `)
 
 	if !strings.Contains(rust, "let (mut x, _, mut ok) = it.pair") &&
-		!strings.Contains(rust, "let (mut x, _, mut ok) = (*it") {
+		!strings.Contains(rust, "let (mut x, _, mut ok) = { let __recv = it.clone();") {
 		t.Fatalf("later tuple short declaration should bind a new bare ok result:\n%s", rust)
 	}
 	if !strings.Contains(rust, "if !ok {") {
@@ -6012,7 +6118,7 @@ func walk(yield func(int) bool) {
 	if strings.Contains(rust, "yield(__multi_arg_0)") {
 		t.Fatalf("function value call should not be lowered as a direct function call:\n%s", rust)
 	}
-	if !strings.Contains(rust, "*mut Box<dyn FnMut") {
+	if !strings.Contains(rust, ": Rc<dyn Fn") {
 		t.Fatalf("function value call should invoke the closure handle:\n%s", rust)
 	}
 }
@@ -6480,6 +6586,58 @@ func store(m map[string]bool, key string) {
 	}
 }
 
+func TestZeroValueLocalMapStaysNilAndWriteUsesGoPanic(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func key() string { return "new" }
+func value() int { return 7 }
+
+func store() {
+	var values map[string]int
+	values[key()] = value()
+	var counts map[string]int
+	counts[key()]++
+}
+`)
+
+	if !strings.Contains(rust, "let mut values: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> = Rc::new(RefCell::new(None));") &&
+		!strings.Contains(rust, "let mut values: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> = Arc::new(Mutex::new(None));") {
+		t.Fatalf("zero-valued unnamed map should remain nil:\n%s", rust)
+	}
+	keyAt := strings.Index(rust, "let __map_key =")
+	valueAt := strings.Index(rust, "let __map_value =")
+	panicAt := strings.Index(rust, "unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))")
+	if keyAt < 0 || valueAt < keyAt || panicAt < valueAt {
+		t.Fatalf("map key and value must be evaluated before checking the nil map:\n%s", rust)
+	}
+	if strings.Count(rust, "unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))") != 2 {
+		t.Fatalf("plain and compound writes to zero-valued maps should use the Go panic:\n%s", rust)
+	}
+}
+
+func TestZeroValueMapFieldLookupAndRangeStayNilSafe(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type holder struct { values map[string]int }
+
+func check() {
+	var h holder
+	_ = h.values["plain"]
+	_, _ = h.values["missing"]
+	for range h.values {}
+}
+`)
+
+	if strings.Contains(rust, ".values.borrow().as_ref().unwrap()).clone().get") ||
+		strings.Contains(rust, ".values.borrow().as_ref().unwrap()).clone()).clone()") {
+		t.Fatalf("nil map field lookup and range must not unwrap the map value:\n%s", rust)
+	}
+	if !strings.Contains(rust, ".values.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then") ||
+		!strings.Contains(rust, "let __range_map = __range_guard.as_ref().cloned().unwrap_or_default()") {
+		t.Fatalf("map field comma-ok lookup and range should use the nil-tolerant handle path:\n%s", rust)
+	}
+}
+
 func TestMapAssignmentCastsBareRangeIndexValue(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -6506,8 +6664,8 @@ func bump(m map[int]int) {
 }
 `)
 
-	if !strings.Contains(rust, "let __key = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0) as i64;") &&
-		!strings.Contains(rust, "let __key = (*m.lock()).as_ref().map(|__v| __v.len()).unwrap_or(0) as i64;") {
+	if !strings.Contains(rust, "let __key = ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;") &&
+		!strings.Contains(rust, "let __key = ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;") {
 		t.Fatalf("map update should cast len from usize to its Go int key type:\n%s", rust)
 	}
 }
@@ -6955,8 +7113,8 @@ func call(z nat, n int) {
 	if strings.Contains(rust, "take(nat(") {
 		t.Fatalf("named-slice slice call argument for named parameter should not pass a bare named value:\n%s", rust)
 	}
-	if !strings.Contains(rust, "take(Rc::new(RefCell::new(Some(nat(") &&
-		!strings.Contains(rust, "take(Arc::new(Mutex::new(Some(nat(") {
+	if !strings.Contains(rust, "take(Rc::new(RefCell::new(Some({ let __arg_value = nat(") &&
+		!strings.Contains(rust, "take(Arc::new(Mutex::new(Some({ let __arg_value = nat(") {
 		t.Fatalf("named-slice slice call argument for named parameter should wrap the named value:\n%s", rust)
 	}
 }
@@ -7335,8 +7493,10 @@ func main() {
 	if strings.Contains(rust, "as u8 <<") {
 		t.Fatalf("shift LHS with as-cast must be parenthesized to avoid Rust precedence collision:\n%s", rust)
 	}
-	if !strings.Contains(rust, "as u8) <<") {
-		t.Fatalf("expected shift LHS with as-cast to be wrapped in parens:\n%s", rust)
+	// byte(1) is a constant, written with its type, and the count is
+	// checked, so the shifted value is a binding of its own.
+	if !strings.Contains(rust, "let __shift_x = 1u8;") {
+		t.Fatalf("expected the shifted byte(1) to be a u8 binding:\n%s", rust)
 	}
 }
 
@@ -7480,6 +7640,20 @@ func explicitFromLocals(a, b int) (int, int) {
 	}
 }
 
+func TestExplicitTailReturnReadsNamedResult(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func count(input int) (n int, err error) {
+	n = input
+	return n, nil
+}
+`)
+
+	if !strings.Contains(rust, "return ((*n.borrow().as_ref().unwrap()), Rc::new(RefCell::new(None)));") {
+		t.Fatalf("the named result must outlive its return-statement borrow:\n%s", rust)
+	}
+}
+
 func TestDeferReturnEmitsTrailingSemicolonForBareScalarReturn(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -7588,8 +7762,10 @@ func load(ptr unsafe.Pointer) any {
 	if strings.Contains(rust, "as_mut().unwrap()).clone()") {
 		t.Fatalf("assignment from temporary unsafe any dereference should not clone Box<dyn Any>:\n%s", rust)
 	}
-	if !strings.Contains(rust, "eface = Rc::new(RefCell::new({") &&
-		!strings.Contains(rust, "eface = Arc::new(Mutex::new({") {
+	// The temporary handle is the only holder of its value, so go_any_store
+	// moves the value into eface's cell.
+	if !strings.Contains(rust, "go_any_store(&eface, Rc::new(RefCell::new({") &&
+		!strings.Contains(rust, "go_any_store(&eface, Arc::new(Mutex::new({") {
 		t.Fatalf("assignment from temporary unsafe any dereference should move the temporary interface handle:\n%s", rust)
 	}
 }
@@ -8234,14 +8410,14 @@ func run(fn func() error) {
 	if !strings.Contains(rust, "|r#fn:") {
 		t.Fatalf("goroutine function literal parameter should preserve the Go name with Rust escaping:\n%s", rust)
 	}
-	if strings.Contains(rust, "|r#fn: Box<dyn FnMut") {
+	if strings.Contains(rust, "|r#fn: Arc<dyn Fn") {
 		t.Fatalf("goroutine function literal parameter should use the wrapped function parameter shape:\n%s", rust)
 	}
-	if !strings.Contains(rust, "|r#fn: Arc<Mutex<Option<Box<dyn FnMut") {
+	if !strings.Contains(rust, "|r#fn: Arc<Mutex<Option<Arc<dyn Fn") {
 		t.Fatalf("goroutine function literal parameter should accept the wrapped function handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __go_arg_0 = r#fn.clone();") || !strings.Contains(rust, "__closure(__go_arg_0)") {
-		t.Fatalf("goroutine function literal call should capture and pass the escaped function handle:\n%s", rust)
+	if !strings.Contains(rust, "let __go_arg_0 = Arc::new(Mutex::new({ let __func_value = (*r#fn.lock().unwrap()).clone(); __func_value }));") || !strings.Contains(rust, "__closure(__go_arg_0)") {
+		t.Fatalf("goroutine function literal call should pass a copy of the escaped function value:\n%s", rust)
 	}
 }
 
@@ -8767,7 +8943,8 @@ func (v Value) Seq2() func(func(Value, Value) bool) {
 	if strings.Contains(rust, "Box::new(v_closure_clone)") {
 		t.Fatalf("range value shadowing a captured receiver should not use the receiver capture rename:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new(v) as Box<dyn Any") {
+	// The rune goes into the interface as a rune (#482).
+	if !strings.Contains(rust, "Box::new(v as i32) as Box<dyn Any") {
 		t.Fatalf("range value shadowing a captured receiver should box the range binding:\n%s", rust)
 	}
 }
@@ -9333,8 +9510,8 @@ func assign(typ *table, comparable bool) {
 	if targetClone == -1 {
 		t.Fatalf("function literal assignment should clone selector target before the move closure:\n%s", rust)
 	}
-	newValue := strings.Index(rust, "let new_val = Box::new(move |")
-	if newValue == -1 {
+	newValue := strings.Index(rust, "Rc::new(move |v: Rc<RefCell<Option<i64>>>|")
+	if newValue == -1 || !strings.Contains(rust, "let new_val = ") {
 		t.Fatalf("function literal assignment should lower through a boxed move closure:\n%s", rust)
 	}
 	if targetClone > newValue {
@@ -9976,8 +10153,11 @@ func normalize(err any) error {
 	if !strings.Contains(rust, "Box::<dyn StdError") {
 		t.Fatalf("asserting any to error should rebuild an error interface value:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Some(({") || !strings.Contains(rust, "let typed_val = any_val.downcast_ref::<std::string::String>()") {
+	if !strings.Contains(rust, "Some(({") || !strings.Contains(rust, "if let Some(__err_handle) = any_val.downcast_ref::<") {
 		t.Fatalf("error assertion used as an error result should be stored in a wrapped error handle:\n%s", rust)
+	}
+	if strings.Contains(rust, "let typed_val = any_val.downcast_ref::<std::string::String>()") {
+		t.Fatalf("a plain string must not satisfy an assertion to error:\n%s", rust)
 	}
 }
 
@@ -10068,7 +10248,7 @@ func use() string {
 		t.Fatalf("case error should look for the error handle in the interface value:\n%s", rust)
 	}
 	// The case variable is a copy: a handle of its own to the same error.
-	if !strings.Contains(rust, "let x = { let __err_source = _ts_val.and_then(|__v| "+handle+").unwrap(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) };") {
+	if !strings.Contains(rust, "let x = if let Some(__err_handle) = _ts_val.and_then(|__v| "+handle+") { { let __err_source = __err_handle; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) } } else") {
 		t.Fatalf("the case variable should get its own handle to the error the interface value holds:\n%s", rust)
 	}
 	if strings.Contains(rust, "__v.downcast_ref::<Box<dyn StdError>>()") {
@@ -10253,15 +10433,16 @@ func main() {
 `)
 
 	for _, want := range []string{
-		"let mut t = Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap()).clone())));",
-		"let mut a = Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap()).clone())));",
-		"let mut b: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap()).clone())));",
+		"let mut t = Rc::new(RefCell::new(s.borrow().clone()));",
+		"let mut a = Rc::new(RefCell::new(s.borrow().clone()));",
+		"let mut b: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(s.borrow().clone()));",
 		"let mut d = m.clone();",
 		"let mut f = m.clone();",
-		"let mut e = Rc::new(RefCell::new(Some((*n.borrow().as_ref().unwrap()).clone())));",
+		"let mut e = Rc::new(RefCell::new(n.borrow().clone()));",
 		"let mut ch2 = ch.clone();",
 		"let mut ch3 = ch.clone();",
-		"Numbers(Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap()).clone()))))",
+		// The defined slice takes a copy of s's header, nil or not.
+		"Numbers(Rc::new(RefCell::new(s.borrow().clone())))",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("expected %q:\n%s", want, rust)
@@ -10317,5 +10498,309 @@ func main() {
 		if strings.Contains(rust, unwanted) {
 			t.Fatalf("unexpected %q:\n%s", unwanted, rust)
 		}
+	}
+}
+
+func TestChannelSendUsesRustIdentifiersAndCaptureNames(t *testing.T) {
+	rust := transpileTypedConcurrentRegression(t, `package main
+
+func main() {
+	loop := 7
+	ordinary := make(chan int, 1)
+	ordinary <- loop
+
+	final := make(chan int)
+	go func() {
+		final <- loop
+	}()
+}
+`)
+
+	for _, want := range []string{
+		"ordinary.send((*r#loop.lock().unwrap().as_ref().unwrap()))",
+		"final_thread.send((*loop_thread.lock().unwrap().as_ref().unwrap()))",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("expected %q:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, "send((*loop.lock()") {
+		t.Fatalf("channel send used the raw Go identifier instead of its Rust binding:\n%s", rust)
+	}
+}
+
+func TestChannelSendCopiesReferenceRangeValue(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	values := []string{"alpha", "beta"}
+	ch := make(chan string, len(values))
+	for _, value := range values {
+		ch <- value
+	}
+}
+`)
+
+	if !strings.Contains(rust, "ch.send((*value).clone())") {
+		t.Fatalf("range value sent its iterator reference instead of a Go value copy:\n%s", rust)
+	}
+}
+
+func TestChannelSendRespectsPredeclaredBoolAndLocalCaptureShadows(t *testing.T) {
+	rust := transpileTypedConcurrentRegression(t, `package main
+
+func main() {
+	true := 11
+	ints := make(chan int, 1)
+	ints <- true
+
+	bools := make(chan bool, 1)
+	bools <- false
+
+	value := 7
+	variable := 12
+	seen := make(chan int, 4)
+	go func() {
+		seen <- value
+		const value = 9
+		seen <- value
+		seen <- variable
+		variable := 13
+		seen <- variable
+	}()
+}
+`)
+
+	for _, want := range []string{
+		"let mut true_ =",
+		"ints.send((*true_.lock().unwrap().as_ref().unwrap()))",
+		"bools.send(false)",
+		"seen_thread.send((*value_thread.lock().unwrap().as_ref().unwrap()))",
+		// The constant value shares its name with the variable value, so
+		// it is value_const (#494).
+		"const value_const: i64 = 9;",
+		"seen_thread.send(value_const)",
+		"seen_thread.send((*variable_thread.lock().unwrap().as_ref().unwrap()))",
+		"let mut variable =",
+		"seen_thread.send((*variable.lock().unwrap().as_ref().unwrap()))",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("expected %q:\n%s", want, rust)
+		}
+	}
+	for _, unwanted := range []string{
+		"let mut true =",
+		"let mut variable_thread =",
+	} {
+		if strings.Contains(rust, unwanted) {
+			t.Fatalf("unexpected %q:\n%s", unwanted, rust)
+		}
+	}
+}
+
+func TestGoroutineFunctionLiteralCopiesRangeChannelArgument(t *testing.T) {
+	rust := transpileTypedConcurrentRegression(t, `package main
+
+func launch(inputs ...<-chan int) {
+	for _, input := range inputs {
+		go func(ch <-chan int) {
+			<-ch
+		}(input)
+	}
+}
+`)
+
+	if !strings.Contains(rust, "let __go_arg_0 = (*input).clone()") {
+		t.Fatalf("range channel argument was wrapped instead of copied as a channel handle:\n%s", rust)
+	}
+	if strings.Contains(rust, "let __go_arg_0 = Arc::new(Mutex::new(Some((*input).clone())))") {
+		t.Fatalf("range channel argument received an incompatible concurrent value wrapper:\n%s", rust)
+	}
+}
+
+func TestChannelSendRespectsCaptureShadowsInNestedControlFlow(t *testing.T) {
+	rust := transpileTypedConcurrentRegression(t, `package main
+
+func main() {
+	value := 7
+	seen := make(chan int, 11)
+	go func() {
+		seen <- value
+		if true {
+			value := 9
+			seen <- value
+		}
+		seen <- value
+		for i := 0; i < 1; i++ {
+			value := 10
+			seen <- value
+		}
+		seen <- value
+		if value := 11; value == 11 {
+			seen <- value
+		}
+		seen <- value
+		for value := 12; value < 13; value++ {
+			seen <- value
+		}
+		seen <- value
+		switch value := 14; {
+		case value == 14:
+			seen <- value
+		}
+		seen <- value
+	}()
+}
+`)
+
+	outerSend := "seen_thread.send((*value_thread.lock().unwrap().as_ref().unwrap()))"
+	localSend := "seen_thread.send((*value.lock().unwrap().as_ref().unwrap()))"
+	if count := strings.Count(rust, outerSend); count != 6 {
+		t.Fatalf("expected six sends of the captured outer value, got %d:\n%s", count, rust)
+	}
+	if count := strings.Count(rust, localSend); count != 5 {
+		t.Fatalf("expected five sends of nested local values, got %d:\n%s", count, rust)
+	}
+}
+
+// Rows of a [][]T are stored bare, so a parallel assignment's temps hold
+// bare rows and are stored as they are (DEV-168).
+func TestParallelAssignmentSwapsBareSliceRows(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	grid := [][]int{{1}, {2}}
+	grid[0], grid[1] = grid[1], grid[0]
+	_ = grid
+}
+`)
+	if strings.Contains(rust, "__tmp_0.borrow_mut().take()") {
+		t.Fatalf("a bare row temp must not be unwrapped as a cell:\n%s", rust)
+	}
+	if !strings.Contains(rust, "[__go_lhs_index_0] = __tmp_0;") {
+		t.Fatalf("the row should be stored from the temp as it is:\n%s", rust)
+	}
+}
+
+// A map element on the left of a parallel assignment is stored by insertion,
+// with the map and key evaluated before any value; a map variable is
+// rebound, not written into (DEV-168).
+func TestParallelAssignmentInsertsMapElementsAndRebindsMaps(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	m := map[string]string{"a": "x", "b": "y"}
+	m["a"], m["b"] = m["b"], m["a"]
+	a := map[string]int{}
+	b := map[string]int{}
+	a, b = b, a
+	_, _, _ = m, a, b
+}
+`)
+	for _, want := range []string{
+		"let __go_lhs_key_0 = \"a\".to_string();",
+		"(*__go_lhs_map_0.borrow_mut().as_mut().unwrap_or_else(|| panic!(\"assignment to entry in nil map\"))).insert(__go_lhs_key_0, __tmp_0);",
+		"a = __tmp_0;",
+		"b = __tmp_1;",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, "*a.borrow_mut() = __tmp_0.borrow_mut().take();") {
+		t.Errorf("a map variable must be rebound, not have the other map moved into its cell:\n%s", rust)
+	}
+}
+
+// m := s.data for a map field shares the field's map: the variable gets a
+// clone of the handle, not a copy of the map (DEV-169).
+func TestShortDeclFromMapFieldSharesTheMap(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type Store struct{ data map[string]int }
+
+func main() {
+	st := &Store{data: map[string]int{}}
+	m := st.data
+	var v = st.data
+	m["a"], v["b"] = 1, 2
+}
+`)
+	for _, want := range []string{
+		"let mut m = (*st.borrow().as_ref().unwrap()).data.clone();",
+		"(*st.borrow().as_ref().unwrap()).data.clone()",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, ".data.borrow().as_ref().unwrap()).clone()") {
+		t.Errorf("a map field must not be copied into the variable:\n%s", rust)
+	}
+}
+
+// A package pointer variable is a cell holding the pointer, so `*last = v`
+// writes through the handle the cell holds, not into the cell itself.
+func TestDerefAssignmentThroughPackagePointerWritesThePointee(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type Node struct{ name string }
+
+var last *Node
+
+func main() {
+	last = &Node{name: "a"}
+	*last = Node{name: "z"}
+}
+`)
+	if !strings.Contains(rust, "*(*last.borrow().as_ref().unwrap()).clone().borrow_mut() = Some(new_val);") {
+		t.Fatalf("the assignment should write through the pointer last holds:\n%s", rust)
+	}
+}
+
+// A pointer field sent on a channel is sent as the pointer's handle, not
+// as the struct it points to.
+func TestChannelSendOfPointerFieldSendsTheHandle(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type Node struct{ next *Node }
+
+func main() {
+	n := &Node{next: &Node{}}
+	ch := make(chan *Node, 1)
+	ch <- n.next
+	<-ch
+}
+`)
+	if !strings.Contains(rust, ".next.clone(); __sent }") {
+		t.Fatalf("the send should clone the pointer field's handle:\n%s", rust)
+	}
+	if strings.Contains(rust, ".next.lock().unwrap().as_ref().unwrap().clone(); __sent }") {
+		t.Fatalf("the send should not read the pointee:\n%s", rust)
+	}
+}
+
+// `*a.b = v` reads the pointer a.b in a let of its own before writing
+// through it, so the borrows the selector chain takes end first; a pointer
+// back into the chain, `*team.Lead.Dept` with Lead.Dept == &team.Dept,
+// would otherwise be borrowed twice.
+func TestDerefAssignmentThroughSelectorReadsThePointerFirst(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type Dept struct {
+	Name string
+	Lead *Employee
+}
+
+type Employee struct{ Dept *Dept }
+
+func main() {
+	d := &Dept{Name: "a"}
+	d.Lead = &Employee{Dept: d}
+	*d.Lead.Dept = Dept{Name: "b"}
+}
+`)
+	if !strings.Contains(rust, "let __deref_target = ") || !strings.Contains(rust, ".dept.clone(); *__deref_target.borrow_mut() = Some(new_val); }") {
+		t.Fatalf("the assignment should read the pointer before writing through it:\n%s", rust)
 	}
 }

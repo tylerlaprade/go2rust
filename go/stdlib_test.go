@@ -509,7 +509,7 @@ func (x items) order() {
 		t.Fatalf("sort.Sort on a named-slice receiver should lower without using the bridge:\n%s", rust)
 	}
 	for _, want := range []string{
-		"let mut __sort_data = items(self.0.clone())",
+		"let mut __sort_data = items_(self.0.clone())",
 		"let __sort_len = __sort_data.len()",
 		"__sort_data.less(",
 		"__sort_data.swap(",
@@ -1052,12 +1052,12 @@ func log(p uintptr) {
 }
 `)
 
-	if strings.Contains(rust, "hex(") &&
+	if strings.Contains(rust, "hex_(") &&
 		(strings.Contains(rust, ")).borrow().as_ref().unwrap()") ||
 			strings.Contains(rust, ")).lock().unwrap().as_ref().unwrap()")) {
 		t.Fatalf("builtin println should not unwrap a named integer conversion as a handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, `format!("{}", hex(`) {
+	if !strings.Contains(rust, `format!("{}", hex_(`) {
 		t.Fatalf("builtin println should format the named integer conversion directly:\n%s", rust)
 	}
 }
@@ -1183,7 +1183,7 @@ func forceConcurrent(ch chan bool) {
 	if strings.Contains(rust, ".next.clone(); __field }.lock().unwrap().as_ref().unwrap()).lock().unwrap()") {
 		t.Fatalf("printing a pointer selector should not unwrap the pointee and then lock it again:\n%s", rust)
 	}
-	if !strings.Contains(rust, `format!("{}", { let __text = match { let __field = (*n.lock().unwrap().as_ref().unwrap()).next.clone(); __field }.lock().unwrap().as_ref() { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text })`) {
+	if !strings.Contains(rust, `format!("{}", { let __text = match { let __pointee = (*{ let __field = (*n.lock().unwrap().as_ref().unwrap()).next.clone(); __field }.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text })`) {
 		t.Fatalf("printing a pointer selector should format the selector handle once:\n%s", rust)
 	}
 }
@@ -1535,7 +1535,10 @@ func fill(dst []byte, src []byte) int {
 		strings.Contains(rust, "src.lock().unwrap().as_ref().unwrap()).clone()") {
 		t.Fatalf("copy source should not unwrap nil slices:\n%s", rust)
 	}
-	if !strings.Contains(rust, "__copy_src_guard.as_ref().cloned().unwrap_or_default()") {
+	// With GoSlice the source's values are taken before the copy stores any,
+	// as memmove does; a nil source is empty either way.
+	if !strings.Contains(rust, "__copy_src_guard.as_ref().cloned().unwrap_or_default()") &&
+		!strings.Contains(rust, "__copy_src_guard.as_ref().map(|__s| __s.to_vec()).unwrap_or_default()") {
 		t.Fatalf("copy source should clone-or-default nil slices:\n%s", rust)
 	}
 }
@@ -1653,7 +1656,7 @@ func clearValue(x int) int {
 		t.Fatalf("clear(named slice) should write the typed element zero value:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __clear_start = (1) as usize") ||
-		!strings.Contains(rust, "__clear_seq[__clear_i] = 0;") {
+		!strings.Contains(rust, "for __clear_elem in __clear_window.as_mut_slice().iter_mut() { *__clear_elem = 0; }") {
 		t.Fatalf("clear(slice expr) should zero the selected byte range:\n%s", rust)
 	}
 }
@@ -1670,8 +1673,8 @@ func Delete[S ~[]E, E any](s S, i int, j int) S {
 	if strings.Contains(rust, `unimplemented!("clear requires map or slice type")`) {
 		t.Fatalf("clear on generic slice constraint should use the go/types core slice type:\n%s", rust)
 	}
-	if !strings.Contains(rust, "for __clear_i in __clear_start..__clear_end") ||
-		!strings.Contains(rust, "__clear_seq[__clear_i] = Default::default();") {
+	if !strings.Contains(rust, "__clear_seq.reslice3_zeroed(__clear_start, __clear_end, __clear_cap)") ||
+		!strings.Contains(rust, "*__clear_elem = Default::default();") {
 		t.Fatalf("clear on generic slice constraint should zero the selected range:\n%s", rust)
 	}
 }
@@ -1802,7 +1805,7 @@ func main() {
 	describe(5)
 }
 `)
-	if !strings.Contains(plain, `print!("{}|{}\n", format_any(v.borrow().as_ref().unwrap().as_ref()), format_any(v.borrow().as_ref().unwrap().as_ref()));`) {
+	if !strings.Contains(plain, `print!("{}|{}\n", match v.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }, match v.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() });`) {
 		t.Fatalf("the sequential form should not change:\n%s", plain)
 	}
 
@@ -1814,16 +1817,16 @@ func main() {
 	describe(5)
 }
 `)
-	want := `print!("{}|{}\n", format!("{}", { let __text = format_any(v.lock().unwrap().as_ref().unwrap().as_ref()); __text }), format!("{}", { let __text = format_any(v.lock().unwrap().as_ref().unwrap().as_ref()); __text }));`
+	want := `print!("{}|{}\n", format!("{}", { let __text = match v.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match v.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));`
 	if !strings.Contains(locked, want) {
 		t.Fatalf("missing %q in:\n%s", want, locked)
 	}
 	// %T reads the variable as well.
-	wantType := `print!("{}: {}\n", format!("{}", { let __type_name = __go_type_name(&**v.lock().unwrap().as_ref().unwrap()); __type_name }), format!("{}", { let __text = format_any(v.lock().unwrap().as_ref().unwrap().as_ref()); __text }));`
+	wantType := `print!("{}: {}\n", format!("{}", { let __type_name = match v.lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }), format!("{}", { let __text = match v.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));`
 	if !strings.Contains(locked, wantType) {
 		t.Fatalf("missing %q in:\n%s", wantType, locked)
 	}
-	if strings.Contains(locked, "format_any(v.lock().unwrap().as_ref().unwrap().as_ref()), ") {
+	if strings.Contains(locked, "match v.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => \"<nil>\".to_string() }, ") {
 		t.Fatalf("an interface argument must not hold its lock past the argument:\n%s", locked)
 	}
 }
@@ -1844,8 +1847,194 @@ func main() {
 }
 `)
 
-	want := "let __append_value = { let __any_holder = x.clone(); let __any_guard = __any_holder.borrow(); go_any_clone(__any_guard.as_ref().expect(\"nil interface in variadic any argument\").as_ref()) };"
+	// A nil x is boxed as GoNilAny (DEV-151).
+	want := "let __append_value = { let __any_holder = x.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } };"
 	if !strings.Contains(rust, want) {
 		t.Fatalf("missing %q in:\n%s", want, rust)
+	}
+}
+
+// make([]byte, n) writes its zero as a u8, so the slice is a Vec<u8> even
+// when nothing later pins the element type down (DEV-171).
+func TestMakeNumericSliceWritesTypedZero(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+func main() {
+	buf := make([]byte, 8)
+	fs := make([]float32, 2)
+	_, _ = buf, fs
+}
+`)
+	for _, want := range []string{"vec![0u8; (8) as usize]", "vec![0.0f32; (2) as usize]"} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q:\n%s", want, rust)
+		}
+	}
+}
+
+// %s of a []byte in a format lowered to print! prints the bytes as text,
+// not as the slice %v prints (DEV-172).
+func TestPrintfPercentSOfByteSliceWritesText(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	bs := []byte("abc")
+	fmt.Printf("%s %5s %v\n", bs, bs, bs)
+}
+`)
+	if strings.Count(rust, "String::from_utf8(") != 2 {
+		t.Errorf("both %%s arguments should be written as text:\n%s", rust)
+	}
+	if !strings.Contains(rust, "format_slice(&bs)") {
+		t.Errorf("%%v of the slice should still print the slice:\n%s", rust)
+	}
+}
+
+// A map of maps of slices or structs, and a slice of maps, print as fmt
+// prints them, through a cell for each inner map; the inner maps have no
+// Display of their own.
+func TestPrintNestedMapsOfSlicesAndStructs(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type P struct{ X int }
+
+func main() {
+	a := map[string]map[string][]int{}
+	b := map[string]map[string]P{}
+	c := []map[string]int{{"x": 1}, nil}
+	fmt.Println(a, b, c)
+}
+`)
+	for _, want := range []string{
+		`format_map_nil(__v, "[]")`,
+		`go_display_value(__k), format_map(__v)`,
+		// An element of a slice of maps is the map's handle (#318).
+		`__maps.iter().map(|__m| format_map(__m))`,
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, "None, ") {
+		t.Fatalf("a nil map in a slice literal should be an empty map:\n%s", rust)
+	}
+}
+
+// A defined map type is a newtype with its own Display; its handle is inside
+// it, so slices and maps of it print through that Display.
+func TestPrintDefinedMapElementsUseTheirDisplay(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Counts map[string]int
+
+func main() {
+	xs := []Counts{{"a": 1}}
+	m := map[string]Counts{"y": {"z": 9}}
+	fmt.Println(xs, m)
+}
+`)
+	if strings.Contains(rust, "__maps.iter()") || strings.Contains(rust, "format_map(__v)") {
+		t.Fatalf("defined map elements should print through their Display:\n%s", rust)
+	}
+	if !strings.Contains(rust, "impl Display for Counts") {
+		t.Fatalf("missing the defined map's Display:\n%s", rust)
+	}
+}
+
+// A rune from ranging over a string is a Rust char, which prints as the
+// character; Println prints a rune as its number.
+func TestPrintlnOfRangeRunePrintsItsNumber(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	for _, r := range "é" {
+		fmt.Println(r, string(r))
+		fmt.Printf("%c\n", r)
+	}
+}
+`)
+	if !strings.Contains(rust, `format!("{}", (r as i32))`) {
+		t.Fatalf("Println of a range rune should print its number:\n%s", rust)
+	}
+	if strings.Contains(rust, `print!("{}\n", format!("{}", (r as i32)))`) {
+		t.Fatalf("%%c of a range rune should print the character:\n%s", rust)
+	}
+}
+
+// A channel holds its errors bare, so printing a receive prints the error
+// it gives without locking a cell, and nil goes on the channel as None.
+func TestPrintReceivedErrorAndSendNilError(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+func main() {
+	errc := make(chan error, 2)
+	errc <- errors.New("boom")
+	errc <- nil
+	fmt.Println(<-errc)
+	fmt.Println(<-errc)
+}
+`)
+	if !strings.Contains(rust, "errc.send(None);") {
+		t.Fatalf("nil should go on the channel as None:\n%s", rust)
+	}
+	if strings.Contains(rust, "unwrap_or_default().borrow()") || !strings.Contains(rust, ".unwrap_or_default()).as_ref() { Some(__value) => format!(\"{}\", __value), None => \"<nil>\".to_string() }") {
+		t.Fatalf("a received error should print without a cell:\n%s", rust)
+	}
+}
+
+// A received error printed through a format string that is not a constant
+// is boxed from the bare value the channel holds.
+func TestReceivedErrorWithRuntimeFormat(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+func main() {
+	errc := make(chan error, 1)
+	errc <- errors.New("boom")
+	format := "got %v\n"
+	fmt.Printf(format, <-errc)
+}
+`)
+	if !strings.Contains(rust, "{ let __err_guard = errc.recv().unwrap_or_default(); match __err_guard.as_ref()") {
+		t.Fatalf("the received error should be bound directly, with no cell to borrow:\n%s", rust)
+	}
+}
+
+// A map of slices of maps prints as fmt prints it, each inner map through a
+// cell of its own, and a nil map in an elided slice literal inside the map
+// literal is an empty map, as in an explicit []map literal.
+func TestPrintMapOfSlicesOfMaps(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	m := map[string][]map[string]int{"a": {{"x": 1}, nil}}
+	fmt.Println(m)
+}
+`)
+	want := `format!("{}:[{}]", go_display_value(__k), __maps.iter().map(|__m| format_map(__m)`
+	if !strings.Contains(rust, want) {
+		t.Fatalf("missing %q:\n%s", want, rust)
+	}
+	if strings.Contains(rust, ", None]") {
+		t.Fatalf("a nil map in the elided slice literal should be an empty map:\n%s", rust)
 	}
 }

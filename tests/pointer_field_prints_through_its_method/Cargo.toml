@@ -1,0 +1,11 @@
+[package]
+name = "pointer_field_prints_through_its_method"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pointer_field_prints_through_its_method"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

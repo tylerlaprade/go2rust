@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_varlocals_dep",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "local_scalar_types_in_var_initializers_dependency"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "local_scalar_types_in_var_initializers_dependency"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_varlocals_dep = { path = "vendor/example_com_varlocals_dep" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

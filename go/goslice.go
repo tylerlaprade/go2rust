@@ -130,10 +130,23 @@ const goSliceRuntime = `/// A Go slice: an offset, a length and a capacity over 
 /// every slice made from it shares. Every name below that a binding uses
 /// starts with __, so no package-level variable of the program shadows it.
 pub struct GoSlice<T> {
-    backing: std::sync::Arc<std::cell::UnsafeCell<std::vec::Vec<T>>>,
+    backing: std::sync::Arc<std::cell::UnsafeCell<GoSliceStore<T>>>,
     off: usize,
     len: usize,
     cap: usize,
+    /// Whether this is the nil slice. A slice variable's nil is the None in
+    /// its cell; this one is for slices held bare, such as the elements of
+    /// a [][]byte, whose zero value is nil too.
+    nil: bool,
+}
+
+/// A slice's backing array: one the slices own, or the elements of a Go
+/// array held in a cell, which a[lo:hi] slices in place. The cell is kept
+/// alive by the slice, so the elements do not move while it is held.
+#[allow(dead_code)]
+pub enum GoSliceStore<T> {
+    Owned(std::vec::Vec<T>),
+    Array { ptr: *mut T, len: usize, owner: Box<dyn std::any::Any> },
 }
 
 unsafe impl<T: Send> Send for GoSlice<T> {}
@@ -146,7 +159,7 @@ impl<T> Clone for GoSlice<T> {
     /// Copies the header. The copy shares the elements, as a Go slice
     /// assignment does.
     fn clone(&self) -> Self {
-        GoSlice { backing: self.backing.clone(), off: self.off, len: self.len, cap: self.cap }
+        GoSlice { backing: self.backing.clone(), off: self.off, len: self.len, cap: self.cap, nil: self.nil }
     }
 }
 
@@ -156,16 +169,42 @@ impl<T> GoSlice<T> {
     }
 
     pub fn with_capacity(__cap: usize) -> Self {
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(std::vec::Vec::with_capacity(__cap))), off: 0, len: 0, cap: __cap }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(std::vec::Vec::with_capacity(__cap)))), off: 0, len: 0, cap: __cap, nil: false }
     }
 
-    fn backing_ref(&self) -> &std::vec::Vec<T> {
-        unsafe { &*self.backing.get() }
+    /// The nil slice: no elements, no backing array of its own.
+    pub fn nil() -> Self {
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(std::vec::Vec::new()))), off: 0, len: 0, cap: 0, nil: true }
+    }
+
+    /// Go's s == nil.
+    pub fn is_nil(&self) -> bool {
+        self.nil
+    }
+
+    fn backing_ref(&self) -> &[T] {
+        match unsafe { &*self.backing.get() } {
+            GoSliceStore::Owned(__elems) => __elems,
+            GoSliceStore::Array { ptr, len, .. } => unsafe { std::slice::from_raw_parts(*ptr, *len) },
+        }
     }
 
     #[allow(clippy::mut_from_ref)]
-    fn backing_mut(&self) -> &mut std::vec::Vec<T> {
-        unsafe { &mut *self.backing.get() }
+    fn backing_mut(&self) -> &mut [T] {
+        match unsafe { &mut *self.backing.get() } {
+            GoSliceStore::Owned(__elems) => __elems,
+            GoSliceStore::Array { ptr, len, .. } => unsafe { std::slice::from_raw_parts_mut(*ptr, *len) },
+        }
+    }
+
+    /// The backing Vec, which can grow; None for an array's elements, which
+    /// hold every element up to the capacity already.
+    #[allow(clippy::mut_from_ref)]
+    fn backing_vec(&self) -> Option<&mut std::vec::Vec<T>> {
+        match unsafe { &mut *self.backing.get() } {
+            GoSliceStore::Owned(__elems) => Some(__elems),
+            GoSliceStore::Array { .. } => None,
+        }
     }
 
     pub fn as_slice(&self) -> &[T] {
@@ -195,7 +234,7 @@ impl<T> GoSlice<T> {
         if self.off + __hi > self.backing_ref().len() {
             panic!("slice [{}:{}] reaches past the elements GoSlice has stored", __lo, __hi);
         }
-        GoSlice { backing: self.backing.clone(), off: self.off + __lo, len: __hi - __lo, cap: self.cap - __lo }
+        GoSlice { backing: self.backing.clone(), off: self.off + __lo, len: __hi - __lo, cap: self.cap - __lo, nil: self.nil }
     }
 
     /// Go's s[lo:hi:max].
@@ -242,7 +281,10 @@ impl<T> GoSlice<T> {
     fn take_unique(&mut self) -> Option<std::vec::Vec<T>> {
         let (__off, __len) = (self.off, self.len);
         let __backing = std::sync::Arc::get_mut(&mut self.backing)?;
-        let mut __elems = std::mem::take(__backing.get_mut());
+        let mut __elems = match __backing.get_mut() {
+            GoSliceStore::Owned(__elems) => std::mem::take(__elems),
+            GoSliceStore::Array { .. } => return None,
+        };
         __elems.truncate(__off + __len);
         __elems.drain(..__off);
         Some(__elems)
@@ -250,7 +292,7 @@ impl<T> GoSlice<T> {
 
     fn fresh(__elems: std::vec::Vec<T>, __cap: usize) -> Self {
         let __len = __elems.len();
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(__elems)), off: 0, len: __len, cap: __cap.max(__len) }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(__elems))), off: 0, len: __len, cap: __cap.max(__len), nil: false }
     }
 
     /// The capacity Go's append gives a slice that must grow to hold
@@ -280,9 +322,10 @@ impl<T> GoSlice<T> {
         if __at < __backing.len() {
             __backing[__at] = __value;
         } else {
-            __backing.push(__value);
+            self.backing_vec().expect("an array's slice stores within the array").push(__value);
         }
         self.len += 1;
+        self.nil = false;
     }
 
     /// append for elements that cannot be copied: when the slice is full and
@@ -301,6 +344,61 @@ impl<T> GoSlice<T> {
         }
         self.store_at_end(__value);
         self.cap = self.len;
+    }
+}
+
+impl<T: 'static> GoSlice<T> {
+    /// Go's a[lo:hi:max] of an array a held in a single-threaded cell: a
+    /// slice over a's own elements, so a write through either one is seen
+    /// through the other.
+    pub fn from_array_rc_cell<const N: usize>(__cell: &std::rc::Rc<std::cell::RefCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        let __ptr = match unsafe { &mut *__cell.as_ptr() } {
+            Some(__array) => __array.as_mut_ptr(),
+            None => panic!("runtime error: invalid memory address or nil pointer dereference"),
+        };
+        Self::over_array(__ptr, N, Box::new(__cell.clone()), __lo, __hi, __max)
+    }
+
+    /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
+            Some(__array) => __array.as_mut_ptr(),
+            None => panic!("runtime error: invalid memory address or nil pointer dereference"),
+        };
+        Self::over_array(__ptr, N, Box::new(__cell.clone()), __lo, __hi, __max)
+    }
+
+    fn over_array(__ptr: *mut T, __len: usize, __owner: Box<dyn std::any::Any>, __lo: usize, __hi: usize, __max: usize) -> Self {
+        if __hi > __max || __max > __len {
+            panic!("runtime error: slice bounds out of range [:{}] with length {}", __hi.max(__max), __len);
+        }
+        if __lo > __hi {
+            panic!("runtime error: slice bounds out of range [{}:{}]", __lo, __hi);
+        }
+        GoSlice {
+            backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Array { ptr: __ptr, len: __len, owner: __owner })),
+            off: __lo,
+            len: __hi - __lo,
+            cap: __max - __lo,
+            nil: false,
+        }
+    }
+}
+
+impl<T: Clone + Default> GoSlice<T> {
+    /// Go's s[lo:hi:max] for an element type with a zero value. Up to the
+    /// capacity the backing array may not have stored the elements, after an
+    /// append grew it; in Go they are zero, so the zeros are stored first.
+    pub fn reslice3_zeroed(&self, __lo: usize, __hi: usize, __max: usize) -> Self {
+        if __hi <= self.cap && __max <= self.cap {
+            let __need = self.off + __hi;
+            if let Some(__backing) = self.backing_vec() {
+                if __need > __backing.len() {
+                    __backing.resize(__need, T::default());
+                }
+            }
+        }
+        self.reslice3(__lo, __hi, __max)
     }
 }
 
@@ -512,15 +610,16 @@ impl<T: Clone> GoSliceFromSlice<T> for [T] {
 }
 
 impl<T> Default for GoSlice<T> {
+    /// A slice's zero value is nil.
     fn default() -> Self {
-        Self::new()
+        Self::nil()
     }
 }
 
 impl<T> From<std::vec::Vec<T>> for GoSlice<T> {
     fn from(__elems: std::vec::Vec<T>) -> Self {
         let __len = __elems.len();
-        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(__elems)), off: 0, len: __len, cap: __len }
+        GoSlice { backing: std::sync::Arc::from(std::cell::UnsafeCell::new(GoSliceStore::Owned(__elems))), off: 0, len: __len, cap: __len, nil: false }
     }
 }
 
@@ -736,7 +835,7 @@ func writeGoSliceParamHeaderCopiesFor(out *strings.Builder, fnType *ast.FuncType
 			if _, ok := types.Unalias(obj.Type()).(*types.Slice); !ok {
 				continue
 			}
-			if !funcBodyReassignsVar(body, obj, typeInfo) {
+			if !funcBodyReassignsVar(body, obj, typeInfo) && !funcLitInBodyUsesVar(body, obj, typeInfo) {
 				continue
 			}
 			rustName := RustLocalIdent(name.Name)
@@ -753,6 +852,31 @@ func writeGoSliceParamHeaderCopiesFor(out *strings.Builder, fnType *ast.FuncType
 			out.WriteString(").clone()));\n")
 		}
 	}
+}
+
+// funcLitInBodyUsesVar reports whether a function literal in body uses obj.
+// The closure keeps the parameter's cell after the call returns, so the
+// parameter needs a header of its own: a later x = y in the caller must not
+// change the slice the closure sees.
+func funcLitInBodyUsesVar(body *ast.BlockStmt, obj types.Object, typeInfo *TypeInfo) bool {
+	found := false
+	ast.Inspect(body, func(node ast.Node) bool {
+		if found {
+			return false
+		}
+		lit, ok := node.(*ast.FuncLit)
+		if !ok {
+			return true
+		}
+		ast.Inspect(lit.Body, func(inner ast.Node) bool {
+			if ident, ok := inner.(*ast.Ident); ok && typeInfo.info.Uses[ident] == obj {
+				found = true
+			}
+			return !found
+		})
+		return false
+	})
+	return found
 }
 
 // funcBodyReassignsVar reports whether body assigns to obj or takes its
@@ -817,6 +941,11 @@ func goSliceLocalVariable(expr ast.Expr) (*ast.Ident, bool) {
 	return ident, true
 }
 
+// goSliceCellTemps are the names of temporaries that hold a slice's cell,
+// as a map range binds an entry's cell, which an assignment from them reads
+// the header out of.
+var goSliceCellTemps = map[string]bool{}
+
 // writeGoSliceHeaderAssignment writes `xs = v` for a slice variable as a
 // store of v's header into xs's own cell, and reports whether it did. The
 // cell is never replaced by another one: a closure that captured xs holds
@@ -838,6 +967,23 @@ func writeGoSliceHeaderAssignment(out *strings.Builder, s *ast.AssignStmt) bool 
 		out.WriteString("GoSliceHeader::go_slice_header(&")
 		TranspileExpressionContext(out, rhs, LValue)
 		out.WriteString(")")
+	} else if ident, ok := rhs.(*ast.Ident); ok && goSliceCellTemps[ident.Name] {
+		// A map entry's cell that a range binds, which holds None for a
+		// nil slice (#367).
+		out.WriteString("GoSliceHeader::go_slice_header(&")
+		out.WriteString(RustIdentForUse(ident))
+		out.WriteString(")")
+	} else if _, _, named := namedSliceTypeForExpr(rhs); named {
+		// A value of a defined slice type, type Items []int, is the
+		// newtype over the slice's cell.
+		out.WriteString("GoSliceHeader::go_slice_header(&(")
+		TranspileExpression(out, rhs)
+		out.WriteString(").0)")
+	} else if goSliceStructField(rhs) {
+		// The field's cell, so that a nil slice is read as nil.
+		out.WriteString("GoSliceHeader::go_slice_header(&(")
+		TranspileExpressionContext(out, rhs, LValue)
+		out.WriteString("))")
 	} else {
 		// The value is a cell, a header, or an Option of one, depending
 		// on the expression; the trait reads the header from any of them.
@@ -850,6 +996,25 @@ func writeGoSliceHeaderAssignment(out *strings.Builder, s *ast.AssignStmt) bool 
 	WriteBorrowMethod(out, true)
 	out.WriteString(" = __slice_header; }")
 	return true
+}
+
+// goSlicePackageVariable reports whether expr names a package-level
+// variable of an unnamed slice type, of this package.
+func goSlicePackageVariable(expr ast.Expr) bool {
+	ident, ok := unwrapParens(expr).(*ast.Ident)
+	if !ok || !isPackageGlobalIdent(ident) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil {
+		return false
+	}
+	obj, ok := typeInfo.info.Uses[ident].(*types.Var)
+	if !ok || obj.Parent() != typeInfo.pkg.Scope() {
+		return false
+	}
+	_, isSlice := types.Unalias(obj.Type()).(*types.Slice)
+	return isSlice
 }
 
 // writeGoSliceFreshCellFromVariable writes a new cell holding a copy of the
@@ -869,6 +1034,14 @@ func writeGoSliceFreshCellFromVariable(out *strings.Builder, expr ast.Expr) bool
 		out.WriteString("{ let __slice_header = GoSliceHeader::go_slice_header(&(")
 		TranspileExpressionContext(out, expr, LValue)
 		out.WriteString(")); ")
+	} else if goSlicePackageVariable(expr) {
+		// A package-level slice owns its header: a copy of it. The
+		// variable holds a nil slice as a nil header, which a cell of its
+		// own holds as None, as a nil local does (#438).
+		out.WriteString("{ let __slice_header = GoSliceHeader::go_slice_header(&(*")
+		TranspileExpressionContext(out, expr, LValue)
+		WriteBorrowMethod(out, false)
+		out.WriteString(")).filter(|__header| !__header.is_nil()); ")
 	} else {
 		return false
 	}

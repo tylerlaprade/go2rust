@@ -43,6 +43,16 @@ func rustFunctionName(fn *ast.FuncDecl) string {
 }
 
 func rustFunctionNameForUse(name string) string {
+	rustName := rustFunctionNameForUseUnqualified(name)
+	if shadowedPackageTypeNames[rustName] > 0 {
+		// A local type named read_value, imported into the block, would
+		// take the call to readValue: the function is the module's (#507).
+		return "self::" + rustName
+	}
+	return rustName
+}
+
+func rustFunctionNameForUseUnqualified(name string) string {
 	if functionNameOverridesByGoName != nil {
 		if rustName, ok := functionNameOverridesByGoName[name]; ok {
 			return rustName
@@ -282,10 +292,10 @@ func assignPackageGlobalNameOverrides(files []*ast.File, functionOverrides map[s
 					seenGlobals[name.Name] = true
 					base := EscapeRustIdent(name.Name)
 					rustName := base
-					if usedRustNames[rustName] {
+					if usedRustNames[rustName] || helperBindingNames[rustName] {
 						for suffix := 1; ; suffix++ {
 							candidate := fmt.Sprintf("%s_%d", base, suffix)
-							if !usedRustNames[candidate] {
+							if !usedRustNames[candidate] && !helperBindingNames[candidate] {
 								rustName = candidate
 								break
 							}
@@ -746,9 +756,8 @@ func registerAnonymousStructsInValueExpr(expr ast.Expr) {
 	case nil:
 		return
 	case *ast.CallExpr:
-		if callIsBuiltinNew(t) && len(t.Args) == 1 {
+		if len(t.Args) > 0 && (isBuiltinCallNamed(t, "new") || isBuiltinCallNamed(t, "make")) {
 			registerAnonymousStructsInTypeExpr(t.Args[0])
-			return
 		}
 		for _, arg := range t.Args {
 			registerAnonymousStructsInValueExpr(arg)
@@ -765,22 +774,6 @@ func registerAnonymousStructsInValueExpr(expr ast.Expr) {
 			}
 		}
 	}
-}
-
-func callIsBuiltinNew(call *ast.CallExpr) bool {
-	if call == nil {
-		return false
-	}
-	ident, ok := call.Fun.(*ast.Ident)
-	if !ok {
-		return false
-	}
-	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.info == nil {
-		return false
-	}
-	obj, ok := typeInfo.info.Uses[ident].(*types.Builtin)
-	return ok && obj.Name() == "new"
 }
 
 func registerAnonymousStructsInFieldList(fields *ast.FieldList) {
@@ -814,31 +807,74 @@ func TranspilePackageGlobals(out *strings.Builder, globalVars []*ast.GenDecl) {
 	if len(globals) == 0 {
 		return
 	}
+	if NeedsConcurrentWrapper() && packageGlobalsHaveMapHandle(globals) {
+		vis := "pub(crate) "
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.pkg != nil && typeInfo.pkg.Name() != "main" {
+			vis = "pub "
+		}
+		writeGoGlobalMapSyncType(out, vis)
+	}
 	if !NeedsConcurrentWrapper() {
-		out.WriteString("pub(crate) struct GoGlobal<T> {\n")
-		out.WriteString("    value: std::cell::UnsafeCell<Option<T>>,\n")
+		// Another crate reads the exported globals of a translated package
+		// through these methods, so a package's GoGlobal is public; a
+		// program's stays within its crate.
+		vis := "pub(crate) "
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.pkg != nil && typeInfo.pkg.Name() != "main" {
+			vis = "pub "
+		}
+		// The variable is a cell like a local's, made on first use, and
+		// address is its handle, which &g is, so a pointer to the
+		// variable reaches it (#421). clone is a cell of its own holding
+		// a copy, as a value argument takes: f(s) gets a copy of a slice
+		// variable's header, which a later s = nil leaves as it was.
+		out.WriteString(vis + "struct GoGlobal<T> {\n")
+		out.WriteString("    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,\n")
 		out.WriteString("}\n")
 		out.WriteString("unsafe impl<T> Sync for GoGlobal<T> {}\n")
 		out.WriteString("impl<T> GoGlobal<T> {\n")
-		out.WriteString("    pub(crate) const fn new() -> Self {\n")
+		out.WriteString("    " + vis + "const fn new() -> Self {\n")
 		out.WriteString("        Self { value: std::cell::UnsafeCell::new(None) }\n")
 		out.WriteString("    }\n")
-		out.WriteString("    pub(crate) fn borrow(&'static self) -> &'static Option<T> {\n")
-		out.WriteString("        unsafe { &*self.value.get() }\n")
+		out.WriteString("    fn handle(&'static self) -> &'static std::rc::Rc<std::cell::RefCell<Option<T>>> {\n")
+		out.WriteString("        unsafe { (*self.value.get()).get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(None))) }\n")
 		out.WriteString("    }\n")
-		out.WriteString("    pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {\n")
-		out.WriteString("        unsafe { &mut *self.value.get() }\n")
+		out.WriteString("    " + vis + "fn borrow(&'static self) -> &'static Option<T> {\n")
+		out.WriteString("        unsafe { &*self.handle().as_ptr() }\n")
 		out.WriteString("    }\n")
-		out.WriteString("    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {\n")
+		out.WriteString("    " + vis + "fn borrow_mut(&'static self) -> &'static mut Option<T> {\n")
+		out.WriteString("        unsafe { &mut *self.handle().as_ptr() }\n")
+		out.WriteString("    }\n")
+		out.WriteString("    " + vis + "fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {\n")
 		out.WriteString("        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))\n")
 		out.WriteString("    }\n")
+		out.WriteString("    " + vis + "fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {\n")
+		out.WriteString("        self.handle().clone()\n")
+		out.WriteString("    }\n")
+		if packageGlobalsHaveAny(globals) {
+			// An interface value with no copy shares its source's cell,
+			// which a package-level any then holds (#435).
+			out.WriteString("    #[allow(dead_code)]\n")
+			out.WriteString("    " + vis + "fn rebind(&'static self, handle: std::rc::Rc<std::cell::RefCell<Option<T>>>) {\n")
+			out.WriteString("        unsafe { *self.value.get() = Some(handle); }\n")
+			out.WriteString("    }\n")
+		}
 		out.WriteString("}\n\n")
+		if packageGlobalsHaveMapHandle(globals) {
+			writeGoGlobalMapType(out, vis)
+		}
 	}
 	for i, global := range globals {
 		if i > 0 {
 			out.WriteString("\n")
 		}
-		if NeedsConcurrentWrapper() {
+		if NeedsConcurrentWrapper() && packageGlobalIsMapHandle(global) {
+			out.WriteString(packageGlobalVisibility(global.name))
+			out.WriteString(" static ")
+			out.WriteString(rustPackageGlobalName(global.name))
+			out.WriteString(": std::sync::LazyLock<GoGlobalMapSync<")
+			out.WriteString(global.rustType)
+			out.WriteString(">> = std::sync::LazyLock::new(GoGlobalMapSync::new);\n")
+		} else if NeedsConcurrentWrapper() {
 			out.WriteString(packageGlobalVisibility(global.name))
 			out.WriteString(" static ")
 			out.WriteString(rustPackageGlobalName(global.name))
@@ -849,44 +885,218 @@ func TranspilePackageGlobals(out *strings.Builder, globalVars []*ast.GenDecl) {
 			out.WriteString(packageGlobalVisibility(global.name))
 			out.WriteString(" static ")
 			out.WriteString(rustPackageGlobalName(global.name))
-			out.WriteString(": GoGlobal<")
+			globalType := "GoGlobal"
+			if packageGlobalIsMapHandle(global) {
+				globalType = "GoGlobalMap"
+			}
+			out.WriteString(": ")
+			out.WriteString(globalType)
+			out.WriteString("<")
 			out.WriteString(global.rustType)
-			out.WriteString("> = GoGlobal::new();\n")
+			out.WriteString("> = ")
+			out.WriteString(globalType)
+			out.WriteString("::new();\n")
 		}
 	}
 	out.WriteString("\n\n")
 	transpilePackageGlobalInit(out, globals)
 }
 
-func transpilePackageGlobalInit(out *strings.Builder, globals []packageGlobal) {
-	out.WriteString("fn __go_init_globals() {\n")
-	for _, global := range globals {
-		if global.typ != nil {
-			if _, isFunc := global.typ.Underlying().(*types.Signature); isFunc {
-				continue
-			}
-		}
-		out.WriteString("    *")
-		out.WriteString(rustPackageGlobalName(global.name))
-		WriteBorrowMethod(out, true)
-		out.WriteString(" = ")
-		if isGoErrorType(global.typ) || isInterfaceType(global.typ) {
-			out.WriteString("None;\n")
-			continue
-		}
-		out.WriteString("Some(")
-		if global.goPtrStorage {
-			out.WriteString("GoPtr::nil()")
-		} else if global.typ != nil {
-			out.WriteString(zeroValueForTypesType(global.typ))
-		} else {
-			out.WriteString("Default::default()")
-		}
-		out.WriteString(");\n")
+// packageGlobalAddressExpr reports whether expr, the operand of &, names a
+// package-level variable that a program without goroutines keeps in a
+// GoGlobal, whose address method is the variable's own cell (#421). A map
+// variable's clone is its map's handle already, which &m is (#321).
+// packageGlobalAnyReadsThroughCell reports whether ident is a package-level
+// variable of an empty interface type in a program without goroutines,
+// whose GoGlobal holds a cell of the type a local any variable is.
+func packageGlobalAnyReadsThroughCell(ident *ast.Ident) bool {
+	if NeedsConcurrentWrapper() {
+		return false
 	}
-
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	v, ok := typeInfo.info.Uses[ident].(*types.Var)
+	if !ok || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() {
+		return false
+	}
+	return isEmptyInterfaceType(v.Type())
+}
+
+func packageGlobalAddressExpr(expr ast.Expr) bool {
+	if NeedsConcurrentWrapper() {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	var ident *ast.Ident
+	switch e := unwrapParens(expr).(type) {
+	case *ast.Ident:
+		ident = e
+	case *ast.SelectorExpr:
+		pkgIdent, ok := e.X.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		if _, isPackage := typeInfo.info.Uses[pkgIdent].(*types.PkgName); !isPackage {
+			return false
+		}
+		ident = e.Sel
+	default:
+		return false
+	}
+	v, ok := typeInfo.info.Uses[ident].(*types.Var)
+	if !ok || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() {
+		return false
+	}
+	if _, isMap := types.Unalias(v.Type()).(*types.Map); isMap {
+		return false
+	}
+	if ident == expr || ident == unwrapParens(expr) {
+		return isPackageGlobalIdent(ident)
+	}
+	return true
+}
+
+// packageGlobalIsMapHandle reports whether global, a package-level variable
+// of an unnamed map type, is kept as the map's handle (#328): a copy of the
+// variable, an argument made from it and a pointer to it share its map, as
+// a local map variable's do.
+func packageGlobalIsMapHandle(global packageGlobal) bool {
+	if global.typ == nil || global.goPtrStorage {
+		return false
+	}
+	_, ok := types.Unalias(global.typ).(*types.Map)
+	return ok
+}
+
+// packageGlobalsHaveAny reports whether one of globals is of an empty
+// interface type.
+func packageGlobalsHaveAny(globals []packageGlobal) bool {
+	for _, global := range globals {
+		if global.typ != nil && !global.goPtrStorage && isEmptyInterfaceType(global.typ) {
+			return true
+		}
+	}
+	return false
+}
+
+func packageGlobalsHaveMapHandle(globals []packageGlobal) bool {
+	for _, global := range globals {
+		if packageGlobalIsMapHandle(global) {
+			return true
+		}
+	}
+	return false
+}
+
+// writeGoGlobalMapType writes GoGlobalMap, the storage of a package-level
+// map variable. It reads and writes the map as GoGlobal does, and its clone
+// is the map's handle, which the copies of the variable share.
+func writeGoGlobalMapType(out *strings.Builder, vis string) {
+	out.WriteString(vis + "struct GoGlobalMap<T> {\n")
+	out.WriteString("    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,\n")
+	out.WriteString("}\n")
+	out.WriteString("unsafe impl<T> Sync for GoGlobalMap<T> {}\n")
+	out.WriteString("impl<T> GoGlobalMap<T> {\n")
+	out.WriteString("    " + vis + "const fn new() -> Self {\n")
+	out.WriteString("        Self { value: std::cell::UnsafeCell::new(None) }\n")
+	out.WriteString("    }\n")
+	out.WriteString("    fn handle(&'static self) -> &'static std::rc::Rc<std::cell::RefCell<Option<T>>> {\n")
+	out.WriteString("        unsafe { (*self.value.get()).get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(None))) }\n")
+	out.WriteString("    }\n")
+	out.WriteString("    " + vis + "fn borrow(&'static self) -> &'static Option<T> {\n")
+	out.WriteString("        unsafe { &*self.handle().as_ptr() }\n")
+	out.WriteString("    }\n")
+	out.WriteString("    " + vis + "fn borrow_mut(&'static self) -> &'static mut Option<T> {\n")
+	out.WriteString("        unsafe { &mut *self.handle().as_ptr() }\n")
+	out.WriteString("    }\n")
+	out.WriteString("    " + vis + "fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {\n")
+	out.WriteString("        self.handle().clone()\n")
+	out.WriteString("    }\n")
+	out.WriteString("    // Assigning a map to the variable makes it that map's handle.\n")
+	out.WriteString("    " + vis + "fn set(&'static self, handle: std::rc::Rc<std::cell::RefCell<Option<T>>>) {\n")
+	out.WriteString("        unsafe { *self.value.get() = Some(handle) }\n")
+	out.WriteString("    }\n")
+	out.WriteString("}\n\n")
+}
+
+// writeGoGlobalMapSyncType writes GoGlobalMapSync, the storage of a
+// package-level map variable in a program with goroutines: the handle of the
+// map the variable holds, which lock and clone reach as a global's Arc is
+// reached, and which set replaces.
+func writeGoGlobalMapSyncType(out *strings.Builder, vis string) {
+	out.WriteString(vis + "struct GoGlobalMapSync<T> {\n")
+	out.WriteString("    slot: std::sync::Mutex<std::sync::Arc<std::sync::Mutex<Option<T>>>>,\n")
+	out.WriteString("}\n")
+	out.WriteString("// A lock of the map, which keeps the map's handle while it is held.\n")
+	out.WriteString(vis + "struct GoGlobalMapGuard<T: 'static> {\n")
+	out.WriteString("    guard: std::sync::MutexGuard<'static, Option<T>>,\n")
+	out.WriteString("    _handle: std::sync::Arc<std::sync::Mutex<Option<T>>>,\n")
+	out.WriteString("}\n")
+	out.WriteString("impl<T: 'static> std::ops::Deref for GoGlobalMapGuard<T> {\n")
+	out.WriteString("    type Target = Option<T>;\n")
+	out.WriteString("    fn deref(&self) -> &Option<T> { &self.guard }\n")
+	out.WriteString("}\n")
+	out.WriteString("impl<T: 'static> std::ops::DerefMut for GoGlobalMapGuard<T> {\n")
+	out.WriteString("    fn deref_mut(&mut self) -> &mut Option<T> { &mut self.guard }\n")
+	out.WriteString("}\n")
+	out.WriteString("impl<T: 'static> GoGlobalMapSync<T> {\n")
+	out.WriteString("    " + vis + "fn new() -> Self {\n")
+	out.WriteString("        Self { slot: std::sync::Mutex::new(std::sync::Arc::new(std::sync::Mutex::new(None))) }\n")
+	out.WriteString("    }\n")
+	out.WriteString("    " + vis + "fn clone(&self) -> std::sync::Arc<std::sync::Mutex<Option<T>>> {\n")
+	out.WriteString("        self.slot.lock().unwrap().clone()\n")
+	out.WriteString("    }\n")
+	out.WriteString("    // Assigning a map to the variable makes it that map's handle.\n")
+	out.WriteString("    " + vis + "fn set(&self, handle: std::sync::Arc<std::sync::Mutex<Option<T>>>) {\n")
+	out.WriteString("        *self.slot.lock().unwrap() = handle;\n")
+	out.WriteString("    }\n")
+	out.WriteString("    " + vis + "fn lock(&self) -> std::sync::LockResult<GoGlobalMapGuard<T>> {\n")
+	out.WriteString("        let handle = self.clone();\n")
+	out.WriteString("        // The guard keeps the handle, and is dropped before it.\n")
+	out.WriteString("        let mutex: &'static std::sync::Mutex<Option<T>> = unsafe { &*std::sync::Arc::as_ptr(&handle) };\n")
+	out.WriteString("        match mutex.lock() {\n")
+	out.WriteString("            Ok(guard) => Ok(GoGlobalMapGuard { guard, _handle: handle }),\n")
+	out.WriteString("            Err(poisoned) => Err(std::sync::PoisonError::new(GoGlobalMapGuard { guard: poisoned.into_inner(), _handle: handle })),\n")
+	out.WriteString("        }\n")
+	out.WriteString("    }\n")
+	out.WriteString("}\n\n")
+}
+
+// packageGlobalIdentIsMapHandle reports whether ident is a package-level
+// variable kept in a GoGlobalMap or a GoGlobalMapSync.
+func packageGlobalIdentIsMapHandle(ident *ast.Ident) bool {
+	if ident == nil || !isPackageGlobalIdent(ident) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	obj, ok := typeInfo.info.Uses[ident].(*types.Var)
+	if !ok || obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
+		return false
+	}
+	_, isMap := types.Unalias(obj.Type()).(*types.Map)
+	return isMap
+}
+
+func transpilePackageGlobalInit(out *strings.Builder, globals []packageGlobal) {
+	typeInfo := GetTypeInfo()
+	hasInitOrder := typeInfo != nil && typeInfo.info != nil
+	useHelpers := hasInitOrder && packageWideInitHelpersEnabled()
+
+	out.WriteString("fn __go_init_globals() {\n")
+	if useHelpers {
+		out.WriteString("    self::__go_zero_globals();\n")
+	} else {
+		writePackageGlobalZeroAssignments(out, globals)
+	}
+	if !hasInitOrder {
 		out.WriteString("    /* ERROR: Type information required for package variable initialization order */\n")
 		out.WriteString("    unimplemented!();\n")
 		out.WriteString("}\n")
@@ -897,27 +1107,29 @@ func transpilePackageGlobalInit(out *strings.Builder, globals []packageGlobal) {
 	for _, global := range globals {
 		globalByName[global.name] = global
 	}
-	for _, init := range typeInfo.info.InitOrder {
-		if len(init.Lhs) == 0 {
+	for i, init := range typeInfo.info.InitOrder {
+		if !initializerHasPackageGlobal(init, globalByName) {
 			continue
 		}
-		if len(init.Lhs) != 1 {
-			if packageGlobalMultiValueInitHasGlobal(init, globalByName) {
-				writePackageGlobalMultiValueInit(out, init, globalByName)
-			}
-			continue
+		if useHelpers {
+			fmt.Fprintf(out, "    self::__go_init_order_%d();\n", i)
+		} else {
+			writePackageGlobalInitializer(out, init, globalByName)
 		}
-		global, ok := globalByName[init.Lhs[0].Name()]
-		if !ok {
-			continue
-		}
-		writePackageGlobalSingleInit(out, global, init.Rhs)
 	}
 	out.WriteString("}\n")
 
-	if packageWideInitHelpersEnabled() {
+	if useHelpers {
 		transpilePackageGlobalZeroHelper(out, globals)
-		transpilePackageGlobalOrderHelpers(out, globals, typeInfo.info.InitOrder)
+		transpilePackageGlobalOrderHelpers(out, globalByName, typeInfo.info.InitOrder)
+	}
+}
+
+func writePackageGlobalInitializer(out *strings.Builder, init *types.Initializer, globalByName map[string]packageGlobal) {
+	if len(init.Lhs) == 1 {
+		writePackageGlobalSingleInit(out, globalByName[bindingName(init.Lhs[0])], init.Rhs)
+	} else {
+		writePackageGlobalMultiValueInit(out, init, globalByName)
 	}
 }
 
@@ -949,6 +1161,11 @@ func packageWideInitHelpersEnabled() bool {
 
 func transpilePackageGlobalZeroHelper(out *strings.Builder, globals []packageGlobal) {
 	out.WriteString("\n\npub(crate) fn __go_zero_globals() {\n")
+	writePackageGlobalZeroAssignments(out, globals)
+	out.WriteString("}\n")
+}
+
+func writePackageGlobalZeroAssignments(out *strings.Builder, globals []packageGlobal) {
 	for _, global := range globals {
 		if global.typ != nil {
 			if _, isFunc := global.typ.Underlying().(*types.Signature); isFunc {
@@ -973,28 +1190,17 @@ func transpilePackageGlobalZeroHelper(out *strings.Builder, globals []packageGlo
 		}
 		out.WriteString(");\n")
 	}
-	out.WriteString("}\n")
 }
 
-func transpilePackageGlobalOrderHelpers(out *strings.Builder, globals []packageGlobal, initOrder []*types.Initializer) {
-	globalByName := make(map[string]packageGlobal, len(globals))
-	for _, global := range globals {
-		globalByName[global.name] = global
-	}
+func transpilePackageGlobalOrderHelpers(out *strings.Builder, globalByName map[string]packageGlobal, initOrder []*types.Initializer) {
 	for i, init := range initOrder {
-		if !packageGlobalMultiValueInitHasGlobal(init, globalByName) {
+		if !initializerHasPackageGlobal(init, globalByName) {
 			continue
 		}
 		out.WriteString("\n\npub(crate) fn __go_init_order_")
 		out.WriteString(fmt.Sprintf("%d", i))
 		out.WriteString("() {\n")
-		if len(init.Lhs) == 1 {
-			if global, ok := globalByName[init.Lhs[0].Name()]; ok {
-				writePackageGlobalSingleInit(out, global, init.Rhs)
-			}
-		} else {
-			writePackageGlobalMultiValueInit(out, init, globalByName)
-		}
+		writePackageGlobalInitializer(out, init, globalByName)
 		out.WriteString("}\n")
 	}
 }
@@ -1032,20 +1238,34 @@ func TranspilePackageInitAll(out *strings.Builder, hasGlobals bool, initFunction
 		out.WriteString("\n\n")
 	}
 	out.WriteString("pub(crate) fn __go_init_all() {\n")
+	writePackageInitOnceStart(out)
 	if hasGlobals {
-		out.WriteString("    self::__go_init_globals();\n")
+		out.WriteString("        self::__go_init_globals();\n")
 	}
 	for _, initName := range packageInitFunctionNames(initFunctionNames) {
-		out.WriteString("    self::")
+		out.WriteString("        self::")
 		out.WriteString(initName.rustName)
 		out.WriteString("();\n")
 	}
+	writePackageInitOnceEnd(out)
 	out.WriteString("}\n")
 }
 
-func packageGlobalMultiValueInitHasGlobal(init *types.Initializer, globalByName map[string]packageGlobal) bool {
+// writePackageInitOnceStart and writePackageInitOnceEnd make a package's
+// initialization run once: Go runs it before main, and a program that calls
+// main again does not run it again.
+func writePackageInitOnceStart(out *strings.Builder) {
+	out.WriteString("    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();\n")
+	out.WriteString("    __GO_INIT_ONCE.call_once(|| {\n")
+}
+
+func writePackageInitOnceEnd(out *strings.Builder) {
+	out.WriteString("    });\n")
+}
+
+func initializerHasPackageGlobal(init *types.Initializer, globalByName map[string]packageGlobal) bool {
 	for _, lhs := range init.Lhs {
-		if _, ok := globalByName[lhs.Name()]; ok {
+		if _, ok := globalByName[bindingName(lhs)]; ok {
 			return true
 		}
 	}
@@ -1076,7 +1296,7 @@ func writePackageGlobalMultiValueInit(out *strings.Builder, init *types.Initiali
 		if lhs.Name() == "_" || tempNames[i] == "" {
 			continue
 		}
-		global, ok := globalByName[lhs.Name()]
+		global, ok := globalByName[bindingName(lhs)]
 		if !ok {
 			continue
 		}
@@ -1284,15 +1504,23 @@ func writePackageGlobalMapSliceValueInsert(out *strings.Builder, indent string, 
 	out.WriteString("let mut ")
 	out.WriteString(valueName)
 	out.WriteString(" = Vec::<")
-	out.WriteString(goTypesTypeToRust(sliceType.Elem()))
+	// An element of map type is the map's handle (#318).
+	out.WriteString(goTypesCollectionElemTypeToRust(sliceType.Elem()))
 	out.WriteString(">::new();\n")
 	for _, elt := range orderedArrayLiteralValues(valueLit.Elts) {
 		out.WriteString(indent)
 		out.WriteString(valueName)
 		out.WriteString(".push(")
 		if elt == nil {
-			out.WriteString(zeroValueForTypesType(sliceType.Elem()))
-		} else if !writeOwnedExpressionValue(out, elt) {
+			out.WriteString(collectionElementZeroValue(sliceType.Elem()))
+		} else if isEmptyInterfaceType(sliceType.Elem()) {
+			// A []any value boxes its elements, as a []any literal does.
+			writeNestedCollectionLiteralElement(out, elt, sliceType.Elem())
+		} else if writeMapHandleElementValue(out, elt, sliceType.Elem()) {
+			// A map element is its map's handle.
+		} else if !writeArraySliceLiteralElementValue(out, elt, sliceType.Elem()) && !writeOwnedExpressionValue(out, elt) {
+			// The element is written as the vector's element type is, an
+			// error as its handle (writeGoErrorHandleValue).
 			TranspileExpression(out, elt)
 		}
 		out.WriteString(");\n")
@@ -1338,7 +1566,9 @@ func writePackageGlobalNestedSliceLiteralElement(out *strings.Builder, indent st
 		out.WriteString(elemName)
 		out.WriteString(".push(")
 		if elt == nil {
-			out.WriteString(zeroValueForTypesType(sliceType.Elem()))
+			out.WriteString(collectionElementZeroValue(sliceType.Elem()))
+		} else if isEmptyInterfaceType(sliceType.Elem()) {
+			writeNestedCollectionLiteralElement(out, elt, sliceType.Elem())
 		} else if !writeArraySliceLiteralElementValue(out, elt, sliceType.Elem()) && !writeOwnedExpressionValue(out, elt) {
 			TranspileExpression(out, elt)
 		}
@@ -1406,7 +1636,9 @@ func writePackageGlobalSliceLiteralInit(out *strings.Builder, name string, globa
 		}
 		out.WriteString("        __go_slice.push(")
 		if elt == nil {
-			out.WriteString(zeroValueForTypesType(sliceType.Elem()))
+			out.WriteString(collectionElementZeroValue(sliceType.Elem()))
+		} else if isEmptyInterfaceType(sliceType.Elem()) {
+			writeNestedCollectionLiteralElement(out, elt, sliceType.Elem())
 		} else if !writeArraySliceLiteralElementValue(out, elt, sliceType.Elem()) && !writeOwnedExpressionValue(out, elt) {
 			TranspileExpression(out, elt)
 		}
@@ -1460,7 +1692,9 @@ func writePackageGlobalArrayLiteralInit(out *strings.Builder, name string, globa
 	for _, elt := range values {
 		out.WriteString("        __go_array.push(")
 		if elt == nil {
-			out.WriteString(zeroValueForTypesType(arrayType.Elem()))
+			out.WriteString(collectionElementZeroValue(arrayType.Elem()))
+		} else if isEmptyInterfaceType(arrayType.Elem()) {
+			writeNestedCollectionLiteralElement(out, elt, arrayType.Elem())
 		} else if !writeArraySliceLiteralElementValue(out, elt, arrayType.Elem()) && !writeOwnedExpressionValue(out, elt) {
 			TranspileExpression(out, elt)
 		}
@@ -1619,7 +1853,7 @@ func writePackageGlobalInitValue(out *strings.Builder, expr ast.Expr, targetType
 		return
 	}
 	if packageGlobalFunctionObjectInit(expr, targetType) {
-		out.WriteString("Box::new(")
+		out.WriteString(funcValueConstructor())
 		TranspileExpression(out, expr)
 		out.WriteString(")")
 		return
