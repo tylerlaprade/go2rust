@@ -4691,15 +4691,15 @@ func recordHelperBindingTypeRenames(renames map[string]map[string]string, files 
 			}
 		}
 	}
-	// A defined basic type declared in a function whose name is the
-	// package's only one is hoisted to the top level, where the helpers'
-	// bindings meet it as they do a package-level type.
+	// A defined basic, slice, array or map type declared in a function
+	// whose name is the package's only one is hoisted to the top level,
+	// where the helpers' bindings meet it as they do a package-level type.
 	for _, def := range info.Defs {
 		typeName, ok := def.(*types.TypeName)
 		if !ok || typeName.IsAlias() || typeName.Parent() == nil || typeName.Pkg() == nil || typeName.Parent() == typeName.Pkg().Scope() {
 			continue
 		}
-		if _, basic := typeName.Type().Underlying().(*types.Basic); !basic || !helperBindingTypeNeedsRename(typeName) {
+		if !isLocalHoistedNewtype(typeName) || !helperBindingTypeNeedsRename(typeName) {
 			continue
 		}
 		if !localTypeNameIsUnique(typeName, info, typeName.Pkg()) {
@@ -7681,10 +7681,14 @@ func compositeMapDisplay(mapType *types.Map) (func(*strings.Builder), bool) {
 }
 
 // namedCollectionHasGeneratedDisplay reports whether the newtype of named, a
-// slice, array or map type the package declares, gets a Display that prints
-// it as fmt's %v does.
+// slice, array or map type the package declares, or one of its functions
+// declares at the top level (isLocalCollectionNewtype), gets a Display that
+// prints it as fmt's %v does.
 func namedCollectionHasGeneratedDisplay(named *types.Named) bool {
-	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Parent() != named.Obj().Pkg().Scope() {
+	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+	if named.Obj().Parent() != named.Obj().Pkg().Scope() && !isLocalCollectionNewtype(named.Obj()) {
 		return false
 	}
 	if named.TypeParams() != nil && named.TypeParams().Len() > 0 {

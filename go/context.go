@@ -1238,14 +1238,115 @@ func isLocalScalarNewtype(obj types.Object) bool {
 	return ok && basic.Kind() != types.UnsafePointer && basic.Info()&types.IsUntyped == 0
 }
 
-// localScalarTypeIsHoisted reports whether obj is a defined basic type
-// declared in a function that is written at the top level as a newtype,
-// as a package-level one is: type Count int in main. Only a name no other
-// type of the package has, in any scope, is hoisted, so the one top-level
-// name stands for one go/types declaration; another is declared in a
-// module of its own (localScalarTypeModuleName).
+// isLocalHoistedNewtype reports whether obj is a type declared in a
+// function that is declared at the top level, as a package-level one is,
+// where the helpers can name it: a defined basic type (isLocalScalarNewtype)
+// or a defined slice, array or map type that names no other function-local
+// type (#519).
+func isLocalHoistedNewtype(obj types.Object) bool {
+	return isLocalScalarNewtype(obj) || isLocalCollectionNewtype(obj)
+}
+
+// isLocalCollectionNewtype reports whether obj is a defined slice, array or
+// map type declared in a function, type names []string in main, whose
+// declaration names no type of a function, so it means the same at the top
+// level. type rows []row with row declared beside it stays in the function.
+func isLocalCollectionNewtype(obj types.Object) bool {
+	typeName, ok := obj.(*types.TypeName)
+	if !ok || typeName.IsAlias() || typeName.Pkg() == nil || typeName.Parent() == nil || typeName.Parent() == typeName.Pkg().Scope() {
+		return false
+	}
+	named, ok := typeName.Type().(*types.Named)
+	if !ok || named.TypeParams().Len() > 0 {
+		return false
+	}
+	switch named.Underlying().(type) {
+	case *types.Slice, *types.Array, *types.Map:
+	default:
+		return false
+	}
+	if typeMentionsTypeParam(named.Underlying()) {
+		return false
+	}
+	return !typeNamesFunctionLocalType(named.Underlying(), map[types.Type]bool{})
+}
+
+// typeNamesFunctionLocalType reports whether typ, as written, names a type
+// or an alias declared in a function. A named type of a package is not
+// looked into: it is named by its own name.
+func typeNamesFunctionLocalType(typ types.Type, seen map[types.Type]bool) bool {
+	if typ == nil || seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	isLocal := func(obj types.Object) bool {
+		return obj != nil && obj.Pkg() != nil && obj.Parent() != nil && obj.Parent() != obj.Pkg().Scope()
+	}
+	switch t := typ.(type) {
+	case *types.Alias:
+		return isLocal(t.Obj()) || typeNamesFunctionLocalType(t.Rhs(), seen)
+	case *types.Named:
+		if isLocal(t.Obj()) {
+			return true
+		}
+		if args := t.TypeArgs(); args != nil {
+			for i := 0; i < args.Len(); i++ {
+				if typeNamesFunctionLocalType(args.At(i), seen) {
+					return true
+				}
+			}
+		}
+		return false
+	case *types.Slice:
+		return typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Array:
+		return typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Map:
+		return typeNamesFunctionLocalType(t.Key(), seen) || typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Pointer:
+		return typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Chan:
+		return typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if typeNamesFunctionLocalType(t.Field(i).Type(), seen) {
+				return true
+			}
+		}
+		return false
+	case *types.Signature:
+		for _, tuple := range []*types.Tuple{t.Params(), t.Results()} {
+			for i := 0; i < tuple.Len(); i++ {
+				if typeNamesFunctionLocalType(tuple.At(i).Type(), seen) {
+					return true
+				}
+			}
+		}
+		return false
+	case *types.Interface:
+		for i := 0; i < t.NumEmbeddeds(); i++ {
+			if typeNamesFunctionLocalType(t.EmbeddedType(i), seen) {
+				return true
+			}
+		}
+		for i := 0; i < t.NumExplicitMethods(); i++ {
+			if typeNamesFunctionLocalType(t.ExplicitMethod(i).Type(), seen) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// localScalarTypeIsHoisted reports whether obj is a type declared in a
+// function that is written at the top level as a newtype, as a
+// package-level one is: type Count int in main (isLocalHoistedNewtype).
+// Only a name no other type of the package has, in any scope, is hoisted,
+// so the one top-level name stands for one go/types declaration; another is
+// declared in a module of its own (localScalarTypeModuleName).
 func localScalarTypeIsHoisted(obj types.Object) bool {
-	if !isLocalScalarNewtype(obj) {
+	if !isLocalHoistedNewtype(obj) {
 		return false
 	}
 	typeName := obj.(*types.TypeName)
@@ -1447,7 +1548,7 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 		}
 		if ptr, ok := typ.(*types.Pointer); ok {
 			if named, ok := types.Unalias(ptr.Elem()).(*types.Named); ok {
-				if isLocalScalarNewtype(named.Obj()) {
+				if isLocalHoistedNewtype(named.Obj()) {
 					// &n of a function's type T is a cell of T, named
 					// by its path as T is (#507).
 					return goTypesWrappedRustType(localScalarTypeHelperRustType(named)), true
@@ -1472,7 +1573,7 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 	if _, ok := named.Underlying().(*types.Interface); ok {
 		return "", false
 	}
-	if isLocalScalarNewtype(named.Obj()) {
+	if isLocalHoistedNewtype(named.Obj()) {
 		return localScalarTypeHelperRustType(named), true
 	}
 	if anonymous, local := functionLocalStructRustType(named); local {
