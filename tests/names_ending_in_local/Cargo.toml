@@ -1,0 +1,11 @@
+[package]
+name = "names_ending_in_local"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "names_ending_in_local"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

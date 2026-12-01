@@ -153,6 +153,26 @@ report_fixture_timeout() {
 
 # Helper function that handles transpilation, Rust compilation, and output comparison
 # Takes test_dir and go_output as parameters
+# fixture_stdin is the input a fixture's program reads: its stdin.txt, or
+# nothing. The path is absolute, since the programs run in the fixture's
+# directory.
+fixture_stdin() {
+    if [[ -f "$1/stdin.txt" ]]; then
+        local dir
+        dir=$(cd "$1" && pwd)
+        echo "$dir/stdin.txt"
+    else
+        echo /dev/null
+    fi
+}
+
+# strip_go_panic_trace drops what a program prints after a panic's message
+# that differs from run to run: Go's goroutine trace, from its first
+# "goroutine N [...]" line on, and the [signal ...] line of a fault.
+strip_go_panic_trace() {
+    printf '%s\n' "$1" | awk '/^goroutine [0-9]+ \[/ { exit } /^\[signal / { next } { print }'
+}
+
 run_transpile_and_compare() {
     local test_dir="$1"
     local go_output="$2"
@@ -258,7 +278,9 @@ run_transpile_and_compare() {
     local rust_exit_code
     note_fixture_phase "cargo run"
     : > "$cargo_output_file"
-    if (cd "$test_dir" && CARGO_TARGET_DIR="$cargo_target_dir" RUSTFLAGS="-A warnings -C opt-level=0 -C debuginfo=0" cargo "${cargo_offline_args[@]}" run --quiet >"$cargo_output_file" 2>&1); then
+    local stdin_file
+    stdin_file=$(fixture_stdin "$test_dir")
+    if (cd "$test_dir" && PATH="${GO2RUST_TEST_RUNTIME_PATH:-$PATH}" CARGO_TARGET_DIR="$cargo_target_dir" RUSTFLAGS="-A warnings -C opt-level=0 -C debuginfo=0" cargo "${cargo_offline_args[@]}" run --quiet >"$cargo_output_file" 2>&1 < "$stdin_file"); then
         rust_exit_code=0
     else
         rust_exit_code=$?
@@ -269,9 +291,16 @@ run_transpile_and_compare() {
         rm -rf "$cargo_target_dir"
     fi
     
-    if [[ "$rust_exit_code" -ne 0 ]]; then
+    local expected_exit_status="${GO2RUST_TEST_EXIT_STATUS:-0}"
+    if [[ "$expected_exit_status" -ne 0 && "$rust_exit_code" -eq "$expected_exit_status" ]]; then
+        rust_output=$(strip_go_panic_trace "$rust_output")
+    elif [[ "$rust_exit_code" -ne "$expected_exit_status" ]]; then
         echo ""
-        echo "Rust execution failed:"
+        if [[ "$expected_exit_status" -ne 0 ]]; then
+            echo "Rust program exited with status $rust_exit_code, not $expected_exit_status:"
+        else
+            echo "Rust execution failed:"
+        fi
         indent_lines "$rust_output"
         if [[ "$remove_cargo_output_file" = true ]]; then
             rm -f "$cargo_output_file"
@@ -306,6 +335,8 @@ run_test() {
 
     # Export the helper functions so they're available in the subshell
     export -f run_transpile_and_compare
+    export -f strip_go_panic_trace
+    export -f fixture_stdin
     export -f compare_outputs
     export -f note_fixture_phase
     export -f fixture_config_value
@@ -345,6 +376,8 @@ run_xfail_test() {
     
     # Export the helper functions so they're available in the subshell
     export -f run_transpile_and_compare
+    export -f strip_go_panic_trace
+    export -f fixture_stdin
     export -f compare_outputs
     export -f note_fixture_phase
     export -f fixture_config_value
@@ -407,12 +440,28 @@ run_xfail_test() {
     run_test "tests/advanced_control_flow"
 }
 
+@test "alias_collection_literals" {
+    run_test "tests/alias_collection_literals"
+}
+
+@test "alias_collection_literals_goroutines" {
+    run_test "tests/alias_collection_literals_goroutines"
+}
+
+@test "alias_of_defined_scalar_types" {
+    run_test "tests/alias_of_defined_scalar_types"
+}
+
 @test "aliasing_mutation" {
     run_test "tests/aliasing_mutation"
 }
 
 @test "anon_interface_type_switch" {
     run_test "tests/anon_interface_type_switch"
+}
+
+@test "anonymous_struct_embedded_global" {
+    run_test "tests/anonymous_struct_embedded_global"
 }
 
 @test "anonymous_structs_basic" {
@@ -431,6 +480,14 @@ run_xfail_test() {
     run_test "tests/anonymous_structs_positional"
 }
 
+@test "any_alias_slice_literal" {
+    run_test "tests/any_alias_slice_literal"
+}
+
+@test "any_alias_slice_literal_goroutines" {
+    run_test "tests/any_alias_slice_literal_goroutines"
+}
+
 @test "any_boxed_reference_types" {
     run_test "tests/any_boxed_reference_types"
 }
@@ -439,12 +496,76 @@ run_xfail_test() {
     run_test "tests/any_boxed_types_in_second_file"
 }
 
+@test "any_constant_conversion_types" {
+    run_test "tests/any_constant_conversion_types"
+}
+
+@test "any_constant_conversion_types_goroutines" {
+    run_test "tests/any_constant_conversion_types_goroutines"
+}
+
 @test "any_field_handle_reuse" {
     run_test "tests/any_field_handle_reuse"
 }
 
+@test "any_fixed_array_copy" {
+    run_test "tests/any_fixed_array_copy"
+}
+
+@test "any_function_local_struct" {
+    run_test "tests/any_function_local_struct"
+}
+
+@test "any_function_local_struct_goroutines" {
+    run_test "tests/any_function_local_struct_goroutines"
+}
+
 @test "any_interface_static_assertion" {
     run_test "tests/any_interface_static_assertion"
+}
+
+@test "any_literal_constants" {
+    run_test "tests/any_literal_constants"
+}
+
+@test "any_literal_constants_goroutines" {
+    run_test "tests/any_literal_constants_goroutines"
+}
+
+@test "any_map_in_interface" {
+    run_test "tests/any_map_in_interface"
+}
+
+@test "any_map_in_interface_goroutines" {
+    run_test "tests/any_map_in_interface_goroutines"
+}
+
+@test "any_map_keys" {
+    run_test "tests/any_map_keys"
+}
+
+@test "any_map_keys_across_packages" {
+    run_test "tests/any_map_keys_across_packages"
+}
+
+@test "any_map_keys_goroutines" {
+    run_test "tests/any_map_keys_goroutines"
+}
+
+@test "any_map_of_slices" {
+    run_test "tests/any_map_of_slices"
+}
+
+@test "any_map_of_slices_goroutines" {
+    run_test "tests/any_map_of_slices_goroutines"
+}
+
+@test "any_map_read_copy" {
+    run_test "tests/any_map_read_copy"
+}
+
+@test "any_map_read_copy_goroutines" {
+    run_test "tests/any_map_read_copy_goroutines"
 }
 
 @test "any_named_return_zero" {
@@ -455,12 +576,100 @@ run_xfail_test() {
     run_test "tests/any_selector_return"
 }
 
+@test "any_slice_asserted_into_any_slice_literal" {
+    run_test "tests/any_slice_asserted_into_any_slice_literal"
+}
+
+@test "any_slice_element_comma_ok" {
+    run_test "tests/any_slice_element_comma_ok"
+}
+
+@test "any_slice_element_comma_ok_goroutines" {
+    run_test "tests/any_slice_element_comma_ok_goroutines"
+}
+
+@test "any_slice_element_copy" {
+    run_test "tests/any_slice_element_copy"
+}
+
+@test "any_slice_element_copy_goroutines" {
+    run_test "tests/any_slice_element_copy_goroutines"
+}
+
+@test "any_slice_element_evaluation_order" {
+    run_test "tests/any_slice_element_evaluation_order"
+}
+
+@test "any_slice_element_evaluation_order_goroutines" {
+    run_test "tests/any_slice_element_evaluation_order_goroutines"
+}
+
+@test "any_slice_element_of_slice_of_any_slices" {
+    run_test "tests/any_slice_element_of_slice_of_any_slices"
+}
+
+@test "any_slice_element_values" {
+    run_test "tests/any_slice_element_values"
+}
+
+@test "any_slice_element_values_goroutines" {
+    run_test "tests/any_slice_element_values_goroutines"
+}
+
+@test "any_slice_handle_assertions" {
+    run_test "tests/any_slice_handle_assertions"
+}
+
+@test "any_slice_handle_assertions_goroutines" {
+    run_test "tests/any_slice_handle_assertions_goroutines"
+}
+
 @test "any_slice_index_assign_concrete" {
     run_test "tests/any_slice_index_assign_concrete"
 }
 
+@test "any_slice_index_nil_bounds" {
+    run_test "tests/any_slice_index_nil_bounds"
+}
+
+@test "any_slice_literal_values" {
+    run_test "tests/any_slice_literal_values"
+}
+
+@test "any_slice_literal_values_goroutines" {
+    run_test "tests/any_slice_literal_values_goroutines"
+}
+
+@test "any_slice_printed_by_another_package" {
+    run_test "tests/any_slice_printed_by_another_package"
+}
+
+@test "any_slice_range_late_read" {
+    run_test "tests/any_slice_range_late_read"
+}
+
+@test "any_slice_range_late_read_goroutines" {
+    run_test "tests/any_slice_range_late_read_goroutines"
+}
+
+@test "any_slice_shares_its_array" {
+    run_test "tests/any_slice_shares_its_array"
+}
+
+@test "any_slice_shares_its_array_goroutines" {
+    run_test "tests/any_slice_shares_its_array_goroutines"
+}
+
 @test "any_struct_empty_literal" {
     run_test "tests/any_struct_empty_literal"
+}
+
+@test "any_struct_equality" {
+    run_test "tests/any_struct_equality"
+}
+
+@test "any_struct_equality_goroutines" {
+    run_test "tests/any_struct_equality_goroutines"
 }
 
 @test "any_struct_field_from_any" {
@@ -475,12 +684,48 @@ run_xfail_test() {
     run_test "tests/append_function_slice_field"
 }
 
+@test "append_growth_copies_struct_elements" {
+    run_test "tests/append_growth_copies_struct_elements"
+}
+
+@test "append_growth_copies_struct_elements_goroutines" {
+    run_test "tests/append_growth_copies_struct_elements_goroutines"
+}
+
+@test "append_interface_value" {
+    run_test "tests/append_interface_value"
+}
+
+@test "append_interface_value_goroutines" {
+    run_test "tests/append_interface_value_goroutines"
+}
+
+@test "append_named_slice_literal_type_name" {
+    run_test "tests/append_named_slice_literal_type_name"
+}
+
 @test "append_nil_selector_slice_expansion" {
     run_test "tests/append_nil_selector_slice_expansion"
 }
 
 @test "append_nil_to_nested_slice" {
     run_test "tests/append_nil_to_nested_slice"
+}
+
+@test "append_nothing_keeps_nil" {
+    run_test "tests/append_nothing_keeps_nil"
+}
+
+@test "append_nothing_keeps_nil_goroutines" {
+    run_test "tests/append_nothing_keeps_nil_goroutines"
+}
+
+@test "append_result_is_a_new_header" {
+    run_test "tests/append_result_is_a_new_header"
+}
+
+@test "append_result_is_a_new_header_goroutines" {
+    run_test "tests/append_result_is_a_new_header_goroutines"
 }
 
 @test "append_selector_slice_expansion" {
@@ -503,16 +748,120 @@ run_xfail_test() {
     run_test "tests/append_string_to_bytes"
 }
 
+@test "array_key_map_value_string_reads_map" {
+    run_test "tests/array_key_map_value_string_reads_map"
+}
+
+@test "array_map_keys" {
+    run_test "tests/array_map_keys"
+}
+
+@test "array_map_keys_goroutines" {
+    run_test "tests/array_map_keys_goroutines"
+}
+
+@test "array_slice_shares_elements" {
+    run_test "tests/array_slice_shares_elements"
+}
+
+@test "array_slice_shares_elements_goroutines" {
+    run_test "tests/array_slice_shares_elements_goroutines"
+}
+
 @test "arrays_basic" {
     run_test "tests/arrays_basic"
+}
+
+@test "asserted_collections_shared" {
+    run_test "tests/asserted_collections_shared"
+}
+
+@test "asserted_collections_shared_goroutines" {
+    run_test "tests/asserted_collections_shared_goroutines"
+}
+
+@test "assign_through_interface_pointer" {
+    run_test "tests/assign_through_interface_pointer"
+}
+
+@test "assign_through_interface_pointer_goroutines" {
+    run_test "tests/assign_through_interface_pointer_goroutines"
+}
+
+@test "atomic_add_int64_deltas" {
+    run_test "tests/atomic_add_int64_deltas"
+}
+
+@test "atomic_add_int64_deltas_goroutines" {
+    run_test "tests/atomic_add_int64_deltas_goroutines"
+}
+
+@test "atomic_captured_element_pointers" {
+    run_test "tests/atomic_captured_element_pointers"
+}
+
+@test "atomic_captured_element_pointers_goroutines" {
+    run_test "tests/atomic_captured_element_pointers_goroutines"
+}
+
+@test "atomic_element_pointers_goroutines" {
+    run_test "tests/atomic_element_pointers_goroutines"
+}
+
+@test "atomic_integer_operations" {
+    run_test "tests/atomic_integer_operations"
+}
+
+@test "atomic_integer_operations_goroutines" {
+    run_test "tests/atomic_integer_operations_goroutines"
 }
 
 @test "atomic_operations" {
     run_test "tests/atomic_operations"
 }
 
+@test "atomic_typed_counters" {
+    run_test "tests/atomic_typed_counters"
+}
+
+@test "atomic_typed_counters_plain" {
+    run_test "tests/atomic_typed_counters_plain"
+}
+
+@test "atomic_value_copies_and_type_checks" {
+    run_test "tests/atomic_value_copies_and_type_checks"
+}
+
+@test "atomic_value_copies_interface_values" {
+    run_test "tests/atomic_value_copies_interface_values"
+}
+
+@test "atomic_value_copies_interface_values_goroutines" {
+    run_test "tests/atomic_value_copies_interface_values_goroutines"
+}
+
+@test "atomic_value_stores_channels" {
+    run_test "tests/atomic_value_stores_channels"
+}
+
 @test "base64_encoding" {
     run_test "tests/base64_encoding"
+}
+
+@test "binary_operands_read_after_calls" {
+    run_test "tests/binary_operands_read_after_calls"
+}
+
+@test "binary_operands_read_after_calls_goroutines" {
+    run_test "tests/binary_operands_read_after_calls_goroutines"
+}
+
+@test "blank_assignment_of_nil_values" {
+    run_test "tests/blank_assignment_of_nil_values"
+}
+
+@test "blank_assignment_of_nil_values_goroutines" {
+    run_test "tests/blank_assignment_of_nil_values_goroutines"
 }
 
 @test "blank_function_name" {
@@ -547,8 +896,20 @@ run_xfail_test() {
     run_test "tests/blank_named_return"
 }
 
+@test "blank_struct_fields_compare" {
+    run_test "tests/blank_struct_fields_compare"
+}
+
 @test "break_loop_inside_switch" {
     run_test "tests/break_loop_inside_switch"
+}
+
+@test "buffered_channel_blocked_send_admitted" {
+    run_test "tests/buffered_channel_blocked_send_admitted"
+}
+
+@test "bufio_reads_files" {
+    run_test "tests/bufio_reads_files"
 }
 
 @test "build_package_stub" {
@@ -561,6 +922,10 @@ run_xfail_test() {
 
 @test "builtin_min_max" {
     run_test "tests/builtin_min_max"
+}
+
+@test "builtin_min_max_named_and_nan" {
+    run_test "tests/builtin_min_max_named_and_nan"
 }
 
 @test "byte_char_comparisons" {
@@ -579,28 +944,148 @@ run_xfail_test() {
     run_test "tests/byte_slice_from_global_array_field"
 }
 
+@test "byte_tables_and_named_byte_slices" {
+    run_test "tests/byte_tables_and_named_byte_slices"
+}
+
 @test "bytes_buffer_zero_value" {
     run_test "tests/bytes_buffer_zero_value"
+}
+
+@test "call_argument_len_of_written_slice" {
+    run_test "tests/call_argument_len_of_written_slice"
+}
+
+@test "call_arguments_read_what_the_callee_writes" {
+    run_test "tests/call_arguments_read_what_the_callee_writes"
+}
+
+@test "call_arguments_read_what_the_callee_writes_goroutines" {
+    run_test "tests/call_arguments_read_what_the_callee_writes_goroutines"
 }
 
 @test "cap_struct_slice_field" {
     run_test "tests/cap_struct_slice_field"
 }
 
+@test "captured_rebound_channels" {
+    run_test "tests/captured_rebound_channels"
+}
+
+@test "case_colliding_field_import_alias" {
+    run_test "tests/case_colliding_field_import_alias"
+}
+
+@test "case_colliding_field_names" {
+    run_test "tests/case_colliding_field_names"
+}
+
+@test "case_colliding_field_names_dependency" {
+    run_test "tests/case_colliding_field_names_dependency"
+}
+
+@test "case_colliding_field_names_goroutines" {
+    run_test "tests/case_colliding_field_names_goroutines"
+}
+
+@test "case_table_lookup_with_named_arrays" {
+    run_test "tests/case_table_lookup_with_named_arrays"
+}
+
+@test "case_table_lookup_with_named_arrays_goroutines" {
+    run_test "tests/case_table_lookup_with_named_arrays_goroutines"
+}
+
+@test "chan_any_values" {
+    run_test "tests/chan_any_values"
+}
+
 @test "channel_buffering" {
     run_test "tests/channel_buffering"
+}
+
+@test "channel_close_and_select_semantics" {
+    run_test "tests/channel_close_and_select_semantics"
 }
 
 @test "channel_error_values" {
     run_test "tests/channel_error_values"
 }
 
+@test "channel_handle_copies" {
+    run_test "tests/channel_handle_copies"
+}
+
+@test "channel_interface_events" {
+    run_test "tests/channel_interface_events"
+}
+
+@test "channel_interface_values" {
+    run_test "tests/channel_interface_values"
+}
+
+@test "channel_nil_and_closed_operations" {
+    run_test "tests/channel_nil_and_closed_operations"
+}
+
+@test "channel_of_map_handles" {
+    run_test "tests/channel_of_map_handles"
+}
+
+@test "channel_of_map_handles_more_targets" {
+    run_test "tests/channel_of_map_handles_more_targets"
+}
+
+@test "channel_of_map_handles_more_targets_goroutines" {
+    run_test "tests/channel_of_map_handles_more_targets_goroutines"
+}
+
+@test "channel_of_map_handles_receive_targets" {
+    run_test "tests/channel_of_map_handles_receive_targets"
+}
+
+@test "channel_of_map_handles_receive_uses" {
+    run_test "tests/channel_of_map_handles_receive_uses"
+}
+
+@test "channel_pipeline_call_results" {
+    run_test "tests/channel_pipeline_call_results"
+}
+
 @test "channel_receive_closed" {
     run_test "tests/channel_receive_closed"
 }
 
+@test "channel_send_nested_shadow" {
+    run_test "tests/channel_send_nested_shadow"
+}
+
+@test "channel_send_range_value" {
+    run_test "tests/channel_send_range_value"
+}
+
+@test "channel_send_rust_keyword" {
+    run_test "tests/channel_send_rust_keyword"
+}
+
+@test "channel_send_shadowed_identifiers" {
+    run_test "tests/channel_send_shadowed_identifiers"
+}
+
+@test "channel_slice_and_map_values" {
+    run_test "tests/channel_slice_and_map_values"
+}
+
+@test "channel_slice_and_map_values_workers" {
+    run_test "tests/channel_slice_and_map_values_workers"
+}
+
 @test "channel_struct_fields" {
     run_test "tests/channel_struct_fields"
+}
+
+@test "channel_struct_fields_between_goroutines" {
+    run_test "tests/channel_struct_fields_between_goroutines"
 }
 
 @test "channel_sync" {
@@ -611,12 +1096,24 @@ run_xfail_test() {
     run_test "tests/channels_basic"
 }
 
+@test "channels_of_named_types" {
+    run_test "tests/channels_of_named_types"
+}
+
+@test "channels_of_named_types_goroutines" {
+    run_test "tests/channels_of_named_types_goroutines"
+}
+
 @test "channels_simple" {
     run_test "tests/channels_simple"
 }
 
 @test "closure_append_pointer_capture" {
     run_test "tests/closure_append_pointer_capture"
+}
+
+@test "closure_assigned_through_captured_pointer" {
+    run_test "tests/closure_assigned_through_captured_pointer"
 }
 
 @test "closure_map_assignment_capture" {
@@ -639,12 +1136,44 @@ run_xfail_test() {
     run_test "tests/closure_struct_literal_field_keys"
 }
 
+@test "closures_and_defers_capture_values" {
+    run_test "tests/closures_and_defers_capture_values"
+}
+
+@test "closures_and_defers_capture_values_goroutines" {
+    run_test "tests/closures_and_defers_capture_values_goroutines"
+}
+
 @test "closures_basic" {
     run_test "tests/closures_basic"
 }
 
+@test "closures_rebind_captured_handles" {
+    run_test "tests/closures_rebind_captured_handles"
+}
+
+@test "closures_rebind_captured_handles_goroutines" {
+    run_test "tests/closures_rebind_captured_handles_goroutines"
+}
+
+@test "closures_sharing_a_variable" {
+    run_test "tests/closures_sharing_a_variable"
+}
+
+@test "closures_sharing_a_variable_goroutines" {
+    run_test "tests/closures_sharing_a_variable_goroutines"
+}
+
 @test "comma_ok_assert_imported_interface_field" {
     run_test "tests/comma_ok_assert_imported_interface_field"
+}
+
+@test "comma_ok_receive_target_order" {
+    run_test "tests/comma_ok_receive_target_order"
+}
+
+@test "comma_ok_receive_target_order_goroutines" {
+    run_test "tests/comma_ok_receive_target_order_goroutines"
 }
 
 @test "comment_complex" {
@@ -655,12 +1184,28 @@ run_xfail_test() {
     run_test "tests/comment_preservation"
 }
 
+@test "complex_constants_and_parts" {
+    run_test "tests/complex_constants_and_parts"
+}
+
 @test "complex_expressions" {
     run_test "tests/complex_expressions"
 }
 
+@test "complex_numbers_and_math_cmplx" {
+    run_test "tests/complex_numbers_and_math_cmplx"
+}
+
 @test "compound_assign_len_int" {
     run_test "tests/compound_assign_len_int"
+}
+
+@test "compound_assign_through_element_pointers" {
+    run_test "tests/compound_assign_through_element_pointers"
+}
+
+@test "compound_assign_through_element_pointers_goroutines" {
+    run_test "tests/compound_assign_through_element_pointers_goroutines"
 }
 
 @test "compound_assign_wrapped_call" {
@@ -675,8 +1220,16 @@ run_xfail_test() {
     run_test "tests/concrete_error_call_argument"
 }
 
+@test "concrete_errors_for_error_parameters" {
+    run_test "tests/concrete_errors_for_error_parameters"
+}
+
 @test "concrete_reassigned_to_interface_var" {
     run_test "tests/concrete_reassigned_to_interface_var"
+}
+
+@test "concurrency_patterns" {
+    run_test "tests/concurrency_patterns"
 }
 
 @test "concurrent_address_composite_method" {
@@ -763,16 +1316,44 @@ run_xfail_test() {
     run_test "tests/const_basic"
 }
 
+@test "const_case_collision" {
+    run_test "tests/const_case_collision"
+}
+
 @test "const_integer_call_argument" {
     run_test "tests/const_integer_call_argument"
+}
+
+@test "constant_folds_and_complex_parts" {
+    run_test "tests/constant_folds_and_complex_parts"
 }
 
 @test "constants_basic" {
     run_test "tests/constants_basic"
 }
 
+@test "container_heap_from_source" {
+    run_test "tests/container_heap_from_source"
+}
+
+@test "container_list_and_ring" {
+    run_test "tests/container_list_and_ring"
+}
+
+@test "container_list_and_ring_goroutines" {
+    run_test "tests/container_list_and_ring_goroutines"
+}
+
+@test "container_list_lru" {
+    run_test "tests/container_list_lru"
+}
+
 @test "context_err_error_return" {
     run_test "tests/context_err_error_return"
+}
+
+@test "context_errors_is_sentinels" {
+    run_test "tests/context_errors_is_sentinels"
 }
 
 @test "context_struct_display" {
@@ -781,6 +1362,10 @@ run_xfail_test() {
 
 @test "context_usage" {
     run_test "tests/context_usage"
+}
+
+@test "converted_shift_counts" {
+    run_test "tests/converted_shift_counts"
 }
 
 @test "copy_compound_assign" {
@@ -803,8 +1388,24 @@ run_xfail_test() {
     run_test "tests/copy_into_wrapped_slice_field"
 }
 
+@test "copy_overlapping_slices" {
+    run_test "tests/copy_overlapping_slices"
+}
+
+@test "copy_overlapping_slices_goroutines" {
+    run_test "tests/copy_overlapping_slices_goroutines"
+}
+
+@test "cross_file_calls_into_main_file" {
+    run_test "tests/cross_file_calls_into_main_file"
+}
+
 @test "cross_file_debug_derive_inner_any" {
     run_test "tests/cross_file_debug_derive_inner_any"
+}
+
+@test "cross_file_error_chain_imports" {
+    run_test "tests/cross_file_error_chain_imports"
 }
 
 @test "cross_file_func_vars" {
@@ -871,6 +1472,10 @@ run_xfail_test() {
     run_test "tests/current_receiver_selector_struct_field"
 }
 
+@test "declared_channel_handles" {
+    run_test "tests/declared_channel_handles"
+}
+
 @test "declared_slice_elem_pointer" {
     run_test "tests/declared_slice_elem_pointer"
 }
@@ -879,8 +1484,20 @@ run_xfail_test() {
     run_test "tests/defer_closure_captures_receiver"
 }
 
+@test "defer_closure_prints_collections" {
+    run_test "tests/defer_closure_prints_collections"
+}
+
+@test "defer_closure_prints_collections_goroutines" {
+    run_test "tests/defer_closure_prints_collections_goroutines"
+}
+
 @test "defer_closure_return_scope" {
     run_test "tests/defer_closure_return_scope"
+}
+
+@test "defer_copies_slice_header" {
+    run_test "tests/defer_copies_slice_header"
 }
 
 @test "defer_field_capture_rename" {
@@ -915,6 +1532,14 @@ run_xfail_test() {
     run_test "tests/defer_nested_pointer_field_capture"
 }
 
+@test "defer_return_evaluation_order" {
+    run_test "tests/defer_return_evaluation_order"
+}
+
+@test "defer_return_evaluation_order_goroutines" {
+    run_test "tests/defer_return_evaluation_order_goroutines"
+}
+
 @test "defer_select_case" {
     run_test "tests/defer_select_case"
 }
@@ -923,8 +1548,168 @@ run_xfail_test() {
     run_test "tests/defer_statements"
 }
 
+@test "defined_any_slice_from_dependency" {
+    run_test "tests/defined_any_slice_from_dependency"
+}
+
+@test "defined_any_slice_from_dependency_goroutines" {
+    run_test "tests/defined_any_slice_from_dependency_goroutines"
+}
+
+@test "defined_any_slice_values" {
+    run_test "tests/defined_any_slice_values"
+}
+
+@test "defined_any_slice_values_goroutines" {
+    run_test "tests/defined_any_slice_values_goroutines"
+}
+
+@test "defined_array_key_fields" {
+    run_test "tests/defined_array_key_fields"
+}
+
+@test "defined_array_key_fields_goroutines" {
+    run_test "tests/defined_array_key_fields_goroutines"
+}
+
+@test "defined_array_of_defined_arrays" {
+    run_test "tests/defined_array_of_defined_arrays"
+}
+
+@test "defined_array_of_defined_arrays_goroutines" {
+    run_test "tests/defined_array_of_defined_arrays_goroutines"
+}
+
+@test "defined_array_rows" {
+    run_test "tests/defined_array_rows"
+}
+
+@test "defined_array_rows_goroutines" {
+    run_test "tests/defined_array_rows_goroutines"
+}
+
+@test "defined_bool_constants" {
+    run_test "tests/defined_bool_constants"
+}
+
+@test "defined_bool_constants_goroutines" {
+    run_test "tests/defined_bool_constants_goroutines"
+}
+
+@test "defined_bool_map_keys" {
+    run_test "tests/defined_bool_map_keys"
+}
+
+@test "defined_bool_map_keys_goroutines" {
+    run_test "tests/defined_bool_map_keys_goroutines"
+}
+
+@test "defined_byte_slice_conversions" {
+    run_test "tests/defined_byte_slice_conversions"
+}
+
+@test "defined_byte_slice_conversions_goroutines" {
+    run_test "tests/defined_byte_slice_conversions_goroutines"
+}
+
+@test "defined_collection_display" {
+    run_test "tests/defined_collection_display"
+}
+
+@test "defined_collection_display_goroutines" {
+    run_test "tests/defined_collection_display_goroutines"
+}
+
+@test "defined_collection_types_local_and_elided" {
+    run_test "tests/defined_collection_types_local_and_elided"
+}
+
+@test "defined_collection_types_local_and_elided_goroutines" {
+    run_test "tests/defined_collection_types_local_and_elided_goroutines"
+}
+
+@test "defined_map_conversion_lookups" {
+    run_test "tests/defined_map_conversion_lookups"
+}
+
+@test "defined_map_missing_entry" {
+    run_test "tests/defined_map_missing_entry"
+}
+
+@test "defined_map_missing_entry_goroutines" {
+    run_test "tests/defined_map_missing_entry_goroutines"
+}
+
+@test "defined_over_defined_collections" {
+    run_test "tests/defined_over_defined_collections"
+}
+
+@test "defined_type_of_defined_collection" {
+    run_test "tests/defined_type_of_defined_collection"
+}
+
+@test "defined_type_of_defined_collection_goroutines" {
+    run_test "tests/defined_type_of_defined_collection_goroutines"
+}
+
+@test "dependency_defined_array_literals" {
+    run_test "tests/dependency_defined_array_literals"
+}
+
+@test "dependency_defined_array_literals_goroutines" {
+    run_test "tests/dependency_defined_array_literals_goroutines"
+}
+
+@test "dependency_local_types_in_interfaces" {
+    run_test "tests/dependency_local_types_in_interfaces"
+}
+
+@test "dependency_local_types_in_interfaces_goroutines" {
+    run_test "tests/dependency_local_types_in_interfaces_goroutines"
+}
+
+@test "dependency_named_collection_prints" {
+    run_test "tests/dependency_named_collection_prints"
+}
+
+@test "dependency_named_collection_prints_goroutines" {
+    run_test "tests/dependency_named_collection_prints_goroutines"
+}
+
+@test "dependency_types_in_interfaces" {
+    run_test "tests/dependency_types_in_interfaces"
+}
+
+@test "dependency_types_in_interfaces_goroutines" {
+    run_test "tests/dependency_types_in_interfaces_goroutines"
+}
+
+@test "deref_assign_through_selector" {
+    run_test "tests/deref_assign_through_selector"
+}
+
+@test "deref_assign_through_selector_goroutines" {
+    run_test "tests/deref_assign_through_selector_goroutines"
+}
+
+@test "deref_value_copies" {
+    run_test "tests/deref_value_copies"
+}
+
+@test "deref_value_copies_goroutines" {
+    run_test "tests/deref_value_copies_goroutines"
+}
+
 @test "dynamic_format_strings" {
     run_test "tests/dynamic_format_strings"
+}
+
+@test "elem_ptr_call_args" {
+    run_test "tests/elem_ptr_call_args"
+}
+
+@test "elem_ptr_call_args_goroutines" {
+    run_test "tests/elem_ptr_call_args_goroutines"
 }
 
 @test "elided_nested_composites" {
@@ -947,8 +1732,24 @@ run_xfail_test() {
     run_test "tests/embedded_method_promotion"
 }
 
+@test "embedded_rwmutex" {
+    run_test "tests/embedded_rwmutex"
+}
+
+@test "embedded_rwmutex_goroutines" {
+    run_test "tests/embedded_rwmutex_goroutines"
+}
+
 @test "embedded_structs" {
     run_test "tests/embedded_structs"
+}
+
+@test "empty_interface_value_copy" {
+    run_test "tests/empty_interface_value_copy"
+}
+
+@test "empty_interface_value_copy_goroutines" {
+    run_test "tests/empty_interface_value_copy_goroutines"
 }
 
 @test "enums_iota" {
@@ -961,6 +1762,22 @@ run_xfail_test() {
 
 @test "error_argument_clone" {
     run_test "tests/error_argument_clone"
+}
+
+@test "error_assertion_concrete" {
+    run_test "tests/error_assertion_concrete"
+}
+
+@test "error_assertion_concrete_goroutines" {
+    run_test "tests/error_assertion_concrete_goroutines"
+}
+
+@test "error_channel_values" {
+    run_test "tests/error_channel_values"
+}
+
+@test "error_channel_values_goroutines" {
+    run_test "tests/error_channel_values_goroutines"
 }
 
 @test "error_copy_and_identity" {
@@ -977,6 +1794,22 @@ run_xfail_test() {
 
 @test "error_custom_type_in_interface_goroutines" {
     run_test "tests/error_custom_type_in_interface_goroutines"
+}
+
+@test "error_dynamic_type_name" {
+    run_test "tests/error_dynamic_type_name"
+}
+
+@test "error_dynamic_type_name_goroutines" {
+    run_test "tests/error_dynamic_type_name_goroutines"
+}
+
+@test "error_equivalent_interface" {
+    run_test "tests/error_equivalent_interface"
+}
+
+@test "error_equivalent_interface_goroutines" {
+    run_test "tests/error_equivalent_interface_goroutines"
 }
 
 @test "error_field_return" {
@@ -1027,12 +1860,48 @@ run_xfail_test() {
     run_test "tests/error_slice_tuple_assignment"
 }
 
+@test "error_slices_print" {
+    run_test "tests/error_slices_print"
+}
+
+@test "error_slices_print_goroutines" {
+    run_test "tests/error_slices_print_goroutines"
+}
+
+@test "error_taken_out_of_interface_is_a_copy" {
+    run_test "tests/error_taken_out_of_interface_is_a_copy"
+}
+
+@test "error_taken_out_of_interface_is_a_copy_goroutines" {
+    run_test "tests/error_taken_out_of_interface_is_a_copy_goroutines"
+}
+
+@test "error_values_compared_by_value" {
+    run_test "tests/error_values_compared_by_value"
+}
+
+@test "error_values_compared_by_value_dependency" {
+    run_test "tests/error_values_compared_by_value_dependency"
+}
+
+@test "error_values_compared_by_value_goroutines" {
+    run_test "tests/error_values_compared_by_value_goroutines"
+}
+
 @test "errors_custom" {
     run_test "tests/errors_custom"
 }
 
 @test "errors_new_string_from_byte_field" {
     run_test "tests/errors_new_string_from_byte_field"
+}
+
+@test "errors_wrap_is_as_unwrap" {
+    run_test "tests/errors_wrap_is_as_unwrap"
+}
+
+@test "errors_wrap_is_as_unwrap_goroutines" {
+    run_test "tests/errors_wrap_is_as_unwrap_goroutines"
 }
 
 @test "evaluation_order_of_element_writes" {
@@ -1043,8 +1912,16 @@ run_xfail_test() {
     run_test "tests/evaluation_order_of_element_writes_goroutines"
 }
 
+@test "everyday_shapes_animals_errors" {
+    run_test "tests/everyday_shapes_animals_errors"
+}
+
 @test "exec_command_args_stub" {
     run_test "tests/exec_command_args_stub"
+}
+
+@test "exec_command_io_fields" {
+    run_test "tests/exec_command_io_fields"
 }
 
 @test "exec_command_output_stub" {
@@ -1057,6 +1934,22 @@ run_xfail_test() {
 
 @test "exec_look_path_not_found" {
     run_test "tests/exec_look_path_not_found"
+}
+
+@test "exec_look_path_success" {
+    run_test "tests/exec_look_path_success"
+}
+
+@test "exec_look_path_success_goroutines" {
+    run_test "tests/exec_look_path_success_goroutines"
+}
+
+@test "expression_parser" {
+    run_test "tests/expression_parser"
+}
+
+@test "expression_parser_goroutines" {
+    run_test "tests/expression_parser_goroutines"
 }
 
 @test "external_atomic_int32_add" {
@@ -1099,8 +1992,36 @@ run_xfail_test() {
     run_test "tests/file_io"
 }
 
+@test "filemode_perm" {
+    run_test "tests/filemode_perm"
+}
+
+@test "filemode_perm_goroutines" {
+    run_test "tests/filemode_perm_goroutines"
+}
+
 @test "flag_parsing" {
     run_test "tests/flag_parsing"
+}
+
+@test "flag_set_parse_writes_targets" {
+    run_test "tests/flag_set_parse_writes_targets"
+}
+
+@test "float_constant_expressions_fold" {
+    run_test "tests/float_constant_expressions_fold"
+}
+
+@test "float_context_int_constants" {
+    run_test "tests/float_context_int_constants"
+}
+
+@test "float_struct_map_keys" {
+    run_test "tests/float_struct_map_keys"
+}
+
+@test "float_struct_map_keys_goroutines" {
+    run_test "tests/float_struct_map_keys_goroutines"
 }
 
 @test "fmt_errorf_interface_field" {
@@ -1123,8 +2044,56 @@ run_xfail_test() {
     run_test "tests/fmt_println_repeated_selector_concurrent"
 }
 
+@test "fmt_scan_edge_cases" {
+    run_test "tests/fmt_scan_edge_cases"
+}
+
+@test "fmt_scan_stdin" {
+    run_test "tests/fmt_scan_stdin"
+}
+
+@test "fmt_scan_strings_and_readers" {
+    run_test "tests/fmt_scan_strings_and_readers"
+}
+
+@test "fmt_sprint_and_sprintln" {
+    run_test "tests/fmt_sprint_and_sprintln"
+}
+
+@test "fmt_sprint_and_sprintln_goroutines" {
+    run_test "tests/fmt_sprint_and_sprintln_goroutines"
+}
+
 @test "fmt_sprintf_type_name_call" {
     run_test "tests/fmt_sprintf_type_name_call"
+}
+
+@test "fmt_sscan_operands" {
+    run_test "tests/fmt_sscan_operands"
+}
+
+@test "fmt_stringer_any_round_trip" {
+    run_test "tests/fmt_stringer_any_round_trip"
+}
+
+@test "fmt_stringer_any_round_trip_goroutines" {
+    run_test "tests/fmt_stringer_any_round_trip_goroutines"
+}
+
+@test "fmt_stringer_imported_types" {
+    run_test "tests/fmt_stringer_imported_types"
+}
+
+@test "fmt_stringer_imported_types_goroutines" {
+    run_test "tests/fmt_stringer_imported_types_goroutines"
+}
+
+@test "fmt_stringer_values" {
+    run_test "tests/fmt_stringer_values"
+}
+
+@test "fmt_stringer_values_goroutines" {
+    run_test "tests/fmt_stringer_values_goroutines"
 }
 
 @test "for_loops" {
@@ -1147,8 +2116,28 @@ run_xfail_test() {
     run_test "tests/fprintf_user_defined_writer"
 }
 
+@test "fprintln_writers" {
+    run_test "tests/fprintln_writers"
+}
+
+@test "fprintln_writers_plain" {
+    run_test "tests/fprintln_writers_plain"
+}
+
 @test "full_slice_expressions" {
     run_test "tests/full_slice_expressions"
+}
+
+@test "full_slice_of_defined_slice" {
+    run_test "tests/full_slice_of_defined_slice"
+}
+
+@test "full_slice_of_defined_slice_goroutines" {
+    run_test "tests/full_slice_of_defined_slice_goroutines"
+}
+
+@test "func_field_call_literal_args" {
+    run_test "tests/func_field_call_literal_args"
 }
 
 @test "func_literal_keyword_params" {
@@ -1157,6 +2146,34 @@ run_xfail_test() {
 
 @test "func_type_alias_implements_interface" {
     run_test "tests/func_type_alias_implements_interface"
+}
+
+@test "func_value_argument_reassigned_by_callee" {
+    run_test "tests/func_value_argument_reassigned_by_callee"
+}
+
+@test "func_value_call_results_print" {
+    run_test "tests/func_value_call_results_print"
+}
+
+@test "func_value_call_results_print_goroutines" {
+    run_test "tests/func_value_call_results_print_goroutines"
+}
+
+@test "func_value_channels" {
+    run_test "tests/func_value_channels"
+}
+
+@test "func_value_channels_goroutines" {
+    run_test "tests/func_value_channels_goroutines"
+}
+
+@test "func_values_are_copied" {
+    run_test "tests/func_values_are_copied"
+}
+
+@test "func_values_are_copied_goroutines" {
+    run_test "tests/func_values_are_copied_goroutines"
 }
 
 @test "function_field_calls" {
@@ -1169,6 +2186,22 @@ run_xfail_test() {
 
 @test "function_literals_closures" {
     run_test "tests/function_literals_closures"
+}
+
+@test "function_local_collection_types_in_interfaces" {
+    run_test "tests/function_local_collection_types_in_interfaces"
+}
+
+@test "function_local_collection_types_in_interfaces_goroutines" {
+    run_test "tests/function_local_collection_types_in_interfaces_goroutines"
+}
+
+@test "function_local_interface_impls" {
+    run_test "tests/function_local_interface_impls"
+}
+
+@test "function_local_interface_impls_goroutines" {
+    run_test "tests/function_local_interface_impls_goroutines"
 }
 
 @test "function_map_literal" {
@@ -1199,12 +2232,44 @@ run_xfail_test() {
     run_test "tests/function_value_parameter_method_argument"
 }
 
+@test "function_value_taken_out_of_interface" {
+    run_test "tests/function_value_taken_out_of_interface"
+}
+
+@test "function_value_taken_out_of_interface_goroutines" {
+    run_test "tests/function_value_taken_out_of_interface_goroutines"
+}
+
 @test "functions_multiple_return" {
     run_test "tests/functions_multiple_return"
 }
 
 @test "generic_any_method_value_copy" {
     run_test "tests/generic_any_method_value_copy"
+}
+
+@test "generic_byte_sequence_package" {
+    run_test "tests/generic_byte_sequence_package"
+}
+
+@test "generic_byte_sequence_package_goroutines" {
+    run_test "tests/generic_byte_sequence_package_goroutines"
+}
+
+@test "generic_cache_and_grouping" {
+    run_test "tests/generic_cache_and_grouping"
+}
+
+@test "generic_cache_and_grouping_goroutines" {
+    run_test "tests/generic_cache_and_grouping_goroutines"
+}
+
+@test "generic_call_results_print" {
+    run_test "tests/generic_call_results_print"
+}
+
+@test "generic_call_results_print_goroutines" {
+    run_test "tests/generic_call_results_print_goroutines"
 }
 
 @test "generic_comparable_pointer_identity" {
@@ -1215,12 +2280,40 @@ run_xfail_test() {
     run_test "tests/generic_function_type_alias"
 }
 
+@test "generic_helpers_and_sets" {
+    run_test "tests/generic_helpers_and_sets"
+}
+
+@test "generic_helpers_and_sets_goroutines" {
+    run_test "tests/generic_helpers_and_sets_goroutines"
+}
+
+@test "generic_list_tree_optional" {
+    run_test "tests/generic_list_tree_optional"
+}
+
+@test "generic_list_tree_optional_goroutines" {
+    run_test "tests/generic_list_tree_optional_goroutines"
+}
+
 @test "generic_mutating_type_param_slice" {
     run_test "tests/generic_mutating_type_param_slice"
 }
 
+@test "generic_parallel_map" {
+    run_test "tests/generic_parallel_map"
+}
+
 @test "generic_pointer_interface_type_arg" {
     run_test "tests/generic_pointer_interface_type_arg"
+}
+
+@test "generic_struct_local_copy" {
+    run_test "tests/generic_struct_local_copy"
+}
+
+@test "generic_struct_local_copy_goroutines" {
+    run_test "tests/generic_struct_local_copy_goroutines"
 }
 
 @test "generic_struct_pointer_receiver" {
@@ -1229,6 +2322,14 @@ run_xfail_test() {
 
 @test "generic_struct_pointer_receiver_goroutines" {
     run_test "tests/generic_struct_pointer_receiver_goroutines"
+}
+
+@test "generic_type_param_method_call" {
+    run_test "tests/generic_type_param_method_call"
+}
+
+@test "generics_basic" {
+    run_test "tests/generics_basic"
 }
 
 @test "getter_returns_copy" {
@@ -1251,28 +2352,96 @@ run_xfail_test() {
     run_test "tests/global_pointer_argument_lock_lifetime"
 }
 
+@test "go_names_drop" {
+    run_test "tests/go_names_drop"
+}
+
+@test "go_statement_any_capture" {
+    run_test "tests/go_statement_any_capture"
+}
+
+@test "go_statement_copies_slice_header" {
+    run_test "tests/go_statement_copies_slice_header"
+}
+
+@test "goroutine_capture_rust_keyword" {
+    run_test "tests/goroutine_capture_rust_keyword"
+}
+
+@test "goroutine_defer_unlock_in_loop" {
+    run_test "tests/goroutine_defer_unlock_in_loop"
+}
+
 @test "goroutine_function_param_capture" {
     run_test "tests/goroutine_function_param_capture"
+}
+
+@test "goroutine_panic_recover" {
+    run_test "tests/goroutine_panic_recover"
+}
+
+@test "goroutine_panic_runs_deferred_calls" {
+    run_test "tests/goroutine_panic_runs_deferred_calls"
 }
 
 @test "goroutine_pointer_capture_alias" {
     run_test "tests/goroutine_pointer_capture_alias"
 }
 
+@test "goroutine_range_channel_argument" {
+    run_test "tests/goroutine_range_channel_argument"
+}
+
 @test "goroutines_basic" {
     run_test "tests/goroutines_basic"
+}
+
+@test "goroutines_share_captured_variables" {
+    run_test "tests/goroutines_share_captured_variables"
 }
 
 @test "goroutines_simple" {
     run_test "tests/goroutines_simple"
 }
 
+@test "goto_interleaved_labels" {
+    run_test "tests/goto_interleaved_labels"
+}
+
+@test "goto_interleaved_labels_goroutines" {
+    run_test "tests/goto_interleaved_labels_goroutines"
+}
+
+@test "goto_label_scopes" {
+    run_test "tests/goto_label_scopes"
+}
+
+@test "goto_label_scopes_goroutines" {
+    run_test "tests/goto_label_scopes_goroutines"
+}
+
 @test "goto_labels" {
     run_test "tests/goto_labels"
 }
 
+@test "grid_rows" {
+    run_test "tests/grid_rows"
+}
+
+@test "grid_rows_goroutines" {
+    run_test "tests/grid_rows_goroutines"
+}
+
 @test "hello_world" {
     run_test "tests/hello_world"
+}
+
+@test "helper_binding_global_names" {
+    run_test "tests/helper_binding_global_names"
+}
+
+@test "helper_binding_global_names_goroutines" {
+    run_test "tests/helper_binding_global_names_goroutines"
 }
 
 @test "if_else_basic" {
@@ -1299,12 +2468,60 @@ run_xfail_test() {
     run_test "tests/init_order_complex"
 }
 
+@test "int_is_64_bit" {
+    run_test "tests/int_is_64_bit"
+}
+
+@test "int_is_64_bit_goroutines" {
+    run_test "tests/int_is_64_bit_goroutines"
+}
+
+@test "integer_overflow_wraps" {
+    run_test "tests/integer_overflow_wraps"
+}
+
+@test "integer_overflow_wraps_goroutines" {
+    run_test "tests/integer_overflow_wraps_goroutines"
+}
+
 @test "interface_arg_wrapped_struct_field" {
     run_test "tests/interface_arg_wrapped_struct_field"
 }
 
+@test "interface_asserted_collection_consumers" {
+    run_test "tests/interface_asserted_collection_consumers"
+}
+
+@test "interface_asserted_collection_consumers_goroutines" {
+    run_test "tests/interface_asserted_collection_consumers_goroutines"
+}
+
+@test "interface_assertion_skips_builtin_stub_types" {
+    run_test "tests/interface_assertion_skips_builtin_stub_types"
+}
+
+@test "interface_assertion_skips_builtin_stub_types_goroutines" {
+    run_test "tests/interface_assertion_skips_builtin_stub_types_goroutines"
+}
+
 @test "interface_basic" {
     run_test "tests/interface_basic"
+}
+
+@test "interface_compare_adapted_and_redeclared" {
+    run_test "tests/interface_compare_adapted_and_redeclared"
+}
+
+@test "interface_compare_adapted_and_redeclared_goroutines" {
+    run_test "tests/interface_compare_adapted_and_redeclared_goroutines"
+}
+
+@test "interface_compare_with_embedded_interface" {
+    run_test "tests/interface_compare_with_embedded_interface"
+}
+
+@test "interface_compare_with_embedded_interface_goroutines" {
+    run_test "tests/interface_compare_with_embedded_interface_goroutines"
 }
 
 @test "interface_embed_upcast" {
@@ -1315,8 +2532,44 @@ run_xfail_test() {
     run_test "tests/interface_embedded_method"
 }
 
+@test "interface_embedding_two_interfaces" {
+    run_test "tests/interface_embedding_two_interfaces"
+}
+
+@test "interface_embedding_two_interfaces_goroutines" {
+    run_test "tests/interface_embedding_two_interfaces_goroutines"
+}
+
+@test "interface_embeds_fmt_stringer" {
+    run_test "tests/interface_embeds_fmt_stringer"
+}
+
 @test "interface_field_selector_assign" {
     run_test "tests/interface_field_selector_assign"
+}
+
+@test "interface_function_assertion_binding" {
+    run_test "tests/interface_function_assertion_binding"
+}
+
+@test "interface_function_assertion_binding_goroutines" {
+    run_test "tests/interface_function_assertion_binding_goroutines"
+}
+
+@test "interface_literal_element_releases_variable" {
+    run_test "tests/interface_literal_element_releases_variable"
+}
+
+@test "interface_literal_element_releases_variable_goroutines" {
+    run_test "tests/interface_literal_element_releases_variable_goroutines"
+}
+
+@test "interface_map_literal_assignment" {
+    run_test "tests/interface_map_literal_assignment"
+}
+
+@test "interface_map_literal_assignment_goroutines" {
+    run_test "tests/interface_map_literal_assignment_goroutines"
 }
 
 @test "interface_method_nil_argument" {
@@ -1325,6 +2578,50 @@ run_xfail_test() {
 
 @test "interface_mutating_method_dispatch" {
     run_test "tests/interface_mutating_method_dispatch"
+}
+
+@test "interface_nil_print_and_defined_rows" {
+    run_test "tests/interface_nil_print_and_defined_rows"
+}
+
+@test "interface_pointer_prints_pointee" {
+    run_test "tests/interface_pointer_prints_pointee"
+}
+
+@test "interface_pointer_prints_pointee_goroutines" {
+    run_test "tests/interface_pointer_prints_pointee_goroutines"
+}
+
+@test "interface_pointer_shapes_print" {
+    run_test "tests/interface_pointer_shapes_print"
+}
+
+@test "interface_range_print_and_row_compare" {
+    run_test "tests/interface_range_print_and_row_compare"
+}
+
+@test "interface_range_print_and_row_compare_goroutines" {
+    run_test "tests/interface_range_print_and_row_compare_goroutines"
+}
+
+@test "interface_read_through_pointer" {
+    run_test "tests/interface_read_through_pointer"
+}
+
+@test "interface_slice_element_argument" {
+    run_test "tests/interface_slice_element_argument"
+}
+
+@test "interface_slice_element_argument_goroutines" {
+    run_test "tests/interface_slice_element_argument_goroutines"
+}
+
+@test "interface_slice_element_assertion_comma_ok" {
+    run_test "tests/interface_slice_element_assertion_comma_ok"
+}
+
+@test "interface_slice_element_assertion_comma_ok_goroutines" {
+    run_test "tests/interface_slice_element_assertion_comma_ok_goroutines"
 }
 
 @test "interface_slice_index_arg" {
@@ -1339,6 +2636,14 @@ run_xfail_test() {
     run_test "tests/interface_slice_literal_concrete_elems"
 }
 
+@test "interface_slice_literal_long" {
+    run_test "tests/interface_slice_literal_long"
+}
+
+@test "interface_slice_literal_long_goroutines" {
+    run_test "tests/interface_slice_literal_long_goroutines"
+}
+
 @test "interface_slice_method_call" {
     run_test "tests/interface_slice_method_call"
 }
@@ -1347,12 +2652,72 @@ run_xfail_test() {
     run_test "tests/interface_slice_nil_element"
 }
 
+@test "interface_trait_renames_by_owner_dependency" {
+    run_test "tests/interface_trait_renames_by_owner_dependency"
+}
+
+@test "interface_type_name_embedded_and_func" {
+    run_test "tests/interface_type_name_embedded_and_func"
+}
+
+@test "interface_value_into_any" {
+    run_test "tests/interface_value_into_any"
+}
+
+@test "interface_value_into_any_goroutines" {
+    run_test "tests/interface_value_into_any_goroutines"
+}
+
+@test "interface_values_are_copied" {
+    run_test "tests/interface_values_are_copied"
+}
+
+@test "interface_values_are_copied_goroutines" {
+    run_test "tests/interface_values_are_copied_goroutines"
+}
+
 @test "interfaces_basic" {
     run_test "tests/interfaces_basic"
 }
 
+@test "interfaces_named_like_rust_imports" {
+    run_test "tests/interfaces_named_like_rust_imports"
+}
+
+@test "interfaces_named_like_rust_imports_adapters" {
+    run_test "tests/interfaces_named_like_rust_imports_adapters"
+}
+
+@test "interfaces_named_like_rust_imports_dependency" {
+    run_test "tests/interfaces_named_like_rust_imports_dependency"
+}
+
+@test "interfaces_named_like_rust_imports_embedded" {
+    run_test "tests/interfaces_named_like_rust_imports_embedded"
+}
+
+@test "interfaces_named_like_rust_imports_goroutines" {
+    run_test "tests/interfaces_named_like_rust_imports_goroutines"
+}
+
+@test "interfaces_named_like_rust_imports_transitive" {
+    run_test "tests/interfaces_named_like_rust_imports_transitive"
+}
+
+@test "interfaces_named_with_trailing_underscores" {
+    run_test "tests/interfaces_named_with_trailing_underscores"
+}
+
 @test "interfaces_simple" {
     run_test "tests/interfaces_simple"
+}
+
+@test "inventory_report_writer" {
+    run_test "tests/inventory_report_writer"
+}
+
+@test "inventory_report_writer_goroutines" {
+    run_test "tests/inventory_report_writer_goroutines"
 }
 
 @test "iota_complex" {
@@ -1361,6 +2726,14 @@ run_xfail_test() {
 
 @test "iota_enums" {
     run_test "tests/iota_enums"
+}
+
+@test "iota_flags_float_constants_and_local_types" {
+    run_test "tests/iota_flags_float_constants_and_local_types"
+}
+
+@test "iota_flags_float_constants_and_local_types_goroutines" {
+    run_test "tests/iota_flags_float_constants_and_local_types_goroutines"
 }
 
 @test "json_marshal" {
@@ -1375,6 +2748,14 @@ run_xfail_test() {
     run_test "tests/json_marshal_map_field"
 }
 
+@test "json_valid" {
+    run_test "tests/json_valid"
+}
+
+@test "json_valid_goroutines" {
+    run_test "tests/json_valid_goroutines"
+}
+
 @test "keyed_array_literal" {
     run_test "tests/keyed_array_literal"
 }
@@ -1387,8 +2768,44 @@ run_xfail_test() {
     run_test "tests/late_address_of"
 }
 
+@test "left_operand_reads_after_both_calls" {
+    run_test "tests/left_operand_reads_after_both_calls"
+}
+
+@test "left_operand_reads_after_both_calls_goroutines" {
+    run_test "tests/left_operand_reads_after_both_calls_goroutines"
+}
+
+@test "legacy_octal_literals" {
+    run_test "tests/legacy_octal_literals"
+}
+
+@test "legacy_octal_literals_goroutines" {
+    run_test "tests/legacy_octal_literals_goroutines"
+}
+
 @test "len_call_argument" {
     run_test "tests/len_call_argument"
+}
+
+@test "len_in_composite_literals" {
+    run_test "tests/len_in_composite_literals"
+}
+
+@test "len_of_computed_values" {
+    run_test "tests/len_of_computed_values"
+}
+
+@test "len_of_computed_values_goroutines" {
+    run_test "tests/len_of_computed_values_goroutines"
+}
+
+@test "len_of_pointed_arrays" {
+    run_test "tests/len_of_pointed_arrays"
+}
+
+@test "len_of_pointed_arrays_goroutines" {
+    run_test "tests/len_of_pointed_arrays_goroutines"
 }
 
 @test "len_short_decl" {
@@ -1417,6 +2834,22 @@ run_xfail_test() {
 
 @test "local_const_string_slice" {
     run_test "tests/local_const_string_slice"
+}
+
+@test "local_constant_named_like_binding" {
+    run_test "tests/local_constant_named_like_binding"
+}
+
+@test "local_defined_scalar_types" {
+    run_test "tests/local_defined_scalar_types"
+}
+
+@test "local_defined_scalar_types_goroutines" {
+    run_test "tests/local_defined_scalar_types_goroutines"
+}
+
+@test "local_defined_scalar_types_modules" {
+    run_test "tests/local_defined_scalar_types_modules"
 }
 
 @test "local_interface_concrete_return" {
@@ -1459,8 +2892,64 @@ run_xfail_test() {
     run_test "tests/local_large_fixed_array_zero"
 }
 
+@test "local_scalar_types_in_var_initializers_dependency" {
+    run_test "tests/local_scalar_types_in_var_initializers_dependency"
+}
+
+@test "local_scalar_types_sharing_names" {
+    run_test "tests/local_scalar_types_sharing_names"
+}
+
+@test "local_scalar_types_sharing_names_dependency" {
+    run_test "tests/local_scalar_types_sharing_names_dependency"
+}
+
+@test "local_scalar_types_sharing_names_goroutines" {
+    run_test "tests/local_scalar_types_sharing_names_goroutines"
+}
+
+@test "local_shadows_package_constant" {
+    run_test "tests/local_shadows_package_constant"
+}
+
+@test "local_struct_map_key" {
+    run_test "tests/local_struct_map_key"
+}
+
+@test "local_struct_map_key_goroutines" {
+    run_test "tests/local_struct_map_key_goroutines"
+}
+
+@test "local_struct_values_compare_in_interfaces" {
+    run_test "tests/local_struct_values_compare_in_interfaces"
+}
+
+@test "local_struct_values_compare_in_interfaces_goroutines" {
+    run_test "tests/local_struct_values_compare_in_interfaces_goroutines"
+}
+
+@test "local_sync_mutex_forms" {
+    run_test "tests/local_sync_mutex_forms"
+}
+
+@test "local_type_named_like_runtime_helper" {
+    run_test "tests/local_type_named_like_runtime_helper"
+}
+
+@test "local_types_declared_after_uses" {
+    run_test "tests/local_types_declared_after_uses"
+}
+
 @test "local_var_multi_names" {
     run_test "tests/local_var_multi_names"
+}
+
+@test "local_variable_copies_of_slices_maps_channels" {
+    run_test "tests/local_variable_copies_of_slices_maps_channels"
+}
+
+@test "local_variable_copies_of_slices_maps_channels_goroutines" {
+    run_test "tests/local_variable_copies_of_slices_maps_channels_goroutines"
 }
 
 @test "logical_four_part_condition" {
@@ -1469,6 +2958,18 @@ run_xfail_test() {
 
 @test "logical_short_circuit_return" {
     run_test "tests/logical_short_circuit_return"
+}
+
+@test "make_any_slice" {
+    run_test "tests/make_any_slice"
+}
+
+@test "make_any_slice_goroutines" {
+    run_test "tests/make_any_slice_goroutines"
+}
+
+@test "make_byte_slice_read" {
+    run_test "tests/make_byte_slice_read"
 }
 
 @test "make_capacity_wrapped_call" {
@@ -1499,6 +3000,30 @@ run_xfail_test() {
     run_test "tests/make_slice_zero_len_capacity"
 }
 
+@test "make_struct_slice_elements" {
+    run_test "tests/make_struct_slice_elements"
+}
+
+@test "make_struct_slice_elements_goroutines" {
+    run_test "tests/make_struct_slice_elements_goroutines"
+}
+
+@test "map_array_of_struct_keys" {
+    run_test "tests/map_array_of_struct_keys"
+}
+
+@test "map_array_of_struct_keys_goroutines" {
+    run_test "tests/map_array_of_struct_keys_goroutines"
+}
+
+@test "map_array_values_print" {
+    run_test "tests/map_array_values_print"
+}
+
+@test "map_array_values_print_goroutines" {
+    run_test "tests/map_array_values_print_goroutines"
+}
+
 @test "map_comma_ok_assignment_targets" {
     run_test "tests/map_comma_ok_assignment_targets"
 }
@@ -1519,8 +3044,44 @@ run_xfail_test() {
     run_test "tests/map_comma_ok_value_copy_goroutines"
 }
 
+@test "map_converted_numeric" {
+    run_test "tests/map_converted_numeric"
+}
+
+@test "map_field_local_alias" {
+    run_test "tests/map_field_local_alias"
+}
+
+@test "map_float_slice_values" {
+    run_test "tests/map_float_slice_values"
+}
+
+@test "map_float_slice_values_dependency" {
+    run_test "tests/map_float_slice_values_dependency"
+}
+
+@test "map_len_integer_key" {
+    run_test "tests/map_len_integer_key"
+}
+
 @test "map_len_value_assignment" {
     run_test "tests/map_len_value_assignment"
+}
+
+@test "map_literal_call_values" {
+    run_test "tests/map_literal_call_values"
+}
+
+@test "map_literal_call_values_goroutines" {
+    run_test "tests/map_literal_call_values_goroutines"
+}
+
+@test "map_literal_defined_integer_types" {
+    run_test "tests/map_literal_defined_integer_types"
+}
+
+@test "map_literal_elided_named_slice" {
+    run_test "tests/map_literal_elided_named_slice"
 }
 
 @test "map_lookup_slice_call_argument" {
@@ -1535,6 +3096,30 @@ run_xfail_test() {
     run_test "tests/map_named_integer_values"
 }
 
+@test "map_named_slice_missing_key" {
+    run_test "tests/map_named_slice_missing_key"
+}
+
+@test "map_named_slice_missing_key_goroutines" {
+    run_test "tests/map_named_slice_missing_key_goroutines"
+}
+
+@test "map_named_slice_parallel_lookup" {
+    run_test "tests/map_named_slice_parallel_lookup"
+}
+
+@test "map_nil_assignment" {
+    run_test "tests/map_nil_assignment"
+}
+
+@test "map_of_slices_of_maps" {
+    run_test "tests/map_of_slices_of_maps"
+}
+
+@test "map_of_slices_of_maps_goroutines" {
+    run_test "tests/map_of_slices_of_maps_goroutines"
+}
+
 @test "map_pointer_key_comma_ok" {
     run_test "tests/map_pointer_key_comma_ok"
 }
@@ -1545,6 +3130,22 @@ run_xfail_test() {
 
 @test "map_pointer_value_literal_assignment" {
     run_test "tests/map_pointer_value_literal_assignment"
+}
+
+@test "map_printer_value_string_reads_its_entry_goroutines" {
+    run_test "tests/map_printer_value_string_reads_its_entry_goroutines"
+}
+
+@test "map_printers_release_the_lock_goroutines" {
+    run_test "tests/map_printers_release_the_lock_goroutines"
+}
+
+@test "map_range_assigns_existing" {
+    run_test "tests/map_range_assigns_existing"
+}
+
+@test "map_range_assigns_existing_goroutines" {
+    run_test "tests/map_range_assigns_existing_goroutines"
 }
 
 @test "map_range_independent_values" {
@@ -1579,6 +3180,22 @@ run_xfail_test() {
     run_test "tests/map_range_string_value_compare"
 }
 
+@test "map_range_struct_key_copy" {
+    run_test "tests/map_range_struct_key_copy"
+}
+
+@test "map_range_struct_key_copy_goroutines" {
+    run_test "tests/map_range_struct_key_copy_goroutines"
+}
+
+@test "map_range_value_compound_assign" {
+    run_test "tests/map_range_value_compound_assign"
+}
+
+@test "map_range_value_compound_assign_goroutines" {
+    run_test "tests/map_range_value_compound_assign_goroutines"
+}
+
 @test "map_range_value_delete_key" {
     run_test "tests/map_range_value_delete_key"
 }
@@ -1595,12 +3212,32 @@ run_xfail_test() {
     run_test "tests/map_value_copy_semantics"
 }
 
+@test "map_value_field_copy" {
+    run_test "tests/map_value_field_copy"
+}
+
+@test "map_value_field_copy_goroutines" {
+    run_test "tests/map_value_field_copy_goroutines"
+}
+
 @test "map_value_handle_return" {
     run_test "tests/map_value_handle_return"
 }
 
 @test "map_value_map_lookup_range" {
     run_test "tests/map_value_map_lookup_range"
+}
+
+@test "map_values_of_defined_integer_types" {
+    run_test "tests/map_values_of_defined_integer_types"
+}
+
+@test "map_values_of_defined_integer_types_from_other_values" {
+    run_test "tests/map_values_of_defined_integer_types_from_other_values"
+}
+
+@test "map_values_of_defined_integer_types_goroutines" {
+    run_test "tests/map_values_of_defined_integer_types_goroutines"
 }
 
 @test "map_wrapped_key_append_reuse" {
@@ -1611,8 +3248,20 @@ run_xfail_test() {
     run_test "tests/maps_basic"
 }
 
+@test "maps_of_interface_values" {
+    run_test "tests/maps_of_interface_values"
+}
+
+@test "maps_of_interface_values_goroutines" {
+    run_test "tests/maps_of_interface_values_goroutines"
+}
+
 @test "maps_operations" {
     run_test "tests/maps_operations"
+}
+
+@test "math_from_source" {
+    run_test "tests/math_from_source"
 }
 
 @test "method_address_local_pointer_arg" {
@@ -1621,6 +3270,14 @@ run_xfail_test() {
 
 @test "method_any_argument" {
     run_test "tests/method_any_argument"
+}
+
+@test "method_call_args_read_receiver" {
+    run_test "tests/method_call_args_read_receiver"
+}
+
+@test "method_call_args_read_receiver_goroutines" {
+    run_test "tests/method_call_args_read_receiver_goroutines"
 }
 
 @test "method_call_struct_field_pointer" {
@@ -1633,6 +3290,14 @@ run_xfail_test() {
 
 @test "method_closure_receiver_capture" {
     run_test "tests/method_closure_receiver_capture"
+}
+
+@test "method_expressions_and_anonymous_struct_equality" {
+    run_test "tests/method_expressions_and_anonymous_struct_equality"
+}
+
+@test "method_expressions_and_anonymous_struct_equality_goroutines" {
+    run_test "tests/method_expressions_and_anonymous_struct_equality_goroutines"
 }
 
 @test "method_func_literal_argument" {
@@ -1679,12 +3344,28 @@ run_xfail_test() {
     run_test "tests/multi_file_method_interface_impl"
 }
 
+@test "multi_value_call_as_arguments" {
+    run_test "tests/multi_value_call_as_arguments"
+}
+
+@test "multi_value_call_as_arguments_goroutines" {
+    run_test "tests/multi_value_call_as_arguments_goroutines"
+}
+
+@test "multi_value_call_receiver_order" {
+    run_test "tests/multi_value_call_receiver_order"
+}
+
 @test "multiple_returns" {
     run_test "tests/multiple_returns"
 }
 
 @test "mutex_counter" {
     run_test "tests/mutex_counter"
+}
+
+@test "mutex_defer_unlock_closure_in_loop" {
+    run_test "tests/mutex_defer_unlock_closure_in_loop"
 }
 
 @test "mutex_direct_unlock" {
@@ -1695,6 +3376,18 @@ run_xfail_test() {
     run_test "tests/mutex_guard_method_call"
 }
 
+@test "mutex_unlock_in_terminating_branch" {
+    run_test "tests/mutex_unlock_in_terminating_branch"
+}
+
+@test "named_array_literals_and_equality" {
+    run_test "tests/named_array_literals_and_equality"
+}
+
+@test "named_array_literals_and_equality_goroutines" {
+    run_test "tests/named_array_literals_and_equality_goroutines"
+}
+
 @test "named_array_value_copy" {
     run_test "tests/named_array_value_copy"
 }
@@ -1703,8 +3396,44 @@ run_xfail_test() {
     run_test "tests/named_array_value_copy_goroutines"
 }
 
+@test "named_basic_value_in_interface" {
+    run_test "tests/named_basic_value_in_interface"
+}
+
+@test "named_basic_value_in_interface_goroutines" {
+    run_test "tests/named_basic_value_in_interface_goroutines"
+}
+
+@test "named_collection_assertion_operands" {
+    run_test "tests/named_collection_assertion_operands"
+}
+
+@test "named_collection_assertion_operands_goroutines" {
+    run_test "tests/named_collection_assertion_operands_goroutines"
+}
+
+@test "named_collection_stringers" {
+    run_test "tests/named_collection_stringers"
+}
+
+@test "named_collection_stringers_goroutines" {
+    run_test "tests/named_collection_stringers_goroutines"
+}
+
 @test "named_const_method_call" {
     run_test "tests/named_const_method_call"
+}
+
+@test "named_empty_interfaces" {
+    run_test "tests/named_empty_interfaces"
+}
+
+@test "named_float_string_bool_values" {
+    run_test "tests/named_float_string_bool_values"
+}
+
+@test "named_float_string_bool_values_goroutines" {
+    run_test "tests/named_float_string_bool_values_goroutines"
 }
 
 @test "named_func_return_defer" {
@@ -1713,6 +3442,22 @@ run_xfail_test() {
 
 @test "named_func_type_interface_param" {
     run_test "tests/named_func_type_interface_param"
+}
+
+@test "named_func_type_slice_calls" {
+    run_test "tests/named_func_type_slice_calls"
+}
+
+@test "named_func_type_slice_calls_goroutines" {
+    run_test "tests/named_func_type_slice_calls_goroutines"
+}
+
+@test "named_int_constants_print_through_string" {
+    run_test "tests/named_int_constants_print_through_string"
+}
+
+@test "named_int_constants_print_through_string_goroutines" {
+    run_test "tests/named_int_constants_print_through_string_goroutines"
 }
 
 @test "named_int_sub_assign" {
@@ -1755,8 +3500,24 @@ run_xfail_test() {
     run_test "tests/named_integer_negative_index"
 }
 
+@test "named_integer_receiver_reassign_and_zero" {
+    run_test "tests/named_integer_receiver_reassign_and_zero"
+}
+
+@test "named_integer_receiver_reassign_and_zero_goroutines" {
+    run_test "tests/named_integer_receiver_reassign_and_zero_goroutines"
+}
+
 @test "named_integer_unary_minus_returns_interface" {
     run_test "tests/named_integer_unary_minus_returns_interface"
+}
+
+@test "named_interface_struct_equality" {
+    run_test "tests/named_interface_struct_equality"
+}
+
+@test "named_interface_struct_equality_goroutines" {
+    run_test "tests/named_interface_struct_equality_goroutines"
 }
 
 @test "named_map_field_zero_len" {
@@ -1767,8 +3528,32 @@ run_xfail_test() {
     run_test "tests/named_map_receiver_assign"
 }
 
+@test "named_nested_slice_prints" {
+    run_test "tests/named_nested_slice_prints"
+}
+
+@test "named_nested_slice_prints_goroutines" {
+    run_test "tests/named_nested_slice_prints_goroutines"
+}
+
 @test "named_pointer_defer_return" {
     run_test "tests/named_pointer_defer_return"
+}
+
+@test "named_scalar_conversion_method_receiver" {
+    run_test "tests/named_scalar_conversion_method_receiver"
+}
+
+@test "named_scalar_conversion_method_receiver_goroutines" {
+    run_test "tests/named_scalar_conversion_method_receiver_goroutines"
+}
+
+@test "named_scalar_copies_are_values" {
+    run_test "tests/named_scalar_copies_are_values"
+}
+
+@test "named_scalar_copies_are_values_goroutines" {
+    run_test "tests/named_scalar_copies_are_values_goroutines"
 }
 
 @test "named_slice_field_method_argument" {
@@ -1791,6 +3576,14 @@ run_xfail_test() {
     run_test "tests/named_slice_pointer_receiver_push"
 }
 
+@test "named_slices_print_and_nested_index" {
+    run_test "tests/named_slices_print_and_nested_index"
+}
+
+@test "named_slices_print_and_nested_index_goroutines" {
+    run_test "tests/named_slices_print_and_nested_index_goroutines"
+}
+
 @test "named_string_conversions" {
     run_test "tests/named_string_conversions"
 }
@@ -1803,12 +3596,52 @@ run_xfail_test() {
     run_test "tests/named_type_comparisons"
 }
 
+@test "named_type_over_named_basic" {
+    run_test "tests/named_type_over_named_basic"
+}
+
 @test "named_type_over_struct_fields" {
     run_test "tests/named_type_over_struct_fields"
 }
 
 @test "named_types_methods" {
     run_test "tests/named_types_methods"
+}
+
+@test "names_ending_in_local" {
+    run_test "tests/names_ending_in_local"
+}
+
+@test "native_struct_field_offset" {
+    run_test "tests/native_struct_field_offset"
+}
+
+@test "negative_named_integer_conversions" {
+    run_test "tests/negative_named_integer_conversions"
+}
+
+@test "negative_named_integer_conversions_goroutines" {
+    run_test "tests/negative_named_integer_conversions_goroutines"
+}
+
+@test "nested_any_slice_in_interface" {
+    run_test "tests/nested_any_slice_in_interface"
+}
+
+@test "nested_any_slice_in_interface_goroutines" {
+    run_test "tests/nested_any_slice_in_interface_goroutines"
+}
+
+@test "nested_any_slice_literals" {
+    run_test "tests/nested_any_slice_literals"
+}
+
+@test "nested_any_slice_literals_goroutines" {
+    run_test "tests/nested_any_slice_literals_goroutines"
+}
+
+@test "nested_any_slice_stringer_reads_table_goroutines" {
+    run_test "tests/nested_any_slice_stringer_reads_table_goroutines"
 }
 
 @test "nested_closure_type_assert_capture" {
@@ -1819,6 +3652,14 @@ run_xfail_test() {
     run_test "tests/nested_embedding"
 }
 
+@test "nested_map_assignment_order" {
+    run_test "tests/nested_map_assignment_order"
+}
+
+@test "nested_map_assignment_order_goroutines" {
+    run_test "tests/nested_map_assignment_order_goroutines"
+}
+
 @test "nested_pointer_slice_field_display" {
     run_test "tests/nested_pointer_slice_field_display"
 }
@@ -1827,12 +3668,104 @@ run_xfail_test() {
     run_test "tests/nested_slice_array_append"
 }
 
+@test "nested_slice_element_updates" {
+    run_test "tests/nested_slice_element_updates"
+}
+
+@test "nested_slice_element_updates_goroutines" {
+    run_test "tests/nested_slice_element_updates_goroutines"
+}
+
+@test "nested_struct_array_print" {
+    run_test "tests/nested_struct_array_print"
+}
+
+@test "nested_struct_array_print_goroutines" {
+    run_test "tests/nested_struct_array_print_goroutines"
+}
+
 @test "nested_structures" {
     run_test "tests/nested_structures"
 }
 
+@test "nil_any_elements" {
+    run_test "tests/nil_any_elements"
+}
+
+@test "nil_any_elements_goroutines" {
+    run_test "tests/nil_any_elements_goroutines"
+}
+
 @test "nil_basic" {
     run_test "tests/nil_basic"
+}
+
+@test "nil_empty_interface_argument" {
+    run_test "tests/nil_empty_interface_argument"
+}
+
+@test "nil_empty_interface_argument_goroutines" {
+    run_test "tests/nil_empty_interface_argument_goroutines"
+}
+
+@test "nil_map_writes_panic" {
+    run_test "tests/nil_map_writes_panic"
+}
+
+@test "nil_map_writes_panic_goroutines" {
+    run_test "tests/nil_map_writes_panic_goroutines"
+}
+
+@test "nil_mutex_pointer_fields" {
+    run_test "tests/nil_mutex_pointer_fields"
+}
+
+@test "nil_mutex_pointer_fields_goroutines" {
+    run_test "tests/nil_mutex_pointer_fields_goroutines"
+}
+
+@test "nil_pointer_map_key" {
+    run_test "tests/nil_pointer_map_key"
+}
+
+@test "nil_pointer_map_key_goroutines" {
+    run_test "tests/nil_pointer_map_key_goroutines"
+}
+
+@test "nil_receiver_method_in_other_file" {
+    run_test "tests/nil_receiver_method_in_other_file"
+}
+
+@test "nil_receiver_method_on_reassigned_range_value" {
+    run_test "tests/nil_receiver_method_on_reassigned_range_value"
+}
+
+@test "nil_receiver_methods" {
+    run_test "tests/nil_receiver_methods"
+}
+
+@test "nil_receiver_methods_goroutines" {
+    run_test "tests/nil_receiver_methods_goroutines"
+}
+
+@test "nil_receiver_unsafe_pointer_result" {
+    run_test "tests/nil_receiver_unsafe_pointer_result"
+}
+
+@test "nil_slice_copies" {
+    run_test "tests/nil_slice_copies"
+}
+
+@test "nil_slice_copies_goroutines" {
+    run_test "tests/nil_slice_copies_goroutines"
+}
+
+@test "nil_slice_fields" {
+    run_test "tests/nil_slice_fields"
+}
+
+@test "nil_slice_fields_goroutines" {
+    run_test "tests/nil_slice_fields_goroutines"
 }
 
 @test "non_blocking_channels" {
@@ -1843,16 +3776,80 @@ run_xfail_test() {
     run_test "tests/numeric_conversion_literals"
 }
 
+@test "one_statement_reads_a_variable_twice" {
+    run_test "tests/one_statement_reads_a_variable_twice"
+}
+
+@test "one_statement_reads_a_variable_twice_goroutines" {
+    run_test "tests/one_statement_reads_a_variable_twice_goroutines"
+}
+
+@test "operator_precedence_mixed_levels" {
+    run_test "tests/operator_precedence_mixed_levels"
+}
+
+@test "operator_precedence_mixed_levels_goroutines" {
+    run_test "tests/operator_precedence_mixed_levels_goroutines"
+}
+
 @test "os_args" {
     run_test "tests/os_args"
+}
+
+@test "os_create_write" {
+    run_test "tests/os_create_write"
+}
+
+@test "os_create_write_plain" {
+    run_test "tests/os_create_write_plain"
+}
+
+@test "os_executable" {
+    run_test "tests/os_executable"
+}
+
+@test "os_executable_goroutines" {
+    run_test "tests/os_executable_goroutines"
 }
 
 @test "os_file_direct_close" {
     run_test "tests/os_file_direct_close"
 }
 
+@test "os_file_direct_read" {
+    run_test "tests/os_file_direct_read"
+}
+
+@test "os_file_handle_reassignment" {
+    run_test "tests/os_file_handle_reassignment"
+}
+
 @test "os_file_readcloser_assignment" {
     run_test "tests/os_file_readcloser_assignment"
+}
+
+@test "os_fs_sentinel_errors" {
+    run_test "tests/os_fs_sentinel_errors"
+}
+
+@test "os_fs_sentinel_errors_goroutines" {
+    run_test "tests/os_fs_sentinel_errors_goroutines"
+}
+
+@test "os_hostname" {
+    run_test "tests/os_hostname"
+}
+
+@test "os_hostname_goroutines" {
+    run_test "tests/os_hostname_goroutines"
+}
+
+@test "os_open_path_error" {
+    run_test "tests/os_open_path_error"
+}
+
+@test "os_open_path_error_goroutines" {
+    run_test "tests/os_open_path_error_goroutines"
 }
 
 @test "os_readdir_filepath" {
@@ -1863,8 +3860,28 @@ run_xfail_test() {
     run_test "tests/os_stat_fileinfo_isdir"
 }
 
+@test "os_stdout_as_writer" {
+    run_test "tests/os_stdout_as_writer"
+}
+
+@test "os_stdout_as_writer_goroutines" {
+    run_test "tests/os_stdout_as_writer_goroutines"
+}
+
+@test "os_stdout_pointer_variables" {
+    run_test "tests/os_stdout_pointer_variables"
+}
+
+@test "os_stdout_pointer_variables_goroutines" {
+    run_test "tests/os_stdout_pointer_variables_goroutines"
+}
+
 @test "package_any_value_from_caller" {
     run_test "tests/package_any_value_from_caller"
+}
+
+@test "package_any_value_from_caller_goroutines" {
+    run_test "tests/package_any_value_from_caller_goroutines"
 }
 
 @test "package_const_lowercase_condition" {
@@ -1891,8 +3908,32 @@ run_xfail_test() {
     run_test "tests/package_function_type_conversion"
 }
 
+@test "package_generic_scalar_results" {
+    run_test "tests/package_generic_scalar_results"
+}
+
+@test "package_generic_scalar_results_goroutines" {
+    run_test "tests/package_generic_scalar_results_goroutines"
+}
+
+@test "package_global_address" {
+    run_test "tests/package_global_address"
+}
+
+@test "package_global_address_goroutines" {
+    run_test "tests/package_global_address_goroutines"
+}
+
 @test "package_global_anonymous_struct_array" {
     run_test "tests/package_global_anonymous_struct_array"
+}
+
+@test "package_global_any" {
+    run_test "tests/package_global_any"
+}
+
+@test "package_global_any_goroutines" {
+    run_test "tests/package_global_any_goroutines"
 }
 
 @test "package_global_channel_make" {
@@ -1905,6 +3946,14 @@ run_xfail_test() {
 
 @test "package_global_map_incremental" {
     run_test "tests/package_global_map_incremental"
+}
+
+@test "package_global_map_sharing" {
+    run_test "tests/package_global_map_sharing"
+}
+
+@test "package_global_map_sharing_goroutines" {
+    run_test "tests/package_global_map_sharing_goroutines"
 }
 
 @test "package_global_map_snapshot" {
@@ -1951,6 +4000,10 @@ run_xfail_test() {
     run_test "tests/package_interface_concrete_equality"
 }
 
+@test "package_level_waitgroup_mutex" {
+    run_test "tests/package_level_waitgroup_mutex"
+}
+
 @test "package_named_const_argument" {
     run_test "tests/package_named_const_argument"
 }
@@ -1961,6 +4014,22 @@ run_xfail_test() {
 
 @test "package_named_string_conversion" {
     run_test "tests/package_named_string_conversion"
+}
+
+@test "package_nil_slice_print" {
+    run_test "tests/package_nil_slice_print"
+}
+
+@test "package_nil_slice_print_goroutine" {
+    run_test "tests/package_nil_slice_print_goroutine"
+}
+
+@test "package_pointers_in_interfaces" {
+    run_test "tests/package_pointers_in_interfaces"
+}
+
+@test "package_pointers_in_interfaces_goroutines" {
+    run_test "tests/package_pointers_in_interfaces_goroutines"
 }
 
 @test "package_selector_pointer_argument" {
@@ -1975,6 +4044,14 @@ run_xfail_test() {
     run_test "tests/package_selector_zero_values"
 }
 
+@test "package_slice_in_literals" {
+    run_test "tests/package_slice_in_literals"
+}
+
+@test "package_slice_in_literals_goroutines" {
+    run_test "tests/package_slice_in_literals_goroutines"
+}
+
 @test "package_stdlib_interface_argument" {
     run_test "tests/package_stdlib_interface_argument"
 }
@@ -1987,16 +4064,48 @@ run_xfail_test() {
     run_test "tests/package_string_const_map_key"
 }
 
+@test "package_variable_named_nil" {
+    run_test "tests/package_variable_named_nil"
+}
+
 @test "package_variadic_import" {
     run_test "tests/package_variadic_import"
+}
+
+@test "panic_float_payloads_goroutines" {
+    run_test "tests/panic_float_payloads_goroutines"
 }
 
 @test "panic_fmt_errorf_dynamic" {
     run_test "tests/panic_fmt_errorf_dynamic"
 }
 
+@test "panic_recover" {
+    run_test "tests/panic_recover"
+}
+
 @test "panic_recover_deferred_type_switch" {
     run_test "tests/panic_recover_deferred_type_switch"
+}
+
+@test "panic_runs_deferred_calls" {
+    run_test "tests/panic_runs_deferred_calls"
+}
+
+@test "panic_runs_deferred_calls_goroutines" {
+    run_test "tests/panic_runs_deferred_calls_goroutines"
+}
+
+@test "panic_runtime_error_exit" {
+    run_test "tests/panic_runtime_error_exit"
+}
+
+@test "panic_string_payloads" {
+    run_test "tests/panic_string_payloads"
+}
+
+@test "panic_string_payloads_goroutines" {
+    run_test "tests/panic_string_payloads_goroutines"
 }
 
 @test "panic_struct_literal_value" {
@@ -2007,16 +4116,48 @@ run_xfail_test() {
     run_test "tests/panic_with_sprintf"
 }
 
+@test "parallel_assign_map_elements" {
+    run_test "tests/parallel_assign_map_elements"
+}
+
+@test "parallel_assign_map_elements_goroutines" {
+    run_test "tests/parallel_assign_map_elements_goroutines"
+}
+
 @test "parallel_assign_receiver_named_scalar_field" {
     run_test "tests/parallel_assign_receiver_named_scalar_field"
+}
+
+@test "parallel_assign_receiver_value_field_swap" {
+    run_test "tests/parallel_assign_receiver_value_field_swap"
+}
+
+@test "parallel_assign_sequence_rows" {
+    run_test "tests/parallel_assign_sequence_rows"
 }
 
 @test "parallel_assign_value_field_swap" {
     run_test "tests/parallel_assign_value_field_swap"
 }
 
+@test "parallel_assignment_lhs_evaluation_order" {
+    run_test "tests/parallel_assignment_lhs_evaluation_order"
+}
+
+@test "parallel_assignment_lhs_evaluation_order_goroutines" {
+    run_test "tests/parallel_assignment_lhs_evaluation_order_goroutines"
+}
+
 @test "parallel_decl_from_wrapped_fields" {
     run_test "tests/parallel_decl_from_wrapped_fields"
+}
+
+@test "parallel_define_evaluates_in_turn" {
+    run_test "tests/parallel_define_evaluates_in_turn"
+}
+
+@test "parallel_define_evaluates_in_turn_goroutines" {
+    run_test "tests/parallel_define_evaluates_in_turn_goroutines"
 }
 
 @test "parallel_slice_field_assign" {
@@ -2031,6 +4172,22 @@ run_xfail_test() {
     run_test "tests/parameter_reassignment"
 }
 
+@test "paren_call_selectors" {
+    run_test "tests/paren_call_selectors"
+}
+
+@test "paren_call_selectors_goroutines" {
+    run_test "tests/paren_call_selectors_goroutines"
+}
+
+@test "parenthesized_type_declarations" {
+    run_test "tests/parenthesized_type_declarations"
+}
+
+@test "parenthesized_type_declarations_goroutines" {
+    run_test "tests/parenthesized_type_declarations_goroutines"
+}
+
 @test "parser_mode_const_expression" {
     run_test "tests/parser_mode_const_expression"
 }
@@ -2039,16 +4196,88 @@ run_xfail_test() {
     run_test "tests/parser_parse_file_package_imports"
 }
 
+@test "plus_v_across_packages" {
+    run_test "tests/plus_v_across_packages"
+}
+
+@test "plus_v_through_interfaces" {
+    run_test "tests/plus_v_through_interfaces"
+}
+
+@test "plus_v_through_interfaces_goroutines" {
+    run_test "tests/plus_v_through_interfaces_goroutines"
+}
+
+@test "pointer_assertion_of_basic_types" {
+    run_test "tests/pointer_assertion_of_basic_types"
+}
+
+@test "pointer_assertion_of_basic_types_goroutines" {
+    run_test "tests/pointer_assertion_of_basic_types_goroutines"
+}
+
 @test "pointer_composite_assignment" {
     run_test "tests/pointer_composite_assignment"
+}
+
+@test "pointer_conversion_shares_pointee" {
+    run_test "tests/pointer_conversion_shares_pointee"
+}
+
+@test "pointer_conversion_shares_pointee_goroutines" {
+    run_test "tests/pointer_conversion_shares_pointee_goroutines"
+}
+
+@test "pointer_field_and_element_increments" {
+    run_test "tests/pointer_field_and_element_increments"
+}
+
+@test "pointer_field_and_element_increments_goroutines" {
+    run_test "tests/pointer_field_and_element_increments_goroutines"
 }
 
 @test "pointer_field_handle_assignment" {
     run_test "tests/pointer_field_handle_assignment"
 }
 
+@test "pointer_field_prints_through_its_method" {
+    run_test "tests/pointer_field_prints_through_its_method"
+}
+
+@test "pointer_field_prints_through_its_method_goroutines" {
+    run_test "tests/pointer_field_prints_through_its_method_goroutines"
+}
+
+@test "pointer_method_reads_receiver_again" {
+    run_test "tests/pointer_method_reads_receiver_again"
+}
+
+@test "pointer_method_reads_receiver_again_goroutines" {
+    run_test "tests/pointer_method_reads_receiver_again_goroutines"
+}
+
 @test "pointer_method_value_of_receiver" {
     run_test "tests/pointer_method_value_of_receiver"
+}
+
+@test "pointer_nil_rebinds" {
+    run_test "tests/pointer_nil_rebinds"
+}
+
+@test "pointer_only_string_from_dependency" {
+    run_test "tests/pointer_only_string_from_dependency"
+}
+
+@test "pointer_only_string_from_dependency_goroutines" {
+    run_test "tests/pointer_only_string_from_dependency_goroutines"
+}
+
+@test "pointer_only_string_in_collections" {
+    run_test "tests/pointer_only_string_in_collections"
+}
+
+@test "pointer_only_string_in_collections_goroutines" {
+    run_test "tests/pointer_only_string_in_collections_goroutines"
 }
 
 @test "pointer_package_global" {
@@ -2061,6 +4290,14 @@ run_xfail_test() {
 
 @test "pointer_receiver_deref_assignment" {
     run_test "tests/pointer_receiver_deref_assignment"
+}
+
+@test "pointer_receiver_handles" {
+    run_test "tests/pointer_receiver_handles"
+}
+
+@test "pointer_receiver_handles_goroutines" {
+    run_test "tests/pointer_receiver_handles_goroutines"
 }
 
 @test "pointer_receiver_nil_compare" {
@@ -2083,8 +4320,48 @@ run_xfail_test() {
     run_test "tests/pointer_slice_element_handle_assignment"
 }
 
+@test "pointer_slot_multiple_assignment" {
+    run_test "tests/pointer_slot_multiple_assignment"
+}
+
 @test "pointer_string_calls_helper" {
     run_test "tests/pointer_string_calls_helper"
+}
+
+@test "pointer_string_reads_pointee_again" {
+    run_test "tests/pointer_string_reads_pointee_again"
+}
+
+@test "pointer_string_reads_pointee_again_goroutines" {
+    run_test "tests/pointer_string_reads_pointee_again_goroutines"
+}
+
+@test "pointer_to_array_literals" {
+    run_test "tests/pointer_to_array_literals"
+}
+
+@test "pointer_to_array_literals_goroutines" {
+    run_test "tests/pointer_to_array_literals_goroutines"
+}
+
+@test "pointer_to_map" {
+    run_test "tests/pointer_to_map"
+}
+
+@test "pointer_to_map_goroutines" {
+    run_test "tests/pointer_to_map_goroutines"
+}
+
+@test "pointer_to_pointer_receiver_field" {
+    run_test "tests/pointer_to_pointer_receiver_field"
+}
+
+@test "pointer_to_pointer_slots" {
+    run_test "tests/pointer_to_pointer_slots"
+}
+
+@test "pointer_to_pointer_slots_goroutines" {
+    run_test "tests/pointer_to_pointer_slots_goroutines"
 }
 
 @test "pointers_basic" {
@@ -2099,16 +4376,68 @@ run_xfail_test() {
     run_test "tests/pointers_simple"
 }
 
+@test "pointers_to_scalars_in_interfaces" {
+    run_test "tests/pointers_to_scalars_in_interfaces"
+}
+
+@test "pointers_to_scalars_in_interfaces_goroutines" {
+    run_test "tests/pointers_to_scalars_in_interfaces_goroutines"
+}
+
 @test "positional_struct_nil_slice_field" {
     run_test "tests/positional_struct_nil_slice_field"
+}
+
+@test "print_boxed_bool_key_map_and_integers" {
+    run_test "tests/print_boxed_bool_key_map_and_integers"
 }
 
 @test "print_boxed_composite_values" {
     run_test "tests/print_boxed_composite_values"
 }
 
+@test "print_float_exponent_forms" {
+    run_test "tests/print_float_exponent_forms"
+}
+
+@test "print_float_exponent_forms_goroutines" {
+    run_test "tests/print_float_exponent_forms_goroutines"
+}
+
+@test "print_interface_strings_and_nil_slices" {
+    run_test "tests/print_interface_strings_and_nil_slices"
+}
+
+@test "print_interface_strings_and_nil_slices_goroutines" {
+    run_test "tests/print_interface_strings_and_nil_slices_goroutines"
+}
+
 @test "print_interface_value_twice_goroutines" {
     run_test "tests/print_interface_value_twice_goroutines"
+}
+
+@test "print_map_fields" {
+    run_test "tests/print_map_fields"
+}
+
+@test "print_map_fields_goroutines" {
+    run_test "tests/print_map_fields_goroutines"
+}
+
+@test "print_nested_maps" {
+    run_test "tests/print_nested_maps"
+}
+
+@test "print_nested_maps_goroutines" {
+    run_test "tests/print_nested_maps_goroutines"
+}
+
+@test "print_nested_slice" {
+    run_test "tests/print_nested_slice"
+}
+
+@test "print_nested_slice_goroutines" {
+    run_test "tests/print_nested_slice_goroutines"
 }
 
 @test "print_nil_error_and_pointer" {
@@ -2119,12 +4448,80 @@ run_xfail_test() {
     run_test "tests/print_nil_error_and_pointer_goroutines"
 }
 
+@test "print_nil_interface_value" {
+    run_test "tests/print_nil_interface_value"
+}
+
+@test "print_nil_interface_value_goroutines" {
+    run_test "tests/print_nil_interface_value_goroutines"
+}
+
+@test "print_operands_read_after_calls" {
+    run_test "tests/print_operands_read_after_calls"
+}
+
+@test "print_operands_read_after_calls_goroutines" {
+    run_test "tests/print_operands_read_after_calls_goroutines"
+}
+
 @test "print_self_referencing_value_goroutines" {
     run_test "tests/print_self_referencing_value_goroutines"
 }
 
+@test "printf_args_lock_one_value_goroutines" {
+    run_test "tests/printf_args_lock_one_value_goroutines"
+}
+
+@test "printf_array_element_verbs" {
+    run_test "tests/printf_array_element_verbs"
+}
+
+@test "printf_basic_slice_verbs" {
+    run_test "tests/printf_basic_slice_verbs"
+}
+
+@test "printf_basic_slice_verbs_goroutines" {
+    run_test "tests/printf_basic_slice_verbs_goroutines"
+}
+
+@test "printf_go_syntax_verb" {
+    run_test "tests/printf_go_syntax_verb"
+}
+
+@test "printf_go_syntax_verb_goroutines" {
+    run_test "tests/printf_go_syntax_verb_goroutines"
+}
+
+@test "printf_local_interface_values" {
+    run_test "tests/printf_local_interface_values"
+}
+
+@test "printf_local_interface_values_goroutines" {
+    run_test "tests/printf_local_interface_values_goroutines"
+}
+
+@test "printf_map_of_maps" {
+    run_test "tests/printf_map_of_maps"
+}
+
+@test "printf_nil_interface_arguments" {
+    run_test "tests/printf_nil_interface_arguments"
+}
+
+@test "printf_nil_interface_arguments_goroutines" {
+    run_test "tests/printf_nil_interface_arguments_goroutines"
+}
+
 @test "printf_p_verb_receiver" {
     run_test "tests/printf_p_verb_receiver"
+}
+
+@test "printf_plus_v_field_names" {
+    run_test "tests/printf_plus_v_field_names"
+}
+
+@test "printf_plus_v_field_names_goroutines" {
+    run_test "tests/printf_plus_v_field_names_goroutines"
 }
 
 @test "printf_runtime_format" {
@@ -2139,8 +4536,28 @@ run_xfail_test() {
     run_test "tests/printf_runtime_format_table"
 }
 
+@test "printf_s_byte_slice" {
+    run_test "tests/printf_s_byte_slice"
+}
+
+@test "printf_verbs_and_literal_method_values" {
+    run_test "tests/printf_verbs_and_literal_method_values"
+}
+
+@test "printf_verbs_without_a_rust_equivalent" {
+    run_test "tests/printf_verbs_without_a_rust_equivalent"
+}
+
+@test "printf_verbs_without_a_rust_equivalent_goroutines" {
+    run_test "tests/printf_verbs_without_a_rust_equivalent_goroutines"
+}
+
 @test "printf_width_decimal" {
     run_test "tests/printf_width_decimal"
+}
+
+@test "promoted_interface_methods" {
+    run_test "tests/promoted_interface_methods"
 }
 
 @test "promoted_pointer_index_field_assign" {
@@ -2149,6 +4566,22 @@ run_xfail_test() {
 
 @test "promoted_pointer_map_field_range" {
     run_test "tests/promoted_pointer_map_field_range"
+}
+
+@test "promoted_pointer_method_mutates_receiver" {
+    run_test "tests/promoted_pointer_method_mutates_receiver"
+}
+
+@test "promoted_pointer_method_mutates_receiver_goroutines" {
+    run_test "tests/promoted_pointer_method_mutates_receiver_goroutines"
+}
+
+@test "query_builder_and_any_arguments" {
+    run_test "tests/query_builder_and_any_arguments"
+}
+
+@test "query_builder_and_any_arguments_goroutines" {
+    run_test "tests/query_builder_and_any_arguments_goroutines"
 }
 
 @test "random_numbers" {
@@ -2161,6 +4594,26 @@ run_xfail_test() {
 
 @test "range_any_slice_materialize" {
     run_test "tests/range_any_slice_materialize"
+}
+
+@test "range_bound_borrow_released" {
+    run_test "tests/range_bound_borrow_released"
+}
+
+@test "range_bound_borrow_released_goroutines" {
+    run_test "tests/range_bound_borrow_released_goroutines"
+}
+
+@test "range_copy_pointer_method_and_struct_type_name" {
+    run_test "tests/range_copy_pointer_method_and_struct_type_name"
+}
+
+@test "range_defined_float_call_argument" {
+    run_test "tests/range_defined_float_call_argument"
+}
+
+@test "range_defined_float_call_argument_goroutines" {
+    run_test "tests/range_defined_float_call_argument_goroutines"
 }
 
 @test "range_index_array_literal" {
@@ -2183,8 +4636,24 @@ run_xfail_test() {
     run_test "tests/range_index_int_comparison"
 }
 
+@test "range_index_less_than_comparison" {
+    run_test "tests/range_index_less_than_comparison"
+}
+
+@test "range_index_less_than_comparison_goroutines" {
+    run_test "tests/range_index_less_than_comparison_goroutines"
+}
+
 @test "range_index_map_int_value" {
     run_test "tests/range_index_map_int_value"
+}
+
+@test "range_index_shift_and_negation" {
+    run_test "tests/range_index_shift_and_negation"
+}
+
+@test "range_index_shift_and_negation_goroutines" {
+    run_test "tests/range_index_shift_and_negation_goroutines"
 }
 
 @test "range_index_slice_assignment" {
@@ -2219,8 +4688,52 @@ run_xfail_test() {
     run_test "tests/range_nil_named_map_field"
 }
 
+@test "range_over_any_slice_values" {
+    run_test "tests/range_over_any_slice_values"
+}
+
+@test "range_over_any_slice_values_goroutines" {
+    run_test "tests/range_over_any_slice_values_goroutines"
+}
+
+@test "range_over_func" {
+    run_test "tests/range_over_func"
+}
+
+@test "range_over_func_defers" {
+    run_test "tests/range_over_func_defers"
+}
+
+@test "range_over_func_defers_goroutines" {
+    run_test "tests/range_over_func_defers_goroutines"
+}
+
+@test "range_over_func_goroutines" {
+    run_test "tests/range_over_func_goroutines"
+}
+
+@test "range_over_func_nested_and_labeled" {
+    run_test "tests/range_over_func_nested_and_labeled"
+}
+
+@test "range_over_func_nested_and_labeled_goroutines" {
+    run_test "tests/range_over_func_nested_and_labeled_goroutines"
+}
+
+@test "range_over_func_results_and_bindings" {
+    run_test "tests/range_over_func_results_and_bindings"
+}
+
+@test "range_over_int_types" {
+    run_test "tests/range_over_int_types"
+}
+
 @test "range_over_integer" {
     run_test "tests/range_over_integer"
+}
+
+@test "range_over_slice_bounds" {
+    run_test "tests/range_over_slice_bounds"
 }
 
 @test "range_over_slice_field" {
@@ -2247,6 +4760,18 @@ run_xfail_test() {
     run_test "tests/range_return_struct_value"
 }
 
+@test "range_rune_arithmetic" {
+    run_test "tests/range_rune_arithmetic"
+}
+
+@test "range_rune_arithmetic_goroutines" {
+    run_test "tests/range_rune_arithmetic_goroutines"
+}
+
+@test "range_rune_print" {
+    run_test "tests/range_rune_print"
+}
+
 @test "range_selector_string_values" {
     run_test "tests/range_selector_string_values"
 }
@@ -2271,6 +4796,14 @@ run_xfail_test() {
     run_test "tests/range_string_method_argument"
 }
 
+@test "range_string_range_variable" {
+    run_test "tests/range_string_range_variable"
+}
+
+@test "range_string_range_variable_goroutines" {
+    run_test "tests/range_string_range_variable_goroutines"
+}
+
 @test "range_string_rune_call_switch" {
     run_test "tests/range_string_rune_call_switch"
 }
@@ -2281,6 +4814,26 @@ run_xfail_test() {
 
 @test "range_string_value_reassign" {
     run_test "tests/range_string_value_reassign"
+}
+
+@test "range_string_values" {
+    run_test "tests/range_string_values"
+}
+
+@test "range_string_values_goroutines" {
+    run_test "tests/range_string_values_goroutines"
+}
+
+@test "range_variable_in_interface" {
+    run_test "tests/range_variable_in_interface"
+}
+
+@test "range_variable_in_interface_goroutines" {
+    run_test "tests/range_variable_in_interface_goroutines"
+}
+
+@test "range_vars_boxed_as_go_types" {
+    run_test "tests/range_vars_boxed_as_go_types"
 }
 
 @test "range_wrapped_call_and_array_pointer" {
@@ -2299,6 +4852,18 @@ run_xfail_test() {
     run_test "tests/raw_string_literals"
 }
 
+@test "rebox_asserted_slice" {
+    run_test "tests/rebox_asserted_slice"
+}
+
+@test "receive_assignments" {
+    run_test "tests/receive_assignments"
+}
+
+@test "receive_assignments_goroutines" {
+    run_test "tests/receive_assignments_goroutines"
+}
+
 @test "receiver_basic_field_argument_value" {
     run_test "tests/receiver_basic_field_argument_value"
 }
@@ -2307,8 +4872,24 @@ run_xfail_test() {
     run_test "tests/receiver_field_argument_snapshot"
 }
 
+@test "receiver_field_boxed_in_interface" {
+    run_test "tests/receiver_field_boxed_in_interface"
+}
+
+@test "receiver_field_boxed_in_interface_goroutines" {
+    run_test "tests/receiver_field_boxed_in_interface_goroutines"
+}
+
 @test "receiver_pointer_field_literal" {
     run_test "tests/receiver_pointer_field_literal"
+}
+
+@test "receiver_pointer_identity" {
+    run_test "tests/receiver_pointer_identity"
+}
+
+@test "receiver_pointer_identity_goroutines" {
+    run_test "tests/receiver_pointer_identity_goroutines"
 }
 
 @test "receiver_self_argument_temps" {
@@ -2317,6 +4898,22 @@ run_xfail_test() {
 
 @test "recover_named_type_assertion" {
     run_test "tests/recover_named_type_assertion"
+}
+
+@test "recover_nil_pointer_runtime_error" {
+    run_test "tests/recover_nil_pointer_runtime_error"
+}
+
+@test "recover_nil_pointer_runtime_error_goroutines" {
+    run_test "tests/recover_nil_pointer_runtime_error_goroutines"
+}
+
+@test "recover_without_goroutines" {
+    run_test "tests/recover_without_goroutines"
+}
+
+@test "recover_without_goroutines_goroutines" {
+    run_test "tests/recover_without_goroutines_goroutines"
 }
 
 @test "recursion_basic" {
@@ -2359,8 +4956,20 @@ run_xfail_test() {
     run_test "tests/regex_basic"
 }
 
+@test "regexp_from_source" {
+    run_test "tests/regexp_from_source"
+}
+
+@test "regexp_from_source_goroutines" {
+    run_test "tests/regexp_from_source_goroutines"
+}
+
 @test "regexp_methods" {
     run_test "tests/regexp_methods"
+}
+
+@test "renamed_sync_import" {
+    run_test "tests/renamed_sync_import"
 }
 
 @test "return_conversion_as_interface" {
@@ -2391,12 +5000,56 @@ run_xfail_test() {
     run_test "tests/rune_escape_literals"
 }
 
+@test "rune_literals_in_byte_fields" {
+    run_test "tests/rune_literals_in_byte_fields"
+}
+
+@test "rune_literals_in_byte_fields_goroutines" {
+    run_test "tests/rune_literals_in_byte_fields_goroutines"
+}
+
+@test "rune_map_keys_from_string_range" {
+    run_test "tests/rune_map_keys_from_string_range"
+}
+
+@test "rune_map_keys_from_string_range_goroutines" {
+    run_test "tests/rune_map_keys_from_string_range_goroutines"
+}
+
+@test "runtime_format_structs_and_arrays" {
+    run_test "tests/runtime_format_structs_and_arrays"
+}
+
+@test "runtime_format_structs_and_arrays_goroutines" {
+    run_test "tests/runtime_format_structs_and_arrays_goroutines"
+}
+
+@test "runtime_format_with_package_level_names" {
+    run_test "tests/runtime_format_with_package_level_names"
+}
+
+@test "runtime_format_with_package_level_names_goroutines" {
+    run_test "tests/runtime_format_with_package_level_names_goroutines"
+}
+
 @test "runtime_gomaxprocs" {
     run_test "tests/runtime_gomaxprocs"
 }
 
+@test "runtime_scheduler_calls" {
+    run_test "tests/runtime_scheduler_calls"
+}
+
 @test "rust_keyword_identifiers" {
     run_test "tests/rust_keyword_identifiers"
+}
+
+@test "scalar_pointer_text_printed_directly" {
+    run_test "tests/scalar_pointer_text_printed_directly"
+}
+
+@test "scalar_pointer_text_printed_directly_goroutines" {
+    run_test "tests/scalar_pointer_text_printed_directly_goroutines"
 }
 
 @test "scalar_return_unwrapped" {
@@ -2407,8 +5060,28 @@ run_xfail_test() {
     run_test "tests/select_basic"
 }
 
+@test "select_closed_channel_labeled_break" {
+    run_test "tests/select_closed_channel_labeled_break"
+}
+
+@test "select_operands_once" {
+    run_test "tests/select_operands_once"
+}
+
 @test "select_statements" {
     run_test "tests/select_statements"
+}
+
+@test "select_with_source_stdlib" {
+    run_test "tests/select_with_source_stdlib"
+}
+
+@test "selector_chain_back_pointers" {
+    run_test "tests/selector_chain_back_pointers"
+}
+
+@test "selector_chain_back_pointers_goroutines" {
+    run_test "tests/selector_chain_back_pointers_goroutines"
 }
 
 @test "selector_map_field_short_decl_range" {
@@ -2451,6 +5124,18 @@ run_xfail_test() {
     run_test "tests/shared_stdlib_stubs_external"
 }
 
+@test "shift_count_semantics" {
+    run_test "tests/shift_count_semantics"
+}
+
+@test "shift_count_semantics_goroutines" {
+    run_test "tests/shift_count_semantics_goroutines"
+}
+
+@test "signed_division_wraps" {
+    run_test "tests/signed_division_wraps"
+}
+
 @test "simple_embedding" {
     run_test "tests/simple_embedding"
 }
@@ -2467,8 +5152,84 @@ run_xfail_test() {
     run_test "tests/simple_range"
 }
 
+@test "slice_elem_linked_list" {
+    run_test "tests/slice_elem_linked_list"
+}
+
+@test "slice_elem_linked_list_goroutines" {
+    run_test "tests/slice_elem_linked_list_goroutines"
+}
+
+@test "slice_elem_pointer_append" {
+    run_test "tests/slice_elem_pointer_append"
+}
+
+@test "slice_elem_pointer_held_edges" {
+    run_test "tests/slice_elem_pointer_held_edges"
+}
+
+@test "slice_elem_pointer_index_out_of_range" {
+    run_test "tests/slice_elem_pointer_index_out_of_range"
+}
+
+@test "slice_elem_pointer_index_out_of_range_goroutines" {
+    run_test "tests/slice_elem_pointer_index_out_of_range_goroutines"
+}
+
+@test "slice_elem_pointer_local_struct" {
+    run_test "tests/slice_elem_pointer_local_struct"
+}
+
+@test "slice_elem_pointer_map" {
+    run_test "tests/slice_elem_pointer_map"
+}
+
 @test "slice_elem_pointer_short_decl" {
     run_test "tests/slice_elem_pointer_short_decl"
+}
+
+@test "slice_elem_ptr_backing_array" {
+    run_test "tests/slice_elem_ptr_backing_array"
+}
+
+@test "slice_elem_ptr_backing_array_goroutines" {
+    run_test "tests/slice_elem_ptr_backing_array_goroutines"
+}
+
+@test "slice_elem_struct_ptr_index" {
+    run_test "tests/slice_elem_struct_ptr_index"
+}
+
+@test "slice_elem_struct_ptr_index_goroutines" {
+    run_test "tests/slice_elem_struct_ptr_index_goroutines"
+}
+
+@test "slice_element_pointer_field_receiver" {
+    run_test "tests/slice_element_pointer_field_receiver"
+}
+
+@test "slice_element_pointer_identity" {
+    run_test "tests/slice_element_pointer_identity"
+}
+
+@test "slice_element_pointer_identity_goroutines" {
+    run_test "tests/slice_element_pointer_identity_goroutines"
+}
+
+@test "slice_element_pointer_keys" {
+    run_test "tests/slice_element_pointer_keys"
+}
+
+@test "slice_element_pointer_keys_goroutines" {
+    run_test "tests/slice_element_pointer_keys_goroutines"
+}
+
+@test "slice_element_pointer_methods" {
+    run_test "tests/slice_element_pointer_methods"
+}
+
+@test "slice_element_pointer_methods_goroutines" {
+    run_test "tests/slice_element_pointer_methods_goroutines"
 }
 
 @test "slice_expr_call_argument" {
@@ -2487,8 +5248,16 @@ run_xfail_test() {
     run_test "tests/slice_field_range_reentrant_method"
 }
 
+@test "slice_headers_copy_and_share" {
+    run_test "tests/slice_headers_copy_and_share"
+}
+
 @test "slice_literal_nil_slice_element" {
     run_test "tests/slice_literal_nil_slice_element"
+}
+
+@test "slice_of_maps_type_param_dependency" {
+    run_test "tests/slice_of_maps_type_param_dependency"
 }
 
 @test "slice_operations_advanced" {
@@ -2505,6 +5274,10 @@ run_xfail_test() {
 
 @test "slice_reslice_within_capacity" {
     run_test "tests/slice_reslice_within_capacity"
+}
+
+@test "slice_shared_with_package_variable_or_element" {
+    run_test "tests/slice_shared_with_package_variable_or_element"
 }
 
 @test "slices_append" {
@@ -2531,8 +5304,76 @@ run_xfail_test() {
     run_test "tests/slices_delete"
 }
 
+@test "slices_maps_cmp_from_source" {
+    run_test "tests/slices_maps_cmp_from_source"
+}
+
+@test "slices_maps_cmp_from_source_goroutines" {
+    run_test "tests/slices_maps_cmp_from_source_goroutines"
+}
+
+@test "slices_of_maps_element_writers" {
+    run_test "tests/slices_of_maps_element_writers"
+}
+
+@test "slices_of_maps_element_writers_goroutines" {
+    run_test "tests/slices_of_maps_element_writers_goroutines"
+}
+
+@test "slices_of_maps_from_channel_range_and_select" {
+    run_test "tests/slices_of_maps_from_channel_range_and_select"
+}
+
+@test "slices_of_maps_generic_make_promoted_field_and_send" {
+    run_test "tests/slices_of_maps_generic_make_promoted_field_and_send"
+}
+
+@test "slices_of_maps_handle_boundaries" {
+    run_test "tests/slices_of_maps_handle_boundaries"
+}
+
+@test "slices_of_maps_handle_boundaries_goroutines" {
+    run_test "tests/slices_of_maps_handle_boundaries_goroutines"
+}
+
+@test "slices_of_maps_more_review_cases" {
+    run_test "tests/slices_of_maps_more_review_cases"
+}
+
+@test "slices_of_maps_more_review_cases_goroutines" {
+    run_test "tests/slices_of_maps_more_review_cases_goroutines"
+}
+
+@test "slices_of_maps_package_globals_and_named_arrays" {
+    run_test "tests/slices_of_maps_package_globals_and_named_arrays"
+}
+
+@test "slices_of_maps_review_cases" {
+    run_test "tests/slices_of_maps_review_cases"
+}
+
+@test "slices_of_maps_review_cases_goroutines" {
+    run_test "tests/slices_of_maps_review_cases_goroutines"
+}
+
+@test "slices_of_maps_share" {
+    run_test "tests/slices_of_maps_share"
+}
+
+@test "slices_of_maps_share_goroutines" {
+    run_test "tests/slices_of_maps_share_goroutines"
+}
+
+@test "slices_of_maps_struct_field_and_clear" {
+    run_test "tests/slices_of_maps_struct_field_and_clear"
+}
+
 @test "slices_sort_func" {
     run_test "tests/slices_sort_func"
+}
+
+@test "sort_and_filepath_call_slices" {
+    run_test "tests/sort_and_filepath_call_slices"
 }
 
 @test "sort_func_interface_param_call" {
@@ -2551,8 +5392,24 @@ run_xfail_test() {
     run_test "tests/sort_nil_slice"
 }
 
+@test "sort_package_slice_types" {
+    run_test "tests/sort_package_slice_types"
+}
+
+@test "sort_package_slice_types_goroutines" {
+    run_test "tests/sort_package_slice_types_goroutines"
+}
+
+@test "sort_reverse_and_search_sorted" {
+    run_test "tests/sort_reverse_and_search_sorted"
+}
+
 @test "sort_slice" {
     run_test "tests/sort_slice"
+}
+
+@test "source_context_background" {
+    run_test "tests/source_context_background"
 }
 
 @test "source_stdlib_bytes_buffer_basic" {
@@ -2599,6 +5456,10 @@ run_xfail_test() {
     run_test "tests/source_stdlib_io_copy"
 }
 
+@test "source_stdlib_io_fs_filemode" {
+    run_test "tests/source_stdlib_io_fs_filemode"
+}
+
 @test "source_stdlib_parser_decl_cross_package" {
     run_test "tests/source_stdlib_parser_decl_cross_package"
 }
@@ -2607,8 +5468,20 @@ run_xfail_test() {
     run_test "tests/source_stdlib_path_filepath_isabs"
 }
 
+@test "source_stdlib_pointer_as_local_interface" {
+    run_test "tests/source_stdlib_pointer_as_local_interface"
+}
+
+@test "source_stdlib_pointer_as_local_interface_goroutines" {
+    run_test "tests/source_stdlib_pointer_as_local_interface_goroutines"
+}
+
 @test "source_stdlib_strconv_unquote" {
     run_test "tests/source_stdlib_strconv_unquote"
+}
+
+@test "source_stdlib_strings_index_byte" {
+    run_test "tests/source_stdlib_strings_index_byte"
 }
 
 @test "source_stdlib_sync_map_load" {
@@ -2617,6 +5490,18 @@ run_xfail_test() {
 
 @test "star_pointer_incdec" {
     run_test "tests/star_pointer_incdec"
+}
+
+@test "state_machine_closure_table" {
+    run_test "tests/state_machine_closure_table"
+}
+
+@test "state_machine_closure_table_goroutines" {
+    run_test "tests/state_machine_closure_table_goroutines"
+}
+
+@test "stateful_goroutines" {
+    run_test "tests/stateful_goroutines"
 }
 
 @test "statement_reads_what_it_writes" {
@@ -2743,6 +5628,10 @@ run_xfail_test() {
     run_test "tests/stdlib_package_pointer_var_method"
 }
 
+@test "stdlib_package_test_unicode_utf8_constants" {
+    run_test "tests/stdlib_package_test_unicode_utf8_constants"
+}
+
 @test "stdlib_package_var_comparison" {
     run_test "tests/stdlib_package_var_comparison"
 }
@@ -2775,6 +5664,26 @@ run_xfail_test() {
     run_test "tests/stdlib_typed_const_index"
 }
 
+@test "stdlib_unknown_call_stays_local" {
+    run_test "tests/stdlib_unknown_call_stays_local"
+}
+
+@test "stdlib_unknown_call_with_goroutine" {
+    run_test "tests/stdlib_unknown_call_with_goroutine"
+}
+
+@test "stdout_partial_lines_order" {
+    run_test "tests/stdout_partial_lines_order"
+}
+
+@test "strconv_errors_from_source" {
+    run_test "tests/strconv_errors_from_source"
+}
+
+@test "strconv_from_source" {
+    run_test "tests/strconv_from_source"
+}
+
 @test "strconv_itoa_wrapped_call" {
     run_test "tests/strconv_itoa_wrapped_call"
 }
@@ -2783,8 +5692,24 @@ run_xfail_test() {
     run_test "tests/strconv_parse"
 }
 
+@test "strconv_parse_reused_string" {
+    run_test "tests/strconv_parse_reused_string"
+}
+
+@test "strconv_parse_reused_string_goroutines" {
+    run_test "tests/strconv_parse_reused_string_goroutines"
+}
+
 @test "strconv_quote_empty" {
     run_test "tests/strconv_quote_empty"
+}
+
+@test "string_append_rhs_changes_variable" {
+    run_test "tests/string_append_rhs_changes_variable"
+}
+
+@test "string_append_rhs_changes_variable_goroutines" {
+    run_test "tests/string_append_rhs_changes_variable_goroutines"
 }
 
 @test "string_append_sprintf_selector_slice" {
@@ -2817,6 +5742,14 @@ run_xfail_test() {
 
 @test "string_map_parameter_keys" {
     run_test "tests/string_map_parameter_keys"
+}
+
+@test "string_of_pointed_defined_string" {
+    run_test "tests/string_of_pointed_defined_string"
+}
+
+@test "string_of_pointed_defined_string_goroutines" {
+    run_test "tests/string_of_pointed_defined_string_goroutines"
 }
 
 @test "string_range_var_repeated_index" {
@@ -2859,6 +5792,14 @@ run_xfail_test() {
     run_test "tests/struct_const_fields"
 }
 
+@test "struct_copy_slice_field" {
+    run_test "tests/struct_copy_slice_field"
+}
+
+@test "struct_copy_slice_field_goroutines" {
+    run_test "tests/struct_copy_slice_field_goroutines"
+}
+
 @test "struct_embedding" {
     run_test "tests/struct_embedding"
 }
@@ -2869,6 +5810,14 @@ run_xfail_test() {
 
 @test "struct_function_slice_field" {
     run_test "tests/struct_function_slice_field"
+}
+
+@test "struct_literal_omitted_fields" {
+    run_test "tests/struct_literal_omitted_fields"
+}
+
+@test "struct_literal_omitted_fields_goroutines" {
+    run_test "tests/struct_literal_omitted_fields_goroutines"
 }
 
 @test "struct_literal_selector_handle_fields" {
@@ -2885,6 +5834,14 @@ run_xfail_test() {
 
 @test "struct_named_integer_map_key" {
     run_test "tests/struct_named_integer_map_key"
+}
+
+@test "struct_pointer_field_equality" {
+    run_test "tests/struct_pointer_field_equality"
+}
+
+@test "struct_pointer_field_equality_goroutines" {
+    run_test "tests/struct_pointer_field_equality_goroutines"
 }
 
 @test "struct_pointer_identity" {
@@ -2939,6 +5896,14 @@ run_xfail_test() {
     run_test "tests/structs_positional"
 }
 
+@test "stub_struct_zero_values" {
+    run_test "tests/stub_struct_zero_values"
+}
+
+@test "stub_struct_zero_values_goroutines" {
+    run_test "tests/stub_struct_zero_values_goroutines"
+}
+
 @test "switch_basic" {
     run_test "tests/switch_basic"
 }
@@ -2955,6 +5920,18 @@ run_xfail_test() {
     run_test "tests/switch_nil_case"
 }
 
+@test "switch_pointer_identity_concurrent" {
+    run_test "tests/switch_pointer_identity_concurrent"
+}
+
+@test "switch_pointer_identity_single" {
+    run_test "tests/switch_pointer_identity_single"
+}
+
+@test "switch_pointer_tag_once" {
+    run_test "tests/switch_pointer_tag_once"
+}
+
 @test "switch_statements" {
     run_test "tests/switch_statements"
 }
@@ -2963,12 +5940,52 @@ run_xfail_test() {
     run_test "tests/switch_strings"
 }
 
+@test "sync_map_methods" {
+    run_test "tests/sync_map_methods"
+}
+
+@test "sync_map_methods_goroutines" {
+    run_test "tests/sync_map_methods_goroutines"
+}
+
+@test "sync_mutex_pointer_local" {
+    run_test "tests/sync_mutex_pointer_local"
+}
+
 @test "sync_once" {
     run_test "tests/sync_once"
 }
 
+@test "sync_once_method_value" {
+    run_test "tests/sync_once_method_value"
+}
+
+@test "sync_once_method_value_goroutines" {
+    run_test "tests/sync_once_method_value_goroutines"
+}
+
 @test "sync_once_receiver_init" {
     run_test "tests/sync_once_receiver_init"
+}
+
+@test "sync_pool_get_put" {
+    run_test "tests/sync_pool_get_put"
+}
+
+@test "sync_pool_get_put_goroutines" {
+    run_test "tests/sync_pool_get_put_goroutines"
+}
+
+@test "sync_pool_zero_value" {
+    run_test "tests/sync_pool_zero_value"
+}
+
+@test "taken_type_names_across_packages" {
+    run_test "tests/taken_type_names_across_packages"
+}
+
+@test "text_tabwriter_from_source" {
+    run_test "tests/text_tabwriter_from_source"
 }
 
 @test "tickers_basic" {
@@ -2979,8 +5996,24 @@ run_xfail_test() {
     run_test "tests/time_duration_field_assignment"
 }
 
+@test "time_from_source" {
+    run_test "tests/time_from_source"
+}
+
 @test "time_operations" {
     run_test "tests/time_operations"
+}
+
+@test "time_sleep_duration_forms" {
+    run_test "tests/time_sleep_duration_forms"
+}
+
+@test "time_source_shapes" {
+    run_test "tests/time_source_shapes"
+}
+
+@test "time_source_shapes_goroutines" {
+    run_test "tests/time_source_shapes_goroutines"
 }
 
 @test "timeouts_basic" {
@@ -2999,8 +6032,24 @@ run_xfail_test() {
     run_test "tests/type_assert_shadow_range"
 }
 
+@test "type_assertion_arithmetic_operand" {
+    run_test "tests/type_assertion_arithmetic_operand"
+}
+
+@test "type_assertion_arithmetic_operand_goroutines" {
+    run_test "tests/type_assertion_arithmetic_operand_goroutines"
+}
+
 @test "type_assertion_method_receiver" {
     run_test "tests/type_assertion_method_receiver"
+}
+
+@test "type_assertion_panic_messages" {
+    run_test "tests/type_assertion_panic_messages"
+}
+
+@test "type_assertion_panic_messages_goroutines" {
+    run_test "tests/type_assertion_panic_messages_goroutines"
 }
 
 @test "type_assertion_pointer_argument" {
@@ -3011,8 +6060,36 @@ run_xfail_test() {
     run_test "tests/type_assertion_simple"
 }
 
+@test "type_assertion_struct_copies" {
+    run_test "tests/type_assertion_struct_copies"
+}
+
+@test "type_assertion_struct_copies_goroutines" {
+    run_test "tests/type_assertion_struct_copies_goroutines"
+}
+
+@test "type_assertions" {
+    run_test "tests/type_assertions"
+}
+
+@test "type_conversions" {
+    run_test "tests/type_conversions"
+}
+
 @test "type_embedding" {
     run_test "tests/type_embedding"
+}
+
+@test "type_named_like_helper_binding_dependency" {
+    run_test "tests/type_named_like_helper_binding_dependency"
+}
+
+@test "type_named_like_helper_binding_goroutines" {
+    run_test "tests/type_named_like_helper_binding_goroutines"
+}
+
+@test "type_named_like_helper_binding_taken_names" {
+    run_test "tests/type_named_like_helper_binding_taken_names"
 }
 
 @test "type_switch_default_first" {
@@ -3029,6 +6106,10 @@ run_xfail_test() {
 
 @test "type_switch_local_interface" {
     run_test "tests/type_switch_local_interface"
+}
+
+@test "type_switch_local_interface_stdlib_stringer" {
+    run_test "tests/type_switch_local_interface_stdlib_stringer"
 }
 
 @test "type_switch_no_binding" {
@@ -3055,6 +6136,22 @@ run_xfail_test() {
     run_test "tests/typeblock_ptr_to_any_struct"
 }
 
+@test "typed_pointer_var_shares_pointee" {
+    run_test "tests/typed_pointer_var_shares_pointee"
+}
+
+@test "typed_pointer_var_shares_pointee_goroutines" {
+    run_test "tests/typed_pointer_var_shares_pointee_goroutines"
+}
+
+@test "typed_var_call_initializer" {
+    run_test "tests/typed_var_call_initializer"
+}
+
+@test "typed_var_call_initializer_goroutines" {
+    run_test "tests/typed_var_call_initializer_goroutines"
+}
+
 @test "types_config_check_bridge" {
     run_test "tests/types_config_check_bridge"
 }
@@ -3065,6 +6162,62 @@ run_xfail_test() {
 
 @test "unary_plus_bitwise_not" {
     run_test "tests/unary_plus_bitwise_not"
+}
+
+@test "unexported_field_string_methods" {
+    run_test "tests/unexported_field_string_methods"
+}
+
+@test "unexported_field_string_methods_goroutines" {
+    run_test "tests/unexported_field_string_methods_goroutines"
+}
+
+@test "unicode_classification" {
+    run_test "tests/unicode_classification"
+}
+
+@test "unicode_utf8_from_source" {
+    run_test "tests/unicode_utf8_from_source"
+}
+
+@test "unnamed_struct_map_key" {
+    run_test "tests/unnamed_struct_map_key"
+}
+
+@test "unnamed_struct_map_key_across_files" {
+    run_test "tests/unnamed_struct_map_key_across_files"
+}
+
+@test "unnamed_struct_map_key_alias_spelled_field" {
+    run_test "tests/unnamed_struct_map_key_alias_spelled_field"
+}
+
+@test "unnamed_struct_map_key_array_fields" {
+    run_test "tests/unnamed_struct_map_key_array_fields"
+}
+
+@test "unnamed_struct_map_key_goroutines" {
+    run_test "tests/unnamed_struct_map_key_goroutines"
+}
+
+@test "unnamed_struct_map_key_named_struct_field" {
+    run_test "tests/unnamed_struct_map_key_named_struct_field"
+}
+
+@test "unnamed_struct_map_key_nested" {
+    run_test "tests/unnamed_struct_map_key_nested"
+}
+
+@test "unnamed_struct_map_key_omitted_fields" {
+    run_test "tests/unnamed_struct_map_key_omitted_fields"
+}
+
+@test "unsafe_float_bits" {
+    run_test "tests/unsafe_float_bits"
+}
+
+@test "unsafe_float_bits_goroutines" {
+    run_test "tests/unsafe_float_bits_goroutines"
 }
 
 @test "unsafe_pointer_deref_assignment" {
@@ -3095,6 +6248,14 @@ run_xfail_test() {
     run_test "tests/url_parsing"
 }
 
+@test "value_prints_without_pointer_string" {
+    run_test "tests/value_prints_without_pointer_string"
+}
+
+@test "value_prints_without_pointer_string_goroutines" {
+    run_test "tests/value_prints_without_pointer_string_goroutines"
+}
+
 @test "values_basic" {
     run_test "tests/values_basic"
 }
@@ -3111,12 +6272,24 @@ run_xfail_test() {
     run_test "tests/variable_declarations"
 }
 
+@test "variables_named_nil" {
+    run_test "tests/variables_named_nil"
+}
+
 @test "variadic_address_selector_argument" {
     run_test "tests/variadic_address_selector_argument"
 }
 
 @test "variadic_any_arguments" {
     run_test "tests/variadic_any_arguments"
+}
+
+@test "variadic_call_without_arguments_is_nil" {
+    run_test "tests/variadic_call_without_arguments_is_nil"
+}
+
+@test "variadic_call_without_arguments_is_nil_goroutines" {
+    run_test "tests/variadic_call_without_arguments_is_nil_goroutines"
 }
 
 @test "variadic_existing_any_argument" {
@@ -3159,6 +6332,10 @@ run_xfail_test() {
     run_test "tests/waitgroup_sync"
 }
 
+@test "word_count_bufio_strings" {
+    run_test "tests/word_count_bufio_strings"
+}
+
 @test "worker_pools" {
     run_test "tests/worker_pools"
 }
@@ -3183,56 +6360,32 @@ run_xfail_test() {
     run_test "tests/wrapped_call_argument"
 }
 
-@test "XFAIL: concurrency_patterns" {
-    run_xfail_test "tests/XFAIL/concurrency_patterns"
-}
-
-@test "XFAIL: const_case_collision" {
-    run_xfail_test "tests/XFAIL/const_case_collision"
-}
-
 @test "XFAIL: file_operations" {
     run_xfail_test "tests/XFAIL/file_operations"
 }
 
-@test "XFAIL: generic_type_param_method_call" {
-    run_xfail_test "tests/XFAIL/generic_type_param_method_call"
-}
-
-@test "XFAIL: generics_basic" {
-    run_xfail_test "tests/XFAIL/generics_basic"
+@test "XFAIL: fmt_scan_defined_type" {
+    run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
 }
 
 @test "XFAIL: http_client" {
     run_xfail_test "tests/XFAIL/http_client"
 }
 
-@test "XFAIL: panic_recover" {
-    run_xfail_test "tests/XFAIL/panic_recover"
+@test "XFAIL: source_stdlib_exec_look_path" {
+    run_xfail_test "tests/XFAIL/source_stdlib_exec_look_path"
 }
 
-@test "XFAIL: parallel_assign_receiver_value_field_swap" {
-    run_xfail_test "tests/XFAIL/parallel_assign_receiver_value_field_swap"
-}
-
-@test "XFAIL: slice_shared_with_package_variable_or_element" {
-    run_xfail_test "tests/XFAIL/slice_shared_with_package_variable_or_element"
+@test "XFAIL: source_stdlib_io_fs_os_stat" {
+    run_xfail_test "tests/XFAIL/source_stdlib_io_fs_os_stat"
 }
 
 @test "XFAIL: source_stdlib_os_file_readcloser_assignment" {
     run_xfail_test "tests/XFAIL/source_stdlib_os_file_readcloser_assignment"
 }
 
-@test "XFAIL: stateful_goroutines" {
-    run_xfail_test "tests/XFAIL/stateful_goroutines"
-}
-
-@test "XFAIL: type_assertions" {
-    run_xfail_test "tests/XFAIL/type_assertions"
-}
-
-@test "XFAIL: type_conversions" {
-    run_xfail_test "tests/XFAIL/type_conversions"
+@test "XFAIL: source_stdlib_os_open_path_error" {
+    run_xfail_test "tests/XFAIL/source_stdlib_os_open_path_error"
 }
 
 @test "XFAIL: unsafe_pointer_ops" {

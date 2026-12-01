@@ -1,216 +1,168 @@
-use std::cell::{RefCell};
-use std::rc::{Rc};
-
-
-#[derive(Debug, Clone, Default)]
-struct GoRegexp {
-    pattern: Rc<RefCell<Option<String>>>,
+#[allow(unused_macros)]
+macro_rules! vec {
+    () => (GoSlice::new());
+    ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
+    ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
+use go2rust_stdlib_stubs::*;
+use std::any::Any;
+use std::sync::{Arc, Mutex};
 
-impl GoRegexp {
-    fn find_all_string(&self, text: Rc<RefCell<Option<String>>>, n: Rc<RefCell<Option<i32>>>) -> Rc<RefCell<Option<Vec<String>>>> {
-        let pattern = (*self.pattern.borrow().as_ref().unwrap()).clone();
-        let text = (*text.borrow().as_ref().unwrap()).clone();
-        let limit = *n.borrow().as_ref().unwrap();
-        Rc::new(RefCell::new(Some(go_regexp_find_all_string(&pattern, &text, limit))))
-    }
 
-    fn match_string(&self, text: Rc<RefCell<Option<String>>>) -> bool {
-        let pattern = (*self.pattern.borrow().as_ref().unwrap()).clone();
-        let text = (*text.borrow().as_ref().unwrap()).clone();
-        go_regexp_match_string(&pattern, &text)
-    }
-
-    fn find_string_submatch(&self, text: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<Vec<String>>>> {
-        let pattern = (*self.pattern.borrow().as_ref().unwrap()).clone();
-        let text = (*text.borrow().as_ref().unwrap()).clone();
-        Rc::new(RefCell::new(Some(go_regexp_find_string_submatch(&pattern, &text))))
-    }
-
-    fn replace_all_string(&self, src: Rc<RefCell<Option<String>>>, repl: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
-        let pattern = (*self.pattern.borrow().as_ref().unwrap()).clone();
-        let src = (*src.borrow().as_ref().unwrap()).clone();
-        let repl = (*repl.borrow().as_ref().unwrap()).clone();
-        Rc::new(RefCell::new(Some(go_regexp_replace_all_string(&pattern, &src, &repl))))
-    }
-}
-
-fn go_regexp_find_all_string(pattern: &str, text: &str, limit: i32) -> Vec<String> {
-    if limit == 0 {
-        return Vec::new();
-    }
-
-    if pattern == r"\d+" {
-        let mut matches = Vec::new();
-        let mut current = String::new();
-        for ch in text.chars() {
-            if ch.is_ascii_digit() {
-                current.push(ch);
-            } else if !current.is_empty() {
-                matches.push(std::mem::take(&mut current));
-                if limit > 0 && matches.len() >= limit as usize {
-                    return matches;
-                }
+fn go_install_panic_exit() {
+    // Go lets a program call main again; the hook goes in once, so a
+    // later call keeps the hook that go_silence_panic_hook wrapped around it.
+    static __GO_PANIC_EXIT: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_EXIT.call_once(|| {
+        std::panic::set_hook(Box::new(|__info| {
+            let __text = go_panic_payload_text(__info.payload());
+            {
+                use std::io::Write;
+                std::io::stdout().flush().ok();
             }
-        }
-        if !current.is_empty() {
-            matches.push(current);
-        }
-        if limit > 0 {
-            matches.truncate(limit as usize);
-        }
-        return matches;
-    }
-
-    if pattern.is_empty() {
-        return Vec::new();
-    }
-
-    let mut matches = Vec::new();
-    let mut rest = text;
-    while let Some(index) = rest.find(pattern) {
-        matches.push(pattern.to_string());
-        if limit > 0 && matches.len() >= limit as usize {
-            break;
-        }
-        rest = &rest[index + pattern.len()..];
-    }
-    matches
+            eprintln!("panic: {}", __text);
+            std::process::exit(2);
+        }));
+    });
 }
 
-fn go_regexp_match_string(pattern: &str, text: &str) -> bool {
-    !go_regexp_find_string_submatch(pattern, text).is_empty()
+fn go_panic_payload_text(__payload: &dyn Any) -> String {
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return go_runtime_error_text(__text.to_string());
+    }
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return go_runtime_error_text_of_string(__text.clone());
+    }
+    go_panic_value_text(__payload)
 }
 
-fn go_regexp_find_string_submatch(pattern: &str, text: &str) -> Vec<String> {
-    if pattern == r"-mod[ =](\w+)" {
-        for marker in ["-mod=", "-mod "] {
-            if let Some(start) = text.find(marker) {
-                let value_start = start + marker.len();
-                let value: String = text[value_start..].chars().take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_').collect();
-                if !value.is_empty() {
-                    return vec![format!("{}{}", marker, value), value];
-                }
-            }
+fn go_panic_value_text(__payload: &dyn Any) -> String {
+    // A boxed payload holds the Go value itself, so its string is printed
+    // as it is.
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return __text.clone();
+    }
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return __text.to_string();
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send + Sync>>() {
+        let __text = go_panic_value_text(&**__inner);
+        return __text;
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+        return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
+    }
+    macro_rules! go_panic_display_text {
+        ($($t:ty),*) => {
+            $(if let Some(__value) = __payload.downcast_ref::<$t>() {
+                return __value.to_string();
+            })*
+        };
+    }
+    go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
+    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
+    // to float64 first, as Go's print does.
+    let __float = __payload
+        .downcast_ref::<f64>()
+        .copied()
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
+    if let Some(__value) = __float {
+        if __value.is_nan() {
+            return String::from("NaN");
         }
-        return Vec::new();
-    }
-
-    if pattern == r"^go version (go\S+|devel \S+)" {
-        let prefix = "go version ";
-        if let Some(rest) = text.strip_prefix(prefix) {
-            if let Some(first) = rest.split_whitespace().next() {
-                if first.starts_with("go") {
-                    return vec![format!("{}{}", prefix, first), first.to_string()];
-                }
-                if first == "devel" {
-                    if let Some(second) = rest.split_whitespace().nth(1) {
-                        let capture = format!("devel {}", second);
-                        return vec![format!("{}{}", prefix, capture), capture];
-                    }
-                }
-            }
+        if __value.is_infinite() {
+            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
         }
-        return Vec::new();
-    }
-
-    if pattern == r"go:.*go.mod.*contents have changed" {
-        if let Some(go_index) = text.find("go:") {
-            if let Some(mod_index) = text[go_index..].find("go.mod") {
-                let after_mod = go_index + mod_index;
-                if text[after_mod..].contains("contents have changed") {
-                    return vec![text.to_string()];
-                }
-            }
+        let __text = format!("{:+.6e}", __value);
+        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
+            let __exponent: i32 = __exponent.parse().unwrap_or(0);
+            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
         }
-        return Vec::new();
+        return __text;
     }
-
-    let matches = go_regexp_find_all_string(pattern, text, 1);
-    if matches.is_empty() {
-        Vec::new()
-    } else {
-        vec![matches[0].clone()]
-    }
+    String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
 
-fn go_regexp_replace_all_string(pattern: &str, text: &str, repl: &str) -> String {
-    if pattern == r"[$,]" {
-        let mut out = String::new();
-        for ch in text.chars() {
-            if ch == '$' || ch == ',' {
-                out.push_str(repl);
-            } else {
-                out.push(ch);
-            }
+const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
+
+fn go_runtime_error_text(__text: String) -> String {
+    if __text == "attempt to divide by zero" || __text == "attempt to calculate the remainder with a divisor of zero" {
+        return "runtime error: integer divide by zero".to_string();
+    }
+    if let Some(__rest) = __text.strip_prefix("index out of bounds: the len is ") {
+        if let Some((__len, __index)) = __rest.split_once(" but the index is ") {
+            return format!("runtime error: index out of range [{}] with length {}", __index, __len);
         }
-        return out;
     }
-    if pattern == r"[_]" {
-        return text.replace('_', repl);
+    // A nil pointer's cell is empty, so reading through it unwraps None.
+    if __text == "called `Option::unwrap()` on a `None` value" || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return "runtime error: invalid memory address or nil pointer dereference".to_string();
     }
-    if pattern == r"[USD\s]" {
-        let mut out = String::new();
-        for ch in text.chars() {
-            if ch == 'U' || ch == 'S' || ch == 'D' || ch.is_whitespace() {
-                out.push_str(repl);
-            } else {
-                out.push(ch);
-            }
-        }
-        return out;
-    }
-    text.replace(pattern, repl)
+    __text
 }
 
-pub(crate) struct GoGlobal<T> {
-    value: std::cell::UnsafeCell<Option<T>>,
-}
-unsafe impl<T> Sync for GoGlobal<T> {}
-impl<T> GoGlobal<T> {
-    pub(crate) const fn new() -> Self {
-        Self { value: std::cell::UnsafeCell::new(None) }
+fn go_runtime_error_text_of_string(__text: String) -> String {
+    // panic(s) in Go raises a String, and so does a runtime error whose text
+    // Rust formats: an index out of range, or a nil pointer read through
+    // expect(). The constant runtime errors arrive as a &'static str, so a
+    // Go string that reads like one keeps its text.
+    if __text.starts_with("index out of bounds: ") || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return go_runtime_error_text(__text);
     }
-    pub(crate) fn borrow(&'static self) -> &'static Option<T> {
-        unsafe { &*self.value.get() }
-    }
-    pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {
-        unsafe { &mut *self.value.get() }
-    }
-    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {
-        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))
-    }
+    __text
 }
 
-pub(crate) static modFlagRegexp: GoGlobal<Rc<RefCell<Option<GoRegexp>>>> = GoGlobal::new();
+pub(crate) static modFlagRegexp: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Arc<Mutex<Option<regexp::r#mod::Regexp>>>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
 
 
 fn __go_init_globals() {
-    *modFlagRegexp.borrow_mut() = Some(Rc::new(RefCell::new(None)));
-    *modFlagRegexp.borrow_mut() = Some(Rc::new(RefCell::new(Some(GoRegexp { pattern: Rc::new(RefCell::new(Some("-mod[ =](\\w+)".to_string()))) }))));
+    *modFlagRegexp.lock().unwrap() = Some(Arc::new(Mutex::new(None)));
+    *modFlagRegexp.lock().unwrap() = Some(regexp::must_compile(Arc::new(Mutex::new(Some("-mod[ =](\\w+)".to_string())))));
 }
 
 
-pub fn capture(re: Rc<RefCell<Option<GoRegexp>>>, text: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<Vec<String>>>> {
-    (*re.borrow_mut().as_mut().unwrap()).find_string_submatch(Rc::new(RefCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))))
+pub fn capture(re: Arc<Mutex<Option<regexp::r#mod::Regexp>>>, text: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<Vec<String>>>> {
+    { let __recv = re.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_string_submatch(Arc::new(Mutex::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }
 }
 
 fn main() {
+    go_install_panic_exit();
+    ::bytes::__go_init_all();
+    ::internal_bytealg::__go_init_all();
+    ::internal_stringslite::__go_init_all();
+    ::io::__go_init_all();
+    ::math::__go_init_all();
+    ::math_bits::__go_init_all();
+    ::regexp::__go_init_all();
+    ::regexp_syntax::__go_init_all();
+    ::sort::__go_init_all();
+    ::strconv::__go_init_all();
+    ::strings::__go_init_all();
+    ::unicode::__go_init_all();
+    ::unicode_utf8::__go_init_all();
+
     __go_init_all();
-    let mut modMatches = capture((*modFlagRegexp.borrow().as_ref().unwrap()).clone(), Rc::new(RefCell::new(Some("-mod=vendor".to_string()))));
-    println!("{}", format!("{}", (*modMatches.borrow().as_ref().unwrap())[(1) as usize].clone()));
-    println!("{}", format!("{}", (*{ let __recv_holder = (*modFlagRegexp.borrow().as_ref().unwrap()).clone(); let __result = (*__recv_holder.borrow_mut().as_mut().unwrap()).find_string_submatch(Rc::new(RefCell::new(Some("-mod vendor".to_string())))); __result }.borrow().as_ref().unwrap())[(1) as usize].clone()));
-
-    let mut changed = Rc::new(RefCell::new(Some(GoRegexp { pattern: Rc::new(RefCell::new(Some("go:.*go.mod.*contents have changed".to_string()))) })));
-    println!("{}", format!("{}", (*changed.borrow_mut().as_mut().unwrap()).match_string(Rc::new(RefCell::new(Some("go: updates to go.mod needed, but contents have changed".to_string()))))));
-
-    let mut version = Rc::new(RefCell::new(Some(GoRegexp { pattern: Rc::new(RefCell::new(Some("^go version (go\\S+|devel \\S+)".to_string()))) })));
-    println!("{}", format!("{}", (*(*version.borrow_mut().as_mut().unwrap()).find_string_submatch(Rc::new(RefCell::new(Some("go version go1.22.0 darwin/arm64".to_string())))).borrow().as_ref().unwrap())[(1) as usize].clone()));
-
-    let mut currency = Rc::new(RefCell::new(Some(GoRegexp { pattern: Rc::new(RefCell::new(Some("[$,]".to_string()))) })));
-    println!("{}", format!("{}", (*(*currency.borrow_mut().as_mut().unwrap()).replace_all_string(Rc::new(RefCell::new(Some("$1,234".to_string()))), Rc::new(RefCell::new(Some("".to_string())))).borrow().as_ref().unwrap())));
+    let mut modMatches = capture({ let __arg_holder = modFlagRegexp.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }, Arc::new(Mutex::new(Some("-mod=vendor".to_string()))));
+    let mut modMatches = { let __slice_header = GoSliceHeader::go_slice_header(&modMatches); Arc::new(Mutex::new(__slice_header)) };
+    println!("{}", format!("{}", { let __seq = { let __seq_holder = modMatches.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
+    println!("{}", format!("{}", { let __seq = { let __seq_holder = { let __recv = (*modFlagRegexp.lock().unwrap().as_ref().unwrap()).clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_string_submatch(Arc::new(Mutex::new(Some("-mod vendor".to_string())))); __result }.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
+    let mut changed = regexp::must_compile(Arc::new(Mutex::new(Some("go:.*go.mod.*contents have changed".to_string()))));
+    println!("{}", format!("{}", { let __recv = changed.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.match_string(Arc::new(Mutex::new(Some("go: updates to go.mod needed, but contents have changed".to_string())))); __result }));
+    let mut version = regexp::must_compile(Arc::new(Mutex::new(Some("^go version (go\\S+|devel \\S+)".to_string()))));
+    println!("{}", format!("{}", { let __seq = { let __seq_holder = { let __recv = version.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_string_submatch(Arc::new(Mutex::new(Some("go version go1.22.0 darwin/arm64".to_string())))); __result }.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
+    let mut currency = regexp::must_compile(Arc::new(Mutex::new(Some("[$,]".to_string()))));
+    println!("{}", format!("{}", (*{ let __recv = currency.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.replace_all_string(Arc::new(Mutex::new(Some("$1,234".to_string()))), Arc::new(Mutex::new(Some("".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
 }
 
 pub(crate) fn __go_init_all() {
-    self::__go_init_globals();
+    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    __GO_INIT_ONCE.call_once(|| {
+        self::__go_init_globals();
+    });
 }

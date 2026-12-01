@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_errvalues_dep",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "error_values_compared_by_value_dependency"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "error_values_compared_by_value_dependency"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_errvalues_dep = { path = "vendor/example_com_errvalues_dep" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

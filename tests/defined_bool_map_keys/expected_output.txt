@@ -1,0 +1,7 @@
+1 2 map[false:2 true:1]
+no yes
+no true
+1 map[false:no]
+1
+map[false:[b c] true:[a]]
+true false

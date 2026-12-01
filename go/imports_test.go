@@ -23,6 +23,34 @@ func TestFormatSliceImportNamesIncludeWrappedFormatter(t *testing.T) {
 	}
 }
 
+// The inline printers of maps of maps call go_display_value for each key, so
+// a module other than the crate root that writes one imports it.
+func TestInlineMapOfMapsPrinterImportsGoDisplayValue(t *testing.T) {
+	helpers := &HelperTracker{}
+	SetTranspileContext(&TranspileContext{
+		Package: NewPackageState(),
+		File:    NewFileState(NewImportTracker(), helpers, nil),
+		Helpers: helpers,
+	})
+	defer SetTranspileContext(nil)
+
+	var out strings.Builder
+	writeMapOfMapsDisplay(&out, func() { out.WriteString("m") }, false)
+	if !strings.Contains(out.String(), "go_display_value(__k)") {
+		t.Fatalf("the printer should format keys with go_display_value: %s", out.String())
+	}
+	seen := false
+	for _, name := range helpers.ImportNames() {
+		seen = seen || name == "go_display_value"
+	}
+	if !seen {
+		t.Fatalf("ImportNames() missing go_display_value in %v", helpers.ImportNames())
+	}
+	if helper := helpers.GenerateHelpers(); !strings.Contains(helper, "fn go_display_value<T: Display>") {
+		t.Fatalf("the helpers should define go_display_value:\n%s", helper)
+	}
+}
+
 func TestGoRWMutexHelperExportsLockMethods(t *testing.T) {
 	ht := &HelperTracker{needsGoRWMutex: true}
 	helper := ht.GenerateHelperModule()
@@ -66,6 +94,27 @@ func TestEmbeddedOwnerRegistryLivesInSharedStdlibHelpers(t *testing.T) {
 	mergeHelperTracker(merged, ht)
 	if !strings.Contains(merged.GenerateSharedStdlibHelperModule(), "pub fn go_lookup_embedded_owner") {
 		t.Fatalf("merged shared helper state should retain embedded-owner registry need")
+	}
+}
+
+func TestErrorChainHelperModuleImportsErrorAndPointer(t *testing.T) {
+	previous := GetConcurrencyDetector()
+	t.Cleanup(func() { SetConcurrencyDetector(previous) })
+
+	for _, concurrent := range []bool{false, true} {
+		detector := NewConcurrencyDetector()
+		detector.hasChannels = concurrent
+		SetConcurrencyDetector(detector)
+		helper := (&HelperTracker{needsGoErrorChain: true}).GenerateHelperModule()
+		pointerImport := "use std::rc::{Rc};"
+		if concurrent {
+			pointerImport = "use std::sync::{Arc};"
+		}
+		for _, want := range []string{"use std::error::Error as StdError;", pointerImport} {
+			if !strings.Contains(helper, want) {
+				t.Errorf("error-chain helper (concurrent=%v) lacks %q", concurrent, want)
+			}
+		}
 	}
 }
 
@@ -174,7 +223,7 @@ func forceConcurrent() {
 	if strings.Contains(rust, "Arc<Mutex<Option<") || strings.Contains(rust, "Arc::new(Mutex::new") {
 		t.Fatalf("wrapper output should use the aliased StdMutex name:\n%s", rust)
 	}
-	if !strings.Contains(rust, "state: Arc<StdMutex<Option<i32>>>") {
+	if !strings.Contains(rust, "state: Arc<StdMutex<Option<i64>>>") {
 		t.Fatalf("struct field wrapper should use StdMutex:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __go_default_0_0 = Arc::new(StdMutex::new(Some(0)));") ||

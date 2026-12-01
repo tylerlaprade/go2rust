@@ -1,0 +1,22 @@
+[{4}] {4}
+item4
+{5} item5
+{5} {N:5} item5
+{5} item5
+item5
+item5
+[item5]
+map[a:{5}]
+3 count3
+[a b] 2 names
+{{5}}
+{5} item5
+map[a:item5] [{{5}}]
+[{5} item5] [item5]
+stringer item5
+false
+{0} {0}
+hits1
+{1}
+[item5 <nil>] [item5 <nil>]
+[item5 <nil>] [item5 <nil>]

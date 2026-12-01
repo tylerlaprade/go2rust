@@ -29,7 +29,9 @@ func typeNeedsGoValueClone(typ types.Type) bool {
 		return false
 	}
 	if named, ok := types.Unalias(typ).(*types.Named); ok {
-		if obj := named.Obj(); obj != nil && obj.Pkg() != nil && isStdlibPackage(obj.Pkg().Path()) {
+		// A stub's type has no copy helper; a package translated from
+		// source declares its structs as the program's are.
+		if obj := named.Obj(); obj != nil && obj.Pkg() != nil && isStubBackedStdlibPackagePath(obj.Pkg().Path()) {
 			return false
 		}
 		switch named.Underlying().(type) {
@@ -57,21 +59,126 @@ func namedArrayHasGoValueClone(named *types.Named) bool {
 // copy. The newtype holds the array in a cell and derives Clone, so a clone
 // shares the array: "b := a; b[0] = 9" changed a. The copy is a new cell
 // holding Go's copy of each element.
-func writeNamedArrayValueClone(out *strings.Builder, typeSpec *ast.TypeSpec, rustTypeName string) {
-	arrayAST, ok := typeSpec.Type.(*ast.ArrayType)
-	if !ok || arrayAST.Len == nil {
+// writeNamedArrayPartialEq gives "type d [3]rune" Go's ==, which compares
+// the elements. Each side is read under its own borrow or lock, one after
+// the other, as the struct equality does.
+func writeNamedArrayPartialEq(out *strings.Builder, typeSpec *ast.TypeSpec, rustTypeName string) {
+	if !namedArrayWritesPartialEq(typeSpec) {
 		return
+	}
+	out.WriteString("\nimpl PartialEq for ")
+	out.WriteString(rustTypeName)
+	out.WriteString(" {\n")
+	out.WriteString("    fn eq(&self, other: &Self) -> bool {\n")
+	out.WriteString("        let __left = self.0")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".clone();\n")
+	out.WriteString("        let __right = other.0")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".clone();\n")
+	out.WriteString("        __left == __right\n")
+	out.WriteString("    }\n")
+	out.WriteString("}\n")
+}
+
+// namedArrayWritesPartialEq reports whether writeNamedArrayPartialEq gives
+// the type typeSpec declares its ==: "type d [3]rune", declared as an array
+// whose cells compare (namedArrayCellsCompare).
+func namedArrayWritesPartialEq(typeSpec *ast.TypeSpec) bool {
+	declared, array, ok := definedArrayDeclaration(typeSpec)
+	if !ok {
+		return false
+	}
+	_, direct := declared.(*types.Array)
+	return direct && namedArrayCellsCompare(array.Elem())
+}
+
+// definedArrayDeclaration returns the type that typeSpec, the declaration
+// of a defined array type without type parameters, declares it as, and its
+// array. The type is an array for "type d [3]rune" and for "type A Raw"
+// with Raw an alias of an array, whose cell holds the array; it is another
+// defined array type for "type KeyPair Pair", whose cell holds a Pair.
+func definedArrayDeclaration(typeSpec *ast.TypeSpec) (types.Type, *types.Array, bool) {
+	if typeSpec == nil || typeSpec.Name == nil || typeSpec.Assign.IsValid() {
+		return nil, nil, false
 	}
 	if typeSpec.TypeParams != nil && len(typeSpec.TypeParams.List) > 0 {
-		return
+		return nil, nil, false
 	}
-	elementsCopy := ""
-	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil {
-		if obj := typeInfo.info.Defs[typeSpec.Name]; obj != nil {
-			if array, ok := obj.Type().Underlying().(*types.Array); ok {
-				elementsCopy = goValueCopyCallForType(array)
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil, nil, false
+	}
+	obj := typeInfo.info.Defs[typeSpec.Name]
+	if obj == nil {
+		return nil, nil, false
+	}
+	array, ok := obj.Type().Underlying().(*types.Array)
+	if !ok {
+		return nil, nil, false
+	}
+	declared := types.Unalias(typeInfo.GetType(typeSpec.Type))
+	switch d := declared.(type) {
+	case *types.Array:
+		return d, array, true
+	case *types.Named:
+		if _, overArray := d.Underlying().(*types.Array); overArray {
+			if _, nested := zeroValueForNamedOverNamedArray(obj.Type().(*types.Named)); nested {
+				return d, array, true
 			}
 		}
+	}
+	return nil, nil, false
+}
+
+// namedArrayCellsCompare reports whether the cells elem of a named array
+// compare with ==, so the array gets writeNamedArrayPartialEq's ==: bools,
+// numbers and strings, or a defined array of this package whose own cells
+// compare, as Row's do in "type Board [2]Row" (#402).
+func namedArrayCellsCompare(elem types.Type) bool {
+	if arrayCellIsPrintedBasic(elem) {
+		return true
+	}
+	named, ok := types.Unalias(elem).(*types.Named)
+	typeInfo := GetTypeInfo()
+	if !ok || named.Obj() == nil || typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg || named.TypeArgs().Len() > 0 {
+		return false
+	}
+	array, ok := named.Underlying().(*types.Array)
+	if !ok {
+		return false
+	}
+	if _, nested := zeroValueForNamedOverNamedArray(named); nested {
+		return false
+	}
+	return namedArrayCellsCompare(array.Elem())
+}
+
+// arrayCellIsPrintedBasic reports whether elem is a bool, number or string,
+// or an unnamed array of them at any depth: "[3]int" and "[2][2]int". Such an
+// array is a plain Rust array, which compares and prints its cells.
+func arrayCellIsPrintedBasic(elem types.Type) bool {
+	for {
+		elem = types.Unalias(elem)
+		array, ok := elem.(*types.Array)
+		if !ok {
+			break
+		}
+		elem = array.Elem()
+	}
+	basic, ok := elem.(*types.Basic)
+	return ok && basic.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) != 0
+}
+
+func writeNamedArrayValueClone(out *strings.Builder, typeSpec *ast.TypeSpec, rustTypeName string) {
+	declared, array, ok := definedArrayDeclaration(typeSpec)
+	if !ok {
+		return
+	}
+	// type KeyPair Pair holds a Pair in its cell, which copies itself.
+	elementsCopy := ".__go_value_clone()"
+	if _, isArray := declared.(*types.Array); isArray {
+		elementsCopy = goValueCopyCallForType(array)
 	}
 	out.WriteString("\nimpl ")
 	out.WriteString(rustTypeName)
@@ -313,6 +420,14 @@ func writeGoValueCopyOfElement(out *strings.Builder, expr ast.Expr) bool {
 // the slice expression sliceExpr, to follow the Rust value of that slice:
 // "append(dst, src...)" gives dst its own copy of every element of src.
 func goElementCopyIter(sliceExpr ast.Expr) string {
+	// A []any element is a Box<dyn Any>, which has no Clone: append(dst,
+	// src...) copies each with go_any_clone.
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if slice, ok := types.Unalias(typeInfo.GetType(sliceExpr)).(*types.Slice); ok && isEmptyInterfaceType(slice.Elem()) {
+			NeedAnyClone()
+			return ".iter().map(|__go_elem| go_any_clone(__go_elem.as_ref()))"
+		}
+	}
 	copyCall, known := elementGoValueCopyCall(sliceExpr)
 	if !known {
 		return ".iter().map(|_| " + goValueCopyNeedsTypeInfo + ")"
@@ -342,4 +457,61 @@ func rangeVarGoType(ident *ast.Ident) types.Type {
 		return typeInfo.GetType(ident)
 	}
 	return nil
+}
+
+// writePointeeValueCopy writes the value of deref, the dereference of the
+// pointer pointer, as Go's copy of the pointee. The pointee's Clone is a
+// second handle on the same struct, so "bump(*p)" changed *p through its
+// parameter; a dereference read as a value is a Go copy wherever it is used.
+func writePointeeValueCopy(out *strings.Builder, deref ast.Expr, pointer ast.Expr) {
+	copyCall, known := pointeeValueCopyCall(deref)
+	if !known {
+		out.WriteString(goValueCopyNeedsTypeInfo)
+		return
+	}
+	out.WriteString("{ let __v = (*")
+	TranspileExpressionContext(out, pointer, LValue)
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap())")
+	out.WriteString(copyCall)
+	out.WriteString("; __v }")
+}
+
+// pointeeValueCopyCall is what to append to the pointee of the dereference
+// deref to read it: Go's copy of its type, or Clone for a dereference that
+// a selector or an index reads through (isStorageDeref). Without a type for
+// deref, known is false and the caller writes goValueCopyNeedsTypeInfo
+// instead of guessing.
+func pointeeValueCopyCall(deref ast.Expr) (call string, known bool) {
+	if isStorageDeref(deref) {
+		return ".clone()", true
+	}
+	return goValueCopyCallForExpr(deref)
+}
+
+// writeDerefReadAsGoCopy writes the dereference read that write produces
+// and reports whether it wrote one. Those reads, of a pointer held in a
+// GoPtr, a slot or a slice element's cell, end in the pointee's Clone; the
+// copy of deref's type takes its place, as in writePointeeValueCopy.
+func writeDerefReadAsGoCopy(out *strings.Builder, deref ast.Expr, write func(*strings.Builder) bool) bool {
+	var read strings.Builder
+	if !write(&read) {
+		return false
+	}
+	text := read.String()
+	copyCall, known := pointeeValueCopyCall(deref)
+	if !known {
+		out.WriteString(goValueCopyNeedsTypeInfo)
+		return true
+	}
+	if copyCall != ".clone()" {
+		for _, tail := range []string{" }", "; __v }"} {
+			if strings.HasSuffix(text, ".clone()"+tail) {
+				text = strings.TrimSuffix(text, ".clone()"+tail) + copyCall + tail
+				break
+			}
+		}
+	}
+	out.WriteString(text)
+	return true
 }

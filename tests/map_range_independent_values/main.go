@@ -4,7 +4,8 @@ import "fmt"
 
 type Point struct{ X int }
 
-func (p *Point) Inc() { p.X++ }
+func (p *Point) Inc()      { p.X++ }
+func (p *Point) Set(x int) { p.X = x }
 
 func main() {
 	numbers := map[string]int{"a": 1}
@@ -38,6 +39,7 @@ func main() {
 	points := map[string]Point{"a": {X: 1}}
 	for _, p := range points {
 		p.Inc()
+		p.Set(p.X + points["a"].X)
 		fmt.Println("struct", p.X, points["a"].X)
 	}
 

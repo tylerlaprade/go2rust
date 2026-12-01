@@ -22,6 +22,8 @@ Use this when generated Rust holds locks too long, clones the wrong synchronizat
 - Multi-assignment lowering has the same rule: compute moved values into temporaries, then borrow destinations and assign.
 - Wrapped map range sources should clone the inner map in a block and drop the borrow guard before the loop body.
 - Type-switch lowering should not keep the subject borrow guard alive while executing case bodies. Clone/bind the case value, drop the guard, then emit body statements.
+- In a binary expression whose right operand calls a function and whose left operand has no call, Go runs the call before it reads the left operand. When the left operand reads storage the call can change (an element, a field, a pointer target, a package variable, or a local that a closure captures or whose address is taken), evaluate the right operand into `__go_rhs_N` first, then apply the operator. `&&` and `||` keep their order, because their right operand may not run. A local that nothing else can reach keeps the usual form. When the left operand has a part gc orders with the calls (a call, any builtin call such as `len` or `min`, or `&&`/`||`) and reads such storage outside a function call's arguments, evaluate the left operand into `__go_lhs_N` first instead, which keeps the order and ends its borrows before the call. A builtin that writes (`copy`, `append`, `delete`, ...) counts as a call on either side.
+- A fmt print (Print, Println, Printf, Sprint, Sprintf, Errorf, Fprint...) whose operand with a call follows a plain operand that the call can change binds each operand with a call to `__go_print_arg_N` first, in order, and then formats (fmt_argument_order.go): gc runs every call before it reads the plain operands. A plain operand counts when it reads storage any call can reach, or a variable whose slice, map or pointer, or whose address or pointer receiver, a call gets, unless the callee only reads that parameter.
 - For pointer-receiver method calls on `self`, stage arguments that read from or call through `self` before starting the mutable receiver borrow.
 - For method calls through selector fields, use mutable borrow/lock when go/types says the receiver path calls `.as_mut().unwrap()`.
 
@@ -32,6 +34,7 @@ Use this when generated Rust holds locks too long, clones the wrong synchronizat
 - In `for init; cond; post` loops, unlabeled `continue` runs the loop post before checking the next condition, even when nested inside switch/type-switch blocks.
 - Hide outer loop posts inside nested loops that have no post statement.
 - Select communication cases should emit synthetic `break` only when the case body can fall through.
+- A select case or channel range that assigns (`case x, ok = <-ch`, `for x = range ch`) is written as the declaring form with fresh `__go_recv_value_N` / `__go_recv_ok_N` variables, followed by ordinary assignments to the targets (receive_assignment.go). Binding the target itself with `let` would shadow it.
 
 ## Concurrent Ordering And Helpers
 

@@ -1,0 +1,9 @@
+[a <nil> code 3 wrap: b] 4
+[a <nil> code 3 wrap: b] [a]
+[a <nil> code 3 wrap: b]
+[a <nil>] 2
+[a <nil>]|[<nil> two]
+{x [a <nil>] [<nil> two]}
+{Name:x Errs:[a <nil>] Two:[<nil> two]}
+[] { [] [<nil> <nil>]}
+a;<nil>;code 3;wrap: b;
