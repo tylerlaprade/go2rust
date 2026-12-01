@@ -789,6 +789,6 @@ pub fn run(f: Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>) {
 fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(counter { n: Rc::new(RefCell::new(Some(0))) })));
-    (*c.borrow_mut().as_mut().unwrap()).start();
+    { let __recv = c.clone(); let __recv_ptr: *mut counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut counter }; let __result = unsafe { &mut *__recv_ptr }.start(); __result };
     println!("{}", format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 }

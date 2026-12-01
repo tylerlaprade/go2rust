@@ -1182,7 +1182,7 @@ fn main() {
     (*(*h.borrow().as_ref().unwrap()).bits.borrow().as_ref().unwrap()).mark(Rc::new(RefCell::new(Some(1 as u64))));
     println!("{} {}", format!("{}", { let __seq_holder = { let __named_array = (*(*h.borrow().as_ref().unwrap()).bits.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", (*(*h.borrow().as_ref().unwrap()).bits.borrow().as_ref().unwrap()).clone()));
     let mut q = Rc::new(RefCell::new(Some(pageBits(Rc::new(RefCell::new(Some({ let __array_holder = { let __named_array = (*p.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __array_value = (*__array_holder.borrow().as_ref().unwrap()).clone(); __array_value })))))));
-    (*q.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some(5 as u64))));
+    { let __recv = q.clone(); let __recv_ptr: *mut pageBits = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut pageBits }; let __result = unsafe { &mut *__recv_ptr }.set(Rc::new(RefCell::new(Some(5 as u64)))); __result };
     println!("{} {}", format!("{}", (*q.borrow().as_ref().unwrap())), format!("{}", (*p.borrow().as_ref().unwrap())));
 
         // A conversion copies each struct element.
@@ -1195,7 +1195,7 @@ fn main() {
         // to nil without reading through it.
     let mut pp = p.clone();
     let mut qp = { let __named_array_source = pp.clone(); let __named_array_guard = __named_array_source.borrow(); match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => Rc::new(RefCell::new(None::<pageBits>)) } };
-    (*qp.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some(9 as u64))));
+    { let __recv = qp.clone(); let __recv_ptr: *mut pageBits = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut pageBits }; let __result = unsafe { &mut *__recv_ptr }.set(Rc::new(RefCell::new(Some(9 as u64)))); __result };
     println!("{}", format!("{}", (*p.borrow().as_ref().unwrap()).has(Rc::new(RefCell::new(Some(9 as u64))))));
 
         // Two conversions of one pointer, and a conversion back, are the same

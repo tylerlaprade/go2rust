@@ -129,7 +129,7 @@ fn main() {
 
     let mut out = io::multi_writer(Arc::new(Mutex::new(Some(vec![{ let __field = io::Discard.clone(); __field }]))));
     let out_closure_clone = out.clone(); let mut write = Arc::new(Mutex::new(Some(Arc::new(move |x: Arc<Mutex<Option<u32>>>| {
-        { let (__tmp_0, __tmp_1) = (*out_closure_clone.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some(vec![{ let __v = Arc::new(Mutex::new(Some(({ let __v = (*x.lock().unwrap().as_ref().unwrap()); __v }) as u8))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }])))); };
+        { let (__tmp_0, __tmp_1) = { let __recv = out_closure_clone.clone(); let __recv_ptr: *mut Box<dyn io::r#mod::Writer + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn io::r#mod::Writer + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.write(Arc::new(Mutex::new(Some(vec![{ let __v = Arc::new(Mutex::new(Some(({ let __v = (*x.lock().unwrap().as_ref().unwrap()); __v }) as u8))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }])))); __result }; };
     }) as Arc<dyn Fn(Arc<Mutex<Option<u32>>>) -> () + Send + Sync>)));
     {
         let __f: Arc<dyn Fn(Arc<Mutex<Option<u32>>>) -> () + Send + Sync> = write.lock().unwrap().as_ref().unwrap().clone();

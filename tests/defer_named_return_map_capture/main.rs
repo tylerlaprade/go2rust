@@ -1017,7 +1017,7 @@ impl Free {
 fn main() {
     go_install_panic_exit();
     let mut f: Rc<RefCell<Option<Free>>> = Rc::new(RefCell::new(Some(Default::default())));
-    let mut has = (*f.borrow_mut().as_mut().unwrap()).has(Rc::new(RefCell::new(Some("x".to_string()))));
+    let mut has = { let __recv = f.clone(); let __recv_ptr: *mut Free = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Free }; let __result = unsafe { &mut *__recv_ptr }.has(Rc::new(RefCell::new(Some("x".to_string())))); __result };
     let mut seen = Rc::new(RefCell::new(Some({ let __map_holder = (*f.borrow().as_ref().unwrap()).seen.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| false) })));
     println!("{} {}", format!("{}", has), format!("{}", { let __v = (*seen.borrow().as_ref().unwrap()).clone(); __v }));
 }

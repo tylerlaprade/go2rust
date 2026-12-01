@@ -953,10 +953,10 @@ pub fn classify(mut obj: Rc<RefCell<Option<Box<dyn Object>>>>) -> Rc<RefCell<Opt
     });
     if _ts_val.and_then(|__v| __v.downcast_ref::<TypeNamePtr>()).is_some() {
         let obj = _ts_val.and_then(|__v| __v.downcast_ref::<TypeNamePtr>()).unwrap().0.clone();
-        return Rc::new(RefCell::new(Some(format!("{}{}", "type:".to_string(), (*(*obj.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap())))));;
+        return Rc::new(RefCell::new(Some(format!("{}{}", "type:".to_string(), (*{ let __recv = obj.clone(); let __recv_ptr: *const TypeName = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const TypeName }; let __result = unsafe { &*__recv_ptr }.name(); __result }.borrow().as_ref().unwrap())))));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<BuiltinPtr>()).is_some() {
         let obj = _ts_val.and_then(|__v| __v.downcast_ref::<BuiltinPtr>()).unwrap().0.clone();
-        return Rc::new(RefCell::new(Some(format!("{}{}", "builtin:".to_string(), (*(*obj.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap())))));;
+        return Rc::new(RefCell::new(Some(format!("{}{}", "builtin:".to_string(), (*{ let __recv = obj.clone(); let __recv_ptr: *const Builtin = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Builtin }; let __result = unsafe { &*__recv_ptr }.name(); __result }.borrow().as_ref().unwrap())))));;
     } else {
         let obj = _ts_subject.clone();
         std::panic::panic_any(format!("unreachable"));;
@@ -981,7 +981,7 @@ pub fn assert_type_name(obj: Rc<RefCell<Option<Box<dyn Object>>>>) -> Rc<RefCell
         }
     });;
         if ok {
-            return (*t.borrow().as_ref().unwrap()).name();;
+            return { let __recv = t.clone(); let __recv_ptr: *const TypeName = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const TypeName }; let __result = unsafe { &*__recv_ptr }.name(); __result };;
         }
     }
     Rc::new(RefCell::new(Some("not type".to_string())))

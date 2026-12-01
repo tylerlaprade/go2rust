@@ -890,6 +890,6 @@ impl checker {
 fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(checker { n: Rc::new(RefCell::new(Some(0))) })));
-    (*c.borrow_mut().as_mut().unwrap()).run(Rc::new(RefCell::new(Some(Box::new(litPtr(Rc::new(RefCell::new(Some(lit { v: Rc::new(RefCell::new(Some("abc".to_string()))), ..Default::default() }))).clone())) as Box<dyn Expr>))));
+    { let __recv = c.clone(); let __recv_ptr: *mut checker = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut checker }; let __result = unsafe { &mut *__recv_ptr }.run(Rc::new(RefCell::new(Some(Box::new(litPtr(Rc::new(RefCell::new(Some(lit { v: Rc::new(RefCell::new(Some("abc".to_string()))), ..Default::default() }))).clone())) as Box<dyn Expr>)))); __result };
     println!("{}", format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 }

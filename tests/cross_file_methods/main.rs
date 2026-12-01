@@ -35,7 +35,7 @@ fn main() {
     let mut p2 = Arc::new(Mutex::new(Some(Point { x: Arc::new(Mutex::new(Some(3.0))), y: Arc::new(Mutex::new(Some(4.0))), ..Default::default() })));
     let mut dist = (*p1.lock().unwrap().as_ref().unwrap()).distance(Arc::new(Mutex::new(Some({ let __arg_holder = p2.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))));
     print!("Distance between points: {:.1}\n", dist);
-    (*p1.lock().unwrap().as_mut().unwrap()).r#move(Arc::new(Mutex::new(Some(1.0))), Arc::new(Mutex::new(Some(1.0))));
+    { let __recv = p1.clone(); let __recv_ptr: *mut Point = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Point }; let __result = unsafe { &mut *__recv_ptr }.r#move(Arc::new(Mutex::new(Some(1.0))), Arc::new(Mutex::new(Some(1.0)))); __result };
     print!("After move: ({}, {})\n", format!("{:.1}", (*{ let __field = (*p1.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{:.1}", (*{ let __field = (*p1.lock().unwrap().as_ref().unwrap()).y.clone(); __field }.lock().unwrap().as_ref().unwrap())));
     let mut newDist = (*p1.lock().unwrap().as_ref().unwrap()).distance(Arc::new(Mutex::new(Some({ let __arg_holder = p2.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))));
     print!("New distance: {:.1}\n", newDist);

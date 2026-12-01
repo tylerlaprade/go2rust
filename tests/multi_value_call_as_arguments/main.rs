@@ -828,9 +828,9 @@ fn main() {
     println!("{} {}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", add_divmod(Rc::new(RefCell::new(Some(17))), Rc::new(RefCell::new(Some(5))))));
     let mut a = Rc::new(RefCell::new(Some(acc { total: Rc::new(RefCell::new(Some(0))) })));
     let (mut __go_mv_3_0, mut __go_mv_3_1) = divmod(Rc::new(RefCell::new(Some(10))), Rc::new(RefCell::new(Some(3))));
-    (*a.borrow_mut().as_mut().unwrap()).add_pair(Rc::new(RefCell::new(Some(__go_mv_3_0))), Rc::new(RefCell::new(Some(__go_mv_3_1))));
+    { let __recv = a.clone(); let __recv_ptr: *mut acc = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut acc }; let __result = unsafe { &mut *__recv_ptr }.add_pair(Rc::new(RefCell::new(Some(__go_mv_3_0))), Rc::new(RefCell::new(Some(__go_mv_3_1)))); __result };
     let (mut __go_mv_4_0, mut __go_mv_4_1) = divmod(Rc::new(RefCell::new(Some(20))), Rc::new(RefCell::new(Some(6))));
-    (*a.borrow_mut().as_mut().unwrap()).add_pair(Rc::new(RefCell::new(Some(__go_mv_4_0))), Rc::new(RefCell::new(Some(__go_mv_4_1))));
+    { let __recv = a.clone(); let __recv_ptr: *mut acc = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut acc }; let __result = unsafe { &mut *__recv_ptr }.add_pair(Rc::new(RefCell::new(Some(__go_mv_4_0))), Rc::new(RefCell::new(Some(__go_mv_4_1)))); __result };
     println!("{}", format!("{}", (*(*a.borrow().as_ref().unwrap()).total.borrow().as_ref().unwrap())));
     let (mut __go_mv_5_0, mut __go_mv_5_1) = divmod(Rc::new(RefCell::new(Some(5))), Rc::new(RefCell::new(Some(2))));
     let mut msg = Rc::new(RefCell::new(Some(format!("{} {}", format!("{}", __go_mv_5_0), format!("{}", __go_mv_5_1)))));
