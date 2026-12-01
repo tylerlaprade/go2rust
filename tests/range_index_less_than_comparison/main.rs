@@ -847,7 +847,7 @@ fn main() {
         if (i as i64) < 2 {
         println!("{} {}", format!("{}", i), format!("{}", x));
     }
-        if (i as i64) <= 0 || i << 1 > 3 {
+        if (i as i64) <= 0 || (i as i64) << 1 > 3 {
         println!("{} {}", format!("{}", "edge".to_string()), format!("{}", i));
     }
     } }

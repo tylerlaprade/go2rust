@@ -4568,6 +4568,14 @@ run_xfail_test() {
     run_test "tests/range_index_map_int_value"
 }
 
+@test "range_index_shift_and_negation" {
+    run_test "tests/range_index_shift_and_negation"
+}
+
+@test "range_index_shift_and_negation_goroutines" {
+    run_test "tests/range_index_shift_and_negation_goroutines"
+}
+
 @test "range_index_slice_assignment" {
     run_test "tests/range_index_slice_assignment"
 }
