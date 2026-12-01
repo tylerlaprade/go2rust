@@ -105,7 +105,7 @@ fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Task>>>>() {
-        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match (*v.lock().unwrap()).as_ref() { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
+        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
     } else if let Some(v) = value.downcast_ref::<Item>() {
         format!("{}", v)
     } else {
