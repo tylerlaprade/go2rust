@@ -1212,6 +1212,7 @@ func (analysis *transpileFileAnalysis) markBoxableLocalComparableStructs(typeInf
 	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
 		return
 	}
+	var locals []*types.Named
 	for _, def := range typeInfo.info.Defs {
 		typeName, ok := def.(*types.TypeName)
 		if !ok || typeName.IsAlias() || typeName.Pkg() != typeInfo.pkg || typeName.Parent() == typeInfo.pkg.Scope() {
@@ -1221,10 +1222,42 @@ func (analysis *transpileFileAnalysis) markBoxableLocalComparableStructs(typeInf
 		if !ok || named.TypeParams().Len() > 0 {
 			continue
 		}
-		if st, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
-			analysis.markComparedAnonymousStruct(st, typeInfo)
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && types.Comparable(named) {
+			locals = append(locals, named)
 		}
 	}
+	for _, named := range locals {
+		st := named.Underlying().(*types.Struct)
+		if localStructShapeIsShared(named, st, locals, typeInfo) {
+			// Another type is written as the same anonymous struct, so a
+			// value of either would compare equal to a value of the
+			// other; Go compares them as unequal types. They stay
+			// without equality, and comparing them panics as it did.
+			continue
+		}
+		analysis.markComparedAnonymousStruct(st, typeInfo)
+	}
+}
+
+// localStructShapeIsShared reports whether a type other than named, local
+// to a function too or an unnamed struct a value has, has the fields of st:
+// it is written as the same anonymous struct, which cannot tell the two
+// types apart.
+func localStructShapeIsShared(named *types.Named, st *types.Struct, locals []*types.Named, typeInfo *TypeInfo) bool {
+	for _, other := range locals {
+		if other != named && types.Identical(other.Underlying(), st) {
+			return true
+		}
+	}
+	for _, tv := range typeInfo.info.Types {
+		if tv.IsType() || tv.Type == nil {
+			continue
+		}
+		if unnamed, ok := types.Unalias(tv.Type).(*types.Struct); ok && types.Identical(unnamed, st) {
+			return true
+		}
+	}
+	return false
 }
 
 // markBoxableMapKeyStructs marks each comparable struct type of the package
