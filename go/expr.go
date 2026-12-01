@@ -17357,12 +17357,17 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			// groups a binary operand by its own precedence.
 			pendingBinaryOperand = &binaryOperandSlot{parent: e, child: e.X, left: true}
 		}
+		leftStart := out.Len()
 		writeOperator := func() {
 			pendingBinaryOperand = nil
 			if wraps {
 				out.WriteString(", ")
 				return
 			}
+			// A left operand some helper wrote as a cast, a range index
+			// i as i64, starts generic arguments before < or <<:
+			// i as i64 < 3 doesn't parse.
+			parenthesizeTrailingCast(out, leftStart, e.Op)
 			out.WriteString(" ")
 			out.WriteString(rustBinaryOp(e.Op))
 			out.WriteString(" ")

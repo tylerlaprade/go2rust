@@ -474,6 +474,26 @@ func binaryOperandNeedsParens(parentOp, childOp token.Token, left bool) bool {
 // rustTextEndsWithCast matches text that ends with a cast, `x as u8`.
 var rustTextEndsWithCast = regexp.MustCompile(`\bas\s+[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*\s*$`)
 
+// parenthesizeTrailingCast puts the text out has from start on in
+// parentheses when it ends with a cast and op is <, <= or <<, which Rust
+// would read as the cast type's generic arguments.
+func parenthesizeTrailingCast(out *strings.Builder, start int, op token.Token) {
+	switch op {
+	case token.LSS, token.LEQ, token.SHL:
+	default:
+		return
+	}
+	text := out.String()
+	if start < 0 || start > len(text) || !rustTextEndsWithCast.MatchString(text[start:]) {
+		return
+	}
+	out.Reset()
+	out.WriteString(text[:start])
+	out.WriteString("(")
+	out.WriteString(text[start:])
+	out.WriteString(")")
+}
+
 // writeBinaryOperandGrouped writes the operand of slot in parentheses when
 // Rust would group it otherwise, and reports whether it wrote it. A left
 // operand of <, <= or << is written first and checked for a trailing cast.

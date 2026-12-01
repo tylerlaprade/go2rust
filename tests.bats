@@ -4476,6 +4476,14 @@ run_xfail_test() {
     run_test "tests/range_index_int_comparison"
 }
 
+@test "range_index_less_than_comparison" {
+    run_test "tests/range_index_less_than_comparison"
+}
+
+@test "range_index_less_than_comparison_goroutines" {
+    run_test "tests/range_index_less_than_comparison_goroutines"
+}
+
 @test "range_index_map_int_value" {
     run_test "tests/range_index_map_int_value"
 }
