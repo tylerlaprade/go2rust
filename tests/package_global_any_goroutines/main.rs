@@ -982,9 +982,13 @@ struct GoChannelState<T> {
     handoffs: std::collections::HashMap<u64, T>,
     // The last ticket a send or a receive took.
     next: u64,
-    // The tickets of blocked unbuffered sends whose values a close took
-    // back: those sends panic.
+    // The tickets of blocked sends whose values a close took back: those
+    // sends panic.
     cancelled: std::collections::HashSet<u64>,
+    // The sends blocked on a full buffer, oldest first, with their values.
+    // A receive that frees a slot moves the oldest into it, and that send
+    // completes then (#532).
+    pending: std::collections::VecDeque<(u64, T)>,
 }
 
 struct GoChannelShared<T> {
@@ -1017,6 +1021,7 @@ impl<T> GoChannel<T> {
                     handoffs: std::collections::HashMap::new(),
                     next: 0,
                     cancelled: std::collections::HashSet::new(),
+                    pending: std::collections::VecDeque::new(),
                 }),
                 changed: std::sync::Condvar::new(),
             }),
@@ -1079,10 +1084,22 @@ impl<T> GoChannel<T> {
                 Some(back) => val = back,
             }
             if self.capacity > 0 {
-                // A buffered send waits for room or a receiver, and panics
-                // if the channel is closed meanwhile.
-                state = self.wait(state);
-                continue;
+                // A buffered send with the buffer full waits in line. A
+                // receive that frees a slot puts the oldest waiting value
+                // in it, and the send completes then, as in Go; a close
+                // before that takes the value back, and the send panics.
+                let ticket = Self::ticket(&mut state);
+                state.pending.push_back((ticket, val));
+                loop {
+                    if state.cancelled.remove(&ticket) {
+                        drop(state);
+                        panic!("send on closed channel");
+                    }
+                    if !state.pending.iter().any(|(queued, _)| *queued == ticket) {
+                        return;
+                    }
+                    state = self.wait(state);
+                }
             }
             // An unbuffered send with no receiver waiting blocks until one
             // takes its value. A close before that takes the value back,
@@ -1122,6 +1139,11 @@ impl<T> GoChannel<T> {
     // Takes the next value a receive can take, if there is one.
     fn take(&self, state: &mut GoChannelState<T>) -> Option<T> {
         let (_, _, value) = state.queue.pop_front()?;
+        // The oldest send blocked on the full buffer takes the slot this
+        // frees, before anything else can happen to the channel.
+        if let Some((ticket, pending)) = state.pending.pop_front() {
+            state.queue.push_back((ticket, true, pending));
+        }
         self.shared.changed.notify_all();
         Some(value)
     }
@@ -1202,6 +1224,10 @@ impl<T> GoChannel<T> {
             }
         }
         state.queue = kept;
+        // The sends still waiting for a slot panic too.
+        while let Some((ticket, _)) = state.pending.pop_front() {
+            state.cancelled.insert(ticket);
+        }
         drop(state);
         self.shared.changed.notify_all();
     }
