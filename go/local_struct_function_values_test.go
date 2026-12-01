@@ -34,3 +34,35 @@ func main() {
 		}
 	}
 }
+
+// A conversion to a function-local struct type is not a call result: it
+// is written as the same conversion to a package-level struct type is.
+func TestFunctionLocalStructConversionIsNotACallResult(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type pkg struct{ x int }
+
+func main() {
+	type local struct{ x int }
+	v := local{3}
+	c := local(v)
+	p := pkg{3}
+	q := pkg(p)
+	_, _ = c, q
+}
+`)
+	rhs := func(name string) string {
+		for _, line := range strings.Split(rust, "\n") {
+			line = strings.TrimSpace(line)
+			if prefix := "let mut " + name + " = "; strings.HasPrefix(line, prefix) {
+				return strings.TrimPrefix(line, prefix)
+			}
+		}
+		t.Fatalf("no declaration of %s:\n%s", name, rust)
+		return ""
+	}
+	local, pkg := rhs("c"), rhs("q")
+	if strings.ReplaceAll(local, "v.", "p.") != pkg {
+		t.Fatalf("c := local(v) should be written as q := pkg(p) is, got\n%s\nand\n%s", local, pkg)
+	}
+}
