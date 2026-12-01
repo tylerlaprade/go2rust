@@ -1,0 +1,9 @@
+started
+[[a] [] [b c]]
+[[d] [e f]] 2 e
+[[] [4 5]] [[] [4 5]] [[true] [false true]]
+[[a] [] [b c]] [[a] [] [b c]]
+{t [[x]]}
+{Name:t Rows:[[x]]}
+[] true
+c

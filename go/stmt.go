@@ -1154,11 +1154,23 @@ func compositeLiteralEmitsBareStructValue(lit *ast.CompositeLit) bool {
 		return false
 	}
 	switch types.Unalias(typ).Underlying().(type) {
-	case *types.Struct, *types.Array:
+	case *types.Struct:
 		return true
+	case *types.Array:
+		// A defined array of a package translated from source is a newtype
+		// a variable holds in its cell, as the program's own are (#587).
+		named, isNamed := types.Unalias(typ).(*types.Named)
+		return !isNamed || !namedTypeIsSourceMapped(named)
 	default:
 		return false
 	}
+}
+
+// namedTypeIsSourceMapped reports whether named is declared in a package
+// translated from source, whose types are written as the program's own
+// are, rather than in a bridged stdlib package.
+func namedTypeIsSourceMapped(named *types.Named) bool {
+	return named != nil && named.Obj() != nil && named.Obj().Pkg() != nil && isSourceMappedPackagePath(named.Obj().Pkg().Path())
 }
 
 // compositeLiteralNeedsLocalValueWrapper reports whether a composite literal
@@ -10489,12 +10501,22 @@ func writeWrappedMutationTargetLate(out *strings.Builder, expr ast.Expr) {
 }
 
 // stagedMutationTargetPointer reports whether the target of a compound
-// assignment or an increment is *p with a call in p, whose handle
-// writeWrappedMutationTargetPrelude binds to __target.
+// assignment or an increment is *p with a call in p, or with p a field or
+// an element, whose handle writeWrappedMutationTargetPrelude binds to
+// __target. A field's or an element's handle is read through the guard on
+// its struct or collection, which a guard taken on the handle itself can't
+// outlive: *s.f++, *ps[0] += 1, *m["k"] *= 2 (#591).
 func stagedMutationTargetPointer(expr ast.Expr) (*ast.StarExpr, bool) {
 	star, ok := ast.Unparen(expr).(*ast.StarExpr)
-	if !ok || !binaryOperandHasCall(star.X, true) {
+	if !ok {
 		return nil, false
+	}
+	switch ast.Unparen(star.X).(type) {
+	case *ast.SelectorExpr, *ast.IndexExpr:
+	default:
+		if !binaryOperandHasCall(star.X, true) {
+			return nil, false
+		}
 	}
 	if ident, ok := ast.Unparen(star.X).(*ast.Ident); ok && (isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name)) {
 		return nil, false
