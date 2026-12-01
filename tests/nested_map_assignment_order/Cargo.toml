@@ -1,0 +1,11 @@
+[package]
+name = "nested_map_assignment_order"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "nested_map_assignment_order"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

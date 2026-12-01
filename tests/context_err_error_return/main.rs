@@ -1,318 +1,175 @@
+#[allow(unused_macros)]
+macro_rules! vec {
+    () => (GoSlice::new());
+    ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
+    ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
+}
+use go2rust_stdlib_stubs::*;
+use std::any::Any;
 use std::error::Error as StdError;
 use std::sync::{Arc, Mutex};
 
 
-struct GoChannel<T> {
-    tx: std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::SyncSender<T>>>>,
-    rx: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<T>>>,
-    is_nil: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    len: std::sync::Arc<std::sync::atomic::AtomicUsize>,
-    capacity: usize,
+/// The Go func value a func-typed expression holds, or None for a nil func.
+/// A copy of a func value is a clone of the same closure.
+trait GoFuncValue {
+    type Func: ?Sized;
+    fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>>;
 }
 
-impl<T> GoChannel<T> {
-    fn new() -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(0);
-        GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: 0,
+macro_rules! impl_go_func_value {
+    ($(($($arg:ident),*)),* $(,)?) => { $(
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync> {
+            type Func = dyn Fn($($arg),*) -> R + Send + Sync;
+            fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { Some(self.clone()) }
         }
-    }
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>> {
+            type Func = dyn Fn($($arg),*) -> R + Send + Sync;
+            fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.clone() }
+        }
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>>>> {
+            type Func = dyn Fn($($arg),*) -> R + Send + Sync;
+            fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.lock().unwrap().clone() }
+        }
+    )* };
+}
+impl_go_func_value!((), (A0), (A0, A1), (A0, A1, A2), (A0, A1, A2, A3), (A0, A1, A2, A3, A4), (A0, A1, A2, A3, A4, A5), (A0, A1, A2, A3, A4, A5, A6), (A0, A1, A2, A3, A4, A5, A6, A7), (A0, A1, A2, A3, A4, A5, A6, A7, A8), (A0, A1, A2, A3, A4, A5, A6, A7, A8, A9), (A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10), (A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11));
 
-    fn new_buffered(cap: usize) -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(cap);
-        GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: cap,
-        }
-    }
-
-    fn send(&self, val: T) {
-        if self.is_nil() {
-            return;
-        }
-        let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.send(val).is_ok() && self.capacity > 0 {
-                self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+fn go_install_panic_exit() {
+    // Go lets a program call main again; the hook goes in once, so a
+    // later call keeps the hook that go_silence_panic_hook wrapped around it.
+    static __GO_PANIC_EXIT: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_EXIT.call_once(|| {
+        std::panic::set_hook(Box::new(|__info| {
+            let __text = go_panic_payload_text(__info.payload());
+            {
+                use std::io::Write;
+                std::io::stdout().flush().ok();
             }
-        }
-    }
-
-    fn try_send(&self, val: T) -> bool {
-        if self.is_nil() {
-            return false;
-        }
-        let tx = self.tx.lock().unwrap().clone();
-        if let Some(tx) = tx {
-            if tx.try_send(val).is_ok() {
-                if self.capacity > 0 {
-                    self.len.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                }
-                true
-            } else {
-                false
-            }
-        } else {
-            false
-        }
-    }
-
-    fn recv(&self) -> Option<T> {
-        if self.is_nil() {
-            return None;
-        }
-        let value = self.rx.lock().unwrap().recv().ok();
-        if value.is_some() && self.capacity > 0 {
-            let _ = self.len.fetch_update(
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-                |__go_current| __go_current.checked_sub(1),
-            );
-        }
-        value
-    }
-
-    fn try_recv(&self) -> Option<T> {
-        if self.is_nil() {
-            return None;
-        }
-        let value = self.rx.lock().unwrap().try_recv().ok();
-        if value.is_some() && self.capacity > 0 {
-            let _ = self.len.fetch_update(
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-                |__go_current| __go_current.checked_sub(1),
-            );
-        }
-        value
-    }
-
-    fn close(&self) {
-        *self.tx.lock().unwrap() = None;
-    }
-
-    fn is_nil(&self) -> bool {
-        self.is_nil.load(std::sync::atomic::Ordering::SeqCst)
-    }
-
-    fn len(&self) -> usize {
-        self.len.load(std::sync::atomic::Ordering::SeqCst)
-    }
-
-    fn capacity(&self) -> usize {
-        self.capacity
-    }
+            eprintln!("panic: {}", __text);
+            std::process::exit(2);
+        }));
+    });
 }
 
-impl<T> Clone for GoChannel<T> {
-    fn clone(&self) -> Self {
-        GoChannel {
-            tx: self.tx.clone(),
-            rx: self.rx.clone(),
-            is_nil: self.is_nil.clone(),
-            len: self.len.clone(),
-            capacity: self.capacity,
-        }
+fn go_panic_payload_text(__payload: &dyn Any) -> String {
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return go_runtime_error_text(__text.to_string());
     }
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return go_runtime_error_text_of_string(__text.clone());
+    }
+    go_panic_value_text(__payload)
 }
 
-impl<T> Default for GoChannel<T> {
-    fn default() -> Self {
-        let (tx, rx) = std::sync::mpsc::sync_channel(0);
-        GoChannel {
-            tx: std::sync::Arc::new(std::sync::Mutex::new(Some(tx))),
-            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
-            is_nil: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
-            len: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            capacity: 0,
-        }
+fn go_panic_value_text(__payload: &dyn Any) -> String {
+    // A boxed payload holds the Go value itself, so its string is printed
+    // as it is.
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return __text.clone();
     }
-}
-
-impl<T> std::fmt::Debug for GoChannel<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "GoChannel")
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return __text.to_string();
     }
-}
-
-impl<T> Iterator for GoChannel<T> {
-    type Item = T;
-    fn next(&mut self) -> Option<T> {
-        self.recv()
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send + Sync>>() {
+        let __text = go_panic_value_text(&**__inner);
+        return __text;
     }
-}
-
-#[derive(Clone)]
-struct GoContext {
-    done: GoChannel<bool>,
-    err: std::sync::Arc<std::sync::Mutex<Option<Box<dyn std::error::Error + Send + Sync>>>>,
-    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    label: String,
-}
-
-type GoCancelFunc = std::sync::Arc<dyn Fn() + Send + Sync>;
-type GoCancelCauseFunc = Box<dyn FnMut(Arc<Mutex<Option<Box<dyn std::error::Error + Send + Sync>>>>) -> () + Send + Sync>;
-
-impl GoContext {
-    fn background() -> GoContext {
-        GoContext {
-            done: GoChannel::<bool>::new(),
-            err: std::sync::Arc::new(std::sync::Mutex::new(None)),
-            cancelled: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            label: "context.Background".to_string(),
-        }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send>>() {
+        return go_panic_value_text(&**__inner);
     }
-
-    fn parent_label(parent: &Arc<Mutex<Option<GoContext>>>) -> String {
-        parent
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|ctx| ctx.label.clone())
-            .unwrap_or_else(|| "context.Context".to_string())
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
+        return go_panic_value_text(&**__inner);
     }
-
-    fn with_timeout(parent: Arc<Mutex<Option<GoContext>>>, duration: std::time::Duration) -> (Arc<Mutex<Option<GoContext>>>, Arc<Mutex<Option<GoCancelFunc>>>) {
-        let label = format!("{}.WithDeadline", GoContext::parent_label(&parent));
-        let done = GoChannel::<bool>::new_buffered(1);
-        let err = std::sync::Arc::new(std::sync::Mutex::new(None::<Box<dyn std::error::Error + Send + Sync>>));
-        let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-
-        let context = GoContext {
-            done: done.clone(),
-            err: err.clone(),
-            cancelled: cancelled.clone(),
-            label,
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+        return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
+    }
+    macro_rules! go_panic_display_text {
+        ($($t:ty),*) => {
+            $(if let Some(__value) = __payload.downcast_ref::<$t>() {
+                return __value.to_string();
+            })*
         };
-
-        let timeout_done = done.clone();
-        let timeout_err = err.clone();
-        let timeout_cancelled = cancelled.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(duration);
-            if !timeout_cancelled.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                *timeout_err.lock().unwrap() = Some(Box::<dyn std::error::Error + Send + Sync>::from("context deadline exceeded".to_string()));
-                timeout_done.send(true);
-                timeout_done.close();
-            }
-        });
-
-        let cancel_done = done.clone();
-        let cancel_err = err.clone();
-        let cancel_cancelled = cancelled.clone();
-        let cancel: GoCancelFunc = std::sync::Arc::new(move || {
-            if !cancel_cancelled.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                *cancel_err.lock().unwrap() = Some(Box::<dyn std::error::Error + Send + Sync>::from("context canceled".to_string()));
-                cancel_done.send(true);
-                cancel_done.close();
-            }
-        });
-
-        (
-            Arc::new(Mutex::new(Some(context))),
-            Arc::new(Mutex::new(Some(cancel))),
-        )
     }
-
-    fn with_cancel(parent: Arc<Mutex<Option<GoContext>>>) -> (Arc<Mutex<Option<GoContext>>>, Arc<Mutex<Option<GoCancelFunc>>>) {
-        let label = format!("{}.WithCancel", GoContext::parent_label(&parent));
-        let done = GoChannel::<bool>::new_buffered(1);
-        let err = std::sync::Arc::new(std::sync::Mutex::new(None::<Box<dyn std::error::Error + Send + Sync>>));
-        let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-
-        let context = GoContext {
-            done: done.clone(),
-            err: err.clone(),
-            cancelled: cancelled.clone(),
-            label,
-        };
-
-        let cancel_done = done.clone();
-        let cancel_err = err.clone();
-        let cancel_cancelled = cancelled.clone();
-        let cancel: GoCancelFunc = std::sync::Arc::new(move || {
-            if !cancel_cancelled.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                *cancel_err.lock().unwrap() = Some(Box::<dyn std::error::Error + Send + Sync>::from("context canceled".to_string()));
-                cancel_done.send(true);
-                cancel_done.close();
-            }
-        });
-
-        (
-            Arc::new(Mutex::new(Some(context))),
-            Arc::new(Mutex::new(Some(cancel))),
-        )
+    go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
+    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
+    // to float64 first, as Go's print does.
+    let __float = __payload
+        .downcast_ref::<f64>()
+        .copied()
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
+    if let Some(__value) = __float {
+        if __value.is_nan() {
+            return String::from("NaN");
+        }
+        if __value.is_infinite() {
+            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
+        }
+        let __text = format!("{:+.6e}", __value);
+        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
+            let __exponent: i32 = __exponent.parse().unwrap_or(0);
+            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
+        }
+        return __text;
     }
-
-    fn with_cancel_cause(parent: Arc<Mutex<Option<GoContext>>>) -> (Arc<Mutex<Option<GoContext>>>, Arc<Mutex<Option<GoCancelCauseFunc>>>) {
-        let label = format!("{}.WithCancelCause", GoContext::parent_label(&parent));
-        let done = GoChannel::<bool>::new_buffered(1);
-        let err = std::sync::Arc::new(std::sync::Mutex::new(None::<Box<dyn std::error::Error + Send + Sync>>));
-        let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-
-        let context = GoContext {
-            done: done.clone(),
-            err: err.clone(),
-            cancelled: cancelled.clone(),
-            label,
-        };
-
-        let cancel_done = done.clone();
-        let cancel_err = err.clone();
-        let cancel_cancelled = cancelled.clone();
-        let cancel: GoCancelCauseFunc = Box::new(move |_cause| {
-            if !cancel_cancelled.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                *cancel_err.lock().unwrap() = Some(Box::<dyn std::error::Error + Send + Sync>::from("context canceled".to_string()));
-                cancel_done.send(true);
-                cancel_done.close();
-            }
-        });
-
-        (
-            Arc::new(Mutex::new(Some(context))),
-            Arc::new(Mutex::new(Some(cancel))),
-        )
-    }
-
-    fn done(&self) -> GoChannel<bool> {
-        self.done.clone()
-    }
-
-    fn err(&self) -> Arc<Mutex<Option<Box<dyn std::error::Error + Send + Sync>>>> {
-        self.err.clone()
-    }
+    String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
 
-impl std::fmt::Display for GoContext {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.label)
+const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
+
+fn go_runtime_error_text(__text: String) -> String {
+    if __text == "attempt to divide by zero" || __text == "attempt to calculate the remainder with a divisor of zero" {
+        return "runtime error: integer divide by zero".to_string();
     }
+    if let Some(__rest) = __text.strip_prefix("index out of bounds: the len is ") {
+        if let Some((__len, __index)) = __rest.split_once(" but the index is ") {
+            return format!("runtime error: index out of range [{}] with length {}", __index, __len);
+        }
+    }
+    // A nil pointer's cell is empty, so reading through it unwraps None.
+    if __text == "called `Option::unwrap()` on a `None` value" || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return "runtime error: invalid memory address or nil pointer dereference".to_string();
+    }
+    __text
 }
 
-impl std::fmt::Debug for GoContext {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.label)
+fn go_runtime_error_text_of_string(__text: String) -> String {
+    // panic(s) in Go raises a String, and so does a runtime error whose text
+    // Rust formats: an index out of range, or a nil pointer read through
+    // expect(). The constant runtime errors arrive as a &'static str, so a
+    // Go string that reads like one keeps its text.
+    if __text.starts_with("index out of bounds: ") || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return go_runtime_error_text(__text);
     }
+    __text
 }
 
-pub fn fail(ctx: Arc<Mutex<Option<GoContext>>>) -> Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>> {
+pub fn fail(ctx: Arc<Mutex<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
     (*ctx.lock().unwrap().as_ref().unwrap()).err()
 }
 
 fn main() {
-    let (mut ctx, mut cancel) = GoContext::with_cancel(Arc::new(Mutex::new(Some(GoContext::background()))).clone());
-    { let __f_ptr: *mut GoCancelFunc = { let mut __f_guard = cancel.lock().unwrap(); __f_guard.as_mut().unwrap() as *mut GoCancelFunc }; let __f = unsafe { &mut *__f_ptr }; (*__f)() };
+    go_install_panic_exit();
+    ::context::__go_init_all();
+    ::internal_bisect::__go_init_all();
+    ::internal_bytealg::__go_init_all();
+    ::internal_godebug::__go_init_all();
+    ::internal_godebugs::__go_init_all();
+    ::internal_stringslite::__go_init_all();
+    ::math_bits::__go_init_all();
+    ::time::__go_init_all();
 
+    let (mut ctx, mut cancel) = context::with_cancel(context::background().clone());
+    let mut cancel = Arc::new(Mutex::new(GoFuncValue::go_func_value(&cancel)));
+    {
+        let __f: GoCancelFunc = cancel.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    };
     let mut err = fail(ctx.clone());
-    if (*err.lock().unwrap()).is_some() {
-        println!("{}", format!("{}", format!("{}", (*err.lock().unwrap().as_ref().unwrap()))));
+    if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
+        println!("{}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
         return;
     }
     println!("{}", format!("{}", "no error".to_string()));

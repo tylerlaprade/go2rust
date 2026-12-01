@@ -1,8 +1,0 @@
-[package]
-name = "generics_basic"
-version = "0.1.0"
-edition = "2021"
-
-[[bin]]
-name = "generics_basic"
-path = "main.rs"

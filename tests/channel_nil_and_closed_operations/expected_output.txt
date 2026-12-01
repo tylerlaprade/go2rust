@@ -1,0 +1,10 @@
+send on closed channel
+close of closed channel
+5 true
+0 false
+send on closed channel
+close of nil channel
+not ready
+<nil>
+nil receive not ready
+done

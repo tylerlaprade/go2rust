@@ -1,269 +1,154 @@
-use std::cell::{RefCell};
+#[allow(unused_macros)]
+macro_rules! vec {
+    () => (GoSlice::new());
+    ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
+    ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
+}
+use go2rust_stdlib_stubs::*;
+use std::any::Any;
 use std::error::Error as StdError;
-use std::rc::{Rc};
+use std::sync::{Arc, Mutex};
 
 
-thread_local! {
-    static __GO_OS_ARGS: std::rc::Rc<std::cell::RefCell<Option<Vec<String>>>> =
-        std::rc::Rc::new(std::cell::RefCell::new(Some(std::env::args().collect::<Vec<String>>())));
-}
+/// A nil interface value in a slot that holds a Box<dyn Any>, such as a
+/// []any element: it copies, prints and compares as nil.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct GoNilAny;
 
-fn go_os_args() -> std::rc::Rc<std::cell::RefCell<Option<Vec<String>>>> {
-    __GO_OS_ARGS.with(|args| args.clone())
-}
-
-fn __go_next_external_interface_id() -> usize {
-    static NEXT_ID: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
-    NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-}
-
-
-
-#[derive(Clone)]
-pub struct io_ReadCloser {
-    pub __go_id: usize,
-    pub __go_value: Rc<dyn std::any::Any>,
-}
-
-impl io_ReadCloser {
-    pub fn __go_from<T: 'static>(value: T) -> Self {
-        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(value) }
-    }
-    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
-        self.__go_value.as_ref().downcast_ref::<T>()
-    }
-    pub fn close(&self) -> Rc<RefCell<Option<Box<dyn StdError>>>> {
-        if let Some(file) = self.downcast_ref::<os_File>() {
-            return file.close();
-        }
-        panic!("io_ReadCloser.close bridge: unsupported concrete receiver; transpile io/os source instead - see AGENTS.md and docs/bridge_debt.md#io-readcloser-close-dispatch")
-    }
-}
-
-impl Default for io_ReadCloser {
-    fn default() -> Self {
-        Self { __go_id: 0, __go_value: Rc::new(()) }
-    }
-}
-
-impl std::fmt::Debug for io_ReadCloser {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "<io_ReadCloser>")
-    }
-}
-
-impl std::fmt::Display for io_ReadCloser {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "<io_ReadCloser>")
-    }
-}
-
-impl PartialEq for io_ReadCloser {
-    fn eq(&self, other: &Self) -> bool {
-        self.__go_id == other.__go_id
-    }
-}
-
-impl Eq for io_ReadCloser {}
-
-impl PartialOrd for io_ReadCloser {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for io_ReadCloser {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.__go_id.cmp(&other.__go_id)
-    }
-}
-
-
-#[derive(Debug, Clone)]
-pub struct os_File {
-    pub __go_data: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
-    pub __go_closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    pub __go_wait_for_close: bool,
-}
-
-impl Default for os_File {
-    fn default() -> Self {
-        Self {
-            __go_data: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
-            __go_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            __go_wait_for_close: false,
-        }
-    }
-}
-
-impl std::fmt::Display for os_File {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "<os_File>")
-    }
-}
-
-impl PartialEq for os_File {
-    fn eq(&self, other: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.__go_data, &other.__go_data)
-    }
-}
-
-impl Eq for os_File {}
-
-impl os_File {
-    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
-        None
-    }
-
-    pub fn __go_write_bytes(&self, data: &[u8]) {
-        self.__go_data.lock().unwrap().extend_from_slice(data);
-    }
-
-    pub fn __go_read_all(&self) -> Vec<u8> {
-        self.__go_data.lock().unwrap().clone()
-    }
-
-    pub fn close(&self) -> Rc<RefCell<Option<Box<dyn StdError>>>> {
-        self.__go_closed.store(true, std::sync::atomic::Ordering::SeqCst);
-        Rc::new(RefCell::new(None::<Box<dyn StdError>>))
-    }
-
-    pub fn write<T0: 'static>(&self, arg0: T0) -> (Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<Box<dyn StdError>>>>) {
-        let bytes = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Vec<u8>>() {
-            v.clone()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Rc<RefCell<Option<Vec<u8>>>>>() {
-            v.borrow().as_ref().cloned().unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        let n = bytes.len() as i32;
-        self.__go_write_bytes(&bytes);
-        (Rc::new(RefCell::new(Some::<i32>(n))), Rc::new(RefCell::new(None::<Box<dyn StdError>>)))
-    }
-
-    pub fn write_string<T0: 'static>(&self, arg0: T0) -> (Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<Box<dyn StdError>>>>) {
-        let value = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<String>() {
-            v.clone()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<&str>() {
-            (*v).to_string()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Rc<RefCell<Option<String>>>>() {
-            v.borrow().as_ref().cloned().unwrap_or_default()
-        } else {
-            String::new()
-        };
-        let bytes = value.into_bytes();
-        let n = bytes.len() as i32;
-        self.__go_write_bytes(&bytes);
-        (Rc::new(RefCell::new(Some::<i32>(n))), Rc::new(RefCell::new(None::<Box<dyn StdError>>)))
-    }
-
-    pub fn read<T0>(&self, _arg0: T0) -> (Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<Box<dyn StdError>>>>) {
-        (Rc::new(RefCell::new(Some::<i32>(0))), Rc::new(RefCell::new(None::<Box<dyn StdError>>)))
-    }
-
-    pub fn read_at<T0: 'static, T1: 'static>(&self, arg0: T0, arg1: T1) -> (Rc<RefCell<Option<i32>>>, Rc<RefCell<Option<Box<dyn StdError>>>>) {
-        let offset = if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<i64>() {
-            *v
-        } else if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<Rc<RefCell<Option<i64>>>>() {
-            v.borrow().as_ref().copied().unwrap_or_default()
-        } else {
-            0
-        };
-        let data = self.__go_read_all();
-        let mut n = 0i32;
-        if offset >= 0 {
-            let start = offset as usize;
-            if start < data.len() {
-                if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Rc<RefCell<Option<Vec<u8>>>>>() {
-                    let mut guard = v.borrow_mut();
-                    if let Some(target) = guard.as_mut() {
-                        let count = std::cmp::min(target.len(), data.len() - start);
-                        target[..count].copy_from_slice(&data[start..start + count]);
-                        n = count as i32;
-                    }
-                }
+fn go_install_panic_exit() {
+    // Go lets a program call main again; the hook goes in once, so a
+    // later call keeps the hook that go_silence_panic_hook wrapped around it.
+    static __GO_PANIC_EXIT: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_EXIT.call_once(|| {
+        std::panic::set_hook(Box::new(|__info| {
+            let __text = go_panic_payload_text(__info.payload());
+            {
+                use std::io::Write;
+                std::io::stdout().flush().ok();
             }
-        }
-        (Rc::new(RefCell::new(Some::<i32>(n))), Rc::new(RefCell::new(None::<Box<dyn StdError>>)))
-    }
+            eprintln!("panic: {}", __text);
+            std::process::exit(2);
+        }));
+    });
 }
 
-
-impl From<os_File> for io_ReadCloser {
-    fn from(_value: os_File) -> Self {
-        Self::__go_from(_value)
+fn go_panic_payload_text(__payload: &dyn Any) -> String {
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return go_runtime_error_text(__text.to_string());
     }
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return go_runtime_error_text_of_string(__text.clone());
+    }
+    go_panic_value_text(__payload)
 }
 
-
-pub mod os {
-    use super::*;
-    use std::path::Path;
-
-    pub trait GoStringArg {
-        fn into_go_string(self) -> String;
+fn go_panic_value_text(__payload: &dyn Any) -> String {
+    // A boxed payload holds the Go value itself, so its string is printed
+    // as it is.
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return __text.clone();
     }
-
-    impl GoStringArg for String {
-        fn into_go_string(self) -> String {
-            self
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return __text.to_string();
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send + Sync>>() {
+        let __text = go_panic_value_text(&**__inner);
+        return __text;
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+        return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
+    }
+    macro_rules! go_panic_display_text {
+        ($($t:ty),*) => {
+            $(if let Some(__value) = __payload.downcast_ref::<$t>() {
+                return __value.to_string();
+            })*
+        };
+    }
+    go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
+    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
+    // to float64 first, as Go's print does.
+    let __float = __payload
+        .downcast_ref::<f64>()
+        .copied()
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
+    if let Some(__value) = __float {
+        if __value.is_nan() {
+            return String::from("NaN");
         }
-    }
-
-    impl<'a> GoStringArg for &'a str {
-        fn into_go_string(self) -> String {
-            self.to_string()
+        if __value.is_infinite() {
+            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
         }
-    }
-
-    impl<'a> GoStringArg for &'a String {
-        fn into_go_string(self) -> String {
-            self.clone()
+        let __text = format!("{:+.6e}", __value);
+        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
+            let __exponent: i32 = __exponent.parse().unwrap_or(0);
+            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
         }
+        return __text;
     }
-
-    impl GoStringArg for Rc<RefCell<Option<String>>> {
-        fn into_go_string(self) -> String {
-            self.borrow().as_ref().cloned().unwrap_or_default()
-        }
-    }
-
-    type GoError = Rc<RefCell<Option<Box<dyn std::error::Error>>>>;
-
-    fn no_error() -> GoError {
-        Rc::new(RefCell::new(None))
-    }
-
-    fn io_error(err: std::io::Error) -> GoError {
-        Rc::new(RefCell::new(Some(Box::new(err))))
-    }
-
-    pub fn open<T0: GoStringArg>(_arg0: T0) -> (Rc<RefCell<Option<os_File>>>, Rc<RefCell<Option<Box<dyn StdError>>>>) {
-        let path = _arg0.into_go_string();
-        match std::fs::read(&path) {
-            Ok(data) => {
-                let file = os_File { __go_data: std::sync::Arc::new(std::sync::Mutex::new(data)), __go_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), __go_wait_for_close: false };
-                (Rc::new(RefCell::new(Some::<os_File>(file))), no_error())
-            }
-            Err(err) => (Rc::new(RefCell::new(None::<os_File>)), io_error(err)),
-        }
-    }
+    String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
 
+const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
+
+fn go_runtime_error_text(__text: String) -> String {
+    if __text == "attempt to divide by zero" || __text == "attempt to calculate the remainder with a divisor of zero" {
+        return "runtime error: integer divide by zero".to_string();
+    }
+    if let Some(__rest) = __text.strip_prefix("index out of bounds: the len is ") {
+        if let Some((__len, __index)) = __rest.split_once(" but the index is ") {
+            return format!("runtime error: index out of range [{}] with length {}", __index, __len);
+        }
+    }
+    // A nil pointer's cell is empty, so reading through it unwraps None.
+    if __text == "called `Option::unwrap()` on a `None` value" || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return "runtime error: invalid memory address or nil pointer dereference".to_string();
+    }
+    __text
+}
+
+fn go_runtime_error_text_of_string(__text: String) -> String {
+    // panic(s) in Go raises a String, and so does a runtime error whose text
+    // Rust formats: an index out of range, or a nil pointer read through
+    // expect(). The constant runtime errors arrive as a &'static str, so a
+    // Go string that reads like one keeps its text.
+    if __text.starts_with("index out of bounds: ") || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return go_runtime_error_text(__text);
+    }
+    __text
+}
+
+static __GO_OS_ARGS: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(Some(std::env::args().collect::<Vec<String>>()))));
+
+fn go_os_args() -> std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>> {
+    __GO_OS_ARGS.clone()
+}
 
 fn main() {
-    let (mut file, mut err) = os::open((*go_os_args().borrow().as_ref().unwrap())[(0) as usize].clone());
-    if { let __nil_result = (*err.borrow()).is_some(); __nil_result } {
-        panic!("{}", (*err.borrow().as_ref().unwrap()));
-    }
+    go_install_panic_exit();
+    ::io::__go_init_all();
 
-    let mut rc: Rc<RefCell<Option<io_ReadCloser>>> = Rc::new(RefCell::new(None));
-    { let new_val = { let __arg = file.clone(); let __arg_guard = __arg.borrow(); __arg_guard.as_ref().map(|__v| (*__v).clone().into()).unwrap_or_else(io_ReadCloser::default) }; *rc.borrow_mut() = Some(new_val); };
+    let (mut file, mut err) = os::open({ let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() });
+    if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
+        std::panic::panic_any({ let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
+    }
+    let mut rc: Arc<Mutex<Option<Box<dyn io::r#mod::ReadCloser + Send + Sync>>>> = Arc::new(Mutex::new(None));
+    { let __iface_handle = Arc::new(Mutex::new(Some(Box::new({ let __arg_holder = file.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn io::r#mod::ReadCloser + Send + Sync>))); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *rc.lock().unwrap() = __iface_value; };
     {
-        let mut err = (*rc.borrow().as_ref().unwrap()).close();;
-        if { let __nil_result = (*err.borrow()).is_some(); __nil_result } {
-            panic!("{}", (*err.borrow().as_ref().unwrap()));;
+        let mut err = (*rc.lock().unwrap().as_ref().unwrap()).close();;
+        if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
+            std::panic::panic_any({ let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });;
         }
     }
-    eprintln!("{}", format!("{}", "closed".to_string()));
+    {
+            let __go_print_arg_0 = format!("{}", "closed".to_string());
+            eprintln!("{}", __go_print_arg_0)
+        };
 }

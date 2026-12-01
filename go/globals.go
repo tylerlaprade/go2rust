@@ -47,7 +47,7 @@ func RegisterErrorImplType(name string) {
 
 // IsErrorImplType checks if a type implements the error interface
 func IsErrorImplType(name string) bool {
-	return currentErrorImplTypes()[name]
+	return currentErrorImplTypes()[name] && shadowedPackageTypeNames[name] == 0
 }
 
 func RegisterStringerImplType(name string) {
@@ -55,7 +55,7 @@ func RegisterStringerImplType(name string) {
 }
 
 func IsStringerImplType(name string) bool {
-	return currentStringerImplTypes()[name]
+	return currentStringerImplTypes()[name] && shadowedPackageTypeNames[name] == 0
 }
 
 // RegisterFunctionSignature stores a function's signature for later use
@@ -139,6 +139,47 @@ func RegisterTypeDefinition(name, underlying string) {
 func RegisterTypeDefinitionUnderlyingType(name string, typ types.Type) {
 	if typ != nil {
 		currentTypeDefinitionUnderlyingTypes()[name] = typ
+	}
+}
+
+// shadowTypeName readies the registrations of name for a type declared in a
+// block that another type of its name outside the block is registered under
+// too, and returns the function that puts the outer type's back. Inside the
+// block the name is not the package-level type another file of the package
+// declares.
+func shadowTypeName(name string) func() {
+	shadowedPackageTypeNames[name]++
+	restoreDefinition := saveMapEntry(currentTypeDefinitions(), name)
+	restoreUnderlyingType := saveMapEntry(currentTypeDefinitionUnderlyingTypes(), name)
+	restoreModuleName := func() {}
+	if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && ctx.Package.TypeModuleNames != nil {
+		restoreModuleName = saveMapEntry(ctx.Package.TypeModuleNames, name)
+		delete(ctx.Package.TypeModuleNames, name)
+	}
+	return func() {
+		restoreDefinition()
+		restoreUnderlyingType()
+		restoreModuleName()
+		shadowedPackageTypeNames[name]--
+	}
+}
+
+// shadowedPackageTypeNames counts, by name, the function-local types in
+// scope that shadow another type of their name. A function's type has no
+// methods, so it is no Stringer or error, whatever the package-level type
+// of its name is (#507).
+var shadowedPackageTypeNames = map[string]int{}
+
+// saveMapEntry returns a function that puts m's entry for key back as it is
+// now, or deletes it if there is none.
+func saveMapEntry[V any](m map[string]V, key string) func() {
+	value, had := m[key]
+	return func() {
+		if had {
+			m[key] = value
+		} else {
+			delete(m, key)
+		}
 	}
 }
 

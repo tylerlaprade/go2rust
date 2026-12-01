@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"sort"
 	"strings"
 )
 
@@ -20,6 +21,16 @@ type TranspileSession struct {
 	SliceElemPtrSliceFields     map[string]sliceElemPtrSliceFieldInfo
 	GoPtrArrayFields            map[string]goPtrArrayFieldInfo
 	GeneratedGoPtrFields        map[string]bool
+	// HelperBindingTypeRenames maps a package path and a type name in that
+	// package to the Rust name the type is written under, for a type that
+	// would be a tuple struct named like a generated helper's binding (#335).
+	// The package loader shares one map across the program's packages, so a
+	// dependent writes a dependency's type under the dependency's name.
+	HelperBindingTypeRenames map[string]map[string]string
+	// ProgramFormatsWithPlusV says a package of the program formats with
+	// %+v, so a struct of any package prints with its field names under
+	// it, wherever the %+v is (#330).
+	ProgramFormatsWithPlusV bool
 }
 
 // PackageState holds package-scoped registries that should be shared across files.
@@ -40,6 +51,12 @@ type PackageState struct {
 	TypeDefinitionUnderlyingTypes map[string]types.Type
 	TypeAliases                   map[string]bool
 	TypeModuleNames               map[string]string
+	// LocalTypeModuleNames maps the position of the name of a type
+	// declared in a function body to the module of the function's file,
+	// for the function-local defined basic types hoisted to that module's
+	// top level. Two such types can share a name.
+	LocalTypeModuleNames          map[token.Pos]string
+	MethodDeclModuleNames         map[*ast.FuncDecl]string
 	FunctionTypeAliases           map[string]bool
 	FunctionTypeAliasBoxTypes     map[string]string
 	SliceElemPtrReturnFuncs       map[*types.Func]sliceElemPtrReturnInfo
@@ -105,6 +122,7 @@ type FileState struct {
 	LocalMapKeyRustTypes         map[string]string
 	LocalMapValueRustTypes       map[string]string
 	LocalMapValueKeepHandle      map[string]bool
+	LocalZeroMapVars             map[string]bool
 	LocalConstants               map[string]string
 	LocalInterfaces              map[string]bool
 	CurrentReceiver              string
@@ -155,6 +173,7 @@ func NewTranspileSession(typeInfo *TypeInfo, packageMapping map[string]string) *
 		SliceElemPtrSliceFields:     make(map[string]sliceElemPtrSliceFieldInfo),
 		GoPtrArrayFields:            make(map[string]goPtrArrayFieldInfo),
 		GeneratedGoPtrFields:        make(map[string]bool),
+		HelperBindingTypeRenames:    make(map[string]map[string]string),
 	}
 }
 
@@ -250,6 +269,7 @@ func NewFileState(imports *ImportTracker, helpers *HelperTracker, statementPrepr
 		LocalMapKeyRustTypes:         make(map[string]string),
 		LocalMapValueRustTypes:       make(map[string]string),
 		LocalMapValueKeepHandle:      make(map[string]bool),
+		LocalZeroMapVars:             make(map[string]bool),
 		LocalConstants:               make(map[string]string),
 		LocalInterfaces:              make(map[string]bool),
 		ExternalTypeStubs:            make(map[string]bool),
@@ -542,6 +562,9 @@ func (ctx *TranspileContext) ensureDefaults() {
 		if ctx.File.LocalMapValueKeepHandle == nil {
 			ctx.File.LocalMapValueKeepHandle = make(map[string]bool)
 		}
+		if ctx.File.LocalZeroMapVars == nil {
+			ctx.File.LocalZeroMapVars = make(map[string]bool)
+		}
 		if ctx.File.LocalConstants == nil {
 			ctx.File.LocalConstants = make(map[string]string)
 		}
@@ -633,6 +656,7 @@ func (ctx *TranspileContext) captureCompatibilityState() {
 		ctx.File.LocalMapKeyRustTypes = localMapKeyRustTypes
 		ctx.File.LocalMapValueRustTypes = localMapValueRustTypes
 		ctx.File.LocalMapValueKeepHandle = localMapValueKeepHandle
+		ctx.File.LocalZeroMapVars = localZeroMapVars
 		ctx.File.LocalConstants = localConstants
 		ctx.File.LocalInterfaces = localInterfaces
 		ctx.File.CurrentReceiver = currentReceiver
@@ -703,6 +727,7 @@ func (ctx *TranspileContext) applyCompatibilityState() {
 		localMapKeyRustTypes = ctx.File.LocalMapKeyRustTypes
 		localMapValueRustTypes = ctx.File.LocalMapValueRustTypes
 		localMapValueKeepHandle = ctx.File.LocalMapValueKeepHandle
+		localZeroMapVars = ctx.File.LocalZeroMapVars
 		localConstants = ctx.File.LocalConstants
 		localInterfaces = ctx.File.LocalInterfaces
 		currentReceiver = ctx.File.CurrentReceiver
@@ -736,6 +761,12 @@ func (ctx *TranspileContext) applyCompatibilityState() {
 func TrackImport(importName string) {
 	if currentContext != nil && currentContext.Imports != nil {
 		currentContext.Imports.Add(importName)
+	}
+	// A slice or map of complex numbers prints them as fmt does.
+	if importName == "num::Complex" {
+		if helpers := activeHelperTracker(); helpers != nil {
+			helpers.needsGoComplexDisplay = true
+		}
 	}
 }
 
@@ -837,6 +868,34 @@ func NeedFormatAny() {
 		// Also track the Any import that the helper will need
 		TrackImport("Any")
 	}
+	if packageFormatsWithPlusV() {
+		// format_any prints a struct with its field names under %+v.
+		NeedFormatPlusFlag()
+	}
+	if programAnyRuntimeOpsEnabled() {
+		NeedGoAnyRuntimeOps()
+	}
+}
+
+// NeedFormatPlusFlag marks that the program sets or reads go_format_plus,
+// the flag %+v sets while it prints what an interface holds (#330). The
+// flag is one for every crate: with a shared stub crate it lives there.
+func NeedFormatPlusFlag() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsFormatPlusFlag = true
+	}
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsFormatPlusFlag = true
+	})
+}
+
+// NeedFormatAnyNested marks that a value held inside another one is printed,
+// which goes through format_any_nested.
+func NeedFormatAnyNested() {
+	NeedFormatAny()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsFormatAnyNested = true
+	}
 }
 
 // NeedAnyEq marks that we need the go_any_eq helper.
@@ -853,6 +912,32 @@ func NeedAnyClone() {
 		helpers.needsAnyClone = true
 		TrackImport("Any")
 	}
+	if programAnyRuntimeOpsEnabled() {
+		NeedGoAnyRuntimeOps()
+	}
+}
+
+// NeedGoAnyRuntimeOps marks the erased operation registry used when a value
+// declared in one generated crate is formatted, copied, named, or asserted in
+// another. The registry lives in the shared helper crate, so it never needs a
+// reverse dependency on the crate that declares the concrete type.
+func NeedGoAnyRuntimeOps() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoAnyRuntimeOps = true
+		TrackImport("Any")
+	}
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsGoAnyRuntimeOps = true
+	})
+}
+
+// NeedAnyHandleCopy marks that we need go_any_handle_copy and go_any_store,
+// which give an interface{} variable Go's copy of a value.
+func NeedAnyHandleCopy() {
+	NeedAnyClone()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsAnyHandleCopy = true
+	}
 }
 
 // NeedPanicRecover marks that panic/defer/recover runtime helpers are needed.
@@ -865,16 +950,65 @@ func NeedPanicRecover() {
 	}
 }
 
+// NeedPanicExit marks that main installs the panic hook that ends the
+// program with Go's message and exit status.
+func NeedPanicExit() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsPanicExit = true
+		TrackImport("Any")
+	}
+}
+
+// NeedGoWriteBack marks that a call writes cell values back into the
+// elements it was handed pointers to, from a guard.
+func NeedGoWriteBack() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoWriteBack = true
+	}
+}
+
+// NeedReceiverHandles marks that a method takes the handle it was called
+// on from a hint its call site records (receiver_handle.go).
+func NeedReceiverHandles() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsReceiverHandles = true
+		TrackImport("Any")
+		trackWrapperImports()
+	}
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsReceiverHandles = true
+	})
+}
+
+// NeedGoPointerError marks that an error assertion must keep a concrete
+// pointer handle live instead of snapshotting its current pointee.
+func NeedGoPointerError() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoPointerError = true
+		trackWrapperImports()
+		TrackImport("Error")
+	}
+}
+
 // NeedGoValueClone marks that we need the GoValueClone helper trait.
 func NeedGoValueClone() {
+	NeedAnyClone()
 	if helpers := activeHelperTracker(); helpers != nil {
 		helpers.needsGoValueClone = true
-		helpers.needsAnyClone = true
-		TrackImport("Any")
 	}
 	markSharedStdlibHelper(func(helpers *HelperTracker) {
 		helpers.needsGoValueClone = true
 		helpers.needsAnyClone = true
+	})
+}
+
+func NeedGoTypeParamFieldClone() {
+	NeedGoValueClone()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoTypeParamFieldClone = true
+	}
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsGoTypeParamFieldClone = true
 	})
 }
 
@@ -916,7 +1050,35 @@ func NeedEmbeddedOwnerRegistry() {
 	})
 }
 
+// RegisterGoTypeName records what Go calls typ for %T, without the clone
+// and format arms RegisterAnyCloneType also adds.
+func RegisterGoTypeName(typ types.Type) {
+	rustType, ok := anyCloneRustType(typ)
+	if !ok {
+		return
+	}
+	goName, ok := goDynamicTypeName(typ)
+	if !ok {
+		return
+	}
+	registerGoTypeNameForRustType(rustType, goName)
+}
+
+// registerGoTypeNameForRustType records that a value of rustType is what Go
+// calls goName for %T.
+func registerGoTypeNameForRustType(rustType, goName string) {
+	if helpers := activeHelperTracker(); helpers != nil {
+		if helpers.anyTypeNames == nil {
+			helpers.anyTypeNames = make(map[string]string)
+		}
+		if existing, seen := helpers.anyTypeNames[rustType]; !seen || goName < existing {
+			helpers.anyTypeNames[rustType] = goName
+		}
+	}
+}
+
 func RegisterAnyCloneType(typ types.Type) {
+	registerAnyChanKeyType(typ)
 	rustType, ok := anyCloneRustType(typ)
 	if !ok {
 		return
@@ -926,7 +1088,506 @@ func RegisterAnyCloneType(typ types.Type) {
 			helpers.anyCloneTypes = make(map[string]bool)
 		}
 		helpers.anyCloneTypes[rustType] = true
+		registerAnyEqType(helpers, rustType, typ)
+		arm, hasArm := anyFormatArmForType(typ)
+		if hasArm {
+			if helpers.anyFormatArms == nil {
+				helpers.anyFormatArms = make(map[string]anyFormatArm)
+			}
+			helpers.anyFormatArms[rustType] = arm
+			if strings.Contains(arm.expr, "format_any_map(") {
+				NeedFormatAnyMap()
+			}
+		}
+		// The same payload type is what %T sees when the value comes back out
+		// of the interface, so record what Go calls it.
+		goName, hasName := goDynamicTypeName(typ)
+		if hasName && !types.Comparable(typ) {
+			// A map[any] key of it panics with its name (#440).
+			if helpers.anyUnhashableTypes == nil {
+				helpers.anyUnhashableTypes = make(map[string]string)
+			}
+			helpers.anyUnhashableTypes[rustType] = goName
+		}
+		if hasName {
+			if helpers.anyTypeNames == nil {
+				helpers.anyTypeNames = make(map[string]string)
+			}
+			if existing, seen := helpers.anyTypeNames[rustType]; !seen || goName < existing {
+				helpers.anyTypeNames[rustType] = goName
+			}
+		}
+		// Another package of the program may be the one that prints or
+		// copies this value.
+		if anyPayloadGoTypeIsShareable(typ) {
+			if !hasName {
+				goName = ""
+			}
+			recordProgramAnyCase(rustType, arm, hasArm, goName)
+			recordProgramAnyEqType(rustType, anyPayloadEqKind(typ))
+			if !types.Comparable(typ) {
+				recordProgramAnyUnhashableType(rustType, goName)
+			}
+		}
 	}
+}
+
+// RegisterAnySliceOfAnyPayload records that the program boxes a []any into
+// an empty interface, as the owned Vec of its boxed elements that
+// writeAnySliceCloneValueBox writes. format_any prints it as fmt prints the
+// slice, each element as a value inside it, and go_any_try_clone copies it
+// element by element, since a Box<dyn Any> has no Clone.
+func RegisterAnySliceOfAnyPayload() {
+	helpers := activeHelperTracker()
+	if helpers == nil {
+		return
+	}
+	NeedFormatAnyNested()
+	rustType := "Vec<" + rustAnyTraitObject() + ">"
+	if helpers.anyCloneTypes == nil {
+		helpers.anyCloneTypes = make(map[string]bool)
+	}
+	helpers.anyCloneTypes[rustType] = true
+	if helpers.anyFormatArms == nil {
+		helpers.anyFormatArms = make(map[string]anyFormatArm)
+	}
+	arm := anyFormatArm{expr: `format!("[{}]", v.iter().map(|__e| format_any_nested(__e.as_ref())).collect::<Vec<_>>().join(" "))`}
+	helpers.anyFormatArms[rustType] = arm
+	if helpers.anyTypeNames == nil {
+		helpers.anyTypeNames = make(map[string]string)
+	}
+	helpers.anyTypeNames[rustType] = "[]interface {}"
+	// A map[any] key of it panics with its name, as one of any other slice
+	// does.
+	if helpers.anyUnhashableTypes == nil {
+		helpers.anyUnhashableTypes = make(map[string]string)
+	}
+	helpers.anyUnhashableTypes[rustType] = "[]interface {}"
+	// Another package of the program may be the one that prints, copies or
+	// keys a map with the slice.
+	recordProgramAnyCase(rustType, arm, true, "[]interface {}")
+	recordProgramAnyUnhashableType(rustType, "[]interface {}")
+}
+
+// RegisterOpaqueErrorAnyPayload records that the program boxes an error
+// handle into an empty interface, which is how an error travels when its
+// dynamic type cannot be named (see writeOpaqueGoErrorAnyBox). The handle is
+// copied by cloning it, and printed by asking the error for its message at
+// the moment it is printed.
+func RegisterOpaqueErrorAnyPayload() {
+	helpers := activeHelperTracker()
+	if helpers == nil {
+		return
+	}
+	rustType := rustGoErrorHandleType()
+	if helpers.anyCloneTypes == nil {
+		helpers.anyCloneTypes = make(map[string]bool)
+	}
+	helpers.anyCloneTypes[rustType] = true
+	if helpers.anyFormatArms == nil {
+		helpers.anyFormatArms = make(map[string]anyFormatArm)
+	}
+	var expr strings.Builder
+	expr.WriteString("match (*v")
+	WriteBorrowMethod(&expr, false)
+	expr.WriteString(`).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }`)
+	arm := anyFormatArm{expr: expr.String(), text: true}
+	helpers.anyFormatArms[rustType] = arm
+	// The handle is the same type in every package, so the package that
+	// receives the error can carry the same cases.
+	recordProgramAnyCase(rustType, arm, true, "")
+}
+
+// functionLocalStructRustType reports whether named is declared in a
+// function, and gives the anonymous struct a function-local struct type is
+// written as (#325), or "" for a function-local type of another kind.
+func functionLocalStructRustType(named *types.Named) (string, bool) {
+	obj := named.Obj()
+	if obj == nil || obj.Pkg() == nil || obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope() {
+		return "", false
+	}
+	if args := named.TypeArgs(); args != nil && args.Len() > 0 {
+		return "", true
+	}
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return "", true
+	}
+	anonymous, ok := anonymousStructRustType(st)
+	if !ok {
+		return "", true
+	}
+	return anonymous, true
+}
+
+var localScalarTypeNameCounts = map[*types.Info]map[string]int{}
+
+// isLocalScalarNewtype reports whether obj is a defined basic type declared
+// in a function, type Count int in main. It is a newtype, as a
+// package-level one is: written at the top level when it is hoisted, and
+// in its function otherwise.
+func isLocalScalarNewtype(obj types.Object) bool {
+	typeName, ok := obj.(*types.TypeName)
+	if !ok || typeName.IsAlias() || typeName.Pkg() == nil || typeName.Parent() == nil || typeName.Parent() == typeName.Pkg().Scope() {
+		return false
+	}
+	named, ok := typeName.Type().(*types.Named)
+	if !ok || named.TypeParams().Len() > 0 {
+		return false
+	}
+	basic, ok := named.Underlying().(*types.Basic)
+	return ok && basic.Kind() != types.UnsafePointer && basic.Info()&types.IsUntyped == 0
+}
+
+// isLocalHoistedNewtype reports whether obj is a type declared in a
+// function that is declared at the top level, as a package-level one is,
+// where the helpers can name it: a defined basic type (isLocalScalarNewtype)
+// or a defined slice, array or map type that names no other function-local
+// type (#519).
+func isLocalHoistedNewtype(obj types.Object) bool {
+	return isLocalScalarNewtype(obj) || isLocalCollectionNewtype(obj)
+}
+
+// isLocalCollectionNewtype reports whether obj is a defined slice, array or
+// map type declared in a function, type names []string in main, whose
+// declaration names no type of a function, so it means the same at the top
+// level. type rows []row with row declared beside it stays in the function.
+func isLocalCollectionNewtype(obj types.Object) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || obj == nil || obj.Pkg() != typeInfo.pkg {
+		return false
+	}
+	return isLocalCollectionNewtypeIn(obj, typeInfo.info)
+}
+
+// isLocalCollectionNewtypeIn is isLocalCollectionNewtype for a type of the
+// package info describes.
+func isLocalCollectionNewtypeIn(obj types.Object, info *types.Info) bool {
+	typeName, ok := obj.(*types.TypeName)
+	if !ok || typeName.IsAlias() || typeName.Pkg() == nil || typeName.Parent() == nil || typeName.Parent() == typeName.Pkg().Scope() {
+		return false
+	}
+	if typeDeclarationStartsWithLocalTypeName(typeName, info) {
+		return false
+	}
+	named, ok := typeName.Type().(*types.Named)
+	if !ok || named.TypeParams().Len() > 0 {
+		return false
+	}
+	switch named.Underlying().(type) {
+	case *types.Slice, *types.Array, *types.Map:
+	default:
+		return false
+	}
+	if typeMentionsTypeParam(named.Underlying()) {
+		return false
+	}
+	return !typeNamesFunctionLocalType(named.Underlying(), map[types.Type]bool{})
+}
+
+// typeNameUsesByInfo holds, for each types.Info, its uses of type names in
+// source order.
+var typeNameUsesByInfo = map[*types.Info][]typeNameUse{}
+
+type typeNameUse struct {
+	pos token.Pos
+	obj *types.TypeName
+}
+
+// typeDeclarationStartsWithLocalTypeName reports whether typeName is
+// declared as a type or an alias declared in a function, as type numbers
+// base is with type base = []int beside it. go/types gives numbers the type
+// base stands for and keeps no trace of base, which the declaration is
+// still written with. Such a name is the first type name used after the
+// declared one, and its type has numbers' underlying type. A type name
+// inside the declaration, []row, is in the type go/types gives, which
+// typeNamesFunctionLocalType looks at.
+func typeDeclarationStartsWithLocalTypeName(typeName *types.TypeName, info *types.Info) bool {
+	if info == nil {
+		return false
+	}
+	uses, ok := typeNameUsesByInfo[info]
+	if !ok {
+		for ident, obj := range info.Uses {
+			if used, isTypeName := obj.(*types.TypeName); isTypeName {
+				uses = append(uses, typeNameUse{ident.Pos(), used})
+			}
+		}
+		sort.Slice(uses, func(i, j int) bool { return uses[i].pos < uses[j].pos })
+		typeNameUsesByInfo[info] = uses
+	}
+	i := sort.Search(len(uses), func(i int) bool { return uses[i].pos > typeName.Pos() })
+	if i == len(uses) {
+		return false
+	}
+	used := uses[i].obj
+	if used == typeName || used.Pkg() == nil || used.Parent() == nil || used.Parent() == used.Pkg().Scope() {
+		return false
+	}
+	return types.Identical(used.Type().Underlying(), typeName.Type().Underlying())
+}
+
+// typeNamesFunctionLocalType reports whether typ, as written, names a type
+// or an alias declared in a function. A named type of a package is not
+// looked into: it is named by its own name.
+func typeNamesFunctionLocalType(typ types.Type, seen map[types.Type]bool) bool {
+	if typ == nil || seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	isLocal := func(obj types.Object) bool {
+		return obj != nil && obj.Pkg() != nil && obj.Parent() != nil && obj.Parent() != obj.Pkg().Scope()
+	}
+	switch t := typ.(type) {
+	case *types.Alias:
+		return isLocal(t.Obj()) || typeNamesFunctionLocalType(t.Rhs(), seen)
+	case *types.Named:
+		if isLocal(t.Obj()) {
+			return true
+		}
+		if args := t.TypeArgs(); args != nil {
+			for i := 0; i < args.Len(); i++ {
+				if typeNamesFunctionLocalType(args.At(i), seen) {
+					return true
+				}
+			}
+		}
+		return false
+	case *types.Slice:
+		return typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Array:
+		return typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Map:
+		return typeNamesFunctionLocalType(t.Key(), seen) || typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Pointer:
+		return typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Chan:
+		return typeNamesFunctionLocalType(t.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if typeNamesFunctionLocalType(t.Field(i).Type(), seen) {
+				return true
+			}
+		}
+		return false
+	case *types.Signature:
+		for _, tuple := range []*types.Tuple{t.Params(), t.Results()} {
+			for i := 0; i < tuple.Len(); i++ {
+				if typeNamesFunctionLocalType(tuple.At(i).Type(), seen) {
+					return true
+				}
+			}
+		}
+		return false
+	case *types.Interface:
+		for i := 0; i < t.NumEmbeddeds(); i++ {
+			if typeNamesFunctionLocalType(t.EmbeddedType(i), seen) {
+				return true
+			}
+		}
+		for i := 0; i < t.NumExplicitMethods(); i++ {
+			if typeNamesFunctionLocalType(t.ExplicitMethod(i).Type(), seen) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// localScalarTypeIsHoisted reports whether obj is a type declared in a
+// function that is written at the top level as a newtype, as a
+// package-level one is: type Count int in main (isLocalHoistedNewtype).
+// Only a name no other type of the package has, in any scope, is hoisted,
+// so the one top-level name stands for one go/types declaration; another is
+// declared in a module of its own (localScalarTypeModuleName).
+func localScalarTypeIsHoisted(obj types.Object) bool {
+	if !isLocalHoistedNewtype(obj) {
+		return false
+	}
+	typeName := obj.(*types.TypeName)
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	return localTypeNameIsUnique(typeName, typeInfo.info, typeInfo.pkg)
+}
+
+// isGeneratedHelperTypeName reports whether name may be one of the types
+// the runtime helpers declare at the top level: Go followed by a capital
+// letter, as GoChannel and GoSlice are, or WaitGroup.
+func isGeneratedHelperTypeName(name string) bool {
+	if name == "WaitGroup" {
+		return true
+	}
+	return len(name) > 2 && strings.HasPrefix(name, "Go") && name[2] >= 'A' && name[2] <= 'Z'
+}
+
+// localTypeNameIsUnique reports whether typeName, of package pkg, is the
+// only type of the package with its name, in any scope, by info's
+// definitions, and no package-level function, variable or constant has it.
+func localTypeNameIsUnique(typeName *types.TypeName, info *types.Info, pkg *types.Package) bool {
+	if info == nil || pkg == nil || pkg != typeName.Pkg() {
+		return false
+	}
+	counts, ok := localScalarTypeNameCounts[info]
+	if !ok {
+		counts = map[string]int{}
+		for _, def := range info.Defs {
+			if def, ok := def.(*types.TypeName); ok && def.Pkg() == pkg {
+				counts[def.Name()]++
+			}
+		}
+		// A package-level function, variable or constant shares the
+		// top-level namespace a hoisted tuple struct is written into, in
+		// its Go spelling and a function's Rust one: such a name is the
+		// package's twice.
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			obj := scope.Lookup(name)
+			if _, isType := obj.(*types.TypeName); isType {
+				continue
+			}
+			counts[name]++
+			if _, isFunc := obj.(*types.Func); isFunc {
+				if rustName := RustFunctionName(name); rustName != name {
+					counts[rustName]++
+				}
+			}
+		}
+		localScalarTypeNameCounts[info] = counts
+	}
+	return counts[typeName.Name()] == 1
+}
+
+var hoistedLocalScalarTypeNames = map[*types.Info]map[string]bool{}
+
+// isHoistedLocalScalarTypeName reports whether name is the name of a
+// function-local defined basic type the package hoists to the top level as
+// a tuple struct, which a binding of that name must not shadow.
+func isHoistedLocalScalarTypeName(name string) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	names, ok := hoistedLocalScalarTypeNames[typeInfo.info]
+	if !ok {
+		names = map[string]bool{}
+		for _, def := range typeInfo.info.Defs {
+			if typeName, ok := def.(*types.TypeName); ok && localScalarTypeIsHoisted(typeName) {
+				names[typeName.Name()] = true
+			}
+		}
+		hoistedLocalScalarTypeNames[typeInfo.info] = names
+	}
+	return names[name]
+}
+
+// localTypeNamesByPackage caches, per package, the names of the types its
+// functions declare.
+var localTypeNamesByPackage = map[*types.Package]map[string]bool{}
+
+// packageLocalTypeNames returns the names of the types that the functions
+// of pkg declare, from its scopes below the package scope. A package
+// loaded from export data has none.
+func packageLocalTypeNames(pkg *types.Package) map[string]bool {
+	if names, ok := localTypeNamesByPackage[pkg]; ok {
+		return names
+	}
+	names := map[string]bool{}
+	var walk func(scope *types.Scope)
+	walk = func(scope *types.Scope) {
+		for i := 0; i < scope.NumChildren(); i++ {
+			child := scope.Child(i)
+			for _, name := range child.Names() {
+				typeName, ok := child.Lookup(name).(*types.TypeName)
+				if !ok {
+					continue
+				}
+				if _, isTypeParam := typeName.Type().(*types.TypeParam); isTypeParam {
+					continue
+				}
+				names[name] = true
+			}
+			walk(child)
+		}
+	}
+	walk(pkg.Scope())
+	localTypeNamesByPackage[pkg] = names
+	return names
+}
+
+// RegisterAnyEqType records that the program boxes a value of Go type typ
+// into an interface, so go_any_values_eq can compare two of them (#423).
+func RegisterAnyEqType(typ types.Type) {
+	helpers := activeHelperTracker()
+	if helpers == nil {
+		return
+	}
+	if rustType, ok := anyCloneRustType(typ); ok {
+		registerAnyEqType(helpers, rustType, typ)
+	}
+}
+
+func registerAnyEqType(helpers *HelperTracker, rustType string, typ types.Type) {
+	kind := anyPayloadEqKind(typ)
+	if kind == "" {
+		return
+	}
+	if helpers.anyEqTypes == nil {
+		helpers.anyEqTypes = make(map[string]string)
+	}
+	helpers.anyEqTypes[rustType] = kind
+}
+
+// anyPayloadEqKind says how two boxed values of Go type typ compare when the
+// interfaces holding them are compared (#423): "pointer" by address, "value"
+// with the type's Go equality, or "" when go_any_values_eq has nothing to add:
+// a basic type it already compares, or a type Go cannot compare, which
+// panics there as it does in Go. "pointer-address" compares a pointer to a
+// type whose zero value is an empty cell by address alone.
+func anyPayloadEqKind(typ types.Type) string {
+	if typ == nil || typeMentionsTypeParam(typ) {
+		return ""
+	}
+	typ = types.Unalias(typ)
+	if ptr, ok := typ.(*types.Pointer); ok {
+		// A pointer to a nil slice, map, interface or func variable
+		// points to a cell that holds nothing, as a nil pointer does, so
+		// it compares by address alone (#446).
+		if structFieldHasNilZero(ptr.Elem()) {
+			return "pointer-address"
+		}
+		return "pointer"
+	}
+	if _, ok := anyBoxedHandleRustType(typ); ok {
+		return ""
+	}
+	switch typ.(type) {
+	case *types.Named, *types.Array, *types.Struct:
+		if types.Comparable(typ) && !types.IsInterface(typ) {
+			return "value"
+		}
+	}
+	return ""
+}
+
+// localScalarTypeHelperRustType is the path by which the top-level helpers
+// name named, a defined basic type declared in a function. It is hoisted to
+// the top level of its file's module, by whose path the package helpers
+// name it, in a module of its own there when another type of the package
+// has its name.
+func localScalarTypeHelperRustType(named *types.Named) string {
+	rustType := goTypesTypeToRust(named)
+	if !localScalarTypeIsHoisted(named.Obj()) {
+		rustType = localScalarTypeModuleName(named.Obj()) + "::" + rustType
+	}
+	if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil && ctx.UsePackageHelpers {
+		if moduleName := ctx.Package.LocalTypeModuleNames[named.Obj().Pos()]; moduleName != "" {
+			return "crate::" + moduleName + "::" + rustType
+		}
+	}
+	return rustType
 }
 
 func anyCloneRustType(typ types.Type) (string, bool) {
@@ -934,6 +1595,33 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 		return "", false
 	}
 	typ = types.Unalias(typ)
+	// Values that keep their handle in the box are cloned by cloning the
+	// handle, which is what copying a Go pointer, slice, map, channel or
+	// function value does.
+	if handleType, ok := anyBoxedHandleRustType(typ); ok {
+		if typeMentionsTypeParam(typ) {
+			return "", false
+		}
+		if ptr, ok := typ.(*types.Pointer); ok {
+			if named, ok := types.Unalias(ptr.Elem()).(*types.Named); ok {
+				if isLocalHoistedNewtype(named.Obj()) {
+					// &n of a function's type T is a cell of T, named
+					// by its path as T is (#507).
+					return goTypesWrappedRustType(localScalarTypeHelperRustType(named)), true
+				}
+				if qualified, ok := currentPackageHelperRustTypePath(named, goTypesTypeToRust(named)); ok {
+					return goTypesWrappedRustType(qualified), true
+				}
+			}
+		}
+		return handleType, true
+	}
+	if array, ok := typ.(*types.Array); ok && anyArrayHasCloneableScalars(array) {
+		return goTypesTypeToRust(array), true
+	}
+	if st, ok := typ.(*types.Struct); ok {
+		return anonymousStructRustType(st)
+	}
 	named, ok := typ.(*types.Named)
 	if !ok || named.Obj() == nil {
 		return "", false
@@ -941,11 +1629,44 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 	if _, ok := named.Underlying().(*types.Interface); ok {
 		return "", false
 	}
+	if isLocalHoistedNewtype(named.Obj()) {
+		return localScalarTypeHelperRustType(named), true
+	}
+	if anonymous, local := functionLocalStructRustType(named); local {
+		// A struct type declared in a function is the anonymous struct of
+		// its fields, which the top-level helpers can name; any other
+		// function-local type they cannot (#413).
+		return anonymous, anonymous != ""
+	}
 	rustType := goTypesTypeToRust(named)
 	if qualified, ok := currentPackageHelperRustTypePath(named, rustType); ok {
 		return qualified, true
 	}
 	return rustType, true
+}
+
+// anonymousStructRustType names the generated struct of an anonymous struct
+// type, struct{ A, B int }, when it has one.
+func anonymousStructRustType(st *types.Struct) (string, bool) {
+	if typeMentionsTypeParam(st) {
+		return "", false
+	}
+	rustType := goTypesTypeToRust(st)
+	if !strings.HasPrefix(rustType, "AnonymousStruct") {
+		return "", false
+	}
+	return rustType, true
+}
+
+// Rust's array Clone copies these elements by value, including when the
+// arrays are nested. Struct and interface elements need their own copy paths.
+func anyArrayHasCloneableScalars(array *types.Array) bool {
+	elem := types.Unalias(array.Elem())
+	for nested, ok := elem.(*types.Array); ok; nested, ok = elem.(*types.Array) {
+		elem = types.Unalias(nested.Elem())
+	}
+	basic, ok := elem.(*types.Basic)
+	return ok && basic.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) != 0
 }
 
 func currentPackageHelperRustTypePath(named *types.Named, rustType string) (string, bool) {
@@ -960,6 +1681,11 @@ func currentPackageHelperRustTypePath(named *types.Named, rustType string) (stri
 	if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg {
 		return "", false
 	}
+	if named.Obj().Parent() != named.Obj().Pkg().Scope() {
+		// A type declared in a function is not the package-level one of
+		// its name, which another file may declare.
+		return "", false
+	}
 	typeName := named.Obj().Name()
 	moduleName := ctx.Package.TypeModuleNames[typeName]
 	if moduleName == "" {
@@ -970,6 +1696,26 @@ func currentPackageHelperRustTypePath(named *types.Named, rustType string) (stri
 		return "", false
 	}
 	return "crate::" + moduleName + "::" + rustType, true
+}
+
+// NeedGoChannelIdentity marks that we need GoChannel::go_identity, the
+// address an unsafe.Pointer to a channel holds.
+func NeedGoChannelIdentity() {
+	NeedGoChannel()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoChannelIdentity = true
+	}
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsGoChannelIdentity = true
+	})
+}
+
+// NeedGoTimeRuntime marks that we need the clock and timers that time's
+// runtime hooks call.
+func NeedGoTimeRuntime() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoTimeRuntime = true
+	}
 }
 
 // NeedGoByteSequence marks that we need the GoByteSequence helper trait.
@@ -986,14 +1732,23 @@ func NeedGoInteger() {
 	}
 }
 
+// NeedFormatAnyMap marks that we need the format_any_map helper, and the
+// go_display_value its keys print through.
+func NeedFormatAnyMap() {
+	NeedFormatAny()
+	NeedFormatMap()
+	// format_any_map copies each value out of its entry before printing it.
+	NeedAnyClone()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsFormatAnyMap = true
+	}
+}
+
 // NeedFormatAnySlice marks that we need the format_any_slice helper
 func NeedFormatAnySlice() {
+	NeedFormatAny()
 	if helpers := activeHelperTracker(); helpers != nil {
 		helpers.needsFormatAnySlice = true
-		// Also need the regular format_any helper
-		helpers.needsFormatAny = true
-		// Track the Any import that the helpers will need
-		TrackImport("Any")
 	}
 }
 
@@ -1013,6 +1768,16 @@ func NeedGoAnyPtrKey() {
 }
 
 // NeedGoChannel marks that we need the GoChannel helper struct
+func NeedGoSelectSend() {
+	NeedGoChannel()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoSelectSend = true
+	}
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsGoSelectSend = true
+	})
+}
+
 func NeedGoChannel() {
 	if helpers := activeHelperTracker(); helpers != nil {
 		helpers.needsGoChannel = true
@@ -1052,6 +1817,14 @@ func NeedGoOnce() {
 	}
 }
 
+// NeedGoAtomicUpdate marks that a sync/atomic read-modify-write in a program
+// with goroutines calls atomic_update on its target.
+func NeedGoAtomicUpdate() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoAtomicUpdate = true
+	}
+}
+
 func NeedGoAtomicPointer() {
 	if helpers := activeHelperTracker(); helpers != nil {
 		helpers.needsGoAtomicPointer = true
@@ -1060,10 +1833,96 @@ func NeedGoAtomicPointer() {
 }
 
 // NeedGoTypeName marks that we need the go_type_name helper function
+// NeedGoErrorValueEq marks that we need go_error_value_eq, which compares
+// two errors of a comparable error type by value.
+func NeedGoErrorValueEq() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoErrorValueEq = true
+		TrackImport("Error")
+	}
+}
+
+// NeedGoErrorChain marks that we need the errors written by fmt.Errorf with
+// %w and errors.Join, and the walk over them that errors.Is, errors.As and
+// errors.Unwrap make.
+func NeedGoErrorChain() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoErrorChain = true
+		TrackImport("Error")
+		trackWrapperImports()
+	}
+}
+
+// NeedGoFloatString marks that a float is printed as fmt's %v prints it.
+func NeedGoFloatString() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoFloatString = true
+	}
+}
+
+// NeedGoDisplayValue records that the code being written calls
+// go_display_value, so a module other than the crate root imports it.
+// NoteMapValueType marks that go_display_value prints a []float64 or
+// []float32 held as a map value with Go's float formatting, when value is
+// one (#339).
+func NoteMapValueType(value types.Type) {
+	if value == nil {
+		return
+	}
+	slice, ok := types.Unalias(value).(*types.Slice)
+	if !ok {
+		return
+	}
+	basic, ok := types.Unalias(slice.Elem()).(*types.Basic)
+	if !ok || basic.Info()&types.IsFloat == 0 {
+		return
+	}
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoFloatSliceDisplay = true
+	}
+}
+
+func NeedGoDisplayValue() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoDisplayValue = true
+	}
+}
+
 func NeedGoTypeName() {
 	if helpers := activeHelperTracker(); helpers != nil {
 		helpers.needsGoTypeName = true
 		TrackImport("Any")
+	}
+	if programAnyRuntimeOpsEnabled() {
+		NeedGoAnyRuntimeOps()
+	}
+}
+
+// NeedGoSprintf marks that we need go_sprintf, which formats with a format
+// that is only known at run time. It prints through format_any and names
+// types through the %T helper.
+func NeedGoSprintf() {
+	NeedFormatAny()
+	NeedGoTypeName()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoSprintf = true
+	}
+}
+
+// NeedGoFmtScan marks that we need go_fmt_scan, the scanner of fmt.Scan,
+// Sscan, Fscan and their ln and f forms.
+func NeedGoFmtScan() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoFmtScan = true
+	}
+}
+
+// NeedGoSprintfSpread marks that we need go_sprintf_spread as well, for a
+// call that passes its arguments on as a slice.
+func NeedGoSprintfSpread() {
+	NeedGoSprintf()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoSprintfSpread = true
 	}
 }
 
@@ -1102,13 +1961,6 @@ func NeedUrl() {
 	}
 }
 
-// NeedRegexp marks that we need regexp helpers
-func NeedRegexp() {
-	if helpers := activeHelperTracker(); helpers != nil {
-		helpers.needsRegexp = true
-	}
-}
-
 // NeedJsonEscape marks that we need JSON string escaping helpers
 func NeedJsonEscape() {
 	if helpers := activeHelperTracker(); helpers != nil {
@@ -1116,11 +1968,52 @@ func NeedJsonEscape() {
 	}
 }
 
-// NeedOsFile marks that we need OS file helpers
-func NeedOsFile() {
+// NeedGoSliceAppendInterfaces marks that the program appends to a []any,
+// whose growth copies the elements with go_any_clone (#581).
+func NeedGoSliceAppendInterfaces() {
 	if helpers := activeHelperTracker(); helpers != nil {
-		helpers.needsOsFile = true
+		helpers.needsGoSliceAppendInterfaces = true
 	}
+}
+
+// NeedGoSliceAppendCopying marks that the program appends to a slice of
+// structs, whose growth copies the elements with go_slice_append_copying.
+func NeedGoSliceAppendCopying() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoSliceAppendCopying = true
+	}
+}
+
+// NeedGoFuncValue marks that the program copies func values with
+// GoFuncValue::go_func_value.
+func NeedGoFuncValue() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoFuncValue = true
+	}
+}
+
+// NeedGoNilAny marks that the program stores a nil interface value in a
+// slot that holds a bare Box<dyn Any>, such as a []any element or a
+// ...any argument: the box holds GoNilAny, which copies, prints and
+// compares as nil.
+func NeedGoNilAny() {
+	helpers := activeHelperTracker()
+	if helpers == nil {
+		return
+	}
+	helpers.needsGoNilAny = true
+	if helpers.anyCloneTypes == nil {
+		helpers.anyCloneTypes = make(map[string]bool)
+	}
+	helpers.anyCloneTypes[goNilAnyType] = true
+	if helpers.anyFormatArms == nil {
+		helpers.anyFormatArms = make(map[string]anyFormatArm)
+	}
+	helpers.anyFormatArms[goNilAnyType] = anyFormatArm{expr: `"<nil>".to_string()`}
+	if helpers.anyTypeNames == nil {
+		helpers.anyTypeNames = make(map[string]string)
+	}
+	helpers.anyTypeNames[goNilAnyType] = "<nil>"
 }
 
 // NeedOsArgs marks that we need the os.Args helper.

@@ -1,16 +1,30 @@
-use std::cell::{RefCell};
+#[allow(unused_macros)]
+macro_rules! vec {
+    () => (GoSlice::new());
+    ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
+    ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
+}
+use go2rust_stdlib_stubs::*;
+use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::rc::{Rc};
+use std::sync::{Arc, Mutex};
 
-fn format_slice<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+#[allow(unused_macros)]
+macro_rules! print {
+    ($($__arg:tt)*) => {{
+        std::print!($($__arg)*);
+        std::io::Write::flush(&mut std::io::stdout()).ok();
+    }};
+}
+fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[T]>,
+    C: AsRef<[T]> + Clone,
     T: Display,
 {
-    let guard = slice.borrow();
-    if let Some(ref s) = *guard {
-        let formatted: Vec<String> = s.as_ref().iter().map(|v| v.to_string()).collect();
+    let __header = slice.lock().unwrap().clone();
+    if let Some(ref s) = __header {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
         format!("[{}]", formatted.join(" "))
     } else {
         "[]".to_string()
@@ -21,19 +35,19 @@ fn format_slice_values<T>(slice: &[T]) -> String
 where
     T: Display,
 {
-    let formatted: Vec<String> = slice.iter().map(|v| v.to_string()).collect();
+    let formatted: Vec<String> = slice.iter().map(|v| go_display_value(v)).collect();
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
-    C: AsRef<[Rc<RefCell<Option<T>>>]>,
+    C: AsRef<[Arc<Mutex<Option<T>>>]>,
     T: Display,
 {
-    let guard = slice.borrow();
+    let guard = slice.lock().unwrap();
     if let Some(ref s) = *guard {
         let formatted: Vec<String> = s.as_ref().iter().map(|v| {
-            let inner = v.borrow();
+            let inner = v.lock().unwrap();
             match inner.as_ref() {
                 Some(value) => format!("&{}", value),
                 None => "<nil>".to_string(),
@@ -45,224 +59,234 @@ where
     }
 }
 
-fn go_strconv_format_int(value: i64, base: i32) -> String {
-    if base == 10 {
-        return value.to_string();
-    }
-    if !(2..=36).contains(&base) {
-        return value.to_string();
-    }
-
-    let negative = value < 0;
-    let mut n = if negative {
-        value.wrapping_neg() as u64
-    } else {
-        value as u64
-    };
-    let base = base as u64;
-    let digits = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    let mut out = Vec::new();
-    if n == 0 {
-        out.push(b'0');
-    }
-    while n > 0 {
-        out.push(digits[(n % base) as usize]);
-        n /= base;
-    }
-    if negative {
-        out.push(b'-');
-    }
-    out.reverse();
-    String::from_utf8(out).unwrap()
-}
-
-fn go_strconv_format_float(value: f64, fmt: char, precision: i32) -> String {
-    let precision = if precision < 0 { 6 } else { precision as usize };
-    match fmt {
-        'e' => format!("{:.*e}", precision, value),
-        'E' => format!("{:.*E}", precision, value),
-        'f' => format!("{:.*}", precision, value),
-        'g' | 'G' => {
-            if precision == 0 {
-                format!("{:.0}", value)
-            } else {
-                format!("{:.*}", precision, value)
+fn go_install_panic_exit() {
+    // Go lets a program call main again; the hook goes in once, so a
+    // later call keeps the hook that go_silence_panic_hook wrapped around it.
+    static __GO_PANIC_EXIT: std::sync::Once = std::sync::Once::new();
+    __GO_PANIC_EXIT.call_once(|| {
+        std::panic::set_hook(Box::new(|__info| {
+            let __text = go_panic_payload_text(__info.payload());
+            {
+                use std::io::Write;
+                std::io::stdout().flush().ok();
             }
+            eprintln!("panic: {}", __text);
+            std::process::exit(2);
+        }));
+    });
+}
+
+fn go_panic_payload_text(__payload: &dyn Any) -> String {
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return go_runtime_error_text(__text.to_string());
+    }
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return go_runtime_error_text_of_string(__text.clone());
+    }
+    go_panic_value_text(__payload)
+}
+
+fn go_panic_value_text(__payload: &dyn Any) -> String {
+    // A boxed payload holds the Go value itself, so its string is printed
+    // as it is.
+    if let Some(__text) = __payload.downcast_ref::<String>() {
+        return __text.clone();
+    }
+    if let Some(__text) = __payload.downcast_ref::<&'static str>() {
+        return __text.to_string();
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send + Sync>>() {
+        let __text = go_panic_value_text(&**__inner);
+        return __text;
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any + Send>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
+        return go_panic_value_text(&**__inner);
+    }
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+        return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
+    }
+    macro_rules! go_panic_display_text {
+        ($($t:ty),*) => {
+            $(if let Some(__value) = __payload.downcast_ref::<$t>() {
+                return __value.to_string();
+            })*
+        };
+    }
+    go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
+    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
+    // to float64 first, as Go's print does.
+    let __float = __payload
+        .downcast_ref::<f64>()
+        .copied()
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
+    if let Some(__value) = __float {
+        if __value.is_nan() {
+            return String::from("NaN");
         }
-        _ => value.to_string(),
-    }
-}
-
-thread_local! {
-    static __GO_OS_ARGS: std::rc::Rc<std::cell::RefCell<Option<Vec<String>>>> =
-        std::rc::Rc::new(std::cell::RefCell::new(Some(std::env::args().collect::<Vec<String>>())));
-}
-
-fn go_os_args() -> std::rc::Rc<std::cell::RefCell<Option<Vec<String>>>> {
-    __GO_OS_ARGS.with(|args| args.clone())
-}
-
-#[derive(Clone, Debug, Default)]
-struct GoTime {
-    seconds: i64,
-    nanos: i32,
-}
-
-fn go_time_civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = mp + if mp < 10 { 3 } else { -9 };
-    let year = y + if m <= 2 { 1 } else { 0 };
-    (year, m as u32, d as u32)
-}
-
-impl GoTime {
-    fn now() -> Self {
-        let duration = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap();
-        GoTime {
-            seconds: duration.as_secs() as i64,
-            nanos: duration.subsec_nanos() as i32,
+        if __value.is_infinite() {
+            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
         }
-    }
-
-    fn from_unix(seconds: i64, nanos: i64) -> Self {
-        let seconds = seconds + nanos.div_euclid(1_000_000_000);
-        let nanos = nanos.rem_euclid(1_000_000_000);
-        GoTime {
-            seconds,
-            nanos: nanos as i32,
+        let __text = format!("{:+.6e}", __value);
+        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
+            let __exponent: i32 = __exponent.parse().unwrap_or(0);
+            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
         }
+        return __text;
     }
-
-    fn add(&self, duration: Rc<RefCell<Option<std::time::Duration>>>) -> Rc<RefCell<Option<GoTime>>> {
-        let duration = *duration.borrow().as_ref().unwrap();
-        Rc::new(RefCell::new(Some(GoTime::from_unix(
-            self.seconds + duration.as_secs() as i64,
-            self.nanos as i64 + duration.subsec_nanos() as i64,
-        ))))
-    }
-
-    fn u_t_c(&self) -> Rc<RefCell<Option<GoTime>>> {
-        Rc::new(RefCell::new(Some(self.clone())))
-    }
-
-    fn unix(&self) -> i64 {
-        self.seconds
-    }
-
-    fn unix_nano(&self) -> i64 {
-        self.seconds * 1_000_000_000 + self.nanos as i64
-    }
-
-    fn is_zero(&self) -> bool {
-        self.seconds == 0 && self.nanos == 0
-    }
-
-    fn format(&self, _layout: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
-        Rc::new(RefCell::new(Some(self.to_string())))
-    }
+    String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
 
-impl std::fmt::Display for GoTime {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let days = self.seconds.div_euclid(86_400);
-        let secs_of_day = self.seconds.rem_euclid(86_400);
-        let (year, month, day) = go_time_civil_from_days(days);
-        let hour = secs_of_day / 3_600;
-        let minute = (secs_of_day % 3_600) / 60;
-        let second = secs_of_day % 60;
-        if self.nanos == 0 {
-            write!(
-                f,
-                "{:04}-{:02}-{:02} {:02}:{:02}:{:02} +0000 UTC",
-                year, month, day, hour, minute, second
-            )
-        } else {
-            let mut fraction = format!("{:09}", self.nanos);
-            while fraction.ends_with('0') {
-                fraction.pop();
-            }
-            write!(
-                f,
-                "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{} +0000 UTC",
-                year, month, day, hour, minute, second, fraction
-            )
+const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
+
+fn go_runtime_error_text(__text: String) -> String {
+    if __text == "attempt to divide by zero" || __text == "attempt to calculate the remainder with a divisor of zero" {
+        return "runtime error: integer divide by zero".to_string();
+    }
+    if let Some(__rest) = __text.strip_prefix("index out of bounds: the len is ") {
+        if let Some((__len, __index)) = __rest.split_once(" but the index is ") {
+            return format!("runtime error: index out of range [{}] with length {}", __index, __len);
         }
     }
+    // A nil pointer's cell is empty, so reading through it unwraps None.
+    if __text == "called `Option::unwrap()` on a `None` value" || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return "runtime error: invalid memory address or nil pointer dereference".to_string();
+    }
+    __text
+}
+
+fn go_runtime_error_text_of_string(__text: String) -> String {
+    // panic(s) in Go raises a String, and so does a runtime error whose text
+    // Rust formats: an index out of range, or a nil pointer read through
+    // expect(). The constant runtime errors arrive as a &'static str, so a
+    // Go string that reads like one keeps its text.
+    if __text.starts_with("index out of bounds: ") || __text == "nil pointer dereference" || __text == "invalid memory address or nil pointer dereference" {
+        return go_runtime_error_text(__text);
+    }
+    __text
+}
+
+fn go_float_string(__value: f64, __single: bool) -> String {
+    // The names are prefixed: this helper is at the crate root, where a Go
+    // package variable of the same name would be a static it cannot shadow.
+    if __value.is_nan() {
+        return "NaN".to_string();
+    }
+    if __value.is_infinite() {
+        return if __value < 0.0 { "-Inf".to_string() } else { "+Inf".to_string() };
+    }
+    let __sign = if __value.is_sign_negative() { "-" } else { "" };
+    let __shortest = if __single { format!("{:e}", __value.abs() as f32) } else { format!("{:e}", __value.abs()) };
+    let (__mantissa, __exponent_text) = __shortest.split_once('e').unwrap();
+    let __digits: String = __mantissa.chars().filter(|__c| __c.is_ascii_digit()).collect();
+    let __exponent: i32 = __exponent_text.parse().unwrap();
+    if __exponent < -4 || __exponent >= 6 {
+        let mut __text = String::from(__sign);
+        __text.push_str(&__digits[..1]);
+        if __digits.len() > 1 {
+            __text.push('.');
+            __text.push_str(&__digits[1..]);
+        }
+        __text.push('e');
+        __text.push(if __exponent < 0 { '-' } else { '+' });
+        __text.push_str(&format!("{:02}", __exponent.abs()));
+        return __text;
+    }
+    if __exponent < 0 {
+        return format!("{}0.{}{}", __sign, "0".repeat((-__exponent - 1) as usize), __digits);
+    }
+    let __whole = (__exponent + 1) as usize;
+    if __digits.len() <= __whole {
+        return format!("{}{}{}", __sign, __digits, "0".repeat(__whole - __digits.len()));
+    }
+    format!("{}{}.{}", __sign, &__digits[..__whole], &__digits[__whole..])
+}
+
+// A value inside a slice or a map prints as fmt prints it: a float through
+// go_float_string, anything else through its Display. The element type may
+// borrow, so it is recognized by name rather than by TypeId.
+fn go_display_value<T: Display>(__value: &T) -> String {
+    let __name = std::any::type_name::<T>();
+    if __name == "f64" {
+        // T is f64.
+        return go_float_string(unsafe { *(__value as *const T as *const f64) }, false);
+    }
+    if __name == "f32" {
+        // T is f32.
+        return go_float_string(unsafe { *(__value as *const T as *const f32) } as f64, true);
+    }
+    __value.to_string()
+}
+
+static __GO_OS_ARGS: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(Some(std::env::args().collect::<Vec<String>>()))));
+
+fn go_os_args() -> std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>> {
+    __GO_OS_ARGS.clone()
 }
 
 fn main() {
-        // Testing multiple standard library imports
+    go_install_panic_exit();
+    ::internal_bisect::__go_init_all();
+    ::internal_bytealg::__go_init_all();
+    ::internal_godebug::__go_init_all();
+    ::internal_godebugs::__go_init_all();
+    ::internal_stringslite::__go_init_all();
+    ::io::__go_init_all();
+    ::math::__go_init_all();
+    ::math_bits::__go_init_all();
+    ::strconv::__go_init_all();
+    ::strings::__go_init_all();
+    ::time::__go_init_all();
+    ::unicode::__go_init_all();
+    ::unicode_utf8::__go_init_all();
+
     println!("{}", format!("{}", "=== Testing multiple stdlib imports ===".to_string()));
-
-        // strings package
     println!("{}", format!("{}", "\n--- strings package ---".to_string()));
-    let mut upper = Rc::new(RefCell::new(Some({ let __s = "hello world".to_string(); __s.to_uppercase() })));
-    println!("{} {}", format!("{}", "Upper:".to_string()), format!("{}", { let __v = (*upper.borrow().as_ref().unwrap()).clone(); __v }));
-
-    let mut lower = Rc::new(RefCell::new(Some({ let __s = "HELLO WORLD".to_string(); __s.to_lowercase() })));
-    println!("{} {}", format!("{}", "Lower:".to_string()), format!("{}", { let __v = (*lower.borrow().as_ref().unwrap()).clone(); __v }));
-
-    let mut trimmed = Rc::new(RefCell::new(Some({ let __s = "  hello  ".to_string(); __s.trim().to_string() })));
-    println!("{} {}", format!("{}", "Trimmed:".to_string()), format!("{}", { let __v = (*trimmed.borrow().as_ref().unwrap()).clone(); __v }));
-
-    let mut split = Rc::new(RefCell::new(Some({ let __s = "a,b,c".to_string(); let __sep = ",".to_string(); __s.split(&__sep).map(|__part| __part.to_string()).collect::<Vec<String>>() })));
+    let mut upper = strings::to_upper(Arc::new(Mutex::new(Some("hello world".to_string()))));
+    println!("{} {}", format!("{}", "Upper:".to_string()), format!("{}", { let __v = (*upper.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let mut lower = strings::to_lower(Arc::new(Mutex::new(Some("HELLO WORLD".to_string()))));
+    println!("{} {}", format!("{}", "Lower:".to_string()), format!("{}", { let __v = (*lower.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let mut trimmed = strings::trim_space(Arc::new(Mutex::new(Some("  hello  ".to_string()))));
+    println!("{} {}", format!("{}", "Trimmed:".to_string()), format!("{}", { let __v = (*trimmed.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let mut split = strings::split(Arc::new(Mutex::new(Some("a,b,c".to_string()))), Arc::new(Mutex::new(Some(",".to_string()))));
+    let mut split = { let __slice_header = GoSliceHeader::go_slice_header(&split); Arc::new(Mutex::new(__slice_header)) };
     print!("Split: {}\n", format_slice(&split));
-
-        // strconv package
     println!("{}", format!("{}", "\n--- strconv package ---".to_string()));
-    let mut num = Rc::new(RefCell::new(Some(42)));
-    let mut str = Rc::new(RefCell::new(Some((*num.borrow().as_ref().unwrap()).to_string())));
-    println!("{} {}", format!("{}", "Number as string:".to_string()), format!("{}", { let __v = (*str.borrow().as_ref().unwrap()).clone(); __v }));
-
-    let (mut parsed, mut err) = { let __atoi_input = "123".to_string(); match __atoi_input.parse::<i32>() { Ok(n) => (n, Rc::new(RefCell::new(None))), Err(_) => (0 as i32, Rc::new(RefCell::new(Some(Box::<dyn StdError>::from(format!("strconv.Atoi: parsing \"{}\": invalid syntax", __atoi_input)))))) } };
-    if (*err.borrow()).is_some() {
-        println!("{} {}", format!("{}", "Parse error:".to_string()), format!("{}", format!("{}", (*err.borrow().as_ref().unwrap()))));
+    let mut num = Arc::new(Mutex::new(Some(42i64)));
+    let mut str = strconv::itoa(Arc::new(Mutex::new(Some({ let __arg_holder = num.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+    println!("{} {}", format!("{}", "Number as string:".to_string()), format!("{}", { let __v = (*str.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let (mut parsed, mut err) = strconv::atoi(Arc::new(Mutex::new(Some("123".to_string()))));
+    if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
+        println!("{} {}", format!("{}", "Parse error:".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     } else {
         println!("{} {}", format!("{}", "Parsed number:".to_string()), format!("{}", parsed));
     }
-
-    let mut floatStr = Rc::new(RefCell::new(Some(go_strconv_format_float(3.14159 as f64, char::from_u32((('f' as i32)) as u32).unwrap_or('f'), 2 as i32))));
-    println!("{} {}", format!("{}", "Float as string:".to_string()), format!("{}", { let __v = (*floatStr.borrow().as_ref().unwrap()).clone(); __v }));
-
-        // math package
+    let mut floatStr = strconv::format_float(Arc::new(Mutex::new(Some(3.14159))), Arc::new(Mutex::new(Some(('f' as u8) as u8))), Arc::new(Mutex::new(Some(2))), Arc::new(Mutex::new(Some(64))));
+    println!("{} {}", format!("{}", "Float as string:".to_string()), format!("{}", { let __v = (*floatStr.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     println!("{}", format!("{}", "\n--- math package ---".to_string()));
-    print!("Pi: {:.6}\n", std::f64::consts::PI);
-    print!("E: {:.6}\n", std::f64::consts::E);
-    print!("Sqrt(16): {:.2}\n", (*Rc::new(RefCell::new(Some((16.0 as f64).sqrt()))).borrow().as_ref().unwrap()));
-    print!("Pow(2, 8): {:.0}\n", (*Rc::new(RefCell::new(Some((2.0 as f64).powf(8.0 as f64)))).borrow().as_ref().unwrap()));
-    print!("Max(10, 20): {:.0}\n", (*Rc::new(RefCell::new(Some((10.0 as f64).max(20.0 as f64)))).borrow().as_ref().unwrap()));
-    print!("Min(10, 20): {:.0}\n", (*Rc::new(RefCell::new(Some((10.0 as f64).min(20.0 as f64)))).borrow().as_ref().unwrap()));
-
-        // time package
+    print!("Pi: {:.6}\n", math::PI);
+    print!("E: {:.6}\n", math::E);
+    print!("Sqrt(16): {:.2}\n", math::sqrt(Arc::new(Mutex::new(Some(16.0)))));
+    print!("Pow(2, 8): {:.0}\n", math::pow(Arc::new(Mutex::new(Some(2.0))), Arc::new(Mutex::new(Some(8.0)))));
+    print!("Max(10, 20): {:.0}\n", math::max(Arc::new(Mutex::new(Some(10.0))), Arc::new(Mutex::new(Some(20.0)))));
+    print!("Min(10, 20): {:.0}\n", math::min(Arc::new(Mutex::new(Some(10.0))), Arc::new(Mutex::new(Some(20.0)))));
     println!("{}", format!("{}", "\n--- time package ---".to_string()));
-    let mut localFixed = Rc::new(RefCell::new(Some(GoTime::from_unix(1700000000 as i64, 0 as i64))));
-    let mut fixed = (*localFixed.borrow().as_ref().unwrap()).u_t_c();
-    println!("{} {}", format!("{}", "Fixed timestamp:".to_string()), format!("{}", (*fixed.borrow().as_ref().unwrap()).unix()));
-    let mut later = (*fixed.borrow().as_ref().unwrap()).add(Rc::new(RefCell::new(Some(std::time::Duration::from_secs(3600)))));
-    println!("{} {}", format!("{}", "One hour later:".to_string()), format!("{}", (*later.borrow().as_ref().unwrap()).unix()));
-
-        // os package
+    let mut localFixed = time::unix(Arc::new(Mutex::new(Some(1700000000 as i64))), Arc::new(Mutex::new(Some(0 as i64))));
+    let mut fixed = (*localFixed.lock().unwrap().as_ref().unwrap()).u_t_c();
+    println!("{} {}", format!("{}", "Fixed timestamp:".to_string()), format!("{}", (*fixed.lock().unwrap().as_ref().unwrap()).unix()));
+    let mut later = (*fixed.lock().unwrap().as_ref().unwrap()).add(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::HOUR as i64))))))));
+    println!("{} {}", format!("{}", "One hour later:".to_string()), format!("{}", (*later.lock().unwrap().as_ref().unwrap()).unix()));
     println!("{}", format!("{}", "\n--- os package ---".to_string()));
-    println!("{} {}", format!("{}", "Argument count:".to_string()), format!("{}", (*go_os_args().borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0)));
-
-        // Combined usage
+    println!("{} {}", format!("{}", "Argument count:".to_string()), format!("{}", ({ let __len = ({ let __len_target = { let __field = go_os_args().clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })));
     println!("{}", format!("{}", "\n--- Combined usage ---".to_string()));
-    let mut timestamp = (*fixed.borrow().as_ref().unwrap()).unix();
-    let mut timestampStr = Rc::new(RefCell::new(Some(go_strconv_format_int(timestamp as i64, 10 as i32))));
-    let mut message = Rc::new(RefCell::new(Some(format!("{}{}", "Timestamp: ".to_string(), (*timestampStr.borrow().as_ref().unwrap())))));
-    println!("{}", format!("{}", { let __v = (*message.borrow().as_ref().unwrap()).clone(); __v }));
-
-        // Mathematical calculation with string formatting
-    let mut result = Rc::new(RefCell::new(Some(((*Rc::new(RefCell::new(Some((3.0 as f64).powf(2.0 as f64)))).borrow().as_ref().unwrap()) + (*Rc::new(RefCell::new(Some((4.0 as f64).powf(2.0 as f64)))).borrow().as_ref().unwrap()) as f64).sqrt())));
-    let mut resultStr = Rc::new(RefCell::new(Some(go_strconv_format_float((*result.borrow().as_ref().unwrap()) as f64, char::from_u32((('f' as i32)) as u32).unwrap_or('f'), 2 as i32))));
-    print!("Hypotenuse of 3,4 triangle: {}\n", { let __v = (*resultStr.borrow().as_ref().unwrap()).clone(); __v });
+    let mut timestamp = (*fixed.lock().unwrap().as_ref().unwrap()).unix();
+    let mut timestampStr = strconv::format_int(Arc::new(Mutex::new(Some(timestamp))), Arc::new(Mutex::new(Some(10))));
+    let mut message = Arc::new(Mutex::new(Some(format!("{}{}", "Timestamp: ".to_string(), { let __v = (*timestampStr.lock().unwrap().as_ref().unwrap()).clone(); __v }))));
+    println!("{}", format!("{}", { let __v = (*message.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    let mut result = math::sqrt(Arc::new(Mutex::new(Some({ let __tmp_x = math::pow(Arc::new(Mutex::new(Some(3.0))), Arc::new(Mutex::new(Some(2.0)))); let __tmp_y = math::pow(Arc::new(Mutex::new(Some(4.0))), Arc::new(Mutex::new(Some(2.0)))); __tmp_x + __tmp_y }))));
+    let mut resultStr = strconv::format_float(Arc::new(Mutex::new(Some(result))), Arc::new(Mutex::new(Some(('f' as u8) as u8))), Arc::new(Mutex::new(Some(2))), Arc::new(Mutex::new(Some(64))));
+    print!("Hypotenuse of 3,4 triangle: {}\n", { let __v = (*resultStr.lock().unwrap().as_ref().unwrap()).clone(); __v });
 }

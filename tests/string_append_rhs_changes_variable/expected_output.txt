@@ -1,0 +1,10 @@
+yz
+yzyz
+yzyzyzyz!
+bc
+[p rs]
+hi
+yz yz
+ab 4 xb [pickS tail pickN step pickN pickBox tail]
+1 14 abb! [slotAt swap where swap tail]
+no

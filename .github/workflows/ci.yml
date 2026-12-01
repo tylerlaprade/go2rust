@@ -6,6 +6,14 @@ on:
   pull_request:
     branches: [master]
 
+# A new push to a pull request makes the runs of its older commits useless;
+# cancel them so they do not hold runners while every other branch waits.
+# A push to master is not cancelled: each master commit needs its own result,
+# or a busy day of merges leaves master with none.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -35,9 +43,9 @@ jobs:
 
       - name: Check formatting
         run: |
-          if [ -n "$(gofmt -l ./go)" ]; then
-            echo "Please run 'gofmt -w ./go'"
-            gofmt -d ./go
+          if [ -n "$(gofmt -l ./go ./tools)" ]; then
+            echo "Please run 'gofmt -w ./go ./tools'"
+            gofmt -d ./go ./tools
             exit 1
           fi
 
@@ -47,30 +55,53 @@ jobs:
           # (Don't lint test files since we want to support any valid Go code)
           go vet ./go
 
+      - name: Run Go unit-test ratchet
+        run: |
+          go test ./tools/go-test-ratchet
+          go run ./tools/go-test-ratchet \
+            -known .github/go-test-known-failures.txt \
+            -package ./go
+
       - name: Build
         run: go build -o go2rust ./go
 
       - name: Setup BATS
         uses: bats-core/bats-action@3.0.0
+        with:
+          bats-version: "1.13.0"
 
       - name: Run tests
-        run: ./test.sh -v -t 30s
+        id: fixtures
+        # A fixture that imports strings, bytes, bufio, io or another package
+        # translated from source builds those crates too, which takes 15-30s
+        # on a runner shared with the other shards. 60s is the default of
+        # tests.bats; a hang still fails.
+        run: ./test.sh -v -t 60s
 
-      - name: Check for uncommitted changes
+      # The test run rewrites every generated file under tests/ and
+      # tests.bats. If that changes anything, the committed snapshots are not
+      # what the translator generates. This step runs even when a fixture
+      # failed: it used to be skipped then, and the snapshots went stale
+      # unnoticed.
+      - name: Check that the committed snapshots are current
+        if: ${{ !cancelled() && steps.fixtures.conclusion != 'skipped' }}
         run: |
-          if [ -n "$(git diff --name-only)" ]; then
-            echo "ERROR: Tests modified tracked files!"
-            echo "Files changed:"
-            git diff --name-only
+          changed=$(git status --porcelain -- tests tests.bats)
+          if [ -n "$changed" ]; then
+            echo "ERROR: the test run changed files under tests/ or tests.bats."
             echo ""
-            echo "Diff content:"
-            git diff
+            echo "Number of paths: $(echo "$changed" | wc -l)"
+            echo "Fixtures:"
+            echo "$changed" | awk '{print $2}' | awk -F/ '{ if ($2 == "XFAIL") print $2 "/" $3; else if (NF > 1) print $2; else print $1 }' | sort | uniq -c | sort -rn | head -100
             echo ""
-            echo "This usually means:"
-            echo "1. XFAIL tests were auto-promoted (moved from tests/XFAIL/ to tests/)"
-            echo "2. Generated .rs files were modified"
-            echo "3. tests.bats was modified with new auto-generated tests"
+            echo "First 300 lines of the difference:"
+            git diff -- tests tests.bats | head -300
             echo ""
-            echo "Please run tests locally and commit the changes if they are correct."
+            echo "This usually means one of:"
+            echo "1. Generated .rs or Cargo.toml files were not regenerated after a translator change."
+            echo "2. A fixture in tests/XFAIL/ now passes and was promoted to tests/."
+            echo "3. tests.bats was not regenerated after a fixture was added or removed."
+            echo ""
+            echo "Run ./test.sh locally and commit what it changes."
             exit 1
           fi
