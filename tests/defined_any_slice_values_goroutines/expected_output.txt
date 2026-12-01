@@ -1,0 +1,16 @@
+started
+[1 x <nil> {4} 2.5 [1]] 6 {4} true
+[1 x <nil> {4} 2.5 [1]] 5
+[2 y] []
+map[a:1 b:two c:<nil>] 3
+[a <nil> c] true
+[{4}]
+changed {4} {9}
+0 string changed
+1 string x
+2 nil
+7 99
+changed x <nil> {4} 2.5 [1] 99
+[{4}] true other {4}
+3 true
+[5 5] [7 7 {9} {9}]

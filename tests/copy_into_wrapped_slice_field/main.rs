@@ -874,6 +874,6 @@ impl buf {
 fn main() {
     go_install_panic_exit();
     let mut b = Rc::new(RefCell::new(Some(buf { dst: Default::default() })));
-    (*b.borrow_mut().as_mut().unwrap()).fill(Rc::new(RefCell::new(Some(("hello".to_string()).as_bytes().to_go_slice()))));
+    { let __recv = b.clone(); let __recv_ptr: *mut buf = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut buf }; let __result = unsafe { &mut *__recv_ptr }.fill(Rc::new(RefCell::new(Some(("hello".to_string()).as_bytes().to_go_slice())))); __result };
     println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from({ let __slice_holder = (*b.borrow().as_ref().unwrap()).dst.clone(); let __slice_guard = __slice_holder.borrow(); (__slice_guard.as_ref().cloned().unwrap_or_default()) })).unwrap()))).borrow().as_ref().unwrap())));
 }

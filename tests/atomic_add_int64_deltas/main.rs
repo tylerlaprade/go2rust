@@ -936,6 +936,6 @@ fn main() {
     Arc::new(Mutex::new(Some({ let __target = (*s.lock().unwrap().as_ref().unwrap()).hits.clone(); let __delta = (size(words.clone()) as u32) as u32; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
     println!("{}", format!("{}", (*Arc::new(Mutex::new(Some({ let __target = (*s.lock().unwrap().as_ref().unwrap()).hits.clone(); __target.atomic_update(|__value| *__value) }))).lock().unwrap().as_ref().unwrap())));
     let mut c: Arc<Mutex<Option<atomic_Int64>>> = Arc::new(Mutex::new(Some(Default::default())));
-    (*c.lock().unwrap().as_mut().unwrap()).add(Arc::new(Mutex::new(Some(({ let __len = (*words.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))));
-    println!("{}", format!("{}", (*c.lock().unwrap().as_mut().unwrap()).load()));
+    { let __recv = c.clone(); let __recv_ptr: *mut atomic_Int64 = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut atomic_Int64 }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(Mutex::new(Some(({ let __len = (*words.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)))); __result };
+    println!("{}", format!("{}", { let __recv = c.clone(); let __recv_ptr: *mut atomic_Int64 = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut atomic_Int64 }; let __result = unsafe { &mut *__recv_ptr }.load(); __result }));
 }

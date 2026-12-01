@@ -964,7 +964,7 @@ fn main() {
 
     force_concurrent_wrappers();
     let mut r = Arc::new(Mutex::new(Some(Reader { decoder: Arc::new(Mutex::new(Some(example_com_importedembed_base::r#mod::Decoder { value: Arc::new(Mutex::new(Some(3))), ..Default::default() }))), name: Arc::new(Mutex::new(Some("reader".to_string()))), ..Default::default() })));
-    (*r.lock().unwrap().as_mut().unwrap()).add(Arc::new(Mutex::new(Some(4))));
+    { let __recv = r.clone(); let __recv_ptr: *mut Reader = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Reader }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(Mutex::new(Some(4)))); __result };
     println!("{}", format!("{}", (*(*r.lock().unwrap().as_ref().unwrap()).label(Arc::new(Mutex::new(Some("reader".to_string())))).lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*r.lock().unwrap().as_ref().unwrap()).snapshot()));
     let mut copied = Arc::new(Mutex::new(Some(Reader { decoder: (*r.lock().unwrap().as_ref().unwrap()).clone(), name: Arc::new(Mutex::new(Some("copy".to_string()))), ..Default::default() })));

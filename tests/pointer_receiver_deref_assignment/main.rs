@@ -882,7 +882,7 @@ impl Package {
 fn main() {
     go_install_panic_exit();
     let mut pkg = Rc::new(RefCell::new(Some(Package { i_d: Rc::new(RefCell::new(Some("old".to_string()))), name: Rc::new(RefCell::new(Some("Old".to_string()))), imports: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Package>>>>::from([("dep".to_string(), Rc::new(RefCell::new(Some(Package { i_d: Rc::new(RefCell::new(Some("dep".to_string()))), ..Default::default() }))).clone())])))), ..Default::default() })));
-    (*pkg.borrow_mut().as_mut().unwrap()).reset(Rc::new(RefCell::new(Some("new".to_string()))), Rc::new(RefCell::new(Some("New".to_string()))));
+    { let __recv = pkg.clone(); let __recv_ptr: *mut Package = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Package }; let __result = unsafe { &mut *__recv_ptr }.reset(Rc::new(RefCell::new(Some("new".to_string()))), Rc::new(RefCell::new(Some("New".to_string())))); __result };
     println!("{}", format!("{}", (*(*pkg.borrow().as_ref().unwrap()).i_d.borrow().as_ref().unwrap()).clone()));
     println!("{}", format!("{}", (*(*pkg.borrow().as_ref().unwrap()).name.borrow().as_ref().unwrap()).clone()));
     println!("{}", format!("{}", (*(*{ let __map_holder = (*pkg.borrow().as_ref().unwrap()).imports.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"self".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap()).i_d.borrow().as_ref().unwrap()).clone()));

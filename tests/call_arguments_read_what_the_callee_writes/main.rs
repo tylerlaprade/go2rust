@@ -933,6 +933,6 @@ fn main() {
     { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = inc.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap()) * 2; __arg_value })))) };
     println!("{}", format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }));
     let mut g = Rc::new(RefCell::new(Some(Grid { cells: Rc::new(RefCell::new(Some(vec![5i64, 6i64]))), ..Default::default() })));
-    { let __method_args = (Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some((*(*g.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(1) as usize].clone() + 1))),); (*g.borrow_mut().as_mut().unwrap()).put(__method_args.0, __method_args.1) };
+    { let __method_args = (Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some((*(*g.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(1) as usize].clone() + 1))),); { let __recv = g.clone(); let __recv_ptr: *mut Grid = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Grid }; let __result = unsafe { &mut *__recv_ptr }.put(__method_args.0, __method_args.1); __result } };
     println!("{}", format!("{}", { let __slice_field = (*g.borrow().as_ref().unwrap()).cells.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*g.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap()).clone())) } }));
 }

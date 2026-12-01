@@ -5993,7 +5993,7 @@ func caller(it *iter, seed int) int {
 `)
 
 	if !strings.Contains(rust, "let (mut x, _, mut ok) = it.pair") &&
-		!strings.Contains(rust, "let (mut x, _, mut ok) = (*it") {
+		!strings.Contains(rust, "let (mut x, _, mut ok) = { let __recv = it.clone();") {
 		t.Fatalf("later tuple short declaration should bind a new bare ok result:\n%s", rust)
 	}
 	if !strings.Contains(rust, "if !ok {") {

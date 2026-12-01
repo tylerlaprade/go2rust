@@ -786,16 +786,16 @@ impl T {
 }
 
 pub fn pick(u__recv: Rc<RefCell<Option<T>>>, u__guard: Rc<RefCell<Option<T>>>) -> i64 {
-    (*u__recv.borrow().as_ref().unwrap()).read(u__guard.clone())
+    { let __recv = u__recv.clone(); let __recv_ptr: *const T = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const T }; let __result = unsafe { &*__recv_ptr }.read(u__guard.clone()); __result }
 }
 
 fn main() {
     go_install_panic_exit();
     let mut a = Rc::new(RefCell::new(Some(T { n: Rc::new(RefCell::new(Some(1))), ..Default::default() })));
     let mut u__recv = Rc::new(RefCell::new(Some(T { n: Rc::new(RefCell::new(Some(2))), ..Default::default() })));
-    println!("{} {}", format!("{}", (*a.borrow().as_ref().unwrap()).read(u__recv.clone())), format!("{}", pick(a.clone(), u__recv.clone())));
+    println!("{} {}", format!("{}", { let __recv = a.clone(); let __recv_ptr: *const T = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const T }; let __result = unsafe { &*__recv_ptr }.read(u__recv.clone()); __result }), format!("{}", pick(a.clone(), u__recv.clone())));
     let mut u__rhs = Rc::new(RefCell::new(Some(5i64)));
-    { let __rhs = (*a.borrow_mut().as_mut().unwrap()).add(Rc::new(RefCell::new(Some({ let __arg_holder = u__rhs.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); let mut guard = u__rhs.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __rhs = { let __recv = a.clone(); let __recv_ptr: *mut T = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut T }; let __result = unsafe { &mut *__recv_ptr }.add(Rc::new(RefCell::new(Some({ let __arg_holder = u__rhs.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }; let mut guard = u__rhs.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     const u__n: i64 = 3;
 
     println!("{} {} {}", format!("{}", { let __v = (*u__rhs.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*(*a.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())), format!("{}", u__n));

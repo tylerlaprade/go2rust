@@ -1249,7 +1249,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     sort::strings(keys.clone());
     println!("{} {} {}", format!("{}", format_slice(&keys)), format!("{}", { let __recv = t.clone(); let __recv_ptr: *const Table = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Table }; let __result = unsafe { &*__recv_ptr }.read(Arc::new(Mutex::new(Some("b".to_string())))); __result }), format!("{}", { let __recv = t.clone(); let __recv_ptr: *const Table = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Table }; let __result = unsafe { &*__recv_ptr }.read(Arc::new(Mutex::new(Some("z".to_string())))); __result }));
     let mut r = Arc::new(Mutex::new(Some(Registry { table: t.clone(), name: Arc::new(Mutex::new(Some("reg".to_string()))), ..Default::default() })));
-    (*r.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some("d".to_string()))), Arc::new(Mutex::new(Some(4))));
+    { let __recv = r.clone(); let __recv_ptr: *mut Registry = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Registry }; let __result = unsafe { &mut *__recv_ptr }.write(Arc::new(Mutex::new(Some("d".to_string()))), Arc::new(Mutex::new(Some(4)))); __result };
     { let __sync_value = (*r.lock().unwrap().as_ref().unwrap()).__go_rw_mutex(); __sync_value }.r_lock();
     println!("{} {}", format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", ({ let __len = ({ let __len_target = { let __field = (*(*r.lock().unwrap().as_mut().unwrap()).table.lock().unwrap().as_mut().unwrap()).m.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })));
     { let __sync_value = (*r.lock().unwrap().as_ref().unwrap()).__go_rw_mutex(); __sync_value }.r_unlock();
@@ -1308,7 +1308,7 @@ let wg2_defer_captured = wg2_thread.clone(); __defer_stack.push(Box::new(move ||
     }
     wg2.wait();
     println!("{}", format!("{}", ({ let __len = ({ let __len_target = { let __field = (*t.lock().unwrap().as_ref().unwrap()).m.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })));
-    (*r.lock().unwrap().as_mut().unwrap()).bump(Arc::new(Mutex::new(Some("d".to_string()))));
+    { let __recv = r.clone(); let __recv_ptr: *mut Registry = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Registry }; let __result = unsafe { &mut *__recv_ptr }.bump(Arc::new(Mutex::new(Some("d".to_string())))); __result };
     println!("{}", format!("{}", { let __map = { let __map_holder = (*(*r.lock().unwrap().as_mut().unwrap()).table.lock().unwrap().as_mut().unwrap()).m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"d".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     let mut both = {
         let __owner = Arc::new(Mutex::new(Some(Both { table: t.clone(), ..Default::default() })));

@@ -115,7 +115,7 @@ pub fn via_multi(a: Rc<RefCell<Option<acc>>>) -> i64 {
     }));
         let (mut __go_mv_2_0, mut __go_mv_2_1) = pair();
         {
-        let __return_value = (*a.borrow_mut().as_mut().unwrap()).add(Rc::new(RefCell::new(Some(__go_mv_2_0))), Rc::new(RefCell::new(Some(__go_mv_2_1))));
+        let __return_value = { let __recv = a.clone(); let __recv_ptr: *mut acc = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut acc }; let __result = unsafe { &mut *__recv_ptr }.add(Rc::new(RefCell::new(Some(__go_mv_2_0))), Rc::new(RefCell::new(Some(__go_mv_2_1)))); __result };
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
             f();
@@ -150,7 +150,7 @@ fn main() {
     println!("{}", format!("{}", via_multi(a.clone())));
     let mut __go_mv_3_r = recv(a.clone());
     let (mut __go_mv_3_0, mut __go_mv_3_1) = pair();
-    (*__go_mv_3_r.borrow_mut().as_mut().unwrap()).add(Rc::new(RefCell::new(Some(__go_mv_3_0))), Rc::new(RefCell::new(Some(__go_mv_3_1))));
+    { let __recv = __go_mv_3_r.clone(); let __recv_ptr: *mut acc = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut acc }; let __result = unsafe { &mut *__recv_ptr }.add(Rc::new(RefCell::new(Some(__go_mv_3_0))), Rc::new(RefCell::new(Some(__go_mv_3_1)))); __result };
     let mut u__go_mv_1_0 = Rc::new(RefCell::new(Some(5i64)));
     let (mut __go_mv_4_0, mut __go_mv_4_1) = divmod(Rc::new(RefCell::new(Some(7))), Rc::new(RefCell::new(Some(3))));
     println!("{} {}", format!("{}", __go_mv_4_0), format!("{}", __go_mv_4_1));

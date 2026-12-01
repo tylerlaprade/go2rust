@@ -71,6 +71,6 @@ fn main() {
     ::example_com_atomicdep_dep::__go_init_all();
 
     let mut counter = example_com_atomicdep_dep::new_counter();
-    println!("{}", format!("{}", (*counter.borrow().as_ref().unwrap()).add(Rc::new(RefCell::new(Some(1 as i32))))));
-    println!("{}", format!("{}", (*counter.borrow().as_ref().unwrap()).add(Rc::new(RefCell::new(Some(-1 as i32))))));
+    println!("{}", format!("{}", { let __recv = counter.clone(); let __recv_ptr: *const example_com_atomicdep_dep::r#mod::Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const example_com_atomicdep_dep::r#mod::Counter }; let __result = unsafe { &*__recv_ptr }.add(Rc::new(RefCell::new(Some(1 as i32)))); __result }));
+    println!("{}", format!("{}", { let __recv = counter.clone(); let __recv_ptr: *const example_com_atomicdep_dep::r#mod::Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const example_com_atomicdep_dep::r#mod::Counter }; let __result = unsafe { &*__recv_ptr }.add(Rc::new(RefCell::new(Some(-1 as i32)))); __result }));
 }
