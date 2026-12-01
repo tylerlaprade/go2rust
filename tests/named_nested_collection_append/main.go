@@ -31,6 +31,14 @@ func main() {
 	g[0] = append(g[0], 1)
 	g[1] = append(g[1], g[0]...)
 	fmt.Println(g[0], g[1], len(g[1]))
+	// A row of a defined array, or of an unnamed slice of slices, too.
+	var u [][]int
+	u = append(u, []int{6})
+	t0 := table{}
+	t0 = append(t0, g[1], u[0])
+	g[1][0] = 40
+	u[0][0] = 60
+	fmt.Println(t0, len(t0))
 
 	t := table{{1}, nil}
 	t[1] = append(t[1], 2, 3)

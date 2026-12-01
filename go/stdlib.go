@@ -7555,9 +7555,12 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 		// A row of "type rows [][]string" is the row's own slice, not a
 		// handle to it, as the literal rows{{"a"}} writes it (#588).
 		if _, isSlice := types.Unalias(sliceType.Elem()).(*types.Slice); isSlice {
-			// rows[i] is already one of those rows (writeNamedSliceIndexValue),
-			// and a copy of it shares its elements, as Go's does.
-			if index, ok := unwrapParens(expr).(*ast.IndexExpr); ok && isNamedSliceExpression(index.X) {
+			// An expression whose Rust value is the row itself, rows[i] or
+			// grid[i], is appended as it is, and the copy shares its
+			// elements, as Go's does. A range variable is read out of its
+			// reference below.
+			inner := unwrapParens(expr)
+			if _, isIdent := inner.(*ast.Ident); !isIdent && isExpressionResultBare(inner) {
 				TranspileExpression(out, expr)
 				return
 			}
