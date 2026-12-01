@@ -23,6 +23,9 @@ func describe(v any) string {
 	return fmt.Sprintf("other %v", v)
 }
 
+// pair reads x twice in one literal: each read ends before the next.
+func pair(x int) list { return list{x, x} }
+
 func main() {
 	type local []interface{}
 	it := item{4}
@@ -51,4 +54,6 @@ func main() {
 	back, ok := v.(list)
 	fmt.Println(back, ok, describe(back[0]))
 	fmt.Println(list([]any{"conv", 3})[1], list{true}[0])
+	n := 7
+	fmt.Println(pair(5), list{n, n, it, it})
 }
