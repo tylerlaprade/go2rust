@@ -2124,6 +2124,14 @@ run_xfail_test() {
     run_test "tests/func_type_alias_implements_interface"
 }
 
+@test "func_type_method_values" {
+    run_test "tests/func_type_method_values"
+}
+
+@test "func_type_method_values_goroutines" {
+    run_test "tests/func_type_method_values_goroutines"
+}
+
 @test "func_value_argument_reassigned_by_callee" {
     run_test "tests/func_value_argument_reassigned_by_callee"
 }
@@ -3258,6 +3266,14 @@ run_xfail_test() {
 
 @test "method_closure_receiver_capture" {
     run_test "tests/method_closure_receiver_capture"
+}
+
+@test "method_expression_calls" {
+    run_test "tests/method_expression_calls"
+}
+
+@test "method_expression_calls_goroutines" {
+    run_test "tests/method_expression_calls_goroutines"
 }
 
 @test "method_expressions_and_anonymous_struct_equality" {

@@ -19180,6 +19180,14 @@ func isTypedMethodValueSelector(sel *ast.SelectorExpr) bool {
 	return ok && selection.Kind() == types.MethodVal
 }
 
+// isMethodExpressionSelector reports whether sel is a method expression,
+// T.Method or (*T).Method, a function whose first parameter is the
+// receiver.
+func isMethodExpressionSelector(sel *ast.SelectorExpr) bool {
+	_, ok := methodExpressionSignature(sel)
+	return ok
+}
+
 func methodExpressionSignature(sel *ast.SelectorExpr) (*types.Signature, bool) {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil || sel == nil {
@@ -19560,6 +19568,21 @@ func methodExpressionReceiverPointeeRustType(sig *types.Signature) (string, bool
 
 func writeBorrowedMethodExpressionCall(out *strings.Builder, sel *ast.SelectorExpr, params *types.Tuple) {
 	needsMut := methodCallNeedsMutableReceiver(sel)
+	// Op.Apply with "type Op func(int) int": the receiver is the function's
+	// cell, which Op's methods are implemented for (#592).
+	if params.Len() > 0 && isDefinedFunctionType(params.At(0).Type()) {
+		out.WriteString("{ let __recv = __arg0.clone(); let __result = __recv.")
+		out.WriteString(rustMethodSelectorName(sel))
+		out.WriteString("(")
+		for i := 1; i < params.Len(); i++ {
+			if i > 1 {
+				out.WriteString(", ")
+			}
+			out.WriteString(fmt.Sprintf("__arg%d", i))
+		}
+		out.WriteString("); __result }")
+		return
+	}
 	// The result is bound before the block ends: a borrow of __recv in the
 	// block's last expression would outlive __recv (E0597).
 	if methodExpressionTakesReceiverHandle(sel) {
@@ -19777,6 +19800,17 @@ func writeMethodValueExpressionBox(out *strings.Builder, sel *ast.SelectorExpr, 
 func writeMethodValueReceiverSnapshot(out *strings.Builder, expr ast.Expr) {
 	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
 		out.WriteString("self.clone()")
+		return
+	}
+	// The methods of "type Op func(int) int" are implemented for its cell,
+	// so the copy of the function the method value calls goes in a cell of
+	// its own (#592).
+	if typeInfo := GetTypeInfo(); typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(expr)) {
+		out.WriteString("{ let __func_value = ")
+		writeFuncValueOption(out, expr)
+		out.WriteString("; ")
+		writeCellAround(out, "__func_value")
+		out.WriteString(" }")
 		return
 	}
 	if writeOwnedExpressionValue(out, expr) {
@@ -26985,8 +27019,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		}
 	}
 
-	// Check if this is a method call (selector expression)
-	if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+	// Check if this is a method call (selector expression). R.Times(r, 3)
+	// calls a method expression, a function value, below.
+	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && !isMethodExpressionSelector(sel) {
 		RegisterExternalSelectorMethod(sel)
 
 		// First check if this is a package function call
@@ -27423,7 +27458,13 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				fieldType := typeInfo.GetType(fieldSel)
 				isBareSyncFieldMethodCall = isGoSyncNamedType(fieldType)
 			}
-			if isBareSyncFieldMethodCall && !isLocalSourceMappedSyncMutexFieldSelector(fieldSel) {
+			if typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(fieldSel)) {
+				// srv.handle.Serve(s) with "type Handler func(string)
+				// string": Handler's methods are implemented for the
+				// field's cell (#592).
+				TranspileExpressionContext(out, fieldSel, LValue)
+				out.WriteString(".")
+			} else if isBareSyncFieldMethodCall && !isLocalSourceMappedSyncMutexFieldSelector(fieldSel) {
 				// sync fields are bare helper types, not wrapped fields.
 				TranspileExpression(out, fieldSel.X)
 				out.WriteString(".")
@@ -27659,6 +27700,14 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 	} else if typeAssert, ok := call.Fun.(*ast.TypeAssertExpr); ok && typeAssertionEmitsBareFunctionValue(typeAssert) {
 		closureCallSuffix = writeFunctionTypeAssertionCallTarget(out, typeAssert)
 	} else if star, ok := unwrapParens(call.Fun).(*ast.StarExpr); ok && writeFunctionPointerDerefCallTarget(out, star) {
+		closureCallSuffix = " }"
+	} else if sel, ok := call.Fun.(*ast.SelectorExpr); ok && isMethodExpressionSelector(sel) {
+		// R.Times(r, 3) and (*R).Add(&r, 5) call the method expression's
+		// function, whose first parameter is the receiver (#593).
+		sig, _ := methodExpressionSignature(sel)
+		out.WriteString("{ let __f = ")
+		writeMethodExpressionValueBox(out, sel, sig)
+		out.WriteString("; (__f)")
 		closureCallSuffix = " }"
 	} else {
 		// Complex expression for the function (e.g., function returning a function)
@@ -30167,4 +30216,28 @@ func methodValueReceiverPointeeRustType(sel *ast.SelectorExpr) (string, bool) {
 		return "", false
 	}
 	return rustType, true
+}
+
+// isDefinedFunctionType reports whether typ is a defined type over a
+// function type, "type Op func(int) int", whose methods are implemented for
+// the cell its values are held in.
+func isDefinedFunctionType(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok {
+		return false
+	}
+	_, ok = named.Underlying().(*types.Signature)
+	return ok
+}
+
+// writeCellAround writes a new cell holding value, an Option.
+func writeCellAround(out *strings.Builder, value string) {
+	trackWrapperImports()
+	if NeedsConcurrentWrapper() {
+		out.WriteString("Arc::new(")
+		out.WriteString(GetInnerWrapperType())
+		out.WriteString("::new(" + value + "))")
+		return
+	}
+	out.WriteString("Rc::new(RefCell::new(" + value + "))")
 }
