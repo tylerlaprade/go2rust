@@ -18,6 +18,25 @@ macro_rules! print {
     }};
 }
 
+struct GoAnyEqProbe<'a, T>(&'a T, &'a T);
+
+trait GoAnyEqByPartialEq {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T: PartialEq> GoAnyEqByPartialEq for GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { self.0 == self.1 }
+}
+
+#[allow(dead_code)]
+trait GoAnyEqUncomparable {
+    fn go_any_eq_probe(&self) -> bool;
+}
+
+impl<'a, T> GoAnyEqUncomparable for &GoAnyEqProbe<'a, T> {
+    fn go_any_eq_probe(&self) -> bool { panic!("interface comparison with uncomparable dynamic type") }
+}
+
 fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<i32>() { return Some(Box::new(*v) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<i64>() { return Some(Box::new(*v) as Box<dyn Any>); }
@@ -176,7 +195,7 @@ fn main() {
 
     let mut s: Rc<RefCell<Option<fmt_Stringer>>> = Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display((*make_c().borrow().as_ref().unwrap()).clone()))));
     println!("{}", format!("{}", (*(*s.borrow().as_ref().unwrap()).string().borrow().as_ref().unwrap())));
-    let mut v: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<Celsius>("main.Celsius", |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any> }, None); Box::new(Celsius { deg: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Any> })));
+    let mut v: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<Celsius>("main.Celsius", |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<Celsius>().expect("registered interface equality type mismatch"); __right.downcast_ref::<Celsius>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(Celsius { deg: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Any> })));
     println!("{}", format!("{}", format!("{}", ({
         let val = v.clone();
         let __stringer: Result<fmt_Stringer, String> = {
@@ -202,7 +221,7 @@ fn main() {
         match __stringer { Ok(__s) => __s, Err(__message) => panic!("{}", __message) }
     })).__go_value));
     let (_, mut ok) = ({
-        let val = Rc::new(RefCell::new(Some(Box::new(example_com_fmt_stringer_imported_types_model::r#mod::Label { text: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() }) as Box<dyn Any>))).clone();
+        let val = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<example_com_fmt_stringer_imported_types_model::r#mod::Label>("model.Label", |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(example_com_fmt_stringer_imported_types_model::r#mod::Label { text: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() }) as Box<dyn Any> }))).clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Rc::new(RefCell::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<Celsius>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<example_com_fmt_stringer_imported_types_model::r#mod::Label>>>>() { (Rc::new(RefCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Rc::new(RefCell::new(None::<fmt_Stringer>)), false) }
@@ -210,7 +229,7 @@ fn main() {
             (Rc::new(RefCell::new(None::<fmt_Stringer>)), false)
         }
     });
-    let mut w: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<example_com_fmt_stringer_imported_types_model::r#mod::Label>("model.Label", |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any> }, None); Box::new(example_com_fmt_stringer_imported_types_model::r#mod::Label { text: Rc::new(RefCell::new(Some("y".to_string()))), ..Default::default() }) as Box<dyn Any> })));
+    let mut w: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some({ go_register_any_runtime_type::<example_com_fmt_stringer_imported_types_model::r#mod::Label>("model.Label", |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_fmt_stringer_imported_types_model::r#mod::Label>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(example_com_fmt_stringer_imported_types_model::r#mod::Label { text: Rc::new(RefCell::new(Some("y".to_string()))), ..Default::default() }) as Box<dyn Any> })));
     let (mut st, mut ok2) = ({
         let val = w.clone();
         let guard = val.borrow();

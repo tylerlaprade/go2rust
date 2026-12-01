@@ -1,0 +1,25 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_ifacerenamed_api",
+    "vendor/example_com_ifacerenamed_factory",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "interfaces_named_like_rust_imports_transitive"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "interfaces_named_like_rust_imports_transitive"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_ifacerenamed_api = { path = "vendor/example_com_ifacerenamed_api" }
+example_com_ifacerenamed_factory = { path = "vendor/example_com_ifacerenamed_factory" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

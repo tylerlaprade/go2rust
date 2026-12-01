@@ -3166,7 +3166,8 @@ func packageLocalInterfaceNames(fileInterfaces map[string]*ast.InterfaceType) []
 			if !ok {
 				continue
 			}
-			if _, ok := named.Underlying().(*types.Interface); ok {
+			// type Empty interface{} has no trait to implement.
+			if intf, ok := named.Underlying().(*types.Interface); ok && !intf.Empty() {
 				add(name)
 			}
 		}
@@ -3399,7 +3400,7 @@ func writeLocalInterfaceGoValueCloneImpl(out *strings.Builder, ifaceName, traitS
 	out.WriteString(" {\n")
 	out.WriteString("    fn go_value_clone(&self) -> Self {\n")
 	out.WriteString("        ")
-	out.WriteString(ifaceName)
+	out.WriteString(rustInterfaceTraitName(ifaceName))
 	out.WriteString("::__go_clone_box_")
 	out.WriteString(traitSnake)
 	out.WriteString("(self.as_ref())\n")
@@ -3597,6 +3598,12 @@ func writeAssignableInterfaceObjectAdapters(out *strings.Builder, ifaceName stri
 		if localInterfaceCanRustTraitUpcast(ifaceName, name) {
 			continue
 		}
+		// Wrapped interface{ Inner }, a subtrait of Inner with no methods
+		// of its own, can't be implemented for Box<dyn Inner>, which is
+		// no Inner.
+		if localInterfaceCanRustTraitUpcast(name, ifaceName) {
+			continue
+		}
 		targetNames = append(targetNames, name)
 	}
 	sort.Strings(targetNames)
@@ -3607,7 +3614,7 @@ func writeAssignableInterfaceObjectAdapters(out *strings.Builder, ifaceName stri
 
 func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedName string, embeddedIface *types.Interface, delegateEquality bool) {
 	out.WriteString("\n\nimpl ")
-	out.WriteString(embeddedName)
+	out.WriteString(rustInterfaceTraitName(embeddedName))
 	out.WriteString(" for ")
 	out.WriteString(rustLocalInterfaceTraitObject(ifaceName))
 	out.WriteString(" {\n")
@@ -3823,7 +3830,7 @@ func writeAnonymousStructEmbeddedInterfaceImpls(out *strings.Builder, typeName s
 		seen[ifaceName] = true
 		fieldName := rustStructFieldName(ast.NewIdent(getEmbeddedFieldName(field.Type)), fieldIndex, 0)
 		out.WriteString("\n\nimpl ")
-		out.WriteString(ifaceName)
+		out.WriteString(rustInterfaceTraitName(ifaceName))
 		out.WriteString(" for ")
 		out.WriteString(typeName)
 		out.WriteString(" {\n")
@@ -4038,7 +4045,7 @@ func writeFunctionTypeEmbeddedInterfaceImpls(out *strings.Builder, funcTypeName,
 func writeFunctionTypeInterfaceTraitImpl(out *strings.Builder, funcTypeName, wrapperName, ifaceName string, iface *types.Interface) {
 	traitSnake := traitMethodSuffix(ifaceName)
 	out.WriteString("impl ")
-	out.WriteString(ifaceName)
+	out.WriteString(rustInterfaceTraitName(ifaceName))
 	out.WriteString(" for ")
 	out.WriteString(wrapperName)
 	out.WriteString(" {\n")
@@ -4182,7 +4189,7 @@ func writePointerLocalInterfaceWrapper(out *strings.Builder, typeName, ifaceName
 	}
 
 	out.WriteString("impl ")
-	out.WriteString(ifaceName)
+	out.WriteString(rustInterfaceTraitName(ifaceName))
 	out.WriteString(" for ")
 	out.WriteString(wrapperName)
 	out.WriteString(" {\n")
@@ -4396,7 +4403,7 @@ func writeAssignedInterfaceParamShadows(out *strings.Builder, fn *ast.FuncDecl, 
 				out.WriteString(RustLocalIdent(name.Name))
 				out.WriteString(".borrow().as_ref().map(|__v| ")
 			}
-			out.WriteString(interfaceName)
+			out.WriteString(rustInterfaceTraitName(interfaceName))
 			out.WriteString("::__go_clone_box_")
 			out.WriteString(traitMethodSuffix(interfaceName))
 			out.WriteString("(__v.as_ref()))")
@@ -4745,7 +4752,11 @@ func registerPackageTypeFact(typeSpec *ast.TypeSpec) {
 
 	_, isStruct := typeSpec.Type.(*ast.StructType)
 	if _, isInterface := typeSpec.Type.(*ast.InterfaceType); isInterface {
-		RegisterInterfaceType(typeSpec.Name.Name)
+		// type Empty interface{} is any by another name, a boxed Any, with
+		// no trait of its own.
+		if !isEmptyInterfaceExpr(typeSpec.Type) {
+			RegisterInterfaceType(typeSpec.Name.Name)
+		}
 		return
 	}
 	if !isStruct {
@@ -6733,6 +6744,21 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		emitStructTypeDeclBody(out, typeSpec, t)
 
 	case *ast.InterfaceType:
+		if isEmptyInterfaceExpr(t) {
+			// type Empty interface{} is any by another name: its values
+			// are boxed Any values, with no trait to implement. An alias,
+			// type Thing = interface{}, is any's cell, as an alias of
+			// another type is that type's.
+			if typeSpec.Assign != 0 {
+				out.WriteString("pub type ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" = ")
+				out.WriteString(GoTypeToRust(t))
+				out.WriteString(";\n")
+				RegisterTypeAlias(typeSpec.Name.Name)
+			}
+			return
+		}
 		// Generate a trait for the interface
 		// Add Display plus Any so trait object equality can downcast.
 		// Embedded named local interfaces become Rust supertraits so that
@@ -6745,7 +6771,7 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		out.WriteString(":")
 		for _, st := range embeddedTraits {
 			out.WriteString(" ")
-			out.WriteString(st)
+			out.WriteString(rustInterfaceTraitName(st))
 			out.WriteString(" +")
 		}
 		out.WriteString(" std::fmt::Display + Any {\n")
@@ -6837,17 +6863,24 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		out.WriteString("(self.as_ref())\n")
 		out.WriteString("    }\n")
 		out.WriteString("}")
-		if localInterfaceNeedsGoValueCloneImpl(rustTypeName) {
-			writeLocalInterfaceGoValueCloneImpl(out, rustTypeName, traitSnake)
+		// An interface whose trait took another name, Display_ for
+		// Display, is looked up by its Go name, which the trait writers
+		// rename.
+		metaName := rustTypeName
+		if goName, ok := renamedInterfaceTraitGoName(rustTypeName, ""); ok {
+			metaName = goName
 		}
-		if localInterfaceNeedsGoComparableImpl(rustTypeName) {
-			writeLocalInterfaceGoComparableImpl(out, rustTypeName, traitSnake)
+		if localInterfaceNeedsGoValueCloneImpl(metaName) || localInterfaceNeedsGoValueCloneImpl(rustTypeName) {
+			writeLocalInterfaceGoValueCloneImpl(out, metaName, traitSnake)
 		}
-		if localInterfaceNeedsMapKeyType(rustTypeName) {
-			writeLocalInterfaceMapKeyType(out, rustTypeName, traitSnake)
+		if localInterfaceNeedsGoComparableImpl(metaName) || localInterfaceNeedsGoComparableImpl(rustTypeName) {
+			writeLocalInterfaceGoComparableImpl(out, metaName, traitSnake)
 		}
-		writeEmbeddedTraitObjectAdapters(out, rustTypeName, embeddedTraits)
-		writeAssignableInterfaceObjectAdapters(out, rustTypeName)
+		if localInterfaceNeedsMapKeyType(metaName) || localInterfaceNeedsMapKeyType(rustTypeName) {
+			writeLocalInterfaceMapKeyType(out, metaName, traitSnake)
+		}
+		writeEmbeddedTraitObjectAdapters(out, metaName, embeddedTraits)
+		writeAssignableInterfaceObjectAdapters(out, metaName)
 		if iface := localInterfaceTypesByName(typeSpec.Name.Name); interfaceEmbedsOnlyOrderedTerms(iface) {
 			writeOrderedPrimitiveInterfaceImpls(out, rustTypeName)
 		}
