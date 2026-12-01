@@ -40,4 +40,7 @@ func main() {
 	fmt.Println(len(*ps[0]))
 	n := len(*counted(&[3]int{}))
 	fmt.Println(n, calls)
+	pick := func(i int) *grid { calls++; return pg }
+	n = cap(*pick(0)) + len(*[]*[3]int{&[3]int{}}[len(ps)-1])
+	fmt.Println(n, calls)
 }

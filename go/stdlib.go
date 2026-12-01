@@ -7542,14 +7542,16 @@ func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 }
 
 // writePointedArrayLength writes len(*p) or cap(*p) of an array, named or
-// not, as the array's length when go/types makes the call a constant: then
+// not. When go/types makes the call a constant, it is the array's length:
 // Go does not evaluate p, so a nil p does not panic (#546). A p with a call
-// or a receive in it, even len(s), is evaluated, and so is the call.
+// or a receive in it, even len(s), is evaluated: its calls are made, an
+// index out of range panics, and so does a nil p.
 func writePointedArrayLength(out *strings.Builder, call *ast.CallExpr) bool {
 	if len(call.Args) != 1 {
 		return false
 	}
-	if _, ok := unwrapParens(call.Args[0]).(*ast.StarExpr); !ok {
+	star, ok := unwrapParens(call.Args[0]).(*ast.StarExpr)
+	if !ok {
 		return false
 	}
 	typeInfo := GetTypeInfo()
@@ -7557,8 +7559,11 @@ func writePointedArrayLength(out *strings.Builder, call *ast.CallExpr) bool {
 		return false
 	}
 	tv, ok := typeInfo.info.Types[call]
-	if !ok || tv.Value == nil {
+	if !ok {
 		return false
+	}
+	if tv.Value == nil {
+		return writeEvaluatedPointedArrayLength(out, star)
 	}
 	length, exact := constant.Int64Val(constant.ToInt(tv.Value))
 	if !exact {
@@ -7566,6 +7571,26 @@ func writePointedArrayLength(out *strings.Builder, call *ast.CallExpr) bool {
 	}
 	out.WriteString(strconv.FormatInt(length, 10))
 	out.WriteString("usize")
+	return true
+}
+
+// writeEvaluatedPointedArrayLength writes the length of the array *p
+// points to, evaluating p and reading its cell, which panics when p is nil.
+func writeEvaluatedPointedArrayLength(out *strings.Builder, star *ast.StarExpr) bool {
+	typeInfo := GetTypeInfo()
+	ptr, ok := types.Unalias(typeInfo.GetType(star.X)).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	array, ok := types.Unalias(ptr.Elem()).Underlying().(*types.Array)
+	if !ok {
+		return false
+	}
+	out.WriteString("{ let __array_ptr = ")
+	writePointerHandleExpression(out, star.X)
+	out.WriteString("; let __len = (*__array_ptr")
+	WriteBorrowMethod(out, false)
+	out.WriteString(").as_ref().map(|_| " + strconv.FormatInt(array.Len(), 10) + "usize).unwrap(); __len }")
 	return true
 }
 

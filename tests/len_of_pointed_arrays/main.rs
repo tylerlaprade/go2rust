@@ -847,6 +847,9 @@ pub struct GoSliceElemMutRef<T: Clone> {
     slice: Rc<RefCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 pub trait GoArrayElemBacking<T: Clone + 'static, const N: usize> {
@@ -968,6 +971,9 @@ pub struct GoArrayElemMutRef<T: Clone + 'static, const N: usize> {
     backing: Rc<dyn GoArrayElemBacking<T, N>>,
     index: usize,
     value: Option<T>,
+    // Whether the element was written through the guard, which then
+    // writes it back when it ends. A read leaves the element alone.
+    dirty: bool,
 }
 
 impl<T> GoSliceElemPtr<T> {
@@ -1028,6 +1034,7 @@ impl<T: Clone> GoSliceElemPtr<T> {
             slice: self.slice.clone(),
             index: self.index,
             value: guard.as_ref().and_then(|values| values.get(self.index).cloned()),
+            dirty: false,
         }
     }
 }
@@ -1072,6 +1079,7 @@ impl<T: Clone + 'static, const N: usize> GoArrayElemPtr<T, N> {
             backing: self.backing.clone(),
             index: self.index,
             value: self.backing.borrow_at(self.index),
+            dirty: false,
         }
     }
 
@@ -1112,12 +1120,16 @@ impl<T: Clone> std::ops::Deref for GoSliceElemMutRef<T> {
 
 impl<T: Clone> std::ops::DerefMut for GoSliceElemMutRef<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone> Drop for GoSliceElemMutRef<T> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Some(value) = self.value.clone() {
             if let Some(values) = self.slice.borrow_mut().as_mut() {
                 values[self.index] = value;
@@ -1144,12 +1156,16 @@ impl<T: Clone + 'static, const N: usize> std::ops::Deref for GoArrayElemMutRef<T
 
 impl<T: Clone + 'static, const N: usize> std::ops::DerefMut for GoArrayElemMutRef<T, N> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.value
     }
 }
 
 impl<T: Clone + 'static, const N: usize> Drop for GoArrayElemMutRef<T, N> {
     fn drop(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.backing.assign_at(self.index, self.value.clone());
     }
 }
@@ -1424,21 +1440,21 @@ impl Display for grid {
 
 
 #[derive(Debug, Clone)]
-pub struct row(pub Rc<RefCell<Option<[String; 3]>>>);
+pub struct row_(pub Rc<RefCell<Option<[String; 3]>>>);
 
-impl Default for row {
+impl Default for row_ {
     fn default() -> Self {
-        row(Rc::new(RefCell::new(Some(std::array::from_fn(|_| String::new())))))
+        row_(Rc::new(RefCell::new(Some(std::array::from_fn(|_| String::new())))))
     }
 }
 
-impl row {
+impl row_ {
     pub fn __go_value_clone(&self) -> Self {
-        row(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
+        row_(Rc::new(RefCell::new(self.0.borrow().as_ref().map(|__go_array| __go_array.clone()))))
     }
 }
 
-impl PartialEq for row {
+impl PartialEq for row_ {
     fn eq(&self, other: &Self) -> bool {
         let __left = self.0.borrow().clone();
         let __right = other.0.borrow().clone();
@@ -1446,7 +1462,7 @@ impl PartialEq for row {
     }
 }
 
-impl Display for row {
+impl Display for row_ {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
         write!(f, "{}", format_slice(&self.0))
     }
@@ -1503,8 +1519,8 @@ fn main() {
     let mut pg = gr.clone();
     let mut nilGrid: Rc<RefCell<Option<grid>>> = Rc::new(RefCell::new(None));
     let mut pa = Rc::new(RefCell::new(Some([1i64, 2i64, 3i64, 4i64])));
-    let mut rows = Rc::new(RefCell::new(Some(vec![row(Rc::new(RefCell::new(Some(["a".to_string(), "b".to_string(), "c".to_string()]))))])));
-    let mut pr: Option<GoSliceElemPtr<row>> = Some(GoSliceElemPtr::new(rows.clone(), (0) as usize));
+    let mut rows = Rc::new(RefCell::new(Some(vec![row_(Rc::new(RefCell::new(Some(["a".to_string(), "b".to_string(), "c".to_string()]))))])));
+    let mut pr: Option<GoSliceElemPtr<row_>> = Some(GoSliceElemPtr::new(rows.clone(), (0) as usize));
     println!("{} {} {} {}", format!("{}", { let __seq_holder = { let __named_array = (*pg.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", 2usize), format!("{}", 2usize), format!("{}", 2usize));
     println!("{} {} {} {}", format!("{}", 2usize), format!("{}", 4usize), format!("{}", 4), format!("{}", 3usize));
     let mut total = Rc::new(RefCell::new(Some(0i64)));
@@ -1516,7 +1532,13 @@ fn main() {
     println!("{}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }));
     let mut ps: Rc<RefCell<Option<[Rc<RefCell<Option<[i64; 3]>>>; 1]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None))))));
     println!("{}", format!("{}", 3usize));
-    let mut n = Rc::new(RefCell::new(Some((*(*counted(Rc::new(RefCell::new(Some([0, 0, 0])))).borrow_mut().as_mut().unwrap()).borrow().as_ref().unwrap()).len() as i64)));
+    let mut n = Rc::new(RefCell::new(Some({ let __array_ptr = counted(Rc::new(RefCell::new(Some([0, 0, 0])))); let __len = (*__array_ptr.borrow()).as_ref().map(|_| 3usize).unwrap(); __len } as i64)));
+    println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*calls.borrow().as_ref().unwrap()).clone(); __v }));
+    let pg_closure_clone = pg.clone(); let mut pick = Rc::new(RefCell::new(Some(Rc::new(move |i: Rc<RefCell<Option<i64>>>| -> Rc<RefCell<Option<grid>>> {
+        { let mut guard = calls.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+        return pg_closure_clone.clone();
+    }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<grid>>>>)));
+    { let new_val = ({ let __array_ptr = { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<grid>>>> = pick.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(0)))) }; let __len = (*__array_ptr.borrow()).as_ref().map(|_| 2usize).unwrap(); __len } as i64) + (3usize as i64); *n.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*calls.borrow().as_ref().unwrap()).clone(); __v }));
 }
 

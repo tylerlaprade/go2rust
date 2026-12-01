@@ -44,8 +44,8 @@ func main() {
 `)
 	fn := rust[strings.Index(rust, "pub fn through"):]
 	fn = fn[:strings.Index(fn, "\n}\n")]
-	if strings.Contains(fn, "3usize") || !strings.Contains(fn, ".len()") {
-		t.Fatalf("len(*ps[len(s)]) reads the element at len(s):\n%s", fn)
+	if !strings.Contains(fn, "{ let __array_ptr = ") || !strings.Contains(fn, "let __len = (*__array_ptr.borrow()).as_ref().map(|_| 3usize).unwrap(); __len }") {
+		t.Fatalf("len(*ps[len(s)]) reads the element at len(s) and its cell:\n%s", fn)
 	}
 	if !strings.Contains(rust, `format!("{}", 3usize)`) {
 		t.Fatalf("len(*ps[0]) is a constant:\n%s", rust)
