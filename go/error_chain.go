@@ -147,13 +147,42 @@ func valueComparedErrorTypes() []*types.Named {
 			case *types.Interface, *types.Pointer:
 				continue
 			}
-			if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) || typeHoldsStructOfAnotherPackage(named.Underlying(), pkg, nil) || typeHoldsPointerInArray(named.Underlying(), false, nil) || typeHoldsValueWithoutEquality(named, true, nil) {
+			if !types.Implements(named, errorIface) || !errorTypeHasStdErrorImpl(named) || !types.Comparable(named) || typeHoldsInterface(named, nil) || typeHoldsStructOfAnotherPackage(named.Underlying(), pkg, nil) || typeHoldsPointerInArray(named.Underlying(), false, nil) || typeHoldsValueWithoutEquality(named, true, nil) {
 				continue
 			}
 			result = append(result, named)
 		}
 	}
 	return result
+}
+
+// errorTypeHasStdErrorImpl reports whether named gets an impl of StdError,
+// which a downcast to it needs: it declares Error() string itself, or it is
+// a struct embedding error. A type whose Error is promoted from an embedded
+// struct, as Outer struct{ Leaf } has, gets none.
+func errorTypeHasStdErrorImpl(named *types.Named) bool {
+	for i := 0; i < named.NumMethods(); i++ {
+		method := named.Method(i)
+		if method.Name() != "Error" {
+			continue
+		}
+		sig, ok := method.Type().(*types.Signature)
+		if !ok || sig.Params().Len() != 0 || sig.Results().Len() != 1 {
+			continue
+		}
+		if result, ok := types.Unalias(sig.Results().At(0).Type()).(*types.Basic); ok && result.Kind() == types.String {
+			return true
+		}
+	}
+	if st, ok := named.Underlying().(*types.Struct); ok {
+		errorType := types.Universe.Lookup("error").Type()
+		for i := 0; i < st.NumFields(); i++ {
+			if field := st.Field(i); field.Embedded() && types.Identical(field.Type(), errorType) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // markValueComparedErrorStructs marks the error structs errors compare by
@@ -262,6 +291,10 @@ func typeHoldsValueWithoutEquality(typ types.Type, top bool, seen map[*types.Nam
 			// type Signal chan int and type Ref *int are newtypes with
 			// no equality of their own.
 			return true
+		case *types.Basic:
+			// Neither has type Code complex128; a struct holding one has
+			// no equality either.
+			return u.Info()&types.IsComplex != 0
 		}
 	case *types.Struct:
 		if !top {

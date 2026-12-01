@@ -17,6 +17,18 @@ type Kind string
 
 func (k Kind) Error() string { return string(k) }
 
+// Phase has no equality in Rust, and Outer gets its Error from Leaf:
+// errors.Is compares each as the same error only, and both still build.
+type Phase complex128
+
+func (p Phase) Error() string { return "phase" }
+
+type Leaf struct{ N int }
+
+func (l Leaf) Error() string { return fmt.Sprint("leaf ", l.N) }
+
+type Outer struct{ Leaf }
+
 var ErrSentinel = errors.New("sentinel")
 
 func main() {
@@ -32,4 +44,6 @@ func main() {
 	if errors.As(wrapped, &c) {
 		fmt.Println("as", c)
 	}
+	var ph error = Phase(1)
+	fmt.Println(errors.Is(ph, ph), errors.Is(Leaf{1}, Leaf{1}), Outer{Leaf{2}}.Error())
 }

@@ -208,3 +208,46 @@ func main() {
 		t.Fatalf("Codes is an array of ints and is compared by value:\n%s", rust)
 	}
 }
+
+// A type with no equality of its own, type Code complex128 or a struct
+// holding one, and a type that gets no StdError impl because its Error is
+// promoted from an embedded struct, are compared as the same error only:
+// an arm for them would not build.
+func TestErrorWithoutEqualityOrItsOwnErrorIsComparedByIdentity(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type Code complex128
+
+func (c Code) Error() string { return "code" }
+
+type Gain complex64
+
+type Amp struct{ G Gain }
+
+func (a Amp) Error() string { return "amp" }
+
+type Leaf struct{ N int }
+
+func (l Leaf) Error() string { return "leaf" }
+
+type Outer struct{ Leaf }
+
+func main() {
+	var e error = Code(1)
+	fmt.Println(errors.Is(e, e), errors.Is(Leaf{1}, Leaf{1}))
+}
+`)
+	for _, excluded := range []string{"Code", "Amp", "Outer"} {
+		if strings.Contains(rust, "e.downcast_ref::<"+excluded+">(), target.downcast_ref::<"+excluded+">()") {
+			t.Fatalf("%s is compared as the same error only:\n%s", excluded, rust)
+		}
+	}
+	if !strings.Contains(rust, "e.downcast_ref::<Leaf>(), target.downcast_ref::<Leaf>()") {
+		t.Fatalf("Leaf declares its Error and is compared by value:\n%s", rust)
+	}
+}

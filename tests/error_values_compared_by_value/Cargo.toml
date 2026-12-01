@@ -9,3 +9,6 @@ path = "main.rs"
 
 [profile.dev]
 overflow-checks = false
+
+[dependencies]
+num = "0.4"

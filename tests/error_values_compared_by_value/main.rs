@@ -4,6 +4,7 @@ macro_rules! vec {
     ($__elem:expr; $__n:expr) => (GoSlice::from(std::vec::from_elem($__elem, $__n)));
     ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
+use num::Complex;
 use std::any::Any;
 use std::cell::{RefCell};
 use std::error::Error as StdError;
@@ -691,6 +692,10 @@ fn format_any(value: &dyn Any) -> String {
         go_float_string(*v, false)
     } else if let Some(v) = value.downcast_ref::<f32>() {
         go_float_string(*v as f64, true)
+    } else if let Some(v) = value.downcast_ref::<num::Complex<f64>>() {
+        go_display_value(v)
+    } else if let Some(v) = value.downcast_ref::<num::Complex<f32>>() {
+        go_display_value(v)
     } else if let Some(v) = value.downcast_ref::<String>() {
         v.clone()
     } else if let Some(v) = value.downcast_ref::<&str>() {
@@ -848,6 +853,19 @@ fn go_display_value<T: Display>(__value: &T) -> String {
         // T is f32.
         return go_float_string(unsafe { *(__value as *const T as *const f32) } as f64, true);
     }
+    if __name == "num_complex::Complex<f64>" || __name == "num_complex::Complex<f32>" {
+        let __single = __name.ends_with("f32>");
+        let (__re, __im) = if __single {
+            let __parts = unsafe { &*(__value as *const T as *const [f32; 2]) };
+            (__parts[0] as f64, __parts[1] as f64)
+        } else {
+            let __parts = unsafe { &*(__value as *const T as *const [f64; 2]) };
+            (__parts[0], __parts[1])
+        };
+        let __im_text = go_float_string(__im, __single);
+        let __plus = if __im_text.starts_with('-') || __im_text.starts_with('+') { "" } else { "+" };
+        return format!("({}{}{}i)", go_float_string(__re, __single), __plus, __im_text);
+    }
     __value.to_string()
 }
 
@@ -921,6 +939,7 @@ fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>)
 fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<Code>(), target.downcast_ref::<Code>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<Kind>(), target.downcast_ref::<Kind>()) { return __a == __b; }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<Leaf>(), target.downcast_ref::<Leaf>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<Pair>(), target.downcast_ref::<Pair>()) { return __a == __b; }
     false
 }
@@ -2141,6 +2160,94 @@ impl std::ops::Add<&str> for Kind {
 }
 
 
+/// Phase has no equality in Rust, and Outer gets its Error from Leaf:
+/// errors.Is compares each as the same error only, and both still build.
+#[derive(Debug)]
+pub struct Phase(pub Rc<RefCell<Option<num::Complex<f64>>>>);
+
+impl Clone for Phase {
+    fn clone(&self) -> Self {
+        let __value = (*self.0.borrow()).clone();
+        Phase(Rc::new(RefCell::new(__value)))
+    }
+}
+
+impl Default for Phase {
+    fn default() -> Self {
+        Self(Rc::new(RefCell::new(Some(Default::default()))))
+    }
+}
+
+impl Display for Phase {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.error().borrow().as_ref().unwrap()))
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Leaf {
+    pub n: Rc<RefCell<Option<i64>>>,
+}
+
+impl Leaf {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.n.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            n: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for Leaf {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(0)));
+        Self {
+            n: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Leaf {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.error().borrow().as_ref().unwrap()))
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct Outer {
+    pub leaf: Rc<RefCell<Option<Leaf>>>,
+}
+
+impl Outer {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.leaf.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        Self {
+            leaf: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for Outer {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(Leaf::default())));
+        Self {
+            leaf: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Outer {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.leaf.borrow().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
 pub(crate) struct GoGlobal<T> {
     value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,
 }
@@ -2202,6 +2309,34 @@ impl Kind {
 impl StdError for Kind {}
 
 
+impl Phase {
+    pub fn error(&self) -> Rc<RefCell<Option<String>>> {
+        Rc::new(RefCell::new(Some("phase".to_string())))
+    }
+}
+
+impl StdError for Phase {}
+
+
+impl Leaf {
+    pub fn error(&self) -> Rc<RefCell<Option<String>>> {
+        Rc::new(RefCell::new(Some(format!("{}{}", format!("{}", "leaf ".to_string()), format!("{}", (*self.n.borrow().as_ref().unwrap()))))))
+    }
+}
+
+impl StdError for Leaf {}
+
+
+impl Outer {
+    pub fn error(&self) -> Rc<RefCell<Option<String>>> {
+        // Forward to embedded type's method
+        let embedded = self.leaf.clone();
+        let guard = embedded.borrow();
+        let embedded_ref = guard.as_ref().unwrap();
+        embedded_ref.error()
+    }
+}
+
 fn main() {
     go_install_panic_exit();
     __go_init_all();
@@ -2217,6 +2352,8 @@ fn main() {
     if (*Rc::new(RefCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }) { if let Some(__as_value) = __as_err.downcast_ref::<Code>() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { *c.borrow_mut() = Some(__as_value); true } None => false } }))).borrow().as_ref().unwrap()) {
         println!("{} {}", format!("{}", "as".to_string()), format!("{}", { let __v = (*c.borrow().as_ref().unwrap()).clone(); __v }));
     }
+    let mut ph: Rc<RefCell<Option<Rc<dyn StdError>>>> = Rc::new(RefCell::new(Some(Rc::new(Phase(Rc::new(RefCell::new(Some(num::Complex::<f64>::new(1.0 as f64, 0.0 as f64)))))) as Rc<dyn StdError>)));
+    println!("{} {} {}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = ph.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = ph.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(Leaf { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new(Leaf { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", (*Outer { leaf: Rc::new(RefCell::new(Some(Leaf { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }))), ..Default::default() }.error().borrow().as_ref().unwrap())));
 }
 
 pub(crate) fn __go_init_all() {
