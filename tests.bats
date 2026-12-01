@@ -2688,6 +2688,14 @@ run_xfail_test() {
     run_test "tests/len_of_computed_values_goroutines"
 }
 
+@test "len_of_pointed_arrays" {
+    run_test "tests/len_of_pointed_arrays"
+}
+
+@test "len_of_pointed_arrays_goroutines" {
+    run_test "tests/len_of_pointed_arrays_goroutines"
+}
+
 @test "len_short_decl" {
     run_test "tests/len_short_decl"
 }
