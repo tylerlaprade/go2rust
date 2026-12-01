@@ -1125,6 +1125,11 @@ impl std::fmt::Display for plainErr {
         write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
     }
 }
+impl PartialEq for plainErr {
+    fn eq(&self, other: &Self) -> bool {
+        true
+    }
+}
 
 
 impl plainErr {

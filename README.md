@@ -289,6 +289,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Imported transpiled interfaces implemented by current-package concrete types | ✅ |
 | └ Boxed error values asserted back to `error` | ✅ |
 | └ Wrapped `error` arguments and sentinel comparisons | ✅ |
+| └ `errors.Is`, `==` and `switch` compare comparable value error types by value (not yet: types holding interface fields, or used through pointers) | ✅ |
 | └ Concrete values implementing `error` passed to `error` parameters | ✅ |
 | └ Conversions and calls giving a type that implements `error`, passed to another package's, a method's or a function value's `error` parameter | ✅ |
 | └ Package-qualified stdlib concrete error variables passed to `error` parameters | ✅ |

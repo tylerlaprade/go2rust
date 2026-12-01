@@ -84,6 +84,282 @@ func writeErrorChainUnwrapArmsForPackage(arms *strings.Builder, pkg *types.Packa
 	}
 }
 
+// errorValueEqualityArms writes, for each error type that errors compare
+// by value (valueComparedErrorTypes), the step of go_error_value_eq that
+// compares two errors of that type by value, as == on two errors does in
+// Go. A pointer error is the same error only when it is the same pointer.
+func errorValueEqualityArms() string {
+	var arms strings.Builder
+	for _, named := range valueComparedErrorTypes() {
+		if pointerBoxedErrorTypes[named.Obj()] {
+			continue
+		}
+		rustType := goTypesTypeToRust(named)
+		arms.WriteString("    if let (Some(__a), Some(__b)) = (e.downcast_ref::<")
+		arms.WriteString(rustType)
+		arms.WriteString(">(), target.downcast_ref::<")
+		arms.WriteString(rustType)
+		arms.WriteString(">()) { return __a == __b; }\n")
+	}
+	return arms.String()
+}
+
+// pointerBoxedErrorTypes holds the error types whose pointers the program
+// boxes as errors. A *Pair error is boxed as the Pair it points to, and two
+// pointers to equal Pairs are not one error, so Pair errors are compared as
+// the same error only.
+var pointerBoxedErrorTypes = map[types.Object]bool{}
+
+// valueComparedErrorTypes gives the error types that == on errors and
+// errors.Is compare by value: comparable types with a value-receiver Error
+// method, type Code int or a struct of comparable fields, of the package
+// being written and the translated packages it imports. One whose value
+// holds an interface is left out, as is one DCE pruned.
+func valueComparedErrorTypes() []*types.Named {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return nil
+	}
+	pkgs := []*types.Package{typeInfo.pkg}
+	if ctx := GetTranspileContext(); ctx != nil && ctx.PackageMapping != nil {
+		imports := append([]*types.Package(nil), typeInfo.pkg.Imports()...)
+		sort.Slice(imports, func(i, j int) bool { return imports[i].Path() < imports[j].Path() })
+		for _, imported := range imports {
+			if _, mapped := ctx.PackageMapping[imported.Path()]; mapped {
+				pkgs = append(pkgs, imported)
+			}
+		}
+	}
+	errorIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
+	var result []*types.Named
+	for i, pkg := range pkgs {
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			typeName, ok := scope.Lookup(name).(*types.TypeName)
+			if !ok || typeName.IsAlias() || (i > 0 && !typeName.Exported()) || sourceMappedDeclIsPruned(typeName) {
+				continue
+			}
+			named, ok := typeName.Type().(*types.Named)
+			if !ok || named.TypeParams().Len() > 0 {
+				continue
+			}
+			switch named.Underlying().(type) {
+			case *types.Interface, *types.Pointer:
+				continue
+			}
+			if !types.Implements(named, errorIface) || !errorTypeHasStdErrorImpl(named) || !types.Comparable(named) || typeHoldsInterface(named, nil) || typeHoldsStructOfAnotherPackage(named.Underlying(), pkg, nil) || typeHoldsPointerInArray(named.Underlying(), false, nil) || typeHoldsValueWithoutEquality(named, true, nil) {
+				continue
+			}
+			result = append(result, named)
+		}
+	}
+	return result
+}
+
+// errorTypeHasStdErrorImpl reports whether named gets an impl of StdError,
+// which a downcast to it needs: it declares Error() string itself, or it is
+// a struct embedding error. A type whose Error is promoted from an embedded
+// struct, as Outer struct{ Leaf } has, gets none.
+func errorTypeHasStdErrorImpl(named *types.Named) bool {
+	for i := 0; i < named.NumMethods(); i++ {
+		method := named.Method(i)
+		if method.Name() != "Error" {
+			continue
+		}
+		sig, ok := method.Type().(*types.Signature)
+		if !ok || sig.Params().Len() != 0 || sig.Results().Len() != 1 {
+			continue
+		}
+		if result, ok := types.Unalias(sig.Results().At(0).Type()).(*types.Basic); ok && result.Kind() == types.String {
+			return true
+		}
+	}
+	if st, ok := named.Underlying().(*types.Struct); ok {
+		errorType := types.Universe.Lookup("error").Type()
+		for i := 0; i < st.NumFields(); i++ {
+			if field := st.Field(i); field.Embedded() && types.Identical(field.Type(), errorType) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// markValueComparedErrorStructs marks the error structs errors compare by
+// value comparable, with the package structs their fields hold, so they
+// derive PartialEq.
+func markValueComparedErrorStructs(comparable map[string]bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return
+	}
+	for _, named := range valueComparedErrorTypes() {
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct && named.Obj().Pkg() == typeInfo.pkg {
+			markComparableStructWithFields(comparable, named, typeInfo.pkg)
+		}
+	}
+}
+
+// typeHoldsStructOfAnotherPackage reports whether a value of typ holds a
+// struct declared in a package other than pkg, or a generic one, as
+// Failure{D dep.Detail} does. markComparableStructWithFields gives such a
+// struct no equality, so errors.Is still compares the error as the same
+// error only.
+func typeHoldsStructOfAnotherPackage(typ types.Type, pkg *types.Package, seen map[*types.Named]bool) bool {
+	if seen == nil {
+		seen = map[*types.Named]bool{}
+	}
+	switch t := types.Unalias(typ).(type) {
+	case *types.Named:
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		if _, isStruct := t.Underlying().(*types.Struct); isStruct && (t.Obj() == nil || t.Obj().Pkg() != pkg || t.TypeArgs().Len() > 0) {
+			return true
+		}
+		return typeHoldsStructOfAnotherPackage(t.Underlying(), pkg, seen)
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if typeHoldsStructOfAnotherPackage(t.Field(i).Type(), pkg, seen) {
+				return true
+			}
+		}
+	case *types.Array:
+		return typeHoldsStructOfAnotherPackage(t.Elem(), pkg, seen)
+	}
+	return false
+}
+
+// typeHoldsPointerInArray reports whether a value of typ holds a pointer in
+// an array, as Failure{P [1]*int} does. A struct's equality compares its
+// own pointer fields by address, but the derived equality of an array
+// compares what its pointers point to, so errors.Is still compares such an
+// error as the same error only.
+func typeHoldsPointerInArray(typ types.Type, inArray bool, seen map[*types.Named]bool) bool {
+	if seen == nil {
+		seen = map[*types.Named]bool{}
+	}
+	switch t := types.Unalias(typ).(type) {
+	case *types.Pointer:
+		return inArray
+	case *types.Named:
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		return typeHoldsPointerInArray(t.Underlying(), inArray, seen)
+	case *types.Array:
+		return typeHoldsPointerInArray(t.Elem(), true, seen)
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if typeHoldsPointerInArray(t.Field(i).Type(), inArray, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typeHoldsValueWithoutEquality reports whether typ is or holds a value
+// whose Rust type gets no equality, so errors.Is still compares an error of
+// typ as the same error only:
+//   - an anonymous struct, Failure{D struct{ N int }}, which is not one the
+//     package compares;
+//   - a named array whose cells the generated equality cannot compare, as
+//     type Failure [1]Detail, a named array of structs;
+//   - a defined channel or pointer type, as type Signal chan int.
+//
+// top says typ is the error type itself, whose own struct is the one its
+// declaration names.
+func typeHoldsValueWithoutEquality(typ types.Type, top bool, seen map[*types.Named]bool) bool {
+	if seen == nil {
+		seen = map[*types.Named]bool{}
+	}
+	switch t := types.Unalias(typ).(type) {
+	case *types.Named:
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		switch u := t.Underlying().(type) {
+		case *types.Array:
+			return !namedArrayCellsCompare(t) || typeHoldsValueWithoutEquality(u.Elem(), false, seen)
+		case *types.Struct:
+			return typeHoldsValueWithoutEquality(u, true, seen)
+		case *types.Chan, *types.Pointer:
+			// type Signal chan int and type Ref *int are newtypes with
+			// no equality of their own.
+			return true
+		case *types.Basic:
+			// Neither has type Code complex128 nor type Address
+			// unsafe.Pointer; a struct holding one has no equality either.
+			return u.Info()&types.IsComplex != 0 || u.Kind() == types.UnsafePointer
+		}
+	case *types.Struct:
+		if !top {
+			return true
+		}
+		for i := 0; i < t.NumFields(); i++ {
+			if typeHoldsValueWithoutEquality(t.Field(i).Type(), false, seen) {
+				return true
+			}
+		}
+	case *types.Array:
+		return typeHoldsValueWithoutEquality(t.Elem(), false, seen)
+	}
+	return false
+}
+
+// typeHoldsInterface reports whether a value of typ holds an interface, as
+// a struct embedding error does. Go compares such a struct by the dynamic
+// values its interfaces hold, which its Rust struct has no equality for,
+// so errors.Is still compares it as the same error only.
+func typeHoldsInterface(typ types.Type, seen map[types.Type]bool) bool {
+	if seen == nil {
+		seen = map[types.Type]bool{}
+	}
+	if seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	switch t := types.Unalias(typ).Underlying().(type) {
+	case *types.Interface:
+		return true
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if typeHoldsInterface(t.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	case *types.Array:
+		return typeHoldsInterface(t.Elem(), seen)
+	}
+	return false
+}
+
+// goErrorValueEqCode is go_error_value_eq with the comparisons of arms, for
+// errors of the payload type. The arms go in as they are: a placeholder
+// replaced in them would also change a type name that spells it, as
+// ERRCode does.
+func goErrorValueEqCode(arms, payload string) string {
+	return `
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &` + payload + `, target: &` + payload + `) -> bool {
+` + arms + `    false
+}
+`
+}
+
+// generateGoErrorValueEqHelper writes go_error_value_eq for the error
+// comparisons of a file that does not need the error chain helper, which
+// has it already.
+func generateGoErrorValueEqHelper(out *strings.Builder) {
+	arms := errorValueEqualityArms()
+	out.WriteString(goErrorValueEqCode(arms, rustErrorPayloadType()))
+}
+
 // externalErrorChainUnwrapArms follows the cause stored by the native os.Open
 // adapter when its consumer uses the external representation of io/fs.PathError.
 func externalErrorChainUnwrapArms() string {
@@ -107,6 +383,10 @@ func generateGoErrorChainHelper(out *strings.Builder) {
 	externalArms := externalErrorChainUnwrapArms()
 	userArms := errorChainUnwrapArms() + externalArms
 	match := "std::ptr::addr_eq(&**e, &*target)"
+	valueArms := errorValueEqualityArms()
+	if valueArms != "" {
+		match += " || go_error_value_eq(e, &target)"
+	}
 	nativeIs := ""
 	if externalArms != "" || packageStubsUseFilesystemSentinel(currentExternalPackageStubs()) {
 		match += " || go_native_error_is(e, &target)"
