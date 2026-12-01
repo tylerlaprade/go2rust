@@ -917,7 +917,22 @@ fn main() {
     { let __map_key = "y".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*{ let __named_map = (*t.borrow().as_ref().unwrap()).0.clone(); __named_map }.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {} {}", format!("{}", (*g.borrow().as_ref().unwrap())), format!("{}", format_slice(&grids)), format!("{}", 3usize), format!("{}", format_map(&{ let __named_map = (*t.borrow().as_ref().unwrap()).0.clone(); __named_map })));
 
-    #[derive(Debug, Clone)]
+    
+    let mut r: Rc<RefCell<Option<Row>>> = Rc::new(RefCell::new(Some(Row(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0))))))));
+    { let __idx = (1) as usize; let __rhs = 5; (*{ let __named_array = (*r.borrow().as_ref().unwrap()).0.clone(); __named_array }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    let mut rows = Rc::new(RefCell::new(Some(vec![Row(Rc::new(RefCell::new(Some([1i64, 2i64, 3i64])))), (*r.borrow().as_ref().unwrap()).__go_value_clone()])));
+    println!("{} {} {}", format!("{}", (*r.borrow().as_ref().unwrap())), format!("{}", format_slice(&rows)), format!("{}", 3usize));
+    
+    let mut ns = Rc::new(RefCell::new(Some(Names(Rc::new(RefCell::new(Some(vec!["a".to_string()])))))));
+    { let new_val = { let __base = { let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.borrow(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push("b".to_string()); Rc::new(RefCell::new(Some(Names(Rc::new(RefCell::new(Some(__values))))))) }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *ns.borrow_mut() = __moved_val; };
+    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+    
+    let mut c = Rc::new(RefCell::new(Some(Counts(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(1i64))))]))))))));
+    { let __map_key = "y".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*{ let __named_map = (*c.borrow().as_ref().unwrap()).0.clone(); __named_map }.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {}", format!("{}", format_map(&{ let __named_map = (*c.borrow().as_ref().unwrap()).0.clone(); __named_map })), format!("{}", { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.borrow(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }));
+}
+
+#[derive(Debug, Clone)]
 pub struct Row(pub Rc<RefCell<Option<[i64; 3]>>>);
 
 impl Default for Row {
@@ -946,11 +961,8 @@ impl Display for Row {
     }
 }
 
-    let mut r: Rc<RefCell<Option<Row>>> = Rc::new(RefCell::new(Some(Row(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0))))))));
-    { let __idx = (1) as usize; let __rhs = 5; (*{ let __named_array = (*r.borrow().as_ref().unwrap()).0.clone(); __named_array }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-    let mut rows = Rc::new(RefCell::new(Some(vec![Row(Rc::new(RefCell::new(Some([1i64, 2i64, 3i64])))), (*r.borrow().as_ref().unwrap()).__go_value_clone()])));
-    println!("{} {} {}", format!("{}", (*r.borrow().as_ref().unwrap())), format!("{}", format_slice(&rows)), format!("{}", 3usize));
-    #[derive(Debug, Clone, Default)]
+
+#[derive(Debug, Clone, Default)]
 pub struct Names(pub Rc<RefCell<Option<Vec<String>>>>);
 
 impl Display for Names {
@@ -959,19 +971,12 @@ impl Display for Names {
     }
 }
 
-    let mut ns = Rc::new(RefCell::new(Some(Names(Rc::new(RefCell::new(Some(vec!["a".to_string()])))))));
-    { let new_val = { let __base = { let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.borrow(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push("b".to_string()); Rc::new(RefCell::new(Some(Names(Rc::new(RefCell::new(Some(__values))))))) }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *ns.borrow_mut() = __moved_val; };
-    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
-    #[derive(Debug, Clone, Default)]
+
+#[derive(Debug, Clone, Default)]
 pub struct Counts(pub Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>);
 
 impl Display for Counts {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
         write!(f, "{}", format_map(&self.0))
     }
-}
-
-    let mut c = Rc::new(RefCell::new(Some(Counts(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(1i64))))]))))))));
-    { let __map_key = "y".to_string(); let __map_value = Rc::new(RefCell::new(Some(2))); (*{ let __named_map = (*c.borrow().as_ref().unwrap()).0.clone(); __named_map }.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    println!("{} {}", format!("{}", format_map(&{ let __named_map = (*c.borrow().as_ref().unwrap()).0.clone(); __named_map })), format!("{}", { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.borrow(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }));
 }

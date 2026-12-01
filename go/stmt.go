@@ -1323,6 +1323,9 @@ func writeBareAnyBoxValue(out *strings.Builder, expr ast.Expr) {
 	if writeFmtStringerAnyBox(out, expr) {
 		return
 	}
+	if writeLocalInterfaceAnyBox(out, expr) {
+		return
+	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		RegisterAnyCloneType(typeInfo.GetType(expr))
 	}
@@ -4009,7 +4012,7 @@ func writeTypeSwitchLocalInterfaceCaseCondition(out *strings.Builder, typeInfo *
 			return true
 		}
 	}
-	candidates := localInterfaceAssertionCandidates(iface, subjectType)
+	candidates := withAnyPointerHandleCandidates(localInterfaceAssertionCandidates(iface, subjectType), subjectType)
 	if len(candidates) == 0 {
 		out.WriteString("false")
 		return true
@@ -4092,7 +4095,7 @@ func writeTypeSwitchInterfaceCaseBinding(out *strings.Builder, typeInfo *TypeInf
 			out.WriteString(": ")
 			out.WriteString(goTypesWrappedRustType(rustLocalInterfaceTraitObject(ifaceName)))
 			out.WriteString(" = ")
-			for i, candidate := range candidates {
+			for i, candidate := range withAnyPointerHandleCandidates(candidates, subjectType) {
 				if i == 0 {
 					out.WriteString("if let Some(typed_val) = ")
 				} else {
@@ -17793,11 +17796,14 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// The rest of the translation treats a defined
 							// array, slice or map type as its newtype, as at
 							// package level, so it is declared the same way.
-							if obj := GetTypeInfo().info.Defs[typeSpec.Name]; isLocalScalarNewtype(obj) {
+							if obj := GetTypeInfo().info.Defs[typeSpec.Name]; isLocalHoistedNewtype(obj) {
 								// A defined basic type is looked up as a
 								// package-level one is, len(n) of a Name,
 								// and declared at the top level, where the
-								// interface helpers can name it.
+								// interface helpers can name it. So is a
+								// defined slice, array or map type that
+								// names no other type of a function, which
+								// format_any can then print (#519).
 								// type N (int) is declared as type N int,
 								// and type Count Base with Base a local
 								// alias, which stays in the function, as
