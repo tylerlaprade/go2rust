@@ -238,7 +238,8 @@ func typeHoldsPointerInArray(typ types.Type, inArray bool, seen map[*types.Named
 //   - an anonymous struct, Failure{D struct{ N int }}, which is not one the
 //     package compares;
 //   - a named array whose cells the generated equality cannot compare, as
-//     type Failure [1]Detail, a named array of structs.
+//     type Failure [1]Detail, a named array of structs;
+//   - a defined channel or pointer type, as type Signal chan int.
 //
 // top says typ is the error type itself, whose own struct is the one its
 // declaration names.
@@ -257,6 +258,10 @@ func typeHoldsValueWithoutEquality(typ types.Type, top bool, seen map[*types.Nam
 			return !namedArrayCellsCompare(t) || typeHoldsValueWithoutEquality(u.Elem(), false, seen)
 		case *types.Struct:
 			return typeHoldsValueWithoutEquality(u, true, seen)
+		case *types.Chan, *types.Pointer:
+			// type Signal chan int and type Ref *int are newtypes with
+			// no equality of their own.
+			return true
 		}
 	case *types.Struct:
 		if !top {

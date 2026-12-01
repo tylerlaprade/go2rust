@@ -185,12 +185,21 @@ type Codes [2]int
 
 func (c Codes) Error() string { return "codes" }
 
+type Signal chan int
+
+func (s Signal) Error() string { return "signal" }
+
+type Holder struct{ S Signal }
+
+func (h Holder) Error() string { return "holder" }
+
 func main() {
 	var a, b, c error = Anon{}, Rows{}, Codes{1, 2}
-	fmt.Println(errors.Is(a, a), errors.Is(b, b), errors.Is(c, c))
+	var d, e error = Signal(nil), Holder{}
+	fmt.Println(errors.Is(a, a), errors.Is(b, b), errors.Is(c, c), errors.Is(d, d), errors.Is(e, e))
 }
 `)
-	for _, excluded := range []string{"Anon", "Rows"} {
+	for _, excluded := range []string{"Anon", "Rows", "Signal", "Holder"} {
 		if strings.Contains(rust, "e.downcast_ref::<"+excluded+">(), target.downcast_ref::<"+excluded+">()") {
 			t.Fatalf("%s holds a value with no equality and is compared as the same error only:\n%s", excluded, rust)
 		}
