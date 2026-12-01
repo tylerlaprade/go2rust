@@ -159,3 +159,43 @@ func main() {
 		t.Fatalf("Direct compares its pointer field by address and is compared by value:\n%s", rust)
 	}
 }
+
+// An error that is or holds a value with no generated equality, an
+// anonymous struct or a named array of structs, is compared as the same
+// error only: a by-value arm would not build.
+func TestErrorHoldingValuesWithoutEqualityIsComparedByIdentity(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type Anon struct{ D struct{ N int } }
+
+func (a Anon) Error() string { return "anon" }
+
+type Detail struct{ N int }
+
+type Rows [1]Detail
+
+func (r Rows) Error() string { return "rows" }
+
+type Codes [2]int
+
+func (c Codes) Error() string { return "codes" }
+
+func main() {
+	var a, b, c error = Anon{}, Rows{}, Codes{1, 2}
+	fmt.Println(errors.Is(a, a), errors.Is(b, b), errors.Is(c, c))
+}
+`)
+	for _, excluded := range []string{"Anon", "Rows"} {
+		if strings.Contains(rust, "e.downcast_ref::<"+excluded+">(), target.downcast_ref::<"+excluded+">()") {
+			t.Fatalf("%s holds a value with no equality and is compared as the same error only:\n%s", excluded, rust)
+		}
+	}
+	if !strings.Contains(rust, "e.downcast_ref::<Codes>(), target.downcast_ref::<Codes>()") {
+		t.Fatalf("Codes is an array of ints and is compared by value:\n%s", rust)
+	}
+}

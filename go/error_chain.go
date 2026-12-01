@@ -147,7 +147,7 @@ func valueComparedErrorTypes() []*types.Named {
 			case *types.Interface, *types.Pointer:
 				continue
 			}
-			if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) || typeHoldsStructOfAnotherPackage(named.Underlying(), pkg, nil) || typeHoldsPointerInArray(named.Underlying(), false, nil) {
+			if !types.Implements(named, errorIface) || !types.Comparable(named) || typeHoldsInterface(named, nil) || typeHoldsStructOfAnotherPackage(named.Underlying(), pkg, nil) || typeHoldsPointerInArray(named.Underlying(), false, nil) || typeHoldsValueWithoutEquality(named, true, nil) {
 				continue
 			}
 			result = append(result, named)
@@ -228,6 +228,47 @@ func typeHoldsPointerInArray(typ types.Type, inArray bool, seen map[*types.Named
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// typeHoldsValueWithoutEquality reports whether typ is or holds a value
+// whose Rust type gets no equality, so errors.Is still compares an error of
+// typ as the same error only:
+//   - an anonymous struct, Failure{D struct{ N int }}, which is not one the
+//     package compares;
+//   - a named array whose cells the generated equality cannot compare, as
+//     type Failure [1]Detail, a named array of structs.
+//
+// top says typ is the error type itself, whose own struct is the one its
+// declaration names.
+func typeHoldsValueWithoutEquality(typ types.Type, top bool, seen map[*types.Named]bool) bool {
+	if seen == nil {
+		seen = map[*types.Named]bool{}
+	}
+	switch t := types.Unalias(typ).(type) {
+	case *types.Named:
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		switch u := t.Underlying().(type) {
+		case *types.Array:
+			return !namedArrayCellsCompare(t) || typeHoldsValueWithoutEquality(u.Elem(), false, seen)
+		case *types.Struct:
+			return typeHoldsValueWithoutEquality(u, true, seen)
+		}
+	case *types.Struct:
+		if !top {
+			return true
+		}
+		for i := 0; i < t.NumFields(); i++ {
+			if typeHoldsValueWithoutEquality(t.Field(i).Type(), false, seen) {
+				return true
+			}
+		}
+	case *types.Array:
+		return typeHoldsValueWithoutEquality(t.Elem(), false, seen)
 	}
 	return false
 }
