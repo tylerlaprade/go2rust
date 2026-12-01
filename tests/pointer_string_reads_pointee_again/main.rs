@@ -725,7 +725,7 @@ fn format_any(value: &dyn Any) -> String {
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Fault>>>>() {
         match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Gauge>>>>() {
-        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Labels>>>>() {
         match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Meter>>>>() {
@@ -904,6 +904,15 @@ impl fmt_Stringer {
         let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any>);
         Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*text.borrow()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
     }
+    /// A pointer whose element type's String has a pointer receiver, so
+    /// that the element's Display prints its value: the text is text of a
+    /// copy of the pointee (#467).
+    pub fn __go_from_text_cell<T: std::fmt::Display + 'static + Clone>(cell: Rc<RefCell<Option<T>>>, text: fn(&T) -> String) -> Self {
+        let text_cell = cell.clone();
+        let boxed = cell.clone();
+        let __into_any: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any>);
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Rc::new(cell), __go_text: Some(Rc::new(move || { let __pointee = (*text_cell.borrow()).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_default() })), __go_box: Some(__into_any) }
+    }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.
     pub fn __go_into_any(&self) -> Box<dyn std::any::Any> {
@@ -1030,10 +1039,19 @@ impl Default for Gauge {
     }
 }
 
+impl Gauge {
+    pub fn __go_pointer_text(&self) -> String {
+        let mut __self = self.clone();
+        let __text = (*__self.string().borrow().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
 impl std::fmt::Display for Gauge {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let mut __self = self.clone();
-        write!(f, "{}", (*__self.string().borrow().as_ref().unwrap()))
+        let __go_fmt_0 = format!("{}", (*self.level.borrow().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", { match { let __pointee = (*self.self_.borrow()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() } });
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
 impl PartialEq for Gauge {
@@ -1254,7 +1272,7 @@ impl Shower for GaugePtr {
     }
     fn __go_print(&self, plus: bool) -> String {
         let __pointee = (*self.0.borrow()).clone();
-        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+        match __pointee.as_ref() { Some(__v) => __v.__go_pointer_text(), None => "<nil>".to_string() }
     }
     fn __go_eq_shower(&self, other: &dyn Shower) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<GaugePtr>() {
@@ -1352,7 +1370,7 @@ fn main() {
     let mut gauge = Rc::new(RefCell::new(Some(Gauge { level: Rc::new(RefCell::new(Some(1))), ..Default::default() })));
     { let new_val = gauge.clone(); (*gauge.borrow_mut().as_mut().unwrap()).self_ = new_val; };
     println!("{}", format!("{}", match (Rc::new(RefCell::new(Some(Box::new(gauge.clone()) as Box<dyn Any>)))).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
-    println!("{}", format!("{}", { let __text = match { let __pointee = (*gauge.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*gauge.borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", (*(*gauge.borrow().as_ref().unwrap()).level.borrow().as_ref().unwrap())));
 
     let mut fault = Rc::new(RefCell::new(Some(Fault { code: Rc::new(RefCell::new(Some(7))), ..Default::default() })));

@@ -55,6 +55,32 @@ where
 }
 
 
+// A slice of pointers whose element type's String has a pointer receiver:
+// each pointee prints as text gives it, from a copy (#467).
+fn format_slice_wrapped_text<T, C>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+where
+    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    T: Clone,
+{
+    let guard = slice.lock().unwrap();
+    if let Some(ref s) = *guard {
+        format_slice_wrapped_text_values(s.as_ref(), text)
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<Mutex<Option<T>>>], text: fn(&T) -> String) -> String {
+    let formatted: Vec<String> = slice.iter().map(|v| {
+        let pointee = (*v.lock().unwrap()).clone();
+        match pointee.as_ref() {
+            Some(value) => text(value),
+            None => "<nil>".to_string(),
+        }
+    }).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
 fn format_slice_wrapped_stringer<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
 where
     C: AsRef<[Arc<Mutex<Option<T>>>]>,

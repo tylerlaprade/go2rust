@@ -723,7 +723,7 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() {
         match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Counter>>>>() {
-        match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+        match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Celsius>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
@@ -1312,6 +1312,15 @@ impl fmt_Stringer {
         let __into_any: Arc<dyn Fn() -> Box<dyn std::any::Any + Send + Sync> + Send + Sync> = Arc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any + Send + Sync>);
         Self { __go_id: __go_next_external_interface_id(), __go_value: Arc::new(cell), __go_text: Some(Arc::new(move || { let __pointee = (*text.lock().unwrap()).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
     }
+    /// A pointer whose element type's String has a pointer receiver, so
+    /// that the element's Display prints its value: the text is text of a
+    /// copy of the pointee (#467).
+    pub fn __go_from_text_cell<T: std::fmt::Display + Send + Sync + 'static + Clone>(cell: Arc<Mutex<Option<T>>>, text: fn(&T) -> String) -> Self {
+        let text_cell = cell.clone();
+        let boxed = cell.clone();
+        let __into_any: Arc<dyn Fn() -> Box<dyn std::any::Any + Send + Sync> + Send + Sync> = Arc::new(move || Box::new(boxed.clone()) as Box<dyn std::any::Any + Send + Sync>);
+        Self { __go_id: __go_next_external_interface_id(), __go_value: Arc::new(cell), __go_text: Some(Arc::new(move || { let __pointee = (*text_cell.lock().unwrap()).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_default() })), __go_box: Some(__into_any) }
+    }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.
     pub fn __go_into_any(&self) -> Box<dyn std::any::Any + Send + Sync> {
@@ -1431,9 +1440,17 @@ impl Default for Counter {
     }
 }
 
+impl Counter {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
 impl std::fmt::Display for Counter {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        let __go_fmt_0 = format!("{}", (*self.n.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
     }
 }
 
@@ -1487,7 +1504,7 @@ fn main() {
         let __stringer: Result<fmt_Stringer, String> = {
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Counter>>>>() { Ok(fmt_Stringer::__go_from_text_cell(typed_val.clone(), Counter::__go_pointer_text)) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
         } else {
             Err("interface conversion: interface is nil, not fmt.Stringer".to_string())
         }
@@ -1511,7 +1528,7 @@ fn main() {
     println!("{} {}", format!("{}", { let __v = (*c.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", ok));
 
     let mut p = Arc::new(Mutex::new(Some(Counter { n: Arc::new(Mutex::new(Some(1))), ..Default::default() })));
-    let mut st: Arc<Mutex<Option<fmt_Stringer>>> = Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(p.clone()))));
+    let mut st: Arc<Mutex<Option<fmt_Stringer>>> = Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_text_cell(p.clone(), Counter::__go_pointer_text))));
     let (mut q, mut ok) = ({
         let val = Arc::new(Mutex::new(Some(match (*st.lock().unwrap()).as_ref() { Some(__stringer) => __stringer.__go_into_any(), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> }))).clone();
         let guard = val.lock().unwrap();
@@ -1578,7 +1595,7 @@ fn main() {
         let val = z.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Arc::new(Mutex::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Counter>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Arc::new(Mutex::new(None::<fmt_Stringer>)), false) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Arc::new(Mutex::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Counter>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_text_cell(typed_val.clone(), Counter::__go_pointer_text)))), true) } else { (Arc::new(Mutex::new(None::<fmt_Stringer>)), false) }
         } else {
             (Arc::new(Mutex::new(None::<fmt_Stringer>)), false)
         }

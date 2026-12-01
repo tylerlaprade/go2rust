@@ -73,7 +73,10 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		return
 	}
 
-	if namedTypeHasGoStringMethod(structName) {
+	if namedTypeStringIsPointerOnly(structName) {
+		// Only *T prints through String: T prints its fields (#467).
+		writeGoPointerTextMethod(out, generics, rustStructName, structName)
+	} else if namedTypeHasGoStringMethod(structName) {
 		writeRustTraitImplHeader(out, generics, "std::fmt::Display", rustStructName)
 		out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
 		writeStringerDisplayBody(out, structName, "        ")
@@ -118,11 +121,15 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		ptrToSlice                bool
 		ptrToPtrSlice             bool
 		isPointer                 bool
-		goPtr                     bool
-		goPtrSlice                bool
-		goPtrArray                bool
-		interfaceSlice            bool
-		zeroLenArray              bool
+		// pointerText prints the pointee of a pointer field whose type
+		// has String or Error, as fmt calls the method for a field too
+		// (#551); empty for any other field.
+		pointerText    string
+		goPtr          bool
+		goPtrSlice     bool
+		goPtrArray     bool
+		interfaceSlice bool
+		zeroLenArray   bool
 		// floatKind is 64 or 32 for a float64 or float32 field, which
 		// fmt prints as %v does, and 0 otherwise.
 		floatKind int
@@ -192,7 +199,14 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				_, goPtrSliceField := sliceElemPtrSliceFieldInfoForStructField(nil, structType, structName, name.Name)
 				_, goPtrArrayField := goPtrArrayFieldInfoForStructField(nil, structType, structName, name.Name)
 				hiddenShape, hiddenKind, methodsHidden := structDisplayFieldHidesMethods(name, field.Type)
+				pointerText := ""
+				if typeInfo := GetTypeInfo(); isPointer && typeInfo != nil {
+					if ptr, ok := types.Unalias(typeInfo.GetType(field.Type)).(*types.Pointer); ok && (typeHasGoStringMethod(ptr) || isConcreteGoErrorValue(ptr)) {
+						pointerText = pointeeTextExpr(ptr.Elem(), "__pointee")
+					}
+				}
 				fields = append(fields, fieldEntry{
+					pointerText:               pointerText,
 					methodsHidden:             methodsHidden,
 					hiddenShape:               hiddenShape,
 					hiddenKind:                hiddenKind,
@@ -368,6 +382,12 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString("format_slice_wrapped_stringer(&self.")
 			out.WriteString(f.name)
 			out.WriteString(")")
+		} else if f.isPointer && f.pointerText != "" {
+			// The pointee prints through its String or Error, from a copy
+			// taken with its cell's lock released (#551).
+			out.WriteString("{ ")
+			writeCopiedPointeeMatch(out, "self."+f.name, f.pointerText)
+			out.WriteString(" }")
 		} else if f.isPointer {
 			out.WriteString("{ let __guard = self.")
 			out.WriteString(f.name)
@@ -997,6 +1017,68 @@ func namedTypeGoStringMethodRequiresMutableReceiver(typeName string) bool {
 		}
 	}
 	return false
+}
+
+// namedTypeStringIsPointerOnly reports whether the String method of the
+// program's type typeName has a pointer receiver, so that only *T's method
+// set has it: fmt prints a T as its value and a *T through String (#467).
+// An error type prints through Error either way.
+func namedTypeStringIsPointerOnly(typeName string) bool {
+	if shadowedPackageTypeNames[typeName] > 0 || IsErrorImplType(typeName) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
+		return false
+	}
+	obj, ok := typeInfo.pkg.Scope().Lookup(typeName).(*types.TypeName)
+	if !ok {
+		return false
+	}
+	return !typeHasGoStringMethod(obj.Type()) && typeHasGoStringMethod(types.NewPointer(obj.Type()))
+}
+
+// typeStringIsPointerOnly is namedTypeStringIsPointerOnly for a go/types
+// type of the package.
+func typeStringIsPointerOnly(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || named.Obj().Pkg() != typeInfo.pkg || named.Obj().Parent() != typeInfo.pkg.Scope() {
+		return false
+	}
+	return namedTypeStringIsPointerOnly(named.Obj().Name())
+}
+
+// writeGoPointerTextMethod writes __go_pointer_text, the text fmt prints
+// for a *T whose String has a pointer receiver, called on the pointee. T's
+// own Display prints its value (#467).
+func writeGoPointerTextMethod(out *strings.Builder, generics rustTypeGenerics, rustTypeName string, typeName string) {
+	writeRustInherentImplHeader(out, generics, rustTypeName)
+	out.WriteString("    pub fn __go_pointer_text(&self) -> String {\n")
+	if namedTypeGoStringMethodRequiresMutableReceiver(typeName) {
+		out.WriteString("        let mut __self = self.clone();\n")
+		out.WriteString("        let __text = (*__self.string()")
+	} else {
+		out.WriteString("        let __text = (*self.string()")
+	}
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap()).clone();\n")
+	out.WriteString("        __text\n")
+	out.WriteString("    }\n")
+	out.WriteString("}\n\n")
+}
+
+// pointeeTextExpr is the text fmt prints for the pointee value of a *T held
+// as value: through T's Display, which calls String, or through
+// __go_pointer_text when String has a pointer receiver.
+func pointeeTextExpr(elem types.Type, value string) string {
+	if typeStringIsPointerOnly(elem) {
+		return value + ".__go_pointer_text()"
+	}
+	return "format!(\"{}\", " + value + ")"
 }
 
 func writeStringerDisplayBody(out *strings.Builder, typeName string, indent string) {
@@ -7097,7 +7179,14 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			writeNamedArrayPartialEq(out, typeSpec, rustTypeName)
 
 			// Add Display implementation for displayable scalar type definitions
-			if IsStringerImplType(typeSpec.Name.Name) {
+			pointerOnlyString := namedTypeStringIsPointerOnly(typeSpec.Name.Name)
+			if pointerOnlyString {
+				// Only *T prints through String: T prints its value
+				// (#467).
+				out.WriteString("\n")
+				writeGoPointerTextMethod(out, rustTypeGenerics{}, rustTypeName, typeSpec.Name.Name)
+			}
+			if IsStringerImplType(typeSpec.Name.Name) && !pointerOnlyString {
 				TrackImport("Display")
 				TrackImport("Formatter")
 

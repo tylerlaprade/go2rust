@@ -1,0 +1,78 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// A type whose String has a pointer receiver prints its value through its
+// Display, and a pointer to it through __go_pointer_text, which calls
+// String (#467, value_prints_without_pointer_string).
+func TestValueOfAPointerOnlyStringTypePrintsItsValue(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Item struct{ N int }
+
+func (i *Item) String() string { return fmt.Sprint("item", i.N) }
+
+func main() {
+	it := Item{5}
+	fmt.Println(it, &it)
+	var s fmt.Stringer = &it
+	fmt.Println(s, []*Item{&it})
+}
+`)
+	display := rust[strings.Index(rust, "impl std::fmt::Display for Item {"):]
+	display = display[:strings.Index(display, "\n}\n")]
+	if strings.Contains(display, ".string()") {
+		t.Fatalf("Item's Display calls String:\n%s", display)
+	}
+	for _, want := range []string{
+		"pub fn __go_pointer_text(&self) -> String {",
+		"Some(__value) => __value.__go_pointer_text()",
+		"fmt_Stringer::__go_from_text_cell(",
+		"format_slice_wrapped_text(&",
+		", Item::__go_pointer_text)",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}
+
+// A struct field holding a pointer whose method set has String prints
+// through it, from a copy of the pointee (#551,
+// pointer_field_prints_through_its_method).
+func TestPointerFieldWithAStringMethodPrintsThroughIt(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Meter struct{ N int }
+
+func (m Meter) String() string { return fmt.Sprintf("meter %d", m.N) }
+
+type Gauge struct{ L int }
+
+func (g *Gauge) String() string { return fmt.Sprintf("gauge %d", g.L) }
+
+type Node struct {
+	Next  *Meter
+	Level *Gauge
+}
+
+func main() {
+	fmt.Println(Node{Next: &Meter{4}, Level: &Gauge{2}})
+}
+`)
+	for _, want := range []string{
+		`match { let __pointee = (*self.next.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }`,
+		`match { let __pointee = (*self.level.borrow()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() }`,
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}

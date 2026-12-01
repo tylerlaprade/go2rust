@@ -45,13 +45,14 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 		if arm, ok := anyFormatScalarPointerArm(t); ok {
 			return arm, true
 		}
-		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeHasGoStringMethod(t.Elem()) {
-			// A pointer to a named slice, array or map with a
-			// value-receiver String method prints through the method, as
-			// the pointee does; fmt prints a nil one as <nil>, since the
-			// method cannot be called on it.
+		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeHasGoStringMethod(t) && !isConcreteGoErrorValue(t) {
+			// A pointer to a named slice, array or map with a String
+			// method prints through the method; fmt prints a nil one as
+			// <nil>, since the method cannot be called on it. A
+			// pointer-receiver String is the pointee's __go_pointer_text,
+			// as its Display prints its value (#467).
 			var expr strings.Builder
-			writeCopiedPointeeMatch(&expr, "v", `format!("{}", __pointee)`)
+			writeCopiedPointeeMatch(&expr, "v", pointeeTextExpr(t.Elem(), "__pointee"))
 			return anyFormatArm{expr: expr.String(), text: true}, true
 		}
 		if elemNamed, ok := types.Unalias(t.Elem()).(*types.Named); ok && anyFormatTypeIsLocalNamedCollection(elemNamed) && namedCollectionHasGeneratedDisplay(elemNamed) && !typeHasGoStringMethod(t) && !isConcreteGoErrorValue(t) {
@@ -71,8 +72,9 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			if typeHasGoStringMethod(t) || isConcreteGoErrorValue(t) {
 				// Go prints a pointer that has a String or Error method
 				// through that method, wherever the pointer sits. The
-				// pointee's Display calls the method.
-				writeCopiedPointeeMatch(&expr, "v", `format!("{}", __pointee)`)
+				// pointee's Display calls the method, or for a
+				// pointer-receiver String, its __go_pointer_text (#467).
+				writeCopiedPointeeMatch(&expr, "v", pointeeTextExpr(t.Elem(), "__pointee"))
 				return anyFormatArm{expr: expr.String(), text: true}, true
 			}
 			// go_format_any_pointer expands the pointee only when the

@@ -1,0 +1,7 @@
+&{head meter 4 gauge 2 fault 7 <nil>}
+{head meter 4 gauge 2 fault 7 <nil>}
+&{head meter 4 gauge 2 fault 7 <nil>}
+{Name:head Next:meter 4 Level:gauge 2 Err:fault 7 Raw:<nil>}
+{ <nil> <nil> <nil> <nil>}
+[{n <nil> gauge 3 <nil> <nil>}]
+true

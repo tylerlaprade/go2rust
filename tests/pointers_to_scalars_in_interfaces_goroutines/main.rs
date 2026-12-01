@@ -1198,9 +1198,17 @@ impl Default for code_ {
     }
 }
 
+impl code_ {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
+
 impl Display for code_ {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap())
     }
 }
 
@@ -1593,10 +1601,18 @@ impl Default for counter {
     }
 }
 
+impl counter {
+    pub fn __go_pointer_text(&self) -> String {
+        let mut __self = self.clone();
+        let __text = (*__self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
+
 impl Display for counter {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        let mut __self = self.clone();
-        write!(f, "{}", (*__self.string().lock().unwrap().as_ref().unwrap()))
+        write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap())
     }
 }
 
@@ -1989,9 +2005,17 @@ impl Default for label_ {
     }
 }
 
+impl label_ {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
+
 impl Display for label_ {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap())
     }
 }
 
@@ -2384,9 +2408,17 @@ impl Default for mark {
     }
 }
 
+impl mark {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
+
 impl Display for mark {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap())
     }
 }
 
@@ -3582,9 +3614,17 @@ impl Default for rank {
     }
 }
 
+impl rank {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
+
 impl Display for rank {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap())
     }
 }
 
@@ -4059,6 +4099,14 @@ impl Default for tagged {
         Self(Arc::new(Mutex::new(Some(Default::default()))))
     }
 }
+
+impl tagged {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
 
 impl Display for tagged {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {

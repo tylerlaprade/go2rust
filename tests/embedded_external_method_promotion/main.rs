@@ -965,9 +965,17 @@ impl Default for writer {
     }
 }
 
+impl writer {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
 impl std::fmt::Display for writer {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        let __go_fmt_0 = format!("{}", (*self.buffer.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
     }
 }
 

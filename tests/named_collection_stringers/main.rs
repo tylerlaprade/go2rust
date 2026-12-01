@@ -1761,7 +1761,7 @@ fn main() {
         // A pointer to one prints through String too, in an interface{}.
     let mut pt = t.clone();
     let mut z: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(pt.clone()) as Box<dyn Any>)));
-    println!("{} {}", format!("{}", match z.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", (*pt.borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", match z.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __pointer = pt.clone(); let v = &__pointer; match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }));
     { let new_val = (*{ let __base = { let __named_slice = (*pt.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.borrow(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push("c".to_string()); Rc::new(RefCell::new(Some(Tags(Rc::new(RefCell::new(Some(__values))))))) }.borrow().as_ref().unwrap()).clone(); *pt.borrow_mut() = Some(new_val); };
     println!("{}", format!("{}", match z.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 }

@@ -2148,7 +2148,7 @@ fn main() {
         // A pointer to one prints through String too, in an interface{}.
     let mut pt = t.clone();
     let mut z: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(pt.clone()) as Box<dyn Any + Send + Sync>)));
-    println!("{} {}", format!("{}", { let __text = match z.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", (*pt.lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", { let __text = match z.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __pointer = pt.clone(); let v = &__pointer; match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }));
     { let new_val = (*{ let __base = { let __named_slice = (*pt.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push("c".to_string()); Arc::new(Mutex::new(Some(Tags(Arc::new(Mutex::new(Some(__values))))))) }.lock().unwrap().as_ref().unwrap()).clone(); *pt.lock().unwrap() = Some(new_val); };
     println!("{}", format!("{}", { let __text = match z.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
 }

@@ -196,7 +196,7 @@ impl bundle {
 
 impl std::fmt::Display for bundle {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_fmt_0 = format!("{}", { let __guard = self.localpkg.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        let __go_fmt_0 = format!("{}", { match { let __pointee = (*self.localpkg.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } });
         write!(f, "{{{}}}", __go_fmt_0)
     }
 }

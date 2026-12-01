@@ -61,6 +61,15 @@ impl fmt_Stringer {
         let __into_any: %[11]s = %[3]s::new(move || Box::new(boxed.clone()) as %[10]s);
         Self { __go_id: __go_next_external_interface_id(), __go_value: %[3]s::new(cell), __go_text: Some(%[3]s::new(move || { let __pointee = (*text%[6]s).clone(); __pointee.as_ref().map(|__v| __v.to_string()).unwrap_or_default() })), __go_box: Some(__into_any) }
     }
+    /// A pointer whose element type's String has a pointer receiver, so
+    /// that the element's Display prints its value: the text is text of a
+    /// copy of the pointee (#467).
+    pub fn __go_from_text_cell<%[2]s + Clone>(cell: %[5]s, text: fn(&T) -> String) -> Self {
+        let text_cell = cell.clone();
+        let boxed = cell.clone();
+        let __into_any: %[11]s = %[3]s::new(move || Box::new(boxed.clone()) as %[10]s);
+        Self { __go_id: __go_next_external_interface_id(), __go_value: %[3]s::new(cell), __go_text: Some(%[3]s::new(move || { let __pointee = (*text_cell%[6]s).clone(); __pointee.as_ref().map(|__v| text(__v)).unwrap_or_default() })), __go_box: Some(__into_any) }
+    }
     /// The value as an interface{} holds it: the value of its own type, so
     /// an assertion to that type finds it.
     pub fn __go_into_any(&self) -> %[10]s {
@@ -145,8 +154,13 @@ func writeFmtStringerConversion(out *strings.Builder, arg ast.Expr) bool {
 		return false
 	}
 	constructor := "__go_from_display("
-	if _, isPointer := types.Unalias(sourceType).(*types.Pointer); isPointer {
+	textFn := ""
+	if ptr, isPointer := types.Unalias(sourceType).(*types.Pointer); isPointer {
 		constructor = "__go_from_display_cell("
+		if fn, ok := pointerOnlyStringTextFn(ptr); ok {
+			constructor = "__go_from_text_cell("
+			textFn = fn
+		}
 	}
 	out.WriteString(fmtStringerStubName)
 	out.WriteString("::")
@@ -160,8 +174,32 @@ func writeFmtStringerConversion(out *strings.Builder, arg ast.Expr) bool {
 	} else {
 		writeLocalConcreteStdlibInterfaceSource(out, arg)
 	}
+	if textFn != "" {
+		out.WriteString(", " + textFn)
+	}
 	out.WriteString(")")
 	return true
+}
+
+// pointerOnlyStringTextFn is the function that gives the text of a *T's
+// pointee when T's String has a pointer receiver: T::__go_pointer_text.
+func pointerOnlyStringTextFn(ptr *types.Pointer) (string, bool) {
+	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+	if !ok || !typeStringIsPointerOnly(named) {
+		return "", false
+	}
+	return goTypesNamedTypeToRust(named) + "::__go_pointer_text", true
+}
+
+// fmtStringerCellConstructor is the fmt_Stringer constructor, after ::, of
+// a pointer of type typ held in handle.
+func fmtStringerCellConstructor(typ types.Type, handle string) string {
+	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+		if fn, ok := pointerOnlyStringTextFn(ptr); ok {
+			return "__go_from_text_cell(" + handle + ", " + fn + ")"
+		}
+	}
+	return "__go_from_display_cell(" + handle + ")"
 }
 
 // fmtStringerCaseInterface returns fmt.Stringer's method set when a type
@@ -262,7 +300,7 @@ func writeFmtStringerFromAny(out *strings.Builder, anyVal string, iface *types.I
 		WriteWrapperPrefix(out)
 		out.WriteString(fmtStringerStubName)
 		if _, isPointer := types.Unalias(candidate.typ).(*types.Pointer); isPointer {
-			out.WriteString("::__go_from_display_cell(typed_val.clone())")
+			out.WriteString("::" + fmtStringerCellConstructor(candidate.typ, "typed_val.clone()"))
 		} else {
 			out.WriteString("::__go_from_display(typed_val.clone())")
 		}
@@ -307,7 +345,7 @@ func writeFmtStringerDowncastChain(out *strings.Builder, iface *types.Interface,
 		out.WriteString(">() { ")
 		constructor := "::__go_from_display(typed_val.clone())"
 		if _, isPointer := types.Unalias(candidate.typ).(*types.Pointer); isPointer {
-			constructor = "::__go_from_display_cell(typed_val.clone())"
+			constructor = "::" + fmtStringerCellConstructor(candidate.typ, "typed_val.clone()")
 		}
 		hit(fmtStringerStubName + constructor)
 		out.WriteString(" }")
