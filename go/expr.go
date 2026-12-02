@@ -5540,6 +5540,12 @@ func functionTypeAliasNameFromTypes(typ types.Type) (string, bool) {
 // handle is cloned; for other expressions the value is computed and cloned
 // out of its wrapper.
 func writeFunctionTypeAliasInnerValue(out *strings.Builder, arg ast.Expr) {
+	// Go copies the func value into the interface, so a later assignment
+	// to the variable or field doesn't change what the interface calls.
+	if funcValueExprIsStorage(arg) {
+		writeFuncValueFreshCell(out, arg)
+		return
+	}
 	if ident, ok := arg.(*ast.Ident); ok {
 		out.WriteString(RustIdentForUse(ident))
 		out.WriteString(".clone()")
@@ -19235,6 +19241,14 @@ func isTypedMethodValueSelector(sel *ast.SelectorExpr) bool {
 	return ok && selection.Kind() == types.MethodVal
 }
 
+// isMethodExpressionSelector reports whether sel is a method expression,
+// T.Method or (*T).Method, a function whose first parameter is the
+// receiver.
+func isMethodExpressionSelector(sel *ast.SelectorExpr) bool {
+	_, ok := methodExpressionSignature(sel)
+	return ok
+}
+
 func methodExpressionSignature(sel *ast.SelectorExpr) (*types.Signature, bool) {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil || sel == nil {
@@ -19615,6 +19629,21 @@ func methodExpressionReceiverPointeeRustType(sig *types.Signature) (string, bool
 
 func writeBorrowedMethodExpressionCall(out *strings.Builder, sel *ast.SelectorExpr, params *types.Tuple) {
 	needsMut := methodCallNeedsMutableReceiver(sel)
+	// Op.Apply with "type Op func(int) int": the receiver is the function's
+	// cell, which Op's methods are implemented for (#592).
+	if params.Len() > 0 && isDefinedFunctionType(params.At(0).Type()) {
+		out.WriteString("{ let __recv = __arg0.clone(); let __result = __recv.")
+		out.WriteString(rustMethodSelectorName(sel))
+		out.WriteString("(")
+		for i := 1; i < params.Len(); i++ {
+			if i > 1 {
+				out.WriteString(", ")
+			}
+			out.WriteString(fmt.Sprintf("__arg%d", i))
+		}
+		out.WriteString("); __result }")
+		return
+	}
 	// The result is bound before the block ends: a borrow of __recv in the
 	// block's last expression would outlive __recv (E0597).
 	if methodExpressionTakesReceiverHandle(sel) {
@@ -19834,7 +19863,31 @@ func writeMethodValueReceiverSnapshot(out *strings.Builder, expr ast.Expr) {
 		return
 	}
 	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
-		out.WriteString("self.clone()")
+		// The receiver as the method holds it now: its alias, once the
+		// method has assigned it.
+		name := currentReceiverRustName()
+		if typeInfo := GetTypeInfo(); typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(ident)) {
+			out.WriteString("{ let __func_value = ")
+			out.WriteString(name)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".clone(); ")
+			writeCellAround(out, "__func_value")
+			out.WriteString(" }")
+			return
+		}
+		out.WriteString(name)
+		out.WriteString(".clone()")
+		return
+	}
+	// The methods of "type Op func(int) int" are implemented for its cell,
+	// so the copy of the function the method value calls goes in a cell of
+	// its own (#592).
+	if typeInfo := GetTypeInfo(); typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(expr)) {
+		out.WriteString("{ let __func_value = ")
+		writeFuncValueOption(out, expr)
+		out.WriteString("; ")
+		writeCellAround(out, "__func_value")
+		out.WriteString(" }")
 		return
 	}
 	if writeOwnedExpressionValue(out, expr) {
@@ -27044,8 +27097,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		}
 	}
 
-	// Check if this is a method call (selector expression)
-	if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+	// Check if this is a method call (selector expression). R.Times(r, 3)
+	// calls a method expression, a function value, below.
+	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && !isMethodExpressionSelector(sel) {
 		RegisterExternalSelectorMethod(sel)
 
 		// First check if this is a package function call
@@ -27491,7 +27545,17 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				fieldType := typeInfo.GetType(fieldSel)
 				isBareSyncFieldMethodCall = isGoSyncNamedType(fieldType)
 			}
-			if isBareSyncFieldMethodCall && !isLocalSourceMappedSyncMutexFieldSelector(fieldSel) {
+			if typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(fieldSel)) {
+				// srv.handle.Serve(s) with "type Handler func(string)
+				// string": Handler's methods are implemented for the
+				// field's cell (#592), which is taken out first, so no
+				// guard on srv is held while the method runs: the
+				// handler can read srv again.
+				out.WriteString("{ let __recv = ")
+				TranspileExpressionContext(out, fieldSel, LValue)
+				out.WriteString(".clone(); let __result = __recv.")
+				closeReceiverBlock = true
+			} else if isBareSyncFieldMethodCall && !isLocalSourceMappedSyncMutexFieldSelector(fieldSel) {
 				// sync fields are bare helper types, not wrapped fields.
 				TranspileExpression(out, fieldSel.X)
 				out.WriteString(".")
@@ -27721,7 +27785,8 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			// Check if this variable has been renamed (captured in closure)
 			varName := RustIdentForUse(ident)
 			if isCurrentReceiverIdent(ident) {
-				varName = "self"
+				// The receiver's alias, when the method rebinds it.
+				varName = currentReceiverRustName()
 			}
 			if currentCaptureRenames != nil {
 				if renamed, exists := currentCaptureRenames[ident.Name]; exists {
@@ -27729,6 +27794,19 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				}
 			}
 			boxType := functionBoxTypeForCallTarget(ident)
+			if _, _, _, ok := singleMultiResultCallArgument(call); ok {
+				// f(pair()): the function value is read first, then
+				// pair's results are passed as f's arguments.
+				out.WriteString("{ let __f_opt: Option<")
+				out.WriteString(boxType)
+				out.WriteString("> = ")
+				out.WriteString(varName)
+				WriteBorrowMethod(out, false)
+				out.WriteString(".clone(); ")
+				writeBoundFuncCallWithExpandedMultiResultArg(out, call, boxType)
+				out.WriteString(" }")
+				return
+			}
 			if closureVariableCallShouldUseMultiline(call) {
 				indent := currentLineIndent(out)
 				out.WriteString("{\n")
@@ -27748,6 +27826,19 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 	} else if typeAssert, ok := call.Fun.(*ast.TypeAssertExpr); ok && typeAssertionEmitsBareFunctionValue(typeAssert) {
 		closureCallSuffix = writeFunctionTypeAssertionCallTarget(out, typeAssert)
 	} else if star, ok := unwrapParens(call.Fun).(*ast.StarExpr); ok && writeFunctionPointerDerefCallTarget(out, star) {
+		closureCallSuffix = " }"
+	} else if sel, ok := call.Fun.(*ast.SelectorExpr); ok && isMethodExpressionSelector(sel) {
+		// R.Times(r, 3) and (*R).Add(&r, 5) call the method expression's
+		// function, whose first parameter is the receiver (#593).
+		sig, _ := methodExpressionSignature(sel)
+		out.WriteString("{ let __f = ")
+		writeMethodExpressionValueBox(out, sel, sig)
+		out.WriteString("; ")
+		if writeBoundFuncCallWithExpandedMultiResultArg(out, call, "") {
+			out.WriteString(" }")
+			return
+		}
+		out.WriteString("(__f)")
 		closureCallSuffix = " }"
 	} else {
 		// Complex expression for the function (e.g., function returning a function)
@@ -28459,6 +28550,15 @@ func writeIdentFunctionCallWithExpandedMultiResultArg(out *strings.Builder, call
 	out.WriteString(rustFunctionNameForUse(ident.Name))
 	writeInferredCallTypeArgs(out, ident)
 	out.WriteString("(")
+	writeExpandedMultiResultArgs(out, inner, outerSig, results)
+	out.WriteString(") }")
+	return true
+}
+
+// writeExpandedMultiResultArgs writes the arguments a call passes from the
+// bound results of inner, its sole argument: one result per fixed
+// parameter, and the rest packed into the variadic parameter's slice.
+func writeExpandedMultiResultArgs(out *strings.Builder, inner *ast.CallExpr, outerSig *types.Signature, results *types.Tuple) {
 	params := outerSig.Params()
 	fixedCount := params.Len()
 	if outerSig.Variadic() {
@@ -28470,27 +28570,26 @@ func writeIdentFunctionCallWithExpandedMultiResultArg(out *strings.Builder, call
 		}
 		writeExpandedMultiResultArgSlot(out, inner, i, results.At(i).Type(), params.At(i).Type())
 	}
-	if outerSig.Variadic() {
-		if fixedCount > 0 {
+	if !outerSig.Variadic() {
+		return
+	}
+	if fixedCount > 0 {
+		out.WriteString(", ")
+	}
+	if fixedCount == results.Len() {
+		WriteWrappedNone(out)
+		return
+	}
+	WriteWrapperPrefix(out)
+	out.WriteString("vec![")
+	for i := fixedCount; i < results.Len(); i++ {
+		if i > fixedCount {
 			out.WriteString(", ")
 		}
-		if fixedCount == results.Len() {
-			WriteWrappedNone(out)
-		} else {
-			WriteWrapperPrefix(out)
-			out.WriteString("vec![")
-			for i := fixedCount; i < results.Len(); i++ {
-				if i > fixedCount {
-					out.WriteString(", ")
-				}
-				writeExpandedMultiResultScalarValue(out, inner, i)
-			}
-			out.WriteString("]")
-			WriteWrapperSuffix(out)
-		}
+		writeExpandedMultiResultScalarValue(out, inner, i)
 	}
-	out.WriteString(") }")
-	return true
+	out.WriteString("]")
+	WriteWrapperSuffix(out)
 }
 
 func singleMultiResultCallArgument(call *ast.CallExpr) (*ast.CallExpr, *types.Signature, *types.Signature, bool) {
@@ -28593,6 +28692,30 @@ func writeExpandedMultiResultArgBinding(out *strings.Builder, inner *ast.CallExp
 	out.WriteString("; ")
 }
 
+// writeBoundFuncCallWithExpandedMultiResultArg calls the function value the
+// block has bound to __f with the results of call's sole argument, a call
+// whose results __f's parameters take: R.Times(pair()) or f(pair()). When
+// unwrapAs names the function's type, the block has bound __f_opt instead,
+// the function value as read, which is unwrapped only once the results are
+// bound: Go evaluates the arguments before a call of a nil function panics.
+// It reports false, writing nothing, for any other call.
+func writeBoundFuncCallWithExpandedMultiResultArg(out *strings.Builder, call *ast.CallExpr, unwrapAs string) bool {
+	inner, outerSig, innerSig, ok := singleMultiResultCallArgument(call)
+	if !ok {
+		return false
+	}
+	writeExpandedMultiResultArgBinding(out, inner, innerSig.Results())
+	if unwrapAs != "" {
+		out.WriteString("let __f: ")
+		out.WriteString(unwrapAs)
+		out.WriteString(" = __f_opt.unwrap(); ")
+	}
+	out.WriteString("(__f)(")
+	writeExpandedMultiResultArgs(out, inner, outerSig, innerSig.Results())
+	out.WriteString(")")
+	return true
+}
+
 func multiResultScalarBoxesIntoEmptyInterface(result, expected types.Type) bool {
 	basic, ok := types.Unalias(result).(*types.Basic)
 	return ok && isEmptyInterfaceType(expected) &&
@@ -28629,6 +28752,44 @@ func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, 
 		out.WriteString("__value")
 		out.WriteString(rustErrorFromValueEnd())
 		out.WriteString(" }")
+		WriteWrapperSuffix(out)
+		return
+	}
+	// Any other result that is not an interface, passed for an
+	// interface{} parameter, is boxed, as any other argument would be.
+	if isEmptyInterfaceType(expected) && result != nil && !types.IsInterface(result) {
+		// The boxed value's type is printed, copied and compared through
+		// the registries every boxing fills.
+		RegisterAnyCloneType(result)
+		WriteWrapperPrefix(out)
+		out.WriteString("Box::new(")
+		if anyBoxedConcreteValueKeepsHandle(result) {
+			// A pointer, and every other value boxed as its handle, is
+			// boxed as the handle the call returned, so a nil pointer
+			// stays nil and a.(*R) finds it.
+			RegisterAnyEqType(result)
+			out.WriteString(slotName)
+			out.WriteString(".clone()")
+		} else if callResultIsBareScalar(inner, index) {
+			writeExpandedMultiResultScalarValue(out, inner, index)
+		} else if isDefinedCollectionType(result) || isAnySliceType(result) {
+			// A nil defined slice or map, or a nil []any, is its type's
+			// empty value, which the box holds as a typed nil. The read is
+			// a statement of its own, so its guard drops before the slot.
+			if isAnySliceType(result) {
+				NeedAnyClone()
+				RegisterAnySliceOfAnyPayload()
+			}
+			out.WriteString("{ let __value = (*" + slotName)
+			WriteBorrowMethod(out, false)
+			out.WriteString(").clone().unwrap_or_default(); __value }")
+		} else {
+			out.WriteString("{ let __value = (*" + slotName)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap()).clone(); __value }")
+		}
+		out.WriteString(") as ")
+		out.WriteString(rustAnyTraitObject())
 		WriteWrapperSuffix(out)
 		return
 	}
@@ -30407,6 +30568,30 @@ func methodValueReceiverPointeeRustType(sel *ast.SelectorExpr) (string, bool) {
 	return rustType, true
 }
 
+// isDefinedFunctionType reports whether typ is a defined type over a
+// function type, "type Op func(int) int", whose methods are implemented for
+// the cell its values are held in.
+func isDefinedFunctionType(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok {
+		return false
+	}
+	_, ok = named.Underlying().(*types.Signature)
+	return ok
+}
+
+// writeCellAround writes a new cell holding value, an Option.
+func writeCellAround(out *strings.Builder, value string) {
+	trackWrapperImports()
+	if NeedsConcurrentWrapper() {
+		out.WriteString("Arc::new(")
+		out.WriteString(GetInnerWrapperType())
+		out.WriteString("::new(" + value + "))")
+		return
+	}
+	out.WriteString("Rc::new(RefCell::new(" + value + "))")
+}
+
 // callArgsFirst holds, for a call being written with some arguments
 // evaluated first, the name each such argument is bound to and the Rust
 // the call would have passed for it.
@@ -30586,4 +30771,26 @@ func receiverInterfaceTraitName(ident *ast.Ident) (string, bool) {
 		return "", false
 	}
 	return transpiledNamedInterfaceTypeNameFromTypes(typ)
+}
+
+// isDefinedCollectionType reports whether typ is a defined slice or map
+// type, which the generated code holds as a newtype of its own.
+func isDefinedCollectionType(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok {
+		return false
+	}
+	switch named.Underlying().(type) {
+	case *types.Slice, *types.Map:
+		return true
+	default:
+		return false
+	}
+}
+
+// isAnySliceType reports whether typ is []any, which an interface holds as
+// the slice itself, not as its handle (anyBoxedConcreteValueKeepsHandle).
+func isAnySliceType(typ types.Type) bool {
+	slice, ok := types.Unalias(typ).(*types.Slice)
+	return ok && isEmptyInterfaceType(slice.Elem())
 }

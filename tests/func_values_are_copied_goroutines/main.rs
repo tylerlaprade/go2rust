@@ -1453,11 +1453,12 @@ pub trait OpMethods {
 
 impl OpMethods for Op {
     fn twice(&self, x: Arc<GoCell<Option<i64>>>) -> i64 {
+        let mut __self = { let __func_value = self.lock().unwrap().clone(); Arc::new(GoCell::new(__func_value)) };
         {
-            let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = self.lock().unwrap().as_ref().unwrap().clone();
+            let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = __self.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 Arc::new(GoCell::new(Some({ let __arg_value = {
-                    let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = self.lock().unwrap().as_ref().unwrap().clone();
+                    let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = __self.lock().unwrap().as_ref().unwrap().clone();
                     (__f)(
                         Arc::new(GoCell::new(Some({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
                     )

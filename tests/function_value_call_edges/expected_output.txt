@@ -1,0 +1,6 @@
+3 4
+11 12
+[7 8] 9
+recovered: true 2
+recovered: runtime error: integer divide by zero
+8 14

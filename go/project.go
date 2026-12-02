@@ -349,6 +349,18 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 		if typeInfo != nil {
 			normalizeProgramSyntax(typeInfo.info, astFiles)
 		}
+		// R.Times(r, 3) is written as r.Times(3), as the package loader
+		// writes it (method_expression_calls.go).
+		if err == nil && typeInfo != nil {
+			if undo, ok := rewriteMethodExpressionCalls(typeInfo.info, astFiles); ok {
+				if rewrittenInfo, rewrittenErr := NewTypeInfo(astFiles, fileSet); rewrittenErr == nil && rewrittenInfo != nil {
+					typeInfo = rewrittenInfo
+				} else {
+					reportMethodExpressionRewriteError(rewrittenErr)
+					undo()
+				}
+			}
+		}
 		// Each %#v is written by a helper in Go.
 		if err == nil && typeInfo != nil {
 			if rewritten, rewrittenInfo, ok := rewriteGoSyntaxVerbs("", astFiles, fileSet, typeInfo.info, typeInfo.pkg, nil); ok {

@@ -490,12 +490,19 @@ func writeFuncValueFreshCellFromStorage(out *strings.Builder, expr ast.Expr, exp
 // so that the cell is free while the function runs (which may assign the
 // variable it was called through), and leaves "(__f)" for the arguments.
 func writeFuncValueCallTarget(out *strings.Builder, holder string, funcType string) {
+	writeFuncValueBinding(out, holder, funcType)
+	out.WriteString("(__f)")
+}
+
+// writeFuncValueBinding binds the function value held in holder's cell to
+// __f.
+func writeFuncValueBinding(out *strings.Builder, holder string, funcType string) {
 	out.WriteString("let __f: ")
 	out.WriteString(funcType)
 	out.WriteString(" = ")
 	out.WriteString(holder)
 	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap().clone(); (__f)")
+	out.WriteString(".as_ref().unwrap().clone(); ")
 }
 
 // writeFuncValueCallTargetLines is writeFuncValueCallTarget over two lines,

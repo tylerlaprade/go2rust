@@ -255,6 +255,19 @@ func currentReceiverIsStructValue() bool {
 	return typeNeedsGoValueClone(typ)
 }
 
+// currentReceiverIsFunctionValue reports whether the current method has a
+// value receiver of a defined function type, whose methods take its cell.
+func currentReceiverIsFunctionValue() bool {
+	if currentReceiverObject == nil {
+		return false
+	}
+	typ := currentReceiverObject.Type()
+	if _, isPointer := types.Unalias(typ).(*types.Pointer); isPointer {
+		return false
+	}
+	return isDefinedFunctionType(typ)
+}
+
 // writeValueOfVariableAsGoCopy writes the value of expr for an assignment
 // when expr is a variable whose Go copy is not Clone, and reports whether it
 // did. The ordinary read of a variable ends in Clone, which for a struct is a

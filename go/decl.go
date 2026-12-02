@@ -9967,13 +9967,21 @@ func writeFunctionTypeAliasMethodSignature(out *strings.Builder, fn *ast.FuncDec
 	out.WriteString("    fn ")
 	out.WriteString(rustMethodName(fn))
 	out.WriteString("(&self")
+	// The parameters are written as the impl writes them, a pointer to a
+	// slice element as a GoPtr included, so the two signatures agree.
 	if fn.Type.Params != nil {
+		paramIndex := 0
 		for _, field := range fn.Type.Params.List {
+			if len(field.Names) == 0 {
+				out.WriteString(", ")
+				writeFuncDeclParam(out, fn, paramIndex, fmt.Sprintf("__arg%d", paramIndex), field.Type, false)
+				paramIndex++
+				continue
+			}
 			for _, name := range field.Names {
 				out.WriteString(", ")
-				out.WriteString(RustLocalIdent(name.Name))
-				out.WriteString(": ")
-				out.WriteString(GoTypeToRustParam(field.Type))
+				writeFuncDeclParam(out, fn, paramIndex, name.Name, field.Type, false)
+				paramIndex++
 			}
 		}
 	}
@@ -10517,6 +10525,13 @@ func methodValueReceiverNeedsLocalAlias(fn *ast.FuncDecl) bool {
 	}
 	if _, isPointer := fn.Recv.List[0].Type.(*ast.StarExpr); isPointer {
 		return false
+	}
+	// A defined function type's method takes the caller's cell; its value
+	// receiver is a copy of the function taken at the call, which a
+	// callback that assigns the caller's variable while the method runs
+	// leaves as it was.
+	if typeInfo := GetTypeInfo(); typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(fn.Recv.List[0].Type)) {
+		return true
 	}
 	return methodMutatesReceiver(fn, receiverNameForMethod(fn))
 }
@@ -11517,6 +11532,15 @@ func transpileMethodImplWithVisibility(out *strings.Builder, fn *ast.FuncDecl, a
 			} else if currentReceiverIsStructValue() {
 				// A value receiver is the method's own copy of the struct.
 				out.WriteString("self" + goStructValueCopyCall)
+			} else if currentReceiverIsFunctionValue() {
+				// A defined function type's methods take its cell; a value
+				// receiver is a cell of its own, holding the function, so
+				// assigning it leaves the caller's alone.
+				out.WriteString("{ let __func_value = self")
+				WriteBorrowMethod(out, false)
+				out.WriteString(".clone(); ")
+				writeCellAround(out, "__func_value")
+				out.WriteString(" }")
 			} else {
 				out.WriteString("self.clone()")
 			}

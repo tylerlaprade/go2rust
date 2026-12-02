@@ -1,0 +1,11 @@
+[package]
+name = "expanded_results_into_any_parameters"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "expanded_results_into_any_parameters"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

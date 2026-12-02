@@ -2312,6 +2312,10 @@ run_xfail_test() {
     run_test "tests/exec_look_path_success_goroutines"
 }
 
+@test "expanded_results_into_any_parameters" {
+    run_test "tests/expanded_results_into_any_parameters"
+}
+
 @test "expression_parser" {
     run_test "tests/expression_parser"
 }
@@ -2580,6 +2584,14 @@ run_xfail_test() {
     run_test "tests/func_type_alias_implements_interface"
 }
 
+@test "func_type_method_values" {
+    run_test "tests/func_type_method_values"
+}
+
+@test "func_type_method_values_goroutines" {
+    run_test "tests/func_type_method_values_goroutines"
+}
+
 @test "func_value_argument_reassigned_by_callee" {
     run_test "tests/func_value_argument_reassigned_by_callee"
 }
@@ -2640,6 +2652,10 @@ run_xfail_test() {
     run_test "tests/function_map_literal"
 }
 
+@test "function_receiver_returned_as_interface" {
+    run_test "tests/function_receiver_returned_as_interface"
+}
+
 @test "function_return_assignment" {
     run_test "tests/function_return_assignment"
 }
@@ -2656,8 +2672,20 @@ run_xfail_test() {
     run_test "tests/function_type_pointer_return"
 }
 
+@test "function_type_value_receiver_is_a_copy" {
+    run_test "tests/function_type_value_receiver_is_a_copy"
+}
+
+@test "function_type_value_receiver_is_a_copy_goroutines" {
+    run_test "tests/function_type_value_receiver_is_a_copy_goroutines"
+}
+
 @test "function_types" {
     run_test "tests/function_types"
+}
+
+@test "function_value_call_edges" {
+    run_test "tests/function_value_call_edges"
 }
 
 @test "function_value_parameter_method_argument" {
@@ -3786,6 +3814,22 @@ run_xfail_test() {
 
 @test "method_closure_receiver_capture" {
     run_test "tests/method_closure_receiver_capture"
+}
+
+@test "method_expression_arguments_change_receiver" {
+    run_test "tests/method_expression_arguments_change_receiver"
+}
+
+@test "method_expression_arguments_change_receiver_goroutines" {
+    run_test "tests/method_expression_arguments_change_receiver_goroutines"
+}
+
+@test "method_expression_calls" {
+    run_test "tests/method_expression_calls"
+}
+
+@test "method_expression_calls_goroutines" {
+    run_test "tests/method_expression_calls_goroutines"
 }
 
 @test "method_expressions_and_anonymous_struct_equality" {
@@ -7238,6 +7282,10 @@ run_xfail_test() {
 
 @test "XFAIL: invalid_utf8_strings_trim_space_goroutines" {
     run_xfail_test "tests/XFAIL/invalid_utf8_strings_trim_space_goroutines"
+}
+
+@test "XFAIL: method_expression_type_operand_init_order" {
+    run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
 }
 
 @test "XFAIL: named_complex_arithmetic" {

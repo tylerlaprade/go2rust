@@ -1048,7 +1048,8 @@ pub trait FMethods {
 
 impl FMethods for F {
     fn run(&self) -> Rc<RefCell<Option<String>>> {
-        { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = self.borrow().as_ref().unwrap().clone(); (__f)() }
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = __self.borrow().as_ref().unwrap().clone(); (__f)() }
     }
 }
 

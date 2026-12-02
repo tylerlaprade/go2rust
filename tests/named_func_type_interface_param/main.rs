@@ -764,7 +764,8 @@ pub trait inspectorMethods {
 
 impl inspectorMethods for inspector {
     fn visit(&self, n: Rc<RefCell<Option<Box<dyn Node>>>>) -> bool {
-        { let __f: Rc<dyn Fn(Rc<RefCell<Option<Box<dyn Node>>>>) -> bool> = self.borrow().as_ref().unwrap().clone(); (__f)(n.clone()) }
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        { let __f: Rc<dyn Fn(Rc<RefCell<Option<Box<dyn Node>>>>) -> bool> = __self.borrow().as_ref().unwrap().clone(); (__f)(n.clone()) }
     }
 }
 
