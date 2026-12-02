@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -128,8 +128,8 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut errstr = Arc::new(Mutex::new(Some("no such directory   /tmp/missing\n".to_string())));
-    let mut marker = Arc::new(Mutex::new(Some("no such directory".to_string())));
-    let mut abspath = strings::trim_space(Arc::new(Mutex::new(Some({ let __s = &((*errstr.lock().unwrap().as_ref().unwrap()).clone()); let __low = ({ let __tmp_x = (strings::index(Arc::new(Mutex::new(Some({ let __arg_holder = errstr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some({ let __arg_holder = marker.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))) as i64); let __tmp_y = (({ let __len = (*marker.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); __tmp_x + __tmp_y }) as usize; __s[__low..].to_string() }))));
+    let mut errstr = Arc::new(GoCell::new(Some("no such directory   /tmp/missing\n".to_string())));
+    let mut marker = Arc::new(GoCell::new(Some("no such directory".to_string())));
+    let mut abspath = strings::trim_space(Arc::new(GoCell::new(Some({ let __s = &((*errstr.lock().unwrap().as_ref().unwrap()).clone()); let __low = ({ let __tmp_x = (strings::index(Arc::new(GoCell::new(Some({ let __arg_holder = errstr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = marker.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))) as i64); let __tmp_y = (({ let __len = (*marker.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); __tmp_x + __tmp_y }) as usize; __s[__low..].to_string() }))));
     println!("{}", format!("{}", { let __v = (*abspath.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }

@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
@@ -243,7 +243,7 @@ impl<T: 'static> GoSlice<T> {
     }
 
     /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
-    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<GoCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
         let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
             Some(__array) => __array.as_mut_ptr(),
             None => panic!("runtime error: invalid memory address or nil pointer dereference"),
@@ -475,7 +475,7 @@ impl<T> GoSliceHeader<T> for std::rc::Rc<std::cell::RefCell<Option<GoSlice<T>>>>
     }
 }
 
-impl<T> GoSliceHeader<T> for std::sync::Arc<std::sync::Mutex<Option<GoSlice<T>>>> {
+impl<T> GoSliceHeader<T> for std::sync::Arc<GoCell<Option<GoSlice<T>>>> {
     fn go_slice_header(&self) -> Option<GoSlice<T>> {
         self.lock().unwrap().clone()
     }
@@ -680,7 +680,131 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+/// The cell a Go variable, field or pointee is held in: std's Mutex, except
+/// that a lock is never poisoned, and that a goroutine that locks a cell it
+/// already holds, or waits on Go's synchronization while it holds one,
+/// panics with the reason instead of waiting forever.
+pub struct GoCell<T> {
+    inner: std::sync::Mutex<T>,
+}
+
+/// A held GoCell. Dropping it releases the cell.
+pub struct GoCellGuard<'a, T> {
+    guard: std::sync::MutexGuard<'a, T>,
+    addr: usize,
+}
+
+thread_local! {
+    static GO_CELLS_HELD: std::cell::RefCell<std::vec::Vec<usize>> = const { std::cell::RefCell::new(std::vec::Vec::new()) };
+}
+
+impl<T> GoCell<T> {
+    pub const fn new(value: T) -> Self {
+        GoCell { inner: std::sync::Mutex::new(value) }
+    }
+
+    fn go_addr(&self) -> usize {
+        self as *const Self as *const () as usize
+    }
+
+    pub fn lock(&self) -> std::sync::LockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        GO_CELLS_HELD.with(|__held| {
+            if __held.borrow().contains(&__addr) {
+                panic!("go2rust: a goroutine locked a variable's cell it already holds, which would wait forever; this is a translator bug (docs/core_model.md){}", go_cell_trace());
+            }
+        });
+        let __guard = self.inner.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner());
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn try_lock(&self) -> std::sync::TryLockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        if GO_CELLS_HELD.with(|__held| __held.borrow().contains(&__addr)) {
+            return Err(std::sync::TryLockError::WouldBlock);
+        }
+        let __guard = match self.inner.try_lock() {
+            Ok(__guard) => __guard,
+            Err(std::sync::TryLockError::Poisoned(__poisoned)) => __poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(std::sync::TryLockError::WouldBlock),
+        };
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn into_inner(self) -> std::sync::LockResult<T> {
+        Ok(self.inner.into_inner().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+
+    pub fn get_mut(&mut self) -> std::sync::LockResult<&mut T> {
+        Ok(self.inner.get_mut().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+}
+
+impl<T: Default> Default for GoCell<T> {
+    fn default() -> Self {
+        GoCell::new(T::default())
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for GoCell<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.inner, f)
+    }
+}
+
+impl<'a, T> std::ops::Deref for GoCellGuard<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.guard
+    }
+}
+
+impl<'a, T> std::ops::DerefMut for GoCellGuard<'a, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.guard
+    }
+}
+
+impl<'a, T> Drop for GoCellGuard<'a, T> {
+    fn drop(&mut self) {
+        let __addr = self.addr;
+        GO_CELLS_HELD.with(|__held| {
+            let mut __cells = __held.borrow_mut();
+            if let Some(__i) = __cells.iter().rposition(|__held_addr| *__held_addr == __addr) {
+                __cells.remove(__i);
+            }
+        });
+    }
+}
+
+impl<'a, T: std::fmt::Debug> std::fmt::Debug for GoCellGuard<'a, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&*self.guard, f)
+    }
+}
+
+/// With GO2RUST_CELL_TRACE set, a cell report carries the stack, to find
+/// the generated code that held the cell.
+fn go_cell_trace() -> String {
+    if std::env::var_os("GO2RUST_CELL_TRACE").is_some() {
+        format!("\n{}", std::backtrace::Backtrace::force_capture())
+    } else {
+        String::new()
+    }
+}
+
+/// Called where a goroutine is about to wait on Go's synchronization. A
+/// cell it held would stay locked for as long as it waits, and the goroutine
+/// it waits for may need that cell first.
+pub fn go_cell_check_none_held(__waiting_on: &str) {
+    let __held = GO_CELLS_HELD.with(|__held| __held.borrow().len());
+    if __held > 0 {
+        panic!("go2rust: a goroutine waits on {} while it holds a variable's cell, which can wait forever; this is a translator bug (docs/core_model.md){}", __waiting_on, go_cell_trace());
+    }
+}
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -702,9 +826,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -845,7 +969,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -1007,6 +1131,7 @@ impl<T> GoChannel<T> {
     }
 
     fn send(&self, val: T) {
+        go_cell_check_none_held("a channel send");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -1087,6 +1212,7 @@ impl<T> GoChannel<T> {
     }
 
     fn recv(&self) -> Option<T> {
+        go_cell_check_none_held("a channel receive");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -1305,14 +1431,14 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 
 #[derive(Debug, Clone)]
 pub struct Vec_ {
-    pub x: Arc<Mutex<Option<i64>>>,
-    pub y: Arc<Mutex<Option<i64>>>,
+    pub x: Arc<GoCell<Option<i64>>>,
+    pub y: Arc<GoCell<Option<i64>>>,
 }
 
 impl Vec_ {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.x.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_0_1 = { let __guard = self.y.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.x.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_0_1 = { let __guard = self.y.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             x: __go_clone_0_0,
             y: __go_clone_0_1,
@@ -1323,8 +1449,8 @@ impl Vec_ {
 
 impl Default for Vec_ {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0)));
-        let __go_default_0_1 = Arc::new(Mutex::new(Some(0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
+        let __go_default_0_1 = Arc::new(GoCell::new(Some(0)));
         Self {
             x: __go_default_0_0,
             y: __go_default_0_1,
@@ -1365,14 +1491,14 @@ impl Clone for Box<dyn Shape + Send + Sync> {
 
 #[derive(Debug, Clone)]
 pub struct Grid {
-    pub cells: Arc<Mutex<Option<[Vec_; 2]>>>,
-    pub name: Arc<Mutex<Option<String>>>,
+    pub cells: Arc<GoCell<Option<[Vec_; 2]>>>,
+    pub name: Arc<GoCell<Option<String>>>,
 }
 
 impl Grid {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.cells.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.each_ref().map(|__go_elem| __go_elem.__go_value_clone())))) };
-        let __go_clone_1_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.cells.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.each_ref().map(|__go_elem| __go_elem.__go_value_clone())))) };
+        let __go_clone_1_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             cells: __go_clone_0_0,
             name: __go_clone_1_0,
@@ -1383,8 +1509,8 @@ impl Grid {
 
 impl Default for Grid {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             cells: __go_default_0_0,
             name: __go_default_1_0,
@@ -1402,7 +1528,7 @@ impl std::fmt::Display for Grid {
 
 
 impl Vec_ {
-    pub fn scale(&mut self, k: Arc<Mutex<Option<i64>>>) {
+    pub fn scale(&mut self, k: Arc<GoCell<Option<i64>>>) {
         { let __target = self.x.clone(); let __rhs = (*k.lock().unwrap().as_ref().unwrap()); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
         { let __target = self.y.clone(); let __rhs = (*k.lock().unwrap().as_ref().unwrap()); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
     }
@@ -1432,7 +1558,7 @@ impl Shape for Vec_ {
 }
 
 #[derive(Clone)]
-pub struct Vec_Ptr(pub Arc<Mutex<Option<Vec_>>>);
+pub struct Vec_Ptr(pub Arc<GoCell<Option<Vec_>>>);
 
 impl std::fmt::Display for Vec_Ptr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -1471,7 +1597,7 @@ fn main() {
     let mut started = GoChannel::<String>::new_buffered(1 as usize);
     let started_thread = started.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        started_thread.send("started".to_string());;;
+        { let __send_chan = &started_thread; let __send_value = "started".to_string(); __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -1479,8 +1605,8 @@ fn main() {
     }
     });
     println!("{}", format!("{}", started.recv().unwrap_or_default()));
-    let mut a: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(Vec_ { x: Arc::new(Mutex::new(Some(2))), y: Arc::new(Mutex::new(Some(3))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
-    let mut v1 = Arc::new(Mutex::new(Some(({
+    let mut a: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(Vec_ { x: Arc::new(GoCell::new(Some(2))), y: Arc::new(GoCell::new(Some(3))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
+    let mut v1 = Arc::new(GoCell::new(Some(({
         let val = a.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
@@ -1489,18 +1615,18 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.Vec")
         }
     }))));
-    { let __recv = v1.clone(); let __recv_ptr: *mut Vec_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Vec_ }; let __result = unsafe { &mut *__recv_ptr }.scale(Arc::new(Mutex::new(Some(2)))); __result };
+    { let __recv = v1.clone(); let __recv_ptr: *mut Vec_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Vec_ }; let __result = unsafe { &mut *__recv_ptr }.scale(Arc::new(GoCell::new(Some(2)))); __result };
     let (mut v2, _) = ({
         let val = a.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<Vec_>() {
-                (Arc::new(Mutex::new(Some(typed_val.__go_value_clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.__go_value_clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(Default::default()))), false)
+                (Arc::new(GoCell::new(Some(Default::default()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(Default::default()))), false)
+            (Arc::new(GoCell::new(Some(Default::default()))), false)
         }
     });
     { let new_val = 100; *(*v2.lock().unwrap().as_ref().unwrap()).x.lock().unwrap() = Some(new_val); };
@@ -1516,7 +1642,7 @@ fn main() {
         __any
     });
     if _ts_val.and_then(|__v| __v.downcast_ref::<Vec_>()).is_some() {
-        let v3 = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Vec_>()).unwrap().__go_value_clone())));
+        let v3 = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Vec_>()).unwrap().__go_value_clone())));
         std::mem::drop(_ts_guard);
         { let new_val = 50; *(*v3.lock().unwrap().as_ref().unwrap()).y.lock().unwrap() = Some(new_val); };;
         println!("{} {}", format!("{}", "case".to_string()), format!("{}", { let __v = (*v3.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));;
@@ -1528,8 +1654,8 @@ fn main() {
     }
     println!("{} {} {}", format!("{}", { let __text = match a.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*v1.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*v2.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
 
-    let mut s: Arc<Mutex<Option<Box<dyn Shape + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(Vec_ { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(1))), ..Default::default() }) as Box<dyn Shape + Send + Sync>)));
-    let mut r = Arc::new(Mutex::new(Some(({
+    let mut s: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(Vec_ { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(1))), ..Default::default() }) as Box<dyn Shape + Send + Sync>)));
+    let mut r = Arc::new(GoCell::new(Some(({
         let val = s.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
@@ -1542,18 +1668,18 @@ fn main() {
             panic!("type assertion on nil interface")
         }
     }))));
-    { let __recv = r.clone(); let __recv_ptr: *mut Vec_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Vec_ }; let __result = unsafe { &mut *__recv_ptr }.scale(Arc::new(Mutex::new(Some(9)))); __result };
+    { let __recv = r.clone(); let __recv_ptr: *mut Vec_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Vec_ }; let __result = unsafe { &mut *__recv_ptr }.scale(Arc::new(GoCell::new(Some(9)))); __result };
     let (mut r2, mut ok) = ({
         let val = s.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = <dyn Shape + Send + Sync>::__go_as_any(any_val.as_ref()).downcast_ref::<Vec_>() {
-            (Arc::new(Mutex::new(Some(typed_val.__go_value_clone()))), true)
+            (Arc::new(GoCell::new(Some(typed_val.__go_value_clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(Default::default()))), false)
+                (Arc::new(GoCell::new(Some(Default::default()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(Default::default()))), false)
+            (Arc::new(GoCell::new(Some(Default::default()))), false)
         }
     });
     { let new_val = 7; *(*r2.lock().unwrap().as_ref().unwrap()).x.lock().unwrap() = Some(new_val); };
@@ -1572,7 +1698,7 @@ fn main() {
         }
     });
     if _ts_val.and_then(|__v| __v.downcast_ref::<Vec_>()).is_some() {
-        let r3 = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Vec_>()).unwrap().__go_value_clone())));
+        let r3 = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Vec_>()).unwrap().__go_value_clone())));
         { let new_val = 8; *(*r3.lock().unwrap().as_ref().unwrap()).y.lock().unwrap() = Some(new_val); };;
         println!("{} {}", format!("{}", "case".to_string()), format!("{}", { let __v = (*r3.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));;
     } else {
@@ -1582,8 +1708,8 @@ fn main() {
     }
     { let __go_print_arg_1 = (*s.lock().unwrap().as_ref().unwrap()).area(); let __go_print_value = println!("{} {} {} {} {}", format!("{}", match s.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*r2.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", ok), format!("{}", __go_print_arg_1)); __go_print_value };
 
-    let mut g: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(Grid { name: Arc::new(Mutex::new(Some("g".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
-    let mut gc = Arc::new(Mutex::new(Some(({
+    let mut g: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(Grid { name: Arc::new(GoCell::new(Some("g".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
+    let mut gc = Arc::new(GoCell::new(Some(({
         let val = g.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
@@ -1596,16 +1722,16 @@ fn main() {
     { let new_val = "copy".to_string(); *(*gc.lock().unwrap().as_ref().unwrap()).name.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", { let __text = match g.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*gc.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
 
-    let mut items = Arc::new(Mutex::new(Some(vec![Box::new(Vec_ { x: Arc::new(Mutex::new(Some(5))), y: Arc::new(Mutex::new(Some(5))), ..Default::default() }) as Box<dyn Any + Send + Sync>, Box::new("x".to_string()) as Box<dyn Any + Send + Sync>])));
+    let mut items = Arc::new(GoCell::new(Some(vec![Box::new(Vec_ { x: Arc::new(GoCell::new(Some(5))), y: Arc::new(GoCell::new(Some(5))), ..Default::default() }) as Box<dyn Any + Send + Sync>, Box::new("x".to_string()) as Box<dyn Any + Send + Sync>])));
     let (mut iv, mut ok) = ({
         let __idx = (0) as usize;
         let __seq_holder = items.clone();
         let __seq_guard = __seq_holder.lock().unwrap();
         let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
         if let Some(typed_val) = any_val.downcast_ref::<Vec_>() {
-            (Arc::new(Mutex::new(Some(typed_val.__go_value_clone()))), true)
+            (Arc::new(GoCell::new(Some(typed_val.__go_value_clone()))), true)
         } else {
-            (Arc::new(Mutex::new(Some(Default::default()))), false)
+            (Arc::new(GoCell::new(Some(Default::default()))), false)
         }
     });
     if !ok {
@@ -1613,5 +1739,5 @@ fn main() {
         return;
     }
     { let new_val = 0; *(*iv.lock().unwrap().as_ref().unwrap()).x.lock().unwrap() = Some(new_val); };
-    println!("{} {} {}", format!("{}", { let __text = match (Arc::new(Mutex::new(Some({ let __idx = (0) as usize; let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) })))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match (Arc::new(Mutex::new(Some({ let __idx = (1) as usize; let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) })))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*iv.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
+    println!("{} {} {}", format!("{}", { let __text = match (Arc::new(GoCell::new(Some({ let __idx = (0) as usize; let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) })))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match (Arc::new(GoCell::new(Some({ let __idx = (1) as usize; let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) })))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*iv.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
 }

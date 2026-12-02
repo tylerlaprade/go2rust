@@ -1447,7 +1447,7 @@ pub fn parse_stamp(s: Rc<RefCell<Option<String>>>) -> (Rc<RefCell<Option<Stamp>>
 
 /// A case clause declares a variable of an outer one's name.
 pub fn split(t: Rc<RefCell<Option<Stamp>>>, d: Rc<RefCell<Option<Duration_>>>) -> (u64, i64) {
-    let mut sec = (*t.borrow().as_ref().unwrap()).sec();
+    let mut sec = { let __recv = t.clone(); let __recv_ptr: *const Stamp = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Stamp }; let __result = unsafe { &*__recv_ptr }.sec(); __result };
     if (*d.borrow().as_ref().unwrap()) < Duration_(Rc::new(RefCell::new(Some(SECOND as i64)))) && Duration_(Rc::new(RefCell::new(Some(SECOND as i64)))) % ({ let __bin_d = (*d.borrow().as_ref().unwrap()).clone(); __bin_d.clone() + __bin_d }) == Duration_(Rc::new(RefCell::new(Some(0 as i64)))) {
             return (0, sec);
         } else {

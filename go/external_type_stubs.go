@@ -849,7 +849,7 @@ func canonicalPackageExternalStubRustType(rustType string) string {
 	if !usePackageExternalStubs() || !NeedsConcurrentWrapper() {
 		return rustType
 	}
-	return strings.ReplaceAll(rustType, "StdMutex", "Mutex")
+	return strings.ReplaceAll(rustType, "StdMutex", GetInnerWrapperTypeForConcurrent())
 }
 
 func ensureExternalPackageStub(pkgName string) *externalPackageStub {
@@ -1205,7 +1205,7 @@ func WriteSharedStdlibStubCrate(workDir string, states []*PackageState, packageM
 	stubCode := hoistAndDedupeUseLines(strings.Join(parts, "\n"))
 
 	libPath := filepath.Join(outputDir, "lib.rs")
-	if err := os.WriteFile(libPath, []byte(stubCode), 0644); err != nil {
+	if err := os.WriteFile(libPath, []byte(cellSpellingForMode(stubCode)), 0644); err != nil {
 		return fmt.Errorf("failed to write shared stdlib stub lib.rs: %v", err)
 	}
 
@@ -1546,7 +1546,9 @@ func mergeExternalPackageStubs(dst map[string]*externalPackageStub, src map[stri
 
 func GenerateExternalStubModuleImports() string {
 	var out strings.Builder
-	if NeedsConcurrentWrapper() {
+	if NeedsConcurrentWrapper() && goCellModeEnabled() {
+		out.WriteString("use std::sync::{Arc};\n")
+	} else if NeedsConcurrentWrapper() {
 		out.WriteString("use std::sync::{Arc, Mutex};\n")
 	} else {
 		out.WriteString("use std::cell::{RefCell};\n")
@@ -1801,7 +1803,7 @@ func writeJsonDecoderStub(out *strings.Builder) {
 pub struct json_Decoder {
     values: std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
     index: std::sync::Arc<std::sync::Mutex<usize>>,
-    error: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    error: std::sync::Arc<GoCell<Option<String>>>,
 }
 
 impl Default for json_Decoder {
@@ -1809,7 +1811,7 @@ impl Default for json_Decoder {
         Self {
             values: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
             index: std::sync::Arc::new(std::sync::Mutex::new(0)),
-            error: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            error: std::sync::Arc::new(GoCell::new(None)),
         }
     }
 }
@@ -2254,13 +2256,13 @@ func writeAtomicValueStub(out *strings.Builder) {
 	newHandleOf := "std::rc::Rc::new(std::cell::RefCell::new(Some(value)))"
 	newSlotOf := "std::rc::Rc::new(std::cell::RefCell::new(stored))"
 	if NeedsConcurrentWrapper() {
-		newSlotOf = "std::sync::Arc::new(std::sync::Mutex::new(stored))"
+		newSlotOf = "std::sync::Arc::new(GoCell::new(stored))"
 		anyBound, anyObject = "std::any::Any + Send + Sync", "dyn std::any::Any + Send + Sync"
-		newHandleOf = "std::sync::Arc::new(std::sync::Mutex::new(Some(value)))"
-		handle = "std::sync::Arc<std::sync::Mutex<Option<Box<dyn std::any::Any + Send + Sync>>>>"
-		slot = "std::sync::Arc<std::sync::Mutex<Option<" + handle + ">>>"
-		newHandle = "std::sync::Arc::new(std::sync::Mutex::new(None))"
-		newSlot = "std::sync::Arc::new(std::sync::Mutex::new(None))"
+		newHandleOf = "std::sync::Arc::new(GoCell::new(Some(value)))"
+		handle = "std::sync::Arc<GoCell<Option<Box<dyn std::any::Any + Send + Sync>>>>"
+		slot = "std::sync::Arc<GoCell<Option<" + handle + ">>>"
+		newHandle = "std::sync::Arc::new(GoCell::new(None))"
+		newSlot = "std::sync::Arc::new(GoCell::new(None))"
 		read, write = ".lock().unwrap()", ".lock().unwrap()"
 		ptrEq = "std::sync::Arc::ptr_eq"
 	}
@@ -2460,7 +2462,7 @@ fn __go_atomic_i32_arg<T: 'static>(arg: &T) -> i32 {
         *v as i32
     } else if let Some(v) = any.downcast_ref::<isize>() {
         *v as i32
-    } else if let Some(v) = any.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<i32>>>>() {
+    } else if let Some(v) = any.downcast_ref::<std::sync::Arc<GoCell<Option<i32>>>>() {
         v.lock().unwrap().as_ref().copied().unwrap_or_default()
     } else if let Some(v) = any.downcast_ref::<std::rc::Rc<std::cell::RefCell<Option<i32>>>>() {
         v.borrow().as_ref().copied().unwrap_or_default()
@@ -2537,7 +2539,7 @@ fn __go_atomic_u64_arg<T: 'static>(arg: &T) -> u64 {
         *v as u64
     } else if let Some(v) = any.downcast_ref::<i64>() {
         *v as u64
-    } else if let Some(v) = any.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<u64>>>>() {
+    } else if let Some(v) = any.downcast_ref::<std::sync::Arc<GoCell<Option<u64>>>>() {
         v.lock().unwrap().as_ref().copied().unwrap_or_default()
     } else if let Some(v) = any.downcast_ref::<std::rc::Rc<std::cell::RefCell<Option<u64>>>>() {
         v.borrow().as_ref().copied().unwrap_or_default()
@@ -2915,7 +2917,7 @@ pub struct os_File {
     pub __go_std_stream: u8,
     /// The file os.Create opened: reads and writes go to it, and Close
     /// closes it.
-    pub __go_disk: std::sync::Arc<std::sync::Mutex<Option<std::fs::File>>>,
+    pub __go_disk: std::sync::Arc<GoCell<Option<std::fs::File>>>,
     /// The name the File was opened with, for its errors.
     pub __go_name: String,
     /// This File was closed: shared by its copies, but not by the other
@@ -2932,7 +2934,7 @@ impl Default for os_File {
             __go_read_pos: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             __go_stdin: false,
             __go_std_stream: 0,
-            __go_disk: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            __go_disk: std::sync::Arc::new(GoCell::new(None)),
             __go_name: String::new(),
             __go_handle_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
@@ -3374,8 +3376,8 @@ func externalInterfaceCarriesSourcePos(name string) bool {
 
 // MACHINERY: shared Pos() method emitter used by interface-stub framework.
 func writeExternalInterfacePosMethod(out *strings.Builder) {
-	out.WriteString("    pub fn pos(&self) -> Arc<Mutex<Option<token_Pos>>> {\n")
-	out.WriteString("        Arc::new(Mutex::new(Some(token_Pos(self.__go_pos))))\n")
+	out.WriteString("    pub fn pos(&self) -> Arc<GoCell<Option<token_Pos>>> {\n")
+	out.WriteString("        Arc::new(GoCell::new(Some(token_Pos(self.__go_pos))))\n")
 	out.WriteString("    }\n")
 }
 
@@ -3659,6 +3661,9 @@ func wrappedExternalStubNoneExpr(innerType string) string {
 
 func externalStubInnerWrapperType() string {
 	if usePackageExternalStubs() && NeedsConcurrentWrapper() {
+		if goCellModeEnabled() {
+			return "GoCell"
+		}
 		return "Mutex"
 	}
 	return GetInnerWrapperType()
@@ -3790,7 +3795,7 @@ func writeSyncPoolMethod(out *strings.Builder, methodName string, method externa
 }
 
 // externalStubWrapperNames returns the outer and inner wrapper of a stub
-// cell type: Arc and Mutex for Arc<Mutex<Option<T>>>, Rc and RefCell for
+// cell type: Arc and Mutex for Arc<GoCell<Option<T>>>, Rc and RefCell for
 // Rc<RefCell<Option<T>>>, or the name a program's own Mutex leaves the
 // standard one (StdMutex).
 func externalStubWrapperNames(typ string) (outer string, inner string, ok bool) {
@@ -4425,7 +4430,7 @@ func writeOsCreateFunction(out *strings.Builder, fn externalPackageStubFunction)
 	out.WriteString("        let path = _arg0.into_go_string();\n")
 	out.WriteString("        match std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path) {\n")
 	out.WriteString("            Ok(disk) => {\n")
-	out.WriteString("                let file = os_File { __go_disk: std::sync::Arc::new(std::sync::Mutex::new(Some(disk))), __go_name: path.clone(), ..Default::default() };\n")
+	out.WriteString("                let file = os_File { __go_disk: std::sync::Arc::new(GoCell::new(Some(disk))), __go_name: path.clone(), ..Default::default() };\n")
 	out.WriteString("                (")
 	out.WriteString(wrappedExternalStubExpr("os_File", "file"))
 	out.WriteString(", no_error())\n")
@@ -4488,7 +4493,7 @@ func writeOsOpenFileFunction(out *strings.Builder, fn externalPackageStubFunctio
 	out.WriteString("        let _ = perm;\n")
 	out.WriteString("        match options.open(&path) {\n")
 	out.WriteString("            Ok(disk) => {\n")
-	out.WriteString("                let file = os_File { __go_disk: std::sync::Arc::new(std::sync::Mutex::new(Some(disk))), __go_name: path.clone(), ..Default::default() };\n")
+	out.WriteString("                let file = os_File { __go_disk: std::sync::Arc::new(GoCell::new(Some(disk))), __go_name: path.clone(), ..Default::default() };\n")
 	out.WriteString("                (")
 	out.WriteString(wrappedExternalStubExpr("os_File", "file"))
 	out.WriteString(", no_error())\n")
@@ -5488,9 +5493,9 @@ func externalStubStructFieldDefault(typeName, fieldName, fieldType string, integ
 	if typeName == "types_Config" {
 		switch fieldName {
 		case "fake_import_c", "ignore_func_bodies":
-			return "Arc::new(Mutex::new(Some(false)))"
+			return "Arc::new(GoCell::new(Some(false)))"
 		case "go_version":
-			return "Arc::new(Mutex::new(Some(String::new())))"
+			return "Arc::new(GoCell::new(Some(String::new())))"
 		}
 	}
 	if !externalStubFieldIsScalar(typeName, fieldName) {
@@ -5503,16 +5508,16 @@ func externalStubStructFieldDefault(typeName, fieldName, fieldType string, integ
 }
 
 // externalStubScalarFieldZero reports, for a stub field of type
-// Rc<RefCell<Option<T>>> or Arc<Mutex<Option<T>>> with T a string, a
+// Rc<RefCell<Option<T>>> or Arc<GoCell<Option<T>>> with T a string, a
 // number, a bool or one of integerTypes, the stub's named integers, the
 // cell constructors and the Go zero value they hold:
 // ast.Ident{}'s Name is "", not a cell that holds nothing (#420).
 func externalStubScalarFieldZero(fieldType string, integerTypes map[string]string) (string, string, bool) {
 	for _, wrapper := range [][3]string{
 		{"Rc<RefCell<Option<", "Rc::new(RefCell", "))"},
-		{"Arc<Mutex<Option<", "Arc::new(Mutex", "))"},
+		{"Arc<GoCell<Option<", "Arc::new(GoCell", "))"},
 		{"std::rc::Rc<std::cell::RefCell<Option<", "std::rc::Rc::new(std::cell::RefCell", "))"},
-		{"std::sync::Arc<std::sync::Mutex<Option<", "std::sync::Arc::new(std::sync::Mutex", "))"},
+		{"std::sync::Arc<GoCell<Option<", "std::sync::Arc::new(std::sync::Mutex", "))"},
 	} {
 		if !strings.HasPrefix(fieldType, wrapper[0]) || !strings.HasSuffix(fieldType, ">>>") {
 			continue

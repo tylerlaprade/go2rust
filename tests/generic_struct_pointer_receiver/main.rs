@@ -251,12 +251,12 @@ fn main() {
 
     let mut valueReceiverPtr = Rc::new(RefCell::new(Some(C::<i64> { n: Rc::new(RefCell::new(Some(25))), ..Default::default() })));
     let mut valueReceiver = Rc::new(RefCell::new(Some({ let __v = (*valueReceiverPtr.borrow().as_ref().unwrap()).__go_value_clone(); __v })));
-    (*valueReceiver.borrow().as_ref().unwrap()).bump_value();
+    { let __recv = valueReceiver.clone(); let __recv_ptr: *const C<i64> = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const C<i64> }; let __result = unsafe { &*__recv_ptr }.bump_value(); __result };
     println!("{} {}", format!("{}", "generic value receiver".to_string()), format!("{}", (*(*valueReceiver.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 
     let mut combinedBoundPtr = Rc::new(RefCell::new(Some(C::<P> { v: Rc::new(RefCell::new(Some(P { x: Rc::new(RefCell::new(Some(26))), ..Default::default() }))), ..Default::default() })));
     let mut combinedBound = Rc::new(RefCell::new(Some({ let __v = (*combinedBoundPtr.borrow().as_ref().unwrap()).__go_value_clone(); __v })));
-    (*combinedBound.borrow().as_ref().unwrap()).store_value(Rc::new(RefCell::new(Some(P { x: Rc::new(RefCell::new(Some(27))), ..Default::default() }))));
+    { let __recv = combinedBound.clone(); let __recv_ptr: *const C<P> = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const C<P> }; let __result = unsafe { &*__recv_ptr }.store_value(Rc::new(RefCell::new(Some(P { x: Rc::new(RefCell::new(Some(27))), ..Default::default() })))); __result };
     println!("{} {}", format!("{}", "combined generic copy bounds".to_string()), format!("{}", (*(*(*combinedBound.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap()).x.borrow().as_ref().unwrap())));
 
     let mut next = Rc::new(RefCell::new(Some(30i64)));

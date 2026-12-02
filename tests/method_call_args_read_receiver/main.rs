@@ -814,6 +814,52 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static __GO_RECEIVER_HANDLES: std::cell::RefCell<std::vec::Vec<(usize, Box<dyn std::any::Any>)>> = std::cell::RefCell::new(std::vec::Vec::new());
+}
+
+fn go_set_receiver_handle<H: Clone + 'static>(handle: &H, address: usize) {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        if __handles.len() >= 4096 {
+            __handles.remove(0);
+        }
+        __handles.push((address, Box::new(handle.clone())));
+    });
+}
+
+fn go_hint_receiver_mut<T: 'static>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *mut T {
+    let __ptr = handle.borrow_mut().as_mut().unwrap() as *mut T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+fn go_hint_receiver<T: 'static>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *const T {
+    let __ptr = handle.borrow().as_ref().unwrap() as *const T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+fn go_receiver_ptr_mut<T>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *mut T {
+    handle.borrow_mut().as_mut().unwrap() as *mut T
+}
+
+fn go_receiver_ptr<T>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *const T {
+    handle.borrow().as_ref().unwrap() as *const T
+}
+
+fn go_take_receiver_handle<T: 'static>(address: usize) -> Option<std::rc::Rc<std::cell::RefCell<Option<T>>>> {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        let __at = __handles.iter().rposition(|(__address, __handle)| *__address == address && __handle.is::<std::rc::Rc<std::cell::RefCell<Option<T>>>>())?;
+        // A hint is recorded just before its call's arguments run, so the
+        // hints after this one belong to calls among those arguments, which
+        // have all returned: any still here were never taken.
+        let __handle = __handles.drain(__at..).next()?;
+        __handle.1.downcast::<std::rc::Rc<std::cell::RefCell<Option<T>>>>().ok().map(|__handle| *__handle)
+    })
+}
+
 fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
@@ -1799,16 +1845,14 @@ impl Named {
     pub fn add(&mut self, x: Rc<RefCell<Option<i64>>>) {
         // Forward to embedded type's method
         let embedded = self.counter.clone();
-        let mut guard = embedded.borrow_mut();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.add(x)
     }
 
     pub fn plus(&self, x: Rc<RefCell<Option<i64>>>) -> i64 {
         // Forward to embedded type's method
         let embedded = self.counter.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.plus(x)
     }
 }
@@ -1817,8 +1861,7 @@ impl Service {
     pub fn log(&mut self, format: Rc<RefCell<Option<String>>>, args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) {
         // Forward to embedded type's method
         let embedded = self.logger.clone();
-        let mut guard = embedded.borrow_mut();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.log(format, args)
     }
 }
@@ -1827,8 +1870,8 @@ fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(Counter { n: Rc::new(RefCell::new(Some(1))), ..Default::default() })));
     { let __method_args = (Rc::new(RefCell::new(Some({ let __selector_holder = (*c.borrow().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))),); { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.add(__method_args.0); __result } };
-    { let __method_args = (Rc::new(RefCell::new(Some((*c.borrow().as_ref().unwrap()).plus(Rc::new(RefCell::new(Some({ let __selector_holder = (*c.borrow().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))))))),); { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.add(__method_args.0); __result } };
-    { let __go_print_arg_1 = (*c.borrow().as_ref().unwrap()).plus(Rc::new(RefCell::new(Some({ let __selector_holder = (*c.borrow().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))); let __go_print_value = println!("{} {}", format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())), format!("{}", __go_print_arg_1)); __go_print_value };
+    { let __method_args = (Rc::new(RefCell::new(Some({ let __recv = c.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.plus(Rc::new(RefCell::new(Some({ let __selector_holder = (*c.borrow().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))); __result }))),); { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.add(__method_args.0); __result } };
+    { let __go_print_arg_1 = { let __recv = c.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.plus(Rc::new(RefCell::new(Some({ let __selector_holder = (*c.borrow().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))); __result }; let __go_print_value = println!("{} {}", format!("{}", (*(*c.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())), format!("{}", __go_print_arg_1)); __go_print_value };
 
     let mut w = Rc::new(RefCell::new(Some(Named { counter: Rc::new(RefCell::new(Some(Counter { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }))), name: Rc::new(RefCell::new(Some("w".to_string()))), ..Default::default() })));
     { let __method_args = (Rc::new(RefCell::new(Some({ let __selector_holder = (*(*w.borrow_mut().as_mut().unwrap()).counter.borrow_mut().as_mut().unwrap()).n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))),); { let __recv = w.clone(); let __recv_ptr: *mut Named = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Named }; let __result = unsafe { &mut *__recv_ptr }.add(__method_args.0); __result } };
@@ -1846,7 +1889,7 @@ fn main() {
     let mut st: Rc<RefCell<Option<Stack>>> = Rc::new(RefCell::new(Some(Default::default())));
     let mut i = Rc::new(RefCell::new(Some(0i64)));
     while (*i.borrow().as_ref().unwrap()) < 3 {
-        { let __method_args = (Rc::new(RefCell::new(Some((*st.borrow().as_ref().unwrap()).len() * 10))),); { let __recv = st.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.push(__method_args.0); __result } };
+        { let __method_args = (Rc::new(RefCell::new(Some({ let __recv = st.clone(); let __recv_ptr: *const Stack = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Stack }; let __result = unsafe { &*__recv_ptr }.len(); __result } * 10))),); { let __recv = st.clone(); let __recv_ptr: *mut Stack = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Stack }; let __result = unsafe { &mut *__recv_ptr }.push(__method_args.0); __result } };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{}", format!("{}", { let __slice_field = (*st.borrow().as_ref().unwrap()).items.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*st.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())) } }));

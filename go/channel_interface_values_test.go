@@ -43,9 +43,9 @@ func main() {
 	requireAll(t, rust,
 		// nil can be sent, and a closed channel gives nil.
 		"GoChannel::<Option<Box<dyn Shape>>>::new_buffered(",
-		"ch.send(None::<Box<dyn Shape>>);",
+		"let __send_chan = &ch; let __send_value = None::<Box<dyn Shape>>; __send_chan.send(__send_value);",
 		// What is sent is the value the variable holds, out of its handle.
-		"let __iface_value = (*__iface_handle.borrow()).clone(); __iface_value });",
+		"let __iface_value = (*__iface_handle.borrow()).clone(); __iface_value }; __send_chan.send(__send_value);",
 		// The receiver gets a handle of its own.
 		"let mut first = Rc::new(RefCell::new(ch.recv().unwrap_or_default()));",
 		"{ let new_val = ch.recv().unwrap_or_default(); *second.borrow_mut() = new_val; }",
@@ -72,7 +72,7 @@ func main() {
 	// The send and the receive may block while the other goroutine locks p
 	// to reach the channel, so p's lock ends first.
 	requireAll(t, rust,
-		".results.clone(); __channel }.send(",
+		".results.clone(); __channel }; let __send_value = ",
 		".results.clone(); __channel }.recv()",
 		"[(0) as usize].clone().clone(); __channel }.recv()",
 	)

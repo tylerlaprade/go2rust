@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
@@ -61,7 +61,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -139,11 +139,11 @@ fn main() {
 
     let (mut info, mut err) = os::stat(".".to_string());
     if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
-        std::panic::panic_any({ let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
+        std::panic::panic_any({ let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
     }
     println!("{}", format!("{}", {
-        let __tmp_x = (*io_fs::r#mod::FileMode::r#type(&(*(*info.lock().unwrap().as_ref().unwrap()).mode().lock().unwrap().as_ref().unwrap())).lock().unwrap().as_ref().unwrap()).clone();
-        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_DIR as u32))));
+        let __tmp_x = (*io_fs::r#mod::FileMode::r#type(&{ let __recv_value = (*(*info.lock().unwrap().as_ref().unwrap()).mode().lock().unwrap().as_ref().unwrap()).clone(); __recv_value }).lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_DIR as u32))));
         __tmp_x == __tmp_y
     }));
 }

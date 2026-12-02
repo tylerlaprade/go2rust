@@ -351,12 +351,12 @@ func TestPackageExternalStubsUseCanonicalMutexWrapperName(t *testing.T) {
 	}()
 
 	got := wrappedExternalStubType("usize")
-	if got != "Arc<Mutex<Option<usize>>>" {
+	if got != "Arc<GoCell<Option<usize>>>" {
 		t.Fatalf("package external stubs should store canonical Mutex wrapper, got %q", got)
 	}
 	RegisterExternalTypeStubFieldByRustType("abi_Type", "equal", "Arc<StdMutex<Option<usize>>>")
 	fieldType := ctx.Package.ExternalTypeStubFields["abi_Type"]["equal"]
-	if fieldType != "Arc<Mutex<Option<usize>>>" {
+	if fieldType != "Arc<GoCell<Option<usize>>>" {
 		t.Fatalf("package external stub fields should canonicalize Mutex wrapper, got %q", fieldType)
 	}
 }
@@ -805,7 +805,7 @@ func TestRuntimeGOMAXPROCSStubMatchesBareReturnSignature(t *testing.T) {
 		ReturnTypes: []string{"i64"},
 	})
 	got := out.String()
-	if strings.Contains(got, "Some::<i64>") || strings.Contains(got, "RefCell::new") || strings.Contains(got, "Mutex::new") {
+	if strings.Contains(got, "Some::<i64>") || strings.Contains(got, "RefCell::new") || strings.Contains(got, "GoCell::new") {
 		t.Fatalf("runtime.GOMAXPROCS stub should return bare i64 for bare signatures:\n%s", got)
 	}
 	if !strings.Contains(got, "pub fn g_o_m_a_x_p_r_o_c_s<T0>(_arg0: T0) -> i64") ||
@@ -1352,14 +1352,14 @@ func TestIoReadCloserCloseDispatchesToOsFile(t *testing.T) {
 func TestAstInterfacesCarrySourcePositions(t *testing.T) {
 	var out strings.Builder
 	writeExternalInterfaceStub(&out, "ast_Expr", map[string]externalTypeStubMethod{
-		"pos": {ReturnTypes: []string{"Arc<Mutex<Option<token_Pos>>>"}},
+		"pos": {ReturnTypes: []string{"Arc<GoCell<Option<token_Pos>>>"}},
 	})
 	got := out.String()
 	for _, want := range []string{
 		"pub __go_pos: i32",
 		"pub fn __go_from_with_pos",
 		"__go_pos: pos",
-		"Arc::new(Mutex::new(Some(token_Pos(self.__go_pos))))",
+		"Arc::new(GoCell::new(Some(token_Pos(self.__go_pos))))",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("ast interface stub should carry source position %q:\n%s", want, got)
@@ -1374,7 +1374,7 @@ func TestTokenPosIsValidStubIsRetired(t *testing.T) {
 		map[string]map[string]externalTypeStubMethod{
 			"token_Pos": {
 				"is_valid": {
-					ReturnTypes: []string{"Arc<Mutex<Option<bool>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<bool>>>"},
 				},
 			},
 		},
@@ -1397,10 +1397,10 @@ func TestTypesTermBridgeIsRetired(t *testing.T) {
 		map[string]map[string]externalTypeStubMethod{
 			"types_Term": {
 				"r#type": {
-					ReturnTypes: []string{"Arc<Mutex<Option<types_Type>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<types_Type>>>"},
 				},
 				"tilde": {
-					ReturnTypes: []string{"Arc<Mutex<Option<bool>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<bool>>>"},
 				},
 			},
 		},
@@ -1410,7 +1410,7 @@ func TestTypesTermBridgeIsRetired(t *testing.T) {
 				Functions: map[string]externalPackageStubFunction{
 					"new_term": {
 						ParamCount:  2,
-						ReturnTypes: []string{"Arc<Mutex<Option<types_Term>>>"},
+						ReturnTypes: []string{"Arc<GoCell<Option<types_Term>>>"},
 					},
 				},
 			},
@@ -1439,17 +1439,17 @@ func TestTypesTupleNameParamConstructorBridgesAreRetired(t *testing.T) {
 		map[string]map[string]externalTypeStubMethod{
 			"types_Tuple": {
 				"len": {
-					ReturnTypes: []string{"Arc<Mutex<Option<i32>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<i32>>>"},
 				},
 			},
 			"types_TypeName": {
 				"name": {
-					ReturnTypes: []string{"Arc<Mutex<Option<String>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<String>>>"},
 				},
 			},
 			"types_TypeParam": {
 				"obj": {
-					ReturnTypes: []string{"Arc<Mutex<Option<types_TypeName>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<types_TypeName>>>"},
 				},
 			},
 		},
@@ -1459,15 +1459,15 @@ func TestTypesTupleNameParamConstructorBridgesAreRetired(t *testing.T) {
 				Functions: map[string]externalPackageStubFunction{
 					"new_tuple": {
 						ParamCount:  1,
-						ReturnTypes: []string{"Arc<Mutex<Option<types_Tuple>>>"},
+						ReturnTypes: []string{"Arc<GoCell<Option<types_Tuple>>>"},
 					},
 					"new_type_name": {
 						ParamCount:  4,
-						ReturnTypes: []string{"Arc<Mutex<Option<types_TypeName>>>"},
+						ReturnTypes: []string{"Arc<GoCell<Option<types_TypeName>>>"},
 					},
 					"new_type_param": {
 						ParamCount:  2,
-						ReturnTypes: []string{"Arc<Mutex<Option<types_TypeParam>>>"},
+						ReturnTypes: []string{"Arc<GoCell<Option<types_TypeParam>>>"},
 					},
 				},
 			},
@@ -1524,13 +1524,13 @@ func TestTypesBasicBehaviorShimIsRetired(t *testing.T) {
 		map[string]map[string]externalTypeStubMethod{
 			"types_Basic": {
 				"info": {
-					ReturnTypes: []string{"Arc<Mutex<Option<types_BasicInfo>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<types_BasicInfo>>>"},
 				},
 				"kind": {
-					ReturnTypes: []string{"Arc<Mutex<Option<types_BasicKind>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<types_BasicKind>>>"},
 				},
 				"name": {
-					ReturnTypes: []string{"Arc<Mutex<Option<String>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<String>>>"},
 				},
 			},
 		},
@@ -1570,7 +1570,7 @@ func TestTokenTokenBehaviorShimIsRetired(t *testing.T) {
 		map[string]map[string]externalTypeStubMethod{
 			"token_Token": {
 				"string": {
-					ReturnTypes: []string{"Arc<Mutex<Option<String>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<String>>>"},
 				},
 			},
 		},
@@ -1602,7 +1602,7 @@ func TestAstNewIdentBehaviorShimIsRetired(t *testing.T) {
 		nil, nil, nil,
 		map[string]map[string]string{
 			"ast_Ident": {
-				"name": "Arc<Mutex<Option<String>>>",
+				"name": "Arc<GoCell<Option<String>>>",
 			},
 		},
 		nil, nil,
@@ -1611,7 +1611,7 @@ func TestAstNewIdentBehaviorShimIsRetired(t *testing.T) {
 				Functions: map[string]externalPackageStubFunction{
 					"new_ident": {
 						ParamCount:  1,
-						ReturnTypes: []string{"Arc<Mutex<Option<ast_Ident>>>"},
+						ReturnTypes: []string{"Arc<GoCell<Option<ast_Ident>>>"},
 					},
 				},
 			},
@@ -1628,7 +1628,7 @@ func TestAstNewIdentBehaviorShimIsRetired(t *testing.T) {
 	}
 	for _, want := range []string{
 		"pub struct ast_Ident",
-		"pub fn new_ident<T0>(_arg0: T0) -> Arc<Mutex<Option<ast_Ident>>>",
+		"pub fn new_ident<T0>(_arg0: T0) -> Arc<GoCell<Option<ast_Ident>>>",
 		"new_ident bridge: generic stub function body has no implementation",
 	} {
 		if !strings.Contains(got, want) {
@@ -1686,8 +1686,8 @@ func TestParserPackageBehaviorShimsAreRetired(t *testing.T) {
 					"parse_file": {
 						ParamCount: 4,
 						ReturnTypes: []string{
-							"Arc<Mutex<Option<ast_File>>>",
-							"Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>>",
+							"Arc<GoCell<Option<ast_File>>>",
+							"Arc<GoCell<Option<Box<dyn StdError + Send + Sync>>>>",
 						},
 					},
 				},
@@ -1707,7 +1707,7 @@ func TestParserPackageBehaviorShimsAreRetired(t *testing.T) {
 	}
 	for _, want := range []string{
 		"pub const S_K_I_P_OBJECT_RESOLUTION: parser_Mode",
-		"pub fn parse_file<T0, T1, T2, T3>(_arg0: T0, _arg1: T1, _arg2: T2, _arg3: T3) -> (Arc<Mutex<Option<ast_File>>>, Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>>)",
+		"pub fn parse_file<T0, T1, T2, T3>(_arg0: T0, _arg1: T1, _arg2: T2, _arg3: T3) -> (Arc<GoCell<Option<ast_File>>>, Arc<GoCell<Option<Box<dyn StdError + Send + Sync>>>>)",
 		"parse_file bridge: generic stub function body has no implementation",
 	} {
 		if !strings.Contains(got, want) {
@@ -1726,7 +1726,7 @@ func TestTypesNewPointerBridgeIsRetired(t *testing.T) {
 				Functions: map[string]externalPackageStubFunction{
 					"new_pointer": {
 						ParamCount:  1,
-						ReturnTypes: []string{"Arc<Mutex<Option<types_Pointer>>>"},
+						ReturnTypes: []string{"Arc<GoCell<Option<types_Pointer>>>"},
 					},
 				},
 			},
@@ -1754,11 +1754,11 @@ func TestTypesNewPackageCheckerBridgesAreRetired(t *testing.T) {
 				Functions: map[string]externalPackageStubFunction{
 					"new_package": {
 						ParamCount:  2,
-						ReturnTypes: []string{"Arc<Mutex<Option<types_Package>>>"},
+						ReturnTypes: []string{"Arc<GoCell<Option<types_Package>>>"},
 					},
 					"new_checker": {
 						ParamCount:  4,
-						ReturnTypes: []string{"Arc<Mutex<Option<types_Checker>>>"},
+						ReturnTypes: []string{"Arc<GoCell<Option<types_Checker>>>"},
 					},
 				},
 			},
@@ -1793,7 +1793,7 @@ func TestTypesCheckerFilesStubIsRetired(t *testing.T) {
 			"types_Checker": {
 				"files": {
 					ParamCount:  1,
-					ReturnTypes: []string{"Arc<Mutex<Option<Box<dyn StdError + Send + Sync>>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<Box<dyn StdError + Send + Sync>>>>"},
 				},
 			},
 		},
@@ -1814,10 +1814,10 @@ func TestTypesTypeStringUnderlyingBridgeMethodsAreRetired(t *testing.T) {
 		map[string]map[string]externalTypeStubMethod{
 			"types_Type": {
 				"string": {
-					ReturnTypes: []string{"Arc<Mutex<Option<String>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<String>>>"},
 				},
 				"underlying": {
-					ReturnTypes: []string{"Arc<Mutex<Option<types_Type>>>"},
+					ReturnTypes: []string{"Arc<GoCell<Option<types_Type>>>"},
 				},
 			},
 		},
@@ -1946,7 +1946,7 @@ func TestExternalStubScalarFieldsDefaultToGoZeroValues(t *testing.T) {
 		want      string
 	}{
 		{"Rc<RefCell<Option<String>>>", "Rc::new(RefCell::new(Some(String::new())))"},
-		{"Arc<Mutex<Option<bool>>>", "Arc::new(Mutex::new(Some(false)))"},
+		{"Arc<GoCell<Option<bool>>>", "Arc::new(GoCell::new(Some(false)))"},
 		{"Rc<RefCell<Option<i64>>>", "Rc::new(RefCell::new(Some(0)))"},
 		{"Rc<RefCell<Option<f64>>>", "Rc::new(RefCell::new(Some(0.0)))"},
 		{"Rc<RefCell<Option<token_Pos>>>", "Rc::new(RefCell::new(Some(token_Pos::default())))"},

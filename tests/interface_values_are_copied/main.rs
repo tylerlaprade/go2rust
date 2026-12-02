@@ -975,7 +975,7 @@ fn main() {
     { let __iface_handle = Rc::new(RefCell::new(Some(Box::new(Rect { w: Rc::new(RefCell::new(Some(11.0))), h: Rc::new(RefCell::new(Some(11.0))), ..Default::default() }) as Box<dyn Shape>))); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *e.borrow_mut() = __iface_value; };
     println!("{} {}", { let __text = go_float_string(({ let __recv = (*arr.borrow().as_ref().unwrap())[(0) as usize].clone(); let __result = (*__recv.borrow().as_ref().unwrap()).area(); __result }) as f64, false); __text }, { let __text = go_float_string(((*e.borrow().as_ref().unwrap()).area()) as f64, false); __text });
 
-    let mut g = (*h.borrow().as_ref().unwrap()).get();
+    let mut g = { let __recv = h.clone(); let __recv_ptr: *const Holder = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Holder }; let __result = unsafe { &*__recv_ptr }.get(); __result };
     { let __iface_handle = Rc::new(RefCell::new(Some(Box::new(Rect { w: Rc::new(RefCell::new(Some(12.0))), h: Rc::new(RefCell::new(Some(12.0))), ..Default::default() }) as Box<dyn Shape>))); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *g.borrow_mut() = __iface_value; };
     println!("{} {}", { let __text = go_float_string(((*(*h.borrow().as_ref().unwrap()).s.borrow().as_ref().unwrap()).area()) as f64, false); __text }, { let __text = go_float_string(((*g.borrow().as_ref().unwrap()).area()) as f64, false); __text });
 

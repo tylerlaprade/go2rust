@@ -7,7 +7,7 @@ macro_rules! vec {
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 #[allow(unused_macros)]
@@ -251,7 +251,7 @@ impl<T: 'static> GoSlice<T> {
     }
 
     /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
-    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<GoCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
         let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
             Some(__array) => __array.as_mut_ptr(),
             None => panic!("runtime error: invalid memory address or nil pointer dereference"),
@@ -483,7 +483,7 @@ impl<T> GoSliceHeader<T> for std::rc::Rc<std::cell::RefCell<Option<GoSlice<T>>>>
     }
 }
 
-impl<T> GoSliceHeader<T> for std::sync::Arc<std::sync::Mutex<Option<GoSlice<T>>>> {
+impl<T> GoSliceHeader<T> for std::sync::Arc<GoCell<Option<GoSlice<T>>>> {
     fn go_slice_header(&self) -> Option<GoSlice<T>> {
         self.lock().unwrap().clone()
     }
@@ -688,7 +688,131 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+/// The cell a Go variable, field or pointee is held in: std's Mutex, except
+/// that a lock is never poisoned, and that a goroutine that locks a cell it
+/// already holds, or waits on Go's synchronization while it holds one,
+/// panics with the reason instead of waiting forever.
+pub struct GoCell<T> {
+    inner: std::sync::Mutex<T>,
+}
+
+/// A held GoCell. Dropping it releases the cell.
+pub struct GoCellGuard<'a, T> {
+    guard: std::sync::MutexGuard<'a, T>,
+    addr: usize,
+}
+
+thread_local! {
+    static GO_CELLS_HELD: std::cell::RefCell<std::vec::Vec<usize>> = const { std::cell::RefCell::new(std::vec::Vec::new()) };
+}
+
+impl<T> GoCell<T> {
+    pub const fn new(value: T) -> Self {
+        GoCell { inner: std::sync::Mutex::new(value) }
+    }
+
+    fn go_addr(&self) -> usize {
+        self as *const Self as *const () as usize
+    }
+
+    pub fn lock(&self) -> std::sync::LockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        GO_CELLS_HELD.with(|__held| {
+            if __held.borrow().contains(&__addr) {
+                panic!("go2rust: a goroutine locked a variable's cell it already holds, which would wait forever; this is a translator bug (docs/core_model.md){}", go_cell_trace());
+            }
+        });
+        let __guard = self.inner.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner());
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn try_lock(&self) -> std::sync::TryLockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        if GO_CELLS_HELD.with(|__held| __held.borrow().contains(&__addr)) {
+            return Err(std::sync::TryLockError::WouldBlock);
+        }
+        let __guard = match self.inner.try_lock() {
+            Ok(__guard) => __guard,
+            Err(std::sync::TryLockError::Poisoned(__poisoned)) => __poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(std::sync::TryLockError::WouldBlock),
+        };
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn into_inner(self) -> std::sync::LockResult<T> {
+        Ok(self.inner.into_inner().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+
+    pub fn get_mut(&mut self) -> std::sync::LockResult<&mut T> {
+        Ok(self.inner.get_mut().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+}
+
+impl<T: Default> Default for GoCell<T> {
+    fn default() -> Self {
+        GoCell::new(T::default())
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for GoCell<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.inner, f)
+    }
+}
+
+impl<'a, T> std::ops::Deref for GoCellGuard<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.guard
+    }
+}
+
+impl<'a, T> std::ops::DerefMut for GoCellGuard<'a, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.guard
+    }
+}
+
+impl<'a, T> Drop for GoCellGuard<'a, T> {
+    fn drop(&mut self) {
+        let __addr = self.addr;
+        GO_CELLS_HELD.with(|__held| {
+            let mut __cells = __held.borrow_mut();
+            if let Some(__i) = __cells.iter().rposition(|__held_addr| *__held_addr == __addr) {
+                __cells.remove(__i);
+            }
+        });
+    }
+}
+
+impl<'a, T: std::fmt::Debug> std::fmt::Debug for GoCellGuard<'a, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&*self.guard, f)
+    }
+}
+
+/// With GO2RUST_CELL_TRACE set, a cell report carries the stack, to find
+/// the generated code that held the cell.
+fn go_cell_trace() -> String {
+    if std::env::var_os("GO2RUST_CELL_TRACE").is_some() {
+        format!("\n{}", std::backtrace::Backtrace::force_capture())
+    } else {
+        String::new()
+    }
+}
+
+/// Called where a goroutine is about to wait on Go's synchronization. A
+/// cell it held would stay locked for as long as it waits, and the goroutine
+/// it waits for may need that cell first.
+pub fn go_cell_check_none_held(__waiting_on: &str) {
+    let __held = GO_CELLS_HELD.with(|__held| __held.borrow().len());
+    if __held > 0 {
+        panic!("go2rust: a goroutine waits on {} while it holds a variable's cell, which can wait forever; this is a translator bug (docs/core_model.md){}", __waiting_on, go_cell_trace());
+    }
+}
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -710,9 +834,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -747,7 +871,7 @@ macro_rules! impl_go_func_value {
             type Func = dyn Fn($($arg),*) -> R + Send + Sync;
             fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.clone() }
         }
-        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>>>> {
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<GoCell<Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>>>> {
             type Func = dyn Fn($($arg),*) -> R + Send + Sync;
             fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.lock().unwrap().clone() }
         }
@@ -801,7 +925,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -963,6 +1087,7 @@ impl<T> GoChannel<T> {
     }
 
     fn send(&self, val: T) {
+        go_cell_check_none_held("a channel send");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -1043,6 +1168,7 @@ impl<T> GoChannel<T> {
     }
 
     fn recv(&self) -> Option<T> {
+        go_cell_check_none_held("a channel receive");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -1246,18 +1372,18 @@ pub const G_B: f64 = 1073741824.0;
 
 
 #[derive(Debug)]
-pub struct Perm(pub Arc<Mutex<Option<u8>>>);
+pub struct Perm(pub Arc<GoCell<Option<u8>>>);
 
 impl Clone for Perm {
     fn clone(&self) -> Self {
         let __value = (*self.0.lock().unwrap()).clone();
-        Perm(Arc::new(Mutex::new(__value)))
+        Perm(Arc::new(GoCell::new(__value)))
     }
 }
 
 impl Default for Perm {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(Some(Default::default()))))
+        Self(Arc::new(GoCell::new(Some(Default::default()))))
     }
 }
 
@@ -1310,315 +1436,315 @@ impl PartialOrd<Perm> for u8 {
 impl std::ops::Add for Perm {
     type Output = Perm;
     fn add(self, other: Self) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Add<u8> for Perm {
     type Output = Perm;
     fn add(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + other))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + other))))
     }
 }
 
 impl std::ops::Add<Perm> for u8 {
     type Output = Perm;
     fn add(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(self + *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(self + *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Sub for Perm {
     type Output = Perm;
     fn sub(self, other: Self) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Sub<u8> for Perm {
     type Output = Perm;
     fn sub(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - other))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - other))))
     }
 }
 
 impl std::ops::Sub<Perm> for u8 {
     type Output = Perm;
     fn sub(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(self - *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(self - *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Mul for Perm {
     type Output = Perm;
     fn mul(self, other: Self) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Mul<u8> for Perm {
     type Output = Perm;
     fn mul(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * other))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * other))))
     }
 }
 
 impl std::ops::Mul<Perm> for u8 {
     type Output = Perm;
     fn mul(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(self * *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(self * *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Div for Perm {
     type Output = Perm;
     fn div(self, other: Self) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Div<u8> for Perm {
     type Output = Perm;
     fn div(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
     }
 }
 
 impl std::ops::Div<Perm> for u8 {
     type Output = Perm;
     fn div(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Rem for Perm {
     type Output = Perm;
     fn rem(self, other: Self) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Rem<u8> for Perm {
     type Output = Perm;
     fn rem(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % other))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() % other))))
     }
 }
 
 impl std::ops::Rem<Perm> for u8 {
     type Output = Perm;
     fn rem(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(self % *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(self % *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::BitAnd for Perm {
     type Output = Perm;
     fn bitand(self, other: Self) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() & *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() & *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::BitAnd<u8> for Perm {
     type Output = Perm;
     fn bitand(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() & other))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() & other))))
     }
 }
 
 impl std::ops::BitAnd<Perm> for u8 {
     type Output = Perm;
     fn bitand(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(self & *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(self & *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::BitOr for Perm {
     type Output = Perm;
     fn bitor(self, other: Self) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() | *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() | *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::BitOr<u8> for Perm {
     type Output = Perm;
     fn bitor(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() | other))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() | other))))
     }
 }
 
 impl std::ops::BitOr<Perm> for u8 {
     type Output = Perm;
     fn bitor(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(self | *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(self | *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::BitXor for Perm {
     type Output = Perm;
     fn bitxor(self, other: Self) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() ^ *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() ^ *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::BitXor<u8> for Perm {
     type Output = Perm;
     fn bitxor(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() ^ other))))
+        Perm(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() ^ other))))
     }
 }
 
 impl std::ops::BitXor<Perm> for u8 {
     type Output = Perm;
     fn bitxor(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(self ^ *other.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(self ^ *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Not for Perm {
     type Output = Perm;
     fn not(self) -> Perm {
-        Perm(Arc::new(Mutex::new(Some(!*self.0.lock().unwrap().as_ref().unwrap()))))
+        Perm(Arc::new(GoCell::new(Some(!*self.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Shl for Perm {
     type Output = Perm;
     fn shl(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (*other.0.lock().unwrap().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (*other.0.lock().unwrap().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shl<i32> for Perm {
     type Output = Perm;
     fn shl(self, other: i32) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shl<i8> for Perm {
     type Output = Perm;
     fn shl(self, other: i8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shl<i16> for Perm {
     type Output = Perm;
     fn shl(self, other: i16) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shl<i64> for Perm {
     type Output = Perm;
     fn shl(self, other: i64) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shl<u32> for Perm {
     type Output = Perm;
     fn shl(self, other: u32) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shl<u8> for Perm {
     type Output = Perm;
     fn shl(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shl<u16> for Perm {
     type Output = Perm;
     fn shl(self, other: u16) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shl<u64> for Perm {
     type Output = Perm;
     fn shl(self, other: u64) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shl<usize> for Perm {
     type Output = Perm;
     fn shl(self, other: usize) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr for Perm {
     type Output = Perm;
     fn shr(self, other: Perm) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (*other.0.lock().unwrap().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (*other.0.lock().unwrap().as_ref().unwrap()) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr<i32> for Perm {
     type Output = Perm;
     fn shr(self, other: i32) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr<i8> for Perm {
     type Output = Perm;
     fn shr(self, other: i8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr<i16> for Perm {
     type Output = Perm;
     fn shr(self, other: i16) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr<i64> for Perm {
     type Output = Perm;
     fn shr(self, other: i64) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr<u32> for Perm {
     type Output = Perm;
     fn shr(self, other: u32) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr<u8> for Perm {
     type Output = Perm;
     fn shr(self, other: u8) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr<u16> for Perm {
     type Output = Perm;
     fn shr(self, other: u16) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr<u64> for Perm {
     type Output = Perm;
     fn shr(self, other: u64) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
 impl std::ops::Shr<usize> for Perm {
     type Output = Perm;
     fn shr(self, other: usize) -> Perm {
-        Perm(Arc::new(Mutex::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
+        Perm(Arc::new(GoCell::new(Some({ let __shift_x = *self.0.lock().unwrap().as_ref().unwrap(); let __shift_c = (other) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } }))))
     }
 }
 
@@ -1634,18 +1760,18 @@ impl Ord for Perm {
 
 
 #[derive(Debug)]
-pub struct Size(pub Arc<Mutex<Option<f64>>>);
+pub struct Size(pub Arc<GoCell<Option<f64>>>);
 
 impl Clone for Size {
     fn clone(&self) -> Self {
         let __value = (*self.0.lock().unwrap()).clone();
-        Size(Arc::new(Mutex::new(__value)))
+        Size(Arc::new(GoCell::new(__value)))
     }
 }
 
 impl Default for Size {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(Some(Default::default()))))
+        Self(Arc::new(GoCell::new(Some(Default::default()))))
     }
 }
 
@@ -1698,102 +1824,102 @@ impl PartialOrd<Size> for f64 {
 impl std::ops::Add for Size {
     type Output = Size;
     fn add(self, other: Self) -> Size {
-        Size(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + *other.0.lock().unwrap().as_ref().unwrap()))))
+        Size(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Add<f64> for Size {
     type Output = Size;
     fn add(self, other: f64) -> Size {
-        Size(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + other))))
+        Size(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() + other))))
     }
 }
 
 impl std::ops::Add<Size> for f64 {
     type Output = Size;
     fn add(self, other: Size) -> Size {
-        Size(Arc::new(Mutex::new(Some(self + *other.0.lock().unwrap().as_ref().unwrap()))))
+        Size(Arc::new(GoCell::new(Some(self + *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Sub for Size {
     type Output = Size;
     fn sub(self, other: Self) -> Size {
-        Size(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - *other.0.lock().unwrap().as_ref().unwrap()))))
+        Size(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Sub<f64> for Size {
     type Output = Size;
     fn sub(self, other: f64) -> Size {
-        Size(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - other))))
+        Size(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() - other))))
     }
 }
 
 impl std::ops::Sub<Size> for f64 {
     type Output = Size;
     fn sub(self, other: Size) -> Size {
-        Size(Arc::new(Mutex::new(Some(self - *other.0.lock().unwrap().as_ref().unwrap()))))
+        Size(Arc::new(GoCell::new(Some(self - *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Mul for Size {
     type Output = Size;
     fn mul(self, other: Self) -> Size {
-        Size(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * *other.0.lock().unwrap().as_ref().unwrap()))))
+        Size(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Mul<f64> for Size {
     type Output = Size;
     fn mul(self, other: f64) -> Size {
-        Size(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * other))))
+        Size(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() * other))))
     }
 }
 
 impl std::ops::Mul<Size> for f64 {
     type Output = Size;
     fn mul(self, other: Size) -> Size {
-        Size(Arc::new(Mutex::new(Some(self * *other.0.lock().unwrap().as_ref().unwrap()))))
+        Size(Arc::new(GoCell::new(Some(self * *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Div for Size {
     type Output = Size;
     fn div(self, other: Self) -> Size {
-        Size(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Size(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Div<f64> for Size {
     type Output = Size;
     fn div(self, other: f64) -> Size {
-        Size(Arc::new(Mutex::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
+        Size(Arc::new(GoCell::new(Some(*self.0.lock().unwrap().as_ref().unwrap() / other))))
     }
 }
 
 impl std::ops::Div<Size> for f64 {
     type Output = Size;
     fn div(self, other: Size) -> Size {
-        Size(Arc::new(Mutex::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
+        Size(Arc::new(GoCell::new(Some(self / *other.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 impl std::ops::Neg for Size {
     type Output = Size;
     fn neg(self) -> Size {
-        Size(Arc::new(Mutex::new(Some(-*self.0.lock().unwrap().as_ref().unwrap()))))
+        Size(Arc::new(GoCell::new(Some(-*self.0.lock().unwrap().as_ref().unwrap()))))
     }
 }
 
 
 pub(crate) struct GoGlobalMapSync<T> {
-    slot: std::sync::Mutex<std::sync::Arc<std::sync::Mutex<Option<T>>>>,
+    slot: std::sync::Mutex<std::sync::Arc<GoCell<Option<T>>>>,
 }
 // A lock of the map, which keeps the map's handle while it is held.
 pub(crate) struct GoGlobalMapGuard<T: 'static> {
-    guard: std::sync::MutexGuard<'static, Option<T>>,
-    _handle: std::sync::Arc<std::sync::Mutex<Option<T>>>,
+    guard: GoCellGuard<'static, Option<T>>,
+    _handle: std::sync::Arc<GoCell<Option<T>>>,
 }
 impl<T: 'static> std::ops::Deref for GoGlobalMapGuard<T> {
     type Target = Option<T>;
@@ -1804,19 +1930,19 @@ impl<T: 'static> std::ops::DerefMut for GoGlobalMapGuard<T> {
 }
 impl<T: 'static> GoGlobalMapSync<T> {
     pub(crate) fn new() -> Self {
-        Self { slot: std::sync::Mutex::new(std::sync::Arc::new(std::sync::Mutex::new(None))) }
+        Self { slot: std::sync::Mutex::new(std::sync::Arc::new(GoCell::new(None))) }
     }
-    pub(crate) fn clone(&self) -> std::sync::Arc<std::sync::Mutex<Option<T>>> {
+    pub(crate) fn clone(&self) -> std::sync::Arc<GoCell<Option<T>>> {
         self.slot.lock().unwrap().clone()
     }
     // Assigning a map to the variable makes it that map's handle.
-    pub(crate) fn set(&self, handle: std::sync::Arc<std::sync::Mutex<Option<T>>>) {
+    pub(crate) fn set(&self, handle: std::sync::Arc<GoCell<Option<T>>>) {
         *self.slot.lock().unwrap() = handle;
     }
     pub(crate) fn lock(&self) -> std::sync::LockResult<GoGlobalMapGuard<T>> {
         let handle = self.clone();
         // The guard keeps the handle, and is dropped before it.
-        let mutex: &'static std::sync::Mutex<Option<T>> = unsafe { &*std::sync::Arc::as_ptr(&handle) };
+        let mutex: &'static GoCell<Option<T>> = unsafe { &*std::sync::Arc::as_ptr(&handle) };
         match mutex.lock() {
             Ok(guard) => Ok(GoGlobalMapGuard { guard, _handle: handle }),
             Err(poisoned) => Err(std::sync::PoisonError::new(GoGlobalMapGuard { guard: poisoned.into_inner(), _handle: handle })),
@@ -1824,9 +1950,9 @@ impl<T: 'static> GoGlobalMapSync<T> {
     }
 }
 
-pub(crate) static registry_1: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Arc<Mutex<Option<i64>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);
+pub(crate) static registry_1: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Arc<GoCell<Option<i64>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);
 
-pub(crate) static order: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+pub(crate) static order: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Vec<String>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
 
 fn __go_init_globals() {
@@ -1837,63 +1963,63 @@ fn __go_init_globals() {
 
 
 impl Perm {
-    pub fn has(&self, q: Arc<Mutex<Option<Perm>>>) -> bool {
+    pub fn has(&self, q: Arc<GoCell<Option<Perm>>>) -> bool {
         return {
-            let __tmp_x = Perm(Arc::new(Mutex::new(Some(({ let __named_value = (*self.0.lock().unwrap().as_ref().unwrap()); __named_value } & { let __named_value = (*{ let __v = (*q.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value })))));
+            let __tmp_x = Perm(Arc::new(GoCell::new(Some(({ let __named_value = (*self.0.lock().unwrap().as_ref().unwrap()); __named_value } & { let __named_value = (*{ let __v = (*q.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value })))));
             let __tmp_y = ({ let __v = (*q.lock().unwrap().as_ref().unwrap()).clone(); __v });
             __tmp_x == __tmp_y
         };
     }
 
-    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
-        let mut s = Arc::new(Mutex::new(Some("".to_string())));
-        for x in &vec![AnonymousStruct1 { bit: Arc::new(Mutex::new(Some(Perm(Arc::new(Mutex::new(Some(READ as u8))))))), ch: Arc::new(Mutex::new(Some(('r' as u8)))), ..Default::default() }, AnonymousStruct1 { bit: Arc::new(Mutex::new(Some(Perm(Arc::new(Mutex::new(Some(WRITE as u8))))))), ch: Arc::new(Mutex::new(Some(('w' as u8)))), ..Default::default() }, AnonymousStruct1 { bit: Arc::new(Mutex::new(Some(Perm(Arc::new(Mutex::new(Some(EXEC as u8))))))), ch: Arc::new(Mutex::new(Some(('x' as u8)))), ..Default::default() }] {
+    pub fn string(&self) -> Arc<GoCell<Option<String>>> {
+        let mut s = Arc::new(GoCell::new(Some("".to_string())));
+        for x in &vec![AnonymousStruct1 { bit: Arc::new(GoCell::new(Some(Perm(Arc::new(GoCell::new(Some(READ as u8))))))), ch: Arc::new(GoCell::new(Some(('r' as u8)))), ..Default::default() }, AnonymousStruct1 { bit: Arc::new(GoCell::new(Some(Perm(Arc::new(GoCell::new(Some(WRITE as u8))))))), ch: Arc::new(GoCell::new(Some(('w' as u8)))), ..Default::default() }, AnonymousStruct1 { bit: Arc::new(GoCell::new(Some(Perm(Arc::new(GoCell::new(Some(EXEC as u8))))))), ch: Arc::new(GoCell::new(Some(('x' as u8)))), ..Default::default() }] {
         let x = &x.__go_value_clone();
-        if Perm::has(self, Arc::new(Mutex::new(Some({ let __selector_holder = x.bit.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))) {
-        { let __rhs = ({ let __s = Arc::new(Mutex::new(Some(({ let __selector_holder = x.ch.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as char).to_string()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+        if Perm::has(self, Arc::new(GoCell::new(Some({ let __selector_holder = x.bit.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))) {
+        { let __rhs = ({ let __s = Arc::new(GoCell::new(Some(({ let __selector_holder = x.ch.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } as char).to_string()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } else {
         { let __rhs = ("-".to_string()); (*s.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
     }
-        return { let __owned = s.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };
+        return { let __owned = s.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     }
 }
 
-pub fn build_registry() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>> {
-    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "registry".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
-    Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))]))))
+pub fn build_registry() -> Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>> {
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "registry".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("a".to_string(), Arc::new(GoCell::new(Some(1i64))))]))))
 }
 
 fn __go_init_0() {
-    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "init1".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
-    { let __map_key = "b".to_string(); let __map_value = Arc::new(Mutex::new(Some(2))); (*registry_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "init1".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    { let __map_key = "b".to_string(); let __map_value = Arc::new(GoCell::new(Some(2))); (*registry_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
 fn __go_init_1() {
-    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "init2".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
+    { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "init2".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
 }
 
-pub fn sum(nums: Arc<Mutex<Option<Vec<i64>>>>) -> i64 {
-    let mut t = Arc::new(Mutex::new(Some(0i64)));
+pub fn sum(nums: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut t = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = nums.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for n in __range_values.iter().copied() {
         { let __rhs = n; let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
     return { let __v = (*t.lock().unwrap().as_ref().unwrap()).clone(); __v };
 }
 
-pub fn apply(fs: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>>>>>>>>) -> Arc<Mutex<Option<Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>>>> {
-    let mut fs = Arc::new(Mutex::new((*fs.lock().unwrap()).clone()));
-    let fs_closure_clone = fs.clone(); return Arc::new(Mutex::new(Some(Arc::new(move |mut x: Arc<Mutex<Option<i64>>>| -> i64 {
+pub fn apply(fs: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>>>>>>>>) -> Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>>>> {
+    let mut fs = Arc::new(GoCell::new((*fs.lock().unwrap()).clone()));
+    let fs_closure_clone = fs.clone(); return Arc::new(GoCell::new(Some(Arc::new(move |mut x: Arc<GoCell<Option<i64>>>| -> i64 {
         { let __range_holder = fs_closure_clone.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for f in __range_values.iter().cloned() {
         { let new_val = {
-            let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
+            let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 x.clone()
             )
         }; *x.lock().unwrap() = Some(new_val); };
     } }
         return { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>)));
+    }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>)));
 }
 
 fn main() {
@@ -1902,7 +2028,7 @@ fn main() {
     let mut started = GoChannel::<bool>::new();
     let started_thread = started.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        started_thread.send(true);;;
+        { let __send_chan = &started_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -1910,52 +2036,52 @@ fn main() {
     }
     });
     started.recv().unwrap_or_default();
-    println!("{} {} {} {} {} {} {}", format!("{}", Perm(Arc::new(Mutex::new(Some(READ as u8))))), format!("{}", Perm(Arc::new(Mutex::new(Some(WRITE as u8))))), format!("{}", Perm(Arc::new(Mutex::new(Some(EXEC as u8))))), format!("{}", Perm(Arc::new(Mutex::new(Some(ALL as u8))))), format!("{}", Perm(Arc::new(Mutex::new(Some(5 as u8))))), format!("{}", Perm(Arc::new(Mutex::new(Some(ALL as u8)))).has(Arc::new(Mutex::new(Some(Perm(Arc::new(Mutex::new(Some(WRITE as u8))))))))), format!("{}", Perm::has(&(Perm(Arc::new(Mutex::new(Some(4 as u8))))), Arc::new(Mutex::new(Some(Perm(Arc::new(Mutex::new(Some(READ as u8))))))))));
-    println!("{} {} {} {}", format!("{}", Size(Arc::new(Mutex::new(Some(K_B))))), format!("{}", Size(Arc::new(Mutex::new(Some(1024.0))))), format!("{}", Size(Arc::new(Mutex::new(Some(1024.0))))), format!("{}", (*Arc::new(Mutex::new(Some(1.073741824e+09 as i64))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {} {} {} {} {}", format!("{}", Perm(Arc::new(GoCell::new(Some(READ as u8))))), format!("{}", Perm(Arc::new(GoCell::new(Some(WRITE as u8))))), format!("{}", Perm(Arc::new(GoCell::new(Some(EXEC as u8))))), format!("{}", Perm(Arc::new(GoCell::new(Some(ALL as u8))))), format!("{}", Perm(Arc::new(GoCell::new(Some(5 as u8))))), format!("{}", Perm(Arc::new(GoCell::new(Some(ALL as u8)))).has(Arc::new(GoCell::new(Some(Perm(Arc::new(GoCell::new(Some(WRITE as u8))))))))), format!("{}", Perm::has(&(Perm(Arc::new(GoCell::new(Some(4 as u8))))), Arc::new(GoCell::new(Some(Perm(Arc::new(GoCell::new(Some(READ as u8))))))))));
+    println!("{} {} {} {}", format!("{}", Size(Arc::new(GoCell::new(Some(K_B))))), format!("{}", Size(Arc::new(GoCell::new(Some(1024.0))))), format!("{}", Size(Arc::new(GoCell::new(Some(1024.0))))), format!("{}", (*Arc::new(GoCell::new(Some(1.073741824e+09 as i64))).lock().unwrap().as_ref().unwrap())));
     println!("{} {} {}", format!("{}", format_slice(&order.clone())), format!("{}", ({ let __len = (*registry_1.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map = { let __map_holder = registry_1.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
-    let mut xs = Arc::new(Mutex::new(Some(vec![1i64, 2i64, 3i64])));
-    println!("{} {} {} {}", format!("{}", sum(Arc::new(Mutex::new(None)))), format!("{}", sum(Arc::new(Mutex::new(Some(vec![1]))))), format!("{}", sum(xs.clone())), format!("{}", sum({ let __append_target = xs.clone(); let __append_value = 4; let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })));
-    let mut inc = Arc::new(Mutex::new(Some(Arc::new(move |x: Arc<Mutex<Option<i64>>>| -> i64 {
+    let mut xs = Arc::new(GoCell::new(Some(vec![1i64, 2i64, 3i64])));
+    println!("{} {} {} {}", format!("{}", sum(Arc::new(GoCell::new(None)))), format!("{}", sum(Arc::new(GoCell::new(Some(vec![1]))))), format!("{}", sum(xs.clone())), format!("{}", sum({ let __append_target = xs.clone(); let __append_value = 4; let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })));
+    let mut inc = Arc::new(GoCell::new(Some(Arc::new(move |x: Arc<GoCell<Option<i64>>>| -> i64 {
         return { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>)));
-    let mut dbl = Arc::new(Mutex::new(Some(Arc::new(move |x: Arc<Mutex<Option<i64>>>| -> i64 {
+    }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>)));
+    let mut dbl = Arc::new(GoCell::new(Some(Arc::new(move |x: Arc<GoCell<Option<i64>>>| -> i64 {
         return { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x * __tmp_y };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>)));
-    println!("{} {}", format!("{}", { let __f_holder = apply(Arc::new(Mutex::new(Some(vec![{ let __arg_value = Arc::new(Mutex::new({ let __func_value = (*inc.lock().unwrap()).clone(); __func_value })); __arg_value }, { let __arg_value = Arc::new(Mutex::new({ let __func_value = (*dbl.lock().unwrap()).clone(); __func_value })); __arg_value }, { let __arg_value = Arc::new(Mutex::new({ let __func_value = (*inc.lock().unwrap()).clone(); __func_value })); __arg_value }])))); let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(Mutex::new(Some(5)))) }), format!("{}", { let __f_holder = apply(Arc::new(Mutex::new(None))); let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(Mutex::new(Some(7)))) }));
-    let mut fact: Arc<Mutex<Option<Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>>>> = Arc::new(Mutex::new(None));
-    let fact_closure_clone = fact.clone(); { let __func_lit_target = fact_closure_clone.clone(); let new_val = { let fact_closure_clone_closure_clone = fact_closure_clone.clone(); Arc::new(move |n: Arc<Mutex<Option<i64>>>| -> i64 {
+    }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>)));
+    println!("{} {}", format!("{}", { let __f_holder = apply(Arc::new(GoCell::new(Some(vec![{ let __arg_value = Arc::new(GoCell::new({ let __func_value = (*inc.lock().unwrap()).clone(); __func_value })); __arg_value }, { let __arg_value = Arc::new(GoCell::new({ let __func_value = (*dbl.lock().unwrap()).clone(); __func_value })); __arg_value }, { let __arg_value = Arc::new(GoCell::new({ let __func_value = (*inc.lock().unwrap()).clone(); __func_value })); __arg_value }])))); let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some(5)))) }), format!("{}", { let __f_holder = apply(Arc::new(GoCell::new(None))); let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some(7)))) }));
+    let mut fact: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>>>> = Arc::new(GoCell::new(None));
+    let fact_closure_clone = fact.clone(); { let __func_lit_target = fact_closure_clone.clone(); let new_val = { let fact_closure_clone_closure_clone = fact_closure_clone.clone(); Arc::new(move |n: Arc<GoCell<Option<i64>>>| -> i64 {
         if { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x <= __tmp_y } {
         return 1;
     }
         return { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = {
-            let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = fact_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap().clone();
+            let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = fact_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
-                Arc::new(Mutex::new(Some({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x - __tmp_y })))
+                Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x - __tmp_y })))
             )
         }; __tmp_x * __tmp_y };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> }; *__func_lit_target.lock().unwrap() = Some(new_val); };
+    }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> }; *__func_lit_target.lock().unwrap() = Some(new_val); };
     println!("{}", format!("{}", {
-        let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = fact.lock().unwrap().as_ref().unwrap().clone();
+        let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = fact.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
-            Arc::new(Mutex::new(Some(10)))
+            Arc::new(GoCell::new(Some(10)))
         )
     }));
-    let mut s = Arc::new(Mutex::new(Some("h\u{e9}llo, \u{4e16}\u{754c}".to_string())));
-    let (mut bytes, mut runes) = (Arc::new(Mutex::new(Some(0i64))), Arc::new(Mutex::new(Some(0i64))));
+    let mut s = Arc::new(GoCell::new(Some("h\u{e9}llo, \u{4e16}\u{754c}".to_string())));
+    let (mut bytes, mut runes) = (Arc::new(GoCell::new(Some(0i64))), Arc::new(GoCell::new(Some(0i64))));
     for _ in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.chars() {
         { let mut guard = runes.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    let mut i = Arc::new(Mutex::new(Some(0i64)));
+    let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*s.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); __tmp_x < __tmp_y } {
         { let mut guard = bytes.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    println!("{} {} {} {} {}", format!("{}", { let __v = (*bytes.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*runes.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[(1) as usize] }), format!("{}", (*Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some({ let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); let __low = (7) as usize; __s[__low..].to_string() }))).lock().unwrap().as_ref().unwrap()).to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __seq = { let __seq_holder = Arc::new(Mutex::new(Some(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }).chars().map(|c| c as i32).collect::<Vec<_>>()))).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
+    println!("{} {} {} {} {}", format!("{}", { let __v = (*bytes.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*runes.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[(1) as usize] }), format!("{}", (*Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some({ let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); let __low = (7) as usize; __s[__low..].to_string() }))).lock().unwrap().as_ref().unwrap()).to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __seq = { let __seq_holder = Arc::new(GoCell::new(Some(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }).chars().map(|c| c as i32).collect::<Vec<_>>()))).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
     for (i, r) in "a\u{e9}".to_string().char_indices() {
-        print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), format!("{}", (*Arc::new(Mutex::new(Some(char::from_u32(((r as i32)) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
+        print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32(((r as i32)) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
     }
     println!();
-    let mut i = Arc::new(Mutex::new(Some(0i64)));
+    let mut i = Arc::new(GoCell::new(Some(0i64)));
     'r#loop: loop {
         if { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x < __tmp_y } {
         print!("{}{}{}", format!("{}", "g".to_string()), format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", " ".to_string()));
@@ -1964,23 +2090,23 @@ fn main() {
     }
         println!();
         type local = AnonymousStruct2;
-        let mut l = Arc::new(Mutex::new(Some(local { a: Arc::new(Mutex::new(Some(1))), b: Arc::new(Mutex::new(Some(2))), ..Default::default() })));
-        let mut l2 = { let __owned = l.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+        let mut l = Arc::new(GoCell::new(Some(local { a: Arc::new(GoCell::new(Some(1))), b: Arc::new(GoCell::new(Some(2))), ..Default::default() })));
+        let mut l2 = { let __owned = l.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(GoCell::new(Some(__owned))) };
         { let new_val = 5; *(*l2.lock().unwrap().as_ref().unwrap()).a.lock().unwrap() = Some(new_val); };
-        println!("{} {} {}", format!("{}", { let __v = (*l.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*l2.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __tmp_x = ({ let __v = (*l.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = local { a: Arc::new(Mutex::new(Some(1))), b: Arc::new(Mutex::new(Some(2))), ..Default::default() }; __tmp_x == __tmp_y }));
+        println!("{} {} {}", format!("{}", { let __v = (*l.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*l2.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __tmp_x = ({ let __v = (*l.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = local { a: Arc::new(GoCell::new(Some(1))), b: Arc::new(GoCell::new(Some(2))), ..Default::default() }; __tmp_x == __tmp_y }));
         break 'r#loop;
     };
 }
 
 #[derive(Debug, Clone)]
 pub struct AnonymousStruct1 {
-    pub bit: Arc<Mutex<Option<Perm>>>,
-    pub ch: Arc<Mutex<Option<u8>>>,
+    pub bit: Arc<GoCell<Option<Perm>>>,
+    pub ch: Arc<GoCell<Option<u8>>>,
 }
 impl AnonymousStruct1 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.bit.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.ch.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.bit.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.ch.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             bit: __go_clone_0_0,
             ch: __go_clone_1_0,
@@ -1991,8 +2117,8 @@ impl AnonymousStruct1 {
 
 impl Default for AnonymousStruct1 {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(Perm(Arc::new(Mutex::new(Some(0)))))));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(Perm(Arc::new(GoCell::new(Some(0)))))));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(0)));
         Self {
             bit: __go_default_0_0,
             ch: __go_default_1_0,
@@ -2011,8 +2137,8 @@ impl std::fmt::Display for AnonymousStruct1 {
 
 #[derive(Debug, Clone)]
 pub struct AnonymousStruct2 {
-    pub a: Arc<Mutex<Option<i64>>>,
-    pub b: Arc<Mutex<Option<i64>>>,
+    pub a: Arc<GoCell<Option<i64>>>,
+    pub b: Arc<GoCell<Option<i64>>>,
 }
 impl PartialEq for AnonymousStruct2 {
     fn eq(&self, other: &Self) -> bool {
@@ -2024,8 +2150,8 @@ impl PartialEq for AnonymousStruct2 {
 }
 impl AnonymousStruct2 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.a.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_0_1 = { let __guard = self.b.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.a.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_0_1 = { let __guard = self.b.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             a: __go_clone_0_0,
             b: __go_clone_0_1,
@@ -2036,8 +2162,8 @@ impl AnonymousStruct2 {
 
 impl Default for AnonymousStruct2 {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0)));
-        let __go_default_0_1 = Arc::new(Mutex::new(Some(0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
+        let __go_default_0_1 = Arc::new(GoCell::new(Some(0)));
         Self {
             a: __go_default_0_0,
             b: __go_default_0_1,

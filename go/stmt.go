@@ -80,7 +80,7 @@ func expressionReadsWrappedLocal(expr ast.Expr, fnType *ast.FuncType) bool {
 
 // identIsWrappedFunctionLocal reports whether `ident` resolves to a variable
 // declared inside the current function body whose generated Rust value uses
-// the wrapper shape (Rc/Arc<RefCell/Mutex<Option<T>>>). Such reads in tail
+// the wrapper shape (Rc/Arc<RefCell/GoCell<Option<T>>>). Such reads in tail
 // position produce Ref temporaries that outlive the local under Rust's
 // tail-expression scoping rules, so the caller can fall back to an explicit
 // `return X;` to keep the temporary scoped to the statement.
@@ -4377,7 +4377,7 @@ func writeCurrentReceiverDerefAssignment(out *strings.Builder, star *ast.StarExp
 		}
 	}
 	// For named-slice receivers (e.g. type ErrorList []*Error), the RHS
-	// may emit either a wrapped Arc<Mutex<Option<ErrorList>>> (when going
+	// may emit either a wrapped Arc<GoCell<Option<ErrorList>>> (when going
 	// through the generic wrap path) or a bare ErrorList constructor. *self
 	// expects the bare ErrorList, so unwrap only when the RHS produces a
 	// wrapped value.
@@ -9352,7 +9352,7 @@ func tempHoldsWrappedValue(rhs ast.Expr) bool {
 			return false
 		}
 		// Handle-typed fields (pointer/slice/map/chan/func/interface) always keep
-		// their wrapped Arc<Mutex<Option<T>>> handle when read.
+		// their wrapped Arc<GoCell<Option<T>>> handle when read.
 		if selectorFieldValueKeepsHandle(field.Type()) {
 			return true
 		}
@@ -10559,7 +10559,7 @@ func writeWrappedMutationTargetRef(out *strings.Builder, expr ast.Expr, mutable 
 			return
 		}
 		// `*p` mutation (increment/compound-assign): the pointer operand is
-		// itself the wrapper handle (Arc<Mutex<Option<T>>> /
+		// itself the wrapper handle (Arc<GoCell<Option<T>>> /
 		// Rc<RefCell<Option<T>>>), so lock/borrow it directly to obtain a
 		// guard over Option<T>. Lower the operand as an LValue to get the bare
 		// handle place; lowering the StarExpr itself (or the operand as a
@@ -12799,7 +12799,7 @@ func writeErrorOptionFromHandleExpression(out *strings.Builder, expr ast.Expr) {
 func writeErrorHandleFromOptionValue(out *strings.Builder, value string) {
 	trackWrapperImports()
 	if NeedsConcurrentWrapper() {
-		out.WriteString("Arc::new(Mutex::new(")
+		out.WriteString("Arc::new(GoCell::new(")
 		out.WriteString(value)
 		out.WriteString("))")
 		return
@@ -12812,7 +12812,7 @@ func writeErrorHandleFromOptionValue(out *strings.Builder, value string) {
 func writeErrorHandleFromChannelReceive(out *strings.Builder, channel ast.Expr) {
 	trackWrapperImports()
 	if NeedsConcurrentWrapper() {
-		out.WriteString("Arc::new(Mutex::new(")
+		out.WriteString("Arc::new(GoCell::new(")
 	} else {
 		out.WriteString("Rc::new(RefCell::new(")
 	}
@@ -12835,7 +12835,7 @@ func writeErrorChannelReceiveReturnValue(out *strings.Builder, result ast.Expr, 
 func writeEmptyErrorHandle(out *strings.Builder) {
 	trackWrapperImports()
 	if NeedsConcurrentWrapper() {
-		out.WriteString("Arc::new(Mutex::new(None::<")
+		out.WriteString("Arc::new(GoCell::new(None::<")
 		out.WriteString(rustErrorPayloadType())
 		out.WriteString(">))")
 		return
@@ -14639,9 +14639,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 	switch s := stmt.(type) {
 	case *ast.SendStmt:
-		// Channel send: ch <- val
+		// Channel send: ch <- val. The channel and the value are evaluated
+		// before the send, as Go's spec says, each in a statement of its
+		// own, so no cell read for them is still held while the send
+		// waits for a receiver (docs/core_model.md).
+		out.WriteString("{ let __send_chan = &")
 		writeChannelExpression(out, s.Chan)
-		out.WriteString(".send(")
+		out.WriteString("; let __send_value = ")
 		// Unwrap the value if it's wrapped
 		typeInfo := GetTypeInfo()
 		if ident, ok := s.Value.(*ast.Ident); ok && ident.Name == "nil" && channelOfBareCollections(s.Chan) {
@@ -14663,7 +14667,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		} else {
 			TranspileExpression(out, s.Value)
 		}
-		out.WriteString(");")
+		out.WriteString("; __send_chan.send(__send_value); }")
 
 	case *ast.ExprStmt:
 		// Check if this is a mutex Lock() call — needs guard binding
@@ -15161,7 +15165,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						// Slice and map literals already return wrapped values.
 						TranspileExpression(out, result)
 					} else if _, ok := result.(*ast.SliceExpr); ok {
-						// Slice expressions already return wrapped values (Arc<Mutex<Option<Vec<T>>>>)
+						// Slice expressions already return wrapped values (Arc<GoCell<Option<Vec<T>>>>)
 						TranspileExpression(out, result)
 					} else if writeDefinedMapFromElementHandle(out, returnResultTypeExpr(fnType, i), result) {
 						// return s[0] from a func returning Counts, a defined
@@ -15346,7 +15350,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							writeConcreteErrorBox(out, result)
 							WriteWrapperSuffix(out)
 						} else {
-							// Wrap all other return values in Arc<Mutex<Option<>>>
+							// Wrap all other return values in Arc<GoCell<Option<>>>
 							WriteWrapperPrefix(out)
 
 							// Special handling for string literals
@@ -17207,7 +17211,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							} else if writeNamedIntegerWrappedInitializer(out, rhs) {
 								// Named integer arithmetic returns the underlying scalar; short declarations store the named value.
 							} else {
-								// Wrap new variables in Arc<Mutex<Option<>>>
+								// Wrap new variables in Arc<GoCell<Option<>>>
 								WriteWrapperPrefix(out)
 								TranspileExpression(out, rhs)
 								WriteWrapperSuffix(out)
@@ -18829,7 +18833,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 			}
 		} else if isMap {
-			// Map iteration - need to unwrap the Arc<Mutex<Option<HashMap>>>
+			// Map iteration - need to unwrap the Arc<GoCell<Option<HashMap>>>
 			if s.Key != nil && s.Value != nil {
 				// for k, v := range map
 				out.WriteString("(")

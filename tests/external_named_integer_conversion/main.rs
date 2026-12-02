@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -118,42 +118,42 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn kind() -> Arc<Mutex<Option<types_BasicKind>>> {
-    Arc::new(Mutex::new(Some(types::INT)))
+pub fn kind() -> Arc<GoCell<Option<types_BasicKind>>> {
+    Arc::new(GoCell::new(Some(types::INT)))
 }
 
-pub fn dir() -> Arc<Mutex<Option<types_ChanDir>>> {
-    Arc::new(Mutex::new(Some(types::SEND_RECV)))
+pub fn dir() -> Arc<GoCell<Option<types_ChanDir>>> {
+    Arc::new(GoCell::new(Some(types::SEND_RECV)))
 }
 
-pub fn zero_kind() -> Arc<Mutex<Option<types_BasicKind>>> {
-    Arc::new(Mutex::new(Some(types_BasicKind(0 as i64))))
+pub fn zero_kind() -> Arc<GoCell<Option<types_BasicKind>>> {
+    Arc::new(GoCell::new(Some(types_BasicKind(0 as i64))))
 }
 
-pub fn pos_from_int(n: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<go_token::position::Pos>>> {
-    Arc::new(Mutex::new(Some(go_token::position::Pos(Arc::new(Mutex::new(Some(({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as i64)))))))
+pub fn pos_from_int(n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<go_token::position::Pos>>> {
+    Arc::new(GoCell::new(Some(go_token::position::Pos(Arc::new(GoCell::new(Some(({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as i64)))))))
 }
 
 pub fn int_value() -> i64 {
     1
 }
 
-pub fn kind_name() -> Arc<Mutex<Option<String>>> {
+pub fn kind_name() -> Arc<GoCell<Option<String>>> {
     { let _switch_val = { let __v = kind(); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned };
     if _switch_val == (types::INT) {
-            return Arc::new(Mutex::new(Some("int".to_string())));
+            return Arc::new(GoCell::new(Some("int".to_string())));
         } else {
-            return Arc::new(Mutex::new(Some("other".to_string())));
+            return Arc::new(GoCell::new(Some("other".to_string())));
         }
     }
 }
 
-pub fn int_name() -> Arc<Mutex<Option<String>>> {
+pub fn int_name() -> Arc<GoCell<Option<String>>> {
     { let _switch_val = int_value();
     if _switch_val == (1) {
-            return Arc::new(Mutex::new(Some("one".to_string())));
+            return Arc::new(GoCell::new(Some("one".to_string())));
         } else {
-            return Arc::new(Mutex::new(Some("other".to_string())));
+            return Arc::new(GoCell::new(Some("other".to_string())));
         }
     }
 }
@@ -170,7 +170,7 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     if false {
-        println!("{} {} {} {} {} {}", format!("{}", (*Arc::new(Mutex::new(Some((*kind().lock().unwrap().as_ref().unwrap()).0 as u32))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some((*dir().lock().unwrap().as_ref().unwrap()).0 as u32))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some((*zero_kind().lock().unwrap().as_ref().unwrap()).0 as u32))).lock().unwrap().as_ref().unwrap())), format!("{}", (*pos_from_int(Arc::new(Mutex::new(Some(1)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*kind_name().lock().unwrap().as_ref().unwrap())), format!("{}", (*int_name().lock().unwrap().as_ref().unwrap())));
+        println!("{} {} {} {} {} {}", format!("{}", (*Arc::new(GoCell::new(Some((*kind().lock().unwrap().as_ref().unwrap()).0 as u32))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some((*dir().lock().unwrap().as_ref().unwrap()).0 as u32))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some((*zero_kind().lock().unwrap().as_ref().unwrap()).0 as u32))).lock().unwrap().as_ref().unwrap())), format!("{}", (*pos_from_int(Arc::new(GoCell::new(Some(1)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*kind_name().lock().unwrap().as_ref().unwrap())), format!("{}", (*int_name().lock().unwrap().as_ref().unwrap())));
     }
     println!("{}", format!("{}", "ok".to_string()));
 }

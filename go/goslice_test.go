@@ -66,6 +66,10 @@ func withoutGoSliceUses(code string) string {
 	for _, name := range goSliceImportNames {
 		goSliceNames[name] = true
 	}
+	// The GoCell names come with GoSlice's.
+	for _, name := range goCellImportNames {
+		goSliceNames[name] = true
+	}
 	re := regexp.MustCompile(`use crate::\{([^}]*)\};\n`)
 	return re.ReplaceAllStringFunc(code, func(block string) string {
 		inner := re.FindStringSubmatch(block)[1]

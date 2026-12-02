@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -121,12 +121,12 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 #[derive(Clone)]
 pub struct event {
-    pub when: Arc<Mutex<Option<time::r#mod::Time>>>,
+    pub when: Arc<GoCell<Option<time::r#mod::Time>>>,
 }
 
 impl event {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.when.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_0_0 = { let __guard = self.when.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
         Self {
             when: __go_clone_0_0,
         }
@@ -136,7 +136,7 @@ impl event {
 
 impl Default for event {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(Default::default())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(Default::default())));
         Self {
             when: __go_default_0_0,
         }
@@ -161,13 +161,13 @@ fn main() {
     ::math_bits::__go_init_all();
     ::time::__go_init_all();
 
-    let mut localBase = time::unix(Arc::new(Mutex::new(Some(1700000000 as i64))), Arc::new(Mutex::new(Some(0 as i64))));
+    let mut localBase = time::unix(Arc::new(GoCell::new(Some(1700000000 as i64))), Arc::new(GoCell::new(Some(0 as i64))));
     let mut base = (*localBase.lock().unwrap().as_ref().unwrap()).u_t_c();
     println!("{} {}", format!("{}", "Base time:".to_string()), format!("{}", { let __v = (*base.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    let mut future = (*base.lock().unwrap().as_ref().unwrap()).add(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::HOUR as i64))))))));
+    let mut future = (*base.lock().unwrap().as_ref().unwrap()).add(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::HOUR as i64))))))));
     println!("{} {}", format!("{}", "One hour later:".to_string()), format!("{}", { let __v = (*future.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
     println!("{} {}", format!("{}", "Unix timestamp:".to_string()), format!("{}", (*base.lock().unwrap().as_ref().unwrap()).unix()));
-    let mut ev: Arc<Mutex<Option<event>>> = Arc::new(Mutex::new(Some(Default::default())));
+    let mut ev: Arc<GoCell<Option<event>>> = Arc::new(GoCell::new(Some(Default::default())));
     println!("{} {}", format!("{}", "Zero field:".to_string()), format!("{}", (*(*ev.lock().unwrap().as_ref().unwrap()).when.lock().unwrap().as_ref().unwrap()).is_zero()));
 }
 

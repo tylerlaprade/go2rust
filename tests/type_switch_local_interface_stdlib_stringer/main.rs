@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
@@ -61,7 +61,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -129,7 +129,7 @@ pub trait stringer: std::fmt::Display + Any {
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
     fn __go_eq_stringer(&self, other: &(dyn stringer + Send + Sync)) -> bool;
-    fn string(&mut self) -> Arc<Mutex<Option<String>>>;
+    fn string(&mut self) -> Arc<GoCell<Option<String>>>;
 }
 
 impl Clone for Box<dyn stringer + Send + Sync> {
@@ -139,7 +139,7 @@ impl Clone for Box<dyn stringer + Send + Sync> {
 }
 
 impl stringer for time::r#mod::Duration_ {
-    fn string(&mut self) -> Arc<Mutex<Option<String>>> {
+    fn string(&mut self) -> Arc<GoCell<Option<String>>> {
         <time::r#mod::Duration_>::string(self)
     }
     fn __go_clone_box_stringer(&self) -> Box<dyn stringer + Send + Sync> {
@@ -158,7 +158,7 @@ impl stringer for time::r#mod::Duration_ {
 }
 
 impl stringer for time::r#mod::Month {
-    fn string(&mut self) -> Arc<Mutex<Option<String>>> {
+    fn string(&mut self) -> Arc<GoCell<Option<String>>> {
         <time::r#mod::Month>::string(self)
     }
     fn __go_clone_box_stringer(&self) -> Box<dyn stringer + Send + Sync> {
@@ -177,7 +177,7 @@ impl stringer for time::r#mod::Month {
 }
 
 impl stringer for time::r#mod::Weekday {
-    fn string(&mut self) -> Arc<Mutex<Option<String>>> {
+    fn string(&mut self) -> Arc<GoCell<Option<String>>> {
         <time::r#mod::Weekday>::string(self)
     }
     fn __go_clone_box_stringer(&self) -> Box<dyn stringer + Send + Sync> {
@@ -196,7 +196,7 @@ impl stringer for time::r#mod::Weekday {
 }
 
 impl stringer for time::zoneinfo::Location {
-    fn string(&mut self) -> Arc<Mutex<Option<String>>> {
+    fn string(&mut self) -> Arc<GoCell<Option<String>>> {
         <time::zoneinfo::Location>::string(self)
     }
     fn __go_clone_box_stringer(&self) -> Box<dyn stringer + Send + Sync> {
@@ -214,7 +214,7 @@ impl stringer for time::zoneinfo::Location {
     }
 }
 
-pub fn stringify(v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex<Option<String>>> {
+pub fn stringify(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Option<String>>> {
     {
     let _ts_subject = v.clone();
     let _ts_guard = _ts_subject.lock().unwrap();
@@ -227,30 +227,30 @@ pub fn stringify(v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex
         __any
     });
     if _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Duration_>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Month>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Weekday>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<time::zoneinfo::Location>()).is_some() {
-        let s: Arc<Mutex<Option<Box<dyn stringer + Send + Sync>>>> = if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Duration_>()) {
-            Arc::new(Mutex::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
+        let s: Arc<GoCell<Option<Box<dyn stringer + Send + Sync>>>> = if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Duration_>()) {
+            Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
         } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Month>()) {
-            Arc::new(Mutex::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
+            Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
         } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<time::r#mod::Weekday>()) {
-            Arc::new(Mutex::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
+            Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
         } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<time::zoneinfo::Location>()) {
-            Arc::new(Mutex::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
+            Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn stringer + Send + Sync>)))
         } else {
             panic!("type switch interface case condition matched no concrete implementor")
         };
         std::mem::drop(_ts_guard);
         return { let __recv = s.clone(); let __recv_ptr: *mut Box<dyn stringer + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn stringer + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.string(); __result };;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
-        let s = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
+        let s = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        return { let __owned = s.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };;
+        return { let __owned = s.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };;
     } else if _ts_is_nil {
         let s = _ts_subject.clone();
         std::mem::drop(_ts_guard);
-        return Arc::new(Mutex::new(Some("<nil>".to_string())));;
+        return Arc::new(GoCell::new(Some("<nil>".to_string())));;
     }
     }
-    Arc::new(Mutex::new(Some("?".to_string())))
+    Arc::new(GoCell::new(Some("?".to_string())))
 }
 
 fn main() {
@@ -263,5 +263,5 @@ fn main() {
     ::math_bits::__go_init_all();
     ::time::__go_init_all();
 
-    println!("{} {} {} {}", format!("{}", (*stringify(Arc::new(Mutex::new(Some(Box::new(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::SECOND as i64))))) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(Mutex::new(Some(Box::new("x".to_string()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(Mutex::new(None::<Box<dyn Any + Send + Sync>>))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(Mutex::new(Some(Box::new(3i64) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {} {}", format!("{}", (*stringify(Arc::new(GoCell::new(Some(Box::new(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::SECOND as i64))))) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(GoCell::new(Some(Box::new("x".to_string()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(GoCell::new(None::<Box<dyn Any + Send + Sync>>))).lock().unwrap().as_ref().unwrap())), format!("{}", (*stringify(Arc::new(GoCell::new(Some(Box::new(3i64) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
 }

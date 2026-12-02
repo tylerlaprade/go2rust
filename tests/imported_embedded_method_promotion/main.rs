@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -57,7 +57,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -122,7 +122,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 #[derive(Clone)]
 pub struct GoSliceElemPtr<T> {
-    slice: Arc<Mutex<Option<Vec<T>>>>,
+    slice: Arc<GoCell<Option<Vec<T>>>>,
     index: usize,
     /// The element's identity when the pointer was made with the slice
     /// free to borrow; otherwise identity reads it from the slice.
@@ -134,7 +134,7 @@ pub struct GoSliceElemRef<T: Clone> {
 }
 
 pub struct GoSliceElemMutRef<T: Clone> {
-    slice: Arc<Mutex<Option<Vec<T>>>>,
+    slice: Arc<GoCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
     // Whether the element was written through the guard, which then
@@ -149,7 +149,7 @@ pub struct GoSliceElemMutRef<T: Clone> {
 /// one element could overlap. It is taken after the header's lock, and
 /// nothing else is locked or run while it is held.
 fn go_elem_step_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner())
 }
 
@@ -165,7 +165,7 @@ pub trait GoArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize>: 
 
 #[derive(Clone)]
 pub struct GoDirectArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize> {
-    array: Arc<Mutex<Option<[T; N]>>>,
+    array: Arc<GoCell<Option<[T; N]>>>,
 }
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> for GoDirectArrayElemBacking<T, N> {
@@ -195,7 +195,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
 
 #[derive(Clone)]
 pub struct GoNestedArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize, const OUT: usize> {
-    outer: Arc<Mutex<Option<[[T; N]; OUT]>>>,
+    outer: Arc<GoCell<Option<[[T; N]; OUT]>>>,
     outer_index: usize,
 }
 
@@ -304,7 +304,7 @@ pub struct GoArrayElemMutRef<T: Clone + Send + Sync + 'static, const N: usize> {
 }
 
 impl<T> GoSliceElemPtr<T> {
-    pub fn new(slice: Arc<Mutex<Option<Vec<T>>>>, index: usize) -> Self {
+    pub fn new(slice: Arc<GoCell<Option<Vec<T>>>>, index: usize) -> Self {
         // &s[i] panics, as indexing does, when i is not below len(s). A
         // slice already borrowed for the expression is not checked.
         if let Ok(__guard) = slice.try_lock() {
@@ -319,7 +319,7 @@ impl<T> GoSliceElemPtr<T> {
             // The element's address, taken now: nothing else can lock
             // the copy, and == need not wait for it.
             let __id = __header.as_ref().map(|__slice| ((__slice.as_slice().as_ptr() as usize).wrapping_add(index.wrapping_mul(std::mem::size_of::<T>())), 0));
-            return GoSliceElemPtr { slice: std::sync::Arc::new(std::sync::Mutex::new(__header)), index, id: __id };
+            return GoSliceElemPtr { slice: std::sync::Arc::new(GoCell::new(__header)), index, id: __id };
         }
         GoSliceElemPtr { slice, index, id: None }
     }
@@ -338,7 +338,7 @@ impl<T> GoSliceElemPtr<T> {
         (Arc::as_ptr(&self.slice) as *const () as usize, self.index)
     }
 
-    pub fn slice_handle(&self) -> Arc<Mutex<Option<Vec<T>>>> {
+    pub fn slice_handle(&self) -> Arc<GoCell<Option<Vec<T>>>> {
         self.slice.clone()
     }
 
@@ -387,14 +387,14 @@ impl<T: Clone> GoSliceElemPtr<T> {
 }
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
-    pub fn new(array: Arc<Mutex<Option<[T; N]>>>, index: usize) -> Self {
+    pub fn new(array: Arc<GoCell<Option<[T; N]>>>, index: usize) -> Self {
         GoArrayElemPtr {
             backing: Arc::new(GoDirectArrayElemBacking { array }),
             index,
         }
     }
 
-    pub fn nested<const OUT: usize>(outer: Arc<Mutex<Option<[[T; N]; OUT]>>>, outer_index: usize, index: usize) -> Self {
+    pub fn nested<const OUT: usize>(outer: Arc<GoCell<Option<[[T; N]; OUT]>>>, outer_index: usize, index: usize) -> Self {
         GoArrayElemPtr {
             backing: Arc::new(GoNestedArrayElemBacking { outer, outer_index }),
             index,
@@ -593,7 +593,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtrDyn<T> for 
 pub enum GoPtr<T: Send + Sync + 'static> {
     Nil,
     Raw(usize),
-    Local(Arc<Mutex<Option<T>>>),
+    Local(Arc<GoCell<Option<T>>>),
     SliceElem(GoSliceElemPtr<T>),
     ArrayElem(Arc<dyn GoArrayElemPtrDyn<T> + Send + Sync>),
 }
@@ -623,7 +623,7 @@ impl<T: Send + Sync + 'static> GoPtr<T> {
         }
     }
 
-    pub fn local(value: Arc<Mutex<Option<T>>>) -> Self {
+    pub fn local(value: Arc<GoCell<Option<T>>>) -> Self {
         if value.lock().unwrap().is_none() {
             GoPtr::Nil
         } else {
@@ -808,14 +808,14 @@ impl<T: Send + Sync + 'static> std::fmt::Debug for GoPtr<T> {
 
 #[derive(Clone)]
 pub struct Reader {
-    pub decoder: Arc<Mutex<Option<example_com_importedembed_base::r#mod::Decoder>>>,
-    pub name: Arc<Mutex<Option<String>>>,
+    pub decoder: Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>>,
+    pub name: Arc<GoCell<Option<String>>>,
 }
 
 impl Reader {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.decoder.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
-        let __go_clone_1_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.decoder.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_1_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             decoder: __go_clone_0_0,
             name: __go_clone_1_0,
@@ -826,8 +826,8 @@ impl Reader {
 
 impl Default for Reader {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(Default::default())));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(Default::default())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             decoder: __go_default_0_0,
             name: __go_default_1_0,
@@ -846,12 +846,12 @@ impl std::fmt::Display for Reader {
 
 #[derive(Clone)]
 pub struct pkgReader {
-    pub pkg_decoder: Arc<Mutex<Option<example_com_importedembed_base::r#mod::PkgDecoder>>>,
+    pub pkg_decoder: Arc<GoCell<Option<example_com_importedembed_base::r#mod::PkgDecoder>>>,
 }
 
 impl pkgReader {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.pkg_decoder.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_0_0 = { let __guard = self.pkg_decoder.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
         Self {
             pkg_decoder: __go_clone_0_0,
         }
@@ -861,7 +861,7 @@ impl pkgReader {
 
 impl Default for pkgReader {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(Default::default())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(Default::default())));
         Self {
             pkg_decoder: __go_default_0_0,
         }
@@ -877,9 +877,9 @@ impl std::fmt::Display for pkgReader {
 
 
 impl pkgReader {
-    pub fn new_reader(&self, delta: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<Reader>>> {
+    pub fn new_reader(&self, delta: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Reader>>> {
         {
-            let __owner = Arc::new(Mutex::new(Some(Reader { decoder: { let __promoted_recv = self.pkg_decoder.clone(); let __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_ref().unwrap(); let __result = __promoted_ref.new_decoder(Arc::new(Mutex::new(Some({ let __arg_holder = delta.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }, name: Arc::new(Mutex::new(Some("frompkg".to_string()))), ..Default::default() })));
+            let __owner = Arc::new(GoCell::new(Some(Reader { decoder: { let __promoted_recv = self.pkg_decoder.clone(); let __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_ref().unwrap(); let __result = __promoted_ref.new_decoder(Arc::new(GoCell::new(Some({ let __arg_holder = delta.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }, name: Arc::new(GoCell::new(Some("frompkg".to_string()))), ..Default::default() })));
             let __embedded = { let __owner_guard = __owner.lock().unwrap(); __owner_guard.as_ref().unwrap().decoder.clone() };
             let __embedded_key = { let __embedded_guard = __embedded.lock().unwrap(); __embedded_guard.as_ref().map(|__v| __v as *const _ as usize).unwrap_or(0) };
             go_register_embedded_owner(__embedded_key, __owner.clone());
@@ -887,18 +887,18 @@ impl pkgReader {
         }
     }
 
-    pub fn retire_reader(&self, r: Arc<Mutex<Option<Reader>>>) {
+    pub fn retire_reader(&self, r: Arc<GoCell<Option<Reader>>>) {
         { let __promoted_recv = self.pkg_decoder.clone(); let __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_ref().unwrap(); let __result = __promoted_ref.retire_decoder((*r.lock().unwrap().as_ref().unwrap()).decoder.clone()); __result };
     }
 
-    pub fn new_decoder(&self, _arg0: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<example_com_importedembed_base::r#mod::Decoder>>> {
+    pub fn new_decoder(&self, _arg0: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>> {
         let embedded = self.pkg_decoder.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.new_decoder(_arg0)
     }
 
-    pub fn retire_decoder(&self, _arg0: Arc<Mutex<Option<example_com_importedembed_base::r#mod::Decoder>>>) {
+    pub fn retire_decoder(&self, _arg0: Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>>) {
         let embedded = self.pkg_decoder.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
@@ -907,21 +907,21 @@ impl pkgReader {
 }
 
 impl Reader {
-    pub fn add(&self, _arg0: Arc<Mutex<Option<i64>>>) {
+    pub fn add(&self, _arg0: Arc<GoCell<Option<i64>>>) {
         let embedded = self.decoder.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.add(_arg0)
     }
 
-    pub fn clone(&self) -> Arc<Mutex<Option<example_com_importedembed_base::r#mod::Decoder>>> {
+    pub fn clone(&self) -> Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>> {
         let embedded = self.decoder.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.clone()
     }
 
-    pub fn label(&self, _arg0: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
+    pub fn label(&self, _arg0: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
         let embedded = self.decoder.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
@@ -940,7 +940,7 @@ pub fn force_concurrent_wrappers() {
     let mut done = GoChannel::<bool>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        done_thread.send(true);;;
+        { let __send_chan = &done_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -950,11 +950,11 @@ pub fn force_concurrent_wrappers() {
     done.recv().unwrap_or_default();
 }
 
-pub fn pick_name(names: Arc<Mutex<Option<Vec<String>>>>, idx: Arc<Mutex<Option<example_com_importedembed_base::r#mod::Index>>>) -> Arc<Mutex<Option<String>>> {
-    Arc::new(Mutex::new(Some({ let __seq = { let __seq_holder = names.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[{ let __named_value = (*{ let __v = (*idx.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as usize].clone() })))
+pub fn pick_name(names: Arc<GoCell<Option<Vec<String>>>>, idx: Arc<GoCell<Option<example_com_importedembed_base::r#mod::Index>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = names.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[{ let __named_value = (*{ let __v = (*idx.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as usize].clone() })))
 }
 
-pub fn touch_name_ptr(names: Arc<Mutex<Option<Vec<String>>>>, idx: Arc<Mutex<Option<example_com_importedembed_base::r#mod::Index>>>) {
+pub fn touch_name_ptr(names: Arc<GoCell<Option<Vec<String>>>>, idx: Arc<GoCell<Option<example_com_importedembed_base::r#mod::Index>>>) {
     let _ = GoSliceElemPtr::new(names.clone(), { let __named_value = (*{ let __v = (*idx.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as usize);
 }
 
@@ -963,25 +963,25 @@ fn main() {
     ::example_com_importedembed_base::__go_init_all();
 
     force_concurrent_wrappers();
-    let mut r = Arc::new(Mutex::new(Some(Reader { decoder: Arc::new(Mutex::new(Some(example_com_importedembed_base::r#mod::Decoder { value: Arc::new(Mutex::new(Some(3))), ..Default::default() }))), name: Arc::new(Mutex::new(Some("reader".to_string()))), ..Default::default() })));
-    { let __recv = r.clone(); let __recv_ptr: *mut Reader = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Reader }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(Mutex::new(Some(4)))); __result };
-    println!("{}", format!("{}", (*(*r.lock().unwrap().as_ref().unwrap()).label(Arc::new(Mutex::new(Some("reader".to_string())))).lock().unwrap().as_ref().unwrap())));
+    let mut r = Arc::new(GoCell::new(Some(Reader { decoder: Arc::new(GoCell::new(Some(example_com_importedembed_base::r#mod::Decoder { value: Arc::new(GoCell::new(Some(3))), ..Default::default() }))), name: Arc::new(GoCell::new(Some("reader".to_string()))), ..Default::default() })));
+    { let __recv = r.clone(); let __recv_ptr: *mut Reader = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Reader }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(GoCell::new(Some(4)))); __result };
+    println!("{}", format!("{}", (*(*r.lock().unwrap().as_ref().unwrap()).label(Arc::new(GoCell::new(Some("reader".to_string())))).lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*r.lock().unwrap().as_ref().unwrap()).snapshot()));
-    let mut copied = Arc::new(Mutex::new(Some(Reader { decoder: (*r.lock().unwrap().as_ref().unwrap()).clone(), name: Arc::new(Mutex::new(Some("copy".to_string()))), ..Default::default() })));
-    println!("{}", format!("{}", (*(*copied.lock().unwrap().as_ref().unwrap()).label(Arc::new(Mutex::new(Some("copy".to_string())))).lock().unwrap().as_ref().unwrap())));
-    let mut pr = Arc::new(Mutex::new(Some(pkgReader { pkg_decoder: Arc::new(Mutex::new(Some(example_com_importedembed_base::r#mod::PkgDecoder { base: Arc::new(Mutex::new(Some(10))), ..Default::default() }))), ..Default::default() })));
-    let mut fromPkg = (*pr.lock().unwrap().as_ref().unwrap()).new_reader(Arc::new(Mutex::new(Some(5))));
-    println!("{}", format!("{}", (*{ let __recv = fromPkg.clone(); let __recv_ptr: *const Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Reader }; let __result = unsafe { &*__recv_ptr }.label(Arc::new(Mutex::new(Some("frompkg".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
-    (*pr.lock().unwrap().as_ref().unwrap()).retire_reader(fromPkg.clone());
-    println!("{}", format!("{}", (*{ let __recv = fromPkg.clone(); let __recv_ptr: *const Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Reader }; let __result = unsafe { &*__recv_ptr }.label(Arc::new(Mutex::new(Some("retired".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
-    let mut idx = Arc::new(Mutex::new(Some(example_com_importedembed_base::r#mod::Index(Arc::new(Mutex::new(Some(1 as i32)))))));
+    let mut copied = Arc::new(GoCell::new(Some(Reader { decoder: (*r.lock().unwrap().as_ref().unwrap()).clone(), name: Arc::new(GoCell::new(Some("copy".to_string()))), ..Default::default() })));
+    println!("{}", format!("{}", (*(*copied.lock().unwrap().as_ref().unwrap()).label(Arc::new(GoCell::new(Some("copy".to_string())))).lock().unwrap().as_ref().unwrap())));
+    let mut pr = Arc::new(GoCell::new(Some(pkgReader { pkg_decoder: Arc::new(GoCell::new(Some(example_com_importedembed_base::r#mod::PkgDecoder { base: Arc::new(GoCell::new(Some(10))), ..Default::default() }))), ..Default::default() })));
+    let mut fromPkg = { let __recv = pr.clone(); let __recv_ptr: *const pkgReader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const pkgReader }; let __result = unsafe { &*__recv_ptr }.new_reader(Arc::new(GoCell::new(Some(5)))); __result };
+    println!("{}", format!("{}", (*{ let __recv = fromPkg.clone(); let __recv_ptr: *const Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Reader }; let __result = unsafe { &*__recv_ptr }.label(Arc::new(GoCell::new(Some("frompkg".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
+    { let __recv = pr.clone(); let __recv_ptr: *const pkgReader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const pkgReader }; let __result = unsafe { &*__recv_ptr }.retire_reader(fromPkg.clone()); __result };
+    println!("{}", format!("{}", (*{ let __recv = fromPkg.clone(); let __recv_ptr: *const Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Reader }; let __result = unsafe { &*__recv_ptr }.label(Arc::new(GoCell::new(Some("retired".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
+    let mut idx = Arc::new(GoCell::new(Some(example_com_importedembed_base::r#mod::Index(Arc::new(GoCell::new(Some(1 as i32)))))));
     println!("{}", format!("{}", (*pick_name(
-        Arc::new(Mutex::new(Some(vec!["zero".to_string(), "one".to_string(), "two".to_string()]))),
-        Arc::new(Mutex::new(Some({ let __arg_holder = idx.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
+        Arc::new(GoCell::new(Some(vec!["zero".to_string(), "one".to_string(), "two".to_string()]))),
+        Arc::new(GoCell::new(Some({ let __arg_holder = idx.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
     ).lock().unwrap().as_ref().unwrap())));
     touch_name_ptr(
-        Arc::new(Mutex::new(Some(vec!["zero".to_string(), "one".to_string(), "two".to_string()]))),
-        Arc::new(Mutex::new(Some({ let __arg_holder = idx.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
+        Arc::new(GoCell::new(Some(vec!["zero".to_string(), "one".to_string(), "two".to_string()]))),
+        Arc::new(GoCell::new(Some({ let __arg_holder = idx.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
     );
 }
 

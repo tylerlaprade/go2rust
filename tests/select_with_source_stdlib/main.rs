@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -57,7 +57,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -138,8 +138,8 @@ fn main() {
     let mut done = GoChannel::<AnonymousStruct1>::new();
     let done_thread = done.clone(); let words_thread = words.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        { let __range_holder = strings::fields(Arc::new(Mutex::new(Some("select works with strings".to_string())))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for w in __range_values.iter() {
-        words_thread.send((*w).clone());
+        { let __range_holder = strings::fields(Arc::new(GoCell::new(Some("select works with strings".to_string())))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for w in __range_values.iter() {
+        { let __send_chan = &words_thread; let __send_value = (*w).clone(); __send_chan.send(__send_value); }
     } };
         done_thread.close();;;
     })) {
@@ -148,18 +148,18 @@ fn main() {
         std::process::exit(2);
     }
     });
-    let mut got: Arc<Mutex<Option<Vec<String>>>> = Arc::new(Mutex::new(None));
+    let mut got: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     loop {
         {
     let __go_select_channel_0 = words.clone();
     let __go_select_channel_1 = done.clone();
-    let __go_select_channel_2 = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((5 as i64 * time::SECOND) as i64)))))))).clone();
+    let __go_select_channel_2 = time::after(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((5 as i64 * time::SECOND) as i64)))))))).clone();
     loop {
         if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
             let __select_ok = __select_recv.is_some();
             let w = match __select_recv { Some(__v) => __v, None => Default::default() };
-            let mut w = Arc::new(Mutex::new(Some(w)));
-            { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = got.clone(); let __append_value = (*strings::to_upper(Arc::new(Mutex::new(Some({ let __arg_holder = w.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *got.lock().unwrap() = __slice_header; };
+            let mut w = Arc::new(GoCell::new(Some(w)));
+            { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = got.clone(); let __append_value = (*strings::to_upper(Arc::new(GoCell::new(Some({ let __arg_holder = w.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *got.lock().unwrap() = __slice_header; };
             continue;
             break;
         }
@@ -175,10 +175,10 @@ fn main() {
     }
         break
     }
-    println!("{}", format!("{}", (*strings::join(got.clone(), Arc::new(Mutex::new(Some(" ".to_string())))).lock().unwrap().as_ref().unwrap())));
-    let mut ticks = Arc::new(Mutex::new(Some(0i64)));
-    let mut timer = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
-    let mut stop = Arc::new(Mutex::new(Some(false)));
+    println!("{}", format!("{}", (*strings::join(got.clone(), Arc::new(GoCell::new(Some(" ".to_string())))).lock().unwrap().as_ref().unwrap())));
+    let mut ticks = Arc::new(GoCell::new(Some(0i64)));
+    let mut timer = time::after(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((20 as i64 * time::MILLISECOND) as i64))))))));
+    let mut stop = Arc::new(GoCell::new(Some(false)));
     while !{ let __v = (*stop.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         {
     let __go_select_channel_0 = timer.clone();
@@ -188,7 +188,7 @@ fn main() {
             break;
         }
         { let mut guard = ticks.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::MILLISECOND as i64))))))));
+        time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::MILLISECOND as i64))))))));
         break;
     }
     }

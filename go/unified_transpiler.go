@@ -405,7 +405,7 @@ func (ut *UnifiedTranspiler) transpilePackage(pkg *PackageInfo) error {
 
 		// Write the module file
 		moduleFile := filepath.Join(pkg.OutputPath, SanitizeRustModuleFileName(moduleName)+".rs")
-		if err := os.WriteFile(moduleFile, []byte(rustCode), 0644); err != nil {
+		if err := os.WriteFile(moduleFile, []byte(cellSpellingForMode(rustCode)), 0644); err != nil {
 			return fmt.Errorf("failed to write module %s: %v", moduleName, err)
 		}
 	}
@@ -423,7 +423,7 @@ func (ut *UnifiedTranspiler) transpilePackage(pkg *PackageInfo) error {
 
 	// Write lib.rs
 	libRsPath := filepath.Join(pkg.OutputPath, "lib.rs")
-	if err := os.WriteFile(libRsPath, []byte(libRs.String()), 0644); err != nil {
+	if err := os.WriteFile(libRsPath, []byte(cellSpellingForMode(libRs.String())), 0644); err != nil {
 		return fmt.Errorf("failed to write lib.rs: %v", err)
 	}
 

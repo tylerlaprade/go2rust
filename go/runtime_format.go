@@ -364,16 +364,16 @@ func generateGoSprintf(out *strings.Builder, spread bool, anyFormatArms map[stri
 	sliceType, guard := "Rc<RefCell<Option<Vec<Box<dyn Any>>>>>", "args.borrow()"
 	if NeedsConcurrentWrapper() {
 		anyValue, anyBox = "(dyn Any + Send + Sync)", "Box<dyn Any + Send + Sync>"
-		sliceType, guard = "Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>", "args.lock().unwrap()"
+		sliceType, guard = "Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>", "args.lock().unwrap()"
 	}
 	bytesHandle, bytesGuard := "Rc<RefCell<Option<Vec<u8>>>>", ".borrow()"
 	if NeedsConcurrentWrapper() {
-		bytesHandle, bytesGuard = "Arc<Mutex<Option<Vec<u8>>>>", ".lock().unwrap()"
+		bytesHandle, bytesGuard = "Arc<GoCell<Option<Vec<u8>>>>", ".lock().unwrap()"
 	}
 	trackWrapperImports()
 	handleOpen, handleClose := "Rc<RefCell<Option<", ">>>"
 	if NeedsConcurrentWrapper() {
-		handleOpen = "Arc<Mutex<Option<"
+		handleOpen = "Arc<GoCell<Option<"
 	}
 	nilAnyImport, nilAnyCheck := "", ""
 	if nilAny {
@@ -469,7 +469,11 @@ mod __go_runtime_format {
     use std::sync::{Arc, Mutex};
 `))
 	if goSliceModeEnabled() {
-		out.WriteString("    #[allow(unused_imports)]\n    use super::{GoSlice, Vec};\n")
+		if goCellsInUse() {
+			out.WriteString("    #[allow(unused_imports)]\n    use super::{GoSlice, Vec, GoCell};\n")
+		} else {
+			out.WriteString("    #[allow(unused_imports)]\n    use super::{GoSlice, Vec};\n")
+		}
 	}
 	out.WriteString(replace.Replace(goSprintfFormatting))
 	out.WriteString(replace.Replace(strings.Replace(goSprintfEntry, "\nfn go_sprintf(", "\npub(super) fn go_sprintf(", 1)))

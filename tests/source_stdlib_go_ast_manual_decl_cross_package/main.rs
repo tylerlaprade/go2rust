@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -135,9 +135,9 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut file = Arc::new(Mutex::new(Some(go_ast::r#mod::File {
-        name: go_ast::new_ident(Arc::new(Mutex::new(Some("main".to_string())))).clone(),
-        decls: Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::GenDeclPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::GenDecl { tok: Arc::new(Mutex::new(Some(go_token::r#mod::Token(Arc::new(Mutex::new(Some(go_token::V_A_R as i64))))))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Decl + Send + Sync>)))]))),
+    let mut file = Arc::new(GoCell::new(Some(go_ast::r#mod::File {
+        name: go_ast::new_ident(Arc::new(GoCell::new(Some("main".to_string())))).clone(),
+        decls: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::GenDeclPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::GenDecl { tok: Arc::new(GoCell::new(Some(go_token::r#mod::Token(Arc::new(GoCell::new(Some(go_token::V_A_R as i64))))))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Decl + Send + Sync>)))]))),
         ..Default::default()
     })));
     println!("{}", format!("{}", (*example_com_source_stdlib_go_ast_manual_decl_cross_package_walker::decl_kinds({ let __field = (*file.lock().unwrap().as_ref().unwrap()).decls.clone(); __field }).lock().unwrap().as_ref().unwrap())));

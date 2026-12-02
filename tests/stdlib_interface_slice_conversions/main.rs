@@ -7,15 +7,15 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::cell::{RefCell};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -151,7 +151,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -214,17 +214,17 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn named_type() -> Arc<Mutex<Option<go_types::named::Named>>> {
-    let mut obj = go_types::new_type_name(Arc::new(Mutex::new(Some(go_token::position::Pos(Arc::new(Mutex::new(Some(go_token::NO_POS as i64))))))), Arc::new(Mutex::new(None)), Arc::new(Mutex::new(Some("T".to_string()))), Arc::new(Mutex::new(None)));
-    return go_types::new_named(obj.clone(), Arc::new(Mutex::new(Some({ let __arg_value = Box::new(go_types::basic::BasicPtr({ let __seq = { let __seq_holder = go_types::Typ.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[2usize].clone() }.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>; __arg_value }))), Arc::new(Mutex::new(None)));
+pub fn named_type() -> Arc<GoCell<Option<go_types::named::Named>>> {
+    let mut obj = go_types::new_type_name(Arc::new(GoCell::new(Some(go_token::position::Pos(Arc::new(GoCell::new(Some(go_token::NO_POS as i64))))))), Arc::new(GoCell::new(None)), Arc::new(GoCell::new(Some("T".to_string()))), Arc::new(GoCell::new(None)));
+    return go_types::new_named(obj.clone(), Arc::new(GoCell::new(Some({ let __arg_value = Box::new(go_types::basic::BasicPtr({ let __seq = { let __seq_holder = go_types::Typ.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[2usize].clone() }.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>; __arg_value }))), Arc::new(GoCell::new(None)));
 }
 
-pub fn forms(named: Arc<Mutex<Option<go_types::named::Named>>>) -> i64 {
+pub fn forms(named: Arc<GoCell<Option<go_types::named::Named>>>) -> i64 {
     if { let __nil_result = (*named.lock().unwrap()).is_none(); __nil_result } {
         return 0;
     }
-    let mut count = Arc::new(Mutex::new(Some(0i64)));
-    for recv in &vec![Arc::new(Mutex::new(Some(Box::new(go_types::named::NamedPtr(named.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))), Arc::new(Mutex::new(Some(Box::new(go_types::pointer::PointerPtr(go_types::new_pointer(Arc::new(Mutex::new(Some(Box::new(go_types::named::NamedPtr(named.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>)))).clone())) as Box<dyn go_types::r#type::Type + Send + Sync>)))] {
+    let mut count = Arc::new(GoCell::new(Some(0i64)));
+    for recv in &vec![Arc::new(GoCell::new(Some(Box::new(go_types::named::NamedPtr(named.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(go_types::pointer::PointerPtr(go_types::new_pointer(Arc::new(GoCell::new(Some(Box::new(go_types::named::NamedPtr(named.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>)))).clone())) as Box<dyn go_types::r#type::Type + Send + Sync>)))] {
         if { let __nil_result = (*recv.lock().unwrap()).is_some(); __nil_result } {
         { let mut guard = count.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
@@ -232,19 +232,19 @@ pub fn forms(named: Arc<Mutex<Option<go_types::named::Named>>>) -> i64 {
     return { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v };
 }
 
-pub fn make_type() -> Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
+pub fn make_type() -> Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut res: Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> = Arc::new(Mutex::new(None));
+    let mut res: Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> = Arc::new(GoCell::new(None));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         {
-        { let new_val = Arc::new(Mutex::new(Some(Box::new(go_types::pointer::PointerPtr(go_types::new_pointer(Arc::new(Mutex::new(Some(Box::new(go_types::named::NamedPtr(named_type().clone())) as Box<dyn go_types::r#type::Type + Send + Sync>)))).clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *res.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(Box::new(go_types::pointer::PointerPtr(go_types::new_pointer(Arc::new(GoCell::new(Some(Box::new(go_types::named::NamedPtr(named_type().clone())) as Box<dyn go_types::r#type::Type + Send + Sync>)))).clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *res.lock().unwrap() = __moved_val; };
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
             f();

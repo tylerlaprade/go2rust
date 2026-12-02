@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -127,14 +127,14 @@ fn main() {
     ::sync::__go_init_all();
     ::sync_atomic::__go_init_all();
 
-    let mut out = io::multi_writer(Arc::new(Mutex::new(Some(vec![{ let __field = io::Discard.clone(); __field }]))));
-    let out_closure_clone = out.clone(); let mut write = Arc::new(Mutex::new(Some(Arc::new(move |x: Arc<Mutex<Option<u32>>>| {
-        { let (__tmp_0, __tmp_1) = { let __recv = out_closure_clone.clone(); let __recv_ptr: *mut Box<dyn io::r#mod::Writer + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn io::r#mod::Writer + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.write(Arc::new(Mutex::new(Some(vec![{ let __v = Arc::new(Mutex::new(Some(({ let __v = (*x.lock().unwrap().as_ref().unwrap()); __v }) as u8))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }])))); __result }; };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<u32>>>) -> () + Send + Sync>)));
+    let mut out = io::multi_writer(Arc::new(GoCell::new(Some(vec![{ let __field = io::Discard.clone(); __field }]))));
+    let out_closure_clone = out.clone(); let mut write = Arc::new(GoCell::new(Some(Arc::new(move |x: Arc<GoCell<Option<u32>>>| {
+        { let (__tmp_0, __tmp_1) = { let __recv = out_closure_clone.clone(); let __recv_ptr: *mut Box<dyn io::r#mod::Writer + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn io::r#mod::Writer + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some(vec![{ let __v = Arc::new(GoCell::new(Some(({ let __v = (*x.lock().unwrap().as_ref().unwrap()); __v }) as u8))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }])))); __result }; };
+    }) as Arc<dyn Fn(Arc<GoCell<Option<u32>>>) -> () + Send + Sync>)));
     {
-        let __f: Arc<dyn Fn(Arc<Mutex<Option<u32>>>) -> () + Send + Sync> = write.lock().unwrap().as_ref().unwrap().clone();
+        let __f: Arc<dyn Fn(Arc<GoCell<Option<u32>>>) -> () + Send + Sync> = write.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
-            Arc::new(Mutex::new(Some(7 as u32)))
+            Arc::new(GoCell::new(Some(7 as u32)))
         )
     };
     println!("{}", format!("{}", "ok".to_string()));

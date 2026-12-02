@@ -71,7 +71,7 @@ func main() {
 }
 `)
 
-	if strings.Contains(rust, "*order.lock().unwrap() = Some((*Arc::new(Mutex::new(Some(vec![") {
+	if strings.Contains(rust, "*order.lock().unwrap() = Some((*Arc::new(GoCell::new(Some(vec![") {
 		t.Fatalf("package global slice literal should not emit one nested wrapper expression:\n%s", rust)
 	}
 	for _, want := range []string{
@@ -127,7 +127,7 @@ func main() {
 }
 `)
 
-	if strings.Contains(rust, "*table_1.lock().unwrap() = Some((*Arc::new(Mutex::new(Some([") {
+	if strings.Contains(rust, "*table_1.lock().unwrap() = Some((*Arc::new(GoCell::new(Some([") {
 		t.Fatalf("package global array literal should not emit one nested wrapper expression:\n%s", rust)
 	}
 	for _, want := range []string{
@@ -439,10 +439,10 @@ func main() {
 }
 `)
 
-	if !strings.Contains(rust, "static typ_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<GoPtr<Type>>>>>") {
+	if !strings.Contains(rust, "static typ_1: std::sync::LazyLock<std::sync::Arc<GoCell<Option<GoPtr<Type>>>>>") {
 		t.Fatalf("package-global pointer initialized from a GoPtr field should use GoPtr storage:\n%s", rust)
 	}
-	if strings.Contains(rust, "static typ_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Arc<Mutex<Option<Type>>>>>>>") {
+	if strings.Contains(rust, "static typ_1: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Arc<GoCell<Option<Type>>>>>>>") {
 		t.Fatalf("package-global pointer initialized from a GoPtr field should not keep wrapper storage:\n%s", rust)
 	}
 	if !strings.Contains(rust, "*typ_1.lock().unwrap() = Some(GoPtr::nil());") {
@@ -489,7 +489,7 @@ func main() {
 }
 `)
 
-	if !strings.Contains(rust, "static typ_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<GoPtr<Type>>>>>") {
+	if !strings.Contains(rust, "static typ_1: std::sync::LazyLock<std::sync::Arc<GoCell<Option<GoPtr<Type>>>>>") {
 		t.Fatalf("package-global pointer initialized from a GoPtr field should use GoPtr storage:\n%s", rust)
 	}
 	if strings.Contains(rust, "GoPtr::local((*typ_1") {

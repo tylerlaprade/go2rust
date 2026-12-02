@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -119,8 +119,8 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn f(from: Arc<Mutex<Option<String>>>) {
-    let mut i = Arc::new(Mutex::new(Some(0i64)));
+pub fn f(from: Arc<GoCell<Option<String>>>) {
+    let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x < __tmp_y } {
         println!("{} {} {}", format!("{}", { let __v = (*from.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ":".to_string()), format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }));
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -137,21 +137,21 @@ fn main() {
     ::math_bits::__go_init_all();
     ::time::__go_init_all();
 
-    f(Arc::new(Mutex::new(Some("direct".to_string()))));
+    f(Arc::new(GoCell::new(Some("direct".to_string()))));
     std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
-        f(Arc::new(Mutex::new(Some("goroutine".to_string()))));;;
+        time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
+        f(Arc::new(GoCell::new(Some("goroutine".to_string()))));;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
         std::process::exit(2);
     }
     });
-    let __go_arg_0 = Arc::new(Mutex::new(Some("going".to_string()))); std::thread::spawn(move || {
+    let __go_arg_0 = Arc::new(GoCell::new(Some("going".to_string()))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let __closure = move |msg: Arc<Mutex<Option<String>>>| {
-            time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((10 as i64 * time::MILLISECOND) as i64))))))));;
+        let __closure = move |msg: Arc<GoCell<Option<String>>>| {
+            time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((10 as i64 * time::MILLISECOND) as i64))))))));;
             println!("{}", format!("{}", { let __v = (*msg.lock().unwrap().as_ref().unwrap()).clone(); __v }));;
         };
         __closure(__go_arg_0);
@@ -161,6 +161,6 @@ fn main() {
         std::process::exit(2);
     }
     });
-    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));
+    time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));
     println!("{}", format!("{}", "done".to_string()));
 }

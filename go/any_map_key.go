@@ -116,8 +116,8 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashabl
 	if NeedsConcurrentWrapper() {
 		traitObject = "Box<dyn Any + Send + Sync>"
 		valueRef = "&(dyn Any + Send + Sync)"
-		cell = "Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>"
-		newCell = "Arc::new(Mutex::new("
+		cell = "Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>"
+		newCell = "Arc::new(GoCell::new("
 		unwrap = "Arc::try_unwrap(__cell) {\n            Ok(__owned) => __owned.into_inner().unwrap(),"
 		read = ".lock().unwrap()"
 		pointer = "Arc"

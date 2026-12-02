@@ -745,6 +745,52 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 thread_local! {
+    static __GO_RECEIVER_HANDLES: std::cell::RefCell<std::vec::Vec<(usize, Box<dyn std::any::Any>)>> = std::cell::RefCell::new(std::vec::Vec::new());
+}
+
+fn go_set_receiver_handle<H: Clone + 'static>(handle: &H, address: usize) {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        if __handles.len() >= 4096 {
+            __handles.remove(0);
+        }
+        __handles.push((address, Box::new(handle.clone())));
+    });
+}
+
+fn go_hint_receiver_mut<T: 'static>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *mut T {
+    let __ptr = handle.borrow_mut().as_mut().unwrap() as *mut T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+fn go_hint_receiver<T: 'static>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *const T {
+    let __ptr = handle.borrow().as_ref().unwrap() as *const T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+fn go_receiver_ptr_mut<T>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *mut T {
+    handle.borrow_mut().as_mut().unwrap() as *mut T
+}
+
+fn go_receiver_ptr<T>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *const T {
+    handle.borrow().as_ref().unwrap() as *const T
+}
+
+fn go_take_receiver_handle<T: 'static>(address: usize) -> Option<std::rc::Rc<std::cell::RefCell<Option<T>>>> {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        let __at = __handles.iter().rposition(|(__address, __handle)| *__address == address && __handle.is::<std::rc::Rc<std::cell::RefCell<Option<T>>>>())?;
+        // A hint is recorded just before its call's arguments run, so the
+        // hints after this one belong to calls among those arguments, which
+        // have all returned: any still here were never taken.
+        let __handle = __handles.drain(__at..).next()?;
+        __handle.1.downcast::<std::rc::Rc<std::cell::RefCell<Option<T>>>>().ok().map(|__handle| *__handle)
+    })
+}
+
+thread_local! {
     static GO_EMBEDDED_OWNER_REGISTRY: RefCell<std::collections::HashMap<usize, Box<dyn Any>>> = RefCell::new(std::collections::HashMap::new());
 }
 
@@ -1023,32 +1069,28 @@ impl Service {
     pub fn add(&mut self, n: Rc<RefCell<Option<i64>>>) {
         // Forward to embedded type's method
         let embedded = self.counter.clone();
-        let mut guard = embedded.borrow_mut();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.add(n)
     }
 
     pub fn increment(&mut self) {
         // Forward to embedded type's method
         let embedded = self.counter.clone();
-        let mut guard = embedded.borrow_mut();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.increment()
     }
 
     pub fn log(&self, msg: Rc<RefCell<Option<String>>>) {
         // Forward to embedded type's method
         let embedded = self.logger.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.log(msg)
     }
 
     pub fn set_prefix(&mut self, prefix: Rc<RefCell<Option<String>>>) {
         // Forward to embedded type's method
         let embedded = self.logger.clone();
-        let mut guard = embedded.borrow_mut();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.set_prefix(prefix)
     }
 }
@@ -1071,16 +1113,14 @@ impl Middle {
     pub fn get_i_d(&self) -> i64 {
         // Forward to embedded type's method
         let embedded = self.base.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.get_i_d()
     }
 
     pub fn set_i_d(&mut self, id: Rc<RefCell<Option<i64>>>) {
         // Forward to embedded type's method
         let embedded = self.base.clone();
-        let mut guard = embedded.borrow_mut();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.set_i_d(id)
     }
 }
@@ -1093,24 +1133,21 @@ impl Top {
     pub fn get_data(&self) -> Rc<RefCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.middle.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.get_data()
     }
 
     pub fn get_i_d(&self) -> i64 {
         // Forward to embedded type's method
         let embedded = self.middle.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.get_i_d()
     }
 
     pub fn set_i_d(&mut self, id: Rc<RefCell<Option<i64>>>) {
         // Forward to embedded type's method
         let embedded = self.middle.clone();
-        let mut guard = embedded.borrow_mut();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.set_i_d(id)
     }
 }
@@ -1122,9 +1159,9 @@ fn main() {
     let mut svc = Rc::new(RefCell::new(Some(Service { logger: Rc::new(RefCell::new(Some(Logger { prefix: Rc::new(RefCell::new(Some("SVC".to_string()))), ..Default::default() }))), counter: Rc::new(RefCell::new(Some(Counter { count: Rc::new(RefCell::new(Some(0))), ..Default::default() }))), name: Rc::new(RefCell::new(Some("MyService".to_string()))), ..Default::default() })));
 
         // Call promoted methods from Logger
-    (*svc.borrow().as_ref().unwrap()).log(Rc::new(RefCell::new(Some("Service started".to_string()))));
+    { let __recv = svc.clone(); let __recv_ptr: *const Service = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Service }; let __result = unsafe { &*__recv_ptr }.log(Rc::new(RefCell::new(Some("Service started".to_string())))); __result };
     { let __recv = svc.clone(); let __recv_ptr: *mut Service = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Service }; let __result = unsafe { &mut *__recv_ptr }.set_prefix(Rc::new(RefCell::new(Some("SERVICE".to_string())))); __result };
-    (*svc.borrow().as_ref().unwrap()).log(Rc::new(RefCell::new(Some("Prefix changed".to_string()))));
+    { let __recv = svc.clone(); let __recv_ptr: *const Service = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Service }; let __result = unsafe { &*__recv_ptr }.log(Rc::new(RefCell::new(Some("Prefix changed".to_string())))); __result };
 
         // Call promoted methods from Counter
     { let __recv = svc.clone(); let __recv_ptr: *mut Service = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Service }; let __result = unsafe { &mut *__recv_ptr }.increment(); __result };
@@ -1132,8 +1169,8 @@ fn main() {
     print!("Counter value (via promoted method): {}\n", (*(*svc.borrow().as_ref().unwrap()).counter.borrow().as_ref().unwrap()).value());
 
         // Call Service's own methods
-    print!("Service name: {}\n", (*(*svc.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap()));
-    print!("Shadowed Value method: {}\n", (*svc.borrow().as_ref().unwrap()).value());
+    print!("Service name: {}\n", (*{ let __recv = svc.clone(); let __recv_ptr: *const Service = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Service }; let __result = unsafe { &*__recv_ptr }.name(); __result }.borrow().as_ref().unwrap()));
+    print!("Shadowed Value method: {}\n", { let __recv = svc.clone(); let __recv_ptr: *const Service = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Service }; let __result = unsafe { &*__recv_ptr }.value(); __result });
 
         // Test method promotion with pointers
     println!("{}", format!("{}", "\n=== Method promotion with pointers ===".to_string()));
@@ -1154,15 +1191,15 @@ fn main() {
     let mut top = Rc::new(RefCell::new(Some(Top { middle: Rc::new(RefCell::new(Some(Middle { base: Rc::new(RefCell::new(Some(Base { id: Rc::new(RefCell::new(Some(100))), ..Default::default() }))), data: Rc::new(RefCell::new(Some("middle data".to_string()))), ..Default::default() }))), extra: Rc::new(RefCell::new(Some("extra data".to_string()))), ..Default::default() })));
 
         // Methods promoted from Base through Middle
-    print!("ID (promoted from Base): {}\n", (*top.borrow().as_ref().unwrap()).get_i_d());
+    print!("ID (promoted from Base): {}\n", { let __recv = top.clone(); let __recv_ptr: *const Top = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Top }; let __result = unsafe { &*__recv_ptr }.get_i_d(); __result });
     { let __recv = top.clone(); let __recv_ptr: *mut Top = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Top }; let __result = unsafe { &mut *__recv_ptr }.set_i_d(Rc::new(RefCell::new(Some(200)))); __result };
-    print!("ID after SetID: {}\n", (*top.borrow().as_ref().unwrap()).get_i_d());
+    print!("ID after SetID: {}\n", { let __recv = top.clone(); let __recv_ptr: *const Top = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Top }; let __result = unsafe { &*__recv_ptr }.get_i_d(); __result });
 
         // Methods promoted from Middle
-    print!("Data (promoted from Middle): {}\n", (*(*top.borrow().as_ref().unwrap()).get_data().borrow().as_ref().unwrap()));
+    print!("Data (promoted from Middle): {}\n", (*{ let __recv = top.clone(); let __recv_ptr: *const Top = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Top }; let __result = unsafe { &*__recv_ptr }.get_data(); __result }.borrow().as_ref().unwrap()));
 
         // Top's own method
-    print!("Extra: {}\n", (*(*top.borrow().as_ref().unwrap()).get_extra().borrow().as_ref().unwrap()));
+    print!("Extra: {}\n", (*{ let __recv = top.clone(); let __recv_ptr: *const Top = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Top }; let __result = unsafe { &*__recv_ptr }.get_extra(); __result }.borrow().as_ref().unwrap()));
 
         // Test with embedded pointer types would go here
         // but local type definitions with methods aren't supported in functions

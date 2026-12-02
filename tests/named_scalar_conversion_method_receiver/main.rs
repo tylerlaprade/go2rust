@@ -796,5 +796,5 @@ fn main() {
     println!("{}", format!("{}", !fs_FileMode::is_dir(&(fs_FileMode(0o644 as u32)))));
     println!("{}", format!("{}", fs_FileMode::is_dir(&(fs_FileMode(((((os::MODE_DIR).0 as u32) | 0o755)) as u32)))));
     println!("{}", format!("{}", fs_FileMode::is_dir(&(fs_FileMode((*rawDir.borrow().as_ref().unwrap()) as u32)))));
-    println!("{}", format!("{}", !fs_FileMode::is_dir(&(*converted.borrow().as_ref().unwrap()))));
+    println!("{}", format!("{}", !fs_FileMode::is_dir(&{ let __recv_value = (*converted.borrow().as_ref().unwrap()).clone(); __recv_value })));
 }

@@ -23,7 +23,7 @@ func writeFmtStringerStub(out *strings.Builder, methods map[string]externalTypeS
 	boxed, boxFn := "Box<dyn std::any::Any>", "Rc<dyn Fn() -> Box<dyn std::any::Any>>"
 	if NeedsConcurrentWrapper() {
 		holder, fromBound, pointer, textFn = "Arc<dyn std::any::Any + Send + Sync>", "T: std::fmt::Display + Send + Sync + 'static", "Arc", "Arc<dyn Fn() -> String + Send + Sync>"
-		cell, read = "Arc<Mutex<Option<T>>>", ".lock().unwrap()"
+		cell, read = "Arc<GoCell<Option<T>>>", ".lock().unwrap()"
 		boxed, boxFn = "Box<dyn std::any::Any + Send + Sync>", "Arc<dyn Fn() -> Box<dyn std::any::Any + Send + Sync> + Send + Sync>"
 	}
 	stringType := wrappedExternalStubType("String")

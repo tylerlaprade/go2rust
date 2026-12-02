@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -57,7 +57,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -174,7 +174,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 
 #[derive(Clone)]
 pub struct GoSliceElemPtr<T> {
-    slice: Arc<Mutex<Option<Vec<T>>>>,
+    slice: Arc<GoCell<Option<Vec<T>>>>,
     index: usize,
     /// The element's identity when the pointer was made with the slice
     /// free to borrow; otherwise identity reads it from the slice.
@@ -186,7 +186,7 @@ pub struct GoSliceElemRef<T: Clone> {
 }
 
 pub struct GoSliceElemMutRef<T: Clone> {
-    slice: Arc<Mutex<Option<Vec<T>>>>,
+    slice: Arc<GoCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
     // Whether the element was written through the guard, which then
@@ -201,7 +201,7 @@ pub struct GoSliceElemMutRef<T: Clone> {
 /// one element could overlap. It is taken after the header's lock, and
 /// nothing else is locked or run while it is held.
 fn go_elem_step_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner())
 }
 
@@ -217,7 +217,7 @@ pub trait GoArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize>: 
 
 #[derive(Clone)]
 pub struct GoDirectArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize> {
-    array: Arc<Mutex<Option<[T; N]>>>,
+    array: Arc<GoCell<Option<[T; N]>>>,
 }
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> for GoDirectArrayElemBacking<T, N> {
@@ -247,7 +247,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
 
 #[derive(Clone)]
 pub struct GoNestedArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize, const OUT: usize> {
-    outer: Arc<Mutex<Option<[[T; N]; OUT]>>>,
+    outer: Arc<GoCell<Option<[[T; N]; OUT]>>>,
     outer_index: usize,
 }
 
@@ -356,7 +356,7 @@ pub struct GoArrayElemMutRef<T: Clone + Send + Sync + 'static, const N: usize> {
 }
 
 impl<T> GoSliceElemPtr<T> {
-    pub fn new(slice: Arc<Mutex<Option<Vec<T>>>>, index: usize) -> Self {
+    pub fn new(slice: Arc<GoCell<Option<Vec<T>>>>, index: usize) -> Self {
         // &s[i] panics, as indexing does, when i is not below len(s). A
         // slice already borrowed for the expression is not checked.
         if let Ok(__guard) = slice.try_lock() {
@@ -371,7 +371,7 @@ impl<T> GoSliceElemPtr<T> {
             // The element's address, taken now: nothing else can lock
             // the copy, and == need not wait for it.
             let __id = __header.as_ref().map(|__slice| ((__slice.as_slice().as_ptr() as usize).wrapping_add(index.wrapping_mul(std::mem::size_of::<T>())), 0));
-            return GoSliceElemPtr { slice: std::sync::Arc::new(std::sync::Mutex::new(__header)), index, id: __id };
+            return GoSliceElemPtr { slice: std::sync::Arc::new(GoCell::new(__header)), index, id: __id };
         }
         GoSliceElemPtr { slice, index, id: None }
     }
@@ -390,7 +390,7 @@ impl<T> GoSliceElemPtr<T> {
         (Arc::as_ptr(&self.slice) as *const () as usize, self.index)
     }
 
-    pub fn slice_handle(&self) -> Arc<Mutex<Option<Vec<T>>>> {
+    pub fn slice_handle(&self) -> Arc<GoCell<Option<Vec<T>>>> {
         self.slice.clone()
     }
 
@@ -439,14 +439,14 @@ impl<T: Clone> GoSliceElemPtr<T> {
 }
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
-    pub fn new(array: Arc<Mutex<Option<[T; N]>>>, index: usize) -> Self {
+    pub fn new(array: Arc<GoCell<Option<[T; N]>>>, index: usize) -> Self {
         GoArrayElemPtr {
             backing: Arc::new(GoDirectArrayElemBacking { array }),
             index,
         }
     }
 
-    pub fn nested<const OUT: usize>(outer: Arc<Mutex<Option<[[T; N]; OUT]>>>, outer_index: usize, index: usize) -> Self {
+    pub fn nested<const OUT: usize>(outer: Arc<GoCell<Option<[[T; N]; OUT]>>>, outer_index: usize, index: usize) -> Self {
         GoArrayElemPtr {
             backing: Arc::new(GoNestedArrayElemBacking { outer, outer_index }),
             index,
@@ -645,7 +645,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtrDyn<T> for 
 pub enum GoPtr<T: Send + Sync + 'static> {
     Nil,
     Raw(usize),
-    Local(Arc<Mutex<Option<T>>>),
+    Local(Arc<GoCell<Option<T>>>),
     SliceElem(GoSliceElemPtr<T>),
     ArrayElem(Arc<dyn GoArrayElemPtrDyn<T> + Send + Sync>),
 }
@@ -675,7 +675,7 @@ impl<T: Send + Sync + 'static> GoPtr<T> {
         }
     }
 
-    pub fn local(value: Arc<Mutex<Option<T>>>) -> Self {
+    pub fn local(value: Arc<GoCell<Option<T>>>) -> Self {
         if value.lock().unwrap().is_none() {
             GoPtr::Nil
         } else {
@@ -868,40 +868,40 @@ fn main() {
     ::math_bits::__go_init_all();
     ::time::__go_init_all();
 
-    let mut d = Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((((90 as i64 * time::MINUTE) as i64 + (30 as i64 * time::SECOND) as i64) as i64 + (250 as i64 * time::MILLISECOND) as i64) as i64)))))));
-    println!("{} {} {} {} {}", format!("{}", { let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }), { let __text = go_float_string((time::r#mod::Duration_::hours(&(*d.lock().unwrap().as_ref().unwrap()))) as f64, false); __text }, { let __text = go_float_string((time::r#mod::Duration_::minutes(&(*d.lock().unwrap().as_ref().unwrap()))) as f64, false); __text }, format!("{}", (*Arc::new(Mutex::new(Some({ let __named_value = (*{ let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap())), format!("{}", time::r#mod::Duration_(Arc::new(Mutex::new(Some(((1500 as i64) * time::MICROSECOND) as i64))))));
-    println!("{} {} {} {}", format!("{}", (*time::r#mod::Duration_::truncate(&(*d.lock().unwrap().as_ref().unwrap()), Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::MINUTE as i64)))))))).lock().unwrap().as_ref().unwrap())), format!("{}", (*time::r#mod::Duration_::round(&(*d.lock().unwrap().as_ref().unwrap()), Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::HOUR as i64)))))))).lock().unwrap().as_ref().unwrap())), format!("{}", time::r#mod::Duration_(Arc::new(Mutex::new(Some(-({ let __named_value = (*{ let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value })))))), format!("{}", time::r#mod::Duration_(Arc::new(Mutex::new(Some(0 as i64))))));
-    let (mut p, mut err) = time::parse_duration(Arc::new(Mutex::new(Some("1h15m30.5s".to_string()))));
-    println!("{} {} {}", format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), { let __text = go_float_string((time::r#mod::Duration_::seconds(&(*p.lock().unwrap().as_ref().unwrap()))) as f64, false); __text });
-    { let (__tmp_0, __tmp_1) = time::parse_duration(Arc::new(Mutex::new(Some("bogus".to_string())))); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
+    let mut d = Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((((90 as i64 * time::MINUTE) as i64 + (30 as i64 * time::SECOND) as i64) as i64 + (250 as i64 * time::MILLISECOND) as i64) as i64)))))));
+    println!("{} {} {} {} {}", format!("{}", { let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }), { let __text = go_float_string((time::r#mod::Duration_::hours(&{ let __recv_value = (*d.lock().unwrap().as_ref().unwrap()).clone(); __recv_value })) as f64, false); __text }, { let __text = go_float_string((time::r#mod::Duration_::minutes(&{ let __recv_value = (*d.lock().unwrap().as_ref().unwrap()).clone(); __recv_value })) as f64, false); __text }, format!("{}", (*Arc::new(GoCell::new(Some({ let __named_value = (*{ let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap())), format!("{}", time::r#mod::Duration_(Arc::new(GoCell::new(Some(((1500 as i64) * time::MICROSECOND) as i64))))));
+    println!("{} {} {} {}", format!("{}", (*time::r#mod::Duration_::truncate(&{ let __recv_value = (*d.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }, Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::MINUTE as i64)))))))).lock().unwrap().as_ref().unwrap())), format!("{}", (*time::r#mod::Duration_::round(&{ let __recv_value = (*d.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }, Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::HOUR as i64)))))))).lock().unwrap().as_ref().unwrap())), format!("{}", time::r#mod::Duration_(Arc::new(GoCell::new(Some(-({ let __named_value = (*{ let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value })))))), format!("{}", time::r#mod::Duration_(Arc::new(GoCell::new(Some(0 as i64))))));
+    let (mut p, mut err) = time::parse_duration(Arc::new(GoCell::new(Some("1h15m30.5s".to_string()))));
+    println!("{} {} {}", format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), { let __text = go_float_string((time::r#mod::Duration_::seconds(&{ let __recv_value = (*p.lock().unwrap().as_ref().unwrap()).clone(); __recv_value })) as f64, false); __text });
+    { let (__tmp_0, __tmp_1) = time::parse_duration(Arc::new(GoCell::new(Some("bogus".to_string())))); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
     println!("{}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    let mut t = time::date(Arc::new(Mutex::new(Some(2024))), Arc::new(Mutex::new(Some(time::r#mod::Month(Arc::new(Mutex::new(Some(time::FEBRUARY as i64))))))), Arc::new(Mutex::new(Some(28))), Arc::new(Mutex::new(Some(23))), Arc::new(Mutex::new(Some(30))), Arc::new(Mutex::new(Some(0))), Arc::new(Mutex::new(Some(0))), (*time::UTC.lock().unwrap().as_ref().unwrap()).clone());
-    println!("{} {} {} {}", format!("{}", (*(*t.lock().unwrap().as_ref().unwrap()).format(Arc::new(Mutex::new(Some("2006-01-02 15:04:05 Mon".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*(*t.lock().unwrap().as_ref().unwrap()).weekday().lock().unwrap().as_ref().unwrap())), format!("{}", (*(*t.lock().unwrap().as_ref().unwrap()).month().lock().unwrap().as_ref().unwrap())), format!("{}", (*t.lock().unwrap().as_ref().unwrap()).year_day()));
-    let mut next = (*t.lock().unwrap().as_ref().unwrap()).add(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((2 as i64 * time::HOUR) as i64))))))));
-    println!("{} {} {} {} {}", format!("{}", (*(*next.lock().unwrap().as_ref().unwrap()).format(Arc::new(Mutex::new(Some("2006-01-02T15:04:05Z07:00".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*next.lock().unwrap().as_ref().unwrap()).day()), format!("{}", (*(*next.lock().unwrap().as_ref().unwrap()).sub(Arc::new(Mutex::new(Some({ let __arg_holder = t.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*t.lock().unwrap().as_ref().unwrap()).before(Arc::new(Mutex::new(Some({ let __arg_holder = next.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))))), format!("{}", (*next.lock().unwrap().as_ref().unwrap()).equal(Arc::new(Mutex::new(Some({ let __arg_holder = t.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))))));
+    let mut t = time::date(Arc::new(GoCell::new(Some(2024))), Arc::new(GoCell::new(Some(time::r#mod::Month(Arc::new(GoCell::new(Some(time::FEBRUARY as i64))))))), Arc::new(GoCell::new(Some(28))), Arc::new(GoCell::new(Some(23))), Arc::new(GoCell::new(Some(30))), Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(0))), (*time::UTC.lock().unwrap().as_ref().unwrap()).clone());
+    println!("{} {} {} {}", format!("{}", (*(*t.lock().unwrap().as_ref().unwrap()).format(Arc::new(GoCell::new(Some("2006-01-02 15:04:05 Mon".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*(*t.lock().unwrap().as_ref().unwrap()).weekday().lock().unwrap().as_ref().unwrap())), format!("{}", (*(*t.lock().unwrap().as_ref().unwrap()).month().lock().unwrap().as_ref().unwrap())), format!("{}", (*t.lock().unwrap().as_ref().unwrap()).year_day()));
+    let mut next = (*t.lock().unwrap().as_ref().unwrap()).add(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((2 as i64 * time::HOUR) as i64))))))));
+    println!("{} {} {} {} {}", format!("{}", (*(*next.lock().unwrap().as_ref().unwrap()).format(Arc::new(GoCell::new(Some("2006-01-02T15:04:05Z07:00".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*next.lock().unwrap().as_ref().unwrap()).day()), format!("{}", (*(*next.lock().unwrap().as_ref().unwrap()).sub(Arc::new(GoCell::new(Some({ let __arg_holder = t.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*t.lock().unwrap().as_ref().unwrap()).before(Arc::new(GoCell::new(Some({ let __arg_holder = next.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))))), format!("{}", (*next.lock().unwrap().as_ref().unwrap()).equal(Arc::new(GoCell::new(Some({ let __arg_holder = t.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))))));
     println!("{} {} {}", format!("{}", (*{
-        let __recv = (*t.lock().unwrap().as_ref().unwrap()).add_date(Arc::new(Mutex::new(Some(0))), Arc::new(Mutex::new(Some(1))), Arc::new(Mutex::new(Some(1))));
+        let __recv = (*t.lock().unwrap().as_ref().unwrap()).add_date(Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(1))), Arc::new(GoCell::new(Some(1))));
         let __result = (*__recv.lock().unwrap().as_ref().unwrap()).format(
-            Arc::new(Mutex::new(Some("Jan 2, 2006".to_string()))),
+            Arc::new(GoCell::new(Some("Jan 2, 2006".to_string()))),
         );
         __result
     }.lock().unwrap().as_ref().unwrap())), format!("{}", (*t.lock().unwrap().as_ref().unwrap()).unix()), format!("{}", (*{
-        let __recv = time::unix(Arc::new(Mutex::new(Some(0 as i64))), Arc::new(Mutex::new(Some(0 as i64))));
+        let __recv = time::unix(Arc::new(GoCell::new(Some(0 as i64))), Arc::new(GoCell::new(Some(0 as i64))));
         let __result = (*__recv.lock().unwrap().as_ref().unwrap()).u_t_c();
         __result
     }.lock().unwrap().as_ref().unwrap())));
-    let (mut parsed, __tmp_1) = time::parse(Arc::new(Mutex::new(Some("2006-01-02 15:04".to_string()))), Arc::new(Mutex::new(Some("2023-07-04 09:15".to_string())))); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
+    let (mut parsed, __tmp_1) = time::parse(Arc::new(GoCell::new(Some("2006-01-02 15:04".to_string()))), Arc::new(GoCell::new(Some("2023-07-04 09:15".to_string())))); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
     println!("{} {} {} {}", format!("{}", { let __v = (*parsed.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*parsed.lock().unwrap().as_ref().unwrap()).hour()), format!("{}", (*parsed.lock().unwrap().as_ref().unwrap()).minute()));
     let mut start = time::now();
-    time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((10 as i64 * time::MILLISECOND) as i64))))))));
+    time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((10 as i64 * time::MILLISECOND) as i64))))))));
     println!("{}", format!("{}", {
-        let __tmp_x = (*time::since(Arc::new(Mutex::new(Some({ let __arg_holder = start.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))).lock().unwrap().as_ref().unwrap()).clone();
-        let __tmp_y = time::r#mod::Duration_(Arc::new(Mutex::new(Some((10 as i64 * time::MILLISECOND) as i64))));
+        let __tmp_x = (*time::since(Arc::new(GoCell::new(Some({ let __arg_holder = start.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))).lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_y = time::r#mod::Duration_(Arc::new(GoCell::new(Some((10 as i64 * time::MILLISECOND) as i64))));
         __tmp_x >= __tmp_y
     }));
     {
-    let __go_select_channel_0 = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((5 as i64 * time::MILLISECOND) as i64)))))))).clone();
-    let __go_select_channel_1 = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::SECOND as i64)))))))).clone();
+    let __go_select_channel_0 = time::after(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((5 as i64 * time::MILLISECOND) as i64)))))))).clone();
+    let __go_select_channel_1 = time::after(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::SECOND as i64)))))))).clone();
     loop {
         if let Some(_) = __go_select_channel_0.try_recv_select() {
             println!("{}", format!("{}", "after".to_string()));
@@ -914,10 +914,10 @@ fn main() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     }
-    let mut timer = time::new_timer(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::HOUR as i64))))))));
+    let mut timer = time::new_timer(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::HOUR as i64))))))));
     println!("{} {}", format!("{}", { let __recv = timer.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.stop(); __result }), format!("{}", { let __recv = timer.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.stop(); __result }));
     let mut ticker: GoPtr<time::tick::Ticker> = {
-        let __go_ptr = time::new_ticker(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((2 as i64 * time::MILLISECOND) as i64)))))))).clone();
+        let __go_ptr = time::new_ticker(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((2 as i64 * time::MILLISECOND) as i64)))))))).clone();
         match __go_ptr {
             time::GoPtr::Nil => GoPtr::nil(),
             time::GoPtr::Local(__value) => GoPtr::local(__value.clone()),
@@ -926,7 +926,7 @@ fn main() {
             time::GoPtr::ArrayElem(__value) => GoPtr::array_elem_foreign(std::sync::Arc::new({ let __value = __value.clone(); move || __value.borrow_dyn() }), std::sync::Arc::new({ let __value = __value.clone(); move |__assigned| __value.assign_dyn(__assigned) }), std::sync::Arc::new({ let __value = __value.clone(); move |__callback| __value.with_mut_dyn(__callback) }), std::sync::Arc::new({ let __value = __value.clone(); move || __value.identity_dyn() })),
         }
     };
-    let mut ticks = Arc::new(Mutex::new(Some(0i64)));
+    let mut ticks = Arc::new(GoCell::new(Some(0i64)));
     for _ in { let __ptr_value = ticker.with_mut(|__ptr_value| __ptr_value.c.clone()); __ptr_value }.clone() {
         { let mut guard = ticks.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         if { let __tmp_x = { let __v = (*ticks.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x == __tmp_y } {
@@ -936,8 +936,8 @@ fn main() {
     }
     println!("{} {}", format!("{}", "ticks".to_string()), format!("{}", { let __v = (*ticks.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     let mut done = GoChannel::<String>::new();
-    let done_closure_clone = done.clone(); time::after_func(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::MILLISECOND as i64))))))), Arc::new(Mutex::new(Some(Arc::new(move || {
-        done_closure_clone.send("fired".to_string());
+    let done_closure_clone = done.clone(); time::after_func(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::MILLISECOND as i64))))))), Arc::new(GoCell::new(Some(Arc::new(move || {
+        { let __send_chan = &done_closure_clone; let __send_value = "fired".to_string(); __send_chan.send(__send_value); }
     }) as Arc<dyn Fn() -> () + Send + Sync>))));
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
 }

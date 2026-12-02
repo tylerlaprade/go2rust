@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -118,8 +118,8 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn has_stmt(stmts: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>>>>>) -> bool {
-    let mut prev: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>> = Arc::new(Mutex::new(None));
+pub fn has_stmt(stmts: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>>>>>) -> bool {
+    let mut prev: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>> = Arc::new(GoCell::new(None));
     { let __range_holder = stmts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for stmt in __range_values.iter() {
         { let __iface_handle = stmt.clone(); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *prev.lock().unwrap() = __iface_value; };
         if accept_stmt(stmt.clone()) {
@@ -129,11 +129,11 @@ pub fn has_stmt(stmts: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Box<dyn go_ast::r#m
     false
 }
 
-pub fn accept_stmt(stmt: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>) -> bool {
+pub fn accept_stmt(stmt: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>) -> bool {
     return { let __nil_result = (*stmt.lock().unwrap()).is_some(); __nil_result };
 }
 
-pub fn stmt_kind(stmts: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>>>>>) -> Arc<Mutex<Option<String>>> {
+pub fn stmt_kind(stmts: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>>>>>) -> Arc<GoCell<Option<String>>> {
     { let __range_holder = stmts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for stmt in __range_values.iter() {
         {
     let _ts_subject = stmt.clone();
@@ -152,18 +152,18 @@ pub fn stmt_kind(stmts: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Box<dyn go_ast::r#
     if _ts_val.and_then(|__v| __v.downcast_ref::<go_ast::r#mod::ExprStmtPtr>()).is_some() {
         let s = _ts_val.and_then(|__v| __v.downcast_ref::<go_ast::r#mod::ExprStmtPtr>()).unwrap().0.clone();
         let _ = &(*s.lock().unwrap().as_ref().unwrap()).x;;
-        return Arc::new(Mutex::new(Some("expr".to_string())));;
+        return Arc::new(GoCell::new(Some("expr".to_string())));;
     } else {
         let s = _ts_subject.clone();
-        return Arc::new(Mutex::new(Some("other".to_string())));;
+        return Arc::new(GoCell::new(Some("other".to_string())));;
     }
     }
     unreachable!()
     } }
-    Arc::new(Mutex::new(Some("none".to_string())))
+    Arc::new(GoCell::new(Some("none".to_string())))
 }
 
-pub fn assert_expr_stmt(stmts: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>>>>>) -> bool {
+pub fn assert_expr_stmt(stmts: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>>>>>) -> bool {
     { let __range_holder = stmts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for stmt in __range_values.iter() {
         let mut expr = ({
         let val = stmt.clone();
@@ -199,7 +199,7 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut stmts = Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::ExprStmtPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::ExprStmt { x: Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Stmt + Send + Sync>)))])));
+    let mut stmts = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::ExprStmtPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::ExprStmt { x: Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Stmt + Send + Sync>)))])));
     if false {
         println!("{}", format!("{}", (*stmt_kind(stmts.clone()).lock().unwrap().as_ref().unwrap())));
         println!("{}", format!("{}", assert_expr_stmt(stmts.clone())));

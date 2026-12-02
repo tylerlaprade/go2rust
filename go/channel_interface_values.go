@@ -129,7 +129,7 @@ func channelElemTypeExprToRust(elem ast.Expr) string {
 func writeEmptyChannelHandle(out *strings.Builder, ch ast.Expr) {
 	trackWrapperImports()
 	if NeedsConcurrentWrapper() {
-		out.WriteString("Arc::new(Mutex::new(None::<")
+		out.WriteString("Arc::new(GoCell::new(None::<")
 	} else {
 		out.WriteString("Rc::new(RefCell::new(None::<")
 	}

@@ -833,5 +833,5 @@ fn main() {
     go_install_panic_exit();
     let mut r#box = Rc::new(RefCell::new(Some(Box_ { value: Rc::new(RefCell::new(Some(7))), ..Default::default() })));
     let mut holder = Rc::new(RefCell::new(Some(Box_ { value: Rc::new(RefCell::new(Some(0))) })));
-    println!("{}", format!("{}", { let __recv = holder.clone(); let __recv_ptr: *const Box_ = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Box_ }; let __result = unsafe { &*__recv_ptr }.r#use({ let __recv = r#box.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.inner(); __result }); __result }));
+    println!("{}", format!("{}", { let __method_args = ({ let __recv = r#box.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.inner(); __result },); { let __recv = holder.clone(); let __recv_ptr: *const Box_ = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Box_ }; let __result = unsafe { &*__recv_ptr }.r#use(__method_args.0); __result } }));
 }

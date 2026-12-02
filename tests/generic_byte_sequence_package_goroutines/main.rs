@@ -8,10 +8,10 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::cell::{RefCell};
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -33,9 +33,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -57,8 +57,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -194,7 +194,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -284,6 +284,7 @@ impl WaitGroup {
     }
 
     fn wait(&self) {
+        go_cell_check_none_held("a sync.WaitGroup");
         let (lock, cvar) = &*self.count;
         let mut count = lock.lock().unwrap();
         while *count > 0 {
@@ -368,36 +369,36 @@ fn main() {
     go_install_panic_exit();
     ::example_com_seqpkggo_seq::__go_init_all();
 
-    println!("{} {}", format!("{}", (*example_com_seqpkggo_seq::trim::<String>(Arc::new(Mutex::new(Some("hello".to_string()))), Arc::new(Mutex::new(Some(2)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((example_com_seqpkggo_seq::trim::<Vec<u8>>(Arc::new(Mutex::new(Some(("hello".to_string()).as_bytes().to_go_slice()))), Arc::new(Mutex::new(Some(3)))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
-    println!("{} {}", format!("{}", (*example_com_seqpkggo_seq::mid::<String>(Arc::new(Mutex::new(Some("abcdef".to_string()))), Arc::new(Mutex::new(Some(1))), Arc::new(Mutex::new(Some(4)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((example_com_seqpkggo_seq::mid::<Vec<u8>>(Arc::new(Mutex::new(Some(("abcdef".to_string()).as_bytes().to_go_slice()))), Arc::new(Mutex::new(Some(2))), Arc::new(Mutex::new(Some(5)))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
-    println!("{} {}", format!("{}", example_com_seqpkggo_seq::digits::<String>(Arc::new(Mutex::new(Some("a1b22c".to_string()))))), format!("{}", example_com_seqpkggo_seq::digits::<Vec<u8>>(Arc::new(Mutex::new(Some(("9x9".to_string()).as_bytes().to_go_slice()))))));
-    println!("{} {}", format!("{}", (*example_com_seqpkggo_seq::prefix::<String>(Arc::new(Mutex::new(Some("xyz".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_seqpkggo_seq::prefix::<Vec<u8>>(Arc::new(Mutex::new(Some(("pq!".to_string()).as_bytes().to_go_slice())))).lock().unwrap().as_ref().unwrap())));
-    let (mut n, mut rest) = example_com_seqpkggo_seq::atoi::<String>(Arc::new(Mutex::new(Some("123abc".to_string()))));
-    let (mut m, mut restb) = example_com_seqpkggo_seq::atoi::<Vec<u8>>(Arc::new(Mutex::new(Some(("42!".to_string()).as_bytes().to_go_slice()))));
-    let mut restb = { let __slice_header = GoSliceHeader::go_slice_header(&restb); Arc::new(Mutex::new(__slice_header)) };
-    println!("{} {} {} {}", format!("{}", n), format!("{}", { let __v = (*rest.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", m), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((restb.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
-    let mut b = Arc::new(Mutex::new(Some(("shared".to_string()).as_bytes().to_go_slice())));
-    let mut t = example_com_seqpkggo_seq::trim::<Vec<u8>>(b.clone(), Arc::new(Mutex::new(Some(1))));
-    let mut t = { let __slice_header = GoSliceHeader::go_slice_header(&t); Arc::new(Mutex::new(__slice_header)) };
+    println!("{} {}", format!("{}", (*example_com_seqpkggo_seq::trim::<String>(Arc::new(GoCell::new(Some("hello".to_string()))), Arc::new(GoCell::new(Some(2)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((example_com_seqpkggo_seq::trim::<Vec<u8>>(Arc::new(GoCell::new(Some(("hello".to_string()).as_bytes().to_go_slice()))), Arc::new(GoCell::new(Some(3)))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*example_com_seqpkggo_seq::mid::<String>(Arc::new(GoCell::new(Some("abcdef".to_string()))), Arc::new(GoCell::new(Some(1))), Arc::new(GoCell::new(Some(4)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((example_com_seqpkggo_seq::mid::<Vec<u8>>(Arc::new(GoCell::new(Some(("abcdef".to_string()).as_bytes().to_go_slice()))), Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(5)))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", example_com_seqpkggo_seq::digits::<String>(Arc::new(GoCell::new(Some("a1b22c".to_string()))))), format!("{}", example_com_seqpkggo_seq::digits::<Vec<u8>>(Arc::new(GoCell::new(Some(("9x9".to_string()).as_bytes().to_go_slice()))))));
+    println!("{} {}", format!("{}", (*example_com_seqpkggo_seq::prefix::<String>(Arc::new(GoCell::new(Some("xyz".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_seqpkggo_seq::prefix::<Vec<u8>>(Arc::new(GoCell::new(Some(("pq!".to_string()).as_bytes().to_go_slice())))).lock().unwrap().as_ref().unwrap())));
+    let (mut n, mut rest) = example_com_seqpkggo_seq::atoi::<String>(Arc::new(GoCell::new(Some("123abc".to_string()))));
+    let (mut m, mut restb) = example_com_seqpkggo_seq::atoi::<Vec<u8>>(Arc::new(GoCell::new(Some(("42!".to_string()).as_bytes().to_go_slice()))));
+    let mut restb = { let __slice_header = GoSliceHeader::go_slice_header(&restb); Arc::new(GoCell::new(__slice_header)) };
+    println!("{} {} {} {}", format!("{}", n), format!("{}", { let __v = (*rest.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", m), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((restb.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    let mut b = Arc::new(GoCell::new(Some(("shared".to_string()).as_bytes().to_go_slice())));
+    let mut t = example_com_seqpkggo_seq::trim::<Vec<u8>>(b.clone(), Arc::new(GoCell::new(Some(1))));
+    let mut t = { let __slice_header = GoSliceHeader::go_slice_header(&t); Arc::new(GoCell::new(__slice_header)) };
     { let __idx = (0) as usize; let __rhs = ('H' as u8) as u8; (*t.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((b.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((t.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
-    let mut short = Arc::new(Mutex::new(Some({ let mut v: Vec<u8> = (0..(8) as usize).map(|_| 0u8).collect(); v.truncate((1) as usize); v })));
+    println!("{} {}", format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((b.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((t.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    let mut short = Arc::new(GoCell::new(Some({ let mut v: Vec<u8> = (0..(8) as usize).map(|_| 0u8).collect(); v.truncate((1) as usize); v })));
     { let __idx = (0) as usize; let __rhs = ('a' as u8) as u8; (*short.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    println!("{} {}", format!("{}", format_slice(&example_com_seqpkggo_seq::mid::<Vec<u8>>(short.clone(), Arc::new(Mutex::new(Some(0))), Arc::new(Mutex::new(Some(5)))))), format!("{}", ({ let __len = (*example_com_seqpkggo_seq::mid::<Vec<u8>>(short.clone(), Arc::new(Mutex::new(Some(0))), Arc::new(Mutex::new(Some(5)))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {}", format!("{}", format_slice(&example_com_seqpkggo_seq::mid::<Vec<u8>>(short.clone(), Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(5)))))), format!("{}", ({ let __len = (*example_com_seqpkggo_seq::mid::<Vec<u8>>(short.clone(), Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(5)))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut wg = WaitGroup::new();
-    let mut counts = Arc::new(Mutex::new(Some(vec![0i64; (2) as usize])));
+    let mut counts = Arc::new(GoCell::new(Some(vec![0i64; (2) as usize])));
     for (i, s) in vec!["a1".to_string(), "22b3".to_string()].iter().enumerate() {
         wg.add(1);
-        let counts_thread = counts.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(Mutex::new(Some(i as i64))); let __go_arg_1 = Arc::new(Mutex::new(Some((*s).clone()))); std::thread::spawn(move || {
+        let counts_thread = counts.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); let __go_arg_1 = Arc::new(GoCell::new(Some((*s).clone()))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let mut __closure = move |i: Arc<Mutex<Option<i64>>>, s: Arc<Mutex<Option<String>>>| {
+        let mut __closure = move |i: Arc<GoCell<Option<i64>>>, s: Arc<GoCell<Option<String>>>| {
             let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
-            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = example_com_seqpkggo_seq::digits::<String>(Arc::new(Mutex::new(Some({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); (*counts_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
+            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = example_com_seqpkggo_seq::digits::<String>(Arc::new(GoCell::new(Some({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); (*counts_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
             while let Some(f) = __defer_stack.pop() {
                 f();
             }

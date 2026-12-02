@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -138,21 +138,21 @@ impl std::fmt::Display for localType {
 
 
 impl localType {
-    pub fn underlying(&self) -> Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some(Box::new(localType {  }) as Box<dyn go_types::r#type::Type + Send + Sync>)))
+    pub fn underlying(&self) -> Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
+        Arc::new(GoCell::new(Some(Box::new(localType {  }) as Box<dyn go_types::r#type::Type + Send + Sync>)))
     }
 
-    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some("local".to_string())))
+    pub fn string(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some("local".to_string())))
     }
 }
 
 impl go_types::r#type::Type for localType {
-    fn string(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some("local".to_string())))
+    fn string(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some("local".to_string())))
     }
-    fn underlying(&mut self) -> Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some(Box::new(localType {  }) as Box<dyn go_types::r#type::Type + Send + Sync>)))
+    fn underlying(&mut self) -> Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
+        Arc::new(GoCell::new(Some(Box::new(localType {  }) as Box<dyn go_types::r#type::Type + Send + Sync>)))
     }
     fn __go_clone_box_type_(&self) -> Box<dyn go_types::r#type::Type + Send + Sync> {
         Box::new(self.clone()) as Box<dyn go_types::r#type::Type + Send + Sync>
@@ -170,7 +170,7 @@ impl go_types::r#type::Type for localType {
 }
 
 #[derive(Clone)]
-pub struct localTypePtr(pub Arc<Mutex<Option<localType>>>);
+pub struct localTypePtr(pub Arc<GoCell<Option<localType>>>);
 
 impl std::fmt::Display for localTypePtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -180,12 +180,12 @@ impl std::fmt::Display for localTypePtr {
 }
 
 impl go_types::r#type::Type for localTypePtr {
-    fn string(&self) -> Arc<Mutex<Option<String>>> {
+    fn string(&self) -> Arc<GoCell<Option<String>>> {
         let __recv_ptr: *const localType = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const localType };
         let __recv = unsafe { &*__recv_ptr };
         localType::string(__recv)
     }
-    fn underlying(&mut self) -> Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
+    fn underlying(&mut self) -> Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
         let __recv_ptr: *mut localType = { let mut __recv_guard = self.0.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut localType };
         let __recv = unsafe { &mut *__recv_ptr };
         localType::underlying(__recv)
@@ -209,8 +209,8 @@ impl go_types::r#type::Type for localTypePtr {
     }
 }
 
-pub fn make_type() -> Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
-    Arc::new(Mutex::new(Some(Box::new(localType {  }) as Box<dyn go_types::r#type::Type + Send + Sync>)))
+pub fn make_type() -> Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>> {
+    Arc::new(GoCell::new(Some(Box::new(localType {  }) as Box<dyn go_types::r#type::Type + Send + Sync>)))
 }
 
 fn main() {
@@ -249,7 +249,7 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut typesList = Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(localType {  }) as Box<dyn go_types::r#type::Type + Send + Sync>))), make_type().clone()])));
+    let mut typesList = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(localType {  }) as Box<dyn go_types::r#type::Type + Send + Sync>))), make_type().clone()])));
     println!("{}", format!("{}", ({ let __len = (*typesList.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }
 

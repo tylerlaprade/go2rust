@@ -7,9 +7,9 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -31,9 +31,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -97,7 +97,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -213,7 +213,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct byLen(pub Arc<Mutex<Option<Vec<String>>>>);
+pub struct byLen(pub Arc<GoCell<Option<Vec<String>>>>);
 
 impl Display for byLen {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
@@ -227,7 +227,7 @@ impl byLen {
         return { let __slice_holder = self.0.clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64;
     }
 
-    pub fn less(&self, i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>) -> bool {
+    pub fn less(&self, i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>) -> bool {
         return {
             let __tmp_x = ({ let __seq_holder = self.0.clone(); let __seq_index = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.len() as i64);
             let __tmp_y = ({ let __seq_holder = self.0.clone(); let __seq_index = ({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.len() as i64);
@@ -235,7 +235,7 @@ impl byLen {
         };
     }
 
-    pub fn swap(&self, i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>) {
+    pub fn swap(&self, i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>) {
         let mut __self = self.clone();
         {
             let __go_lhs_sequence_0 = __self.0.clone().clone();
@@ -254,14 +254,14 @@ impl sort::r#mod::Interface for byLen {
     fn len(&self) -> i64 {
         return { let __slice_holder = self.0.clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64;
     }
-    fn less(&self, i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>) -> bool {
+    fn less(&self, i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>) -> bool {
         return {
             let __tmp_x = ({ let __seq_holder = self.0.clone(); let __seq_index = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.len() as i64);
             let __tmp_y = ({ let __seq_holder = self.0.clone(); let __seq_index = ({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.len() as i64);
             __tmp_x < __tmp_y
         };
     }
-    fn swap(&self, i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>) {
+    fn swap(&self, i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>) {
         let mut __self = self.clone();
         {
             let __go_lhs_sequence_0 = __self.0.clone().clone();
@@ -290,7 +290,7 @@ impl sort::r#mod::Interface for byLen {
 }
 
 #[derive(Clone)]
-pub struct byLenPtr(pub Arc<Mutex<Option<byLen>>>);
+pub struct byLenPtr(pub Arc<GoCell<Option<byLen>>>);
 
 impl std::fmt::Display for byLenPtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -305,12 +305,12 @@ impl sort::r#mod::Interface for byLenPtr {
         let __recv = unsafe { &*__recv_ptr };
         byLen::len(__recv)
     }
-    fn less(&self, i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>) -> bool {
+    fn less(&self, i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>) -> bool {
         let __recv_ptr: *const byLen = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const byLen };
         let __recv = unsafe { &*__recv_ptr };
         byLen::less(__recv, i, j)
     }
-    fn swap(&self, i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>) {
+    fn swap(&self, i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>) {
         let __recv_ptr: *const byLen = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const byLen };
         let __recv = unsafe { &*__recv_ptr };
         byLen::swap(__recv, i, j)
@@ -335,22 +335,22 @@ fn main() {
     ::math_bits::__go_init_all();
     ::sort::__go_init_all();
 
-    let mut nums = Arc::new(Mutex::new(Some(vec![5i64, 2i64, 8i64, 1i64])));
-    sort::sort(sort::reverse(Arc::new(Mutex::new(Some(Box::new(sort::r#mod::IntSlice(nums.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
+    let mut nums = Arc::new(GoCell::new(Some(vec![5i64, 2i64, 8i64, 1i64])));
+    sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::IntSlice(nums.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
     println!("{}", format!("{}", format_slice(&nums)));
-    let mut words = Arc::new(Mutex::new(Some(vec!["ccc".to_string(), "a".to_string(), "bb".to_string()])));
-    sort::sort(sort::reverse(Arc::new(Mutex::new(Some(Box::new(byLen(words.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
+    let mut words = Arc::new(GoCell::new(Some(vec!["ccc".to_string(), "a".to_string(), "bb".to_string()])));
+    sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(byLen(words.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
     println!("{}", format!("{}", format_slice(&words)));
-    let mut strs = Arc::new(Mutex::new(Some(vec!["b".to_string(), "c".to_string(), "a".to_string()])));
-    sort::sort(Arc::new(Mutex::new(Some(Box::new(sort::r#mod::StringSlice(strs.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
-    { let __go_print_arg_1 = sort::is_sorted(Arc::new(Mutex::new(Some(Box::new(sort::r#mod::StringSlice(strs.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))); let __go_print_value = println!("{} {}", format!("{}", format_slice(&strs)), format!("{}", __go_print_arg_1)); __go_print_value };
-    let mut fs = Arc::new(Mutex::new(Some(sort::r#mod::Float64Slice(Arc::new(Mutex::new(Some(vec![2.5, 1.5, 2.0])))))));
+    let mut strs = Arc::new(GoCell::new(Some(vec!["b".to_string(), "c".to_string(), "a".to_string()])));
+    sort::sort(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::StringSlice(strs.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
+    { let __go_print_arg_1 = sort::is_sorted(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::StringSlice(strs.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))); let __go_print_value = println!("{} {}", format!("{}", format_slice(&strs)), format!("{}", __go_print_arg_1)); __go_print_value };
+    let mut fs = Arc::new(GoCell::new(Some(sort::r#mod::Float64Slice(Arc::new(GoCell::new(Some(vec![2.5, 1.5, 2.0])))))));
     (*fs.lock().unwrap().as_ref().unwrap()).sort();
-    { let __go_print_arg_2 = (*fs.lock().unwrap().as_ref().unwrap()).len(); let __go_print_arg_3 = (*fs.lock().unwrap().as_ref().unwrap()).search(Arc::new(Mutex::new(Some(2.0)))); let __go_print_arg_4 = sort::search_ints(Arc::new(Mutex::new(Some(vec![1i64, 3i64, 5i64]))), Arc::new(Mutex::new(Some(4)))); let __go_print_value = println!("{} {} {} {}", format!("{}", format_slice(&{ let __named_slice = (*fs.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", __go_print_arg_2), format!("{}", __go_print_arg_3), format!("{}", __go_print_arg_4)); __go_print_value };
-    let mut is = Arc::new(Mutex::new(Some(sort::r#mod::IntSlice(Arc::new(Mutex::new(Some(vec![3i64, 1i64, 2i64])))))));
-    sort::stable(sort::reverse(Arc::new(Mutex::new(Some({ let __arg_value = Box::new({ let __arg_holder = is.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn sort::r#mod::Interface + Send + Sync>; __arg_value })))).clone());
-    { let __go_print_arg_5 = sort::is_sorted(Arc::new(Mutex::new(Some({ let __arg_value = Box::new({ let __arg_holder = is.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn sort::r#mod::Interface + Send + Sync>; __arg_value })))); let __go_print_value = println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*is.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", __go_print_arg_5)); __go_print_value };
-    let mut ws = Arc::new(Mutex::new(Some(vec!["bb".to_string(), "a".to_string(), "cc".to_string(), "d".to_string(), "ee".to_string(), "f".to_string()])));
-    sort::stable(Arc::new(Mutex::new(Some(Box::new(byLen(ws.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
+    { let __go_print_arg_2 = (*fs.lock().unwrap().as_ref().unwrap()).len(); let __go_print_arg_3 = (*fs.lock().unwrap().as_ref().unwrap()).search(Arc::new(GoCell::new(Some(2.0)))); let __go_print_arg_4 = sort::search_ints(Arc::new(GoCell::new(Some(vec![1i64, 3i64, 5i64]))), Arc::new(GoCell::new(Some(4)))); let __go_print_value = println!("{} {} {} {}", format!("{}", format_slice(&{ let __named_slice = (*fs.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", __go_print_arg_2), format!("{}", __go_print_arg_3), format!("{}", __go_print_arg_4)); __go_print_value };
+    let mut is = Arc::new(GoCell::new(Some(sort::r#mod::IntSlice(Arc::new(GoCell::new(Some(vec![3i64, 1i64, 2i64])))))));
+    sort::stable(sort::reverse(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = is.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn sort::r#mod::Interface + Send + Sync>; __arg_value })))).clone());
+    { let __go_print_arg_5 = sort::is_sorted(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = is.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn sort::r#mod::Interface + Send + Sync>; __arg_value })))); let __go_print_value = println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*is.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", __go_print_arg_5)); __go_print_value };
+    let mut ws = Arc::new(GoCell::new(Some(vec!["bb".to_string(), "a".to_string(), "cc".to_string(), "d".to_string(), "ee".to_string(), "f".to_string()])));
+    sort::stable(Arc::new(GoCell::new(Some(Box::new(byLen(ws.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
     println!("{}", format!("{}", format_slice(&ws)));
 }

@@ -825,7 +825,7 @@ fn main() {
     go_install_panic_exit();
     let mut s: Rc<RefCell<Option<store>>> = Rc::new(RefCell::new(Some(Default::default())));
     let (mut seen, _) = ({
-        let val = (*s.borrow().as_ref().unwrap()).set(Rc::new(RefCell::new(Some(Box::new(true) as Box<dyn Any>)))).clone();
+        let val = { let __recv = s.clone(); let __recv_ptr: *const store = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const store }; let __result = unsafe { &*__recv_ptr }.set(Rc::new(RefCell::new(Some(Box::new(true) as Box<dyn Any>)))); __result }.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<bool>() {

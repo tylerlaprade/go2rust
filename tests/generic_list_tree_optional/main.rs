@@ -1547,7 +1547,7 @@ fn main() {
     { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some("c".to_string())))); __result };
     { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some("b".to_string())))); __result };
     { let __recv = l.clone(); let __recv_ptr: *mut List__string = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut List__string }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some("a".to_string())))); __result };
-    println!("{} {}", format!("{}", format_slice(&(*l.borrow().as_ref().unwrap()).slice())), format!("{}", (*(*l.borrow().as_ref().unwrap()).size.borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", format_slice(&{ let __recv = l.clone(); let __recv_ptr: *const List__string = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const List__string }; let __result = unsafe { &*__recv_ptr }.slice(); __result })), format!("{}", (*(*l.borrow().as_ref().unwrap()).size.borrow().as_ref().unwrap())));
     let mut nums = Rc::new(RefCell::new(Some(List__int { head: Default::default(), size: Rc::new(RefCell::new(Some(0))) })));
     let mut i = Rc::new(RefCell::new(Some(0i64)));
     while (*i.borrow().as_ref().unwrap()) < 4 {
@@ -1579,8 +1579,8 @@ let mut __go_print_arg_1 = { let __slice_header = GoSliceHeader::go_slice_header
     println!();
     let mut a = some__int(Rc::new(RefCell::new(Some(42))));
     let mut b = none__string();
-    let (mut v, mut ok) = (*a.borrow().as_ref().unwrap()).get();
-    println!("{} {} {} {}", format!("{}", v), format!("{}", ok), format!("{}", (*(*b.borrow().as_ref().unwrap()).or_else(Rc::new(RefCell::new(Some("default".to_string())))).borrow().as_ref().unwrap())), format!("{}", (*a.borrow().as_ref().unwrap()).or_else(Rc::new(RefCell::new(Some(0))))));
+    let (mut v, mut ok) = { let __recv = a.clone(); let __recv_ptr: *const Optional__int = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Optional__int }; let __result = unsafe { &*__recv_ptr }.get(); __result };
+    println!("{} {} {} {}", format!("{}", v), format!("{}", ok), format!("{}", (*{ let __recv = b.clone(); let __recv_ptr: *const Optional__string = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Optional__string }; let __result = unsafe { &*__recv_ptr }.or_else(Rc::new(RefCell::new(Some("default".to_string())))); __result }.borrow().as_ref().unwrap())), format!("{}", { let __recv = a.clone(); let __recv_ptr: *const Optional__int = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Optional__int }; let __result = unsafe { &*__recv_ptr }.or_else(Rc::new(RefCell::new(Some(0)))); __result }));
     println!("{} {} {}", format!("{}", (*describe__int(Rc::new(RefCell::new(Some(7)))).borrow().as_ref().unwrap())), format!("{}", (*describe__string(Rc::new(RefCell::new(Some("hi".to_string())))).borrow().as_ref().unwrap())), format!("{}", (*describe__float64(Rc::new(RefCell::new(Some(2.5)))).borrow().as_ref().unwrap())));
 }
 

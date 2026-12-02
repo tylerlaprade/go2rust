@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -17,7 +17,7 @@ macro_rules! print {
         std::io::Write::flush(&mut std::io::stdout()).ok();
     }};
 }
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -39,9 +39,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -105,7 +105,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -220,10 +220,10 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     __value.to_string()
 }
 
-static __GO_OS_ARGS: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>>> =
-    std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(Some(std::env::args().collect::<Vec<String>>()))));
+static __GO_OS_ARGS: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Vec<String>>>>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(Some(std::env::args().collect::<Vec<String>>()))));
 
-fn go_os_args() -> std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>> {
+fn go_os_args() -> std::sync::Arc<GoCell<Option<Vec<String>>>> {
     __GO_OS_ARGS.clone()
 }
 
@@ -245,48 +245,48 @@ fn main() {
 
     println!("{}", format!("{}", "=== Testing multiple stdlib imports ===".to_string()));
     println!("{}", format!("{}", "\n--- strings package ---".to_string()));
-    let mut upper = strings::to_upper(Arc::new(Mutex::new(Some("hello world".to_string()))));
+    let mut upper = strings::to_upper(Arc::new(GoCell::new(Some("hello world".to_string()))));
     println!("{} {}", format!("{}", "Upper:".to_string()), format!("{}", { let __v = (*upper.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    let mut lower = strings::to_lower(Arc::new(Mutex::new(Some("HELLO WORLD".to_string()))));
+    let mut lower = strings::to_lower(Arc::new(GoCell::new(Some("HELLO WORLD".to_string()))));
     println!("{} {}", format!("{}", "Lower:".to_string()), format!("{}", { let __v = (*lower.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    let mut trimmed = strings::trim_space(Arc::new(Mutex::new(Some("  hello  ".to_string()))));
+    let mut trimmed = strings::trim_space(Arc::new(GoCell::new(Some("  hello  ".to_string()))));
     println!("{} {}", format!("{}", "Trimmed:".to_string()), format!("{}", { let __v = (*trimmed.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    let mut split = strings::split(Arc::new(Mutex::new(Some("a,b,c".to_string()))), Arc::new(Mutex::new(Some(",".to_string()))));
-    let mut split = { let __slice_header = GoSliceHeader::go_slice_header(&split); Arc::new(Mutex::new(__slice_header)) };
+    let mut split = strings::split(Arc::new(GoCell::new(Some("a,b,c".to_string()))), Arc::new(GoCell::new(Some(",".to_string()))));
+    let mut split = { let __slice_header = GoSliceHeader::go_slice_header(&split); Arc::new(GoCell::new(__slice_header)) };
     print!("Split: {}\n", format_slice(&split));
     println!("{}", format!("{}", "\n--- strconv package ---".to_string()));
-    let mut num = Arc::new(Mutex::new(Some(42i64)));
-    let mut str = strconv::itoa(Arc::new(Mutex::new(Some({ let __arg_holder = num.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+    let mut num = Arc::new(GoCell::new(Some(42i64)));
+    let mut str = strconv::itoa(Arc::new(GoCell::new(Some({ let __arg_holder = num.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
     println!("{} {}", format!("{}", "Number as string:".to_string()), format!("{}", { let __v = (*str.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    let (mut parsed, mut err) = strconv::atoi(Arc::new(Mutex::new(Some("123".to_string()))));
+    let (mut parsed, mut err) = strconv::atoi(Arc::new(GoCell::new(Some("123".to_string()))));
     if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         println!("{} {}", format!("{}", "Parse error:".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     } else {
         println!("{} {}", format!("{}", "Parsed number:".to_string()), format!("{}", parsed));
     }
-    let mut floatStr = strconv::format_float(Arc::new(Mutex::new(Some(3.14159))), Arc::new(Mutex::new(Some(('f' as u8) as u8))), Arc::new(Mutex::new(Some(2))), Arc::new(Mutex::new(Some(64))));
+    let mut floatStr = strconv::format_float(Arc::new(GoCell::new(Some(3.14159))), Arc::new(GoCell::new(Some(('f' as u8) as u8))), Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(64))));
     println!("{} {}", format!("{}", "Float as string:".to_string()), format!("{}", { let __v = (*floatStr.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     println!("{}", format!("{}", "\n--- math package ---".to_string()));
     print!("Pi: {:.6}\n", math::PI);
     print!("E: {:.6}\n", math::E);
-    print!("Sqrt(16): {:.2}\n", math::sqrt(Arc::new(Mutex::new(Some(16.0)))));
-    print!("Pow(2, 8): {:.0}\n", math::pow(Arc::new(Mutex::new(Some(2.0))), Arc::new(Mutex::new(Some(8.0)))));
-    print!("Max(10, 20): {:.0}\n", math::max(Arc::new(Mutex::new(Some(10.0))), Arc::new(Mutex::new(Some(20.0)))));
-    print!("Min(10, 20): {:.0}\n", math::min(Arc::new(Mutex::new(Some(10.0))), Arc::new(Mutex::new(Some(20.0)))));
+    print!("Sqrt(16): {:.2}\n", math::sqrt(Arc::new(GoCell::new(Some(16.0)))));
+    print!("Pow(2, 8): {:.0}\n", math::pow(Arc::new(GoCell::new(Some(2.0))), Arc::new(GoCell::new(Some(8.0)))));
+    print!("Max(10, 20): {:.0}\n", math::max(Arc::new(GoCell::new(Some(10.0))), Arc::new(GoCell::new(Some(20.0)))));
+    print!("Min(10, 20): {:.0}\n", math::min(Arc::new(GoCell::new(Some(10.0))), Arc::new(GoCell::new(Some(20.0)))));
     println!("{}", format!("{}", "\n--- time package ---".to_string()));
-    let mut localFixed = time::unix(Arc::new(Mutex::new(Some(1700000000 as i64))), Arc::new(Mutex::new(Some(0 as i64))));
+    let mut localFixed = time::unix(Arc::new(GoCell::new(Some(1700000000 as i64))), Arc::new(GoCell::new(Some(0 as i64))));
     let mut fixed = (*localFixed.lock().unwrap().as_ref().unwrap()).u_t_c();
     println!("{} {}", format!("{}", "Fixed timestamp:".to_string()), format!("{}", (*fixed.lock().unwrap().as_ref().unwrap()).unix()));
-    let mut later = (*fixed.lock().unwrap().as_ref().unwrap()).add(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::HOUR as i64))))))));
+    let mut later = (*fixed.lock().unwrap().as_ref().unwrap()).add(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::HOUR as i64))))))));
     println!("{} {}", format!("{}", "One hour later:".to_string()), format!("{}", (*later.lock().unwrap().as_ref().unwrap()).unix()));
     println!("{}", format!("{}", "\n--- os package ---".to_string()));
     println!("{} {}", format!("{}", "Argument count:".to_string()), format!("{}", ({ let __len = ({ let __len_target = { let __field = go_os_args().clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })));
     println!("{}", format!("{}", "\n--- Combined usage ---".to_string()));
     let mut timestamp = (*fixed.lock().unwrap().as_ref().unwrap()).unix();
-    let mut timestampStr = strconv::format_int(Arc::new(Mutex::new(Some(timestamp))), Arc::new(Mutex::new(Some(10))));
-    let mut message = Arc::new(Mutex::new(Some(format!("{}{}", "Timestamp: ".to_string(), { let __v = (*timestampStr.lock().unwrap().as_ref().unwrap()).clone(); __v }))));
+    let mut timestampStr = strconv::format_int(Arc::new(GoCell::new(Some(timestamp))), Arc::new(GoCell::new(Some(10))));
+    let mut message = Arc::new(GoCell::new(Some(format!("{}{}", "Timestamp: ".to_string(), { let __v = (*timestampStr.lock().unwrap().as_ref().unwrap()).clone(); __v }))));
     println!("{}", format!("{}", { let __v = (*message.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    let mut result = math::sqrt(Arc::new(Mutex::new(Some({ let __tmp_x = math::pow(Arc::new(Mutex::new(Some(3.0))), Arc::new(Mutex::new(Some(2.0)))); let __tmp_y = math::pow(Arc::new(Mutex::new(Some(4.0))), Arc::new(Mutex::new(Some(2.0)))); __tmp_x + __tmp_y }))));
-    let mut resultStr = strconv::format_float(Arc::new(Mutex::new(Some(result))), Arc::new(Mutex::new(Some(('f' as u8) as u8))), Arc::new(Mutex::new(Some(2))), Arc::new(Mutex::new(Some(64))));
+    let mut result = math::sqrt(Arc::new(GoCell::new(Some({ let __tmp_x = math::pow(Arc::new(GoCell::new(Some(3.0))), Arc::new(GoCell::new(Some(2.0)))); let __tmp_y = math::pow(Arc::new(GoCell::new(Some(4.0))), Arc::new(GoCell::new(Some(2.0)))); __tmp_x + __tmp_y }))));
+    let mut resultStr = strconv::format_float(Arc::new(GoCell::new(Some(result))), Arc::new(GoCell::new(Some(('f' as u8) as u8))), Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(64))));
     print!("Hypotenuse of 3,4 triangle: {}\n", { let __v = (*resultStr.lock().unwrap().as_ref().unwrap()).clone(); __v });
 }

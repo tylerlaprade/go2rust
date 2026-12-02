@@ -9,9 +9,9 @@ use std::any::Any;
 use std::cell::{RefCell};
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -33,9 +33,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -62,8 +62,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -199,7 +199,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -281,7 +281,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Vec<f64>>() { return "[]float64" }
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
-    if val.is::<Arc<Mutex<Option<bytes::buffer::Buffer>>>>() { return "*bytes.Buffer" }
+    if val.is::<Arc<GoCell<Option<bytes::buffer::Buffer>>>>() { return "*bytes.Buffer" }
     if val.is::<GoNilAny>() { return "<nil>" }
     std::any::type_name_of_val(val)
 }
@@ -338,26 +338,26 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     __value.to_string()
 }
 
-pub(crate) static bufs: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<sync_Pool>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+pub(crate) static bufs: std::sync::LazyLock<std::sync::Arc<GoCell<Option<sync_Pool>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
-pub(crate) static bare: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<sync_Pool>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+pub(crate) static bare: std::sync::LazyLock<std::sync::Arc<GoCell<Option<sync_Pool>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
 
 fn __go_init_globals() {
     *bufs.lock().unwrap() = Some(Default::default());
     *bare.lock().unwrap() = Some(Default::default());
     *bufs.lock().unwrap() = Some(sync_Pool {
-        new: Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-        let mut b = Arc::new(Mutex::new(Some(bytes::buffer::Buffer::default())));
-        { let __recv = b.clone(); let __recv_ptr: *mut bytes::buffer::Buffer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bytes::buffer::Buffer }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("made by New".to_string())))); __result };
-        return Arc::new(Mutex::new(Some(Box::new(b.clone()) as Box<dyn Any + Send + Sync>)));
-    }) as Arc<dyn Fn() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> + Send + Sync>))),
+        new: Arc::new(GoCell::new(Some(Arc::new(move || -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+        let mut b = Arc::new(GoCell::new(Some(bytes::buffer::Buffer::default())));
+        { let __recv = b.clone(); let __recv_ptr: *mut bytes::buffer::Buffer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bytes::buffer::Buffer }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("made by New".to_string())))); __result };
+        return Arc::new(GoCell::new(Some(Box::new(b.clone()) as Box<dyn Any + Send + Sync>)));
+    }) as Arc<dyn Fn() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> + Send + Sync>))),
         ..Default::default()
     });
 }
 
 
-pub fn render(n: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> {
+pub fn render(n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
     let __go_previous_panic_hook = go_silence_panic_hook();
@@ -366,7 +366,7 @@ pub fn render(n: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> {
         let val = { let __recv = bufs.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.get(); __result }.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            any_val.downcast_ref::<Arc<Mutex<Option<bytes::buffer::Buffer>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "*bytes.Buffer")).clone()
+            any_val.downcast_ref::<Arc<GoCell<Option<bytes::buffer::Buffer>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "*bytes.Buffer")).clone()
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "*bytes.Buffer")
         }
@@ -375,7 +375,7 @@ pub fn render(n: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> {
         let b_defer_captured = b.clone(); __defer_stack.push(Box::new(move || {
         { let __recv = bufs.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.put(b_defer_captured.clone()); __result };
     }));
-        { let __s = format!("item-{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }); (*b.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+        { let __s = format!("item-{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }); (*b.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
         {
         let __return_value = bytes::__go_nil_recv_buffer_string(b.clone());
         // Execute deferred functions
@@ -399,7 +399,7 @@ pub fn render(n: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> {
             }
             go_restore_panic_hook(__go_previous_panic_hook);
             go_resume_unrecovered_panic();
-            Arc::new(Mutex::new(Some(String::new())))
+            Arc::new(GoCell::new(Some(String::new())))
         }
     }
 }
@@ -418,14 +418,14 @@ fn main() {
         let val = { let __recv = bufs.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.get(); __result }.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            any_val.downcast_ref::<Arc<Mutex<Option<bytes::buffer::Buffer>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "*bytes.Buffer")).clone()
+            any_val.downcast_ref::<Arc<GoCell<Option<bytes::buffer::Buffer>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "*bytes.Buffer")).clone()
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "*bytes.Buffer")
         }
     })).lock().unwrap().as_ref().unwrap())));
-    let mut out = Arc::new(Mutex::new(Some(vec!["".to_string(); (4) as usize])));
+    let mut out = Arc::new(GoCell::new(Some(vec!["".to_string(); (4) as usize])));
     for i in 0..(({ let __range_holder = out.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let __idx = (i) as usize; let __rhs = (*render(Arc::new(Mutex::new(Some(i as i64)))).lock().unwrap().as_ref().unwrap()).clone(); (*out.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+        { let __idx = (i) as usize; let __rhs = (*render(Arc::new(GoCell::new(Some(i as i64)))).lock().unwrap().as_ref().unwrap()).clone(); (*out.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     println!("{}", format!("{}", format_slice(&out)));
     let mut got = { let __recv = bare.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.get(); __result };
@@ -433,17 +433,17 @@ fn main() {
         let val = got.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<bytes::buffer::Buffer>>>>() {
+            if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<bytes::buffer::Buffer>>>>() {
                 (typed_val.clone(), true)
             } else {
-                (Arc::new(Mutex::new(None::<bytes::buffer::Buffer>)), false)
+                (Arc::new(GoCell::new(None::<bytes::buffer::Buffer>)), false)
             }
         } else {
-            (Arc::new(Mutex::new(None::<bytes::buffer::Buffer>)), false)
+            (Arc::new(GoCell::new(None::<bytes::buffer::Buffer>)), false)
         }
     });
     println!("{} {} {}", format!("{}", { let __nil_result = (*got.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result }), format!("{}", ok));
-    { let __recv = bare.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.put(Arc::new(Mutex::new(Some(bytes::buffer::Buffer::default())))); __result };
+    { let __recv = bare.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.put(Arc::new(GoCell::new(Some(bytes::buffer::Buffer::default())))); __result };
 }
 
 pub(crate) fn __go_init_all() {

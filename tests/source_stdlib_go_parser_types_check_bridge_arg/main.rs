@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -57,7 +57,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -125,7 +125,7 @@ pub trait localDecl: std::fmt::Display + Any {
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
     fn __go_eq_local_decl(&self, other: &(dyn localDecl + Send + Sync)) -> bool;
-    fn node(&self) -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>>;
+    fn node(&self) -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>>;
 }
 
 impl Clone for Box<dyn localDecl + Send + Sync> {
@@ -136,7 +136,7 @@ impl Clone for Box<dyn localDecl + Send + Sync> {
 
 #[derive(Clone, Default)]
 pub struct localVarDecl {
-    pub spec: Arc<Mutex<Option<go_ast::r#mod::ValueSpec>>>,
+    pub spec: Arc<GoCell<Option<go_ast::r#mod::ValueSpec>>>,
 }
 
 impl localVarDecl {
@@ -164,13 +164,13 @@ impl PartialEq for localVarDecl {
 
 
 impl localVarDecl {
-    pub fn node(&self) -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::ValueSpecPtr(self.spec.clone())) as Box<dyn go_ast::r#mod::Node + Send + Sync>)))
+    pub fn node(&self) -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>> {
+        Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::ValueSpecPtr(self.spec.clone())) as Box<dyn go_ast::r#mod::Node + Send + Sync>)))
     }
 }
 
 impl localDecl for localVarDecl {
-    fn node(&self) -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>> {
+    fn node(&self) -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>> {
         localVarDecl::node(self)
     }
     fn __go_clone_box_local_decl(&self) -> Box<dyn localDecl + Send + Sync> {
@@ -189,7 +189,7 @@ impl localDecl for localVarDecl {
 }
 
 #[derive(Clone)]
-pub struct localVarDeclPtr(pub Arc<Mutex<Option<localVarDecl>>>);
+pub struct localVarDeclPtr(pub Arc<GoCell<Option<localVarDecl>>>);
 
 impl std::fmt::Display for localVarDeclPtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -199,7 +199,7 @@ impl std::fmt::Display for localVarDeclPtr {
 }
 
 impl localDecl for localVarDeclPtr {
-    fn node(&self) -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>> {
+    fn node(&self) -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>> {
         let __recv_ptr: *const localVarDecl = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const localVarDecl };
         let __recv = unsafe { &*__recv_ptr };
         localVarDecl::node(__recv)
@@ -223,8 +223,8 @@ impl localDecl for localVarDeclPtr {
     }
 }
 
-pub fn local_walk_decl(mut d: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Decl + Send + Sync>>>>, f: Arc<Mutex<Option<Arc<dyn Fn(Arc<Mutex<Option<Box<dyn localDecl + Send + Sync>>>>) -> () + Send + Sync>>>>) {
-    let mut d: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Decl + Send + Sync>>>> = Arc::new(Mutex::new(d.lock().unwrap().as_ref().map(|__v| go_ast::r#mod::Decl::__go_clone_box_decl(__v.as_ref()))));
+pub fn local_walk_decl(mut d: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Decl + Send + Sync>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<Box<dyn localDecl + Send + Sync>>>>) -> () + Send + Sync>>>>) {
+    let mut d: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Decl + Send + Sync>>>> = Arc::new(GoCell::new(d.lock().unwrap().as_ref().map(|__v| go_ast::r#mod::Decl::__go_clone_box_decl(__v.as_ref()))));
     {
     let _ts_subject = d.clone();
     let _ts_guard = _ts_subject.lock().unwrap();
@@ -260,13 +260,13 @@ pub fn local_walk_decl(mut d: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Decl + Sen
         let s = _ts_val.and_then(|__v| __v.downcast_ref::<go_ast::r#mod::ValueSpecPtr>()).unwrap().0.clone();
         if {
             let __tmp_x = { let __selector_holder = (*d.lock().unwrap().as_ref().unwrap()).tok.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned };
-            let __tmp_y = go_token::r#mod::Token(Arc::new(Mutex::new(Some(go_token::V_A_R as i64))));
+            let __tmp_y = go_token::r#mod::Token(Arc::new(GoCell::new(Some(go_token::V_A_R as i64))));
             __tmp_x == __tmp_y
         } {
         {
-            let __f: Arc<dyn Fn(Arc<Mutex<Option<Box<dyn localDecl + Send + Sync>>>>) -> () + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
+            let __f: Arc<dyn Fn(Arc<GoCell<Option<Box<dyn localDecl + Send + Sync>>>>) -> () + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
-                Arc::new(Mutex::new(Some(Box::new(localVarDecl { spec: s.clone(), ..Default::default() }) as Box<dyn localDecl + Send + Sync>)))
+                Arc::new(GoCell::new(Some(Box::new(localVarDecl { spec: s.clone(), ..Default::default() }) as Box<dyn localDecl + Send + Sync>)))
             )
         };
     };
@@ -277,10 +277,10 @@ pub fn local_walk_decl(mut d: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Decl + Sen
     }
 }
 
-pub fn local_decl_stmt(d: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Decl + Send + Sync>>>>) {
+pub fn local_decl_stmt(d: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Decl + Send + Sync>>>>) {
     local_walk_decl(
         d.clone(),
-        Arc::new(Mutex::new(Some(Arc::new(move |d: Arc<Mutex<Option<Box<dyn localDecl + Send + Sync>>>>| {
+        Arc::new(GoCell::new(Some(Arc::new(move |d: Arc<GoCell<Option<Box<dyn localDecl + Send + Sync>>>>| {
         {
     let _ts_subject = d.clone();
     let _ts_guard = _ts_subject.lock().unwrap();
@@ -301,7 +301,7 @@ pub fn local_decl_stmt(d: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Decl + Send + 
         println!("{}", format!("{}", "local unknown".to_string()));;
     }
     }
-    }) as Arc<dyn Fn(Arc<Mutex<Option<Box<dyn localDecl + Send + Sync>>>>) -> () + Send + Sync>)))
+    }) as Arc<dyn Fn(Arc<GoCell<Option<Box<dyn localDecl + Send + Sync>>>>) -> () + Send + Sync>)))
     );
 }
 
@@ -347,7 +347,7 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let mut fset = go_token::new_file_set();
-    let (mut file, mut err) = go_parser::parse_file(fset.clone(), Arc::new(Mutex::new(Some("input.go".to_string()))), Arc::new(Mutex::new(Some(Box::new("package main\nvar x int\n".to_string()) as Box<dyn Any + Send + Sync>))), Arc::new(Mutex::new(Some(go_parser::interface::Mode(Arc::new(Mutex::new(Some(0 as u64))))))));
+    let (mut file, mut err) = go_parser::parse_file(fset.clone(), Arc::new(GoCell::new(Some("input.go".to_string()))), Arc::new(GoCell::new(Some(Box::new("package main\nvar x int\n".to_string()) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(Some(go_parser::interface::Mode(Arc::new(GoCell::new(Some(0 as u64))))))));
     if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         println!("{}", format!("{}", "parse failed".to_string()));
         return;
@@ -374,12 +374,12 @@ fn main() {
     }
     local_decl_stmt({ let __seq = { let __seq_holder = (*file.lock().unwrap().as_ref().unwrap()).decls.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.clone());
     let (mut pkg, __tmp_1) = {
-        let __recv = Arc::new(Mutex::new(Some(go_types::api::Config::default())));
+        let __recv = Arc::new(GoCell::new(Some(go_types::api::Config::default())));
         let __result = (*__recv.lock().unwrap().as_ref().unwrap()).check(
-            Arc::new(Mutex::new(Some("main".to_string()))),
+            Arc::new(GoCell::new(Some("main".to_string()))),
             fset.clone(),
-            Arc::new(Mutex::new(Some(vec![file.clone()]))),
-            Arc::new(Mutex::new(None)),
+            Arc::new(GoCell::new(Some(vec![file.clone()]))),
+            Arc::new(GoCell::new(None)),
         );
         __result
     }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;

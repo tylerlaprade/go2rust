@@ -1138,9 +1138,9 @@ fn main() {
     println!("{} {} {}", format!("{}", "array in struct".to_string()), format!("{}", (*g1.borrow().as_ref().unwrap())), format!("{}", (*g2.borrow().as_ref().unwrap())));
 
     let mut base = Rc::new(RefCell::new(Some(Config { name: Rc::new(RefCell::new(Some("base".to_string()))), port: Rc::new(RefCell::new(Some(80))), ..Default::default() })));
-    let mut dev = (*base.borrow().as_ref().unwrap()).with_name(Rc::new(RefCell::new(Some("dev".to_string()))));
+    let mut dev = { let __recv = base.clone(); let __recv_ptr: *const Config = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Config }; let __result = unsafe { &*__recv_ptr }.with_name(Rc::new(RefCell::new(Some("dev".to_string())))); __result };
     println!("{} {} {}", format!("{}", "value receiver".to_string()), format!("{}", (*base.borrow().as_ref().unwrap())), format!("{}", (*dev.borrow().as_ref().unwrap())));
-    (*base.borrow().as_ref().unwrap()).bump();
+    { let __recv = base.clone(); let __recv_ptr: *const Config = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Config }; let __result = unsafe { &*__recv_ptr }.bump(); __result };
     println!("{} {}", format!("{}", "value receiver, no result".to_string()), format!("{}", (*base.borrow().as_ref().unwrap())));
 
     let mut u = Rc::new(RefCell::new(Some(User { l: Rc::new(RefCell::new(Some(Location { p: Rc::new(RefCell::new(Some(Point { x: Rc::new(RefCell::new(Some(1))), ..Default::default() }))), ..Default::default() }))), ..Default::default() })));

@@ -96,7 +96,9 @@ func use() int {
 }
 `)
 
-	if !strings.Contains(rust, ",); (*c.lock().unwrap().as_ref().unwrap()).plus(__method_args.0) }") {
+	// The arguments are evaluated first, then the call runs on c taken
+	// under its cell's lock, which is released before Plus runs.
+	if !strings.Contains(rust, ",); { let __recv = c.clone(); let __recv_ptr: *const Counter = ") || !strings.Contains(rust, "unsafe { &*__recv_ptr }.plus(__method_args.0)") {
 		t.Fatalf("in a program with goroutines a value-receiver call should not hold the lock while its arguments lock the receiver:\n%s", rust)
 	}
 }

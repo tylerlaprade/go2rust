@@ -8,7 +8,7 @@ use std::any::Any;
 use std::cell::{RefCell};
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
@@ -245,7 +245,7 @@ impl<T: 'static> GoSlice<T> {
     }
 
     /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
-    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<GoCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
         let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
             Some(__array) => __array.as_mut_ptr(),
             None => panic!("runtime error: invalid memory address or nil pointer dereference"),
@@ -477,7 +477,7 @@ impl<T> GoSliceHeader<T> for std::rc::Rc<std::cell::RefCell<Option<GoSlice<T>>>>
     }
 }
 
-impl<T> GoSliceHeader<T> for std::sync::Arc<std::sync::Mutex<Option<GoSlice<T>>>> {
+impl<T> GoSliceHeader<T> for std::sync::Arc<GoCell<Option<GoSlice<T>>>> {
     fn go_slice_header(&self) -> Option<GoSlice<T>> {
         self.lock().unwrap().clone()
     }
@@ -682,7 +682,131 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+/// The cell a Go variable, field or pointee is held in: std's Mutex, except
+/// that a lock is never poisoned, and that a goroutine that locks a cell it
+/// already holds, or waits on Go's synchronization while it holds one,
+/// panics with the reason instead of waiting forever.
+pub struct GoCell<T> {
+    inner: std::sync::Mutex<T>,
+}
+
+/// A held GoCell. Dropping it releases the cell.
+pub struct GoCellGuard<'a, T> {
+    guard: std::sync::MutexGuard<'a, T>,
+    addr: usize,
+}
+
+thread_local! {
+    static GO_CELLS_HELD: std::cell::RefCell<std::vec::Vec<usize>> = const { std::cell::RefCell::new(std::vec::Vec::new()) };
+}
+
+impl<T> GoCell<T> {
+    pub const fn new(value: T) -> Self {
+        GoCell { inner: std::sync::Mutex::new(value) }
+    }
+
+    fn go_addr(&self) -> usize {
+        self as *const Self as *const () as usize
+    }
+
+    pub fn lock(&self) -> std::sync::LockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        GO_CELLS_HELD.with(|__held| {
+            if __held.borrow().contains(&__addr) {
+                panic!("go2rust: a goroutine locked a variable's cell it already holds, which would wait forever; this is a translator bug (docs/core_model.md){}", go_cell_trace());
+            }
+        });
+        let __guard = self.inner.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner());
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn try_lock(&self) -> std::sync::TryLockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        if GO_CELLS_HELD.with(|__held| __held.borrow().contains(&__addr)) {
+            return Err(std::sync::TryLockError::WouldBlock);
+        }
+        let __guard = match self.inner.try_lock() {
+            Ok(__guard) => __guard,
+            Err(std::sync::TryLockError::Poisoned(__poisoned)) => __poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(std::sync::TryLockError::WouldBlock),
+        };
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn into_inner(self) -> std::sync::LockResult<T> {
+        Ok(self.inner.into_inner().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+
+    pub fn get_mut(&mut self) -> std::sync::LockResult<&mut T> {
+        Ok(self.inner.get_mut().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+}
+
+impl<T: Default> Default for GoCell<T> {
+    fn default() -> Self {
+        GoCell::new(T::default())
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for GoCell<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.inner, f)
+    }
+}
+
+impl<'a, T> std::ops::Deref for GoCellGuard<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.guard
+    }
+}
+
+impl<'a, T> std::ops::DerefMut for GoCellGuard<'a, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.guard
+    }
+}
+
+impl<'a, T> Drop for GoCellGuard<'a, T> {
+    fn drop(&mut self) {
+        let __addr = self.addr;
+        GO_CELLS_HELD.with(|__held| {
+            let mut __cells = __held.borrow_mut();
+            if let Some(__i) = __cells.iter().rposition(|__held_addr| *__held_addr == __addr) {
+                __cells.remove(__i);
+            }
+        });
+    }
+}
+
+impl<'a, T: std::fmt::Debug> std::fmt::Debug for GoCellGuard<'a, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&*self.guard, f)
+    }
+}
+
+/// With GO2RUST_CELL_TRACE set, a cell report carries the stack, to find
+/// the generated code that held the cell.
+fn go_cell_trace() -> String {
+    if std::env::var_os("GO2RUST_CELL_TRACE").is_some() {
+        format!("\n{}", std::backtrace::Backtrace::force_capture())
+    } else {
+        String::new()
+    }
+}
+
+/// Called where a goroutine is about to wait on Go's synchronization. A
+/// cell it held would stay locked for as long as it waits, and the goroutine
+/// it waits for may need that cell first.
+pub fn go_cell_check_none_held(__waiting_on: &str) {
+    let __held = GO_CELLS_HELD.with(|__held| __held.borrow().len());
+    if __held > 0 {
+        panic!("go2rust: a goroutine waits on {} while it holds a variable's cell, which can wait forever; this is a translator bug (docs/core_model.md){}", __waiting_on, go_cell_trace());
+    }
+}
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -704,9 +828,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -755,7 +879,7 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
-    } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>() {
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() {
         match (*v.lock().unwrap()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
@@ -773,8 +897,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -913,7 +1037,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -1051,6 +1175,7 @@ impl WaitGroup {
     }
 
     fn wait(&self) {
+        go_cell_check_none_held("a sync.WaitGroup");
         let (lock, cvar) = &*self.count;
         let mut count = lock.lock().unwrap();
         while *count > 0 {
@@ -1256,7 +1381,7 @@ fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc
 // the one text the method returns.
 fn go_format_is_text(__value: &(dyn Any + Send + Sync)) -> bool {
     false
-        || __value.is::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>()
+        || __value.is::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>()
 }
 
 // The basic value a newtype such as "type Level int" holds, boxed.
@@ -1287,7 +1412,7 @@ mod __go_runtime_format {
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
     #[allow(unused_imports)]
-    use super::{GoSlice, Vec};
+    use super::{GoSlice, Vec, GoCell};
 
 // A verb with its flags, as fmt reads it from a format.
 #[derive(Default, Clone, Copy)]
@@ -1698,7 +1823,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     if let Some(v) = value.downcast_ref::<&str>() {
         return go_format_string(&basic, string_verb, v);
     }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>() {
         let guard = v.lock().unwrap();
         let bytes: &[u8] = guard.as_deref().unwrap_or(&[]);
         if let Some(text) = go_format_bytes(spec, verb, bytes) {
@@ -1719,7 +1844,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     let plain_v = verb == 'v' && spec.width.is_none() && spec.precision.is_none() && !spec.plus && !spec.sharp && !spec.space;
     macro_rules! basic_slice {
         ($($t:ty),*) => {
-            $(if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<$t>>>>>() {
+            $(if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<$t>>>>>() {
                 if !plain_v && !sharp_v {
                     let guard = v.lock().unwrap();
                     let items: Vec<String> = guard.as_ref().map(|values| values.iter().map(|item| {
@@ -1821,7 +1946,7 @@ fn go_format_is_basic(value: &(dyn Any + Send + Sync)) -> bool {
     macro_rules! is_one_of {
         ($($t:ty),*) => { false $(|| value.is::<$t>())* };
     }
-    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<Mutex<Option<Vec<u8>>>>)
+    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<GoCell<Option<Vec<u8>>>>)
 }
 
 // A nil interface value: the nil literal, or a nil interface value boxed as
@@ -1970,7 +2095,7 @@ impl errors_errorString {
     pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
         None
     }
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
         panic!("errors_errorString.error bridge: generic stub method body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
     }
 }
@@ -1992,7 +2117,7 @@ impl errors_joinError {
     pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
         None
     }
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
         panic!("errors_joinError.error bridge: generic stub method body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
     }
 }
@@ -2000,9 +2125,9 @@ impl errors_joinError {
 
 #[derive(Debug, Clone, Default)]
 pub struct fs_PathError {
-    pub err: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>,
-    pub op: Arc<Mutex<Option<String>>>,
-    pub path: Arc<Mutex<Option<String>>>,
+    pub err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>,
+    pub op: Arc<GoCell<Option<String>>>,
+    pub path: Arc<GoCell<Option<String>>>,
 }
 
 impl std::fmt::Display for fs_PathError {
@@ -2027,10 +2152,10 @@ impl fs_PathError {
     pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
         None
     }
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some::<String>(self.to_string())))
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some::<String>(self.to_string())))
     }
-    pub fn unwrap(&self) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn unwrap(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         self.err.clone()
     }
 }
@@ -2050,7 +2175,7 @@ pub struct os_File {
     pub __go_std_stream: u8,
     /// The file os.Create opened: reads and writes go to it, and Close
     /// closes it.
-    pub __go_disk: std::sync::Arc<std::sync::Mutex<Option<std::fs::File>>>,
+    pub __go_disk: std::sync::Arc<GoCell<Option<std::fs::File>>>,
     /// The name the File was opened with, for its errors.
     pub __go_name: String,
     /// This File was closed: shared by its copies, but not by the other
@@ -2067,7 +2192,7 @@ impl Default for os_File {
             __go_read_pos: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             __go_stdin: false,
             __go_std_stream: 0,
-            __go_disk: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            __go_disk: std::sync::Arc::new(GoCell::new(None)),
             __go_name: String::new(),
             __go_handle_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
@@ -2189,16 +2314,16 @@ impl os_File {
 
     /// File.Name: the name the File was opened with (part of the
     /// os-file-create shim).
-    pub fn name(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some::<String>(self.__go_name.clone())))
+    pub fn name(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some::<String>(self.__go_name.clone())))
     }
 
-    pub fn close(&self) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn close(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let mut __disk = self.__go_disk.lock().unwrap();
         if self.__go_handle_closed.swap(true, std::sync::atomic::Ordering::SeqCst) {
             drop(__disk);
             let __err = self.__go_closed_error("close");
-            return Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)));
+            return Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)));
         }
         self.__go_closed.store(true, std::sync::atomic::Ordering::SeqCst);
         // Dropping a File closes it and discards the result. Go's Close
@@ -2214,19 +2339,19 @@ impl os_File {
                 }
                 if unsafe { close(__fd) } != 0 {
                     let __err = self.__go_op_error("close", std::io::Error::last_os_error());
-                    return Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)));
+                    return Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)));
                 }
             }
             #[cfg(not(unix))]
             drop(__file);
         }
-        Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))
+        Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>))
     }
 
-    pub fn write<T0: 'static>(&self, arg0: T0) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn write<T0: 'static>(&self, arg0: T0) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let bytes = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Vec<u8>>() {
             v.clone()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
+        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>() {
             v.lock().unwrap().as_ref().cloned().unwrap_or_default()
         } else {
             Vec::new()
@@ -2234,17 +2359,17 @@ impl os_File {
         let (__count, __failure) = self.__go_write_counted(&bytes);
         let n = __count as i64;
         match __failure {
-            Some(__err) => (n as i64, Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))),
-            None => (n as i64, Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))),
+            Some(__err) => (n as i64, Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))),
+            None => (n as i64, Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>))),
         }
     }
 
-    pub fn write_string<T0: 'static>(&self, arg0: T0) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn write_string<T0: 'static>(&self, arg0: T0) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let value = if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<String>() {
             v.clone()
         } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<&str>() {
             (*v).to_string()
-        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<String>>>>() {
+        } else if let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<GoCell<Option<String>>>>() {
             v.lock().unwrap().as_ref().cloned().unwrap_or_default()
         } else {
             String::new()
@@ -2252,12 +2377,12 @@ impl os_File {
         let (__count, __failure) = self.__go_write_counted(value.as_bytes());
         let n = __count as i64;
         match __failure {
-            Some(__err) => (n as i64, Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))),
-            None => (n as i64, Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))),
+            Some(__err) => (n as i64, Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))),
+            None => (n as i64, Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>))),
         }
     }
 
-    pub fn read<T0: 'static>(&self, arg0: T0) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn read<T0: 'static>(&self, arg0: T0) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         // Go's Read: fill as much of p as the input has, or report the end
         // of the input with no bytes read. The destination is locked before
         // the disk file, as in ReadAt.
@@ -2266,7 +2391,7 @@ impl os_File {
         // flag is read under that lock: a Close that lands between the check
         // and the read cannot turn a closed-file error into EOF. Go checks
         // for a closed file before the buffer length, nil buffers included.
-        let __outcome = if let Some(__buf) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
+        let __outcome = if let Some(__buf) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>() {
             let mut __guard = __buf .lock().unwrap();
             let mut __disk = self.__go_disk.lock().unwrap();
             if self.__go_handle_closed.load(std::sync::atomic::Ordering::SeqCst) {
@@ -2306,37 +2431,37 @@ impl os_File {
         match __outcome {
             __ReadOutcome::Bytes(__n) => {
                 let n = __n;
-                (n as i64, Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)))
+                (n as i64, Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)))
             }
             __ReadOutcome::End => (0, __go_stub_eof()),
-            __ReadOutcome::Failed(__err) => (0, Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))),
+            __ReadOutcome::Failed(__err) => (0, Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))),
         }
     }
 
-    pub fn read_at<T0: 'static, T1: 'static>(&self, arg0: T0, arg1: T1) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn read_at<T0: 'static, T1: 'static>(&self, arg0: T0, arg1: T1) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let offset = if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<i64>() {
             *v
-        } else if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<i64>>>>() {
+        } else if let Some(v) = (&arg1 as &dyn std::any::Any).downcast_ref::<Arc<GoCell<Option<i64>>>>() {
             v .lock().unwrap().as_ref().copied().unwrap_or_default()
         } else {
             0
         };
         if offset < 0 {
             let __err = std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("readat {}: negative offset", self.__go_name));
-            return (0, Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>))));
+            return (0, Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>))));
         }
-        let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() else {
-            return (0, Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)));
+        let Some(v) = (&arg0 as &dyn std::any::Any).downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>() else {
+            return (0, Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)));
         };
         // The destination first, then the disk file, as in Read.
         let mut guard = v .lock().unwrap();
         let Some(target) = guard.as_mut() else {
-            return (0, Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)));
+            return (0, Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)));
         };
         // Go's ReadAt reads nothing into an empty p, so it succeeds even on
         // a closed file.
         if target.is_empty() {
-            return (0, Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)));
+            return (0, Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)));
         }
         let mut __done = 0usize;
         let mut __failure: Option<std::io::Error> = None;
@@ -2345,7 +2470,7 @@ impl os_File {
         if self.__go_handle_closed.load(std::sync::atomic::Ordering::SeqCst) {
             drop(__disk);
             let __err = self.__go_closed_error("read");
-            return (0, Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>))));
+            return (0, Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>))));
         }
         if let Some(__file) = __disk.as_mut() {
             // ReadAt reads at offset without moving the File's own position.
@@ -2401,10 +2526,10 @@ impl os_File {
         }
         let n = __done as i64;
         match __failure {
-            Some(__err) => (n as i64, Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))),
+            Some(__err) => (n as i64, Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(__err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))),
             // Go's ReadAt reports the end of the file when it cannot fill p.
             None if __done < target.len() => (n as i64, __go_stub_eof()),
-            None => (n as i64, Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))),
+            None => (n as i64, Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>))),
         }
     }
 }
@@ -2418,10 +2543,10 @@ pub fn __go_register_io_eof(eof: Option<Arc<dyn StdError + Send + Sync>>) {
     }
 }
 
-fn __go_stub_eof() -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+fn __go_stub_eof() -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
     match __GO_STUB_IO_EOF.get() {
-        Some(__eof) => Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(__eof.clone()))),
-        None => Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(GoStubEOF) as Arc<dyn StdError + Send + Sync>))),
+        Some(__eof) => Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(__eof.clone()))),
+        None => Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(GoStubEOF) as Arc<dyn StdError + Send + Sync>))),
     }
 }
 
@@ -2442,7 +2567,7 @@ impl os_LinkError {
     pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
         None
     }
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
         panic!("os_LinkError.error bridge: generic stub method body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
     }
 }
@@ -2464,7 +2589,7 @@ impl os_SyscallError {
     pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
         None
     }
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
         panic!("os_SyscallError.error bridge: generic stub method body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
     }
 }
@@ -2480,16 +2605,16 @@ pub fn __go_fs_sentinel(index: usize) -> Arc<dyn StdError + Send + Sync> {
 
 pub mod fs {
     use super::*;
-    pub fn ErrExist() -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(1))))
+    pub fn ErrExist() -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+        Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(1))))
     }
 
-    pub fn ErrNotExist() -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(0))))
+    pub fn ErrNotExist() -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+        Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(0))))
     }
 
-    pub fn ErrPermission() -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(2))))
+    pub fn ErrPermission() -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+        Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(2))))
     }
 }
 
@@ -2520,49 +2645,49 @@ pub mod os {
         }
     }
 
-    impl GoStringArg for Arc<Mutex<Option<String>>> {
+    impl GoStringArg for Arc<GoCell<Option<String>>> {
         fn into_go_string(self) -> String {
             self.lock().unwrap().as_ref().cloned().unwrap_or_default()
         }
     }
 
-    type GoError = Arc<Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>;
+    type GoError = Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>;
 
     fn no_error() -> GoError {
-        Arc::new(Mutex::new(None))
+        Arc::new(GoCell::new(None))
     }
 
     fn io_error(err: std::io::Error) -> GoError {
-        Arc::new(Mutex::new(Some(std::sync::Arc::new(err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))
+        Arc::new(GoCell::new(Some(std::sync::Arc::new(err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))
     }
 
     fn path_error(op: &str, path: String, err: std::io::Error) -> GoError {
-        let path_error = fs_PathError { err: Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(err) as std::sync::Arc<dyn std::error::Error + Send + Sync>))), op: Arc::new(Mutex::new(Some::<String>(op.to_string()))), path: Arc::new(Mutex::new(Some::<String>(path))) };
-        Arc::new(Mutex::new(Some(std::sync::Arc::new(path_error) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))
+        let path_error = fs_PathError { err: Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(std::sync::Arc::new(err) as std::sync::Arc<dyn std::error::Error + Send + Sync>))), op: Arc::new(GoCell::new(Some::<String>(op.to_string()))), path: Arc::new(GoCell::new(Some::<String>(path))) };
+        Arc::new(GoCell::new(Some(std::sync::Arc::new(path_error) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))
     }
 
-    pub fn ErrExist() -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(1))))
+    pub fn ErrExist() -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+        Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(1))))
     }
 
-    pub fn ErrNotExist() -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(0))))
+    pub fn ErrNotExist() -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+        Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(0))))
     }
 
-    pub fn ErrPermission() -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-        Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(2))))
+    pub fn ErrPermission() -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+        Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(crate::__go_fs_sentinel(2))))
     }
 
 
-    pub fn getenv<T0: 'static>(_arg0: T0) -> Arc<Mutex<Option<String>>> {
+    pub fn getenv<T0: 'static>(_arg0: T0) -> Arc<GoCell<Option<String>>> {
         let key = if let Some(v) = (&_arg0 as &dyn std::any::Any).downcast_ref::<String>() {
             v.clone()
-        } else if let Some(v) = (&_arg0 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<String>>>>() {
+        } else if let Some(v) = (&_arg0 as &dyn std::any::Any).downcast_ref::<Arc<GoCell<Option<String>>>>() {
             v.lock().unwrap().as_ref().cloned().unwrap_or_default()
         } else {
             panic!("os.Getenv bridge: expected string argument")
         };
-        Arc::new(Mutex::new(Some::<String>(std::env::var(key).unwrap_or_default())))
+        Arc::new(GoCell::new(Some::<String>(std::env::var(key).unwrap_or_default())))
     }
 
     pub fn is_not_exist<T0: 'static>(_arg0: T0) -> bool {
@@ -2577,7 +2702,7 @@ pub mod os {
             }
             false
         }
-        let Some(err) = (&_arg0 as &dyn std::any::Any).downcast_ref::<Arc<Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() else { return false; };
+        let Some(err) = (&_arg0 as &dyn std::any::Any).downcast_ref::<Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() else { return false; };
         let guard = err.lock().unwrap();
         match guard.as_ref() {
             Some(err) => kind_is(&**err),
@@ -2585,55 +2710,55 @@ pub mod os {
         }
     }
 
-    pub fn open<T0: GoStringArg>(_arg0: T0) -> (Arc<Mutex<Option<os_File>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn open<T0: GoStringArg>(_arg0: T0) -> (Arc<GoCell<Option<os_File>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let path = _arg0.into_go_string();
         match std::fs::read(&path) {
             Ok(data) => {
                 let file = os_File { __go_data: std::sync::Arc::new(std::sync::Mutex::new(Vec::from(data))), __go_closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), __go_wait_for_close: false, __go_name: path.clone(), ..Default::default() };
-                (Arc::new(Mutex::new(Some::<os_File>(file))), no_error())
+                (Arc::new(GoCell::new(Some::<os_File>(file))), no_error())
             }
-            Err(err) => (Arc::new(Mutex::new(None::<os_File>)), path_error("open", path, err)),
+            Err(err) => (Arc::new(GoCell::new(None::<os_File>)), path_error("open", path, err)),
         }
     }
 }
 
 
-pub fn find(name: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+pub fn find(name: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
     if { let __tmp_x = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = "".to_string(); __tmp_x == __tmp_y } {
-        return Arc::new(Mutex::new(Some(go_error_wrap(format!("{}", go_sprintf(&"find %q: %w".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_target = os::ErrNotExist().clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __err_holder = os::ErrNotExist().clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }], true)), vec![{ let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
+        return Arc::new(GoCell::new(Some(go_error_wrap(format!("{}", go_sprintf(&"find %q: %w".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_target = os::ErrNotExist().clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __err_holder = os::ErrNotExist().clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }], true)), vec![{ let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
     }
-    return Arc::new(Mutex::new(None));
+    return Arc::new(GoCell::new(None));
 }
 
 fn main() {
     go_install_panic_exit();
-    let mut err = find(Arc::new(Mutex::new(Some("".to_string()))));
+    let mut err = find(Arc::new(GoCell::new(Some("".to_string()))));
     println!("{}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{} {} {}", format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = fs::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = fs::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())));
     println!("{} {} {}", format!("{}", { let __text = match os::ErrNotExist().lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match fs::ErrExist().lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match os::ErrPermission().lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 
         // A missing file in the harness's fresh directory: nothing else can
         // create it.
     let (_, mut openErr) = os::open(format!("{}{}", (*os::getenv("GO2RUST_TEST_TMP".to_string()).lock().unwrap().as_ref().unwrap()), "/no-such-file".to_string()));
-    println!("{} {} {}", format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = openErr.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = openErr.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrPermission().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", os::is_not_exist({ let __err_source = openErr.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) })));
-    let mut wrapped = Arc::new(Mutex::new(Some(go_error_wrap(format!("stage: {}", match { let __err_handle = { let __err_source = { let __field = fs::ErrPermission().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = { let __err_source = { let __field = fs::ErrPermission().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
-    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrPermission().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __text = match wrapped.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    { let __go_print_arg_1 = Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))); let __go_print_value = println!("{} {}", format!("{}", { let __left = os::ErrNotExist().clone(); let __right = fs::ErrNotExist().clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    println!("{} {} {}", format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = openErr.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = openErr.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrPermission().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", os::is_not_exist({ let __err_source = openErr.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) })));
+    let mut wrapped = Arc::new(GoCell::new(Some(go_error_wrap(format!("stage: {}", match { let __err_handle = { let __err_source = { let __field = fs::ErrPermission().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = { let __err_source = { let __field = fs::ErrPermission().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
+    println!("{} {}", format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrPermission().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __text = match wrapped.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    { let __go_print_arg_1 = Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = os::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))); let __go_print_value = println!("{} {}", format!("{}", { let __left = os::ErrNotExist().clone(); let __right = fs::ErrNotExist().clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
 
     let mut wg = WaitGroup::new();
-    let mut found = Arc::new(Mutex::new(Some(vec![false; (2) as usize])));
+    let mut found = Arc::new(GoCell::new(Some(vec![false; (2) as usize])));
     for (i, name) in vec!["".to_string(), "x".to_string()].iter().enumerate() {
         wg.add(1);
-        let found_thread = found.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(Mutex::new(Some(i as i64))); let __go_arg_1 = Arc::new(Mutex::new(Some((*name).clone()))); std::thread::spawn(move || {
+        let found_thread = found.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); let __go_arg_1 = Arc::new(GoCell::new(Some((*name).clone()))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let mut __closure = move |i: Arc<Mutex<Option<i64>>>, name: Arc<Mutex<Option<String>>>| {
+        let mut __closure = move |i: Arc<GoCell<Option<i64>>>, name: Arc<GoCell<Option<String>>>| {
             let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
-            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = (*Arc::new(Mutex::new(Some(go_errors_is({ let __err_handle = find(Arc::new(Mutex::new(Some({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = fs::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap()).clone(); (*found_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
+            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = find(Arc::new(GoCell::new(Some({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = fs::ErrNotExist().clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap()).clone(); (*found_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
             while let Some(f) = __defer_stack.pop() {
                 f();
             }

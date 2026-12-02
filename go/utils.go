@@ -59,7 +59,7 @@ func isPredeclaredTypeName(name string) bool {
 	}
 }
 
-// WrapInArcMutex wraps an expression in Arc<Mutex<Option<...>>>
+// WrapInArcMutex wraps an expression in Arc<GoCell<Option<...>>>
 func WrapInArcMutex(out *strings.Builder, expr ast.Expr) {
 	TrackImport("Arc")
 	TrackImport("Mutex")
@@ -70,7 +70,7 @@ func WrapInArcMutex(out *strings.Builder, expr ast.Expr) {
 	WriteWrapperSuffix(out)
 }
 
-// UnwrapArcMutex generates code to access the value inside Arc<Mutex<Option<...>>>
+// UnwrapArcMutex generates code to access the value inside Arc<GoCell<Option<...>>>
 func UnwrapArcMutex(out *strings.Builder, expr ast.Expr) {
 	out.WriteString("(*")
 	TranspileExpression(out, expr)
@@ -122,6 +122,9 @@ func GetWrapperType() string {
 // GetInnerWrapperType returns just the inner wrapper (Mutex vs RefCell)
 func GetInnerWrapperType() string {
 	if NeedsConcurrentWrapper() {
+		if goCellModeEnabled() {
+			return "GoCell"
+		}
 		if currentContext != nil && currentContext.Imports != nil && currentContext.Imports.IsReservedName("Mutex") {
 			return "StdMutex"
 		}
@@ -148,7 +151,7 @@ func trackWrapperImports() {
 	}
 }
 
-// WriteWrapperPrefix writes the beginning of a wrapper (e.g., "Arc::new(Mutex::new(Some(")
+// WriteWrapperPrefix writes the beginning of a wrapper (e.g., "Arc::new(GoCell::new(Some(")
 func WriteWrapperPrefix(out *strings.Builder) {
 	trackWrapperImports()
 	if NeedsConcurrentWrapper() {
@@ -156,7 +159,7 @@ func WriteWrapperPrefix(out *strings.Builder) {
 		out.WriteString(GetInnerWrapperType())
 		out.WriteString("::new(Some(")
 		// DEBUG
-		// fmt.Fprintf(os.Stderr, "DEBUG: Using Arc<Mutex<>> wrapper\n")
+		// fmt.Fprintf(os.Stderr, "DEBUG: Using Arc<GoCell<>> wrapper\n")
 	} else {
 		out.WriteString("Rc::new(RefCell::new(Some(")
 		// DEBUG

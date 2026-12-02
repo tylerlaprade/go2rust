@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -119,16 +119,16 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn remember(values: Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>>>>) {
-    let mut tn = go_types::new_type_name(Arc::new(Mutex::new(Some(go_token::position::Pos(Arc::new(Mutex::new(Some(go_token::NO_POS as i64))))))), Arc::new(Mutex::new(None)), Arc::new(Mutex::new(Some("T".to_string()))), Arc::new(Mutex::new(None)));
-    let mut tp = go_types::new_type_param(tn.clone(), Arc::new(Mutex::new(None)));
-    { let __map_key = "T".to_string(); let __map_value = Arc::new(Mutex::new(Some(Box::new(go_types::typeparam::TypeParamPtr(tp.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))); (*values.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+pub fn remember(values: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>>>>) {
+    let mut tn = go_types::new_type_name(Arc::new(GoCell::new(Some(go_token::position::Pos(Arc::new(GoCell::new(Some(go_token::NO_POS as i64))))))), Arc::new(GoCell::new(None)), Arc::new(GoCell::new(Some("T".to_string()))), Arc::new(GoCell::new(None)));
+    let mut tp = go_types::new_type_param(tn.clone(), Arc::new(GoCell::new(None)));
+    { let __map_key = "T".to_string(); let __map_value = Arc::new(GoCell::new(Some(Box::new(go_types::typeparam::TypeParamPtr(tp.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))); (*values.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
 }
 
-pub fn literal() -> Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>>>> {
-    let mut tn = go_types::new_type_name(Arc::new(Mutex::new(Some(go_token::position::Pos(Arc::new(Mutex::new(Some(go_token::NO_POS as i64))))))), Arc::new(Mutex::new(None)), Arc::new(Mutex::new(Some("U".to_string()))), Arc::new(Mutex::new(None)));
-    let mut tp = go_types::new_type_param(tn.clone(), Arc::new(Mutex::new(None)));
-    return Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>::from([("U".to_string(), Arc::new(Mutex::new(Some(Box::new(go_types::typeparam::TypeParamPtr(tp.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))))]))));
+pub fn literal() -> Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>>>> {
+    let mut tn = go_types::new_type_name(Arc::new(GoCell::new(Some(go_token::position::Pos(Arc::new(GoCell::new(Some(go_token::NO_POS as i64))))))), Arc::new(GoCell::new(None)), Arc::new(GoCell::new(Some("U".to_string()))), Arc::new(GoCell::new(None)));
+    let mut tp = go_types::new_type_param(tn.clone(), Arc::new(GoCell::new(None)));
+    return Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>::from([("U".to_string(), Arc::new(GoCell::new(Some(Box::new(go_types::typeparam::TypeParamPtr(tp.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))))]))));
 }
 
 fn main() {
@@ -167,7 +167,7 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut values = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>::new())));
+    let mut values = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>>::new())));
     remember(values.clone());
     println!("{} {}", format!("{}", ({ let __len = (*values.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*literal().lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }

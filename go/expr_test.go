@@ -263,7 +263,7 @@ func main() {
 }
 `)
 
-	bad := "Arc::new(Mutex::new(Some((*x.lock().unwrap().as_ref().unwrap()).clone())))"
+	bad := "Arc::new(GoCell::new(Some((*x.lock().unwrap().as_ref().unwrap()).clone())))"
 	if strings.Contains(rust, bad) {
 		t.Fatalf("repeated wrapped call args should not keep mutex guards alive for the full call:\n%s", rust)
 	}
@@ -317,7 +317,7 @@ func zero() ctxResult {
 		t.Fatalf("empty struct literal should not double-wrap nil error fields:\n%s", rust)
 	}
 	if strings.Contains(rust, "timer: Rc::new(RefCell::new(Some(Default::default())))") ||
-		strings.Contains(rust, "timer: Arc::new(Mutex::new(Some(Default::default())))") {
+		strings.Contains(rust, "timer: Arc::new(GoCell::new(Some(Default::default())))") {
 		t.Fatalf("empty struct literal should not initialize pointer fields with a default pointee:\n%s", rust)
 	}
 	if !strings.Contains(rust, "err: Default::default()") || !strings.Contains(rust, "timer: Default::default()") {
@@ -349,7 +349,7 @@ func makeDesc(in seq) desc {
 		t.Fatalf("bare scalar local field should not be treated as an existing handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "ret_offset: Rc::new(RefCell::new(Some(retOffset)))") &&
-		!strings.Contains(rust, "ret_offset: Arc::new(Mutex::new(Some(retOffset)))") {
+		!strings.Contains(rust, "ret_offset: Arc::new(GoCell::new(Some(retOffset)))") {
 		t.Fatalf("bare scalar local field should be wrapped for the struct field:\n%s", rust)
 	}
 }
@@ -396,7 +396,7 @@ func same(x any) bool {
 	if strings.Contains(rust, "__tmp_x == __tmp_y") && strings.Contains(rust, "Box<dyn Any") {
 		t.Fatalf("empty-interface concrete equality should not compare Box<dyn Any> values directly:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new(P(Arc::new(StdMutex::new(None::<AnonymousStruct1>)))) as Box<dyn Any + Send + Sync>") {
+	if !strings.Contains(rust, "Box::new(P(Arc::new(GoCell::new(None::<AnonymousStruct1>)))) as Box<dyn Any + Send + Sync>") {
 		t.Fatalf("empty-interface concrete equality should box the concrete side:\n%s", rust)
 	}
 	if !strings.Contains(rust, "go_any_eq(&x, &__right_holder)") {
@@ -444,9 +444,9 @@ func (t *Named) same(orig Type) bool {
 		t.Fatalf("interface equality against current pointer receiver should not treat self as an existing handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __right_holder = Rc::new(RefCell::new(Some(self.clone())))") &&
-		!strings.Contains(rust, "let __right_holder = Arc::new(Mutex::new(Some(self.clone())))") &&
+		!strings.Contains(rust, "let __right_holder = Arc::new(GoCell::new(Some(self.clone())))") &&
 		!strings.Contains(rust, "let __right_wrapper = NamedPtr(Rc::new(RefCell::new(Some(self.clone()))))") &&
-		!strings.Contains(rust, "let __right_wrapper = NamedPtr(Arc::new(Mutex::new(Some(self.clone()))))") {
+		!strings.Contains(rust, "let __right_wrapper = NamedPtr(Arc::new(GoCell::new(Some(self.clone()))))") {
 		t.Fatalf("interface equality against current pointer receiver should wrap self as a pointer handle:\n%s", rust)
 	}
 }
@@ -802,15 +802,15 @@ func rewrite(x Expr) Expr {
 
 	rust, _, _ := Transpile(file, fset, typeInfo)
 	if !strings.Contains(rust, "x: Rc<RefCell<Option<Box<dyn Expr>>>>") &&
-		!strings.Contains(rust, "x: Arc<Mutex<Option<Box<dyn Expr + Send + Sync>>>>") {
+		!strings.Contains(rust, "x: Arc<GoCell<Option<Box<dyn Expr + Send + Sync>>>>") {
 		t.Fatalf("local interface parameter should use the wrapped nilable handle shape:\n%s", rust)
 	}
 	if strings.Contains(rust, "let mut x: Rc<RefCell<Option<Box<dyn Expr>>>> = x.clone()") ||
-		strings.Contains(rust, "let mut x: Arc<Mutex<Option<Box<dyn Expr + Send + Sync>>>> = x.clone()") {
+		strings.Contains(rust, "let mut x: Arc<GoCell<Option<Box<dyn Expr + Send + Sync>>>> = x.clone()") {
 		t.Fatalf("assigned local interface parameter must not shadow by cloning the caller's handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut x: Rc<RefCell<Option<Box<dyn Expr>>>> = Rc::new(RefCell::new(x.borrow().as_ref().map(|__v| Expr::__go_clone_box_expr(__v.as_ref()))))") &&
-		!strings.Contains(rust, "let mut x: Arc<Mutex<Option<Box<dyn Expr + Send + Sync>>>> = Arc::new(Mutex::new(x.lock().unwrap().as_ref().map(|__v| Expr::__go_clone_box_expr(__v.as_ref()))))") {
+		!strings.Contains(rust, "let mut x: Arc<GoCell<Option<Box<dyn Expr + Send + Sync>>>> = Arc::new(GoCell::new(x.lock().unwrap().as_ref().map(|__v| Expr::__go_clone_box_expr(__v.as_ref()))))") {
 		t.Fatalf("assigned local interface parameter should be shadowed with a freshly cloned wrapped value:\n%s", rust)
 	}
 }
@@ -890,7 +890,7 @@ func makeError(s string, n int) Error {
 `)
 
 	if strings.Contains(rust, "expr: Rc::new(RefCell::new(Some(Rc::new") ||
-		strings.Contains(rust, "expr: Arc::new(Mutex::new(Some(Arc::new") {
+		strings.Contains(rust, "expr: Arc::new(GoCell::new(Some(Arc::new") {
 		t.Fatalf("string field composite value should store the inner string, not a wrapped handle:\n%s", rust)
 	}
 }
@@ -954,7 +954,7 @@ func collect() []span {
 		t.Fatalf("value field composite literal should not share the source local handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "start: Rc::new(RefCell::new(Some({ let __arg_holder = start.clone();") &&
-		!strings.Contains(rust, "start: Arc::new(Mutex::new(Some({ let __arg_holder = start.clone();") {
+		!strings.Contains(rust, "start: Arc::new(GoCell::new(Some({ let __arg_holder = start.clone();") {
 		t.Fatalf("value field composite literal should copy the source local's current value:\n%s", rust)
 	}
 }
@@ -1040,7 +1040,7 @@ func makeMessage(b []byte, n int) Message {
 `)
 
 	if strings.Contains(rust, "data: Rc::new(RefCell::new(Some(Rc::new") ||
-		strings.Contains(rust, "data: Arc::new(Mutex::new(Some(Arc::new") {
+		strings.Contains(rust, "data: Arc::new(GoCell::new(Some(Arc::new") {
 		t.Fatalf("slice field composite value should store the slice expression handle, not wrap it again:\n%s", rust)
 	}
 }
@@ -1307,7 +1307,7 @@ func record(t *target) operand {
 `)
 
 	if !strings.Contains(rust, "typ: Rc::new(RefCell::new(Some(Box::new(SignaturePtr((*t.borrow().as_ref().unwrap()).sig.clone())) as Box<dyn Type>)))") &&
-		!strings.Contains(rust, "typ: Arc::new(Mutex::new(Some(Box::new(SignaturePtr((*t.lock().unwrap().as_ref().unwrap()).sig.clone())) as Box<dyn Type + Send + Sync>)))") {
+		!strings.Contains(rust, "typ: Arc::new(GoCell::new(Some(Box::new(SignaturePtr((*t.lock().unwrap().as_ref().unwrap()).sig.clone())) as Box<dyn Type + Send + Sync>)))") {
 		t.Fatalf("local interface struct field should box the selector pointer wrapper:\n%s", rust)
 	}
 }
@@ -1428,7 +1428,7 @@ func wrap(errno Errno) *PathError {
 		t.Fatalf("error struct field should not clone the concrete error handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "err: Rc::new(RefCell::new(Some(Rc::new((*errno.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>)))") &&
-		!strings.Contains(rust, "err: Arc::new(Mutex::new(Some(Arc::new((*errno.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)))") {
+		!strings.Contains(rust, "err: Arc::new(GoCell::new(Some(Arc::new((*errno.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)))") {
 		t.Fatalf("error struct field should box the concrete error value:\n%s", rust)
 	}
 }
@@ -1634,7 +1634,7 @@ func literal(tp *TypeParam) map[string]Type {
 
 	if strings.Contains(rust, `"T".to_string(), tp.clone()`) ||
 		strings.Contains(rust, `"T".to_string(), Rc::new(RefCell::new(Some((*tp`) ||
-		strings.Contains(rust, `"T".to_string(), Arc::new(Mutex::new(Some((*tp`) {
+		strings.Contains(rust, `"T".to_string(), Arc::new(GoCell::new(Some((*tp`) {
 		t.Fatalf("map literal should not store concrete pointer handle directly in interface slot:\n%s", rust)
 	}
 	if !strings.Contains(rust, `Box::new(TypeParamPtr(tp.clone())) as Box<dyn Type`) &&
@@ -1990,7 +1990,7 @@ func use() nodeQueue {
 `)
 
 	if strings.Contains(rust, "nodeQueue(Rc::new(RefCell::new(Some(dependency_graph())))") ||
-		strings.Contains(rust, "nodeQueue(Arc::new(Mutex::new(Some(dependency_graph())))") {
+		strings.Contains(rust, "nodeQueue(Arc::new(GoCell::new(Some(dependency_graph())))") {
 		t.Fatalf("named slice conversion should not wrap an existing slice handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "nodeQueue(dependency_graph())") {
@@ -2274,7 +2274,7 @@ func withNil(nodes []Node) []Node {
 		t.Fatalf("append nil to local interface slice should push a wrapped None handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __append_value = Rc::new(RefCell::new(None));") &&
-		!strings.Contains(rust, "let __append_value = Arc::new(Mutex::new(None));") {
+		!strings.Contains(rust, "let __append_value = Arc::new(GoCell::new(None));") {
 		t.Fatalf("append nil to local interface slice should emit a wrapped None handle:\n%s", rust)
 	}
 }
@@ -2293,7 +2293,7 @@ func collect(names []*Ident) []*Ident {
 		t.Fatalf("append nil to pointer slice should push a wrapped None handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __append_value = Rc::new(RefCell::new(None));") &&
-		!strings.Contains(rust, "let __append_value = Arc::new(Mutex::new(None));") {
+		!strings.Contains(rust, "let __append_value = Arc::new(GoCell::new(None));") {
 		t.Fatalf("append nil to pointer slice should emit a wrapped None handle:\n%s", rust)
 	}
 }
@@ -2436,7 +2436,7 @@ func use(x Type) {
 	}
 	// The boxed value reads Typ, so it is read in a block before the call.
 	if !strings.Contains(rust, "make_sig(Rc::new(RefCell::new(Some({ let __arg_value = Box::new(BasicPtr((*Typ.borrow().as_ref().unwrap())[(0) as usize].clone().clone())) as Box<dyn Type>; __arg_value })))") &&
-		!strings.Contains(rust, "make_sig(Arc::new(Mutex::new(Some({ let __arg_value = Box::new(BasicPtr((*Typ.lock().unwrap().as_ref().unwrap())[(0) as usize].clone().clone())) as Box<dyn Type + Send + Sync>; __arg_value })))") {
+		!strings.Contains(rust, "make_sig(Arc::new(GoCell::new(Some({ let __arg_value = Box::new(BasicPtr((*Typ.lock().unwrap().as_ref().unwrap())[(0) as usize].clone().clone())) as Box<dyn Type + Send + Sync>; __arg_value })))") {
 		t.Fatalf("fixed local-interface argument should box the indexed pointer wrapper:\n%s", rust)
 	}
 }
@@ -2460,7 +2460,7 @@ func makeTuple() *Tuple {
 		t.Fatalf("pointer-returning variadic element should not be unwrapped to the pointee:\n%s", rust)
 	}
 	if !strings.Contains(rust, "new_tuple(Rc::new(RefCell::new(Some(vec![new_var()])))") &&
-		!strings.Contains(rust, "new_tuple(Arc::new(Mutex::new(Some(vec![new_var()])))") {
+		!strings.Contains(rust, "new_tuple(Arc::new(GoCell::new(Some(vec![new_var()])))") {
 		t.Fatalf("pointer-returning variadic element should keep the returned handle:\n%s", rust)
 	}
 }
@@ -2481,11 +2481,11 @@ func use() {
 		t.Fatalf("variadic error elements should not unwrap returned error handles to their payloads:\n%s", rust)
 	}
 	if !strings.Contains(rust, `join(Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("one".to_string()))))), Rc::new(RefCell::new(None)), Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("two".to_string())))))]))))`) &&
-		!strings.Contains(rust, `join(Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("one".to_string()))))), Arc::new(Mutex::new(None)), Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("two".to_string())))))]))))`) {
+		!strings.Contains(rust, `join(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("one".to_string()))))), Arc::new(GoCell::new(None)), Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("two".to_string())))))]))))`) {
 		t.Fatalf("variadic error elements should keep returned error handles:\n%s", rust)
 	}
 	if !strings.Contains(rust, `Rc::new(RefCell::new(None))`) &&
-		!strings.Contains(rust, `Arc::new(Mutex::new(None))`) {
+		!strings.Contains(rust, `Arc::new(GoCell::new(None))`) {
 		t.Fatalf("nil variadic error element should remain an empty error handle:\n%s", rust)
 	}
 }
@@ -2673,8 +2673,8 @@ func use(table []entry, i int) {
 	}
 	if !strings.Contains(rust, "consume(Rc::new(RefCell::new(Some({ let __seq =") &&
 		!strings.Contains(rust, "consume(Rc::new(RefCell::new(Some({ let __selector_holder =") &&
-		!strings.Contains(rust, "consume(Arc::new(Mutex::new(Some({ let __seq =") &&
-		!strings.Contains(rust, "consume(Arc::new(Mutex::new(Some({ let __selector_holder =") {
+		!strings.Contains(rust, "consume(Arc::new(GoCell::new(Some({ let __seq =") &&
+		!strings.Contains(rust, "consume(Arc::new(GoCell::new(Some({ let __selector_holder =") {
 		t.Fatalf("indexed struct field call argument should wrap the bare field value:\n%s", rust)
 	}
 }
@@ -2700,7 +2700,7 @@ func use(table []entry, i int) errorString {
 		t.Fatalf("named string conversion should not borrow a cloned bare field value:\n%s", rust)
 	}
 	if !strings.Contains(rust, "errorString(Rc::new(RefCell::new(Some(") &&
-		!strings.Contains(rust, "errorString(Arc::new(Mutex::new(Some(") {
+		!strings.Contains(rust, "errorString(Arc::new(GoCell::new(Some(") {
 		t.Fatalf("named string conversion should wrap a string value:\n%s", rust)
 	}
 }
@@ -3013,7 +3013,7 @@ func (p *Importer) Config() types.Config {
 
 	rust, _, _ := TranspileWithMapping(file, fset, typeInfo, map[string]string{"go/types": "go_types"})
 	if strings.Contains(rust, "importer: Rc::new(RefCell::new(Some(Box::new(self.clone()) as Box<dyn go_types::Importer") ||
-		strings.Contains(rust, "importer: Arc::new(Mutex::new(Some(Box::new(self.clone()) as Box<dyn go_types::Importer") ||
+		strings.Contains(rust, "importer: Arc::new(GoCell::new(Some(Box::new(self.clone()) as Box<dyn go_types::Importer") ||
 		strings.Contains(rust, "Box::new((*p.borrow().as_ref().unwrap()).clone()) as Box<dyn go_types::Importer") ||
 		strings.Contains(rust, "Box::new((*p.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn go_types::Importer") {
 		t.Fatalf("current-package pointer struct field should not box the pointee for a source-mapped interface:\n%s", rust)
@@ -3806,7 +3806,7 @@ func caller(srcDir string, args []string) string {
 `)
 
 	if strings.Contains(rust, "Rc::new(RefCell::new(Some({ let __s = &(arg);") ||
-		strings.Contains(rust, "Arc::new(Mutex::new(Some({ let __s = &(arg);") {
+		strings.Contains(rust, "Arc::new(GoCell::new(Some({ let __s = &(arg);") {
 		t.Fatalf("variadic string slice expression should be packed as a raw String element:\n%s", rust)
 	}
 	if !strings.Contains(rust, "vec![{ let __arg_value = (*srcDir") || !strings.Contains(rust, "{ let __s = &(arg);") {
@@ -3828,7 +3828,7 @@ func run(goCmd, compiler, tags, suffix, path string) {
 		t.Fatalf("long exec.Command variadic args should not emit an overlarge tuple:\n%s", rust)
 	}
 	if !strings.Contains(rust, ", Rc::new(RefCell::new(Some(vec![") &&
-		!strings.Contains(rust, ", Arc::new(Mutex::new(Some(vec![") {
+		!strings.Contains(rust, ", Arc::new(GoCell::new(Some(vec![") {
 		t.Fatalf("long exec.Command variadic args should be packed as a wrapped string slice:\n%s", rust)
 	}
 	if strings.Contains(rust, "\"--\".to_string(), path.clone()") {
@@ -4136,7 +4136,7 @@ func forceConcurrent() {
 	if strings.Contains(rust, "let __tmp_x = (*elemType.lock().unwrap().as_ref().unwrap()).clone()") {
 		t.Fatalf("tuple return should not relock elemType in a later tuple element:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Arc::new(Mutex::new(Some(true)))") {
+	if !strings.Contains(rust, "Arc::new(GoCell::new(Some(true)))") {
 		t.Fatalf("tuple return should use a literal true result after the empty check:\n%s", rust)
 	}
 }
@@ -4156,11 +4156,11 @@ func bitsetFirst(b bitset) uintptr {
 `)
 
 	if strings.Contains(rust, "bitset_first(Rc::new(RefCell::new(Some((*b.borrow()") ||
-		strings.Contains(rust, "bitset_first(Arc::new(Mutex::new(Some((*b.lock()") {
+		strings.Contains(rust, "bitset_first(Arc::new(GoCell::new(Some((*b.lock()") {
 		t.Fatalf("named scalar receiver used the Go receiver name instead of self in call argument:\n%s", rust)
 	}
 	if !strings.Contains(rust, "bitset_first(Rc::new(RefCell::new(Some(self.clone()))))") &&
-		!strings.Contains(rust, "bitset_first(Arc::new(Mutex::new(Some(self.clone()))))") {
+		!strings.Contains(rust, "bitset_first(Arc::new(GoCell::new(Some(self.clone()))))") {
 		t.Fatalf("named scalar receiver should pass self.clone() as the named value argument:\n%s", rust)
 	}
 }
@@ -4215,8 +4215,10 @@ func use(g *group, hash uintptr) {
 	if strings.Contains(rust, ".set(ctrl(") {
 		t.Fatalf("named integer conversion call argument should not bypass parameter wrapping:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".set(Rc::new(RefCell::new(Some(ctrl(") &&
-		!strings.Contains(rust, ".set(Arc::new(Mutex::new(Some(ctrl(") {
+	// The argument calls h2, so it is evaluated before the receiver.
+	if !strings.Contains(rust, "let __method_args = (Rc::new(RefCell::new(Some(ctrl(") &&
+		!strings.Contains(rust, ".set(Rc::new(RefCell::new(Some(ctrl(") &&
+		!strings.Contains(rust, ".set(Arc::new(GoCell::new(Some(ctrl(") {
 		t.Fatalf("named integer conversion call argument should wrap the named value for the parameter:\n%s", rust)
 	}
 }
@@ -4963,7 +4965,7 @@ func zero() Value {
 `)
 
 	if strings.Contains(rust, "ptr: Rc::new(RefCell::new(Some(None)))") ||
-		strings.Contains(rust, "ptr: Arc::new(Mutex::new(Some(None)))") {
+		strings.Contains(rust, "ptr: Arc::new(GoCell::new(Some(None)))") {
 		t.Fatalf("unsafe.Pointer struct field nil should not double-wrap None:\n%s", rust)
 	}
 	if !strings.Contains(rust, "ptr: Default::default()") {
@@ -4987,11 +4989,11 @@ func use() {
 }
 `, map[string]string{"go/constant": "go_constant", "go/types": "go_types"})
 	if strings.Contains(rust, "val: Rc::new(RefCell::new(Some(None)))") ||
-		strings.Contains(rust, "val: Arc::new(Mutex::new(Some(None)))") {
+		strings.Contains(rust, "val: Arc::new(GoCell::new(Some(None)))") {
 		t.Fatalf("nil imported-interface struct field should not double-wrap nil:\n%s", rust)
 	}
 	if !strings.Contains(rust, "val: Rc::new(RefCell::new(None))") &&
-		!strings.Contains(rust, "val: Arc::new(Mutex::new(None))") &&
+		!strings.Contains(rust, "val: Arc::new(GoCell::new(None))") &&
 		!strings.Contains(rust, "val: Default::default()") {
 		t.Fatalf("nil imported-interface struct field should clear the field handle:\n%s", rust)
 	}
@@ -5015,10 +5017,12 @@ func box() any {
 	if strings.Contains(rust, "Some(None)") {
 		t.Fatalf("named pointer nil conversion should not double-wrap nil:\n%s", rust)
 	}
+	// The cell is a GoCell, which the program's own Mutex type does not
+	// shadow.
 	if strings.Contains(rust, "P(Arc::new(Mutex::new") {
-		t.Fatalf("named pointer nil conversion should use the aliased wrapper mutex:\n%s", rust)
+		t.Fatalf("named pointer nil conversion should not use the program's Mutex as its cell:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new(P(Arc::new(StdMutex::new(None::<AnonymousStruct1>)))) as Box<dyn Any + Send + Sync>") {
+	if !strings.Contains(rust, "Box::new(P(Arc::new(GoCell::new(None::<AnonymousStruct1>)))) as Box<dyn Any + Send + Sync>") {
 		t.Fatalf("named pointer nil conversion should construct the named pointer handle before boxing as any:\n%s", rust)
 	}
 	if !strings.Contains(rust, `go_register_any_type_with_elem::<P>("pointer", true, "struct", true)`) {
@@ -5054,10 +5058,10 @@ func box() any {
 }
 `)
 
-	if !strings.Contains(rust, "Box::new(Arc::new(Mutex::new(None::<Option<Arc<dyn StdError + Send + Sync>>>))) as Box<dyn Any + Send + Sync>") {
+	if !strings.Contains(rust, "Box::new(Arc::new(GoCell::new(None::<Option<Arc<dyn StdError + Send + Sync>>>))) as Box<dyn Any + Send + Sync>") {
 		t.Fatalf("error pointer nil conversion should preserve the typed nil pointer payload:\n%s", rust)
 	}
-	if !strings.Contains(rust, `go_register_any_type_with_elem::<Arc<Mutex<Option<Option<Arc<dyn StdError + Send + Sync>>>>>>("pointer", true, "interface", true)`) {
+	if !strings.Contains(rust, `go_register_any_type_with_elem::<Arc<GoCell<Option<Option<Arc<dyn StdError + Send + Sync>>>>>>("pointer", true, "interface", true)`) {
 		t.Fatalf("error pointer nil conversion boxed as any should register Go pointer metadata:\n%s", rust)
 	}
 }
@@ -5501,7 +5505,7 @@ func (f *Func) outSlice(out uint16, uadd uintptr) []*Type {
 			t.Fatalf("three-index pointer-array slice should split slice bounds across lines:\n%s", rust)
 		}
 	}
-	if !strings.Contains(rust, "Some::<[Arc<Mutex<Option<Type>>>; 131072]>(unimplemented!(\"unsafe.Pointer conversion to [Arc<Mutex<Option<Type>>>; 131072]\"))") {
+	if !strings.Contains(rust, "Some::<[Arc<GoCell<Option<Type>>>; 131072]>(unimplemented!(\"unsafe.Pointer conversion to [Arc<GoCell<Option<Type>>>; 131072]\"))") {
 		t.Fatalf("unsafe.Pointer to array conversion should keep the typed unsupported array pointee:\n%s", rust)
 	}
 }
@@ -5577,7 +5581,7 @@ func load(data [1]unsafe.Pointer) *Type {
 `)
 
 	if strings.Contains(rust, "let __ptr = (*Rc::new(RefCell::new({") ||
-		strings.Contains(rust, "let __ptr = (*Arc::new(Mutex::new({") {
+		strings.Contains(rust, "let __ptr = (*Arc::new(GoCell::new({") {
 		t.Fatalf("unsafe.Pointer deref source should not expose a raw usize to the outer pointer conversion:\n%s", rust)
 	}
 	if !strings.Contains(rust, " -> GoPtr<Type>") || !strings.Contains(rust, "GoPtr::raw(") {
@@ -5857,7 +5861,7 @@ func typeFor[T any]() {
 }
 `)
 
-	if strings.Contains(rust, "RefCell::new(None))") || strings.Contains(rust, "Mutex::new(None))") {
+	if strings.Contains(rust, "RefCell::new(None))") || strings.Contains(rust, "GoCell::new(None))") {
 		t.Fatalf("generic nil pointer boxed as any should not emit untyped None:\n%s", rust)
 	}
 	if !strings.Contains(rust, "None::<T>") || !strings.Contains(rust, "as Box<dyn Any") {
@@ -5956,9 +5960,9 @@ func TestInternalABITypeOfMapTypeCallUsesTypedMapIntrinsic(t *testing.T) {
 	}
 	for _, want := range []string{
 		"internal_abi::SwissMapType::default()",
-		"internal_abi::Kind(Arc::new(Mutex::new(Some(internal_abi::MAP as u8))))",
-		"let __hasher: Arc<dyn Fn(Arc<Mutex<Option<usize>>>, Arc<Mutex<Option<usize>>>) -> usize + Send + Sync>",
-		"as *const Mutex<Option<String>>",
+		"internal_abi::Kind(Arc::new(GoCell::new(Some(internal_abi::MAP as u8))))",
+		"let __hasher: Arc<dyn Fn(Arc<GoCell<Option<usize>>>, Arc<GoCell<Option<usize>>>) -> usize + Send + Sync>",
+		"as *const GoCell<Option<String>>",
 		"GoComparable::go_hash(__key_value, __seed_value)",
 	} {
 		if !strings.Contains(got, want) {
@@ -6027,7 +6031,7 @@ func TestInternalABITypeOfMapTypeGoPtrValueUsesLocalHandle(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"GoPtr::local(Arc::new(Mutex::new(Some({\n",
+		"GoPtr::local(Arc::new(GoCell::new(Some({\n",
 		"let mut __type = internal_abi::Type::default();",
 		"internal_abi::SwissMapType::default()",
 		"GoComparable::go_hash(__key_value, __seed_value)",
@@ -6126,7 +6130,7 @@ func makeTypes(n int) []Type {
 	// The backing array holds the capacity's zero values; the header views
 	// none of them.
 	if !(strings.Contains(rust, "Vec<Rc<RefCell<Option<Box<dyn Type") && strings.Contains(rust, ".collect(); v.truncate(")) &&
-		!(strings.Contains(rust, "Vec<Arc<Mutex<Option<Box<dyn Type + Send + Sync") && strings.Contains(rust, ".collect(); v.truncate(")) {
+		!(strings.Contains(rust, "Vec<Arc<GoCell<Option<Box<dyn Type + Send + Sync") && strings.Contains(rust, ".collect(); v.truncate(")) {
 		t.Fatalf("make([]Type, 0, n) should emit the wrapped interface slice element type:\n%s", rust)
 	}
 }
@@ -6293,10 +6297,10 @@ func call(s string) {
 }
 `)
 
-	if strings.Contains(rust, "Some({ let __go_unsafe_result: Arc<Mutex<Option<u8>>>") {
+	if strings.Contains(rust, "Some({ let __go_unsafe_result: Arc<GoCell<Option<u8>>>") {
 		t.Fatalf("unsafe.StringData pointer result should not be wrapped inside another Option slot:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __go_unsafe_result: Arc<Mutex<Option<u8>>> = unimplemented!(\"unsafe.StringData requires unsafe intrinsic support\")") {
+	if !strings.Contains(rust, "let __go_unsafe_result: Arc<GoCell<Option<u8>>> = unimplemented!(\"unsafe.StringData requires unsafe intrinsic support\")") {
 		t.Fatalf("unsafe.StringData should keep the typed pointer handle shape:\n%s", rust)
 	}
 }
@@ -6340,7 +6344,7 @@ func offset() uintptr {
 	if strings.Contains(rust, "unsafe.Offsetof requires struct layout support") {
 		t.Fatalf("unsafe.Offsetof expression should not fall back when go/types provides the field selector:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Arc::new(Mutex::new(Some(std::mem::offset_of!(") &&
+	if !strings.Contains(rust, "Arc::new(GoCell::new(Some(std::mem::offset_of!(") &&
 		!strings.Contains(rust, "Rc::new(RefCell::new(Some(std::mem::offset_of!(") {
 		t.Fatalf("unsafe.Offsetof expression should emit a wrapped offset_of! value:\n%s", rust)
 	}
@@ -6643,7 +6647,10 @@ func emit(t traceWriter, skip int) {
 `)
 
 	for _, line := range strings.Split(rust, "\n") {
-		if strings.Contains(line, "let __recv =") && strings.Contains(line, "let __result =") {
+		// The receiver t.eventWriter(1, 2) is itself a short call written
+		// on t taken under its cell's lock, released before it runs; that
+		// block is one line.
+		if strings.Contains(line, "let __recv =") && strings.Contains(line, "let __result =") && !strings.Contains(line, "let __recv = t.clone(); let __recv_ptr") {
 			t.Fatalf("method call on call receiver should split receiver setup from result call:\n%s", rust)
 		}
 		if strings.Contains(line, "let __result =") && strings.Contains(line, "vec![") {
@@ -7014,11 +7021,11 @@ func wrap(words []int) int64 {
 		t.Fatalf("local struct alias closure params should be bare struct values:\n%s", rust)
 	}
 	if strings.Contains(rust, "Rc::new(RefCell::new(Some(score") ||
-		strings.Contains(rust, "Arc::new(Mutex::new(Some(score") {
+		strings.Contains(rust, "Arc::new(GoCell::new(Some(score") {
 		t.Fatalf("local struct alias closure returns should not wrap bare score values:\n%s", rust)
 	}
 	if strings.Contains(rust, "Rc::new(RefCell::new(Some({ let __seq") ||
-		strings.Contains(rust, "Arc::new(Mutex::new(Some({ let __seq") {
+		strings.Contains(rust, "Arc::new(GoCell::new(Some({ let __seq") {
 		t.Fatalf("local struct alias function arguments should pass indexed score values bare:\n%s", rust)
 	}
 }
@@ -7695,13 +7702,13 @@ func (p *Package) Parser() *Parser {
 `)
 
 	if strings.Contains(rust, "lookup_package: Rc::new(RefCell::new(Some(self.lookup_package.clone())))") ||
-		strings.Contains(rust, "lookup_package: Arc::new(Mutex::new(Some(self.lookup_package.clone())))") {
+		strings.Contains(rust, "lookup_package: Arc::new(GoCell::new(Some(self.lookup_package.clone())))") {
 		t.Fatalf("method value field should not be lowered as a selector field clone:\n%s", rust)
 	}
 	// The method value keeps the receiver, so the method binds it to the
 	// handle it was called on and the closure holds that handle (DEV-165).
 	if !strings.Contains(rust, "lookup_package: Rc::new(RefCell::new(Some({ let __recv = p.clone(); Rc::new(move |") &&
-		!strings.Contains(rust, "lookup_package: Arc::new(Mutex::new(Some({ let __recv = p.clone(); Arc::new(move |") {
+		!strings.Contains(rust, "lookup_package: Arc::new(GoCell::new(Some({ let __recv = p.clone(); Arc::new(move |") {
 		t.Fatalf("method value field should lower to a boxed receiver closure:\n%s", rust)
 	}
 }
@@ -7784,7 +7791,7 @@ func (s *Setting) Value() {
 	if strings.Contains(rust, "__once.r#do(||") {
 		t.Fatalf("source-mapped sync.Once.Do should not pass a raw closure to source sync::Once:\n%s", rust)
 	}
-	if !strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some(") ||
+	if !strings.Contains(rust, "__once.r#do(Arc::new(GoCell::new(Some(") ||
 		!strings.Contains(rust, "::new(move ||") {
 		t.Fatalf("source-mapped sync.Once.Do should wrap function literal arguments for source sync::Once:\n%s", rust)
 	}
@@ -7815,7 +7822,7 @@ func (s *Setting) register() {
 	}
 	// The wrapped func runs register on the receiver itself, not on a
 	// self.clone() snapshot (DEV-166).
-	if !strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some(Arc::new(move || { let __recv_ref: &mut Setting = unsafe { &mut *(__recv_ptr as *mut Setting) }; __recv_ref.register(); })") {
+	if !strings.Contains(rust, "__once.r#do(Arc::new(GoCell::new(Some(Arc::new(move || { let __recv_ref: &mut Setting = unsafe { &mut *(__recv_ptr as *mut Setting) }; __recv_ref.register(); })") {
 		t.Fatalf("source-mapped sync.Once.Do should wrap a func that calls the method on the receiver:\n%s", rust)
 	}
 	if strings.Contains(rust, "let mut __recv = self.clone()") {
@@ -7838,7 +7845,7 @@ func lookup(run func()) func() {
 }
 `, map[string]string{"sync": "sync"})
 
-	if strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some(") {
+	if strings.Contains(rust, "__once.r#do(Arc::new(GoCell::new(Some(") {
 		t.Fatalf("local sync.Once variables lower to GoOnce and should pass a callable, not a wrapped func() handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "__once.r#do(||") {
@@ -7866,7 +7873,7 @@ func three() {
 	if strings.Contains(rust, "__once.r#do(||") {
 		t.Fatalf("promoted source sync.Once should not pass a raw closure to source sync::Once:\n%s", rust)
 	}
-	hasWrappedOnce := strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some(") ||
+	hasWrappedOnce := strings.Contains(rust, "__once.r#do(Arc::new(GoCell::new(Some(") ||
 		strings.Contains(rust, "__once.r#do(Rc::new(RefCell::new(Some(")
 	if !hasWrappedOnce || !strings.Contains(rust, "::new(move ||") {
 		t.Fatalf("promoted source sync.Once should wrap function literal arguments for source sync::Once:\n%s", rust)
@@ -7888,7 +7895,7 @@ func initFakeLines() {
 	if strings.Contains(rust, "__once.r#do(||") {
 		t.Fatalf("source-mapped package-global sync.Once should not pass a raw closure to source sync::Once:\n%s", rust)
 	}
-	hasWrappedOnce := strings.Contains(rust, "__once.r#do(Arc::new(Mutex::new(Some(") ||
+	hasWrappedOnce := strings.Contains(rust, "__once.r#do(Arc::new(GoCell::new(Some(") ||
 		strings.Contains(rust, "__once.r#do(Rc::new(RefCell::new(Some(")
 	if !hasWrappedOnce || !strings.Contains(rust, "::new(move ||") {
 		t.Fatalf("source-mapped package-global sync.Once should wrap function literal arguments for source sync::Once:\n%s", rust)
@@ -7948,7 +7955,7 @@ func (s *mspan) init(base, npages uintptr) {}
 	if strings.Contains(rust, "USER_ARENA_CHUNK_PAGES.clone()") {
 		t.Fatalf("source-mapped package const should not be cloned as a wrapped value:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Arc::new(Mutex::new(Some(USER_ARENA_CHUNK_PAGES as usize)))") &&
+	if !strings.Contains(rust, "Arc::new(GoCell::new(Some(USER_ARENA_CHUNK_PAGES as usize)))") &&
 		!strings.Contains(rust, "Rc::new(RefCell::new(Some(USER_ARENA_CHUNK_PAGES as usize)))") {
 		t.Fatalf("source-mapped package const should be wrapped for the generated method parameter:\n%s", rust)
 	}
@@ -8008,7 +8015,7 @@ func (g *Group) Go() {
 	if strings.Contains(rust, ".wg.add(1)") {
 		t.Fatalf("source-mapped sync.WaitGroup field should not pass a raw helper argument:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".wg.add(Arc::new(Mutex::new(Some(1))))") {
+	if !strings.Contains(rust, ".wg.add(Arc::new(GoCell::new(Some(1))))") {
 		t.Fatalf("source-mapped sync.WaitGroup field should wrap Add arguments for source sync::WaitGroup:\n%s", rust)
 	}
 }
@@ -8024,7 +8031,7 @@ func wait() {
 }
 `, map[string]string{"sync": "sync"})
 
-	if strings.Contains(rust, "wg.add(Arc::new(Mutex::new(Some(1))))") {
+	if strings.Contains(rust, "wg.add(Arc::new(GoCell::new(Some(1))))") {
 		t.Fatalf("local sync.WaitGroup variables lower to the helper and should not wrap Add arguments:\n%s", rust)
 	}
 	if !strings.Contains(rust, "wg.add(1)") {
@@ -8463,11 +8470,11 @@ func use(a *Var) *Var {
 `)
 
 	if strings.Contains(rust, "Rc<RefCell<Option<Rc<RefCell<Option<Var>>>>>>") ||
-		strings.Contains(rust, "Arc<Mutex<Option<Arc<Mutex<Option<Var>>>>>>") {
+		strings.Contains(rust, "Arc<GoCell<Option<Arc<GoCell<Option<Var>>>>>>") {
 		t.Fatalf("function literal returning a pointer for generic T should not nest the pointer handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "Rc<dyn Fn(Rc<RefCell<Option<Var>>>) -> Rc<RefCell<Option<Var>>>>") &&
-		!strings.Contains(rust, "Rc<dyn Fn(Arc<Mutex<Option<Var>>>) -> Arc<Mutex<Option<Var>>>>") {
+		!strings.Contains(rust, "Rc<dyn Fn(Arc<GoCell<Option<Var>>>) -> Arc<GoCell<Option<Var>>>>") {
 		t.Fatalf("function literal returning a pointer for generic T should keep the pointer handle ABI:\n%s", rust)
 	}
 }
@@ -8484,7 +8491,7 @@ func empty[S ~[]E, E any]() S {
 		t.Fatalf("slice-constrained type parameter composite literal should not use a Rust type-parameter default:\n%s", rust)
 	}
 	if !strings.Contains(rust, "Vec::<Rc<RefCell<Option<E>>>>::new()") &&
-		!strings.Contains(rust, "Vec::<Arc<Mutex<Option<E>>>>::new()") {
+		!strings.Contains(rust, "Vec::<Arc<GoCell<Option<E>>>>::new()") {
 		t.Fatalf("slice-constrained type parameter composite literal should emit an empty slice representation:\n%s", rust)
 	}
 }
@@ -9284,7 +9291,7 @@ func lookup(m map[string]Numbers) (int, bool, bool, int, bool) {
 		{
 			name: "concurrent",
 			rust: transpileTypedConcurrentRegression(t, source+"\nfunc forceConcurrent() { go func() {}() }\n"),
-			zero: "Arc::new(Mutex::new(Some(Default::default())))",
+			zero: "Arc::new(GoCell::new(Some(Default::default())))",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -9323,7 +9330,7 @@ func lookup(s string) group {
 `)
 
 	if strings.Contains(rust, ".get(&Rc::new(RefCell::new(Some(") ||
-		strings.Contains(rust, ".get(&Arc::new(Mutex::new(Some(") {
+		strings.Contains(rust, ".get(&Arc::new(GoCell::new(Some(") {
 		t.Fatalf("string map lookup key should not pass a wrapped string handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".get(&{ let __") {
@@ -9395,7 +9402,7 @@ func newWriter() *writer {
 `)
 
 	if strings.Contains(rust, "qf: Rc::new(RefCell::new(Some(None)))") ||
-		strings.Contains(rust, "qf: Arc::new(Mutex::new(Some(None)))") {
+		strings.Contains(rust, "qf: Arc::new(GoCell::new(Some(None)))") {
 		t.Fatalf("nil function field should clear the function handle, not store Some(None):\n%s", rust)
 	}
 	if !strings.Contains(rust, "qf: Default::default()") {
@@ -10251,7 +10258,7 @@ func use() bool {
 		t.Fatalf("source concrete pointer ident assigned to stdlib interface should pass the handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "downcast_ref::<Rc<RefCell<Option<reader>>>>") &&
-		!strings.Contains(rust, "downcast_ref::<Arc<Mutex<Option<reader>>>>") {
+		!strings.Contains(rust, "downcast_ref::<Arc<GoCell<Option<reader>>>>") {
 		t.Fatalf("stdlib interface pointer assertion should recover the stored pointer handle:\n%s", rust)
 	}
 }

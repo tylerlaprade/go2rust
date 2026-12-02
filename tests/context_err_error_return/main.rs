@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 /// The Go func value a func-typed expression holds, or None for a nil func.
@@ -27,7 +27,7 @@ macro_rules! impl_go_func_value {
             type Func = dyn Fn($($arg),*) -> R + Send + Sync;
             fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.clone() }
         }
-        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>>>> {
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<GoCell<Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>>>> {
             type Func = dyn Fn($($arg),*) -> R + Send + Sync;
             fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.lock().unwrap().clone() }
         }
@@ -81,7 +81,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -144,7 +144,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn fail(ctx: Arc<Mutex<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+pub fn fail(ctx: Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
     (*ctx.lock().unwrap().as_ref().unwrap()).err()
 }
 
@@ -160,7 +160,7 @@ fn main() {
     ::time::__go_init_all();
 
     let (mut ctx, mut cancel) = context::with_cancel(context::background().clone());
-    let mut cancel = Arc::new(Mutex::new(GoFuncValue::go_func_value(&cancel)));
+    let mut cancel = Arc::new(GoCell::new(GoFuncValue::go_func_value(&cancel)));
     {
         let __f: GoCancelFunc = cancel.lock().unwrap().as_ref().unwrap().clone();
         (__f)(

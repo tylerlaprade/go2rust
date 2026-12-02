@@ -1265,7 +1265,7 @@ func forceConcurrent(ch chan bool) {
 }
 `)
 
-	if strings.Contains(rust, `format!("{}", Arc::new(Mutex::new(Some(n.clone()))))`) ||
+	if strings.Contains(rust, `format!("{}", Arc::new(GoCell::new(Some(n.clone()))))`) ||
 		strings.Contains(rust, `format!("{}", Rc::new(RefCell::new(Some(n.clone()))))`) {
 		t.Fatalf("printing address of pointer variable should not format a freshly wrapped pointer slot:\n%s", rust)
 	}
@@ -1987,7 +1987,7 @@ func main() {
 	fmt.Println(<-errc)
 }
 `)
-	if !strings.Contains(rust, "errc.send(None);") {
+	if !strings.Contains(rust, "let __send_chan = &errc; let __send_value = None; __send_chan.send(__send_value);") {
 		t.Fatalf("nil should go on the channel as None:\n%s", rust)
 	}
 	if strings.Contains(rust, "unwrap_or_default().borrow()") || !strings.Contains(rust, ".unwrap_or_default()).as_ref() { Some(__value) => format!(\"{}\", __value), None => \"<nil>\".to_string() }") {

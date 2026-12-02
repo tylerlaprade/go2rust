@@ -9,10 +9,10 @@ use std::any::Any;
 use std::cell::{RefCell};
 use std::collections::BTreeMap;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -34,9 +34,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -58,8 +58,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -195,7 +195,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -285,6 +285,7 @@ impl WaitGroup {
     }
 
     fn wait(&self) {
+        go_cell_check_none_held("a sync.WaitGroup");
         let (lock, cvar) = &*self.count;
         let mut count = lock.lock().unwrap();
         while *count > 0 {
@@ -347,6 +348,7 @@ impl GoMutex {
 
     fn lock(&self) {
         if self.is_nil { panic!("nil *sync.Mutex"); }
+        go_cell_check_none_held("a sync.Mutex");
         let (state, ready) = &*self.inner;
         let mut locked = state.lock().unwrap();
         while *locked {
@@ -434,6 +436,7 @@ impl GoRWMutex {
     }
 
     pub fn lock(&self) {
+        go_cell_check_none_held("a sync.RWMutex");
         let (state, ready) = &*self.inner;
         let mut held = state.lock().unwrap();
         held.waiting_writers += 1;
@@ -457,6 +460,7 @@ impl GoRWMutex {
     }
 
     pub fn r_lock(&self) {
+        go_cell_check_none_held("a sync.RWMutex");
         let (state, ready) = &*self.inner;
         let mut held = state.lock().unwrap();
         if !held.writer && held.waiting_writers == 0 {
@@ -548,12 +552,12 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 pub(crate) struct GoGlobalMapSync<T> {
-    slot: std::sync::Mutex<std::sync::Arc<std::sync::Mutex<Option<T>>>>,
+    slot: std::sync::Mutex<std::sync::Arc<GoCell<Option<T>>>>,
 }
 // A lock of the map, which keeps the map's handle while it is held.
 pub(crate) struct GoGlobalMapGuard<T: 'static> {
-    guard: std::sync::MutexGuard<'static, Option<T>>,
-    _handle: std::sync::Arc<std::sync::Mutex<Option<T>>>,
+    guard: GoCellGuard<'static, Option<T>>,
+    _handle: std::sync::Arc<GoCell<Option<T>>>,
 }
 impl<T: 'static> std::ops::Deref for GoGlobalMapGuard<T> {
     type Target = Option<T>;
@@ -564,19 +568,19 @@ impl<T: 'static> std::ops::DerefMut for GoGlobalMapGuard<T> {
 }
 impl<T: 'static> GoGlobalMapSync<T> {
     pub(crate) fn new() -> Self {
-        Self { slot: std::sync::Mutex::new(std::sync::Arc::new(std::sync::Mutex::new(None))) }
+        Self { slot: std::sync::Mutex::new(std::sync::Arc::new(GoCell::new(None))) }
     }
-    pub(crate) fn clone(&self) -> std::sync::Arc<std::sync::Mutex<Option<T>>> {
+    pub(crate) fn clone(&self) -> std::sync::Arc<GoCell<Option<T>>> {
         self.slot.lock().unwrap().clone()
     }
     // Assigning a map to the variable makes it that map's handle.
-    pub(crate) fn set(&self, handle: std::sync::Arc<std::sync::Mutex<Option<T>>>) {
+    pub(crate) fn set(&self, handle: std::sync::Arc<GoCell<Option<T>>>) {
         *self.slot.lock().unwrap() = handle;
     }
     pub(crate) fn lock(&self) -> std::sync::LockResult<GoGlobalMapGuard<T>> {
         let handle = self.clone();
         // The guard keeps the handle, and is dropped before it.
-        let mutex: &'static std::sync::Mutex<Option<T>> = unsafe { &*std::sync::Arc::as_ptr(&handle) };
+        let mutex: &'static GoCell<Option<T>> = unsafe { &*std::sync::Arc::as_ptr(&handle) };
         match mutex.lock() {
             Ok(guard) => Ok(GoGlobalMapGuard { guard, _handle: handle }),
             Err(poisoned) => Err(std::sync::PoisonError::new(GoGlobalMapGuard { guard: poisoned.into_inner(), _handle: handle })),
@@ -584,15 +588,15 @@ impl<T: 'static> GoGlobalMapSync<T> {
     }
 }
 
-pub(crate) static wg: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<WaitGroup>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+pub(crate) static wg: std::sync::LazyLock<std::sync::Arc<GoCell<Option<WaitGroup>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
-pub(crate) static mu: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<GoMutex>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+pub(crate) static mu: std::sync::LazyLock<std::sync::Arc<GoCell<Option<GoMutex>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
-pub(crate) static rw: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<GoRWMutex>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+pub(crate) static rw: std::sync::LazyLock<std::sync::Arc<GoCell<Option<GoRWMutex>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
-pub(crate) static total: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<i64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+pub(crate) static total: std::sync::LazyLock<std::sync::Arc<GoCell<Option<i64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
-pub(crate) static seen: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Arc<Mutex<Option<i64>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);
+pub(crate) static seen: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Arc<GoCell<Option<i64>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);
 
 
 fn __go_init_globals() {
@@ -602,13 +606,13 @@ fn __go_init_globals() {
     *total.lock().unwrap() = Some(0);
     *seen.lock().unwrap() = Some(BTreeMap::new());
     {
-        let mut __go_map = BTreeMap::<String, Arc<Mutex<Option<i64>>>>::new();
+        let mut __go_map = BTreeMap::<String, Arc<GoCell<Option<i64>>>>::new();
         *seen.lock().unwrap() = Some(__go_map);
     }
 }
 
 
-pub fn record(name: Arc<Mutex<Option<String>>>, n: Arc<Mutex<Option<i64>>>) {
+pub fn record(name: Arc<GoCell<Option<String>>>, n: Arc<GoCell<Option<i64>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
     let __go_previous_panic_hook = go_silence_panic_hook();
@@ -620,7 +624,7 @@ pub fn record(name: Arc<Mutex<Option<String>>>, n: Arc<Mutex<Option<i64>>>) {
         { let __rhs = (*n.lock().unwrap().as_ref().unwrap()); let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         std::mem::drop(__mutex_guard_20);
         { let __sync_value = (*rw.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.lock();
-        { let __key = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __rhs = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let mut __map_guard = seen.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
+        { let __key = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __rhs = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let mut __map_guard = seen.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(GoCell::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + __rhs); };
         { let __sync_value = (*rw.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.unlock();
 
         // Execute deferred functions
@@ -647,7 +651,7 @@ pub fn record(name: Arc<Mutex<Option<String>>>, n: Arc<Mutex<Option<i64>>>) {
     }
 }
 
-pub fn lookup(name: Arc<Mutex<Option<String>>>) -> i64 {
+pub fn lookup(name: Arc<GoCell<Option<String>>>) -> i64 {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
     let __go_previous_panic_hook = go_silence_panic_hook();
@@ -690,14 +694,14 @@ fn main() {
     ::sort::__go_init_all();
 
     __go_init_all();
-    let mut names = Arc::new(Mutex::new(Some(vec!["a".to_string(), "b".to_string(), "a".to_string(), "c".to_string()])));
+    let mut names = Arc::new(GoCell::new(Some(vec!["a".to_string(), "b".to_string(), "a".to_string(), "c".to_string()])));
     { let __range_holder = names.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, name) in __range_values.iter().enumerate() {
         { let __sync_value = (*wg.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.add(1);
         let i_thread = i.clone(); let name_thread = name.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         record(
-            Arc::new(Mutex::new(Some(name_thread.clone()))),
-            Arc::new(Mutex::new(Some({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y })))
+            Arc::new(GoCell::new(Some(name_thread.clone()))),
+            Arc::new(GoCell::new(Some({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y })))
         );
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
@@ -707,16 +711,16 @@ fn main() {
     });
     } }
     { let __sync_value = (*wg.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.wait();
-    let mut keys = Arc::new(Mutex::new(Some({ let mut v: Vec<String> = (0..(({ let __len = (*seen.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize).map(|_| "".to_string()).collect(); v.truncate((0) as usize); v })));
+    let mut keys = Arc::new(GoCell::new(Some({ let mut v: Vec<String> = (0..(({ let __len = (*seen.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize).map(|_| "".to_string()).collect(); v.truncate((0) as usize); v })));
     for (k, _) in { let __range_holder = seen.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = keys.clone(); let __append_value = k.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *keys.lock().unwrap() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = keys.clone(); let __append_value = k.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *keys.lock().unwrap() = __slice_header; };
     }
     sort::strings(keys.clone());
-    { let __go_print_arg_1 = lookup(Arc::new(Mutex::new(Some("a".to_string())))); let __go_print_arg_2 = lookup(Arc::new(Mutex::new(Some("z".to_string())))); let __go_print_value = println!("{} {} {} {}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&keys)), format!("{}", __go_print_arg_1), format!("{}", __go_print_arg_2)); __go_print_value };
-    let mut round = Arc::new(Mutex::new(Some(0i64)));
+    { let __go_print_arg_1 = lookup(Arc::new(GoCell::new(Some("a".to_string())))); let __go_print_arg_2 = lookup(Arc::new(GoCell::new(Some("z".to_string())))); let __go_print_value = println!("{} {} {} {}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&keys)), format!("{}", __go_print_arg_1), format!("{}", __go_print_arg_2)); __go_print_value };
+    let mut round = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*round.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x < __tmp_y } {
         { let __sync_value = (*wg.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.add(2);
-        let mut j = Arc::new(Mutex::new(Some(0i64)));
+        let mut j = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x < __tmp_y } {
         std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {

@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -121,12 +121,12 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 #[derive(Debug, Clone)]
 pub struct printer {
-    pub indent: Arc<Mutex<Option<i64>>>,
+    pub indent: Arc<GoCell<Option<i64>>>,
 }
 
 impl printer {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.indent.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.indent.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             indent: __go_clone_0_0,
         }
@@ -136,7 +136,7 @@ impl printer {
 
 impl Default for printer {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
         Self {
             indent: __go_default_0_0,
         }
@@ -161,8 +161,8 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut p = Arc::new(Mutex::new(Some(printer { indent: Arc::new(Mutex::new(Some(3))), ..Default::default() })));
-    println!("{}", format!("{}", format!("{}{}", (*strings::repeat(Arc::new(Mutex::new(Some("..".to_string()))), Arc::new(Mutex::new(Some({ let __selector_holder = (*p.lock().unwrap().as_ref().unwrap()).indent.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))).lock().unwrap().as_ref().unwrap()), "x".to_string())));
+    let mut p = Arc::new(GoCell::new(Some(printer { indent: Arc::new(GoCell::new(Some(3))), ..Default::default() })));
+    println!("{}", format!("{}", format!("{}{}", (*strings::repeat(Arc::new(GoCell::new(Some("..".to_string()))), Arc::new(GoCell::new(Some({ let __selector_holder = (*p.lock().unwrap().as_ref().unwrap()).indent.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))).lock().unwrap().as_ref().unwrap()), "x".to_string())));
 }
 
 impl GoValueClone for printer {

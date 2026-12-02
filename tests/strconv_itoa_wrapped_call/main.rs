@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -121,12 +121,12 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 #[derive(Debug, Clone)]
 pub struct item {
-    pub index: Arc<Mutex<Option<i64>>>,
+    pub index: Arc<GoCell<Option<i64>>>,
 }
 
 impl item {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.index.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.index.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             index: __go_clone_0_0,
         }
@@ -136,7 +136,7 @@ impl item {
 
 impl Default for item {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
         Self {
             index: __go_default_0_0,
         }
@@ -166,8 +166,8 @@ fn main() {
     ::strconv::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut v = Arc::new(Mutex::new(Some(item { index: Arc::new(Mutex::new(Some(3))), ..Default::default() })));
-    println!("{}", format!("{}", (*strconv::itoa(Arc::new(Mutex::new(Some({ let __arg_value = (*v.lock().unwrap().as_ref().unwrap()).index(); __arg_value })))).lock().unwrap().as_ref().unwrap())));
+    let mut v = Arc::new(GoCell::new(Some(item { index: Arc::new(GoCell::new(Some(3))), ..Default::default() })));
+    println!("{}", format!("{}", (*strconv::itoa(Arc::new(GoCell::new(Some({ let __recv = v.clone(); let __recv_ptr: *const item = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const item }; let __result = unsafe { &*__recv_ptr }.index(); __result })))).lock().unwrap().as_ref().unwrap())));
 }
 
 impl GoValueClone for item {

@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 #[allow(unused_macros)]
@@ -63,7 +63,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -126,11 +126,11 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn local__string(v: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
-    return { let __owned = v.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };
+pub fn local__string(v: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    return { let __owned = v.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
 }
 
-pub fn local__int(v: Arc<Mutex<Option<i64>>>) -> i64 {
+pub fn local__int(v: Arc<GoCell<Option<i64>>>) -> i64 {
     return { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v };
 }
 
@@ -141,7 +141,7 @@ fn main() {
     let mut done = GoChannel::<String>::new_buffered(1 as usize);
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        done_thread.send("started".to_string());;;
+        { let __send_chan = &done_thread; let __send_value = "started".to_string(); __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -149,8 +149,8 @@ fn main() {
     }
     });
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
-    println!("{} {}", format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::pick::<String>(Arc::new(Mutex::new(Some("qualified".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::pick::<String>(Arc::new(Mutex::new(Some("inferred".to_string())))).lock().unwrap().as_ref().unwrap())));
-    println!("{} {}", format!("{}", (*local__string(Arc::new(Mutex::new(Some("local".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", local__int(Arc::new(Mutex::new(Some(3))))));
-    println!("{} {}", format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::join::<String, i64>(Arc::new(Mutex::new(Some("a".to_string()))), Arc::new(Mutex::new(Some(12))), Arc::new(Mutex::new(Some("-".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::join::<String, String>(Arc::new(Mutex::new(Some("b".to_string()))), Arc::new(Mutex::new(Some("c".to_string()))), Arc::new(Mutex::new(Some("+".to_string())))).lock().unwrap().as_ref().unwrap())));
-    print!("{}|{}\n", format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::pick::<String>(Arc::new(Mutex::new(Some("formatted".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::join::<i64, i64>(Arc::new(Mutex::new(Some(1))), Arc::new(Mutex::new(Some(2))), Arc::new(Mutex::new(Some(":".to_string())))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::pick::<String>(Arc::new(GoCell::new(Some("qualified".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::pick::<String>(Arc::new(GoCell::new(Some("inferred".to_string())))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*local__string(Arc::new(GoCell::new(Some("local".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", local__int(Arc::new(GoCell::new(Some(3))))));
+    println!("{} {}", format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::join::<String, i64>(Arc::new(GoCell::new(Some("a".to_string()))), Arc::new(GoCell::new(Some(12))), Arc::new(GoCell::new(Some("-".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::join::<String, String>(Arc::new(GoCell::new(Some("b".to_string()))), Arc::new(GoCell::new(Some("c".to_string()))), Arc::new(GoCell::new(Some("+".to_string())))).lock().unwrap().as_ref().unwrap())));
+    print!("{}|{}\n", format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::pick::<String>(Arc::new(GoCell::new(Some("formatted".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::join::<i64, i64>(Arc::new(GoCell::new(Some(1))), Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(":".to_string())))).lock().unwrap().as_ref().unwrap())));
 }

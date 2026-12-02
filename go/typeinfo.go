@@ -315,7 +315,7 @@ func (ti *TypeInfo) IsPointerToArray(expr ast.Expr) bool {
 }
 
 // TypeHasInherentWrapper reports whether a Go type is stored as a Rust wrapper
-// handle (Rc<RefCell<Option<T>>>/Arc<Mutex<Option<T>>> or equivalent) by its
+// handle (Rc<RefCell<Option<T>>>/Arc<GoCell<Option<T>>> or equivalent) by its
 // nature, independent of variable/parameter wrapping. Pointers, slices, maps,
 // channels, function values, and interfaces all carry their own wrapper.
 func TypeHasInherentWrapper(typ types.Type) bool {
@@ -543,7 +543,7 @@ func typeNameIsInterfaceValue(typeName *types.TypeName) bool {
 	return ok
 }
 
-// ReturnsWrappedValue checks if an expression returns a wrapped Arc<Mutex<Option<T>>> value
+// ReturnsWrappedValue checks if an expression returns a wrapped Arc<GoCell<Option<T>>> value
 // This is true for function calls, method calls, and field accesses in our conservative model
 func (ti *TypeInfo) ReturnsWrappedValue(expr ast.Expr) bool {
 	switch e := expr.(type) {

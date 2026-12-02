@@ -136,7 +136,7 @@ func main() {
 
 	for _, want := range []string{
 		"fn go_sprintf(format: &str, args: &[Box<dyn Any + Send + Sync>], wraps: bool) -> String {",
-		"fn go_sprintf_spread(format: &str, args: &Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>, wraps: bool) -> String {",
+		"fn go_sprintf_spread(format: &str, args: &Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>, wraps: bool) -> String {",
 		"let guard = args.lock().unwrap();",
 		"fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send + Sync)) -> Option<String> {",
 	} {
@@ -212,7 +212,7 @@ func main() {
 		t.Fatalf("want the Rc handle of a []byte:\n%s", plain)
 	}
 	locked := transpileTypedConcurrentRegression(t, source)
-	if !strings.Contains(locked, "value.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>()") || !strings.Contains(locked, "let guard = v.lock().unwrap();") {
+	if !strings.Contains(locked, "value.downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>()") || !strings.Contains(locked, "let guard = v.lock().unwrap();") {
 		t.Fatalf("want the Arc handle of a []byte:\n%s", locked)
 	}
 }

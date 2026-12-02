@@ -21,15 +21,16 @@
 Go2Rust translates Go into conservative Rust using wrapper handles for Go value semantics:
 
 - Single-threaded code uses `Rc<RefCell<Option<T>>>`.
-- Concurrent code uses `Arc<Mutex<Option<T>>>`.
+- Concurrent code uses `Arc<GoCell<Option<T>>>`. `GoCell` is std's `Mutex` without poisoning, and it reports a goroutine that waits on Go's synchronization while holding a cell.
 - Concurrency detection is driven by goroutines, channels, and async stdlib operations.
+- [docs/core_model.md](docs/core_model.md) is the model this is moving to, and its rule: generated code holds a cell for one read or one write and runs nothing else meanwhile. Fix a construct that breaks the rule in its emitter, not program by program.
 
 Variables, parameters, returns, and fields are wrapped because Go allows taking the address of any variable, including parameters. Correctness and a uniform model matter more than early specialization.
 
 | Go Type | Rust Shape |
 | --- | --- |
-| `*T` | `Arc<Mutex<Option<T>>>` / `Rc<RefCell<Option<T>>>` |
-| `[]T` | `Arc<Mutex<Vec<T>>>` / `Rc<RefCell<Vec<T>>>` |
+| `*T` | `Arc<GoCell<Option<T>>>` / `Rc<RefCell<Option<T>>>` |
+| `[]T` | `Arc<GoCell<Vec<T>>>` / `Rc<RefCell<Vec<T>>>` |
 | `map[K]V` | wrapped `BTreeMap<K, V>` |
 | `interface{}` / `any` | wrapped `Box<dyn Any>` |
 | `chan T` | `GoChannel<T>` / sender-receiver helper |

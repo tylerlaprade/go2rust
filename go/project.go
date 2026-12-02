@@ -577,7 +577,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 			siblingImports = siblingItemImports[module.name]
 		}
 		rustCode := pg.prefixModuleImports(module.rustCode, module.name, nonMainModuleNames, helpers, siblingImports, siblingItemImports != nil)
-		if err := os.WriteFile(module.path, []byte(rustCode), 0644); err != nil {
+		if err := os.WriteFile(module.path, []byte(cellSpellingForMode(rustCode)), 0644); err != nil {
 			return fmt.Errorf("error writing %s: %v", module.path, err)
 		}
 	}
@@ -1406,7 +1406,7 @@ func (pg *ProjectGenerator) generateMainRs(fileSet *token.FileSet, astFilesByPat
 	mainRust.WriteString(mainContent)
 
 	mainRsPath := filepath.Join(pg.projectPath, "main.rs")
-	return os.WriteFile(mainRsPath, []byte(mainRust.String()), 0644)
+	return os.WriteFile(mainRsPath, []byte(cellSpellingForMode(mainRust.String())), 0644)
 }
 
 func moduleHasPackageInitAll(rustCode string) bool {
@@ -1868,7 +1868,7 @@ func (pg *ProjectGenerator) generateLibRs(packageState *PackageState, astFilesBy
 	writeLibraryPackageInitAll(&libRust, initDependencyCrates, pg.initModules, pg.packageInitPlan(astFilesByPath), stubIoEOFRegistration(pg.typeInfoPackagePath(), packageState))
 
 	libRsPath := filepath.Join(pg.projectPath, "lib.rs")
-	return os.WriteFile(libRsPath, []byte(libRust.String()), 0644)
+	return os.WriteFile(libRsPath, []byte(cellSpellingForMode(libRust.String())), 0644)
 }
 
 // stubIoEOFRegistration returns, for io translated from source with a
@@ -1934,5 +1934,5 @@ func writeLibraryPackageInitAll(out *strings.Builder, dependencyCrates []string,
 func (pg *ProjectGenerator) writePackageHelperFile(packageState *PackageState) error {
 	helpers := pg.packageHelperModuleCode(packageState)
 	helperPath := filepath.Join(pg.projectPath, packageHelperIncludeFile)
-	return os.WriteFile(helperPath, []byte(helpers), 0644)
+	return os.WriteFile(helperPath, []byte(cellSpellingForMode(helpers)), 0644)
 }

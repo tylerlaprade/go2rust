@@ -4552,6 +4552,10 @@ run_xfail_test() {
     run_test "tests/promoted_interface_methods"
 }
 
+@test "promoted_method_waits_with_embedded_free" {
+    run_test "tests/promoted_method_waits_with_embedded_free"
+}
+
 @test "promoted_pointer_index_field_assign" {
     run_test "tests/promoted_pointer_index_field_assign"
 }

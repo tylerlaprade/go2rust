@@ -339,7 +339,7 @@ func main() {
 	ch <- s[0]
 }
 `)
-	if want := "ch.send((*s.borrow().as_ref().unwrap())[(0) as usize].clone().__go_value_clone());"; !strings.Contains(rust, want) {
+	if want := "let __send_chan = &ch; let __send_value = (*s.borrow().as_ref().unwrap())[(0) as usize].clone().__go_value_clone(); __send_chan.send(__send_value);"; !strings.Contains(rust, want) {
 		t.Fatalf("ch <- s[0] should send Go's copy of the element, missing %q:\n%s", want, rust)
 	}
 }

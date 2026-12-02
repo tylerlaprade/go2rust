@@ -797,6 +797,6 @@ fn main() {
 
     println!("{}", format!("{}", (*fs_FileMode::perm(&(os::MODE_PERM)).borrow().as_ref().unwrap()).clone() == os::MODE_PERM));
     println!("{}", format!("{}", (*fs_FileMode::perm(&(os::MODE_DIR)).borrow().as_ref().unwrap()).clone() == fs_FileMode(0 as u32)));
-    println!("{}", format!("{}", (*fs_FileMode::perm(&(*withTypeBits.borrow().as_ref().unwrap())).borrow().as_ref().unwrap()).clone() == os::MODE_PERM));
+    println!("{}", format!("{}", (*fs_FileMode::perm(&{ let __recv_value = (*withTypeBits.borrow().as_ref().unwrap()).clone(); __recv_value }).borrow().as_ref().unwrap()).clone() == os::MODE_PERM));
     println!("{}", format!("{}", (*fs_FileMode::perm(&(os::MODE_TYPE)).borrow().as_ref().unwrap()).clone() == fs_FileMode(0 as u32)));
 }

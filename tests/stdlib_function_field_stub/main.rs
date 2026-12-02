@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -156,8 +156,8 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let _ = go_types::api::Config {
-        error: Arc::new(Mutex::new(Some(Arc::new(move |err: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>| {
-    }) as Arc<dyn Fn(Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) -> () + Send + Sync>))),
+        error: Arc::new(GoCell::new(Some(Arc::new(move |err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>| {
+    }) as Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) -> () + Send + Sync>))),
         ..Default::default()
     };
     println!("{}", format!("{}", "ok".to_string()));

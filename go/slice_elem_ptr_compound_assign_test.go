@@ -149,7 +149,7 @@ func main() {
 		// while another slice's update writes it.
 		"__target.atomic_update(|__value| *__value)",
 		"pub trait GoAtomicUpdate<T> {",
-		"impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {",
+		"impl<T> GoAtomicUpdate<T> for Arc<GoCell<Option<T>>> {",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)

@@ -785,6 +785,52 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static __GO_RECEIVER_HANDLES: std::cell::RefCell<std::vec::Vec<(usize, Box<dyn std::any::Any>)>> = std::cell::RefCell::new(std::vec::Vec::new());
+}
+
+fn go_set_receiver_handle<H: Clone + 'static>(handle: &H, address: usize) {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        if __handles.len() >= 4096 {
+            __handles.remove(0);
+        }
+        __handles.push((address, Box::new(handle.clone())));
+    });
+}
+
+fn go_hint_receiver_mut<T: 'static>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *mut T {
+    let __ptr = handle.borrow_mut().as_mut().unwrap() as *mut T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+fn go_hint_receiver<T: 'static>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *const T {
+    let __ptr = handle.borrow().as_ref().unwrap() as *const T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+fn go_receiver_ptr_mut<T>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *mut T {
+    handle.borrow_mut().as_mut().unwrap() as *mut T
+}
+
+fn go_receiver_ptr<T>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *const T {
+    handle.borrow().as_ref().unwrap() as *const T
+}
+
+fn go_take_receiver_handle<T: 'static>(address: usize) -> Option<std::rc::Rc<std::cell::RefCell<Option<T>>>> {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        let __at = __handles.iter().rposition(|(__address, __handle)| *__address == address && __handle.is::<std::rc::Rc<std::cell::RefCell<Option<T>>>>())?;
+        // A hint is recorded just before its call's arguments run, so the
+        // hints after this one belong to calls among those arguments, which
+        // have all returned: any still here were never taken.
+        let __handle = __handles.drain(__at..).next()?;
+        __handle.1.downcast::<std::rc::Rc<std::cell::RefCell<Option<T>>>>().ok().map(|__handle| *__handle)
+    })
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -1108,24 +1154,21 @@ impl Employee {
     pub fn full_address(&self) -> Rc<RefCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.address.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.full_address()
     }
 
     pub fn get_info(&self) -> Rc<RefCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.person.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.get_info()
     }
 
     pub fn greet(&self) {
         // Forward to embedded type's method
         let embedded = self.person.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.greet()
     }
 }
@@ -1138,32 +1181,28 @@ impl Manager {
     pub fn full_address(&self) -> Rc<RefCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.employee.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.full_address()
     }
 
     pub fn get_info(&self) -> Rc<RefCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.employee.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.get_info()
     }
 
     pub fn greet(&self) {
         // Forward to embedded type's method
         let embedded = self.employee.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.greet()
     }
 
     pub fn work(&self) {
         // Forward to embedded type's method
         let embedded = self.employee.clone();
-        let guard = embedded.borrow();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.work()
     }
 }
@@ -1184,10 +1223,10 @@ fn main() {
     print!("ID: {}\n", (*(*emp.borrow().as_ref().unwrap()).i_d.borrow().as_ref().unwrap()));
 
         // Call embedded methods
-    (*emp.borrow().as_ref().unwrap()).greet();
-    println!("{} {}", format!("{}", "Info:".to_string()), format!("{}", (*(*emp.borrow().as_ref().unwrap()).get_info().borrow().as_ref().unwrap())));
-    println!("{} {}", format!("{}", "Address:".to_string()), format!("{}", (*(*emp.borrow().as_ref().unwrap()).full_address().borrow().as_ref().unwrap())));
-    (*emp.borrow().as_ref().unwrap()).work();
+    { let __recv = emp.clone(); let __recv_ptr: *const Employee = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Employee }; let __result = unsafe { &*__recv_ptr }.greet(); __result };
+    println!("{} {}", format!("{}", "Info:".to_string()), format!("{}", (*{ let __recv = emp.clone(); let __recv_ptr: *const Employee = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Employee }; let __result = unsafe { &*__recv_ptr }.get_info(); __result }.borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "Address:".to_string()), format!("{}", (*{ let __recv = emp.clone(); let __recv_ptr: *const Employee = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Employee }; let __result = unsafe { &*__recv_ptr }.full_address(); __result }.borrow().as_ref().unwrap())));
+    { let __recv = emp.clone(); let __recv_ptr: *const Employee = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Employee }; let __result = unsafe { &*__recv_ptr }.work(); __result };
 
         // Nested embedding
     println!("{}", format!("{}", "\n=== Nested embedding ===".to_string()));
@@ -1199,9 +1238,9 @@ fn main() {
     print!("Manager City: {}\n", (*(*(*mgr.borrow().as_ref().unwrap()).employee.borrow().as_ref().unwrap().address.borrow().as_ref().unwrap()).city.borrow().as_ref().unwrap()).clone());
 
         // Call methods from all levels
-    (*mgr.borrow().as_ref().unwrap()).greet();
-    (*mgr.borrow().as_ref().unwrap()).work();
-    (*mgr.borrow().as_ref().unwrap()).manage();
+    { let __recv = mgr.clone(); let __recv_ptr: *const Manager = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Manager }; let __result = unsafe { &*__recv_ptr }.greet(); __result };
+    { let __recv = mgr.clone(); let __recv_ptr: *const Manager = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Manager }; let __result = unsafe { &*__recv_ptr }.work(); __result };
+    { let __recv = mgr.clone(); let __recv_ptr: *const Manager = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Manager }; let __result = unsafe { &*__recv_ptr }.manage(); __result };
 
         // Anonymous struct embedding
     println!("{}", format!("{}", "\n=== Anonymous struct embedding ===".to_string()));
@@ -1216,6 +1255,6 @@ fn main() {
         // Method promotion
     println!("{}", format!("{}", "\n=== Method promotion ===".to_string()));
     println!("{}", format!("{}", "Employee methods are promoted from Person and Address".to_string()));
-    print!("Employee can call: {}\n", (*(*emp.borrow().as_ref().unwrap()).get_info().borrow().as_ref().unwrap()));
-    print!("Employee address: {}\n", (*(*emp.borrow().as_ref().unwrap()).full_address().borrow().as_ref().unwrap()));
+    print!("Employee can call: {}\n", (*{ let __recv = emp.clone(); let __recv_ptr: *const Employee = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Employee }; let __result = unsafe { &*__recv_ptr }.get_info(); __result }.borrow().as_ref().unwrap()));
+    print!("Employee address: {}\n", (*{ let __recv = emp.clone(); let __recv_ptr: *const Employee = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Employee }; let __result = unsafe { &*__recv_ptr }.full_address(); __result }.borrow().as_ref().unwrap()));
 }

@@ -24,11 +24,11 @@ func main() {
 }
 `)
 	body := rust[strings.Index(rust, "fn main()"):]
-	if !strings.Contains(body, "GoChannel::<Rc<RefCell<Option<BTreeMap<") && !strings.Contains(body, "GoChannel::<Arc<Mutex<Option<BTreeMap<") {
+	if !strings.Contains(body, "GoChannel::<Rc<RefCell<Option<BTreeMap<") && !strings.Contains(body, "GoChannel::<Arc<GoCell<Option<BTreeMap<") {
 		t.Fatalf("the channel's elements should be the maps' handles:\n%s", body)
 	}
 	for _, want := range []string{
-		"ch.send(m.clone());",
+		"let __send_chan = &ch; let __send_value = m.clone(); __send_chan.send(__send_value);",
 		"let mut r = ch.recv().unwrap_or_default();",
 		"Some(v) => (v, ",
 		"None => (Default::default(), ",
@@ -142,7 +142,8 @@ func main() {
 `)
 	body := rust[strings.Index(rust, "fn main()"):]
 	for _, want := range []string{
-		".take(Rc::new(RefCell::new(Some(M(ch.recv().unwrap_or_default())))))",
+		// The argument receives, so it is evaluated before the receiver.
+		"let __method_args = (Rc::new(RefCell::new(Some(M(ch.recv().unwrap_or_default())))),);",
 		"v: Rc::new(RefCell::new(Some(M(ch.recv().unwrap_or_default()))))",
 	} {
 		if !strings.Contains(body, want) {

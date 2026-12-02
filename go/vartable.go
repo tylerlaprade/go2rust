@@ -6,7 +6,7 @@ import "go/types"
 type WrapLevel int
 
 const (
-	WrapFull   WrapLevel = iota // Rc<RefCell<Option<T>>> or Arc<Mutex<Option<T>>>
+	WrapFull   WrapLevel = iota // Rc<RefCell<Option<T>>> or Arc<GoCell<Option<T>>>
 	WrapNone                    // bare T (no wrapping at all)
 	WrapOption                  // Option<T> only (future use)
 )

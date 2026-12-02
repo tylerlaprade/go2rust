@@ -48,7 +48,7 @@ fn %[4]s<T: 'static>(arg: &T) -> %[3]s {
         *v as %[3]s
     } else if let Some(v) = any.downcast_ref::<isize>() {
         *v as %[3]s
-    } else if let Some(v) = any.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<%[3]s>>>>() {
+    } else if let Some(v) = any.downcast_ref::<std::sync::Arc<GoCell<Option<%[3]s>>>>() {
         v.lock().unwrap().as_ref().copied().unwrap_or_default()
     } else if let Some(v) = any.downcast_ref::<std::rc::Rc<std::cell::RefCell<Option<%[3]s>>>>() {
         v.borrow().as_ref().copied().unwrap_or_default()
@@ -113,7 +113,7 @@ fn __go_atomic_bool_arg<T: 'static>(arg: &T) -> bool {
     let any = arg as &dyn std::any::Any;
     if let Some(v) = any.downcast_ref::<bool>() {
         *v
-    } else if let Some(v) = any.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<bool>>>>() {
+    } else if let Some(v) = any.downcast_ref::<std::sync::Arc<GoCell<Option<bool>>>>() {
         v.lock().unwrap().as_ref().copied().unwrap_or_default()
     } else if let Some(v) = any.downcast_ref::<std::rc::Rc<std::cell::RefCell<Option<bool>>>>() {
         v.borrow().as_ref().copied().unwrap_or_default()

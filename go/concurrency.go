@@ -22,7 +22,7 @@ func NewConcurrencyDetector() *ConcurrencyDetector {
 	}
 }
 
-// NeedsConcurrency returns true if the code requires thread-safe wrappers (Arc<Mutex<>>)
+// NeedsConcurrency returns true if the code requires thread-safe wrappers (Arc<GoCell<>>)
 func (cd *ConcurrencyDetector) NeedsConcurrency() bool {
 	// Only consider actual concurrency features, not unknown imports
 	// Unknown imports might be concurrent, but defaulting to Arc<Mutex> for all
@@ -167,7 +167,7 @@ func GetConcurrencyDetector() *ConcurrencyDetector {
 	return globalConcurrencyDetector
 }
 
-// NeedsConcurrentWrapper returns true if we need Arc<Mutex<>> instead of Rc<RefCell<>>
+// NeedsConcurrentWrapper returns true if we need Arc<GoCell<>> instead of Rc<RefCell<>>
 func NeedsConcurrentWrapper() bool {
 	if globalConcurrencyDetector == nil {
 		return false // Default to non-concurrent
