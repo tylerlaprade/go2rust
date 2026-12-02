@@ -28772,10 +28772,17 @@ func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, 
 			out.WriteString(".clone()")
 		} else if callResultIsBareScalar(inner, index) {
 			writeExpandedMultiResultScalarValue(out, inner, index)
-		} else {
-			out.WriteString("(*" + slotName)
+		} else if isDefinedCollectionType(result) {
+			// A nil defined slice or map is its type's empty value, which
+			// the box holds as a typed nil. The read is a statement of its
+			// own, so its guard drops before the slot does.
+			out.WriteString("{ let __value = (*" + slotName)
 			WriteBorrowMethod(out, false)
-			out.WriteString(".as_ref().unwrap()).clone()")
+			out.WriteString(").clone().unwrap_or_default(); __value }")
+		} else {
+			out.WriteString("{ let __value = (*" + slotName)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap()).clone(); __value }")
 		}
 		out.WriteString(") as ")
 		out.WriteString(rustAnyTraitObject())
@@ -30760,4 +30767,19 @@ func receiverInterfaceTraitName(ident *ast.Ident) (string, bool) {
 		return "", false
 	}
 	return transpiledNamedInterfaceTypeNameFromTypes(typ)
+}
+
+// isDefinedCollectionType reports whether typ is a defined slice or map
+// type, which the generated code holds as a newtype of its own.
+func isDefinedCollectionType(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok {
+		return false
+	}
+	switch named.Underlying().(type) {
+	case *types.Slice, *types.Map:
+		return true
+	default:
+		return false
+	}
 }

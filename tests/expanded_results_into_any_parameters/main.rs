@@ -6,6 +6,8 @@ macro_rules! vec {
 }
 use std::any::Any;
 use std::cell::{RefCell};
+use std::cmp::Ord;
+use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 use std::rc::{Rc};
 
@@ -690,6 +692,42 @@ fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce()
     }
     if is_nil() { "<nil>".to_string() } else { format!("{:p}", address) }
 }
+fn format_map<K: Display + Ord + Clone, V>(map: &Rc<RefCell<Option<BTreeMap<K, Rc<RefCell<Option<V>>>>>>>) -> String
+where
+    V: Display + Clone,
+{
+    format_map_nil(map, "<nil>")
+}
+
+// format_map_nil prints a value the map holds no value for as __nil_text:
+// [] for a nil slice, as Go prints one.
+fn format_map_nil<K: Display + Ord + Clone, V>(map: &Rc<RefCell<Option<BTreeMap<K, Rc<RefCell<Option<V>>>>>>>, __nil_text: &str) -> String
+where
+    V: Display + Clone,
+{
+    // The entries are copied out first, in key order, so a value's String
+    // method that reads this map does not wait on the lock printing holds.
+    let items: Option<Vec<(K, Rc<RefCell<Option<V>>>)>> = { let guard = map.borrow(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) };
+    if let Some(items) = items {
+        let formatted: Vec<String> = items
+            .iter()
+            .map(|(k, v)| {
+                // The value is copied out too, so its String method may
+                // read its own entry.
+                let value = { let v_guard = v.borrow(); v_guard.clone() };
+                if let Some(ref val) = value {
+                    format!("{}:{}", go_display_value(k), go_display_value(val))
+                } else {
+                    format!("{}:{}", go_display_value(k), __nil_text)
+                }
+            })
+            .collect();
+
+        format!("map[{}]", formatted.join(" "))
+    } else {
+        "map[]".to_string()
+    }
+}
 fn format_slice<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
 where
     C: AsRef<[T]>,
@@ -767,6 +805,8 @@ fn format_any_at(value: &dyn Any, nested: bool) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
+    } else if let Some(v) = value.downcast_ref::<Counts>() {
+        format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<R>>>>() {
@@ -775,6 +815,8 @@ fn format_any_at(value: &dyn Any, nested: bool) -> String {
         format_slice(v)
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<i64>>>>() {
         if v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Rc::as_ptr(v)) }
+    } else if let Some(v) = value.downcast_ref::<Values>() {
+        format!("{}", v)
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -925,6 +967,26 @@ impl std::fmt::Display for R {
 }
 
 
+#[derive(Debug, Clone, Default)]
+pub struct Values(pub Rc<RefCell<Option<Vec<i64>>>>);
+
+impl Display for Values {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
+#[derive(Debug, Clone, Default)]
+pub struct Counts(pub Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>);
+
+impl Display for Counts {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_map(&self.0))
+    }
+}
+
+
 pub fn pair() -> (i64, i64) {
     (3, 4)
 }
@@ -939,6 +1001,14 @@ pub fn pointer() -> (Rc<RefCell<Option<R>>>, i64) {
 
 pub fn slice() -> (Rc<RefCell<Option<Vec<i64>>>>, i64) {
     (Rc::new(RefCell::new(Some(vec![7i64, 8i64]))), 9)
+}
+
+pub fn nil_values() -> (Rc<RefCell<Option<Values>>>, i64) {
+    (Rc::new(RefCell::new(None)), 10)
+}
+
+pub fn nil_counts() -> (Rc<RefCell<Option<Counts>>>, i64) {
+    (Rc::new(RefCell::new(None)), 11)
 }
 
 pub fn show(a: Rc<RefCell<Option<Box<dyn Any>>>>, b: Rc<RefCell<Option<i64>>>) {
@@ -971,6 +1041,10 @@ pub fn describe(a: Rc<RefCell<Option<Box<dyn Any>>>>, b: Rc<RefCell<Option<i64>>
         std::mem::drop(_ts_guard);
         let mut v = { let __slice_header = GoSliceHeader::go_slice_header(&v); Rc::new(RefCell::new(__slice_header)) };
         println!("{} {} {}", format!("{}", "[]int".to_string()), format!("{}", format_slice(&v)), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }));;
+    } else if _ts_val.and_then(|__v| __v.downcast_ref::<Values>()).is_some() {
+        let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Values>()).unwrap().clone())));
+        std::mem::drop(_ts_guard);
+        println!("{} {} {}", format!("{}", "Values".to_string()), format!("{}", { let __slice_holder = { let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); (*__slice_guard).is_none() }), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }));;
     } else {
         let v = _ts_subject.clone();
         std::mem::drop(_ts_guard);
@@ -996,6 +1070,9 @@ fn main() {
     { let (__multi_arg_0, __multi_arg_1) = nil_pointer(); describe(Rc::new(RefCell::new(Some(Box::new(__multi_arg_0.clone()) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
     { let (__multi_arg_0, __multi_arg_1) = pointer(); describe(Rc::new(RefCell::new(Some(Box::new(__multi_arg_0.clone()) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
     { let (__multi_arg_0, __multi_arg_1) = slice(); describe(Rc::new(RefCell::new(Some(Box::new(__multi_arg_0.clone()) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
+    { let (__multi_arg_0, __multi_arg_1) = nil_values(); show(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
+    { let (__multi_arg_0, __multi_arg_1) = nil_counts(); show(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
+    { let (__multi_arg_0, __multi_arg_1) = nil_values(); describe(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
     let mut d = Rc::new(RefCell::new(Some(Rc::new(move |__arg0: Rc<RefCell<Option<Box<dyn Any>>>>, __arg1: Rc<RefCell<Option<i64>>>| { describe(__arg0, __arg1) }) as Rc<dyn Fn(Rc<RefCell<Option<Box<dyn Any>>>>, Rc<RefCell<Option<i64>>>) -> ()>)));
     let (mut __go_mv_3_0, mut __go_mv_3_1) = nil_pointer();
     { let __f: Rc<dyn Fn(Rc<RefCell<Option<Box<dyn Any>>>>, Rc<RefCell<Option<i64>>>) -> ()> = d.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(Box::new(__go_mv_3_0.clone()) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__go_mv_3_1)))) };

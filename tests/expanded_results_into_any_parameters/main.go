@@ -16,6 +16,14 @@ func pointer() (*R, int) { return &R{5}, 6 }
 
 func slice() ([]int, int) { return []int{7, 8}, 9 }
 
+type Values []int
+
+type Counts map[string]int
+
+func nilValues() (Values, int) { return nil, 10 }
+
+func nilCounts() (Counts, int) { return nil, 11 }
+
 func show(a any, b int) { fmt.Println(a, b) }
 
 // describe asserts the dynamic type, which a pointer result keeps.
@@ -27,6 +35,8 @@ func describe(a any, b int) {
 		fmt.Println("*R", v.n, b)
 	case []int:
 		fmt.Println("[]int", v, b)
+	case Values:
+		fmt.Println("Values", v == nil, b)
 	default:
 		fmt.Println("other", b)
 	}
@@ -42,6 +52,9 @@ func main() {
 	describe(nilPointer())
 	describe(pointer())
 	describe(slice())
+	show(nilValues())
+	show(nilCounts())
+	describe(nilValues())
 	d := describe
 	d(nilPointer())
 	d(pointer())
