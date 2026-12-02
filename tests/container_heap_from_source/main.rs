@@ -509,7 +509,7 @@ impl IntHeap {
     }
 
     pub fn push(&mut self, x: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) {
-        { let new_val = { let __base = self.0.clone(); let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(({
+        { let new_val = { let __base = self.0.clone(); let __base_guard = __base.lock().unwrap(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(({
         let val = x.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
@@ -517,7 +517,7 @@ impl IntHeap {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "int")
         }
-    })); Arc::new(Mutex::new(Some(IntHeap(Arc::new(Mutex::new(Some(__values))))))) }; *self = new_val.lock().unwrap().take().unwrap_or_default(); };
+    })); Arc::new(Mutex::new(Some(IntHeap(if __base_nil && __values.is_empty() { Arc::new(Mutex::new(None)) } else { Arc::new(Mutex::new(Some(__values))) })))) }; *self = new_val.lock().unwrap().take().unwrap_or_default(); };
     }
 
     pub fn pop(&mut self) -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
@@ -673,7 +673,7 @@ impl TaskQueue {
         }
     }).clone();
         { let new_val = { let __slice_holder = self.0.clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64; *(*task.lock().unwrap().as_ref().unwrap()).index.lock().unwrap() = Some(new_val); };
-        { let new_val = { let __base = self.0.clone(); let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(task.clone()); Arc::new(Mutex::new(Some(TaskQueue(Arc::new(Mutex::new(Some(__values))))))) }; *self = new_val.lock().unwrap().take().unwrap_or_default(); };
+        { let new_val = { let __base = self.0.clone(); let __base_guard = __base.lock().unwrap(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(task.clone()); Arc::new(Mutex::new(Some(TaskQueue(if __base_nil && __values.is_empty() { Arc::new(Mutex::new(None)) } else { Arc::new(Mutex::new(Some(__values))) })))) }; *self = new_val.lock().unwrap().take().unwrap_or_default(); };
     }
 
     pub fn pop(&mut self) -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
@@ -826,7 +826,7 @@ impl PQ {
     }
 
     pub fn push(&mut self, x: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) {
-        { let new_val = { let __base = self.0.clone(); let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(({
+        { let new_val = { let __base = self.0.clone(); let __base_guard = __base.lock().unwrap(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(({
         let val = x.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
@@ -834,7 +834,7 @@ impl PQ {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.Item")
         }
-    })); Arc::new(Mutex::new(Some(PQ(Arc::new(Mutex::new(Some(__values))))))) }; *self = new_val.lock().unwrap().take().unwrap_or_default(); };
+    })); Arc::new(Mutex::new(Some(PQ(if __base_nil && __values.is_empty() { Arc::new(Mutex::new(None)) } else { Arc::new(Mutex::new(Some(__values))) })))) }; *self = new_val.lock().unwrap().take().unwrap_or_default(); };
     }
 
     pub fn pop(&mut self) -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
@@ -1021,7 +1021,7 @@ fn main() {
     let mut tasks = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("write".to_string(), Arc::new(Mutex::new(Some(3i64)))), ("test".to_string(), Arc::new(Mutex::new(Some(2i64)))), ("ship".to_string(), Arc::new(Mutex::new(Some(4i64))))]))));
     let mut q = Arc::new(Mutex::new(Some(TaskQueue(Arc::new(Mutex::new(Some({ let mut v: Vec<Arc<Mutex<Option<Task>>>> = (0..(({ let __len = (*tasks.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize).map(|_| Arc::new(Mutex::new(None))).collect(); v.truncate((0) as usize); v })))))));
     for name in &vec!["write".to_string(), "test".to_string(), "ship".to_string()] {
-        { let new_val = { let __base = { let __named_slice = (*q.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(Arc::new(Mutex::new(Some(Task { name: Arc::new(Mutex::new(Some((*name).clone()))), priority: Arc::new(Mutex::new(Some({ let __map = { let __map_holder = tasks.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(name)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }))), index: Arc::new(Mutex::new(Some({ let __slice_holder = { let __named_slice = (*q.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64))), ..Default::default() })))); Arc::new(Mutex::new(Some(TaskQueue(Arc::new(Mutex::new(Some(__values))))))) }; let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *q.lock().unwrap() = __moved_val; };
+        { let new_val = { let __base = { let __named_slice = (*q.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.lock().unwrap(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(Arc::new(Mutex::new(Some(Task { name: Arc::new(Mutex::new(Some((*name).clone()))), priority: Arc::new(Mutex::new(Some({ let __map = { let __map_holder = tasks.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(name)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }))), index: Arc::new(Mutex::new(Some({ let __slice_holder = { let __named_slice = (*q.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64))), ..Default::default() })))); Arc::new(Mutex::new(Some(TaskQueue(if __base_nil && __values.is_empty() { Arc::new(Mutex::new(None)) } else { Arc::new(Mutex::new(Some(__values))) })))) }; let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *q.lock().unwrap() = __moved_val; };
     }
     container_heap::init(Arc::new(Mutex::new(Some(Box::new(TaskQueuePtr(q.clone().clone())) as Box<dyn container_heap::r#mod::Interface + Send + Sync>))));
     let mut review = Arc::new(Mutex::new(Some(Task { name: Arc::new(Mutex::new(Some("review".to_string()))), priority: Arc::new(Mutex::new(Some(1))), ..Default::default() })));
