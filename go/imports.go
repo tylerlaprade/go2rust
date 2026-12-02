@@ -197,6 +197,7 @@ type HelperTracker struct {
 	needsGoAtomicUpdate          bool // a sync/atomic read-modify-write with goroutines
 	needsGoTypeName              bool
 	needsGoFloatString           bool
+	needsGoRuntimePrintFloat     bool
 	needsGoDisplayValue          bool
 	needsGoComplexDisplay        bool // the program has complex numbers
 	needsGoFloatSliceDisplay     bool // a map holds []float64 or []float32 values
@@ -624,6 +625,10 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateGoFloatStringHelper(&result, ht.needsGoComplexDisplay, ht.needsGoFloatSliceDisplay)
 	}
 
+	if ht.needsGoRuntimePrintFloat {
+		generateGoRuntimePrintFloatHelper(&result)
+	}
+
 	if ht.needsGoErrorChain {
 		generateGoErrorChainHelper(&result)
 	}
@@ -756,6 +761,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoAtomicUpdate ||
 		ht.needsGoTypeName ||
 		ht.needsGoFloatString ||
+		ht.needsGoRuntimePrintFloat ||
 		ht.needsGoDisplayValue ||
 		ht.needsGoErrorChain ||
 		ht.needsGoErrorValueEq ||
@@ -994,6 +1000,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	// module only names go_float_string when it prints a float directly.
 	if ht.needsGoFloatString {
 		add("go_float_string")
+	}
+	if ht.needsGoRuntimePrintFloat {
+		add("go_runtime_print_float")
 	}
 	// Code that prints a map's keys inline calls go_display_value itself.
 	if ht.needsGoDisplayValue {
@@ -6785,6 +6794,81 @@ fn go_reflect_tag_get(raw: &str, key: &str) -> String {
 // as fmt's %v does: strconv's shortest %g, with an exponent when the
 // exponent is below -4 or at least 6, and +Inf, -Inf and NaN. single prints
 // the shortest digits of the float32 the value was widened from.
+// generateGoRuntimePrintFloatHelper writes go_runtime_print_float, which
+// formats a float as Go's print and println do, with seven significant
+// digits and a three-digit exponent: +1.500000e+000. It is the runtime's
+// printfloat, step for step, so it rounds as that does.
+func generateGoRuntimePrintFloatHelper(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_runtime_print_float(__value: f64) -> String {
+    if __value != __value {
+        return "NaN".to_string();
+    }
+    if __value + __value == __value && __value > 0.0 {
+        return "+Inf".to_string();
+    }
+    if __value + __value == __value && __value < 0.0 {
+        return "-Inf".to_string();
+    }
+    const __DIGITS: usize = 7;
+    let mut __buf = [0u8; __DIGITS + 7];
+    __buf[0] = b'+';
+    let mut __e: i32 = 0;
+    let mut __v = __value;
+    if __v == 0.0 {
+        if 1.0 / __v < 0.0 {
+            __buf[0] = b'-';
+        }
+    } else {
+        if __v < 0.0 {
+            __v = -__v;
+            __buf[0] = b'-';
+        }
+        while __v >= 10.0 {
+            __e += 1;
+            __v /= 10.0;
+        }
+        while __v < 1.0 {
+            __e -= 1;
+            __v *= 10.0;
+        }
+        let mut __h = 5.0;
+        for _ in 0..__DIGITS {
+            __h /= 10.0;
+        }
+        __v += __h;
+        if __v >= 10.0 {
+            __e += 1;
+            __v /= 10.0;
+        }
+    }
+    for __i in 0..__DIGITS {
+        let __s = __v as i64;
+        __buf[__i + 2] = (__s as u8).wrapping_add(b'0');
+        __v -= __s as f64;
+        __v *= 10.0;
+    }
+    __buf[1] = __buf[2];
+    __buf[2] = b'.';
+    __buf[__DIGITS + 2] = b'e';
+    __buf[__DIGITS + 3] = b'+';
+    if __e < 0 {
+        __e = -__e;
+        __buf[__DIGITS + 3] = b'-';
+    }
+    __buf[__DIGITS + 4] = (__e / 100) as u8 + b'0';
+    __buf[__DIGITS + 5] = ((__e / 10) % 10) as u8 + b'0';
+    __buf[__DIGITS + 6] = (__e % 10) as u8 + b'0';
+    String::from_utf8_lossy(&__buf).into_owned()
+}
+`)
+}
+
 func generateGoFloatStringHelper(out *strings.Builder, complexDisplay bool, floatSliceDisplay bool) {
 	visibility := ""
 	if generatingPublicHelpers {

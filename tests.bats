@@ -1292,6 +1292,10 @@ run_xfail_test() {
     run_test "tests/builtin_min_max_named_and_nan"
 }
 
+@test "builtin_print_floats" {
+    run_test "tests/builtin_print_floats"
+}
+
 @test "byte_char_comparisons" {
     run_test "tests/byte_char_comparisons"
 }

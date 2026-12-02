@@ -1853,6 +1853,14 @@ func NeedGoErrorChain() {
 	}
 }
 
+// NeedGoRuntimePrintFloat marks that a float is printed as the builtin
+// print and println print it.
+func NeedGoRuntimePrintFloat() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoRuntimePrintFloat = true
+	}
+}
+
 // NeedGoFloatString marks that a float is printed as fmt's %v prints it.
 func NeedGoFloatString() {
 	if helpers := activeHelperTracker(); helpers != nil {

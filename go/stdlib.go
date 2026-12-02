@@ -557,7 +557,7 @@ func transpileBuiltinPrintMacro(out *strings.Builder, call *ast.CallExpr, macro 
 		out.WriteString("            let __go_print_arg_")
 		out.WriteString(strconv.Itoa(i))
 		out.WriteString(" = ")
-		transpilePrintArgString(out, arg)
+		transpileBuiltinPrintArg(out, arg)
 		out.WriteString(";\n")
 	}
 	out.WriteString("            ")
@@ -575,6 +575,32 @@ func transpileBuiltinPrintMacro(out *strings.Builder, call *ast.CallExpr, macro 
 		out.WriteString(strconv.Itoa(i))
 	}
 	out.WriteString(")\n        }")
+}
+
+// transpileBuiltinPrintArg writes the text the builtin print and println
+// give an operand. A float or a complex number prints as the runtime prints
+// it, +1.500000e+000 and (+5.000000e+000+6.000000e+000i); the other kinds
+// print as fmt prints them.
+func transpileBuiltinPrintArg(out *strings.Builder, arg ast.Expr) {
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if basic, ok := types.Unalias(typeInfo.GetType(arg)).(*types.Basic); ok {
+			switch {
+			case basic.Info()&types.IsFloat != 0:
+				NeedGoRuntimePrintFloat()
+				out.WriteString("{ let __text = go_runtime_print_float((")
+				transpilePrintArg(out, arg)
+				out.WriteString(") as f64); __text }")
+				return
+			case basic.Info()&types.IsComplex != 0:
+				NeedGoRuntimePrintFloat()
+				out.WriteString("{ let __complex = ")
+				writeNumericConversionValue(out, arg)
+				out.WriteString("; format!(\"({}{}i)\", go_runtime_print_float(__complex.re as f64), go_runtime_print_float(__complex.im as f64)) }")
+				return
+			}
+		}
+	}
+	transpilePrintArgString(out, arg)
 }
 
 func transpilePrintArgString(out *strings.Builder, arg ast.Expr) {
