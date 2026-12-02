@@ -6172,6 +6172,14 @@ run_xfail_test() {
     run_test "tests/typeblock_ptr_to_any_struct"
 }
 
+@test "typed_function_variables" {
+    run_test "tests/typed_function_variables"
+}
+
+@test "typed_function_variables_goroutines" {
+    run_test "tests/typed_function_variables_goroutines"
+}
+
 @test "typed_pointer_var_shares_pointee" {
     run_test "tests/typed_pointer_var_shares_pointee"
 }
