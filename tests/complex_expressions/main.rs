@@ -1222,13 +1222,13 @@ let mut bitwiseResult = Arc::new(Mutex::new(Some(__go_binary_8)));
     let __go_binary_0 = {
     let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = getValue.lock().unwrap().as_ref().unwrap().clone();
     (__f)(
-        a.clone()
+        Arc::new(Mutex::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
     )
 };
 let __go_binary_1 = {
     let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = getValue.lock().unwrap().as_ref().unwrap().clone();
     (__f)(
-        b.clone()
+        Arc::new(Mutex::new(Some({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
     )
 };
 let __go_binary_2 = {
@@ -1242,7 +1242,7 @@ let __go_binary_4 = __go_binary_0 + __go_binary_3;
 let __go_binary_5 = {
     let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = getValue.lock().unwrap().as_ref().unwrap().clone();
     (__f)(
-        c.clone()
+        Arc::new(Mutex::new(Some({ let __arg_holder = c.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
     )
 };
 let __go_binary_6 = 2;

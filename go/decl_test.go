@@ -2700,8 +2700,9 @@ func call(t typeParamsById) {
 	if !strings.Contains(rust, "impl Display for typeParamsById") {
 		t.Fatalf("named pointer slice over Stringer should implement Display for interface objects:\n%s", rust)
 	}
-	if !strings.Contains(rust, "format_slice_wrapped(&self.0)") {
-		t.Fatalf("named pointer slice Display should use wrapped slice formatting:\n%s", rust)
+	// Only *TypeParam has String, so each element prints through it.
+	if !strings.Contains(rust, "format_slice_wrapped_text(&self.0, TypeParam::__go_pointer_text)") {
+		t.Fatalf("named pointer slice Display should print each element through String:\n%s", rust)
 	}
 }
 

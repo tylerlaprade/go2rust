@@ -748,6 +748,14 @@ run_xfail_test() {
     run_test "tests/append_string_to_bytes"
 }
 
+@test "arguments_are_copies" {
+    run_test "tests/arguments_are_copies"
+}
+
+@test "arguments_are_copies_goroutines" {
+    run_test "tests/arguments_are_copies_goroutines"
+}
+
 @test "array_key_map_value_string_reads_map" {
     run_test "tests/array_key_map_value_string_reads_map"
 }
@@ -2008,6 +2016,10 @@ run_xfail_test() {
     run_test "tests/flag_set_parse_writes_targets"
 }
 
+@test "flag_writer_output" {
+    run_test "tests/flag_writer_output"
+}
+
 @test "float_constant_expressions_fold" {
     run_test "tests/float_constant_expressions_fold"
 }
@@ -2928,6 +2940,14 @@ run_xfail_test() {
     run_test "tests/local_shadows_package_constant"
 }
 
+@test "local_struct_function_values" {
+    run_test "tests/local_struct_function_values"
+}
+
+@test "local_struct_function_values_goroutines" {
+    run_test "tests/local_struct_function_values_goroutines"
+}
+
 @test "local_struct_map_key" {
     run_test "tests/local_struct_map_key"
 }
@@ -2948,12 +2968,24 @@ run_xfail_test() {
     run_test "tests/local_sync_mutex_forms"
 }
 
+@test "local_type_arguments_of_generics" {
+    run_test "tests/local_type_arguments_of_generics"
+}
+
+@test "local_type_arguments_of_generics_goroutines" {
+    run_test "tests/local_type_arguments_of_generics_goroutines"
+}
+
 @test "local_type_named_like_runtime_helper" {
     run_test "tests/local_type_named_like_runtime_helper"
 }
 
 @test "local_types_declared_after_uses" {
     run_test "tests/local_types_declared_after_uses"
+}
+
+@test "local_types_named_alike_in_generics" {
+    run_test "tests/local_types_named_alike_in_generics"
 }
 
 @test "local_var_multi_names" {
@@ -2966,6 +2998,10 @@ run_xfail_test() {
 
 @test "local_variable_copies_of_slices_maps_channels_goroutines" {
     run_test "tests/local_variable_copies_of_slices_maps_channels_goroutines"
+}
+
+@test "locals_spelled_like_functions" {
+    run_test "tests/locals_spelled_like_functions"
 }
 
 @test "logical_four_part_condition" {
@@ -4264,6 +4300,14 @@ run_xfail_test() {
     run_test "tests/pointer_field_handle_assignment"
 }
 
+@test "pointer_field_prints_through_its_method" {
+    run_test "tests/pointer_field_prints_through_its_method"
+}
+
+@test "pointer_field_prints_through_its_method_goroutines" {
+    run_test "tests/pointer_field_prints_through_its_method_goroutines"
+}
+
 @test "pointer_method_reads_receiver_again" {
     run_test "tests/pointer_method_reads_receiver_again"
 }
@@ -4278,6 +4322,22 @@ run_xfail_test() {
 
 @test "pointer_nil_rebinds" {
     run_test "tests/pointer_nil_rebinds"
+}
+
+@test "pointer_only_string_from_dependency" {
+    run_test "tests/pointer_only_string_from_dependency"
+}
+
+@test "pointer_only_string_from_dependency_goroutines" {
+    run_test "tests/pointer_only_string_from_dependency_goroutines"
+}
+
+@test "pointer_only_string_in_collections" {
+    run_test "tests/pointer_only_string_in_collections"
+}
+
+@test "pointer_only_string_in_collections_goroutines" {
+    run_test "tests/pointer_only_string_in_collections_goroutines"
 }
 
 @test "pointer_package_global" {
@@ -5388,6 +5448,10 @@ run_xfail_test() {
     run_test "tests/sort_func_pointer_slice"
 }
 
+@test "sort_local_structs_with_any_comparison" {
+    run_test "tests/sort_local_structs_with_any_comparison"
+}
+
 @test "sort_nil_slice" {
     run_test "tests/sort_nil_slice"
 }
@@ -6248,6 +6312,14 @@ run_xfail_test() {
     run_test "tests/url_parsing"
 }
 
+@test "value_prints_without_pointer_string" {
+    run_test "tests/value_prints_without_pointer_string"
+}
+
+@test "value_prints_without_pointer_string_goroutines" {
+    run_test "tests/value_prints_without_pointer_string_goroutines"
+}
+
 @test "values_basic" {
     run_test "tests/values_basic"
 }
@@ -6262,6 +6334,14 @@ run_xfail_test() {
 
 @test "variable_declarations" {
     run_test "tests/variable_declarations"
+}
+
+@test "variables_named_like_temporaries" {
+    run_test "tests/variables_named_like_temporaries"
+}
+
+@test "variables_named_like_temporaries_goroutines" {
+    run_test "tests/variables_named_like_temporaries_goroutines"
 }
 
 @test "variables_named_nil" {

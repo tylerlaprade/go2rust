@@ -16977,6 +16977,15 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 													TranspileExpression(out, callExpr)
 													continue
 												}
+												// w := g(v) with g's result of a
+												// function-local struct type: the
+												// struct itself goes in w's cell (#594).
+												if len(s.Lhs) == 1 && callReturnsBareStructAlias(callExpr) {
+													WriteWrapperPrefix(out)
+													TranspileExpression(out, callExpr)
+													WriteWrapperSuffix(out)
+													continue
+												}
 												// len()/cap() return bare primitives — register LHS as bare
 												if callIdent, ok := callExpr.Fun.(*ast.Ident); ok {
 													if callIdent.Name == "len" || callIdent.Name == "cap" {
@@ -17367,7 +17376,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									if vt := GetVarTable(); vt != nil {
 										vt.Register(name.Name, &VarInfo{
 											WrapLevel: WrapFull,
-											RustType:  GoTypeToRust(valueSpec.Type),
+											RustType:  localVarTypeToRust(valueSpec.Type),
 											Source:    SourceLocal,
 										})
 									}
@@ -17390,7 +17399,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								} else if elemRustType, ok := sliceElemPtrSliceCandidateForDecl(name); ok {
 									out.WriteString(sliceElemPtrSliceRustType(elemRustType))
 								} else {
-									out.WriteString(GoTypeToRust(valueSpec.Type))
+									out.WriteString(localVarTypeToRust(valueSpec.Type))
 								}
 							} else if valueSpec.Type == nil && !isSliceElemPtr && !isArrayElemPtr && !isGoPtr && len(valueSpec.Values) > i {
 								if rustType, ok := localMakeSliceTypeAnnotation(valueSpec.Values[i]); ok {
@@ -17448,12 +17457,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									registerCallResultSyntaxInfo(name, call)
 									if elemRustType, ok := sliceElemPtrSliceCandidateForDecl(name); ok && isBuiltinCallNamed(call, "make") {
 										writeSliceElemPtrSliceMake(out, call, elemRustType)
-									} else if valueSpec.Type == nil && callReturnsBareScalar(call) {
+									} else if valueSpec.Type == nil && callReturnsBareScalar(call) && !callReturnsBareStructAlias(call) {
 										registerBareShortDecl(name)
 										TranspileExpression(out, call)
-									} else if callReturnsBareScalar(call) {
+									} else if callReturnsBareScalar(call) || callReturnsBareStructAlias(call) {
 										// var x int = f(): the typed variable is a cell,
-										// which takes the scalar f returns bare.
+										// which takes the scalar f returns bare, as it
+										// takes a function-local struct (#594).
 										WriteWrapperPrefix(out)
 										TranspileExpression(out, call)
 										WriteWrapperSuffix(out)

@@ -2524,9 +2524,17 @@ impl Default for grade {
     }
 }
 
+impl grade {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
+
 impl Display for grade {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap())
     }
 }
 

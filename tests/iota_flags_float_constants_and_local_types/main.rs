@@ -1524,7 +1524,7 @@ pub fn apply(fs: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Op
     let mut fs = Rc::new(RefCell::new((*fs.borrow()).clone()));
     let fs_closure_clone = fs.clone(); return Rc::new(RefCell::new(Some(Rc::new(move |mut x: Rc<RefCell<Option<i64>>>| -> i64 {
         { let __range_holder = fs_closure_clone.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for f in __range_values.iter().cloned() {
-        { let new_val = { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)(x.clone()) }; *x.borrow_mut() = Some(new_val); };
+        { let new_val = { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) }; *x.borrow_mut() = Some(new_val); };
     } }
         return (*x.borrow().as_ref().unwrap());
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>)));

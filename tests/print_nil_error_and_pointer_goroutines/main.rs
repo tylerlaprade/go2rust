@@ -1211,9 +1211,17 @@ impl Default for Gauge {
     }
 }
 
+impl Gauge {
+    pub fn __go_pointer_text(&self) -> String {
+        let __text = (*self.string().lock().unwrap().as_ref().unwrap()).clone();
+        __text
+    }
+}
+
 impl std::fmt::Display for Gauge {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        let __go_fmt_0 = format!("{}", (*self.level.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
     }
 }
 
@@ -1382,15 +1390,15 @@ fn main() {
     println!("{}", format!("{}", { let __text = match { let __pointee = (*s.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     print!("{} {}\n", format!("{}", { let __text = match { let __pointee = (*s.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match { let __pointee = (*s.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut g = Arc::new(Mutex::new(Some(Gauge { level: Arc::new(Mutex::new(Some(3))), ..Default::default() })));
-    println!("{}", format!("{}", { let __text = match { let __pointee = (*g.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{}", format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", { let __text = match { let __pointee = (*g.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text })))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*g.lock().unwrap()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", { let __text = match { let __pointee = (*g.lock().unwrap()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text })))).lock().unwrap().as_ref().unwrap())));
     let mut b = Arc::new(Mutex::new(Some(Broken { why: Arc::new(Mutex::new(Some("z".to_string()))), ..Default::default() })));
     println!("{}", format!("{}", { let __text = match { let __pointee = (*b.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{} {} {} {}", format!("{}", "gauge:".to_string()), format!("{}", { let __text = match { let __pointee = (*g.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", "broken:".to_string()), format!("{}", { let __text = match { let __pointee = (*b.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {} {} {}", format!("{}", "gauge:".to_string()), format!("{}", { let __text = match { let __pointee = (*g.lock().unwrap()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }), format!("{}", "broken:".to_string()), format!("{}", { let __text = match { let __pointee = (*b.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut none: Arc<Mutex<Option<Status>>> = Arc::new(Mutex::new(None));
     println!("{}", format!("{}", { let __text = match { let __pointee = (*none.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut empty: Arc<Mutex<Option<Gauge>>> = Arc::new(Mutex::new(None));
-    println!("{}", format!("{}", { let __text = match { let __pointee = (*empty.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", { let __text = match { let __pointee = (*empty.lock().unwrap()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }));
 
         // A struct or a pointer that implements error can start an error
         // variable, and prints as the error it is.

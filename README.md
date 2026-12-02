@@ -423,6 +423,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Function-local scalar types that share a name with another type | ✅ |
 | └ Instantiated generic function type aliases | ✅ |
 | └ Generic functions and types, written once per instantiation | ✅ |
+| └ Generics, including `slices` functions, instantiated with a type declared in a function | ✅ |
 | └ Numeric conversions from literals and expressions | ✅ |
 | └ Numeric conversions from named integer values | ✅ |
 | └ Untyped constants assigned to byte-sized slots | ✅ |

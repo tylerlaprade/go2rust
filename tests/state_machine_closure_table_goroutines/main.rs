@@ -1796,7 +1796,7 @@ impl Stats {
 impl std::fmt::Display for Stats {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", format_map(&self.counts));
-        let __go_fmt_1 = format!("{}", { let __guard = self.last.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        let __go_fmt_1 = format!("{}", { match { let __pointee = (*self.last.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } });
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
@@ -1877,7 +1877,7 @@ let mut f = Arc::new(Mutex::new(GoFuncValue::go_func_value(&f)));;
             {
                 let __f: Arc<dyn Fn(Arc<Mutex<Option<State>>>) -> () + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
                 (__f)(
-                    prev.clone()
+                    Arc::new(Mutex::new(Some({ let __arg_holder = prev.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
                 )
             };;
         }

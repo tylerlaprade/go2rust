@@ -37,8 +37,10 @@ func main() {
 		`fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }`,
 		// A pointer to a struct without String() prints &{...}.
 		`Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }`,
-		// A pointer whose type has String() prints the pointee's Display, which calls it.
-		`Some(__v) => format!("{}", __v), None => "<nil>".to_string() }`,
+		// A pointer whose type has String() prints through it. Square's
+		// String has a pointer receiver, so that's __go_pointer_text, not
+		// Square's Display (#467).
+		`Some(__v) => __v.__go_pointer_text(), None => "<nil>".to_string() }`,
 		// Print sites ask the interface value to print itself.
 		`Some(__iface) => __iface.as_ref().__go_print(false)`,
 		`Some(__iface) => __iface.as_ref().__go_print(true)`,

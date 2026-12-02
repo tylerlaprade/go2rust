@@ -369,15 +369,20 @@ func fmtScanRuneScannerCalls(call *ast.CallExpr, reader ast.Expr) (*fmtScanReade
 		// lookup; ReadRune and UnreadRune are exported.
 		return nil, false
 	}
-	readCall := &ast.CallExpr{Fun: &ast.SelectorExpr{X: ast.NewIdent(ident.Name), Sel: ast.NewIdent("ReadRune")}, Lparen: call.Lparen, Rparen: call.Lparen}
-	unreadCall := &ast.CallExpr{Fun: &ast.SelectorExpr{X: ast.NewIdent(ident.Name), Sel: ast.NewIdent("UnreadRune")}, Lparen: call.Lparen, Rparen: call.Lparen}
+	// The calls are checked against the scope, which knows the reader by
+	// its Go name, and then written with the reader's spelling, which a
+	// variable named like a temporary changes (reserved_prefix_names.go).
+	readCall := &ast.CallExpr{Fun: &ast.SelectorExpr{X: ast.NewIdent(obj.Name()), Sel: ast.NewIdent("ReadRune")}, Lparen: call.Lparen, Rparen: call.Lparen}
+	unreadCall := &ast.CallExpr{Fun: &ast.SelectorExpr{X: ast.NewIdent(obj.Name()), Sel: ast.NewIdent("UnreadRune")}, Lparen: call.Lparen, Rparen: call.Lparen}
 	for _, c := range []*ast.CallExpr{readCall, unreadCall} {
 		if err := types.CheckExpr(token.NewFileSet(), typeInfo.pkg, call.Pos(), c, typeInfo.info); err != nil {
 			return nil, false
 		}
-		if typeInfo.info.Uses[c.Fun.(*ast.SelectorExpr).X.(*ast.Ident)] != obj {
+		x := c.Fun.(*ast.SelectorExpr).X.(*ast.Ident)
+		if typeInfo.info.Uses[x] != obj {
 			return nil, false
 		}
+		x.Name = ident.Name
 	}
 	// io.RuneScanner's methods exactly: ReadRune() (rune, int, error) and
 	// UnreadRune() error.

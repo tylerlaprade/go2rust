@@ -1,0 +1,9 @@
+[{Di 19} {Bo 25} {Ana 31} {Cy 31}]
+Cy at 3
+[DI BO ANA CY] 1 false
+main.person {Di 19}
+[{{1 1} {2 2} a} {{3 4} {0 0} b}]
+1 true
+main.person [{5 6} {2 2}] 2
+b
+[fig kiwi pear] 1

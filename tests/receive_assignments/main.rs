@@ -1637,7 +1637,7 @@ fn main() {
     println!("{} {}", format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&flags)));
 
         // A variable named like the temporaries keeps its value.
-    let mut __go_recv_value_1 = Arc::new(Mutex::new(Some("kept".to_string())));
+    let mut u__go_recv_value_1 = Arc::new(Mutex::new(Some("kept".to_string())));
     idx.send(2);
     {
     let __go_select_channel_0 = idx.clone();
@@ -1652,7 +1652,7 @@ fn main() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     }
-    println!("{} {}", format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_recv_value_1.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    println!("{} {}", format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__go_recv_value_1.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut fc = GoChannel::<Option<Arc<dyn Fn() -> Arc<Mutex<Option<String>>> + Send + Sync>>>::new_buffered(2 as usize);
     fc.send({ let __func_cell = Arc::new(Mutex::new(Some(Arc::new(move || -> Arc<Mutex<Option<String>>> {

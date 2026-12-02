@@ -1,0 +1,5 @@
+started
+{max}
+5
+[1 2]
+[{x0}] {p} {{inner}} map[k:{mv}]

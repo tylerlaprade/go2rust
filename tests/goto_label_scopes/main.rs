@@ -817,7 +817,7 @@ pub fn case_c(a: Rc<RefCell<Option<bool>>>, b: Rc<RefCell<Option<bool>>>, c: Rc<
 
 /// A label that is a Rust keyword, and a local whose name a flag would take.
 pub fn case_d(x: Rc<RefCell<Option<bool>>>) {
-    let mut __goto_reenter_a = Rc::new(RefCell::new(Some(7i64)));
+    let mut u__goto_reenter_a = Rc::new(RefCell::new(Some(7i64)));
     let mut n = Rc::new(RefCell::new(Some(0i64)));
     let mut __goto_reenter_match = false;
     'r#match: loop {
@@ -832,22 +832,22 @@ pub fn case_d(x: Rc<RefCell<Option<bool>>>) {
         if (*n.borrow().as_ref().unwrap()) < 3 {
         { __goto_reenter_match = true; continue 'r#match; }
     }
-        println!("{} {} {} {}", format!("{}", "D".to_string()), format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__goto_reenter_a.borrow().as_ref().unwrap()).clone(); __v }));
+        println!("{} {} {} {}", format!("{}", "D".to_string()), format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__goto_reenter_a.borrow().as_ref().unwrap()).clone(); __v }));
         break 'r#match;
     };
 }
 
 /// Two labels whose flag names would clash, with nested early loops.
 pub fn case_e(x: Rc<RefCell<Option<bool>>>) {
-    let mut __goto_reenter_a = Rc::new(RefCell::new(Some(1i64)));
+    let mut u__goto_reenter_a = Rc::new(RefCell::new(Some(1i64)));
     let (mut n, mut m) = (Rc::new(RefCell::new(Some(0i64))), Rc::new(RefCell::new(Some(0i64))));
     let mut __goto_reenter_a_ = false;
     'a_: loop {
-        let mut __goto_reenter_a__ = false;
+        let mut __goto_reenter_a = false;
         'a: loop {
             's1: {
                 's2: {
-                    if !__goto_reenter_a__ {
+                    if !__goto_reenter_a {
                         if !__goto_reenter_a_ {
                             if (*x.borrow().as_ref().unwrap()) {
         break 's1;
@@ -860,14 +860,14 @@ pub fn case_e(x: Rc<RefCell<Option<bool>>>) {
                     { let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
                 }
                 if (*n.borrow().as_ref().unwrap()) < 2 {
-        { __goto_reenter_a__ = true; continue 'a; }
+        { __goto_reenter_a = true; continue 'a; }
     }
                 { let mut guard = m.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
             }
             if (*m.borrow().as_ref().unwrap()) < 2 {
         { __goto_reenter_a_ = true; continue 'a_; }
     }
-            println!("{} {} {} {} {}", format!("{}", "E".to_string()), format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*m.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__goto_reenter_a.borrow().as_ref().unwrap()).clone(); __v }));
+            println!("{} {} {} {} {}", format!("{}", "E".to_string()), format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*m.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__goto_reenter_a.borrow().as_ref().unwrap()).clone(); __v }));
             break 'a;
         };
         break 'a_;

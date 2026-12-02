@@ -73,7 +73,10 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		return
 	}
 
-	if namedTypeHasGoStringMethod(structName) {
+	if namedTypeStringIsPointerOnly(structName) {
+		// Only *T prints through String: T prints its fields (#467).
+		writeGoPointerTextMethod(out, generics, rustStructName, structName)
+	} else if namedTypeHasGoStringMethod(structName) {
 		writeRustTraitImplHeader(out, generics, "std::fmt::Display", rustStructName)
 		out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
 		writeStringerDisplayBody(out, structName, "        ")
@@ -115,14 +118,21 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		nestedPointerSlice        bool
 		nestedPointerSliceWrapped bool
 		ptrSlice                  bool
-		ptrToSlice                bool
-		ptrToPtrSlice             bool
-		isPointer                 bool
-		goPtr                     bool
-		goPtrSlice                bool
-		goPtrArray                bool
-		interfaceSlice            bool
-		zeroLenArray              bool
+		// ptrSliceText is the function a ptrSlice field's elements print
+		// through, T::__go_pointer_text, or "" for their Display.
+		ptrSliceText  string
+		ptrToSlice    bool
+		ptrToPtrSlice bool
+		isPointer     bool
+		// pointerText prints the pointee of a pointer field whose type
+		// has String or Error, as fmt calls the method for a field too
+		// (#551); empty for any other field.
+		pointerText    string
+		goPtr          bool
+		goPtrSlice     bool
+		goPtrArray     bool
+		interfaceSlice bool
+		zeroLenArray   bool
 		// floatKind is 64 or 32 for a float64 or float32 field, which
 		// fmt prints as %v does, and 0 otherwise.
 		floatKind int
@@ -192,7 +202,29 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				_, goPtrSliceField := sliceElemPtrSliceFieldInfoForStructField(nil, structType, structName, name.Name)
 				_, goPtrArrayField := goPtrArrayFieldInfoForStructField(nil, structType, structName, name.Name)
 				hiddenShape, hiddenKind, methodsHidden := structDisplayFieldHidesMethods(name, field.Type)
+				// fmt calls no method on an unexported field: it can't
+				// reach the value, so a pointer there prints its address.
+				pointerText := ""
+				if typeInfo := GetTypeInfo(); isPointer && typeInfo != nil && ast.IsExported(name.Name) {
+					if ptr, ok := types.Unalias(typeInfo.GetType(field.Type)).(*types.Pointer); ok && (typeIsFmtStringer(ptr) || isConcreteGoErrorValue(ptr)) {
+						pointerText = pointeeTextExpr(ptr.Elem(), "__pointee")
+					}
+				}
+				// A slice or array of pointers whose type's String has a
+				// pointer receiver prints each through String, which the
+				// element's Display doesn't call (#467).
+				ptrSliceText := ""
+				if typeInfo := GetTypeInfo(); (ptrSlice || nestedSliceWrapped) && typeInfo != nil && ast.IsExported(name.Name) {
+					fieldType := typeInfo.GetType(field.Type)
+					if nestedSliceWrapped {
+						// [][]*T: the rows' elements.
+						fieldType = sequenceElemType(fieldType)
+					}
+					ptrSliceText = pointerOnlyStringSequenceTextFn(fieldType)
+				}
 				fields = append(fields, fieldEntry{
+					pointerText:               pointerText,
+					ptrSliceText:              ptrSliceText,
 					methodsHidden:             methodsHidden,
 					hiddenShape:               hiddenShape,
 					hiddenKind:                hiddenKind,
@@ -314,6 +346,13 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString(")")
 		} else if f.zeroLenArray {
 			out.WriteString("\"[]\"")
+		} else if f.nestedSliceWrapped && f.ptrSliceText != "" {
+			NeedFormatSliceWrappedStringer()
+			out.WriteString("format_nested_slice_wrapped_text(&self.")
+			out.WriteString(f.name)
+			out.WriteString(", ")
+			out.WriteString(f.ptrSliceText)
+			out.WriteString(")")
 		} else if f.nestedSliceWrapped {
 			NeedFormatNestedSliceWrapped()
 			out.WriteString("format_nested_slice_wrapped(&self.")
@@ -353,6 +392,13 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString("format_slice(&self.")
 			out.WriteString(f.name)
 			out.WriteString(")")
+		} else if f.ptrSlice && f.ptrSliceText != "" {
+			NeedFormatSliceWrappedStringer()
+			out.WriteString("format_slice_wrapped_text(&self.")
+			out.WriteString(f.name)
+			out.WriteString(", ")
+			out.WriteString(f.ptrSliceText)
+			out.WriteString(")")
 		} else if f.ptrSlice {
 			NeedFormatSlice()
 			out.WriteString("format_slice_wrapped(&self.")
@@ -368,6 +414,12 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString("format_slice_wrapped_stringer(&self.")
 			out.WriteString(f.name)
 			out.WriteString(")")
+		} else if f.isPointer && f.pointerText != "" {
+			// The pointee prints through its String or Error, from a copy
+			// taken with its cell's lock released (#551).
+			out.WriteString("{ ")
+			writeCopiedPointeeMatch(out, "self."+f.name, f.pointerText)
+			out.WriteString(" }")
 		} else if f.isPointer {
 			out.WriteString("{ let __guard = self.")
 			out.WriteString(f.name)
@@ -997,6 +1049,153 @@ func namedTypeGoStringMethodRequiresMutableReceiver(typeName string) bool {
 		}
 	}
 	return false
+}
+
+// namedTypeStringIsPointerOnly reports whether the String method of the
+// program's type typeName has a pointer receiver, so that only *T's method
+// set has it: fmt prints a T as its value and a *T through String (#467).
+// An error type prints through Error either way.
+func namedTypeStringIsPointerOnly(typeName string) bool {
+	if shadowedPackageTypeNames[typeName] > 0 || IsErrorImplType(typeName) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
+		return false
+	}
+	obj, ok := typeInfo.pkg.Scope().Lookup(typeName).(*types.TypeName)
+	if !ok {
+		return false
+	}
+	return !typeHasGoStringMethod(obj.Type()) && typeIsFmtStringer(types.NewPointer(obj.Type()))
+}
+
+// sequenceElemType is the element type of a slice or array type, or nil.
+func sequenceElemType(typ types.Type) types.Type {
+	if typ == nil {
+		return nil
+	}
+	switch seq := types.Unalias(typ).Underlying().(type) {
+	case *types.Slice:
+		return seq.Elem()
+	case *types.Array:
+		return seq.Elem()
+	}
+	return nil
+}
+
+// pointerOnlyStringSequenceTextFn returns T::__go_pointer_text for a slice
+// or array of *T whose String has a pointer receiver, and "" otherwise.
+func pointerOnlyStringSequenceTextFn(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	var elem types.Type
+	switch seq := types.Unalias(typ).Underlying().(type) {
+	case *types.Slice:
+		elem = seq.Elem()
+	case *types.Array:
+		elem = seq.Elem()
+	default:
+		return ""
+	}
+	ptr, ok := types.Unalias(elem).(*types.Pointer)
+	if !ok || isConcreteGoErrorValue(ptr) {
+		return ""
+	}
+	fn, ok := pointerOnlyStringTextFn(ptr)
+	if !ok {
+		return ""
+	}
+	return fn
+}
+
+// typeDefinitionPointerOnlyStringTextFn is pointerOnlyStringSequenceTextFn
+// for the slice or array type typeSpec defines.
+func typeDefinitionPointerOnlyStringTextFn(typeSpec *ast.TypeSpec) string {
+	typeInfo := GetTypeInfo()
+	if typeSpec == nil || typeSpec.Name == nil || typeInfo == nil || typeInfo.info == nil {
+		return ""
+	}
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return ""
+	}
+	return pointerOnlyStringSequenceTextFn(obj.Type())
+}
+
+// typeIsFmtStringer reports whether typ's method set has fmt.Stringer's
+// String, whose result is string itself: fmt prints a *T whose String
+// returns a defined string type, String() Label, as an address.
+func typeIsFmtStringer(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	selection := types.NewMethodSet(typ).Lookup(nil, "String")
+	if selection == nil {
+		return false
+	}
+	sig, ok := selection.Obj().Type().(*types.Signature)
+	return ok && sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Typ[types.String])
+}
+
+// typeStringIsPointerOnly is namedTypeStringIsPointerOnly for a go/types
+// type: of the package, or of another package translated from source,
+// whose translation gives the type the same __go_pointer_text.
+func typeStringIsPointerOnly(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	obj := named.Obj()
+	if obj.Parent() != obj.Pkg().Scope() {
+		return false
+	}
+	if obj.Pkg() == typeInfo.pkg {
+		return namedTypeStringIsPointerOnly(obj.Name())
+	}
+	if !anyFormatPackageIsTranslated(obj.Pkg()) {
+		return false
+	}
+	// An error type keeps printing through Error there, as
+	// IsErrorImplType has it for the package's own types.
+	if isConcreteGoErrorValue(types.NewPointer(named)) {
+		return false
+	}
+	return !typeHasGoStringMethod(named) && typeIsFmtStringer(types.NewPointer(named))
+}
+
+// writeGoPointerTextMethod writes __go_pointer_text, the text fmt prints
+// for a *T whose String has a pointer receiver, called on the pointee. T's
+// own Display prints its value (#467).
+func writeGoPointerTextMethod(out *strings.Builder, generics rustTypeGenerics, rustTypeName string, typeName string) {
+	writeRustInherentImplHeader(out, generics, rustTypeName)
+	out.WriteString("    pub fn __go_pointer_text(&self) -> String {\n")
+	if namedTypeGoStringMethodRequiresMutableReceiver(typeName) {
+		out.WriteString("        let mut __self = self.clone();\n")
+		out.WriteString("        let __text = (*__self.string()")
+	} else {
+		out.WriteString("        let __text = (*self.string()")
+	}
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap()).clone();\n")
+	out.WriteString("        __text\n")
+	out.WriteString("    }\n")
+	out.WriteString("}\n\n")
+}
+
+// pointeeTextExpr is the text fmt prints for the pointee value of a *T held
+// as value: through T's Display, which calls String, or through
+// __go_pointer_text when String has a pointer receiver.
+func pointeeTextExpr(elem types.Type, value string) string {
+	if typeStringIsPointerOnly(elem) {
+		return value + ".__go_pointer_text()"
+	}
+	return "format!(\"{}\", " + value + ")"
 }
 
 func writeStringerDisplayBody(out *strings.Builder, typeName string, indent string) {
@@ -7097,7 +7296,14 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			writeNamedArrayPartialEq(out, typeSpec, rustTypeName)
 
 			// Add Display implementation for displayable scalar type definitions
-			if IsStringerImplType(typeSpec.Name.Name) {
+			pointerOnlyString := namedTypeStringIsPointerOnly(typeSpec.Name.Name)
+			if pointerOnlyString {
+				// Only *T prints through String: T prints its value
+				// (#467).
+				out.WriteString("\n")
+				writeGoPointerTextMethod(out, rustTypeGenerics{}, rustTypeName, typeSpec.Name.Name)
+			}
+			if IsStringerImplType(typeSpec.Name.Name) && !pointerOnlyString {
 				TrackImport("Display")
 				TrackImport("Formatter")
 
@@ -7169,7 +7375,14 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			} else if arrayFormatter, ok := typeDefinitionArrayDisplayFormatter(typeSpec); ok {
 				TrackImport("Display")
 				TrackImport("Formatter")
-				if arrayFormatter == "format_slice_wrapped_stringer" {
+				// "type Items []*Item", where only *Item has String, prints
+				// each element through String, which Item's Display
+				// doesn't call (#467).
+				pointerText := ""
+				if arrayFormatter == "format_slice_wrapped" {
+					pointerText = typeDefinitionPointerOnlyStringTextFn(typeSpec)
+				}
+				if arrayFormatter == "format_slice_wrapped_stringer" || pointerText != "" {
 					NeedFormatSliceWrappedStringer()
 				} else if arrayFormatter == "format_nested_slice" {
 					NeedFormatNestedSlice()
@@ -7182,8 +7395,14 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(" {\n")
 				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
 				out.WriteString("        write!(f, \"{}\", ")
-				out.WriteString(arrayFormatter)
-				out.WriteString("(&self.0))\n")
+				if pointerText != "" {
+					out.WriteString("format_slice_wrapped_text(&self.0, ")
+					out.WriteString(pointerText)
+					out.WriteString("))\n")
+				} else {
+					out.WriteString(arrayFormatter)
+					out.WriteString("(&self.0))\n")
+				}
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
 			} else if typeDefinitionMapUnderlyingDisplayable(typeSpec) {
