@@ -5588,7 +5588,7 @@ func writeLocalInterfaceValueConversion(out *strings.Builder, arg ast.Expr, argI
 		out.WriteString(" { __v }); ")
 	} else {
 		out.WriteString(" { Box::new(")
-		if adapter, ok := assignableInterfaceAdapter(argIface, ifaceName); ok {
+		if adapter, ok := assignableInterfaceAdapterForUse(argIface, ifaceName); ok {
 			out.WriteString(adapter + "(__v)")
 		} else {
 			out.WriteString("__v")
@@ -8047,7 +8047,7 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 	suffix := traitMethodSuffix(wideName)
 	if supertrait {
 		out.WriteString("__narrow.__go_eq_" + suffix + "(__wide)")
-	} else if adapter, ok := assignableInterfaceAdapter(narrowName, wideName); ok {
+	} else if adapter, ok := assignableInterfaceAdapterForUse(narrowName, wideName); ok {
 		out.WriteString("__wide.__go_eq_" + suffix + "(&" + adapter + "((*__narrow).clone()) as " + rustLocalInterfaceParamBare(wideName) + ")")
 	} else {
 		out.WriteString("__wide.__go_eq_" + suffix + "(__narrow as " + rustLocalInterfaceParamBare(wideName) + ")")

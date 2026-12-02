@@ -3962,6 +3962,25 @@ func assignableInterfaceAdapter(source, target string) (string, bool) {
 	return traitObjectAdapterName(source, target), true
 }
 
+// assignableInterfaceAdapterForUse is assignableInterfaceAdapter's newtype
+// named from the module being written: the newtype is declared beside
+// source's trait, which can be in another module of the crate.
+func assignableInterfaceAdapterForUse(source, target string) (string, bool) {
+	name, ok := assignableInterfaceAdapter(source, target)
+	if !ok {
+		return "", false
+	}
+	ctx := GetTranspileContext()
+	if ctx == nil || ctx.Package == nil || ctx.CurrentModuleName == "" {
+		return name, true
+	}
+	moduleName := ctx.Package.TypeModuleNames[source]
+	if moduleName == "" || moduleName == ctx.CurrentModuleName {
+		return name, true
+	}
+	return "crate::" + moduleName + "::" + name, true
+}
+
 // traitObjectAdapterName names the newtype that holds a value of interface
 // source as a value of interface target, which source is assignable to.
 func traitObjectAdapterName(source, target string) string {
