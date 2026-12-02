@@ -2,8 +2,10 @@ package main
 
 import "fmt"
 
-// A method expression's arguments are evaluated before its receiver is
-// read, so an argument may change the receiver through a closure.
+// A method expression's receiver argument is read after its other
+// arguments' calls, so an argument may change the receiver through a
+// closure first. Go leaves this order unspecified; the fixture checks the
+// order gc uses, which the translation follows.
 
 type R struct{ n int }
 

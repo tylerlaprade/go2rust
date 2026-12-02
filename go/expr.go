@@ -19838,7 +19838,20 @@ func writeMethodValueExpressionBox(out *strings.Builder, sel *ast.SelectorExpr, 
 
 func writeMethodValueReceiverSnapshot(out *strings.Builder, expr ast.Expr) {
 	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
-		out.WriteString("self.clone()")
+		// The receiver as the method holds it now: its alias, once the
+		// method has assigned it.
+		name := currentReceiverRustName()
+		if typeInfo := GetTypeInfo(); typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(ident)) {
+			out.WriteString("{ let __func_value = ")
+			out.WriteString(name)
+			WriteBorrowMethod(out, false)
+			out.WriteString(".clone(); ")
+			writeCellAround(out, "__func_value")
+			out.WriteString(" }")
+			return
+		}
+		out.WriteString(name)
+		out.WriteString(".clone()")
 		return
 	}
 	// The methods of "type Op func(int) int" are implemented for its cell,
@@ -28568,6 +28581,25 @@ func writeBoundFuncCallWithExpandedMultiResultArg(out *strings.Builder, call *as
 
 func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, index int, expected types.Type) {
 	slotName := fmt.Sprintf("__multi_arg_%d", index)
+	// A result that is not an interface, passed for an interface{}
+	// parameter, is boxed, as any other argument would be.
+	if isEmptyInterfaceType(expected) {
+		if sig, ok := callSignatureFromTypeInfo(inner); ok && index < sig.Results().Len() && !types.IsInterface(sig.Results().At(index).Type()) {
+			WriteWrapperPrefix(out)
+			out.WriteString("Box::new(")
+			if callResultIsBareScalar(inner, index) {
+				out.WriteString(slotName)
+			} else {
+				out.WriteString("(*" + slotName)
+				WriteBorrowMethod(out, false)
+				out.WriteString(".as_ref().unwrap()).clone()")
+			}
+			out.WriteString(") as ")
+			out.WriteString(rustAnyTraitObject())
+			WriteWrapperSuffix(out)
+			return
+		}
+	}
 	if typeIsPredeclaredCopyScalar(expected) && callResultIsBareScalar(inner, index) {
 		WriteWrapperPrefix(out)
 		out.WriteString(slotName)

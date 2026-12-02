@@ -1956,6 +1956,10 @@ run_xfail_test() {
     run_test "tests/exec_look_path_success_goroutines"
 }
 
+@test "expanded_results_into_any_parameters" {
+    run_test "tests/expanded_results_into_any_parameters"
+}
+
 @test "expression_parser" {
     run_test "tests/expression_parser"
 }

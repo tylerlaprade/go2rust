@@ -325,6 +325,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 				if rewrittenInfo, rewrittenErr := NewTypeInfo(astFiles, fileSet); rewrittenErr == nil && rewrittenInfo != nil {
 					typeInfo = rewrittenInfo
 				} else {
+					reportMethodExpressionRewriteError(rewrittenErr)
 					undo()
 				}
 			}

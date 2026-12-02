@@ -6,6 +6,7 @@ macro_rules! vec {
 }
 use std::any::Any;
 use std::cell::{RefCell};
+use std::fmt::{Display};
 use std::rc::{Rc};
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
@@ -763,10 +764,49 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 pub type F = Rc<RefCell<Option<Rc<dyn Fn() -> i64>>>>;
 
+#[derive(Clone)]
+pub struct FAsrunner(pub F);
+
+impl std::fmt::Display for FAsrunner {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "<FAsrunner>")
+    }
+}
+
+impl runner for FAsrunner {
+    fn run(&self) -> i64 {
+        FMethods::run(&self.0)
+    }
+    fn __go_clone_box_runner(&self) -> Box<dyn runner> {
+        Box::new(self.clone())
+    }
+    fn __go_as_any(&self) -> &dyn std::any::Any {
+        &self.0
+    }
+    fn __go_eq_runner(&self, _other: &dyn runner) -> bool {
+        false
+    }
+}
+
+
+pub trait runner: std::fmt::Display + Any {
+    fn __go_clone_box_runner(&self) -> Box<dyn runner>;
+    fn __go_as_any(&self) -> &dyn Any;
+    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_eq_runner(&self, other: &dyn runner) -> bool;
+    fn run(&self) -> i64;
+}
+
+impl Clone for Box<dyn runner> {
+    fn clone(&self) -> Self {
+        runner::__go_clone_box_runner(self.as_ref())
+    }
+}
 
 pub trait FMethods {
     fn run(&self) -> i64;
     fn swap(&self, g: F) -> i64;
+    fn rebind(&self, g: F) -> Rc<RefCell<Option<Rc<dyn Fn() -> i64>>>>;
 }
 
 impl FMethods for F {
@@ -783,6 +823,24 @@ impl FMethods for F {
         { let __func_value = { let __func_value = (*g.borrow()).clone(); __func_value }; *__self.borrow_mut() = __func_value; };
         before * 10 + { let __f: Rc<dyn Fn() -> i64> = __self.borrow().as_ref().unwrap().clone(); (__f)() }
     }
+
+    /// Rebind takes a method value of the receiver it has just assigned.
+    fn rebind(&self, g: F) -> Rc<RefCell<Option<Rc<dyn Fn() -> i64>>>> {
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        { let __func_value = { let __func_value = (*g.borrow()).clone(); __func_value }; *__self.borrow_mut() = __func_value; };
+        Rc::new(RefCell::new(Some({ let mut __recv = { let __func_value = __self.borrow().clone(); Rc::new(RefCell::new(__func_value)) }; Rc::new(move || -> i64 { let mut __recv = __recv.clone(); __recv.run() }) as Rc<dyn Fn() -> i64> })))
+    }
+}
+
+/// pick returns f in an interface, parenthesized, and a closure that
+/// assigns f afterwards.
+pub fn pick(f: F) -> (Rc<RefCell<Option<Box<dyn runner>>>>, Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>) {
+    let mut f_closure_clone = f.clone(); return (Rc::new(RefCell::new(Some(Box::new(FAsrunner(Rc::new(RefCell::new({ let __func_value = (*f_closure_clone.borrow()).clone(); __func_value })))) as Box<dyn runner>))), Rc::new(RefCell::new(Some({ let mut f_closure_clone_closure_clone = f_closure_clone.clone(); Rc::new(move || {
+        let mut f_closure_clone_closure_clone = f_closure_clone_closure_clone.clone();
+        { let new_val = Rc::new(move || -> i64 {
+        0
+    }) as Rc<dyn Fn() -> i64>; *f_closure_clone_closure_clone.borrow_mut() = Some(new_val); };
+    }) as Rc<dyn Fn() -> ()> }))));
 }
 
 fn main() {
@@ -800,4 +858,9 @@ fn main() {
     let mut g = Rc::new(RefCell::new(GoFuncValue::go_func_value(&g)));
     let mut sw = Rc::new(RefCell::new(Some({ let mut __recv = { let __func_value = { let __func_value = (*f.borrow()).clone(); __func_value }; Rc::new(RefCell::new(__func_value)) }; Rc::new(move |__arg0: F| -> i64 { let mut __recv = __recv.clone(); __recv.swap(__arg0) }) as Rc<dyn Fn(F) -> i64> })));
     println!("{} {} {} {}", format!("{}", { let __f: Rc<dyn Fn(F) -> i64> = sw.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new({ let __func_value = (*g.borrow()).clone(); __func_value }))) }), format!("{}", { let __f: Rc<dyn Fn(F) -> i64> = sw.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new({ let __func_value = (*g.borrow()).clone(); __func_value }))) }), format!("{}", f.swap(Rc::new(RefCell::new({ let __func_value = (*g.borrow()).clone(); __func_value })))), format!("{}", { let __f: Rc<dyn Fn() -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)() }));
+    println!("{} {}", format!("{}", { let __f_holder = f.rebind(Rc::new(RefCell::new({ let __func_value = (*g.borrow()).clone(); __func_value }))); let __f: Rc<dyn Fn() -> i64> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() }), format!("{}", { let __f: Rc<dyn Fn() -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)() }));
+    let (mut r, mut reassign) = pick(Rc::new(RefCell::new({ let __func_value = (*f.borrow()).clone(); __func_value })));
+    let mut reassign = Rc::new(RefCell::new(GoFuncValue::go_func_value(&reassign)));
+    { let __f: Rc<dyn Fn() -> ()> = reassign.borrow().as_ref().unwrap().clone(); (__f)() };
+    println!("{}", format!("{}", (*r.borrow().as_ref().unwrap()).run()));
 }

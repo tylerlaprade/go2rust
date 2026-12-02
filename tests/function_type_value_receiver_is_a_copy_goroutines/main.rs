@@ -5,6 +5,7 @@ macro_rules! vec {
     ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
 use std::any::Any;
+use std::fmt::{Display};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -1134,10 +1135,49 @@ impl<T> Iterator for GoChannel<T> {
 
 pub type F = Arc<Mutex<Option<Arc<dyn Fn() -> i64 + Send + Sync>>>>;
 
+#[derive(Clone)]
+pub struct FAsrunner(pub F);
+
+impl std::fmt::Display for FAsrunner {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "<FAsrunner>")
+    }
+}
+
+impl runner for FAsrunner {
+    fn run(&self) -> i64 {
+        FMethods::run(&self.0)
+    }
+    fn __go_clone_box_runner(&self) -> Box<dyn runner + Send + Sync> {
+        Box::new(self.clone())
+    }
+    fn __go_as_any(&self) -> &dyn std::any::Any {
+        &self.0
+    }
+    fn __go_eq_runner(&self, _other: &(dyn runner + Send + Sync)) -> bool {
+        false
+    }
+}
+
+
+pub trait runner: std::fmt::Display + Any {
+    fn __go_clone_box_runner(&self) -> Box<dyn runner + Send + Sync>;
+    fn __go_as_any(&self) -> &dyn Any;
+    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_eq_runner(&self, other: &(dyn runner + Send + Sync)) -> bool;
+    fn run(&self) -> i64;
+}
+
+impl Clone for Box<dyn runner + Send + Sync> {
+    fn clone(&self) -> Self {
+        runner::__go_clone_box_runner(self.as_ref())
+    }
+}
 
 pub trait FMethods {
     fn run(&self) -> i64;
     fn swap(&self, g: F) -> i64;
+    fn rebind(&self, g: F) -> Arc<Mutex<Option<Arc<dyn Fn() -> i64 + Send + Sync>>>>;
 }
 
 impl FMethods for F {
@@ -1169,6 +1209,24 @@ impl FMethods for F {
             )
         }; __tmp_x + __tmp_y };
     }
+
+    /// Rebind takes a method value of the receiver it has just assigned.
+    fn rebind(&self, g: F) -> Arc<Mutex<Option<Arc<dyn Fn() -> i64 + Send + Sync>>>> {
+        let mut __self = { let __func_value = self.lock().unwrap().clone(); Arc::new(Mutex::new(__func_value)) };
+        { let __func_value = { let __func_value = (*g.lock().unwrap()).clone(); __func_value }; *__self.lock().unwrap() = __func_value; };
+        Arc::new(Mutex::new(Some({ let mut __recv = { let __func_value = __self.lock().unwrap().clone(); Arc::new(Mutex::new(__func_value)) }; Arc::new(move || -> i64 { let mut __recv = __recv.clone(); __recv.run() }) as Arc<dyn Fn() -> i64 + Send + Sync> })))
+    }
+}
+
+/// pick returns f in an interface, parenthesized, and a closure that
+/// assigns f afterwards.
+pub fn pick(f: F) -> (Arc<Mutex<Option<Box<dyn runner + Send + Sync>>>>, Arc<Mutex<Option<Arc<dyn Fn() -> () + Send + Sync>>>>) {
+    let mut f_closure_clone = f.clone(); return (Arc::new(Mutex::new(Some(Box::new(FAsrunner(Arc::new(Mutex::new({ let __func_value = (*f_closure_clone.lock().unwrap()).clone(); __func_value })))) as Box<dyn runner + Send + Sync>))), Arc::new(Mutex::new(Some({ let mut f_closure_clone_closure_clone = f_closure_clone.clone(); Arc::new(move || {
+        let mut f_closure_clone_closure_clone = f_closure_clone_closure_clone.clone();
+        { let new_val = Arc::new(move || -> i64 {
+        0
+    }) as Arc<dyn Fn() -> i64 + Send + Sync>; *f_closure_clone_closure_clone.lock().unwrap() = Some(new_val); };
+    }) as Arc<dyn Fn() -> () + Send + Sync> }))));
 }
 
 fn main() {
@@ -1224,4 +1282,19 @@ fn main() {
 
         )
     }));
+    println!("{} {}", format!("{}", { let __f_holder = f.rebind(Arc::new(Mutex::new({ let __func_value = (*g.lock().unwrap()).clone(); __func_value }))); let __f: Arc<dyn Fn() -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }), format!("{}", {
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    }));
+    let (mut r, mut reassign) = pick(Arc::new(Mutex::new({ let __func_value = (*f.lock().unwrap()).clone(); __func_value })));
+    let mut reassign = Arc::new(Mutex::new(GoFuncValue::go_func_value(&reassign)));
+    {
+        let __f: Arc<dyn Fn() -> () + Send + Sync> = reassign.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    };
+    println!("{}", format!("{}", (*r.lock().unwrap().as_ref().unwrap()).run()));
 }

@@ -20,6 +20,20 @@ func (f F) Swap(g F) int {
 	return before*10 + f()
 }
 
+// Rebind takes a method value of the receiver it has just assigned.
+func (f F) Rebind(g F) func() int {
+	f = g
+	return f.Run
+}
+
+type runner interface{ Run() int }
+
+// pick returns f in an interface, parenthesized, and a closure that
+// assigns f afterwards.
+func pick(f F) (runner, func()) {
+	return (f), func() { f = func() int { return 0 } }
+}
+
 func main() {
 	// A goroutine makes every variable a locked one.
 	done := make(chan string, 1)
@@ -33,4 +47,8 @@ func main() {
 	g := F(func() int { return 7 })
 	sw := f.Swap
 	fmt.Println(sw(g), sw(g), f.Swap(g), f())
+	fmt.Println(f.Rebind(g)(), f())
+	r, reassign := pick(f)
+	reassign()
+	fmt.Println(r.Run())
 }

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
+	"os"
 )
 
 // A method expression called directly, R.Times(r, 3) or (*R).Add(&r, 5),
@@ -16,8 +18,12 @@ import (
 //
 // A call is left as it is, for the method expression's function to be
 // called, when its receiver argument's type is not exactly the receiver
-// type, as fmt.Stringer.String(n) for an n of another interface type, or
-// when one call's results are its arguments, R.Times(pair()).
+// type, as fmt.Stringer.String(n) for an n of another interface type; when
+// one call's results are its arguments, R.Times(pair()); when it is the
+// call of a defer or go statement, whose receiver Go reads when the call
+// runs, defer (*R).Show(p); and when the method's type is another
+// package's, time.Time.IsZero(t), whose package the rewrite could leave
+// unused.
 
 // rewriteMainMethodExpressionCalls rewrites the main package's direct
 // method-expression calls and type-checks the package again. If the
@@ -37,6 +43,7 @@ func (pl *PackageLoader) rewriteMainMethodExpressionCalls() {
 	}
 	ti, err := NewTypeInfoWithImporter(pkg.PkgPath, pkg.Syntax, fileSet, pl.projectImporter())
 	if err != nil || ti == nil {
+		reportMethodExpressionRewriteError(err)
 		undo()
 		return
 	}
@@ -55,9 +62,19 @@ func rewriteMethodExpressionCalls(info *types.Info, files []*ast.File) (func(), 
 	}
 	var done []rewrite
 	for _, file := range files {
+		deferred := map[*ast.CallExpr]bool{}
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch s := n.(type) {
+			case *ast.DeferStmt:
+				deferred[s.Call] = true
+			case *ast.GoStmt:
+				deferred[s.Call] = true
+			}
+			return true
+		})
 		ast.Inspect(file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
-			if !ok {
+			if !ok || deferred[call] {
 				return true
 			}
 			if fun, args, ok := methodExpressionCallAsMethodCall(info, call); ok {
@@ -89,6 +106,13 @@ func methodExpressionCallAsMethodCall(info *types.Info, call *ast.CallExpr) (ast
 	}
 	selection := info.Selections[sel]
 	if selection == nil || selection.Kind() != types.MethodExpr {
+		return nil, nil, false
+	}
+	typeOperand := unwrapParens(sel.X)
+	if star, ok := typeOperand.(*ast.StarExpr); ok {
+		typeOperand = unwrapParens(star.X)
+	}
+	if _, qualified := typeOperand.(*ast.SelectorExpr); qualified {
 		return nil, nil, false
 	}
 	sig, ok := selection.Type().(*types.Signature)
@@ -143,4 +167,12 @@ func argumentCallsOrReceives(info *types.Info, arg ast.Expr) bool {
 		return !found
 	})
 	return found
+}
+
+// reportMethodExpressionRewriteError says why the rewritten package did not
+// type-check, so the method expressions are left as they were.
+func reportMethodExpressionRewriteError(err error) {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: method expression calls kept as written; the rewrite did not type-check: %v\n", err)
+	}
 }
