@@ -776,6 +776,10 @@ run_xfail_test() {
     run_test "tests/anon_interface_type_switch"
 }
 
+@test "anonymous_interface_types" {
+    run_test "tests/anonymous_interface_types"
+}
+
 @test "anonymous_struct_embedded_global" {
     run_test "tests/anonymous_struct_embedded_global"
 }

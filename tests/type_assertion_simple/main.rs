@@ -763,6 +763,7 @@ pub trait hasName: std::fmt::Display + Any {
     fn __go_clone_box_has_name(&self) -> Box<dyn hasName>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_adapted(&self) -> Option<&dyn Any> { None }
     fn __go_eq_has_name(&self, other: &dyn hasName) -> bool;
     fn name(&self) -> Rc<RefCell<Option<String>>>;
 }
@@ -770,6 +771,47 @@ pub trait hasName: std::fmt::Display + Any {
 impl Clone for Box<dyn hasName> {
     fn clone(&self) -> Self {
         hasName::__go_clone_box_has_name(self.as_ref())
+    }
+}
+
+#[derive(Clone)]
+pub struct hasNameAsAnonymousInterface1(pub Box<dyn hasName>);
+
+impl std::fmt::Display for hasNameAsAnonymousInterface1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl AnonymousInterface1 for hasNameAsAnonymousInterface1 {
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1> {
+        Box::new((*self).clone()) as Box<dyn AnonymousInterface1>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        (*self.0).__go_as_any()
+    }
+    fn __go_adapted(&self) -> Option<&dyn Any> {
+        Some(&self.0)
+    }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool {
+        if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn hasName>>()) {
+            return (*self.0).__go_eq_has_name(__other.as_ref());
+        }
+        if AnonymousInterface1::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
+            return false;
+        }
+        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
+        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);
+        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {
+            panic!("interface equality between values adapted to AnonymousInterface1 from two other interfaces");
+        }
+        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));
+        let __eq = other.__go_eq_anonymous_interface1(self);
+        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
+        __eq
+    }
+    fn name(&self) -> Rc<RefCell<Option<String>>> {
+        (*self.0).name()
     }
 }
 
@@ -800,10 +842,112 @@ impl hasName for Box<dyn hasNameAndString> {
     }
 }
 
+#[derive(Clone)]
+pub struct hasNameAndStringAsAnonymousInterface1(pub Box<dyn hasNameAndString>);
+
+impl std::fmt::Display for hasNameAndStringAsAnonymousInterface1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl AnonymousInterface1 for hasNameAndStringAsAnonymousInterface1 {
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1> {
+        Box::new((*self).clone()) as Box<dyn AnonymousInterface1>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        (*self.0).__go_as_any()
+    }
+    fn __go_adapted(&self) -> Option<&dyn Any> {
+        Some(&self.0)
+    }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool {
+        if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn hasNameAndString>>()) {
+            return (*self.0).__go_eq_has_name_and_string(__other.as_ref());
+        }
+        if AnonymousInterface1::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
+            return false;
+        }
+        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
+        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);
+        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {
+            panic!("interface equality between values adapted to AnonymousInterface1 from two other interfaces");
+        }
+        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));
+        let __eq = other.__go_eq_anonymous_interface1(self);
+        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
+        __eq
+    }
+    fn name(&self) -> Rc<RefCell<Option<String>>> {
+        (*self.0).name()
+    }
+}
+
+pub trait AnonymousInterface1: std::fmt::Display + Any {
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1>;
+    fn __go_as_any(&self) -> &dyn Any;
+    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_adapted(&self) -> Option<&dyn Any> { None }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool;
+    fn name(&self) -> Rc<RefCell<Option<String>>>;
+}
+
+impl Clone for Box<dyn AnonymousInterface1> {
+    fn clone(&self) -> Self {
+        AnonymousInterface1::__go_clone_box_anonymous_interface1(self.as_ref())
+    }
+}
+
+#[derive(Clone)]
+pub struct AnonymousInterface1AshasName(pub Box<dyn AnonymousInterface1>);
+
+impl std::fmt::Display for AnonymousInterface1AshasName {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl hasName for AnonymousInterface1AshasName {
+    fn __go_clone_box_has_name(&self) -> Box<dyn hasName> {
+        Box::new((*self).clone()) as Box<dyn hasName>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        (*self.0).__go_as_any()
+    }
+    fn __go_adapted(&self) -> Option<&dyn Any> {
+        Some(&self.0)
+    }
+    fn __go_eq_has_name(&self, other: &dyn hasName) -> bool {
+        if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn AnonymousInterface1>>()) {
+            return (*self.0).__go_eq_anonymous_interface1(__other.as_ref());
+        }
+        if hasName::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
+            return false;
+        }
+        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
+        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);
+        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {
+            panic!("interface equality between values adapted to hasName from two other interfaces");
+        }
+        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));
+        let __eq = other.__go_eq_has_name(self);
+        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
+        __eq
+    }
+    fn name(&self) -> Rc<RefCell<Option<String>>> {
+        (*self.0).name()
+    }
+}
+
 pub fn asserted_anonymous_interface(v: Rc<RefCell<Option<Box<dyn hasNameAndString>>>>) -> bool {
     let (_, mut ok) = ({
-        let __asserted = v.clone();
-        (__asserted.clone(), true)
+        let val = v.clone();
+        let guard = val.borrow();
+        if let Some(ref any_val) = *guard {
+            (Rc::new(RefCell::new(None::<Box<dyn AnonymousInterface1>>)), false)
+        } else {
+            (Rc::new(RefCell::new(None::<Box<dyn AnonymousInterface1>>)), false)
+        }
     });
     ok
 }

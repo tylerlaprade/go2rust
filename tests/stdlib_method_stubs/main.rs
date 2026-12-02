@@ -818,6 +818,39 @@ impl Ord for types_Type {
 }
 
 
+pub trait AnonymousInterface1: std::fmt::Display + Any {
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1>;
+    fn __go_as_any(&self) -> &dyn Any;
+    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool;
+    fn rhs(&self) -> Rc<RefCell<Option<types_Type>>>;
+}
+
+impl Clone for Box<dyn AnonymousInterface1> {
+    fn clone(&self) -> Self {
+        AnonymousInterface1::__go_clone_box_anonymous_interface1(self.as_ref())
+    }
+}
+
+impl AnonymousInterface1 for types_Alias {
+    fn rhs(&self) -> Rc<RefCell<Option<types_Type>>> {
+        <types_Alias>::rhs(self)
+    }
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1> {
+        Box::new(self.clone()) as Box<dyn AnonymousInterface1>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        self
+    }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool {
+        if let Some(_other) = other.__go_as_any().downcast_ref::<types_Alias>() {
+            false
+        } else {
+            false
+        }
+    }
+}
+
 fn main() {
     go_install_panic_exit();
     let mut alias: Rc<RefCell<Option<types_Alias>>> = Rc::new(RefCell::new(None));
@@ -830,50 +863,17 @@ fn main() {
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<types_Alias>() {
-                (Rc::new(RefCell::new(Some(Box::new(typed_val.clone()) as Box<dyn GoAnonymousInterface1>))), true)
+                (Rc::new(RefCell::new(Some(Box::new(typed_val.clone()) as Box<dyn AnonymousInterface1>))), true)
             } else {
-                (Rc::new(RefCell::new(None::<Box<dyn GoAnonymousInterface1>>)), false)
+                (Rc::new(RefCell::new(None::<Box<dyn AnonymousInterface1>>)), false)
             }
         } else {
-            (Rc::new(RefCell::new(None::<Box<dyn GoAnonymousInterface1>>)), false)
+            (Rc::new(RefCell::new(None::<Box<dyn AnonymousInterface1>>)), false)
         }
     });
         if ok {
-        println!("{}", format!("{}", format!("{}", (*((*withRhs.borrow().as_ref().unwrap()).rhs()).borrow().as_ref().unwrap()))));
+        println!("{}", format!("{}", format!("{}", (*({ let __recv = withRhs.clone(); let __recv_ptr: *mut Box<dyn AnonymousInterface1> = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Box<dyn AnonymousInterface1> }; let __result = unsafe { &mut *__recv_ptr }.rhs(); __result }).borrow().as_ref().unwrap()))));
     }
     }
     println!("{}", format!("{}", "ok".to_string()));
-}
-
-pub trait GoAnonymousInterface1: std::fmt::Display + Any {
-    fn __go_clone_box_go_anonymous_interface1(&self) -> Box<dyn GoAnonymousInterface1>;
-    fn __go_as_any(&self) -> &dyn Any;
-    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
-    fn __go_eq_go_anonymous_interface1(&self, other: &dyn GoAnonymousInterface1) -> bool;
-    fn rhs(&self) -> Rc<RefCell<Option<types_Type>>>;
-}
-
-impl Clone for Box<dyn GoAnonymousInterface1> {
-    fn clone(&self) -> Self {
-        GoAnonymousInterface1::__go_clone_box_go_anonymous_interface1(self.as_ref())
-    }
-}
-
-impl GoAnonymousInterface1 for types_Alias {
-    fn rhs(&self) -> Rc<RefCell<Option<types_Type>>> {
-        types_Alias::rhs(self)
-    }
-    fn __go_clone_box_go_anonymous_interface1(&self) -> Box<dyn GoAnonymousInterface1> {
-        Box::new(self.clone()) as Box<dyn GoAnonymousInterface1>
-    }
-    fn __go_as_any(&self) -> &dyn Any {
-        self
-    }
-    fn __go_eq_go_anonymous_interface1(&self, other: &dyn GoAnonymousInterface1) -> bool {
-        if let Some(__other) = other.__go_as_any().downcast_ref::<types_Alias>() {
-            false
-        } else {
-            false
-        }
-    }
 }

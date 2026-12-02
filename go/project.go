@@ -361,6 +361,18 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 				}
 			}
 		}
+		// interface{ M() } is written as a declared interface
+		// (anonymous_interfaces.go), as the package loader writes it.
+		if err == nil && typeInfo != nil {
+			if undo, ok := nameAnonymousInterfaces(typeInfo.info, astFiles); ok {
+				if rewrittenInfo, rewrittenErr := NewTypeInfo(astFiles, fileSet); rewrittenErr == nil && rewrittenInfo != nil {
+					typeInfo = rewrittenInfo
+				} else {
+					reportAnonymousInterfaceRewriteError(rewrittenErr)
+					undo()
+				}
+			}
+		}
 		// Each %#v is written by a helper in Go.
 		if err == nil && typeInfo != nil {
 			if rewritten, rewrittenInfo, ok := rewriteGoSyntaxVerbs("", astFiles, fileSet, typeInfo.info, typeInfo.pkg, nil); ok {

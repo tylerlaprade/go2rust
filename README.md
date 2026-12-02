@@ -287,11 +287,13 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Interface values holding a struct type declared in a function compare | ✅ |
 | └ Pointers to numbers, strings, bools and named collections held in interfaces print as fmt prints them | ✅ |
 | └ Values of an interface and of one it is assignable to compare (`Outer == Inner`) | ✅ |
+| └ Values of interfaces with the same methods, neither embedding the other, convert, compare and call their methods | ✅ |
 | └ Typed constants passed to local interface parameters | ✅ |
 | └ Variadic `any` arguments | ✅ |
 | └ Interface implementations | ✅ |
 | └ Type assertions | ✅ |
 | └ Anonymous method-set interface assertions with multiple concrete implementors | ✅ |
+| └ Interface literals with methods as types: `chan interface{ m() }`, variables, fields, parameters, results, elements | ✅ |
 | └ `any(x)` conversions feeding type assertions | ✅ |
 | └ Static `any(x).(interface{...})` assertions when TypeInfo proves implementation | ✅ |
 | └ Stdlib concrete pointer literals and values returned as stdlib interface types | ✅ |

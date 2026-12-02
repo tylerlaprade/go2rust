@@ -383,6 +383,39 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     __value.to_string()
 }
 
+pub trait AnonymousInterface1: std::fmt::Display + Any {
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1 + Send + Sync>;
+    fn __go_as_any(&self) -> &dyn Any;
+    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_eq_anonymous_interface1(&self, other: &(dyn AnonymousInterface1 + Send + Sync)) -> bool;
+    fn string(&self) -> Arc<GoCell<Option<String>>>;
+}
+
+impl Clone for Box<dyn AnonymousInterface1 + Send + Sync> {
+    fn clone(&self) -> Self {
+        AnonymousInterface1::__go_clone_box_anonymous_interface1(self.as_ref())
+    }
+}
+
+impl AnonymousInterface1 for example_com_deptypesanygo_dep::r#mod::named {
+    fn string(&self) -> Arc<GoCell<Option<String>>> {
+        <example_com_deptypesanygo_dep::r#mod::named>::string(self)
+    }
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1 + Send + Sync> {
+        Box::new(self.clone()) as Box<dyn AnonymousInterface1 + Send + Sync>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        self
+    }
+    fn __go_eq_anonymous_interface1(&self, other: &(dyn AnonymousInterface1 + Send + Sync)) -> bool {
+        if let Some(_other) = other.__go_as_any().downcast_ref::<example_com_deptypesanygo_dep::r#mod::named>() {
+            false
+        } else {
+            false
+        }
+    }
+}
+
 pub fn show(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) {
     print!("{} {}\n", format!("{}", { let __text = match v.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __type_name = match v.lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }));
 }
@@ -420,51 +453,18 @@ fn main() {
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<example_com_deptypesanygo_dep::r#mod::named>() {
-                (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn GoAnonymousInterface1 + Send + Sync>))), true)
+                (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn AnonymousInterface1 + Send + Sync>))), true)
             } else {
-                (Arc::new(GoCell::new(None::<Box<dyn GoAnonymousInterface1 + Send + Sync>>)), false)
+                (Arc::new(GoCell::new(None::<Box<dyn AnonymousInterface1 + Send + Sync>>)), false)
             }
         } else {
-            (Arc::new(GoCell::new(None::<Box<dyn GoAnonymousInterface1 + Send + Sync>>)), false)
+            (Arc::new(GoCell::new(None::<Box<dyn AnonymousInterface1 + Send + Sync>>)), false)
         }
     });;
         if ok {
-            println!("{} {}", format!("{}", "stringer?".to_string()), format!("{}", (*(*t.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())));;
+            println!("{} {}", format!("{}", "stringer?".to_string()), format!("{}", (*{ let __recv = (*t.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())));;
         } else {
             println!("{}", format!("{}", "tally has no String".to_string()));;
-        }
-    }
-}
-
-pub trait GoAnonymousInterface1: std::fmt::Display + Any {
-    fn __go_clone_box_go_anonymous_interface1(&self) -> Box<dyn GoAnonymousInterface1 + Send + Sync>;
-    fn __go_as_any(&self) -> &dyn Any;
-    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
-    fn __go_eq_go_anonymous_interface1(&self, other: &(dyn GoAnonymousInterface1 + Send + Sync)) -> bool;
-    fn string(&self) -> Arc<GoCell<Option<String>>>;
-}
-
-impl Clone for Box<dyn GoAnonymousInterface1 + Send + Sync> {
-    fn clone(&self) -> Self {
-        GoAnonymousInterface1::__go_clone_box_go_anonymous_interface1(self.as_ref())
-    }
-}
-
-impl GoAnonymousInterface1 for example_com_deptypesanygo_dep::r#mod::named {
-    fn string(&self) -> Arc<GoCell<Option<String>>> {
-        example_com_deptypesanygo_dep::r#mod::named::string(self)
-    }
-    fn __go_clone_box_go_anonymous_interface1(&self) -> Box<dyn GoAnonymousInterface1 + Send + Sync> {
-        Box::new(self.clone()) as Box<dyn GoAnonymousInterface1 + Send + Sync>
-    }
-    fn __go_as_any(&self) -> &dyn Any {
-        self
-    }
-    fn __go_eq_go_anonymous_interface1(&self, other: &(dyn GoAnonymousInterface1 + Send + Sync)) -> bool {
-        if let Some(__other) = other.__go_as_any().downcast_ref::<example_com_deptypesanygo_dep::r#mod::named>() {
-            false
-        } else {
-            false
         }
     }
 }

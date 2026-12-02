@@ -743,7 +743,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 /// to Box<dyn Any> and goTypeToRustBase emits the literal "Unknown" placeholder
 /// (E0277 trait-bound + E0282 inference). These are soft fallbacks that should
 /// lower to a real structural trait check. Root cause: go/types.go.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct wrapped {
     pub msg: Rc<RefCell<Option<String>>>,
 }
@@ -774,6 +774,20 @@ impl std::fmt::Display for wrapped {
 }
 
 
+pub trait AnonymousInterface1: std::fmt::Display + Any {
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1>;
+    fn __go_as_any(&self) -> &dyn Any;
+    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool;
+    fn unwrap(&self) -> Rc<RefCell<Option<Rc<dyn StdError>>>>;
+}
+
+impl Clone for Box<dyn AnonymousInterface1> {
+    fn clone(&self) -> Self {
+        AnonymousInterface1::__go_clone_box_anonymous_interface1(self.as_ref())
+    }
+}
+
 impl wrapped {
     pub fn error(&self) -> Rc<RefCell<Option<String>>> {
         return Rc::new(RefCell::new(Some({ let __selector_holder = self.msg.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
@@ -786,6 +800,58 @@ impl wrapped {
 
 impl StdError for wrapped {}
 
+
+impl AnonymousInterface1 for wrapped {
+    fn unwrap(&self) -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
+        wrapped::unwrap(self)
+    }
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1> {
+        Box::new(self.clone()) as Box<dyn AnonymousInterface1>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        self
+    }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool {
+        if let Some(__other) = other.__go_as_any().downcast_ref::<wrapped>() {
+            self == __other
+        } else {
+            false
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct wrappedPtr(pub Rc<RefCell<Option<wrapped>>>);
+
+impl std::fmt::Display for wrappedPtr {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __guard = self.0.borrow();
+        match __guard.as_ref() { Some(__v) => write!(f, "{:p}", __v as *const _), None => write!(f, "<nil>") }
+    }
+}
+
+impl AnonymousInterface1 for wrappedPtr {
+    fn unwrap(&self) -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
+        __go_nil_recv_wrapped_unwrap(self.0.clone())
+    }
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1> {
+        Box::new(self.clone()) as Box<dyn AnonymousInterface1>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        self
+    }
+    fn __go_print(&self, plus: bool) -> String {
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() }
+    }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool {
+        if let Some(__other) = other.__go_as_any().downcast_ref::<wrappedPtr>() {
+            Rc::ptr_eq(&self.0, &__other.0)
+        } else {
+            false
+        }
+    }
+}
 
 pub fn describe(err: Rc<RefCell<Option<Rc<dyn StdError>>>>) -> Rc<RefCell<Option<String>>> {
     {

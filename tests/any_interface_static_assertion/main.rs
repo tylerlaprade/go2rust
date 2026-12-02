@@ -737,7 +737,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct person {
     pub name: Rc<RefCell<Option<String>>>,
 }
@@ -769,9 +769,77 @@ impl std::fmt::Display for person {
 }
 
 
+pub trait AnonymousInterface1: std::fmt::Display + Any {
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1>;
+    fn __go_as_any(&self) -> &dyn Any;
+    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool;
+    fn name(&self) -> Rc<RefCell<Option<String>>>;
+}
+
+impl Clone for Box<dyn AnonymousInterface1> {
+    fn clone(&self) -> Self {
+        AnonymousInterface1::__go_clone_box_anonymous_interface1(self.as_ref())
+    }
+}
+
 impl person {
     pub fn name(&self) -> Rc<RefCell<Option<String>>> {
         return Rc::new(RefCell::new(Some({ let __selector_holder = self.name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
+    }
+}
+
+impl AnonymousInterface1 for person {
+    fn name(&self) -> Rc<RefCell<Option<String>>> {
+        person::name(self)
+    }
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1> {
+        Box::new(self.clone()) as Box<dyn AnonymousInterface1>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        self
+    }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool {
+        if let Some(__other) = other.__go_as_any().downcast_ref::<person>() {
+            self == __other
+        } else {
+            false
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct personPtr(pub Rc<RefCell<Option<person>>>);
+
+impl std::fmt::Display for personPtr {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __guard = self.0.borrow();
+        match __guard.as_ref() { Some(__v) => write!(f, "{:p}", __v as *const _), None => write!(f, "<nil>") }
+    }
+}
+
+impl AnonymousInterface1 for personPtr {
+    fn name(&self) -> Rc<RefCell<Option<String>>> {
+        let __recv_ptr: *const person = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const person };
+        let __recv = unsafe { &*__recv_ptr };
+        person::name(__recv)
+    }
+    fn __go_clone_box_anonymous_interface1(&self) -> Box<dyn AnonymousInterface1> {
+        Box::new(self.clone()) as Box<dyn AnonymousInterface1>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        self
+    }
+    fn __go_print(&self, plus: bool) -> String {
+        let __pointee = (*self.0.borrow()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+    }
+    fn __go_eq_anonymous_interface1(&self, other: &dyn AnonymousInterface1) -> bool {
+        if let Some(__other) = other.__go_as_any().downcast_ref::<personPtr>() {
+            Rc::ptr_eq(&self.0, &__other.0)
+        } else {
+            false
+        }
     }
 }
 
@@ -781,16 +849,16 @@ pub fn asserted_name(p: Rc<RefCell<Option<person>>>) -> Rc<RefCell<Option<String
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<person>() {
-                (Rc::new(RefCell::new(Some(Box::new(typed_val.clone()) as Box<dyn GoAnonymousInterface1>))), true)
+                (Rc::new(RefCell::new(Some(Box::new(typed_val.clone()) as Box<dyn AnonymousInterface1>))), true)
             } else {
-                (Rc::new(RefCell::new(None::<Box<dyn GoAnonymousInterface1>>)), false)
+                (Rc::new(RefCell::new(None::<Box<dyn AnonymousInterface1>>)), false)
             }
         } else {
-            (Rc::new(RefCell::new(None::<Box<dyn GoAnonymousInterface1>>)), false)
+            (Rc::new(RefCell::new(None::<Box<dyn AnonymousInterface1>>)), false)
         }
     });
     if ok {
-        return (*named.borrow().as_ref().unwrap()).name();
+        return { let __recv = (*named.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result };
     }
     Rc::new(RefCell::new(Some("missing".to_string())))
 }
@@ -798,37 +866,4 @@ pub fn asserted_name(p: Rc<RefCell<Option<person>>>) -> Rc<RefCell<Option<String
 fn main() {
     go_install_panic_exit();
     println!("{}", format!("{}", (*asserted_name(Rc::new(RefCell::new(Some(person { name: Rc::new(RefCell::new(Some("Ada".to_string()))), ..Default::default() })))).borrow().as_ref().unwrap())));
-}
-
-pub trait GoAnonymousInterface1: std::fmt::Display + Any {
-    fn __go_clone_box_go_anonymous_interface1(&self) -> Box<dyn GoAnonymousInterface1>;
-    fn __go_as_any(&self) -> &dyn Any;
-    fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
-    fn __go_eq_go_anonymous_interface1(&self, other: &dyn GoAnonymousInterface1) -> bool;
-    fn name(&self) -> Rc<RefCell<Option<String>>>;
-}
-
-impl Clone for Box<dyn GoAnonymousInterface1> {
-    fn clone(&self) -> Self {
-        GoAnonymousInterface1::__go_clone_box_go_anonymous_interface1(self.as_ref())
-    }
-}
-
-impl GoAnonymousInterface1 for person {
-    fn name(&self) -> Rc<RefCell<Option<String>>> {
-        person::name(self)
-    }
-    fn __go_clone_box_go_anonymous_interface1(&self) -> Box<dyn GoAnonymousInterface1> {
-        Box::new(self.clone()) as Box<dyn GoAnonymousInterface1>
-    }
-    fn __go_as_any(&self) -> &dyn Any {
-        self
-    }
-    fn __go_eq_go_anonymous_interface1(&self, other: &dyn GoAnonymousInterface1) -> bool {
-        if let Some(__other) = other.__go_as_any().downcast_ref::<person>() {
-            false
-        } else {
-            false
-        }
-    }
 }
