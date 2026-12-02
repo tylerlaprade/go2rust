@@ -1032,7 +1032,7 @@ impl Machine {
         let (mut f, mut ok) = { let __map_holder = self.on_enter.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&(*next.borrow().as_ref().unwrap()))) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } };
 let mut f = Rc::new(RefCell::new(GoFuncValue::go_func_value(&f)));;
         if ok {
-            { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = f.borrow().as_ref().unwrap().clone(); (__f)(prev.clone()) };;
+            { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = prev.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) };;
         }
     }
     }

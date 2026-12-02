@@ -2948,7 +2948,8 @@ func Deliver(exporter Exporter, ev Event) {
 		!strings.Contains(mainRS, "Rc<dyn Fn(Rc<RefCell<Option<Event>>>, &dyn example_com_dep::r#mod::Mapper)") {
 		t.Fatalf("function type alias should keep imported interface params as trait refs, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "(__f)(ev.clone(), ev.borrow().as_ref().unwrap())") {
+	// The Event parameter is a variable of its own, so it gets a copy of ev.
+	if !strings.Contains(mainRS, "(__f)(Rc::new(RefCell::new(Some({ let __arg_holder = ev.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ev.borrow().as_ref().unwrap())") {
 		t.Fatalf("function type call should pass concrete values as imported interface refs, got:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, "use std::any::Any;") {

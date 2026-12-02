@@ -198,7 +198,7 @@ func (r *rangeFuncRewrite) typeSyntax(t types.Type) ast.Expr {
 }
 
 func (r *rangeFuncRewrite) use(v *types.Var) *ast.Ident {
-	ident := &ast.Ident{NamePos: r.pos, Name: v.Name()}
+	ident := &ast.Ident{NamePos: r.pos, Name: bindingName(v)}
 	r.typeInfo.info.Uses[ident] = v
 	r.typeInfo.info.Types[ident] = types.TypeAndValue{Type: v.Type()}
 	return ident
@@ -243,7 +243,7 @@ func scopeAtPos(pkg *types.Package, pos token.Pos) *types.Scope {
 // struct{ v T } one.
 func (r *rangeFuncRewrite) resultSlot(v *types.Var) ast.Expr {
 	if _, ok := v.Type().(*types.Struct); ok {
-		sel := &ast.SelectorExpr{X: &ast.Ident{NamePos: r.pos, Name: v.Name()}, Sel: &ast.Ident{NamePos: r.pos, Name: "v"}}
+		sel := &ast.SelectorExpr{X: &ast.Ident{NamePos: r.pos, Name: bindingName(v)}, Sel: &ast.Ident{NamePos: r.pos, Name: "v"}}
 		if err := types.CheckExpr(token.NewFileSet(), r.typeInfo.pkg, r.pos, sel, r.typeInfo.info); err == nil {
 			return sel
 		}
@@ -349,7 +349,7 @@ func (r *rangeFuncRewrite) rewriteDefer(s *ast.DeferStmt) (ast.Stmt, bool) {
 	define := func(rhs ast.Expr, vars ...*types.Var) {
 		lhs := make([]ast.Expr, len(vars))
 		for i, v := range vars {
-			ident := &ast.Ident{NamePos: r.pos, Name: v.Name()}
+			ident := &ast.Ident{NamePos: r.pos, Name: bindingName(v)}
 			r.typeInfo.info.Defs[ident] = v
 			lhs[i] = ident
 		}

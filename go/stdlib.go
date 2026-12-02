@@ -1460,7 +1460,9 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 	}
 	// Check if this is a function call that returns a wrapped value
 	if callExpr, ok := arg.(*ast.CallExpr); ok {
-		if callReturnsBareScalar(callExpr) {
+		// A function literal's result of a function-local struct type is
+		// the struct itself (#594).
+		if callReturnsBareScalar(callExpr) || callReturnsBareStructAlias(callExpr) {
 			TranspileExpression(out, arg)
 			return
 		}
@@ -5361,7 +5363,15 @@ func transpileNilSafeSort(out *strings.Builder, arg ast.Expr) {
 	out.WriteString("; if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort(); } }")
 }
 
-func writeSortFuncWrappedElement(out *strings.Builder, name string, elemIsInterface, elemHasInherentWrapper bool) {
+func writeSortFuncWrappedElement(out *strings.Builder, name string, elemIsInterface, elemHasInherentWrapper, elemIsBareStruct bool) {
+	if elemIsBareStruct {
+		// A function-local struct type's comparison takes the struct
+		// itself, so the element goes as a copy of its value: a struct's
+		// Clone shares its fields' cells with the element (#594).
+		out.WriteString(name)
+		out.WriteString(".__go_value_clone()")
+		return
+	}
 	if elemIsInterface {
 		if elemHasInherentWrapper {
 			// Local named interface slices wrap each element as
@@ -5388,12 +5398,12 @@ func writeSortFuncWrappedElement(out *strings.Builder, name string, elemIsInterf
 	WriteWrapperSuffix(out)
 }
 
-func writeSortFuncComparatorCall(out *strings.Builder, cmp ast.Expr, elemIsInterface, elemHasInherentWrapper bool) {
+func writeSortFuncComparatorCall(out *strings.Builder, cmp ast.Expr, elemIsInterface, elemHasInherentWrapper, elemIsBareStruct bool) {
 	if writeDirectFunctionReference(out, cmp) {
 		out.WriteString("(")
-		writeSortFuncWrappedElement(out, "__a", elemIsInterface, elemHasInherentWrapper)
+		writeSortFuncWrappedElement(out, "__a", elemIsInterface, elemHasInherentWrapper, elemIsBareStruct)
 		out.WriteString(", ")
-		writeSortFuncWrappedElement(out, "__b", elemIsInterface, elemHasInherentWrapper)
+		writeSortFuncWrappedElement(out, "__b", elemIsInterface, elemHasInherentWrapper, elemIsBareStruct)
 		out.WriteString(")")
 		return
 	}
@@ -5401,10 +5411,47 @@ func writeSortFuncComparatorCall(out *strings.Builder, cmp ast.Expr, elemIsInter
 	out.WriteString("{ let mut __cmp_guard = __cmp_holder")
 	WriteBorrowMethod(out, true)
 	out.WriteString("; let __cmp_fn = __cmp_guard.as_mut().unwrap(); (*__cmp_fn)(")
-	writeSortFuncWrappedElement(out, "__a", elemIsInterface, elemHasInherentWrapper)
+	writeSortFuncWrappedElement(out, "__a", elemIsInterface, elemHasInherentWrapper, elemIsBareStruct)
 	out.WriteString(", ")
-	writeSortFuncWrappedElement(out, "__b", elemIsInterface, elemHasInherentWrapper)
+	writeSortFuncWrappedElement(out, "__b", elemIsInterface, elemHasInherentWrapper, elemIsBareStruct)
 	out.WriteString(") }")
+}
+
+// sortComparatorTakesBareStruct reports whether a sort's comparison takes
+// a function-local struct itself rather than its wrapped value. The
+// comparison's declared parameter decides: a generic function's T takes a
+// wrapped value whatever the call instantiates it with, so a function's own
+// signature is read, not its instance's.
+func sortComparatorTakesBareStruct(typeInfo *TypeInfo, cmp ast.Expr) bool {
+	var sig *types.Signature
+	fnExpr := unwrapParens(cmp)
+	switch e := fnExpr.(type) {
+	case *ast.IndexExpr:
+		fnExpr = unwrapParens(e.X)
+	case *ast.IndexListExpr:
+		fnExpr = unwrapParens(e.X)
+	}
+	var name *ast.Ident
+	switch e := fnExpr.(type) {
+	case *ast.Ident:
+		name = e
+	case *ast.SelectorExpr:
+		name = e.Sel
+	}
+	if name != nil {
+		if fn, ok := typeInfo.GetObject(name).(*types.Func); ok {
+			sig, _ = fn.Origin().Type().(*types.Signature)
+		}
+	}
+	if sig == nil {
+		if typ := typeInfo.GetType(cmp); typ != nil {
+			sig, _ = typ.Underlying().(*types.Signature)
+		}
+	}
+	if sig == nil || sig.Params().Len() == 0 {
+		return false
+	}
+	return typeIsRegisteredBareStructAlias(sig.Params().At(0).Type())
 }
 
 func writeDirectFunctionReference(out *strings.Builder, expr ast.Expr) bool {
@@ -5438,6 +5485,7 @@ func transpileSlicesSortFunc(out *strings.Builder, call *ast.CallExpr) {
 
 	elemIsInterface := false
 	elemHasInherentWrapper := false
+	elemIsBareStruct := false
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		if _, ok := localInterfaceSliceElemName(typeInfo.GetType(call.Args[0])); ok {
 			elemIsInterface = true
@@ -5445,6 +5493,7 @@ func transpileSlicesSortFunc(out *strings.Builder, call *ast.CallExpr) {
 		if elemType := typeInfo.GetSliceElemType(call.Args[0]); elemType != nil {
 			elemHasInherentWrapper = TypeHasInherentWrapper(elemType)
 		}
+		elemIsBareStruct = sortComparatorTakesBareStruct(typeInfo, call.Args[1])
 	}
 
 	usesFunctionValue := false
@@ -5464,13 +5513,13 @@ func transpileSlicesSortFunc(out *strings.Builder, call *ast.CallExpr) {
 	WriteBorrowMethod(out, true)
 	out.WriteString("; if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.sort_by(|__a, __b| { let __cmp = ")
 	if usesFunctionValue {
-		writeSortFuncComparatorCall(out, call.Args[1], elemIsInterface, elemHasInherentWrapper)
+		writeSortFuncComparatorCall(out, call.Args[1], elemIsInterface, elemHasInherentWrapper, elemIsBareStruct)
 	} else {
 		out.WriteString(direct.String())
 		out.WriteString("(")
-		writeSortFuncWrappedElement(out, "__a", elemIsInterface, elemHasInherentWrapper)
+		writeSortFuncWrappedElement(out, "__a", elemIsInterface, elemHasInherentWrapper, elemIsBareStruct)
 		out.WriteString(", ")
-		writeSortFuncWrappedElement(out, "__b", elemIsInterface, elemHasInherentWrapper)
+		writeSortFuncWrappedElement(out, "__b", elemIsInterface, elemHasInherentWrapper, elemIsBareStruct)
 		out.WriteString(")")
 	}
 	// Comparator returns a bare Go int (i32) under the widened scalar return

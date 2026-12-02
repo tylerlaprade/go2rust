@@ -1231,7 +1231,7 @@ impl Parser {
 
     pub fn parse_gen(&mut self, keyword: Rc<RefCell<Option<Token>>>, f: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Token>>>) -> ()>>>>) {
         self.expect(Rc::new(RefCell::new(Some({ let __arg_holder = keyword.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))));
-        { let __f: Rc<dyn Fn(Rc<RefCell<Option<Token>>>) -> ()> = f.borrow().as_ref().unwrap().clone(); (__f)(keyword.clone()) };
+        { let __f: Rc<dyn Fn(Rc<RefCell<Option<Token>>>) -> ()> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = keyword.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) };
     }
 
     pub fn parse(&mut self) {

@@ -563,6 +563,11 @@ func (ti *TypeInfo) ReturnsWrappedValue(expr ast.Expr) bool {
 		if appendCallReturnsBareIndexedSlice(e) {
 			return false
 		}
+		// A function literal's result of a function-local struct type is
+		// the struct itself, as its parameters are (#594).
+		if callReturnsBareStructAlias(e) {
+			return false
+		}
 		// Both function calls and type conversions return wrapped values
 		// (TranspileTypeConversion wraps its output with WriteWrapperPrefix/Suffix)
 		return true

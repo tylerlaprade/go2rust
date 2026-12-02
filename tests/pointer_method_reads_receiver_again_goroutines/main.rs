@@ -1406,7 +1406,7 @@ let mut f = Arc::new(Mutex::new(GoFuncValue::go_func_value(&f)));;
             {
                 let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> () + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
                 (__f)(
-                    prev.clone()
+                    Arc::new(Mutex::new(Some({ let __arg_holder = prev.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
                 )
             };;
         }

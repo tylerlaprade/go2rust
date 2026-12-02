@@ -1013,7 +1013,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 pub fn seq3(r#yield: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> bool>>>>) {
     let mut i = Rc::new(RefCell::new(Some(0i64)));
     while (*i.borrow().as_ref().unwrap()) < 3 {
-        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> bool> = r#yield.borrow().as_ref().unwrap().clone(); (__f)(i.clone()) } {
+        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> bool> = r#yield.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) } {
         return;
     }
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -1330,14 +1330,14 @@ pub fn h() {
         let mut __rf_fn_4_3 = Rc::new(RefCell::new({ let __func_value = (*act_closure_clone.borrow()).clone(); __func_value }));
         let mut __rf_arg_4_3_0 = { let __owned = i.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
         let __rf_arg_4_3_0_closure_clone = __rf_arg_4_3_0.clone(); let __rf_fn_4_3_closure_clone = __rf_fn_4_3.clone(); let mut __rf_call_4_3 = Rc::new(RefCell::new(Some(Rc::new(move || {
-        { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = __rf_fn_4_3_closure_clone.borrow().as_ref().unwrap().clone(); (__f)(__rf_arg_4_3_0_closure_clone.clone()) };
+        { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = __rf_fn_4_3_closure_clone.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = __rf_arg_4_3_0_closure_clone.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) };
     }) as Rc<dyn Fn() -> ()>)));
         { let __idx = (0) as usize; let __rhs = { let __append_idx = (0) as usize; let __append_value = Rc::new(RefCell::new({ let __func_value = (*__rf_call_4_3.borrow()).clone(); __func_value })); let mut __appended = (*__rf_defers_4_closure_clone.borrow().as_ref().unwrap())[__append_idx].clone(); __appended.push(__append_value); __appended }; (*__rf_defers_4_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         let mut __rf_fn_4_4 = picker(Rc::new(RefCell::new(Some("at".to_string()))));
 let mut __rf_fn_4_4 = Rc::new(RefCell::new(GoFuncValue::go_func_value(&__rf_fn_4_4)));
         let mut __rf_arg_4_4_0 = { let __owned = i.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
         let __rf_arg_4_4_0_closure_clone = __rf_arg_4_4_0.clone(); let __rf_fn_4_4_closure_clone = __rf_fn_4_4.clone(); let mut __rf_call_4_4 = Rc::new(RefCell::new(Some(Rc::new(move || {
-        { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = __rf_fn_4_4_closure_clone.borrow().as_ref().unwrap().clone(); (__f)(__rf_arg_4_4_0_closure_clone.clone()) };
+        { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = __rf_fn_4_4_closure_clone.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = __rf_arg_4_4_0_closure_clone.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) };
     }) as Rc<dyn Fn() -> ()>)));
         { let __idx = (0) as usize; let __rhs = { let __append_idx = (0) as usize; let __append_value = Rc::new(RefCell::new({ let __func_value = (*__rf_call_4_4.borrow()).clone(); __func_value })); let mut __appended = (*__rf_defers_4_closure_clone.borrow().as_ref().unwrap())[__append_idx].clone(); __appended.push(__append_value); __appended }; (*__rf_defers_4_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         if (*i.borrow().as_ref().unwrap()) == 0 {

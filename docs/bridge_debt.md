@@ -568,8 +568,9 @@ in the first place.
   No-type-info `io.MultiWriter` now emits a loud type-info boundary instead of
   registering a bridge. No-type-info `io.Discard` does the same. The remaining
   debt is the external `io_Writer` type stub still emitted for non-source-mapped
-  `io.Writer` signatures.
-- Fixture: `tests/external_stdlib_variadic/`,
+  `io.Writer` signatures. Source-translated `flag.FlagSet` writes parse
+  diagnostics to a caller-defined writer through the Go `io.Writer` interface.
+- Fixture: `tests/flag_writer_output/`, `tests/external_stdlib_variadic/`,
   `tests/external_stub_closure_capture/`,
   `tests/embedded_external_method_promotion/`,
   `go/expr_test.go:TestNoTypeInfoIoMultiWriterRequiresTypeInfo`,

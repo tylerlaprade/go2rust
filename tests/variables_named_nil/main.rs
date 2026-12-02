@@ -893,9 +893,9 @@ pub fn kind(x: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>>
 
 /// pair has a variable named as go2rust would name nil.
 pub fn pair() -> (i64, i64) {
-    let mut __go_shadowed_nil = Rc::new(RefCell::new(Some(1i64)));
+    let mut u__go_shadowed_nil = Rc::new(RefCell::new(Some(1i64)));
     let mut __go_shadowed_nil_ = Rc::new(RefCell::new(Some(2i64)));
-    return ((*__go_shadowed_nil.borrow().as_ref().unwrap()), (*__go_shadowed_nil_.borrow().as_ref().unwrap()));
+    return ((*u__go_shadowed_nil.borrow().as_ref().unwrap()), (*__go_shadowed_nil_.borrow().as_ref().unwrap()));
 }
 
 pub fn describe(p: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>> {

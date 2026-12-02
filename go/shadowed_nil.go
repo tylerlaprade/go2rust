@@ -12,7 +12,9 @@ import (
 const shadowedNilName = "__go_shadowed_nil"
 
 // renamedNilBindings maps each binding named nil that
-// renameShadowingNilBindings renamed to the name its identifiers took.
+// renameShadowingNilBindings renamed, and each local whose name starts with
+// __ that renameReservedPrefixBindings renamed, to the name its identifiers
+// took.
 var renamedNilBindings = map[types.Object]string{}
 
 // bindingName is the name obj's identifiers have in the syntax being
