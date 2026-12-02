@@ -283,7 +283,9 @@ func channelCapturesInFuncLitSyntax(funcLit *ast.FuncLit) map[string]bool {
 func addChannelCaptureExprSyntax(expr ast.Expr, localNames map[string]bool, captured map[string]bool) {
 	switch e := expr.(type) {
 	case *ast.Ident:
-		if !shouldSkipSyntaxCapture(e.Name, localNames) {
+		// A package-level channel is a static every goroutine reaches;
+		// there is no local to capture.
+		if !shouldSkipSyntaxCapture(e.Name, localNames) && !isPackageGlobalIdent(e) {
 			captured[e.Name] = true
 		}
 	case *ast.SelectorExpr:

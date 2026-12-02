@@ -15585,6 +15585,15 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		} else if isChannelAssignment(s) {
 			if writeGoPtrFieldChannelAssignment(out, s.Lhs[0], s.Rhs[0]) {
 				// t.C = c through a GoPtr, as time.NewTicker sets its channel.
+			} else if ident, ok := unwrapParens(s.Lhs[0]).(*ast.Ident); ok && isPackageGlobalIdent(ident) {
+				// A package-level channel variable is a cell, as any
+				// package-level variable is; a local one is the channel.
+				out.WriteString("{ let __new_channel = ")
+				writeChannelAssignmentValue(out, s.Rhs[0])
+				out.WriteString("; *")
+				TranspileExpressionContext(out, ident, LValue)
+				WriteBorrowMethod(out, true)
+				out.WriteString(" = Some(__new_channel); }")
 			} else {
 				writeChannelAssignmentTarget(out, s.Lhs[0])
 				out.WriteString(" = ")
