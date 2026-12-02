@@ -28415,11 +28415,34 @@ func writeIdentFunctionCallWithExpandedMultiResultArg(out *strings.Builder, call
 	writeInferredCallTypeArgs(out, ident)
 	out.WriteString("(")
 	params := outerSig.Params()
-	for i := 0; i < params.Len(); i++ {
+	fixedCount := params.Len()
+	if outerSig.Variadic() {
+		fixedCount--
+	}
+	for i := 0; i < fixedCount; i++ {
 		if i > 0 {
 			out.WriteString(", ")
 		}
-		writeExpandedMultiResultArgSlot(out, inner, i, params.At(i).Type())
+		writeExpandedMultiResultArgSlot(out, inner, i, results.At(i).Type(), params.At(i).Type())
+	}
+	if outerSig.Variadic() {
+		if fixedCount > 0 {
+			out.WriteString(", ")
+		}
+		if fixedCount == results.Len() {
+			WriteWrappedNone(out)
+		} else {
+			WriteWrapperPrefix(out)
+			out.WriteString("vec![")
+			for i := fixedCount; i < results.Len(); i++ {
+				if i > fixedCount {
+					out.WriteString(", ")
+				}
+				writeExpandedMultiResultScalarValue(out, inner, i)
+			}
+			out.WriteString("]")
+			WriteWrapperSuffix(out)
+		}
 	}
 	out.WriteString(") }")
 	return true
@@ -28427,15 +28450,78 @@ func writeIdentFunctionCallWithExpandedMultiResultArg(out *strings.Builder, call
 
 func singleMultiResultCallArgument(call *ast.CallExpr) (*ast.CallExpr, *types.Signature, *types.Signature, bool) {
 	outerSig, ok := callSignatureFromTypeInfo(call)
-	if !ok || outerSig == nil || outerSig.Params() == nil || outerSig.Variadic() {
+	if !ok || outerSig == nil || outerSig.Params() == nil {
 		return nil, nil, nil, false
+	}
+	if outerSig.Variadic() {
+		inner, innerSig, ok := singleMultiResultCallArgumentForVariadicParams(call, outerSig.Params())
+		return inner, outerSig, innerSig, ok
 	}
 	inner, innerSig, ok := singleMultiResultCallArgumentForParams(call, outerSig.Params())
 	return inner, outerSig, innerSig, ok
 }
 
 func singleMultiResultCallArgumentForParams(call *ast.CallExpr, params *types.Tuple) (*ast.CallExpr, *types.Signature, bool) {
-	if call == nil || params == nil || len(call.Args) != 1 {
+	inner, innerSig, ok := multiResultCallArgument(call)
+	if !ok || params == nil || params.Len() != innerSig.Results().Len() {
+		return nil, nil, false
+	}
+	for i := 0; i < params.Len(); i++ {
+		if !types.AssignableTo(innerSig.Results().At(i).Type(), params.At(i).Type()) {
+			return nil, nil, false
+		}
+	}
+	return inner, innerSig, true
+}
+
+func singleMultiResultCallArgumentForVariadicParams(call *ast.CallExpr, params *types.Tuple) (*ast.CallExpr, *types.Signature, bool) {
+	inner, innerSig, ok := multiResultCallArgument(call)
+	if !ok || !callUsesGeneratedReturnSignature(inner) || call.Ellipsis.IsValid() {
+		return nil, nil, false
+	}
+	fixedCount := params.Len() - 1
+	elem := types.Unalias(params.At(fixedCount).Type()).(*types.Slice).Elem()
+	basic, isBasic := types.Unalias(elem).(*types.Basic)
+	if !isBasic || !(typeIsPredeclaredCopyScalar(basic) || basic.Kind() == types.String) {
+		return nil, nil, false
+	}
+	results := innerSig.Results()
+	if results.Len() < fixedCount {
+		return nil, nil, false
+	}
+	for i := 0; i < results.Len(); i++ {
+		result := results.At(i).Type()
+		if i >= fixedCount {
+			if !types.Identical(result, elem) {
+				return nil, nil, false
+			}
+			continue
+		}
+		expected := params.At(i).Type()
+		if types.Identical(result, expected) {
+			continue
+		}
+		if !types.AssignableTo(result, expected) {
+			return nil, nil, false
+		}
+		if multiResultScalarBoxesIntoEmptyInterface(result, expected) {
+			continue
+		}
+		if multiResultConcreteStructErrorBoxesIntoError(result, expected) {
+			continue
+		}
+		// Both channel directions use the same Rust handle.
+		_, resultIsChannel := types.Unalias(result).(*types.Chan)
+		_, expectedIsChannel := types.Unalias(expected).(*types.Chan)
+		if !resultIsChannel || !expectedIsChannel {
+			return nil, nil, false
+		}
+	}
+	return inner, innerSig, true
+}
+
+func multiResultCallArgument(call *ast.CallExpr) (*ast.CallExpr, *types.Signature, bool) {
+	if call == nil || len(call.Args) != 1 {
 		return nil, nil, false
 	}
 	inner, ok := unwrapParens(call.Args[0]).(*ast.CallExpr)
@@ -28443,17 +28529,8 @@ func singleMultiResultCallArgumentForParams(call *ast.CallExpr, params *types.Tu
 		return nil, nil, false
 	}
 	innerSig, ok := callSignatureFromTypeInfo(inner)
-	if !ok || innerSig == nil || innerSig.Results() == nil {
+	if !ok || innerSig == nil || innerSig.Results().Len() <= 1 {
 		return nil, nil, false
-	}
-	results := innerSig.Results()
-	if results.Len() <= 1 || params.Len() == 0 || params.Len() != results.Len() {
-		return nil, nil, false
-	}
-	for i := 0; i < params.Len(); i++ {
-		if !types.AssignableTo(results.At(i).Type(), params.At(i).Type()) {
-			return nil, nil, false
-		}
 	}
 	return inner, innerSig, true
 }
@@ -28471,15 +28548,63 @@ func writeExpandedMultiResultArgBinding(out *strings.Builder, inner *ast.CallExp
 	out.WriteString("; ")
 }
 
-func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, index int, expected types.Type) {
+func multiResultScalarBoxesIntoEmptyInterface(result, expected types.Type) bool {
+	basic, ok := types.Unalias(result).(*types.Basic)
+	return ok && isEmptyInterfaceType(expected) &&
+		(typeIsPredeclaredCopyScalar(basic) || basic.Kind() == types.String)
+}
+
+func multiResultConcreteStructErrorBoxesIntoError(result, expected types.Type) bool {
+	if !isGoErrorType(expected) || !isConcreteGoErrorValue(result) {
+		return false
+	}
+	_, ok := types.Unalias(result).Underlying().(*types.Struct)
+	return ok
+}
+
+func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, index int, result, expected types.Type) {
+	if multiResultScalarBoxesIntoEmptyInterface(result, expected) {
+		RegisterAnyCloneType(result)
+		WriteWrapperPrefix(out)
+		out.WriteString("Box::new(")
+		writeExpandedMultiResultScalarValue(out, inner, index)
+		out.WriteString(") as ")
+		out.WriteString(rustAnyTraitObject())
+		WriteWrapperSuffix(out)
+		return
+	}
 	slotName := fmt.Sprintf("__multi_arg_%d", index)
-	if typeIsPredeclaredCopyScalar(expected) && callResultIsBareScalar(inner, index) {
+	if multiResultConcreteStructErrorBoxesIntoError(result, expected) {
+		WriteWrapperPrefix(out)
+		out.WriteString("{ let __value = (*")
+		out.WriteString(slotName)
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()).clone(); ")
+		out.WriteString(rustErrorFromValueStart())
+		out.WriteString("__value")
+		out.WriteString(rustErrorFromValueEnd())
+		out.WriteString(" }")
+		WriteWrapperSuffix(out)
+		return
+	}
+	if typeIsPredeclaredCopyScalar(expected) && callResultIsBareScalar(inner, index) &&
+		!callResultNeedsBareScalarUnwrapFromGeneratedWrapper(inner, index) {
 		WriteWrapperPrefix(out)
 		out.WriteString(slotName)
 		WriteWrapperSuffix(out)
 		return
 	}
 	out.WriteString(slotName)
+}
+
+func writeExpandedMultiResultScalarValue(out *strings.Builder, inner *ast.CallExpr, index int) {
+	if callResultIsBareScalar(inner, index) && !callResultNeedsBareScalarUnwrapFromGeneratedWrapper(inner, index) {
+		fmt.Fprintf(out, "__multi_arg_%d", index)
+		return
+	}
+	fmt.Fprintf(out, "{ let __value = __multi_arg_%d", index)
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap().clone(); __value }")
 }
 
 func functionCallTargetUsesGoTypesFunctionParamShape(fun ast.Expr) bool {
