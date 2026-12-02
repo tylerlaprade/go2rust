@@ -748,6 +748,14 @@ run_xfail_test() {
     run_test "tests/append_string_to_bytes"
 }
 
+@test "arguments_are_copies" {
+    run_test "tests/arguments_are_copies"
+}
+
+@test "arguments_are_copies_goroutines" {
+    run_test "tests/arguments_are_copies_goroutines"
+}
+
 @test "array_key_map_value_string_reads_map" {
     run_test "tests/array_key_map_value_string_reads_map"
 }

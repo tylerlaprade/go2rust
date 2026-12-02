@@ -1232,7 +1232,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
             { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = {
                 let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = f_thread.lock().unwrap().as_ref().unwrap().clone();
                 (__f)(
-                    x.clone()
+                    Arc::new(Mutex::new(Some({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
                 )
             }; (*out_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
             while let Some(f) = __defer_stack.pop() {

@@ -1329,12 +1329,12 @@ impl OpMethods for Op {
         {
             let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = self.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
-                Arc::new(Mutex::new(Some({
+                Arc::new(Mutex::new(Some({ let __arg_value = {
                     let __f: Arc<dyn Fn(Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = self.lock().unwrap().as_ref().unwrap().clone();
                     (__f)(
-                        x.clone()
+                        Arc::new(Mutex::new(Some({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
                     )
-                })))
+                }; __arg_value })))
             )
         }
     }

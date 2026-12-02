@@ -2367,7 +2367,7 @@ pub fn __slices__backward__slice_string__string(s: Rc<RefCell<Option<Vec<String>
     let s_closure_clone = s.clone(); return Rc::new(RefCell::new(Some(Rc::new(move |r#yield: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool>>>>| {
         let mut i = Rc::new(RefCell::new(Some((({ let __len = (*s_closure_clone.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64))));
     while (*i.borrow().as_ref().unwrap()) >= 0 {
-        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool> = r#yield.borrow().as_ref().unwrap().clone(); (__f)(i.clone(), Rc::new(RefCell::new(Some({ let __arg_value = (*s_closure_clone.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) } {
+        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool> = r#yield.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_value = (*s_closure_clone.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) } {
         return;
     }
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() - 1); }
@@ -2496,7 +2496,7 @@ pub fn __cmp__compare__float64(x: Rc<RefCell<Option<f64>>>, y: Rc<RefCell<Option
 pub fn __slices__is_sorted_func__slice__item___item(x: Rc<RefCell<Option<Vec<Item>>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64>>>>) -> bool {
     let mut i = Rc::new(RefCell::new(Some((({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64))));
     while (*i.borrow().as_ref().unwrap()) > 0 {
-        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap()) - 1) as usize].clone(); __arg_value })))) } < 0 {
+        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap()) - 1) as usize].clone().__go_value_clone(); __arg_value })))) } < 0 {
         return false;
     }
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() - 1); }
@@ -2509,13 +2509,13 @@ pub fn __slices__binary_search_func__slice__item___item__int(x: Rc<RefCell<Optio
     let (mut i, mut j) = (Rc::new(RefCell::new(Some(0i64))), { let __owned = n.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) });
     while (*i.borrow().as_ref().unwrap()) < (*j.borrow().as_ref().unwrap()) {
         let mut h = Rc::new(RefCell::new(Some((((*Rc::new(RefCell::new(Some((((*i.borrow().as_ref().unwrap()) + (*j.borrow().as_ref().unwrap()))) as u64))).borrow().as_ref().unwrap()) >> 1)) as i64)));
-        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<i64>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*h.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), target.clone()) } < 0 {
+        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<i64>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*h.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_holder = target.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) } < 0 {
         { let new_val = (*h.borrow().as_ref().unwrap()) + 1; *i.borrow_mut() = Some(new_val); };
     } else {
         { let new_val = h.borrow().as_ref().unwrap().clone(); *j.borrow_mut() = Some(new_val); };
     }
     }
-    return ((*i.borrow().as_ref().unwrap()), (*i.borrow().as_ref().unwrap()) < (*n.borrow().as_ref().unwrap()) && { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<i64>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), target.clone()) } == 0);
+    return ((*i.borrow().as_ref().unwrap()), (*i.borrow().as_ref().unwrap()) < (*n.borrow().as_ref().unwrap()) && { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<i64>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_holder = target.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) } == 0);
 }
 
 pub fn __slices__min_func__slice__item___item(x: Rc<RefCell<Option<Vec<Item>>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64>>>>) -> Rc<RefCell<Option<Item>>> {
@@ -2525,7 +2525,7 @@ pub fn __slices__min_func__slice__item___item(x: Rc<RefCell<Option<Vec<Item>>>>,
     let mut m = Rc::new(RefCell::new(Some((*x.borrow().as_ref().unwrap())[(0) as usize].clone().__go_value_clone())));
     let mut i = Rc::new(RefCell::new(Some(1i64)));
     while ((*i.borrow().as_ref().unwrap()) as i64) < (({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
-        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), m.clone()) } < 0 {
+        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_holder = m.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))) } < 0 {
         { let new_val = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); *m.borrow_mut() = Some(new_val); };
     }
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -2540,7 +2540,7 @@ pub fn __slices__max_func__slice__item___item(x: Rc<RefCell<Option<Vec<Item>>>>,
     let mut m = Rc::new(RefCell::new(Some((*x.borrow().as_ref().unwrap())[(0) as usize].clone().__go_value_clone())));
     let mut i = Rc::new(RefCell::new(Some(1i64)));
     while ((*i.borrow().as_ref().unwrap()) as i64) < (({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
-        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), m.clone()) } > 0 {
+        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_holder = m.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))) } > 0 {
         { let new_val = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); *m.borrow_mut() = Some(new_val); };
     }
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -2557,7 +2557,7 @@ pub fn __slices__delete_func__slice__item___item(s: Rc<RefCell<Option<Vec<Item>>
     while ((*j.borrow().as_ref().unwrap()) as i64) < (({ let __len = (*s.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
         {
         let mut v = Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone())));;
-        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>) -> bool> = del.borrow().as_ref().unwrap().clone(); (__f)(v.clone()) } {
+        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>) -> bool> = del.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))) } {
             { let __idx = (i) as usize; let __rhs = (*v.borrow().as_ref().unwrap()).__go_value_clone(); (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };;
             { i += 1; };
         }
@@ -2611,7 +2611,7 @@ pub fn __slices__index_func__slice_ptr__task__ptr__task(s: Rc<RefCell<Option<Vec
 
 pub fn __slices__index_func__slice__item___item(s: Rc<RefCell<Option<Vec<Item>>>>, f: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Item>>>) -> bool>>>>) -> i64 {
     for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>) -> bool> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*s.borrow().as_ref().unwrap())[(i) as usize].clone(); __arg_value })))) } {
+        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>) -> bool> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*s.borrow().as_ref().unwrap())[(i) as usize].clone().__go_value_clone(); __arg_value })))) } {
         return i as i64;
     }
     }
@@ -2835,7 +2835,7 @@ pub fn __maps__equal_func__map_string_int__map_string_int__string__int__int(m1: 
     for (k, v1) in { let __range_holder = m1.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         {
         let (mut v2, mut ok) = { let __map_holder = m2.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&k)) { /* MAP_COMMA_OK */ Some(v) => (Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone()))), true), None => (Rc::new(RefCell::new(Some(0))), false) } };;
-        if !ok || !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<i64>>>) -> bool> = eq.borrow().as_ref().unwrap().clone(); (__f)(v1.clone(), v2.clone()) } {
+        if !ok || !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<i64>>>) -> bool> = eq.borrow().as_ref().unwrap().clone(); (__f)(v1.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = v2.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) } {
             return false;;
         }
     }
@@ -3335,7 +3335,7 @@ pub fn __slices_insertion_sort_cmp_func___item(data: Rc<RefCell<Option<Vec<Item>
     let mut i = Rc::new(RefCell::new(Some((*a.borrow().as_ref().unwrap()) + 1)));
     while (*i.borrow().as_ref().unwrap()) < (*b.borrow().as_ref().unwrap()) {
         let mut j = { let __owned = i.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
-    while (*j.borrow().as_ref().unwrap()) > (*a.borrow().as_ref().unwrap()) && ({ let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap()) - 1) as usize].clone(); __arg_value })))) } < 0) {
+    while (*j.borrow().as_ref().unwrap()) > (*a.borrow().as_ref().unwrap()) && ({ let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap()) - 1) as usize].clone().__go_value_clone(); __arg_value })))) } < 0) {
         {
             let __go_lhs_sequence_0 = data.clone();
             let __go_lhs_index_0 = ((*j.borrow().as_ref().unwrap())) as usize;
@@ -3400,7 +3400,7 @@ pub fn __slices_sym_merge_cmp_func___item(data: Rc<RefCell<Option<Vec<Item>>>>, 
         let mut j = { let __owned = b.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
         while (*i.borrow().as_ref().unwrap()) < (*j.borrow().as_ref().unwrap()) {
         let mut h = Rc::new(RefCell::new(Some((((*Rc::new(RefCell::new(Some((((*i.borrow().as_ref().unwrap()) + (*j.borrow().as_ref().unwrap()))) as u64))).borrow().as_ref().unwrap()) >> 1)) as i64)));
-        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*h.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) } < 0 {
+        if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*h.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value })))) } < 0 {
         { let new_val = (*h.borrow().as_ref().unwrap()) + 1; *i.borrow_mut() = Some(new_val); };
     } else {
         { let new_val = h.borrow().as_ref().unwrap().clone(); *j.borrow_mut() = Some(new_val); };
@@ -3427,7 +3427,7 @@ pub fn __slices_sym_merge_cmp_func___item(data: Rc<RefCell<Option<Vec<Item>>>>, 
         let mut j = { let __owned = m.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
         while (*i.borrow().as_ref().unwrap()) < (*j.borrow().as_ref().unwrap()) {
         let mut h = Rc::new(RefCell::new(Some((((*Rc::new(RefCell::new(Some((((*i.borrow().as_ref().unwrap()) + (*j.borrow().as_ref().unwrap()))) as u64))).borrow().as_ref().unwrap()) >> 1)) as i64)));
-        if !({ let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*m.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*h.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) } < 0) {
+        if !({ let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*m.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*h.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value })))) } < 0) {
         { let new_val = (*h.borrow().as_ref().unwrap()) + 1; *i.borrow_mut() = Some(new_val); };
     } else {
         { let new_val = h.borrow().as_ref().unwrap().clone(); *j.borrow_mut() = Some(new_val); };
@@ -3462,7 +3462,7 @@ pub fn __slices_sym_merge_cmp_func___item(data: Rc<RefCell<Option<Vec<Item>>>>, 
     let mut p = Rc::new(RefCell::new(Some((*n.borrow().as_ref().unwrap()) - 1)));
     while (*start.borrow().as_ref().unwrap()) < (*r.borrow().as_ref().unwrap()) {
         let mut c = Rc::new(RefCell::new(Some((((*Rc::new(RefCell::new(Some((((*start.borrow().as_ref().unwrap()) + (*r.borrow().as_ref().unwrap()))) as u64))).borrow().as_ref().unwrap()) >> 1)) as i64)));
-        if !({ let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*p.borrow().as_ref().unwrap()) - (*c.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*c.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) } < 0) {
+        if !({ let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*p.borrow().as_ref().unwrap()) - (*c.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*c.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value })))) } < 0) {
         { let new_val = (*c.borrow().as_ref().unwrap()) + 1; *start.borrow_mut() = Some(new_val); };
     } else {
         { let new_val = c.borrow().as_ref().unwrap().clone(); *r.borrow_mut() = Some(new_val); };

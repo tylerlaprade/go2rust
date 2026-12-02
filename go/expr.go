@@ -3914,6 +3914,11 @@ func writeCallArgumentValue(out *strings.Builder, arg ast.Expr) bool {
 		if writeCopySelectorFieldArgumentValue(out, arg) {
 			return true
 		}
+		// s[i] or *p is Go's copy of the value, as an assignment's is: the
+		// parameter is a variable of its own.
+		if writeGoValueCopyOfElement(out, arg) {
+			return true
+		}
 		if !isCopyTypeExpression(arg) && writeOwnedExpressionValue(out, arg) {
 			return true
 		}
@@ -28152,8 +28157,10 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 							WriteBorrowMethod(out, false)
 							out.WriteString("; (*__arg_guard.as_ref().unwrap()).clone() }")
 							WriteWrapperSuffix(out)
-						} else if IsParamValueType(funcSig, i) {
-							// Value-type parameter — deep copy to preserve Go's pass-by-value semantics
+						} else if IsParamValueType(funcSig, i) || (funcSig == nil && callArgumentExpectedValueSnapshot(expectedArgType)) {
+							// Value-type parameter — deep copy to preserve Go's pass-by-value semantics.
+							// A function value's parameters are known from its type alone,
+							// and a value parameter is a variable of its own there too.
 							WriteWrapperPrefix(out)
 							writeScopedIdentValueClone(out, ident)
 							WriteWrapperSuffix(out)
@@ -28296,6 +28303,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				WriteWrapperPrefix(out)
 				if writeCopySelectorFieldArgumentValue(out, arg) {
 					// Field selectors passed by value copy the field contents, not the wrapper handle.
+				} else if writeGoValueCopyOfElement(out, arg) {
+					// s[i] or *p is Go's copy of the value: the parameter is a
+					// variable of its own.
 				} else if expectedArgType != nil && writeConstExpressionForExpectedGoType(out, arg, expectedArgType) {
 					// Constant emitted in the parameter's expected representation.
 				} else if expectedArgType == nil && writeConstExpressionForTypeInfoType(out, arg) {
