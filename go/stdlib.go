@@ -9696,6 +9696,9 @@ func writePanicDisplayArg(out *strings.Builder, arg ast.Expr) {
 func transpileRecover(out *strings.Builder, call *ast.CallExpr) {
 	if NeedsConcurrentWrapper() || packageCallsRecover() {
 		NeedPanicRecover()
+		// A runtime error is recovered as an error handle, which the
+		// interface helpers print and copy.
+		RegisterOpaqueErrorAnyPayload()
 		out.WriteString("go_recover()")
 		return
 	}

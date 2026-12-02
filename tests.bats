@@ -5552,6 +5552,14 @@ run_xfail_test() {
     run_test "tests/recover_nil_pointer_runtime_error_goroutines"
 }
 
+@test "recover_runtime_error_values" {
+    run_test "tests/recover_runtime_error_values"
+}
+
+@test "recover_runtime_error_values_goroutines" {
+    run_test "tests/recover_runtime_error_values_goroutines"
+}
+
 @test "recover_without_goroutines" {
     run_test "tests/recover_without_goroutines"
 }

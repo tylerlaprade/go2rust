@@ -8,6 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::cell::{RefCell};
 use std::collections::BTreeMap;
+use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
 use std::sync::{Arc};
 
@@ -43,8 +44,33 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() {
+        match (*v.lock().unwrap()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
+    }
+}
+
+/// A panic the runtime raised: recover gives it as an error value, as Go
+/// gives its runtime.Error, rather than as its text.
+#[derive(Clone, Debug)]
+struct GoRuntimeError(pub String);
+
+impl std::fmt::Display for GoRuntimeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for GoRuntimeError {}
+
+fn go_runtime_error_payload(__text: String) -> Box<dyn Any + Send + Sync> {
+    // The text of a runtime error: Go's starts with "runtime error: ", but
+    // for the few its runtime raises as plain errors.
+    if __text.starts_with("runtime error: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
+        Box::new(GoRuntimeError(__text))
+    } else {
+        Box::new(__text)
     }
 }
 
@@ -53,7 +79,11 @@ thread_local! {
 }
 
 fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
+    // A runtime error is recovered as an error value, as Go's runtime.Error.
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take().map(|__payload| match __payload.downcast::<GoRuntimeError>() {
+        Ok(__err) => Box::new(Arc::new(GoCell::new(Some(Arc::new(*__err) as Arc<dyn std::error::Error + Send + Sync>)))) as Box<dyn Any + Send + Sync>,
+        Err(__payload) => __payload,
+    }))))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -76,14 +106,14 @@ fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
     };
     let payload = match payload.downcast::<String>() {
         Ok(value) => {
-            __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = Some(Box::new(go_runtime_error_text_of_string(*value)) as Box<dyn Any + Send + Sync>));
+            __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = Some(go_runtime_error_payload(go_runtime_error_text_of_string(*value))));
             return;
         }
         Err(payload) => payload,
     };
     let payload = match payload.downcast::<&'static str>() {
         Ok(value) => {
-            __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = Some(Box::new(go_runtime_error_text(value.to_string())) as Box<dyn Any + Send + Sync>));
+            __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = Some(go_runtime_error_payload(go_runtime_error_text(value.to_string()))));
             return;
         }
         Err(payload) => payload,
@@ -139,7 +169,10 @@ fn go_restore_panic_hook(__previous: usize) {
 
 fn go_resume_unrecovered_panic() {
     if let Some(payload) = __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take()) {
-        std::panic::panic_any(payload);
+        match payload.downcast::<GoRuntimeError>() {
+            Ok(__err) => std::panic::panic_any(__err.0),
+            Err(payload) => std::panic::panic_any(payload),
+        }
     }
 }
 

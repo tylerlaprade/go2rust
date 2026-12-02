@@ -1,0 +1,18 @@
+index: error "runtime error: index out of range [5] with length 3", string false
+ printed: runtime error: index out of range [5] with length 3
+divide: error "runtime error: integer divide by zero", string false
+ printed: runtime error: integer divide by zero
+nil map: error "assignment to entry in nil map", string false
+ printed: assignment to entry in nil map
+nil pointer: error "runtime error: invalid memory address or nil pointer dereference", string false
+ printed: runtime error: invalid memory address or nil pointer dereference
+closed channel: error "close of closed channel", string false
+ printed: close of closed channel
+string: plain text, string true
+ printed: plain text
+error: error "wrapped 7", string false
+ printed: wrapped 7
+number: 42, string false
+ printed: 42
+repanic: error "runtime error: index out of range [5] with length 3", string false
+ printed: runtime error: index out of range [5] with length 3

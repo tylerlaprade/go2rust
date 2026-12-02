@@ -6,6 +6,7 @@ macro_rules! vec {
 }
 use std::any::Any;
 use std::cell::{RefCell};
+use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
 use std::rc::{Rc};
 
@@ -762,6 +763,8 @@ fn format_any(value: &dyn Any) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
+    } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Rc<dyn StdError>>>>>() {
+        match (*v.borrow()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>() {
         format_slice(v)
     } else {
@@ -792,6 +795,7 @@ fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Rc<dyn StdError>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     None
 }
@@ -800,12 +804,39 @@ fn go_any_clone(value: &dyn Any) -> Box<dyn Any> {
     go_any_try_clone(value).unwrap_or_else(|| panic!("go_any_clone: unsupported dynamic type; add typed lowering instead of cloning Box<dyn Any>"))
 }
 
+/// A panic the runtime raised: recover gives it as an error value, as Go
+/// gives its runtime.Error, rather than as its text.
+#[derive(Clone, Debug)]
+struct GoRuntimeError(pub String);
+
+impl std::fmt::Display for GoRuntimeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for GoRuntimeError {}
+
+fn go_runtime_error_payload(__text: String) -> Box<dyn Any + Send + Sync> {
+    // The text of a runtime error: Go's starts with "runtime error: ", but
+    // for the few its runtime raises as plain errors.
+    if __text.starts_with("runtime error: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
+        Box::new(GoRuntimeError(__text))
+    } else {
+        Box::new(__text)
+    }
+}
+
 thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send>>> = RefCell::new(None);
 }
 
 fn go_recover() -> Rc<RefCell<Option<Box<dyn Any>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Rc::new(RefCell::new(slot.borrow_mut().take().map(|__payload| __payload as Box<dyn Any>))))
+    // A runtime error is recovered as an error value, as Go's runtime.Error.
+    __GO_RECOVER_PAYLOAD.with(|slot| Rc::new(RefCell::new(slot.borrow_mut().take().map(|__payload| match __payload.downcast::<GoRuntimeError>() {
+        Ok(__err) => Box::new(Rc::new(RefCell::new(Some(Rc::new(*__err) as Rc<dyn std::error::Error>)))) as Box<dyn Any>,
+        Err(__payload) => __payload as Box<dyn Any>,
+    }))))
 }
 
 fn go_store_panic_payload(mut __payload: Box<dyn Any + Send>) {
@@ -821,9 +852,9 @@ fn go_store_panic_payload(mut __payload: Box<dyn Any + Send>) {
         }
     }
     let __payload: Box<dyn Any + Send> = match __payload.downcast::<&'static str>() {
-        Ok(__text) => Box::new(go_runtime_error_text(__text.to_string())),
+        Ok(__text) => go_runtime_error_payload(go_runtime_error_text(__text.to_string())),
         Err(__payload) => match __payload.downcast::<String>() {
-            Ok(__text) => Box::new(go_runtime_error_text_of_string(*__text)),
+            Ok(__text) => go_runtime_error_payload(go_runtime_error_text_of_string(*__text)),
             Err(__payload) => __payload,
         },
     };
@@ -861,7 +892,10 @@ fn go_resume_unrecovered_panic() {
             Ok(__text) => std::panic::panic_any(*__text),
             // panic_any, not resume_unwind: the panic hook must see a panic
             // that nothing recovers, to end the program as Go does.
-            Err(__payload) => std::panic::panic_any(__payload),
+            Err(__payload) => match __payload.downcast::<GoRuntimeError>() {
+                Ok(__err) => std::panic::panic_any(__err.0),
+                Err(__payload) => std::panic::panic_any(__payload),
+            },
         }
     }
 }

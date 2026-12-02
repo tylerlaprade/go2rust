@@ -1,0 +1,11 @@
+[package]
+name = "recover_runtime_error_values"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "recover_runtime_error_values"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
