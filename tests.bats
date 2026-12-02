@@ -2944,12 +2944,24 @@ run_xfail_test() {
     run_test "tests/local_sync_mutex_forms"
 }
 
+@test "local_type_arguments_of_generics" {
+    run_test "tests/local_type_arguments_of_generics"
+}
+
+@test "local_type_arguments_of_generics_goroutines" {
+    run_test "tests/local_type_arguments_of_generics_goroutines"
+}
+
 @test "local_type_named_like_runtime_helper" {
     run_test "tests/local_type_named_like_runtime_helper"
 }
 
 @test "local_types_declared_after_uses" {
     run_test "tests/local_types_declared_after_uses"
+}
+
+@test "local_types_named_alike_in_generics" {
+    run_test "tests/local_types_named_alike_in_generics"
 }
 
 @test "local_var_multi_names" {

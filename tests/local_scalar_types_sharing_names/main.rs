@@ -92,11 +92,11 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
+    } else if let Some(v) = value.downcast_ref::<Level_1>() {
+        format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<__go_local_type_1::Level>() {
         format!("{}", v)
-    } else if let Some(v) = value.downcast_ref::<__go_local_type_2::Level>() {
-        format!("{}", v)
-    } else if let Some(v) = value.downcast_ref::<__go_local_type_5::step>() {
+    } else if let Some(v) = value.downcast_ref::<__go_local_type_4::step>() {
         format!("{}", v)
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
@@ -126,9 +126,9 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Level_1>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<__go_local_type_1::Level>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<__go_local_type_2::Level>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<__go_local_type_5::step>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<__go_local_type_4::step>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     None
 }
 
@@ -268,9 +268,9 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
     if val.is::<GoNilAny>() { return "<nil>" }
+    if val.is::<Level_1>() { return "main.Level" }
     if val.is::<__go_local_type_1::Level>() { return "main.Level" }
-    if val.is::<__go_local_type_2::Level>() { return "main.Level" }
-    if val.is::<__go_local_type_5::step>() { return "main.step" }
+    if val.is::<__go_local_type_4::step>() { return "main.step" }
     std::any::type_name_of_val(val)
 }
 
@@ -334,13 +334,13 @@ fn go_format_is_text(__value: &(dyn Any + Send + Sync)) -> bool {
 
 // The basic value a newtype such as "type Level int" holds, boxed.
 fn go_format_named_basic_value(__value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Send + Sync>> {
+    if let Some(__v) = __value.downcast_ref::<Level_1>() {
+        return Some(Box::new((*__v.0.lock().unwrap().as_ref().unwrap()).clone()));
+    }
     if let Some(__v) = __value.downcast_ref::<__go_local_type_1::Level>() {
         return Some(Box::new((*__v.0.lock().unwrap().as_ref().unwrap()).clone()));
     }
-    if let Some(__v) = __value.downcast_ref::<__go_local_type_2::Level>() {
-        return Some(Box::new((*__v.0.lock().unwrap().as_ref().unwrap()).clone()));
-    }
-    if let Some(__v) = __value.downcast_ref::<__go_local_type_5::step>() {
+    if let Some(__v) = __value.downcast_ref::<__go_local_type_4::step>() {
         return Some(Box::new((*__v.0.lock().unwrap().as_ref().unwrap()).clone()));
     }
     None
@@ -1770,32 +1770,117 @@ impl Ord for Level {
 }
 
 
-#[derive(Default)]
-pub struct Box_<V: Any + Send + Sync + 'static> {
-    pub v: Arc<Mutex<Option<V>>>,
+#[derive(Debug, Clone)]
+pub struct Box__Level_1 {
+    pub v: Arc<Mutex<Option<Level_1>>>,
 }
 
-impl<V: Any + GoTypeParamFieldClone + Send + Sync + 'static> Box_<V> {
+impl Box__Level_1 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = <V as GoTypeParamFieldClone>::go_type_param_field_clone(&self.v);
+        let __go_clone_0_0 = { let __guard = self.v.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
         Self {
             v: __go_clone_0_0,
         }
     }
 }
 
-impl<V: Any + Send + Sync + 'static> Clone for Box_<V> {
-    fn clone(&self) -> Self {
+
+impl Default for Box__Level_1 {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(Mutex::new(Some(Level_1(Arc::new(Mutex::new(Some(String::new())))))));
         Self {
-            v: self.v.clone(),
+            v: __go_default_0_0,
         }
     }
 }
 
-impl<V: Any + Send + Sync + 'static> std::fmt::Display for Box_<V> where V: std::fmt::Display {
+impl std::fmt::Display for Box__Level_1 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", (*self.v.lock().unwrap().as_ref().unwrap()));
         write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
+#[derive(Debug)]
+pub struct Level_1(pub Arc<Mutex<Option<String>>>);
+
+impl Clone for Level_1 {
+    fn clone(&self) -> Self {
+        let __value = (*self.0.lock().unwrap()).clone();
+        Level_1(Arc::new(Mutex::new(__value)))
+    }
+}
+
+impl Default for Level_1 {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Some(Default::default()))))
+    }
+}
+
+impl Display for Level_1 {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap())
+    }
+}
+
+impl PartialEq for Level_1 {
+    fn eq(&self, other: &Self) -> bool {
+        let __left = { self.0.lock().unwrap().as_ref().cloned() };
+        let __right = { other.0.lock().unwrap().as_ref().cloned() };
+        __left == __right
+    }
+}
+
+impl PartialOrd for Level_1 {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Eq for Level_1 {}
+
+impl Ord for Level_1 {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let __left = { self.0.lock().unwrap().as_ref().cloned() };
+        let __right = { other.0.lock().unwrap().as_ref().cloned() };
+        __left.cmp(&__right)
+    }
+}
+
+impl PartialEq<String> for Level_1 {
+    fn eq(&self, other: &String) -> bool {
+        *self.0.lock().unwrap().as_ref().unwrap() == *other
+    }
+}
+
+impl PartialEq<&str> for Level_1 {
+    fn eq(&self, other: &&str) -> bool {
+        self.0.lock().unwrap().as_ref().unwrap().as_str() == *other
+    }
+}
+
+impl std::ops::Add for Level_1 {
+    type Output = Level_1;
+    fn add(self, other: Self) -> Level_1 {
+        let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other.0.lock().unwrap().as_ref().unwrap());
+        Level_1(Arc::new(Mutex::new(Some(__joined))))
+    }
+}
+
+impl std::ops::Add<String> for Level_1 {
+    type Output = Level_1;
+    fn add(self, other: String) -> Level_1 {
+        let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
+        Level_1(Arc::new(Mutex::new(Some(__joined))))
+    }
+}
+
+impl std::ops::Add<&str> for Level_1 {
+    type Output = Level_1;
+    fn add(self, other: &str) -> Level_1 {
+        let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
+        Level_1(Arc::new(Mutex::new(Some(__joined))))
     }
 }
 
@@ -1869,10 +1954,10 @@ const High: i64 = 2;
 }
 
 pub fn names() {
-    #[allow(unused_imports)] use self::__go_local_type_2::*;
-    let mut parts: Arc<Mutex<Option<Vec<Level>>>> = Arc::new(Mutex::new(None));
+    
+    let mut parts: Arc<Mutex<Option<Vec<Level_1>>>> = Arc::new(Mutex::new(None));
     { let __range_holder = strings::fields(Arc::new(Mutex::new(Some("a bb ccc".to_string())))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for w in __range_values.iter() {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = parts.clone(); let __append_value = Level(Arc::new(Mutex::new(Some((*strings::to_upper(Arc::new(Mutex::new(Some((*w).clone())))).lock().unwrap().as_ref().unwrap()).clone())))); let mut __appended: Vec<Level> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *parts.lock().unwrap() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = parts.clone(); let __append_value = Level_1(Arc::new(Mutex::new(Some((*strings::to_upper(Arc::new(Mutex::new(Some((*w).clone())))).lock().unwrap().as_ref().unwrap()).clone())))); let mut __appended: Vec<Level_1> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *parts.lock().unwrap() = __slice_header; };
     } }
     let mut joined = Arc::new(Mutex::new(Some("".to_string())));
     { let __range_holder = parts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for part in __range_values.iter().cloned() {
@@ -1900,26 +1985,26 @@ pub fn names() {
         let v = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
         println!("{} {}", format!("{}", "string".to_string()), format!("{}", { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }));;
-    } else if _ts_val.and_then(|__v| __v.downcast_ref::<Level>()).is_some() {
-        let v = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Level>()).unwrap().clone())));
+    } else if _ts_val.and_then(|__v| __v.downcast_ref::<Level_1>()).is_some() {
+        let v = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Level_1>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
         println!("{} {}", format!("{}", "Level".to_string()), format!("{}", { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }));;
     }
     }
-    let mut b = Arc::new(Mutex::new(Some(Box_::<Level> { v: Arc::new(Mutex::new(Some(Level(Arc::new(Mutex::new(Some("boxed".to_string()))))))), ..Default::default() })));
+    let mut b = Arc::new(Mutex::new(Some(Box__Level_1 { v: Arc::new(Mutex::new(Some(Level_1(Arc::new(Mutex::new(Some("boxed".to_string()))))))), ..Default::default() })));
     println!("{} {}", format!("{}", (*{ let __field = (*b.lock().unwrap().as_ref().unwrap()).v.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __v = (*b.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
 }
 
 pub fn flags() {
-    #[allow(unused_imports)] use self::__go_local_type_3::*;
+    #[allow(unused_imports)] use self::__go_local_type_2::*;
     let mut on = Arc::new(Mutex::new(Some(Level(Arc::new(Mutex::new(Some(true)))))));
     println!("{} {} {}", format!("{}", { let __v = (*on.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", Level(Arc::new(Mutex::new(Some(!((*(*on.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()))))))), format!("{}", { let __tmp_x = ({ let __v = (*on.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = Level(Arc::new(Mutex::new(Some(false)))); __tmp_x == __tmp_y }));
 }
 
 pub fn nested() {
-    #[allow(unused_imports)] use self::__go_local_type_4::*;
+    #[allow(unused_imports)] use self::__go_local_type_3::*;
     if true {
-        #[allow(unused_imports)] use self::__go_local_type_5::*;
+        #[allow(unused_imports)] use self::__go_local_type_4::*;
         let mut s: Arc<Mutex<Option<step>>> = Arc::new(Mutex::new(Some(step(Arc::new(Mutex::new(Some(2.5)))))));
         { let __rhs = 2.0; let mut guard = s.lock().unwrap(); *guard = Some(guard.as_ref().unwrap().clone() * __rhs); };
         let mut x: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>)));
@@ -1937,11 +2022,11 @@ pub fn nested() {
 }
 
 pub fn shadows() {
-    #[allow(unused_imports)] use self::__go_local_type_6::*;
+    #[allow(unused_imports)] use self::__go_local_type_5::*;
     let mut m = Arc::new(Mutex::new(Some(measure(Arc::new(Mutex::new(Some(((5 as i64) * 2 as i64) as i64)))))));
     println!("{} {}", format!("{}", { let __v = (*m.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", measure(Arc::new(Mutex::new(Some((1 as i64 + { let __named_value = (*{ let __v = (*m.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value })))))));
     print!("{}\n", "main.measure");
-    #[allow(unused_imports)] use self::__go_local_type_7::*;
+    #[allow(unused_imports)] use self::__go_local_type_6::*;
     let mut c: Arc<Mutex<Option<count>>> = Arc::new(Mutex::new(Some(count(Arc::new(Mutex::new(Some(250 as u8)))))));
     { let __rhs = count(Arc::new(Mutex::new(Some(10 as u8)))); let mut guard = c.lock().unwrap(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
     println!("{}", format!("{}", { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }));
@@ -1970,7 +2055,7 @@ fn main() {
     nested();
     shadows();
     package_level();
-    #[allow(unused_imports)] use self::__go_local_type_8::*;
+    #[allow(unused_imports)] use self::__go_local_type_7::*;
     let mut f: Arc<Mutex<Option<Level>>> = Arc::new(Mutex::new(Some(Level(Arc::new(Mutex::new(Some(1.25)))))));
     println!("{}", format!("{}", Level(Arc::new(Mutex::new(Some(({ let __named_float = *{ let __v = (*f.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap(); __named_float } * 2.0)))))));
 }
@@ -2380,94 +2465,6 @@ pub mod __go_local_type_2 {
 use super::*;
 
 #[derive(Debug)]
-pub struct Level(pub Arc<Mutex<Option<String>>>);
-
-impl Clone for Level {
-    fn clone(&self) -> Self {
-        let __value = (*self.0.lock().unwrap()).clone();
-        Level(Arc::new(Mutex::new(__value)))
-    }
-}
-
-impl Default for Level {
-    fn default() -> Self {
-        Self(Arc::new(Mutex::new(Some(Default::default()))))
-    }
-}
-
-impl Display for Level {
-    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap())
-    }
-}
-
-impl PartialEq for Level {
-    fn eq(&self, other: &Self) -> bool {
-        let __left = { self.0.lock().unwrap().as_ref().cloned() };
-        let __right = { other.0.lock().unwrap().as_ref().cloned() };
-        __left == __right
-    }
-}
-
-impl PartialOrd for Level {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(std::cmp::Ord::cmp(self, other))
-    }
-}
-
-impl Eq for Level {}
-
-impl Ord for Level {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        let __left = { self.0.lock().unwrap().as_ref().cloned() };
-        let __right = { other.0.lock().unwrap().as_ref().cloned() };
-        __left.cmp(&__right)
-    }
-}
-
-impl PartialEq<String> for Level {
-    fn eq(&self, other: &String) -> bool {
-        *self.0.lock().unwrap().as_ref().unwrap() == *other
-    }
-}
-
-impl PartialEq<&str> for Level {
-    fn eq(&self, other: &&str) -> bool {
-        self.0.lock().unwrap().as_ref().unwrap().as_str() == *other
-    }
-}
-
-impl std::ops::Add for Level {
-    type Output = Level;
-    fn add(self, other: Self) -> Level {
-        let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other.0.lock().unwrap().as_ref().unwrap());
-        Level(Arc::new(Mutex::new(Some(__joined))))
-    }
-}
-
-impl std::ops::Add<String> for Level {
-    type Output = Level;
-    fn add(self, other: String) -> Level {
-        let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        Level(Arc::new(Mutex::new(Some(__joined))))
-    }
-}
-
-impl std::ops::Add<&str> for Level {
-    type Output = Level;
-    fn add(self, other: &str) -> Level {
-        let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        Level(Arc::new(Mutex::new(Some(__joined))))
-    }
-}
-
-}
-
-pub mod __go_local_type_3 {
-#[allow(unused_imports)]
-use super::*;
-
-#[derive(Debug)]
 pub struct Level(pub Arc<Mutex<Option<bool>>>);
 
 impl Clone for Level {
@@ -2515,7 +2512,7 @@ impl Ord for Level {
 
 }
 
-pub mod __go_local_type_4 {
+pub mod __go_local_type_3 {
 #[allow(unused_imports)]
 use super::*;
 
@@ -2603,7 +2600,7 @@ impl std::ops::Add<&str> for step {
 
 }
 
-pub mod __go_local_type_5 {
+pub mod __go_local_type_4 {
 #[allow(unused_imports)]
 use super::*;
 
@@ -2762,7 +2759,7 @@ impl std::ops::Neg for step {
 
 }
 
-pub mod __go_local_type_6 {
+pub mod __go_local_type_5 {
 #[allow(unused_imports)]
 use super::*;
 
@@ -3162,7 +3159,7 @@ impl Ord for measure {
 
 }
 
-pub mod __go_local_type_7 {
+pub mod __go_local_type_6 {
 #[allow(unused_imports)]
 use super::*;
 
@@ -3555,7 +3552,7 @@ impl Ord for count {
 
 }
 
-pub mod __go_local_type_8 {
+pub mod __go_local_type_7 {
 #[allow(unused_imports)]
 use super::*;
 
@@ -3722,115 +3719,8 @@ pub(crate) fn __go_init_all() {
 }
 
 
-impl<V: Any + GoTypeParamFieldClone + Send + Sync + 'static> GoValueClone for Box_<V> {
+impl GoValueClone for Box__Level_1 {
     fn go_value_clone(&self) -> Self {
         self.__go_value_clone()
-    }
-}
-
-impl<V: Any + GoTypeParamFieldClone + Send + Sync + 'static> GoTypeParamFieldClone for Box_<V> {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
-    }
-}
-
-
-impl GoValueClone for Level {
-    fn go_value_clone(&self) -> Self { self.clone() }
-}
-
-impl GoTypeParamFieldClone for Level {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
-    }
-}
-
-impl GoValueClone for __go_local_type_1::Level {
-    fn go_value_clone(&self) -> Self { self.clone() }
-}
-
-impl GoTypeParamFieldClone for __go_local_type_1::Level {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
-    }
-}
-
-impl GoValueClone for __go_local_type_2::Level {
-    fn go_value_clone(&self) -> Self { self.clone() }
-}
-
-impl GoTypeParamFieldClone for __go_local_type_2::Level {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
-    }
-}
-
-impl GoValueClone for __go_local_type_3::Level {
-    fn go_value_clone(&self) -> Self { self.clone() }
-}
-
-impl GoTypeParamFieldClone for __go_local_type_3::Level {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
-    }
-}
-
-impl GoValueClone for __go_local_type_4::step {
-    fn go_value_clone(&self) -> Self { self.clone() }
-}
-
-impl GoTypeParamFieldClone for __go_local_type_4::step {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
-    }
-}
-
-impl GoValueClone for __go_local_type_5::step {
-    fn go_value_clone(&self) -> Self { self.clone() }
-}
-
-impl GoTypeParamFieldClone for __go_local_type_5::step {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
-    }
-}
-
-impl GoValueClone for __go_local_type_6::measure {
-    fn go_value_clone(&self) -> Self { self.clone() }
-}
-
-impl GoTypeParamFieldClone for __go_local_type_6::measure {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
-    }
-}
-
-impl GoValueClone for __go_local_type_7::count {
-    fn go_value_clone(&self) -> Self { self.clone() }
-}
-
-impl GoTypeParamFieldClone for __go_local_type_7::count {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
-    }
-}
-
-impl GoValueClone for __go_local_type_8::Level {
-    fn go_value_clone(&self) -> Self { self.clone() }
-}
-
-impl GoTypeParamFieldClone for __go_local_type_8::Level {
-    const GO_COPY_KEEPS_HANDLE: bool = false;
-    fn go_type_param_field_clone(field: &Arc<Mutex<Option<Self>>>) -> Arc<Mutex<Option<Self>>> {
-        let __guard = field.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.go_value_clone())))
     }
 }
