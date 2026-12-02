@@ -27787,9 +27787,13 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			if _, _, _, ok := singleMultiResultCallArgument(call); ok {
 				// f(pair()): the function value is read first, then
 				// pair's results are passed as f's arguments.
-				out.WriteString("{ ")
-				writeFuncValueBinding(out, varName, boxType)
-				writeBoundFuncCallWithExpandedMultiResultArg(out, call)
+				out.WriteString("{ let __f_opt: Option<")
+				out.WriteString(boxType)
+				out.WriteString("> = ")
+				out.WriteString(varName)
+				WriteBorrowMethod(out, false)
+				out.WriteString(".clone(); ")
+				writeBoundFuncCallWithExpandedMultiResultArg(out, call, boxType)
 				out.WriteString(" }")
 				return
 			}
@@ -27820,7 +27824,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		out.WriteString("{ let __f = ")
 		writeMethodExpressionValueBox(out, sel, sig)
 		out.WriteString("; ")
-		if writeBoundFuncCallWithExpandedMultiResultArg(out, call) {
+		if writeBoundFuncCallWithExpandedMultiResultArg(out, call, "") {
 			out.WriteString(" }")
 			return
 		}
@@ -28536,6 +28540,15 @@ func writeIdentFunctionCallWithExpandedMultiResultArg(out *strings.Builder, call
 	out.WriteString(rustFunctionNameForUse(ident.Name))
 	writeInferredCallTypeArgs(out, ident)
 	out.WriteString("(")
+	writeExpandedMultiResultArgs(out, inner, outerSig, results)
+	out.WriteString(") }")
+	return true
+}
+
+// writeExpandedMultiResultArgs writes the arguments a call passes from the
+// bound results of inner, its sole argument: one result per fixed
+// parameter, and the rest packed into the variadic parameter's slice.
+func writeExpandedMultiResultArgs(out *strings.Builder, inner *ast.CallExpr, outerSig *types.Signature, results *types.Tuple) {
 	params := outerSig.Params()
 	fixedCount := params.Len()
 	if outerSig.Variadic() {
@@ -28547,27 +28560,26 @@ func writeIdentFunctionCallWithExpandedMultiResultArg(out *strings.Builder, call
 		}
 		writeExpandedMultiResultArgSlot(out, inner, i, results.At(i).Type(), params.At(i).Type())
 	}
-	if outerSig.Variadic() {
-		if fixedCount > 0 {
+	if !outerSig.Variadic() {
+		return
+	}
+	if fixedCount > 0 {
+		out.WriteString(", ")
+	}
+	if fixedCount == results.Len() {
+		WriteWrappedNone(out)
+		return
+	}
+	WriteWrapperPrefix(out)
+	out.WriteString("vec![")
+	for i := fixedCount; i < results.Len(); i++ {
+		if i > fixedCount {
 			out.WriteString(", ")
 		}
-		if fixedCount == results.Len() {
-			WriteWrappedNone(out)
-		} else {
-			WriteWrapperPrefix(out)
-			out.WriteString("vec![")
-			for i := fixedCount; i < results.Len(); i++ {
-				if i > fixedCount {
-					out.WriteString(", ")
-				}
-				writeExpandedMultiResultScalarValue(out, inner, i)
-			}
-			out.WriteString("]")
-			WriteWrapperSuffix(out)
-		}
+		writeExpandedMultiResultScalarValue(out, inner, i)
 	}
-	out.WriteString(") }")
-	return true
+	out.WriteString("]")
+	WriteWrapperSuffix(out)
 }
 
 func singleMultiResultCallArgument(call *ast.CallExpr) (*ast.CallExpr, *types.Signature, *types.Signature, bool) {
@@ -28672,22 +28684,24 @@ func writeExpandedMultiResultArgBinding(out *strings.Builder, inner *ast.CallExp
 
 // writeBoundFuncCallWithExpandedMultiResultArg calls the function value the
 // block has bound to __f with the results of call's sole argument, a call
-// with as many results as __f has parameters: R.Times(pair()) or
-// f(pair()). It reports false, writing nothing, for any other call.
-func writeBoundFuncCallWithExpandedMultiResultArg(out *strings.Builder, call *ast.CallExpr) bool {
+// whose results __f's parameters take: R.Times(pair()) or f(pair()). When
+// unwrapAs names the function's type, the block has bound __f_opt instead,
+// the function value as read, which is unwrapped only once the results are
+// bound: Go evaluates the arguments before a call of a nil function panics.
+// It reports false, writing nothing, for any other call.
+func writeBoundFuncCallWithExpandedMultiResultArg(out *strings.Builder, call *ast.CallExpr, unwrapAs string) bool {
 	inner, outerSig, innerSig, ok := singleMultiResultCallArgument(call)
 	if !ok {
 		return false
 	}
 	writeExpandedMultiResultArgBinding(out, inner, innerSig.Results())
-	out.WriteString("(__f)(")
-	params := outerSig.Params()
-	for i := 0; i < params.Len(); i++ {
-		if i > 0 {
-			out.WriteString(", ")
-		}
-		writeExpandedMultiResultArgSlot(out, inner, i, innerSig.Results().At(i).Type(), params.At(i).Type())
+	if unwrapAs != "" {
+		out.WriteString("let __f: ")
+		out.WriteString(unwrapAs)
+		out.WriteString(" = __f_opt.unwrap(); ")
 	}
+	out.WriteString("(__f)(")
+	writeExpandedMultiResultArgs(out, inner, outerSig, innerSig.Results())
 	out.WriteString(")")
 	return true
 }
@@ -28734,6 +28748,9 @@ func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, 
 	// Any other result that is not an interface, passed for an
 	// interface{} parameter, is boxed, as any other argument would be.
 	if isEmptyInterfaceType(expected) && result != nil && !types.IsInterface(result) {
+		// The boxed value's type is printed, copied and compared through
+		// the registries every boxing fills.
+		RegisterAnyCloneType(result)
 		WriteWrapperPrefix(out)
 		out.WriteString("Box::new(")
 		if anyBoxedConcreteValueKeepsHandle(result) {

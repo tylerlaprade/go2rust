@@ -93,6 +93,8 @@ func pair() (R, int) { return R{1}, 2 }
 
 var dep [2]byte
 
+func touch() int { return 0 }
+
 func main() {
 	r := R{2}
 	_ = R.Times(r, 3)
@@ -106,6 +108,11 @@ func main() {
 	_ = G[time.Duration].M(G[time.Duration]{}, 1)
 	_ = G[[len(dep)]byte].M(G[[2]byte]{}, 2)
 	_ = G[int].M(G[int]{}, 3)
+	_ = G[[len([1]func() int{touch})]byte].M(G[[1]byte]{}, 4)
+	var p *R
+	z := 1
+	_ = (*R).Times(p, 1/z)
+	_ = (*R).Times(p, 3)
 }
 `
 	fset := token.NewFileSet()
@@ -137,6 +144,7 @@ func main() {
 		"(*R).Add(&r, 5) => (&r).Add(5)",
 		"Named.String(n) => n.String()",
 		"G[int].M(G[int]{}, 3) => (G[int]{}).M(3)",
+		"(*R).Times(p, 3) => p.Times(3)",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

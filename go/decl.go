@@ -10520,6 +10520,13 @@ func methodValueReceiverNeedsLocalAlias(fn *ast.FuncDecl) bool {
 	if _, isPointer := fn.Recv.List[0].Type.(*ast.StarExpr); isPointer {
 		return false
 	}
+	// A defined function type's method takes the caller's cell; its value
+	// receiver is a copy of the function taken at the call, which a
+	// callback that assigns the caller's variable while the method runs
+	// leaves as it was.
+	if typeInfo := GetTypeInfo(); typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(fn.Recv.List[0].Type)) {
+		return true
+	}
 	return methodMutatesReceiver(fn, receiverNameForMethod(fn))
 }
 

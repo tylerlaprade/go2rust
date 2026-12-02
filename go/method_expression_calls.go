@@ -25,8 +25,10 @@ import (
 // drops, is needed: when it names something of another package,
 // time.Time.IsZero(t), Time.IsZero(t) under a dot import or
 // R[time.Duration].M(r), it can be the file's last use of the import; when
-// it reads a variable, R[[len(dep)]byte].M(r), a package-level initializer
-// that calls it waits for dep to be initialized first.
+// it refers to a variable or a function, R[[len(dep)]byte].M(r), a
+// package-level initializer that calls it waits for dep to be initialized
+// first; and when the function dereferences a pointer receiver argument,
+// (*R).M(p, 1/z) for a method of R, after an argument that can panic.
 
 // rewriteMainMethodExpressionCalls rewrites the main package's direct
 // method-expression calls and type-checks the package again. If the
@@ -138,6 +140,16 @@ func methodExpressionCallAsMethodCall(info *types.Info, pkg *types.Package, call
 			return nil, nil, false
 		}
 	}
+	// (*R).M(p, 1/z) for a method M of R dereferences p only once 1/z has
+	// been evaluated; the method call p.M(1/z) dereferences it first, so a
+	// nil p would panic instead of the division.
+	if methodExpressionDereferencesReceiver(selection, sig) {
+		for _, arg := range call.Args[1:] {
+			if argumentCanPanic(info, arg) {
+				return nil, nil, false
+			}
+		}
+	}
 	var x ast.Expr = recv
 	switch recv.(type) {
 	case *ast.Ident, *ast.SelectorExpr, *ast.CallExpr, *ast.IndexExpr, *ast.IndexListExpr, *ast.ParenExpr:
@@ -146,6 +158,54 @@ func methodExpressionCallAsMethodCall(info *types.Info, pkg *types.Package, call
 	}
 	fun := &ast.SelectorExpr{X: x, Sel: &ast.Ident{NamePos: sel.Sel.NamePos, Name: sel.Sel.Name}}
 	return fun, call.Args[1:], true
+}
+
+// methodExpressionDereferencesReceiver reports whether a method expression
+// takes a pointer receiver argument for a method declared on the value,
+// which its function dereferences.
+func methodExpressionDereferencesReceiver(selection *types.Selection, sig *types.Signature) bool {
+	method, ok := selection.Obj().(*types.Func)
+	if !ok {
+		return false
+	}
+	methodSig, ok := method.Type().(*types.Signature)
+	if !ok || methodSig.Recv() == nil {
+		return false
+	}
+	_, argIsPointer := types.Unalias(sig.Params().At(0).Type()).(*types.Pointer)
+	_, recvIsPointer := types.Unalias(methodSig.Recv().Type()).(*types.Pointer)
+	return argIsPointer && !recvIsPointer
+}
+
+// argumentCanPanic reports whether evaluating arg can panic: it divides by
+// a value that is not a constant, indexes, slices, dereferences a pointer
+// explicitly or through a field selector, or asserts a type.
+func argumentCanPanic(info *types.Info, arg ast.Expr) bool {
+	found := false
+	ast.Inspect(arg, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.BinaryExpr:
+			if n.Op == token.QUO || n.Op == token.REM {
+				if tv, ok := info.Types[n.Y]; !ok || tv.Value == nil {
+					found = true
+				}
+			}
+		case *ast.IndexExpr, *ast.IndexListExpr:
+			if tv, ok := info.Types[n.(ast.Expr)]; !ok || !tv.IsType() {
+				found = true
+			}
+		case *ast.SliceExpr, *ast.StarExpr, *ast.TypeAssertExpr:
+			found = true
+		case *ast.SelectorExpr:
+			if selection := info.Selections[n]; selection != nil && selection.Indirect() {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // argumentCallsOrReceives reports whether evaluating arg calls a function or
@@ -182,8 +242,8 @@ func reportMethodExpressionRewriteError(err error) {
 
 // typeOperandIsNeeded reports whether a method expression's type operand
 // names something of a package other than pkg, a package name included, or
-// reads a variable. Dropping such an operand can leave an import unused or
-// take away an initialization dependency.
+// refers to a variable or a function. Dropping such an operand can leave an
+// import unused or take away an initialization dependency.
 func typeOperandIsNeeded(info *types.Info, pkg *types.Package, operand ast.Expr) bool {
 	needed := false
 	ast.Inspect(operand, func(n ast.Node) bool {
@@ -196,7 +256,9 @@ func typeOperandIsNeeded(info *types.Info, pkg *types.Package, operand ast.Expr)
 		}
 		switch obj := info.Uses[ident].(type) {
 		case nil:
-		case *types.PkgName, *types.Var:
+		case *types.PkgName, *types.Var, *types.Func:
+			// A function, as a variable, orders the package's
+			// initialization when the operand refers to it.
 			needed = true
 		default:
 			needed = obj.Pkg() != nil && obj.Pkg() != pkg
