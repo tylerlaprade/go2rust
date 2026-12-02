@@ -856,6 +856,7 @@ fn main() {
     { let __map_key = "w".to_string(); let __map_value = Rc::new(RefCell::new(Some(4))); (*{ let __named_map = counts({ let __named_map = (*m.borrow().as_ref().unwrap()).0.clone(); __named_map }); __named_map.0.clone() }.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", { let __map_holder = { let __named_map = (*m.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"w".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __named_map_holder = m.clone(); let __named_map_guard = __named_map_holder.borrow(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }));
     for (k, v) in { let __range_holder = { let __named_map = counts({ let __named_map = (*m.borrow().as_ref().unwrap()).0.clone(); __named_map }); __named_map.0.clone() }; let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone())));
         let _ = &k;
         let _ = &v;
     }

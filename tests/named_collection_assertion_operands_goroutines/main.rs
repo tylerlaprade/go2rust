@@ -1686,6 +1686,7 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.table")
         }
     }); __named_map.0.clone() }; let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         println!("{} {}", format!("{}", k), format!("{}", (*v.lock().unwrap().as_mut().unwrap())));
     }
         let mut sh: Arc<Mutex<Option<Box<dyn Shower + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(names(Arc::new(Mutex::new(Some(vec!["p".to_string(), "q".to_string(), "r".to_string()]))))) as Box<dyn Shower + Send + Sync>)));

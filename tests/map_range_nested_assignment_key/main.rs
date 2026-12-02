@@ -743,6 +743,7 @@ pub fn copy_nested(dst: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<BTr
         { let __map_key = outerKey.clone(); let __map_value = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<String>>>>::new()))); (*dst.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
         for (innerKey, value) in { let __range_holder = srcInner.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let value = Rc::new(RefCell::new(Some(value.borrow().as_ref().unwrap().clone())));
         { let __map_key = innerKey.clone(); let __map_value = Rc::new(RefCell::new(Some((*value.borrow().as_ref().unwrap()).clone()))); (*{ let __map_holder = dst.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&outerKey)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     }

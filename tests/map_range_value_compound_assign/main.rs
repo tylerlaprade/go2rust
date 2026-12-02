@@ -644,6 +644,7 @@ fn main() {
     let mut counts = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(2i64)))), ("b".to_string(), Arc::new(Mutex::new(Some(5i64))))]))));
     let mut n = Arc::new(Mutex::new(Some(0i64)));
     for (_, v) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         { let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     let mut text = Arc::new(Mutex::new(Some("".to_string())));
@@ -657,20 +658,24 @@ fn main() {
         { let __rhs = ({ let __map = { let __map_holder = words.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&k)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }).to_string(); (*text.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } }
     for (_, w) in { let __range_holder = words.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let w = Arc::new(Mutex::new(Some(w.lock().unwrap().as_ref().unwrap().clone())));
         if { let __tmp_x = (*w.lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = "y".to_string(); __tmp_x == __tmp_y } {
         { let __rhs = ((*w.lock().unwrap().as_mut().unwrap())).to_string(); (*text.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
     }
     let mut f = Arc::new(Mutex::new(Some(1.0)));
     for (_, v) in { let __range_holder = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<f64>>>>::from([("h".to_string(), Arc::new(Mutex::new(Some(0.5))))])))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         { let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = f.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
         { let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = f.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() - __rhs); };
     }
     let mut s: Arc<Mutex<Option<score>>> = Arc::new(Mutex::new(Some(score(Arc::new(Mutex::new(Some(0)))))));
     for (_, v) in { let __range_holder = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<score>>>>::from([("s".to_string(), Arc::new(Mutex::new(Some(score(Arc::new(Mutex::new(Some(4 as i64))))))))])))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         { let __rhs = (*((*v.lock().unwrap().as_mut().unwrap())).0.lock().unwrap().as_ref().unwrap()).clone(); let mut guard = s.lock().unwrap(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
     }
     for (_, mut v) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         {
             let mut v = get_int();
             { let __rhs = v; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
@@ -684,10 +689,12 @@ fn main() {
     }
     let mut t = Arc::new(Mutex::new(Some(tally { n: Arc::new(Mutex::new(Some(0))) })));
     for (_, v) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         { let __target = (*t.lock().unwrap().as_ref().unwrap()).n.clone(); let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     let mut total = Arc::new(Mutex::new(Some(0i64)));
     for (_, v) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         let mut total_closure_clone = total.clone(); let v_closure_clone = v.clone(); { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
         let mut total_closure_clone = total_closure_clone.clone();
         { let __rhs = (*v_closure_clone.lock().unwrap().as_ref().unwrap()); let mut guard = total_closure_clone.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

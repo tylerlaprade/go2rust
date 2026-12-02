@@ -743,6 +743,7 @@ fn main() {
     let mut aliases = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<String>>>>::from([("alias".to_string(), Rc::new(RefCell::new(Some("real".to_string()))))]))));
 
     for (_, id) in { let __range_holder = aliases.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let id = Rc::new(RefCell::new(Some(id.borrow().as_ref().unwrap().clone())));
         { let __map_handle = ids.clone(); let __delete_key = &(*id.borrow().as_ref().unwrap()).clone(); let mut __map_guard = __map_handle.borrow_mut(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };
     }
 

@@ -1367,7 +1367,8 @@ fn main() {
     type kv = AnonymousStruct1;
     let mut kvs: Arc<Mutex<Option<Vec<kv>>>> = Arc::new(Mutex::new(None));
     for (k, n) in { let __range_holder = freq.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = kvs.clone(); let __append_value = kv { k: Arc::new(Mutex::new(Some(k.clone()))), n: Arc::new(Mutex::new(Some((*n.lock().unwrap().as_mut().unwrap())))), ..Default::default() }; let mut __appended: Vec<kv> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(Mutex::new(Some(__appended))) })); *kvs.lock().unwrap() = __slice_header; };
+        let n = Arc::new(Mutex::new(Some(n.lock().unwrap().as_ref().unwrap().clone())));
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = kvs.clone(); let __append_value = kv { k: Arc::new(Mutex::new(Some(k.clone()))), n: Arc::new(Mutex::new(Some(n.lock().unwrap().as_ref().unwrap().clone()))), ..Default::default() }; let mut __appended: Vec<kv> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(Mutex::new(Some(__appended))) })); *kvs.lock().unwrap() = __slice_header; };
     }
     let kvs_closure_clone = kvs.clone(); { let __sort_target = kvs_closure_clone.clone(); let __sort_less = Arc::new(Mutex::new(Some({ let kvs_closure_clone_closure_clone = kvs_closure_clone.clone(); Arc::new(move |i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>| -> bool {
         if {

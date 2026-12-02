@@ -3236,6 +3236,14 @@ run_xfail_test() {
     run_test "tests/map_range_assigns_existing_goroutines"
 }
 
+@test "map_range_independent_values" {
+    run_test "tests/map_range_independent_values"
+}
+
+@test "map_range_independent_values_goroutines" {
+    run_test "tests/map_range_independent_values_goroutines"
+}
+
 @test "map_range_key_comma_ok" {
     run_test "tests/map_range_key_comma_ok"
 }
