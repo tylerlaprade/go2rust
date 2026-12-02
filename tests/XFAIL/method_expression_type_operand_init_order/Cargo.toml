@@ -1,0 +1,11 @@
+[package]
+name = "method_expression_type_operand_init_order"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "method_expression_type_operand_init_order"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

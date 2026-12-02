@@ -2268,6 +2268,10 @@ run_xfail_test() {
     run_test "tests/function_map_literal"
 }
 
+@test "function_receiver_returned_as_interface" {
+    run_test "tests/function_receiver_returned_as_interface"
+}
+
 @test "function_return_assignment" {
     run_test "tests/function_return_assignment"
 }
@@ -6830,6 +6834,10 @@ run_xfail_test() {
 
 @test "XFAIL: invalid_utf8_strings_trim_space_goroutines" {
     run_xfail_test "tests/XFAIL/invalid_utf8_strings_trim_space_goroutines"
+}
+
+@test "XFAIL: method_expression_type_operand_init_order" {
+    run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
 }
 
 @test "XFAIL: named_complex_arithmetic" {

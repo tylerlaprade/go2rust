@@ -21,9 +21,12 @@ import (
 // type, as fmt.Stringer.String(n) for an n of another interface type; when
 // one call's results are its arguments, R.Times(pair()); when it is the
 // call of a defer or go statement, whose receiver Go reads when the call
-// runs, defer (*R).Show(p); and when the method's type is another
-// package's, time.Time.IsZero(t), whose package the rewrite could leave
-// unused.
+// runs, defer (*R).Show(p); and when the type operand, which the rewrite
+// drops, is needed: when it names something of another package,
+// time.Time.IsZero(t), Time.IsZero(t) under a dot import or
+// R[time.Duration].M(r), it can be the file's last use of the import; when
+// it reads a variable, R[[len(dep)]byte].M(r), a package-level initializer
+// that calls it waits for dep to be initialized first.
 
 // rewriteMainMethodExpressionCalls rewrites the main package's direct
 // method-expression calls and type-checks the package again. If the
@@ -55,6 +58,10 @@ func (pl *PackageLoader) rewriteMainMethodExpressionCalls() {
 // calls as method calls. It returns a function that puts them back, and
 // whether it rewrote any; the caller type-checks the files again.
 func rewriteMethodExpressionCalls(info *types.Info, files []*ast.File) (func(), bool) {
+	pkg := packageOfDefs(info)
+	if pkg == nil {
+		return func() {}, false
+	}
 	type rewrite struct {
 		call *ast.CallExpr
 		fun  ast.Expr
@@ -77,7 +84,7 @@ func rewriteMethodExpressionCalls(info *types.Info, files []*ast.File) (func(), 
 			if !ok || deferred[call] {
 				return true
 			}
-			if fun, args, ok := methodExpressionCallAsMethodCall(info, call); ok {
+			if fun, args, ok := methodExpressionCallAsMethodCall(info, pkg, call); ok {
 				done = append(done, rewrite{call: call, fun: call.Fun, args: call.Args})
 				call.Fun = fun
 				call.Args = args
@@ -96,7 +103,7 @@ func rewriteMethodExpressionCalls(info *types.Info, files []*ast.File) (func(), 
 
 // methodExpressionCallAsMethodCall returns the function and the arguments
 // of the method call that call, a call of a method expression, is.
-func methodExpressionCallAsMethodCall(info *types.Info, call *ast.CallExpr) (ast.Expr, []ast.Expr, bool) {
+func methodExpressionCallAsMethodCall(info *types.Info, pkg *types.Package, call *ast.CallExpr) (ast.Expr, []ast.Expr, bool) {
 	if info == nil || call == nil || len(call.Args) == 0 {
 		return nil, nil, false
 	}
@@ -108,11 +115,7 @@ func methodExpressionCallAsMethodCall(info *types.Info, call *ast.CallExpr) (ast
 	if selection == nil || selection.Kind() != types.MethodExpr {
 		return nil, nil, false
 	}
-	typeOperand := unwrapParens(sel.X)
-	if star, ok := typeOperand.(*ast.StarExpr); ok {
-		typeOperand = unwrapParens(star.X)
-	}
-	if _, qualified := typeOperand.(*ast.SelectorExpr); qualified {
+	if typeOperandIsNeeded(info, pkg, sel.X) {
 		return nil, nil, false
 	}
 	sig, ok := selection.Type().(*types.Signature)
@@ -175,4 +178,43 @@ func reportMethodExpressionRewriteError(err error) {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: method expression calls kept as written; the rewrite did not type-check: %v\n", err)
 	}
+}
+
+// typeOperandIsNeeded reports whether a method expression's type operand
+// names something of a package other than pkg, a package name included, or
+// reads a variable. Dropping such an operand can leave an import unused or
+// take away an initialization dependency.
+func typeOperandIsNeeded(info *types.Info, pkg *types.Package, operand ast.Expr) bool {
+	needed := false
+	ast.Inspect(operand, func(n ast.Node) bool {
+		if needed {
+			return false
+		}
+		ident, ok := n.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		switch obj := info.Uses[ident].(type) {
+		case nil:
+		case *types.PkgName, *types.Var:
+			needed = true
+		default:
+			needed = obj.Pkg() != nil && obj.Pkg() != pkg
+		}
+		return !needed
+	})
+	return needed
+}
+
+// packageOfDefs returns the package the objects info defines belong to.
+func packageOfDefs(info *types.Info) *types.Package {
+	if info == nil {
+		return nil
+	}
+	for _, obj := range info.Defs {
+		if obj != nil && obj.Pkg() != nil {
+			return obj.Pkg()
+		}
+	}
+	return nil
 }

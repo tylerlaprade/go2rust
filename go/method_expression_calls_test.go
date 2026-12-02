@@ -64,11 +64,16 @@ func main() {
 
 // A method expression called directly is the method call it names, so the
 // loader writes it as one; a call whose receiver argument has another type,
-// or that passes one call's results, stays a call of the function.
+// that passes one call's results, or whose type operand names another
+// package or reads a variable, stays a call of the function.
 func TestMethodExpressionCallsAreWrittenAsMethodCalls(t *testing.T) {
 	src := `package main
 
-import "fmt"
+import (
+	"fmt"
+	. "time"
+	"time"
+)
 
 type R struct{ n int }
 
@@ -80,7 +85,13 @@ func (r R) String() string { return "R" }
 
 type Named interface{ String() string }
 
+type G[T any] struct{}
+
+func (G[T]) M(a int) int { return a }
+
 func pair() (R, int) { return R{1}, 2 }
+
+var dep [2]byte
 
 func main() {
 	r := R{2}
@@ -90,6 +101,11 @@ func main() {
 	_ = fmt.Stringer.String(n)
 	_ = Named.String(n)
 	_ = R.Times(pair())
+	var at Time
+	_ = Time.IsZero(at)
+	_ = G[time.Duration].M(G[time.Duration]{}, 1)
+	_ = G[[len(dep)]byte].M(G[[2]byte]{}, 2)
+	_ = G[int].M(G[int]{}, 3)
 }
 `
 	fset := token.NewFileSet()
@@ -111,7 +127,7 @@ func main() {
 			return true
 		}
 		before := types.ExprString(call)
-		if fun, args, ok := methodExpressionCallAsMethodCall(ti.info, call); ok {
+		if fun, args, ok := methodExpressionCallAsMethodCall(ti.info, ti.pkg, call); ok {
 			got = append(got, before+" => "+types.ExprString(&ast.CallExpr{Fun: fun, Args: args}))
 		}
 		return true
@@ -120,6 +136,7 @@ func main() {
 		"R.Times(r, 3) => r.Times(3)",
 		"(*R).Add(&r, 5) => (&r).Add(5)",
 		"Named.String(n) => n.String()",
+		"G[int].M(G[int]{}, 3) => (G[int]{}).M(3)",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

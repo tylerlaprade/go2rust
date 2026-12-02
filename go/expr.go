@@ -28585,9 +28585,17 @@ func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, 
 	// parameter, is boxed, as any other argument would be.
 	if isEmptyInterfaceType(expected) {
 		if sig, ok := callSignatureFromTypeInfo(inner); ok && index < sig.Results().Len() && !types.IsInterface(sig.Results().At(index).Type()) {
+			resultType := sig.Results().At(index).Type()
 			WriteWrapperPrefix(out)
 			out.WriteString("Box::new(")
-			if callResultIsBareScalar(inner, index) {
+			if anyBoxedConcreteValueKeepsHandle(resultType) {
+				// A pointer, and every other value boxed as its handle,
+				// is boxed as the handle the call returned, so a nil
+				// pointer stays nil and a.(*R) finds it.
+				RegisterAnyEqType(resultType)
+				out.WriteString(slotName)
+				out.WriteString(".clone()")
+			} else if callResultIsBareScalar(inner, index) {
 				out.WriteString(slotName)
 			} else {
 				out.WriteString("(*" + slotName)
