@@ -62,7 +62,13 @@ func writeArrayCellSliceExpression(out *strings.Builder, e *ast.SliceExpr) bool 
 	WriteWrapperPrefix(out)
 	out.WriteString("{ let __array_cell = ")
 	TranspileExpressionContext(out, subject, LValue)
-	out.WriteString(".clone(); ")
+	if ident, ok := subject.(*ast.Ident); ok && isPackageGlobalIdent(ident) && !NeedsConcurrentWrapper() {
+		// A package variable's GoGlobal gives its own cell by address;
+		// clone would be a copy of the array.
+		out.WriteString(".address(); ")
+	} else {
+		out.WriteString(".clone(); ")
+	}
 	out.WriteString(constructor)
 	out.WriteString("(&__array_cell, ")
 	writeSliceBoundValue(out, e.Low, "0")
