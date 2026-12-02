@@ -1874,7 +1874,8 @@ func writePackageGlobalInitValue(out *strings.Builder, expr ast.Expr, targetType
 			return
 		}
 		typeInfo := GetTypeInfo()
-		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !callReturnsBareChannelValue(call) {
+		// A translated function returns a channel bare.
+		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !callReturnsBareChannelValue(call) && !callOfTranslatedFuncReturnsChannel(call) {
 			if isPointerGlobalType(targetType) {
 				TranspileExpression(out, expr)
 				return

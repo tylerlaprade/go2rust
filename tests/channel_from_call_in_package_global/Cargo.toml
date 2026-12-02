@@ -1,0 +1,11 @@
+[package]
+name = "channel_from_call_in_package_global"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "channel_from_call_in_package_global"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

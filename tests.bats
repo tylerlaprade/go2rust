@@ -1380,6 +1380,10 @@ run_xfail_test() {
     run_test "tests/channel_error_values"
 }
 
+@test "channel_from_call_in_package_global" {
+    run_test "tests/channel_from_call_in_package_global"
+}
+
 @test "channel_handle_copies" {
     run_test "tests/channel_handle_copies"
 }
