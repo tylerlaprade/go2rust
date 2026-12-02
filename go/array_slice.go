@@ -21,6 +21,12 @@ func writeArrayCellSliceExpression(out *strings.Builder, e *ast.SliceExpr) bool 
 		return false
 	}
 	subject := unwrapParens(e.X)
+	// (*p)[lo:hi] slices the array p points at, as p[lo:hi] does.
+	if star, ok := subject.(*ast.StarExpr); ok {
+		if _, isPointer := types.Unalias(typeInfo.GetType(star.X)).(*types.Pointer); isPointer {
+			subject = unwrapParens(star.X)
+		}
+	}
 	switch subject.(type) {
 	case *ast.Ident, *ast.SelectorExpr:
 	default:

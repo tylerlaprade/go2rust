@@ -1,0 +1,11 @@
+[package]
+name = "array_pointer_deref_slice_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "array_pointer_deref_slice_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -1092,6 +1092,14 @@ run_xfail_test() {
     run_test "tests/array_map_keys_goroutines"
 }
 
+@test "array_pointer_deref_slice" {
+    run_test "tests/array_pointer_deref_slice"
+}
+
+@test "array_pointer_deref_slice_goroutines" {
+    run_test "tests/array_pointer_deref_slice_goroutines"
+}
+
 @test "array_slice_shares_backing" {
     run_test "tests/array_slice_shares_backing"
 }
