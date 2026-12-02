@@ -8701,6 +8701,79 @@ func (h *holder) assign() {
 	}
 }
 
+func TestChannelSendCopiesPointerHandles(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+type Point struct{ X int }
+
+var global = &Point{X: 2}
+
+func point() *Point { return &Point{X: 3} }
+
+func main() {
+	p := &Point{X: 1}
+	points := make(chan *Point, 1)
+	points <- p
+	points <- global
+	points <- point()
+}
+`)
+
+	for what, want := range map[string]string{
+		"local pointer":  "points.send(p.clone());",
+		"global pointer": "points.send({ let __sent = (*global.borrow().as_ref().unwrap()).clone(); __sent });",
+		"pointer call":   "points.send({ let __sent = point().clone(); __sent });",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("sending a %s did not copy the stored Go pointer handle, missing %q", what, want)
+		}
+	}
+	if t.Failed() {
+		t.Logf("generated Rust:\n%s", rust)
+	}
+}
+
+func TestChannelSendCopiesSliceHeadersAndMapHandles(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+var globalSlice = []int{2}
+var globalMap = map[string]int{"b": 2}
+
+func sliceValue() []int { return []int{3} }
+func mapValue() map[string]int { return map[string]int{"c": 3} }
+
+func main() {
+	s := []int{1}
+	slices := make(chan []int, 1)
+	slices <- s
+	slices <- globalSlice
+	slices <- sliceValue()
+
+	m := map[string]int{"a": 1}
+	maps := make(chan map[string]int, 1)
+	maps <- m
+	maps <- globalMap
+	maps <- mapValue()
+}
+`)
+
+	for what, want := range map[string]string{
+		"local slice":  "slices.send(s.borrow().as_ref().unwrap().clone());",
+		"global slice": "slices.send(globalSlice.borrow().as_ref().unwrap().clone());",
+		"slice call":   "slices.send((*slice_value().borrow().as_ref().unwrap()).clone());",
+		"local map":    "maps.send(m.clone());",
+		"global map":   "maps.send(globalMap.clone());",
+		"map call":     "maps.send({ let __map_handle = map_value().clone(); __map_handle });",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("sending a %s used the wrong collection representation, missing %q", what, want)
+		}
+	}
+	if t.Failed() {
+		t.Logf("generated Rust:\n%s", rust)
+	}
+}
+
 func TestChannelFieldAssignmentUsesMutableStructTarget(t *testing.T) {
 	rust := transpileTypedConcurrentRegression(t, `package main
 

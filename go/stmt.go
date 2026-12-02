@@ -13486,6 +13486,33 @@ func transpileChannelValue(out *strings.Builder, expr ast.Expr) {
 	if typeInfo != nil {
 		exprType := typeInfo.GetType(expr)
 		if exprType != nil {
+			switch exprType.Underlying().(type) {
+			case *types.Chan:
+				writeChannelExpression(out, expr)
+				out.WriteString(".clone()")
+				return
+			case *types.Pointer:
+				// Evaluate the pointer in its own statement. The sender can
+				// block, and the receiver may need the field or global's lock.
+				if ident, ok := unwrapParens(expr).(*ast.Ident); ok {
+					if isPackageGlobalIdent(ident) {
+						out.WriteString("{ let __sent = ")
+						writePackageGlobalPointerHandleClone(out, ident)
+						out.WriteString("; __sent }")
+					} else {
+						TranspileExpressionContext(out, expr, LValue)
+						out.WriteString(".clone()")
+					}
+					return
+				}
+				out.WriteString("{ let __sent = ")
+				if !writeSourceMappedPackageGlobalPointerHandleClone(out, expr) {
+					TranspileExpressionContext(out, expr, LValue)
+					out.WriteString(".clone()")
+				}
+				out.WriteString("; __sent }")
+				return
+			}
 			if isGoErrorType(exprType) {
 				writeErrorOptionFromHandleExpression(out, expr)
 				return
@@ -13575,15 +13602,6 @@ func transpileChannelValue(out *strings.Builder, expr ast.Expr) {
 		// variable would already have unwrapped. The value is read in a let
 		// of its own, so the lock on the struct the field is read out of is
 		// released before a send that waits.
-		if typeInfo := GetTypeInfo(); typeInfo != nil {
-			if _, isPointer := types.Unalias(typeInfo.GetType(expr)).(*types.Pointer); isPointer {
-				// A pointer field is the pointer's handle, which is sent.
-				out.WriteString("{ let __sent = ")
-				TranspileExpressionContext(out, expr, LValue)
-				out.WriteString(".clone(); __sent }")
-				return
-			}
-		}
 		if isCopyType {
 			out.WriteString("{ let __sent = (*")
 			TranspileExpressionContext(out, expr, LValue)

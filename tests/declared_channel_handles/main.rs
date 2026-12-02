@@ -1277,7 +1277,7 @@ pub fn together() {
     println!("{} {}", format!("{}", inner.is_nil()), format!("{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut chans = GoChannel::<GoChannel<i64>>::new_buffered(1 as usize);
-    chans.send(GoChannel::<i64>::new_buffered(1 as usize));
+    chans.send(GoChannel::<i64>::new_buffered(1 as usize).clone());
     let (mut got, mut ok) = (chans.recv().unwrap_or_default(), Arc::new(Mutex::new(Some(true))));
     let got_thread = got.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
@@ -1380,7 +1380,7 @@ pub fn declared() {
         println!("{}", format!("{}", c.capacity()));
     }
     let mut chans = GoChannel::<GoChannel<i64>>::new_buffered(1 as usize);
-    chans.send(GoChannel::<i64>::new_buffered(1 as usize));
+    chans.send(GoChannel::<i64>::new_buffered(1 as usize).clone());
     let mut got = chans.recv().unwrap_or_default();
     let mut copiedGot = got.clone();
     let copiedGot_thread = copiedGot.clone(); std::thread::spawn(move || {
@@ -1412,7 +1412,7 @@ pub fn declared() {
 /// block: the outer variables of their names are ints.
 pub fn reassigned() {
     let mut chans = GoChannel::<GoChannel<i64>>::new_buffered(1 as usize);
-    chans.send(GoChannel::<i64>::new_buffered(1 as usize));
+    chans.send(GoChannel::<i64>::new_buffered(1 as usize).clone());
     let mut other = GoChannel::<i64>::new_buffered(1 as usize);
     let mut c = chans.recv().unwrap_or_default();
     let (__tmp_0, mut n) = (other.clone(), Arc::new(Mutex::new(Some(0i64)))); c = __tmp_0;;
@@ -1474,7 +1474,7 @@ pub fn reassigned() {
     });
         println!("{}", format!("{}", c.recv().unwrap_or_default()));
     }
-    chans.send(GoChannel::<i64>::new_buffered(1 as usize));
+    chans.send(GoChannel::<i64>::new_buffered(1 as usize).clone());
     let mut ok: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(Some(false)));
     match chans.recv() { Some(__received) => { c = __received; *ok.lock().unwrap() = Some(true); }, None => { c = Default::default(); *ok.lock().unwrap() = Some(false); } };
     println!("{} {}", format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }));

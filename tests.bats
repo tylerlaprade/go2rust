@@ -1024,6 +1024,10 @@ run_xfail_test() {
     run_test "tests/channel_close_and_select_semantics"
 }
 
+@test "channel_collection_copy_semantics" {
+    run_test "tests/channel_collection_copy_semantics"
+}
+
 @test "channel_error_values" {
     run_test "tests/channel_error_values"
 }
@@ -1066,6 +1070,10 @@ run_xfail_test() {
 
 @test "channel_pipeline_call_results" {
     run_test "tests/channel_pipeline_call_results"
+}
+
+@test "channel_pointer_send" {
+    run_test "tests/channel_pointer_send"
 }
 
 @test "channel_receive_closed" {
