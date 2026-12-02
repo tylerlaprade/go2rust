@@ -1990,3 +1990,70 @@ func writeNamedTypeInnerExpression(out *strings.Builder, expr ast.Expr) bool {
 	out.WriteString(".as_ref().unwrap())")
 	return true
 }
+
+// complexConstantDecl gives the Rust type and value of a constant name
+// declares when its type is complex64 or complex128, or it is an untyped
+// complex constant, whose default type is complex128: const I = 6i. The
+// value is the one go/types computed, written as num::Complex::new, which
+// is a const fn.
+func complexConstantDecl(name *ast.Ident) (string, string, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || name == nil {
+		return "", "", false
+	}
+	obj, ok := typeInfo.info.Defs[name].(*types.Const)
+	if !ok || obj.Val() == nil {
+		return "", "", false
+	}
+	basic, ok := types.Unalias(obj.Type()).(*types.Basic)
+	if !ok {
+		return "", "", false
+	}
+	component := ""
+	switch basic.Kind() {
+	case types.Complex64:
+		component = "f32"
+	case types.Complex128, types.UntypedComplex:
+		component = "f64"
+	default:
+		return "", "", false
+	}
+	TrackImport("num::Complex")
+	bits := 64
+	if component == "f32" {
+		bits = 32
+	}
+	re, _ := constant.Float64Val(constant.Real(obj.Val()))
+	im, _ := constant.Float64Val(constant.Imag(obj.Val()))
+	rustType := "num::Complex<" + component + ">"
+	literal := "num::Complex::<" + component + ">::new(" + rustFloatConstLiteral(re, bits) + ", " + rustFloatConstLiteral(im, bits) + ")"
+	return rustType, literal, true
+}
+
+// isComplexConstantName reports whether expr names a constant of a complex
+// type, or an untyped complex constant, which complexConstantDecl writes as
+// a Rust constant holding the num::Complex.
+func isComplexConstantName(expr ast.Expr) bool {
+	ident, ok := unwrapParens(expr).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	obj, ok := typeInfo.info.Uses[ident].(*types.Const)
+	if !ok {
+		return false
+	}
+	basic, ok := types.Unalias(obj.Type()).(*types.Basic)
+	if !ok {
+		return false
+	}
+	switch basic.Kind() {
+	case types.Complex64, types.Complex128, types.UntypedComplex:
+		return true
+	default:
+		return false
+	}
+}

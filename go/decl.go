@@ -8847,6 +8847,10 @@ func transpileConstDeclWithCase(out *strings.Builder, genDecl *ast.GenDecl, toUp
 				if constType == "&'static str" && constExpr != nil && constStringNeedsByteSlice(constExpr) {
 					constType = "&'static [u8]"
 				}
+				complexType, complexLiteral, isComplexConst := complexConstantDecl(name)
+				if isComplexConst {
+					constType = complexType
+				}
 				if toUpper {
 					constName = rustConstName(name.Name)
 					registerPackageConstant(name.Name, constType)
@@ -8867,7 +8871,9 @@ func transpileConstDeclWithCase(out *strings.Builder, genDecl *ast.GenDecl, toUp
 				out.WriteString(" = ")
 
 				// Handle value
-				if literal, ok := floatConstLiteral(name, constType); ok {
+				if isComplexConst {
+					out.WriteString(complexLiteral)
+				} else if literal, ok := floatConstLiteral(name, constType); ok {
 					// "KB Size = 1 << (10 * iota)" is an integer expression
 					// for a float constant; write the value the type
 					// checker computed.

@@ -8932,7 +8932,9 @@ func writeComplexComponentValue(out *strings.Builder, expr ast.Expr, component s
 		out.WriteString(component)
 		return
 	}
-	if isExpressionResultBare(expr) {
+	// A named complex constant is a Rust constant (complexConstantDecl),
+	// as is a bare result.
+	if isExpressionResultBare(expr) || isComplexConstantName(expr) {
 		TranspileExpression(out, expr)
 		out.WriteString(".")
 		out.WriteString(component)

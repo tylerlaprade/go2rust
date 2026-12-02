@@ -1540,6 +1540,10 @@ run_xfail_test() {
     run_test "tests/complex_expressions"
 }
 
+@test "complex_named_constants" {
+    run_test "tests/complex_named_constants"
+}
+
 @test "complex_numbers_and_math_cmplx" {
     run_test "tests/complex_numbers_and_math_cmplx"
 }
