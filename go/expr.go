@@ -8058,14 +8058,29 @@ func writeInterfaceEqualityOptionBinding(out *strings.Builder, name string, expr
 	if kind == interfaceEqualityOperandConcrete && writeInterfaceEqualityPointerWrapperOptionBinding(out, name, expr, ifaceName, ifaceType) {
 		return
 	}
+	if kind == interfaceEqualityOperandInterface {
+		// The interface value is copied out of its cell, so the cell is
+		// free again before the other operand, which can be the same
+		// variable (x == x), is read (docs/core_model.md).
+		out.WriteString("let ")
+		out.WriteString(name)
+		out.WriteString("_value = { let __holder = ")
+		writeInterfaceOperandHandle(out, expr)
+		out.WriteString("; let __value = (*__holder")
+		WriteBorrowMethod(out, false)
+		out.WriteString(").clone(); __value }; let ")
+		out.WriteString(name)
+		out.WriteString("_opt: Option<")
+		out.WriteString(bareType)
+		out.WriteString("> = ")
+		out.WriteString(name)
+		out.WriteString("_value.as_ref().map(|__v| __v.as_ref()); ")
+		return
+	}
 	out.WriteString("let ")
 	out.WriteString(name)
 	out.WriteString("_holder = ")
-	if kind == interfaceEqualityOperandInterface {
-		writeInterfaceOperandHandle(out, expr)
-	} else {
-		writePointerConcreteInterfaceHandle(out, expr)
-	}
+	writePointerConcreteInterfaceHandle(out, expr)
 	out.WriteString("; let ")
 	out.WriteString(name)
 	out.WriteString("_guard = ")
@@ -8078,13 +8093,8 @@ func writeInterfaceEqualityOptionBinding(out *strings.Builder, name string, expr
 	out.WriteString(bareType)
 	out.WriteString("> = ")
 	out.WriteString(name)
-	out.WriteString("_guard.as_ref().map(|__v| ")
-	if kind == interfaceEqualityOperandInterface {
-		out.WriteString("__v.as_ref()")
-	} else {
-		out.WriteString("__v as ")
-		out.WriteString(bareType)
-	}
+	out.WriteString("_guard.as_ref().map(|__v| __v as ")
+	out.WriteString(bareType)
 	out.WriteString("); ")
 }
 

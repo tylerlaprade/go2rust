@@ -1109,7 +1109,7 @@ fn main() {
     } }
     println!();
     let mut s: Rc<RefCell<Option<Box<dyn Shape>>>> = Rc::new(RefCell::new(Some(Box::new(square { side: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Shape>)));let mut t: Rc<RefCell<Option<Box<dyn Shape>>>> = Rc::new(RefCell::new(Some(Box::new(square { side: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Shape>)));
-    println!("{}", format!("{}", { let __left_holder = s.clone(); let __left_guard = __left_holder.borrow(); let __left_opt: Option<&dyn Shape> = __left_guard.as_ref().map(|__v| __v.as_ref()); let __right_holder = t.clone(); let __right_guard = __right_holder.borrow(); let __right_opt: Option<&dyn Shape> = __right_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_shape(__right), _ => false }; __eq }));
+    println!("{}", format!("{}", { let __left_value = { let __holder = s.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Shape> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = t.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Shape> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_shape(__right), _ => false }; __eq }));
 }
 
 #[derive(Debug, Clone, PartialEq)]

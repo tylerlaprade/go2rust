@@ -2956,6 +2956,10 @@ run_xfail_test() {
     run_test "tests/interface_compare_with_embedded_interface_goroutines"
 }
 
+@test "interface_compares_with_itself_goroutines" {
+    run_test "tests/interface_compares_with_itself_goroutines"
+}
+
 @test "interface_embed_upcast" {
     run_test "tests/interface_embed_upcast"
 }
