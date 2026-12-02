@@ -4,6 +4,7 @@ members = [
     ".",
     "vendor/cmp",
     "vendor/go2rust_stdlib_stubs",
+    "vendor/math_bits",
 ]
 
 [package]
@@ -21,3 +22,4 @@ overflow-checks = false
 [dependencies]
 cmp = { path = "vendor/cmp" }
 go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+math_bits = { path = "vendor/math_bits" }

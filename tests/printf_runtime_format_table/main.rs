@@ -1645,7 +1645,7 @@ fn main() {
     let mut ints = Rc::new(RefCell::new(Some(vec![0i64, 7i64, (-42i64), 65i64, 255i64, 123456789i64])));
     { let __range_holder = intFormats.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for format in __range_values.iter() {
         { let __range_holder = ints.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for value in __range_values.iter().copied() {
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(value) as Box<dyn Any>])))));
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(value) as Box<dyn Any>])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
     } }
     } }
     show(Rc::new(RefCell::new(Some("%d %d".to_string()))), sprintf(Rc::new(RefCell::new(Some("%d %d".to_string()))), Rc::new(RefCell::new(Some(vec![Box::new(-9000000000i64) as Box<dyn Any>, Box::new(200u8) as Box<dyn Any>])))));
@@ -1655,17 +1655,17 @@ fn main() {
     let mut floats = Rc::new(RefCell::new(Some(vec![0.0, 1.0, 2.5, -(2.5), 0.1, 100000.0, 1000000.0, 1234567.0, 123456789.0, 1e20, 1e21, 1e-4, 1e-5, 0.000123456, 3.141592653589793, 1e100, 123.456, 0.5, 1.5, 2.675, 99.995])));
     { let __range_holder = floatFormats.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for format in __range_values.iter() {
         { let __range_holder = floats.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for value in __range_values.iter().copied() {
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(value) as Box<dyn Any>])))));
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(value) as Box<dyn Any>])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
     } }
     } }
     let mut narrowFormats = Rc::new(RefCell::new(Some(vec!["%v".to_string(), "%g".to_string(), "%f".to_string(), "%.2f".to_string(), "%e".to_string(), "%T".to_string()])));
     { let __range_holder = narrowFormats.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for format in __range_values.iter() {
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(0.1 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))));
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(2.5 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))));
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(16777216.0 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))));
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(3.1415927 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))));
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(1e10 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))));
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(1e-5 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))));
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(0.1 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(2.5 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(16777216.0 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(3.1415927 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(1e10 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(1e-5 as f32))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
     } }
 
     let mut stringFormats = Rc::new(RefCell::new(Some(vec!["%v".to_string(), "%s".to_string(), "%q".to_string(), "%10s|".to_string(), "%-10s|".to_string(), "%.2s".to_string(), "%10.2s|".to_string(), "%x".to_string(), "%X".to_string(), "% x".to_string(), "%#x".to_string(), "%d".to_string(), "%t".to_string(), "%T".to_string(), "%05s".to_string(), "%#q".to_string(), "%c".to_string()])));
@@ -1673,15 +1673,15 @@ fn main() {
     { let __range_holder = stringFormats.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for format in __range_values.iter() {
         let mut i = Rc::new(RefCell::new(Some(0i64)));
     while ((*i.borrow().as_ref().unwrap()) as i64) < (({ let __len = (*texts.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new((*texts.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone()) as Box<dyn Any>; __arg_value }])))));
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![{ let __arg_value = Box::new((*texts.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone()) as Box<dyn Any>; __arg_value }])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     } }
 
     let mut boolFormats = Rc::new(RefCell::new(Some(vec!["%v".to_string(), "%t".to_string(), "%5t|".to_string(), "%-6t|".to_string(), "%d".to_string(), "%s".to_string(), "%T".to_string(), "%q".to_string()])));
     { let __range_holder = boolFormats.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for format in __range_values.iter() {
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(true) as Box<dyn Any>])))));
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(false) as Box<dyn Any>])))));
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(true) as Box<dyn Any>])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(false) as Box<dyn Any>])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
     } }
 
     show(Rc::new(RefCell::new(Some("plain text".to_string()))), sprintf(Rc::new(RefCell::new(Some("plain text".to_string()))), Rc::new(RefCell::new(None))));
@@ -1739,7 +1739,7 @@ fn main() {
     let mut prefixValues = Rc::new(RefCell::new(Some(vec![0i64, 7i64, 8i64, (-42i64), 255i64])));
     { let __range_holder = prefixFormats.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for format in __range_values.iter() {
         { let __range_holder = prefixValues.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for value in __range_values.iter().copied() {
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(value) as Box<dyn Any>])))));
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(value) as Box<dyn Any>])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
     } }
     } }
 
@@ -1816,7 +1816,7 @@ fn main() {
     let mut edgeFormats = Rc::new(RefCell::new(Some(vec!["%f".to_string(), "%+f".to_string(), "% f".to_string(), "%+ f".to_string(), "%8.2f|".to_string(), "%-8.2f|".to_string(), "%08.2f|".to_string(), "% 08.2f|".to_string(), "%v".to_string(), "%+v".to_string(), "%g".to_string(), "%e".to_string(), "%E".to_string(), "%G".to_string(), "%.0f".to_string()])));
     { let __range_holder = edgeFormats.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for format in __range_values.iter() {
         { let __range_holder = edges.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for value in __range_values.iter().copied() {
-        show(Rc::new(RefCell::new(Some((*format).clone()))), sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(value) as Box<dyn Any>])))));
+        { let __call_arg1 = sprintf(Rc::new(RefCell::new(Some((*format).clone()))), Rc::new(RefCell::new(Some(vec![Box::new(value) as Box<dyn Any>])))); show(Rc::new(RefCell::new(Some((*format).clone()))), __call_arg1) };
     } }
     } }
 
