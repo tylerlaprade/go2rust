@@ -2,9 +2,12 @@ package main
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"sort"
 	"strings"
+
+	"golang.org/x/tools/go/ast/astutil"
 )
 
 // reservedNamePrefix starts the names of the temporaries the translation
@@ -132,5 +135,47 @@ func renameReservedPrefixBindings(info *types.Info, files []*ast.File) {
 			}
 			return true
 		})
+	}
+}
+
+// normalizeProgramSyntax prepares a program's own syntax for translation,
+// once, before the loader's rewrites: it renames the bindings that would
+// meet the translation's temporaries and drops the declarations of blank
+// types.
+func normalizeProgramSyntax(info *types.Info, files []*ast.File) {
+	renameReservedPrefixBindings(info, files)
+	dropBlankTypeSpecs(files)
+}
+
+// dropBlankTypeSpecs removes each `type _ T`: it declares no type a program
+// can name, and _ is not a Rust identifier. A declaration left with no
+// types goes too.
+func dropBlankTypeSpecs(files []*ast.File) {
+	for _, file := range files {
+		astutil.Apply(file, func(c *astutil.Cursor) bool {
+			var decl *ast.GenDecl
+			switch n := c.Node().(type) {
+			case *ast.GenDecl:
+				decl = n
+			case *ast.DeclStmt:
+				decl, _ = n.Decl.(*ast.GenDecl)
+			}
+			if decl == nil || decl.Tok != token.TYPE {
+				return true
+			}
+			kept := decl.Specs[:0]
+			for _, spec := range decl.Specs {
+				if typeSpec, ok := spec.(*ast.TypeSpec); ok && typeSpec.Name.Name == "_" {
+					continue
+				}
+				kept = append(kept, spec)
+			}
+			decl.Specs = kept
+			if len(kept) == 0 && c.Index() >= 0 {
+				c.Delete()
+				return false
+			}
+			return true
+		}, nil)
 	}
 }

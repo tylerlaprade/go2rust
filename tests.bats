@@ -1228,6 +1228,10 @@ run_xfail_test() {
     run_test "tests/blank_struct_fields_compare"
 }
 
+@test "blank_type_declarations" {
+    run_test "tests/blank_type_declarations"
+}
+
 @test "break_loop_inside_switch" {
     run_test "tests/break_loop_inside_switch"
 }
