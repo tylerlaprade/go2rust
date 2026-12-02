@@ -48,7 +48,7 @@ func main() {
 `)
 	for _, want := range []string{
 		"__narrow.__go_eq_inner(__wide)",
-		"__wide.__go_eq_inner(__narrow as &dyn Inner)",
+		"__wide.__go_eq_inner(&WideAsInner((*__narrow).clone()) as &dyn Inner)",
 		"impl Inner for Box<dyn Deep> {",
 		"impl Outer for Box<dyn Deep> {",
 	} {
@@ -162,8 +162,8 @@ func main() {
 `)
 	for _, want := range []string{
 		"fn __go_adapted(&self) -> Option<&dyn Any> { None }",
-		"fn __go_adapted(&self) -> Option<&dyn Any> {\n        Some(self)",
-		"if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide>>()) {\n            return (**self).__go_eq_wide(__other.as_ref());",
+		"fn __go_adapted(&self) -> Option<&dyn Any> {\n        Some(&self.0)",
+		"if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide>>()) {\n            return (*self.0).__go_eq_wide(__other.as_ref());",
 		"let __eq = other.__go_eq_inner(self);",
 		"if Inner::__go_as_any(self).type_id() != other.__go_as_any().type_id() {\n            return false;",
 		"__comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0))",

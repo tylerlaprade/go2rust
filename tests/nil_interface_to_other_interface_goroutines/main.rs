@@ -1270,19 +1270,28 @@ impl Clone for Box<dyn RW + Send + Sync> {
     }
 }
 
-impl R for Box<dyn RW + Send + Sync> {
+#[derive(Clone)]
+pub struct RWAsR(pub Box<dyn RW + Send + Sync>);
+
+impl std::fmt::Display for RWAsR {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl R for RWAsR {
     fn __go_clone_box_r(&self) -> Box<dyn R + Send + Sync> {
         Box::new((*self).clone()) as Box<dyn R + Send + Sync>
     }
     fn __go_as_any(&self) -> &dyn Any {
-        (**self).__go_as_any()
+        (*self.0).__go_as_any()
     }
     fn __go_adapted(&self) -> Option<&dyn Any> {
-        Some(self)
+        Some(&self.0)
     }
     fn __go_eq_r(&self, other: &(dyn R + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn RW + Send + Sync>>()) {
-            return (**self).__go_eq_r_w(__other.as_ref());
+            return (*self.0).__go_eq_r_w(__other.as_ref());
         }
         if R::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -1298,7 +1307,7 @@ impl R for Box<dyn RW + Send + Sync> {
         __eq
     }
     fn r(&self) -> Arc<GoCell<Option<String>>> {
-        (**self).r()
+        (*self.0).r()
     }
 }
 
@@ -1473,11 +1482,11 @@ pub fn is_nil(r: Arc<GoCell<Option<Box<dyn R + Send + Sync>>>>) -> bool {
 }
 
 pub fn as_r(rw: Arc<GoCell<Option<Box<dyn RW + Send + Sync>>>>) -> Arc<GoCell<Option<Box<dyn R + Send + Sync>>>> {
-    { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }
+    { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }
 }
 
 pub fn as_r_pair(rw: Arc<GoCell<Option<Box<dyn RW + Send + Sync>>>>) -> (Arc<GoCell<Option<Box<dyn R + Send + Sync>>>>, i64) {
-    ({ let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }, 1)
+    ({ let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }, 1)
 }
 
 pub fn as_any(rw: Arc<GoCell<Option<Box<dyn RW + Send + Sync>>>>) -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
@@ -1500,23 +1509,23 @@ fn main() {
     done.recv().unwrap_or_default();
 
     let mut rw: Arc<GoCell<Option<Box<dyn RW + Send + Sync>>>> = Arc::new(GoCell::new(None));
-    let mut r: Arc<GoCell<Option<Box<dyn R + Send + Sync>>>> = { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) };
+    let mut r: Arc<GoCell<Option<Box<dyn R + Send + Sync>>>> = { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) };
     println!("{}", format!("{}", { let __nil_result = (*r.lock().unwrap()).is_none(); __nil_result }));
-    { let __iface_handle = { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *r.lock().unwrap() = __iface_value; };
-    println!("{} {} {} {}", format!("{}", { let __nil_result = (*r.lock().unwrap()).is_none(); __nil_result }), format!("{}", is_nil({ let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) })), format!("{}", { let __nil_result = (*as_r(rw.clone()).lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*as_any(rw.clone()).lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
+    { let __iface_handle = { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *r.lock().unwrap() = __iface_value; };
+    println!("{} {} {} {}", format!("{}", { let __nil_result = (*r.lock().unwrap()).is_none(); __nil_result }), format!("{}", is_nil({ let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) })), format!("{}", { let __nil_result = (*as_r(rw.clone()).lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*as_any(rw.clone()).lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
     let (mut x, _) = as_r_pair(rw.clone());
     println!("{}", format!("{}", { let __nil_result = (*x.lock().unwrap()).is_none(); __nil_result }));
-    { let __iface_handle = { let __inner: Option<Box<dyn R + Send + Sync>> = (*grw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *gr.lock().unwrap() = __iface_value; };
+    { let __iface_handle = { let __inner: Option<Box<dyn R + Send + Sync>> = (*grw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *gr.lock().unwrap() = __iface_value; };
     println!("{}", format!("{}", { let __nil_result = (*gr.lock().unwrap()).is_none(); __nil_result }));
-    let mut rs = Arc::new(GoCell::new(Some(vec![{ let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }])));
-    let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Box<dyn R + Send + Sync>>>>>::from([("a".to_string(), { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) })]))));
-    let mut s = Arc::new(GoCell::new(Some(AnonymousStruct1 { r: { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) } })));
+    let mut rs = Arc::new(GoCell::new(Some(vec![{ let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }])));
+    let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Box<dyn R + Send + Sync>>>>>::from([("a".to_string(), { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) })]))));
+    let mut s = Arc::new(GoCell::new(Some(AnonymousStruct1 { r: { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) } })));
     println!("{} {} {}", format!("{}", { let __nil_result = (*{ let __seq = { let __seq_holder = rs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*{ let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __iface_handle = { let __field = (*s.lock().unwrap().as_ref().unwrap()).r.clone(); __field }; let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).is_none() }));
 
     { let __iface_handle = Arc::new(GoCell::new(Some(Box::new(TPtr(Arc::new(GoCell::new(Some(T { n: Arc::new(GoCell::new(Some(1))), ..Default::default() }))).clone())) as Box<dyn RW + Send + Sync>))); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *rw.lock().unwrap() = __iface_value; };
-    { let __iface_handle = { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *r.lock().unwrap() = __iface_value; };
+    { let __iface_handle = { let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *r.lock().unwrap() = __iface_value; };
     { let __recv = rw.clone(); let __recv_ptr: *mut Box<dyn RW + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn RW + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.w(); __result };
-    println!("{} {} {}", format!("{}", (*{ let __recv = (*r.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.r(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", is_nil({ let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(__v) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) })), format!("{}", (*{
+    println!("{} {} {}", format!("{}", (*{ let __recv = (*r.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.r(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", is_nil({ let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) })), format!("{}", (*{
         let __recv = as_r(rw.clone());
         let __result = (*__recv.lock().unwrap().as_ref().unwrap()).r();
         __result

@@ -844,19 +844,28 @@ impl Clone for Box<dyn Wide> {
     }
 }
 
-impl Inner for Box<dyn Wide> {
+#[derive(Clone)]
+pub struct WideAsInner(pub Box<dyn Wide>);
+
+impl std::fmt::Display for WideAsInner {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl Inner for WideAsInner {
     fn __go_clone_box_inner(&self) -> Box<dyn Inner> {
         Box::new((*self).clone()) as Box<dyn Inner>
     }
     fn __go_as_any(&self) -> &dyn Any {
-        (**self).__go_as_any()
+        (*self.0).__go_as_any()
     }
     fn __go_adapted(&self) -> Option<&dyn Any> {
-        Some(self)
+        Some(&self.0)
     }
     fn __go_eq_inner(&self, other: &dyn Inner) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide>>()) {
-            return (**self).__go_eq_wide(__other.as_ref());
+            return (*self.0).__go_eq_wide(__other.as_ref());
         }
         if Inner::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -872,7 +881,7 @@ impl Inner for Box<dyn Wide> {
         __eq
     }
     fn a(&self) -> Rc<RefCell<Option<String>>> {
-        (**self).a()
+        (*self.0).a()
     }
 }
 
@@ -892,19 +901,28 @@ impl Clone for Box<dyn Narrow> {
     }
 }
 
-impl Inner for Box<dyn Narrow> {
+#[derive(Clone)]
+pub struct NarrowAsInner(pub Box<dyn Narrow>);
+
+impl std::fmt::Display for NarrowAsInner {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl Inner for NarrowAsInner {
     fn __go_clone_box_inner(&self) -> Box<dyn Inner> {
         Box::new((*self).clone()) as Box<dyn Inner>
     }
     fn __go_as_any(&self) -> &dyn Any {
-        (**self).__go_as_any()
+        (*self.0).__go_as_any()
     }
     fn __go_adapted(&self) -> Option<&dyn Any> {
-        Some(self)
+        Some(&self.0)
     }
     fn __go_eq_inner(&self, other: &dyn Inner) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Narrow>>()) {
-            return (**self).__go_eq_narrow(__other.as_ref());
+            return (*self.0).__go_eq_narrow(__other.as_ref());
         }
         if Inner::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -920,7 +938,7 @@ impl Inner for Box<dyn Narrow> {
         __eq
     }
     fn a(&self) -> Rc<RefCell<Option<String>>> {
-        (**self).a()
+        (*self.0).a()
     }
 }
 
@@ -1440,7 +1458,7 @@ fn main() {
     println!("{} {} {} {}", format!("{}", { let __narrow_holder = deep.clone(); let __wide_holder = e.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Deep> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __wide_holder = e.clone(); let __narrow_holder = deep.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Deep> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __narrow_holder = deep.clone(); let __wide_holder = f.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Deep> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __narrow_holder = outerOfDeep.clone(); let __wide_holder = innerOfDeep.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Outer> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }));
 
     let mut w: Rc<RefCell<Option<Box<dyn Wide>>>> = Rc::new(RefCell::new(Some(Box::new(v { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Wide>)));
-    println!("{} {} {} {}", format!("{}", { let __narrow_holder = w.clone(); let __wide_holder = e.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(__narrow as &dyn Inner), _ => false }; __eq }), format!("{}", { let __wide_holder = e.clone(); let __narrow_holder = w.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(__narrow as &dyn Inner), _ => false }; __eq }), format!("{}", { let __narrow_holder = w.clone(); let __wide_holder = f.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(__narrow as &dyn Inner), _ => false }; __eq }), format!("{}", { let __wide_holder = f.clone(); let __narrow_holder = w.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(__narrow as &dyn Inner), _ => false }; __eq }));
+    println!("{} {} {} {}", format!("{}", { let __narrow_holder = w.clone(); let __wide_holder = e.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(&WideAsInner((*__narrow).clone()) as &dyn Inner), _ => false }; __eq }), format!("{}", { let __wide_holder = e.clone(); let __narrow_holder = w.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(&WideAsInner((*__narrow).clone()) as &dyn Inner), _ => false }; __eq }), format!("{}", { let __narrow_holder = w.clone(); let __wide_holder = f.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(&WideAsInner((*__narrow).clone()) as &dyn Inner), _ => false }; __eq }), format!("{}", { let __wide_holder = f.clone(); let __narrow_holder = w.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(&WideAsInner((*__narrow).clone()) as &dyn Inner), _ => false }; __eq }));
 
         // The operands run in source order, whichever is the wider.
     println!("{}", format!("{}", { let __wide_holder = inner_of(Rc::new(RefCell::new(Some("inner first".to_string()))), Rc::new(RefCell::new(Some(Box::new(v { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Inner>)))).clone(); let __narrow_holder = outer_of(Rc::new(RefCell::new(Some("then outer".to_string()))), Rc::new(RefCell::new(Some(Box::new(v { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Outer>)))).clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Outer> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }));
@@ -1477,15 +1495,15 @@ fn main() {
         // An Inner holding a Wide compares as the Wide it holds, with another
         // Inner and with a Wide (#531).
     let mut wideOne: Rc<RefCell<Option<Box<dyn Wide>>>> = Rc::new(RefCell::new(Some(Box::new(v { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Wide>)));
-    let mut innerOfWide: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*wideOne.borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(__v) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
+    let mut innerOfWide: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*wideOne.borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(WideAsInner(__v)) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
     let mut innerOfV: Rc<RefCell<Option<Box<dyn Inner>>>> = Rc::new(RefCell::new(Some(Box::new(v { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Inner>)));
     let mut otherWide: Rc<RefCell<Option<Box<dyn Wide>>>> = Rc::new(RefCell::new(Some(Box::new(v { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Wide>)));
-    let mut innerOfOther: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*otherWide.borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(__v) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
+    let mut innerOfOther: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*otherWide.borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(WideAsInner(__v)) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
     println!("{} {} {} {}", format!("{}", { let __left_value = { let __holder = innerOfWide.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Inner> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = innerOfV.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Inner> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_inner(__right), _ => false }; __eq }), format!("{}", { let __left_value = { let __holder = innerOfV.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Inner> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = innerOfWide.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Inner> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_inner(__right), _ => false }; __eq }), format!("{}", { let __left_value = { let __holder = innerOfWide.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Inner> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = f.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Inner> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_inner(__right), _ => false }; __eq }), format!("{}", { let __left_value = { let __holder = innerOfWide.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Inner> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = innerOfOther.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Inner> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_inner(__right), _ => false }; __eq }));
-    println!("{} {} {}", format!("{}", { let __narrow_holder = wideOne.clone(); let __wide_holder = innerOfWide.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(__narrow as &dyn Inner), _ => false }; __eq }), format!("{}", { let __wide_holder = innerOfWide.clone(); let __narrow_holder = wideOne.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(__narrow as &dyn Inner), _ => false }; __eq }), format!("{}", { let __narrow_holder = w.clone(); let __wide_holder = innerOfWide.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(__narrow as &dyn Inner), _ => false }; __eq }));
+    println!("{} {} {}", format!("{}", { let __narrow_holder = wideOne.clone(); let __wide_holder = innerOfWide.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(&WideAsInner((*__narrow).clone()) as &dyn Inner), _ => false }; __eq }), format!("{}", { let __wide_holder = innerOfWide.clone(); let __narrow_holder = wideOne.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(&WideAsInner((*__narrow).clone()) as &dyn Inner), _ => false }; __eq }), format!("{}", { let __narrow_holder = w.clone(); let __wide_holder = innerOfWide.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt = __narrow_guard.as_ref(); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __wide.__go_eq_inner(&WideAsInner((*__narrow).clone()) as &dyn Inner), _ => false }; __eq }));
 
         // Values adapted from two interfaces, of two dynamic types.
-    let mut innerOfNarrow: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*Rc::new(RefCell::new(Some(Box::new(n {  }) as Box<dyn Narrow>))).borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(__v) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
+    let mut innerOfNarrow: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*Rc::new(RefCell::new(Some(Box::new(n {  }) as Box<dyn Narrow>))).borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(NarrowAsInner(__v)) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
     println!("{} {}", format!("{}", { let __left_value = { let __holder = innerOfNarrow.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Inner> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = innerOfWide.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Inner> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_inner(__right), _ => false }; __eq }), format!("{}", { let __left_value = { let __holder = innerOfWide.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Inner> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = innerOfNarrow.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Inner> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_inner(__right), _ => false }; __eq }));
 
     let mut nilOuter: Rc<RefCell<Option<Box<dyn Outer>>>> = Rc::new(RefCell::new(None));

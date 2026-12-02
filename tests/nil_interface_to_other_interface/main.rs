@@ -773,19 +773,28 @@ impl Clone for Box<dyn RW> {
     }
 }
 
-impl R for Box<dyn RW> {
+#[derive(Clone)]
+pub struct RWAsR(pub Box<dyn RW>);
+
+impl std::fmt::Display for RWAsR {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl R for RWAsR {
     fn __go_clone_box_r(&self) -> Box<dyn R> {
         Box::new((*self).clone()) as Box<dyn R>
     }
     fn __go_as_any(&self) -> &dyn Any {
-        (**self).__go_as_any()
+        (*self.0).__go_as_any()
     }
     fn __go_adapted(&self) -> Option<&dyn Any> {
-        Some(self)
+        Some(&self.0)
     }
     fn __go_eq_r(&self, other: &dyn R) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn RW>>()) {
-            return (**self).__go_eq_r_w(__other.as_ref());
+            return (*self.0).__go_eq_r_w(__other.as_ref());
         }
         if R::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -801,7 +810,7 @@ impl R for Box<dyn RW> {
         __eq
     }
     fn r(&self) -> Rc<RefCell<Option<String>>> {
-        (**self).r()
+        (*self.0).r()
     }
 }
 
@@ -994,11 +1003,11 @@ pub fn is_nil(r: Rc<RefCell<Option<Box<dyn R>>>>) -> bool {
 }
 
 pub fn as_r(rw: Rc<RefCell<Option<Box<dyn RW>>>>) -> Rc<RefCell<Option<Box<dyn R>>>> {
-    { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }
+    { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }
 }
 
 pub fn as_r_pair(rw: Rc<RefCell<Option<Box<dyn RW>>>>) -> (Rc<RefCell<Option<Box<dyn R>>>>, i64) {
-    ({ let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }, 1)
+    ({ let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }, 1)
 }
 
 pub fn as_any(rw: Rc<RefCell<Option<Box<dyn RW>>>>) -> Rc<RefCell<Option<Box<dyn Any>>>> {
@@ -1009,23 +1018,23 @@ fn main() {
     go_install_panic_exit();
     __go_init_all();
     let mut rw: Rc<RefCell<Option<Box<dyn RW>>>> = Rc::new(RefCell::new(None));
-    let mut r: Rc<RefCell<Option<Box<dyn R>>>> = { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) };
+    let mut r: Rc<RefCell<Option<Box<dyn R>>>> = { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) };
     println!("{}", format!("{}", { let __nil_result = (*r.borrow()).is_none(); __nil_result }));
-    { let __iface_handle = { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *r.borrow_mut() = __iface_value; };
-    println!("{} {} {} {}", format!("{}", { let __nil_result = (*r.borrow()).is_none(); __nil_result }), format!("{}", is_nil({ let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) })), format!("{}", { let __nil_result = (*as_r(rw.clone()).borrow()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*as_any(rw.clone()).borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
+    { let __iface_handle = { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *r.borrow_mut() = __iface_value; };
+    println!("{} {} {} {}", format!("{}", { let __nil_result = (*r.borrow()).is_none(); __nil_result }), format!("{}", is_nil({ let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) })), format!("{}", { let __nil_result = (*as_r(rw.clone()).borrow()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*as_any(rw.clone()).borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
     let (mut x, _) = as_r_pair(rw.clone());
     println!("{}", format!("{}", { let __nil_result = (*x.borrow()).is_none(); __nil_result }));
-    { let __iface_handle = { let __inner: Option<Box<dyn R>> = (*grw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *gr.borrow_mut() = __iface_value; };
+    { let __iface_handle = { let __inner: Option<Box<dyn R>> = (*grw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *gr.borrow_mut() = __iface_value; };
     println!("{}", format!("{}", { let __nil_result = (*gr.borrow()).is_none(); __nil_result }));
-    let mut rs = Rc::new(RefCell::new(Some(vec![{ let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }])));
-    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn R>>>>>::from([("a".to_string(), { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) })]))));
-    let mut s = Rc::new(RefCell::new(Some(AnonymousStruct1 { r: { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) } })));
+    let mut rs = Rc::new(RefCell::new(Some(vec![{ let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }])));
+    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn R>>>>>::from([("a".to_string(), { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) })]))));
+    let mut s = Rc::new(RefCell::new(Some(AnonymousStruct1 { r: { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) } })));
     println!("{} {} {}", format!("{}", { let __nil_result = (*(*rs.borrow().as_ref().unwrap())[(0) as usize].clone().borrow()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*{ let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow()).is_none(); __nil_result }), format!("{}", { let __iface_handle = { let __field = (*s.borrow().as_ref().unwrap()).r.clone(); __field }; let __iface_guard = __iface_handle.borrow(); (*__iface_guard).is_none() }));
 
     { let __iface_handle = Rc::new(RefCell::new(Some(Box::new(TPtr(Rc::new(RefCell::new(Some(T { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }))).clone())) as Box<dyn RW>))); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *rw.borrow_mut() = __iface_value; };
-    { let __iface_handle = { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *r.borrow_mut() = __iface_value; };
+    { let __iface_handle = { let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) }; let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *r.borrow_mut() = __iface_value; };
     { let __recv = rw.clone(); let __recv_ptr: *mut Box<dyn RW> = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Box<dyn RW> }; let __result = unsafe { &mut *__recv_ptr }.w(); __result };
-    println!("{} {} {}", format!("{}", (*{ let __recv = (*r.borrow().as_ref().unwrap()).clone(); let __result = __recv.r(); __result }.borrow().as_ref().unwrap())), format!("{}", is_nil({ let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(__v) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) })), format!("{}", (*{ let __recv = as_r(rw.clone()); let __result = (*__recv.borrow().as_ref().unwrap()).r(); __result }.borrow().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", (*{ let __recv = (*r.borrow().as_ref().unwrap()).clone(); let __result = __recv.r(); __result }.borrow().as_ref().unwrap())), format!("{}", is_nil({ let __inner: Option<Box<dyn R>> = (*rw.borrow()).clone().map(|__v| -> Box<dyn R> { Box::new(RWAsR(__v)) as Box<dyn R> }); Rc::new(RefCell::new(__inner)) })), format!("{}", (*{ let __recv = as_r(rw.clone()); let __result = (*__recv.borrow().as_ref().unwrap()).r(); __result }.borrow().as_ref().unwrap())));
     let (mut t, mut ok) = ({
         let val = r.clone();
         let guard = val.borrow();

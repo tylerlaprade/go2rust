@@ -508,7 +508,7 @@ func declare(obj object) {
 	if strings.Contains(rust, "let __inner: Box<dyn positioner") {
 		t.Fatalf("interface argument with a structural method superset should not use a Rust trait upcast:\n%s", rust)
 	}
-	if !strings.Contains(rust, "impl positioner for Box<dyn object") {
+	if !strings.Contains(rust, "pub struct objectAspositioner(pub Box<dyn object>);") || !strings.Contains(rust, "impl positioner for objectAspositioner") {
 		t.Fatalf("structural interface argument should have a trait-object adapter:\n%s", rust)
 	}
 	if strings.Contains(rust, "(**self).__go_eq_positioner(other)") {
@@ -520,11 +520,11 @@ func declare(obj object) {
 	if strings.Contains(rust, "interface equality for structurally adapted") {
 		t.Fatalf("structural interface adapter equality compares instead of panicking:\n%s", rust)
 	}
-	if !strings.Contains(rust, "downcast_ref::<Box<dyn object>>()) {\n            return (**self).__go_eq_object(__other.as_ref());") || !strings.Contains(rust, "let __eq = other.__go_eq_positioner(self);") {
+	if !strings.Contains(rust, "downcast_ref::<Box<dyn object>>()) {\n            return (*self.0).__go_eq_object(__other.as_ref());") || !strings.Contains(rust, "let __eq = other.__go_eq_positioner(self);") {
 		t.Fatalf("structural interface adapter equality compares the object it holds:\n%s", rust)
 	}
 	// A nil object converts to a nil positioner.
-	if !strings.Contains(rust, "(*obj.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(__v) as Box<dyn positioner> })") {
+	if !strings.Contains(rust, "(*obj.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(objectAspositioner(__v)) as Box<dyn positioner> })") {
 		t.Fatalf("structural interface argument should box the source trait object through the adapter:\n%s", rust)
 	}
 }

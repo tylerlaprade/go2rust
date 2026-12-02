@@ -1012,19 +1012,28 @@ impl Clone for Box<dyn Wide> {
     }
 }
 
-impl Inner for Box<dyn Wide> {
+#[derive(Clone)]
+pub struct WideAsInner(pub Box<dyn Wide>);
+
+impl std::fmt::Display for WideAsInner {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl Inner for WideAsInner {
     fn __go_clone_box_inner(&self) -> Box<dyn Inner> {
         Box::new((*self).clone()) as Box<dyn Inner>
     }
     fn __go_as_any(&self) -> &dyn Any {
-        (**self).__go_as_any()
+        (*self.0).__go_as_any()
     }
     fn __go_adapted(&self) -> Option<&dyn Any> {
-        Some(self)
+        Some(&self.0)
     }
     fn __go_eq_inner(&self, other: &dyn Inner) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide>>()) {
-            return (**self).__go_eq_wide(__other.as_ref());
+            return (*self.0).__go_eq_wide(__other.as_ref());
         }
         if Inner::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -1040,17 +1049,26 @@ impl Inner for Box<dyn Wide> {
         __eq
     }
     fn m(&self) -> i64 {
-        (**self).m()
+        (*self.0).m()
     }
 }
 
-impl Outer for Box<dyn Wide> {
+#[derive(Clone)]
+pub struct WideAsOuter(pub Box<dyn Wide>);
+
+impl std::fmt::Display for WideAsOuter {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl Outer for WideAsOuter {
     fn __go_clone_box_outer(&self) -> Box<dyn Outer> {
         Box::new((*self).clone()) as Box<dyn Outer>
     }
     fn __go_eq_outer(&self, other: &dyn Outer) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide>>()) {
-            return (**self).__go_eq_wide(__other.as_ref());
+            return (*self.0).__go_eq_wide(__other.as_ref());
         }
         if Inner::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -1064,6 +1082,38 @@ impl Outer for Box<dyn Wide> {
         let __eq = other.__go_eq_outer(self);
         COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
         __eq
+    }
+}
+
+impl Inner for WideAsOuter {
+    fn __go_clone_box_inner(&self) -> Box<dyn Inner> {
+        Box::new((*self).clone()) as Box<dyn Inner>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        (*self.0).__go_as_any()
+    }
+    fn __go_adapted(&self) -> Option<&dyn Any> {
+        Some(&self.0)
+    }
+    fn __go_eq_inner(&self, other: &dyn Inner) -> bool {
+        if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide>>()) {
+            return (*self.0).__go_eq_wide(__other.as_ref());
+        }
+        if Inner::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
+            return false;
+        }
+        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
+        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);
+        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {
+            panic!("interface equality between values adapted to Inner from two other interfaces");
+        }
+        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));
+        let __eq = other.__go_eq_inner(self);
+        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
+        __eq
+    }
+    fn m(&self) -> i64 {
+        (*self.0).m()
     }
 }
 
@@ -1188,19 +1238,28 @@ impl Clone for Box<dyn Both> {
     }
 }
 
-impl A for Box<dyn Both> {
+#[derive(Clone)]
+pub struct BothAsA(pub Box<dyn Both>);
+
+impl std::fmt::Display for BothAsA {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl A for BothAsA {
     fn __go_clone_box_a(&self) -> Box<dyn A> {
         Box::new((*self).clone()) as Box<dyn A>
     }
     fn __go_as_any(&self) -> &dyn Any {
-        (**self).__go_as_any()
+        (*self.0).__go_as_any()
     }
     fn __go_adapted(&self) -> Option<&dyn Any> {
-        Some(self)
+        Some(&self.0)
     }
     fn __go_eq_a(&self, other: &dyn A) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Both>>()) {
-            return (**self).__go_eq_both(__other.as_ref());
+            return (*self.0).__go_eq_both(__other.as_ref());
         }
         if A::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -1216,23 +1275,32 @@ impl A for Box<dyn Both> {
         __eq
     }
     fn fa(&self) -> i64 {
-        (**self).fa()
+        (*self.0).fa()
     }
 }
 
-impl B for Box<dyn Both> {
+#[derive(Clone)]
+pub struct BothAsB(pub Box<dyn Both>);
+
+impl std::fmt::Display for BothAsB {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl B for BothAsB {
     fn __go_clone_box_b(&self) -> Box<dyn B> {
         Box::new((*self).clone()) as Box<dyn B>
     }
     fn __go_as_any(&self) -> &dyn Any {
-        (**self).__go_as_any()
+        (*self.0).__go_as_any()
     }
     fn __go_adapted(&self) -> Option<&dyn Any> {
-        Some(self)
+        Some(&self.0)
     }
     fn __go_eq_b(&self, other: &dyn B) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Both>>()) {
-            return (**self).__go_eq_both(__other.as_ref());
+            return (*self.0).__go_eq_both(__other.as_ref());
         }
         if B::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -1248,17 +1316,26 @@ impl B for Box<dyn Both> {
         __eq
     }
     fn fb(&self) -> i64 {
-        (**self).fb()
+        (*self.0).fb()
     }
 }
 
-impl Joined for Box<dyn Both> {
+#[derive(Clone)]
+pub struct BothAsJoined(pub Box<dyn Both>);
+
+impl std::fmt::Display for BothAsJoined {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl Joined for BothAsJoined {
     fn __go_clone_box_joined(&self) -> Box<dyn Joined> {
         Box::new((*self).clone()) as Box<dyn Joined>
     }
     fn __go_eq_joined(&self, other: &dyn Joined) -> bool {
         if let Some(__other) = A::__go_adapted(other).and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Both>>()) {
-            return (**self).__go_eq_both(__other.as_ref());
+            return (*self.0).__go_eq_both(__other.as_ref());
         }
         if A::__go_as_any(self).type_id() != A::__go_as_any(other).type_id() {
             return false;
@@ -1272,6 +1349,70 @@ impl Joined for Box<dyn Both> {
         let __eq = other.__go_eq_joined(self);
         COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
         __eq
+    }
+}
+
+impl A for BothAsJoined {
+    fn __go_clone_box_a(&self) -> Box<dyn A> {
+        Box::new((*self).clone()) as Box<dyn A>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        (*self.0).__go_as_any()
+    }
+    fn __go_adapted(&self) -> Option<&dyn Any> {
+        Some(&self.0)
+    }
+    fn __go_eq_a(&self, other: &dyn A) -> bool {
+        if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Both>>()) {
+            return (*self.0).__go_eq_both(__other.as_ref());
+        }
+        if A::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
+            return false;
+        }
+        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
+        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);
+        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {
+            panic!("interface equality between values adapted to A from two other interfaces");
+        }
+        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));
+        let __eq = other.__go_eq_a(self);
+        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
+        __eq
+    }
+    fn fa(&self) -> i64 {
+        (*self.0).fa()
+    }
+}
+
+impl B for BothAsJoined {
+    fn __go_clone_box_b(&self) -> Box<dyn B> {
+        Box::new((*self).clone()) as Box<dyn B>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        (*self.0).__go_as_any()
+    }
+    fn __go_adapted(&self) -> Option<&dyn Any> {
+        Some(&self.0)
+    }
+    fn __go_eq_b(&self, other: &dyn B) -> bool {
+        if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Both>>()) {
+            return (*self.0).__go_eq_both(__other.as_ref());
+        }
+        if B::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
+            return false;
+        }
+        thread_local! { static COMPARING: std::cell::RefCell<Vec<(usize, usize)>> = std::cell::RefCell::new(Vec::new()); }
+        let __pair = (self as *const Self as *const () as usize, std::ptr::addr_of!(*other) as *const () as usize);
+        if COMPARING.with(|__comparing| { let __comparing = __comparing.borrow(); __comparing.contains(&__pair) || __comparing.contains(&(__pair.1, __pair.0)) }) {
+            panic!("interface equality between values adapted to B from two other interfaces");
+        }
+        COMPARING.with(|__comparing| __comparing.borrow_mut().push(__pair));
+        let __eq = other.__go_eq_b(self);
+        COMPARING.with(|__comparing| { __comparing.borrow_mut().pop(); });
+        __eq
+    }
+    fn fb(&self) -> i64 {
+        (*self.0).fb()
     }
 }
 
@@ -1855,8 +1996,8 @@ pub fn compare_uncomparable(w: Rc<RefCell<Option<Box<dyn Wide>>>>) -> (bool, boo
         { let new_val = !{ let __nil_result = (*go_recover().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }; *panicked_defer_captured.borrow_mut() = Some(new_val); };
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
-        let mut a: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*w.borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(__v) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
-        let mut b: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*w.borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(__v) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
+        let mut a: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*w.borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(WideAsInner(__v)) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
+        let mut b: Rc<RefCell<Option<Box<dyn Inner>>>> = { let __inner: Option<Box<dyn Inner>> = (*w.borrow()).clone().map(|__v| -> Box<dyn Inner> { Box::new(WideAsInner(__v)) as Box<dyn Inner> }); Rc::new(RefCell::new(__inner)) };
         {
         { let new_val = { let __left_value = { let __holder = a.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Inner> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = b.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Inner> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_inner(__right), _ => false }; __eq }; *eq.borrow_mut() = Some(new_val); };;
         { let new_val = false; *panicked.borrow_mut() = Some(new_val); };;
@@ -1889,13 +2030,13 @@ pub fn compare_uncomparable(w: Rc<RefCell<Option<Box<dyn Wide>>>>) -> (bool, boo
 fn main() {
     go_install_panic_exit();
     let mut w: Rc<RefCell<Option<Box<dyn Wide>>>> = Rc::new(RefCell::new(Some(Box::new(v { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Wide>)));
-    let mut o: Rc<RefCell<Option<Box<dyn Outer>>>> = { let __inner: Option<Box<dyn Outer>> = (*w.borrow()).clone().map(|__v| -> Box<dyn Outer> { Box::new(__v) as Box<dyn Outer> }); Rc::new(RefCell::new(__inner)) };
+    let mut o: Rc<RefCell<Option<Box<dyn Outer>>>> = { let __inner: Option<Box<dyn Outer>> = (*w.borrow()).clone().map(|__v| -> Box<dyn Outer> { Box::new(WideAsOuter(__v)) as Box<dyn Outer> }); Rc::new(RefCell::new(__inner)) };
     let mut i: Rc<RefCell<Option<Box<dyn Inner>>>> = Rc::new(RefCell::new(Some(Box::new(v { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Inner>)));
     let mut o2: Rc<RefCell<Option<Box<dyn Outer>>>> = Rc::new(RefCell::new(Some(Box::new(v { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Outer>)));
     { let __go_print_arg_1 = { let __recv = (*o.borrow().as_ref().unwrap()).clone(); let __result = __recv.m(); __result }; let __go_print_arg_2 = { let __recv = (*o2.borrow().as_ref().unwrap()).clone(); let __result = __recv.m(); __result }; let __go_print_value = println!("{} {} {} {} {} {}", format!("{}", { let __narrow_holder = o.clone(); let __wide_holder = i.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Outer> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __wide_holder = i.clone(); let __narrow_holder = o.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Outer> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __narrow_holder = o2.clone(); let __wide_holder = i.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Outer> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __wide_holder = i.clone(); let __narrow_holder = o2.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Outer> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; !__eq }), format!("{}", __go_print_arg_1), format!("{}", __go_print_arg_2)); __go_print_value };
 
     let mut both: Rc<RefCell<Option<Box<dyn Both>>>> = Rc::new(RefCell::new(Some(Box::new(j { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Both>)));
-    let mut jw: Rc<RefCell<Option<Box<dyn Joined>>>> = { let __inner: Option<Box<dyn Joined>> = (*both.borrow()).clone().map(|__v| -> Box<dyn Joined> { Box::new(__v) as Box<dyn Joined> }); Rc::new(RefCell::new(__inner)) };
+    let mut jw: Rc<RefCell<Option<Box<dyn Joined>>>> = { let __inner: Option<Box<dyn Joined>> = (*both.borrow()).clone().map(|__v| -> Box<dyn Joined> { Box::new(BothAsJoined(__v)) as Box<dyn Joined> }); Rc::new(RefCell::new(__inner)) };
     let mut jv: Rc<RefCell<Option<Box<dyn Joined>>>> = Rc::new(RefCell::new(Some(Box::new(j { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Joined>)));
     let mut jx: Rc<RefCell<Option<Box<dyn Joined>>>> = Rc::new(RefCell::new(Some(Box::new(j { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Joined>)));
     println!("{} {} {} {} {}", format!("{}", { let __left_value = { let __holder = jw.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Joined> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = jv.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Joined> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_joined(__right), _ => false }; __eq }), format!("{}", { let __left_value = { let __holder = jv.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Joined> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = jw.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Joined> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_joined(__right), _ => false }; __eq }), format!("{}", { let __left_value = { let __holder = jw.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Joined> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = jx.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Joined> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_joined(__right), _ => false }; __eq }), format!("{}", { let __recv = (*jw.borrow().as_ref().unwrap()).clone(); let __result = __recv.fa(); __result }), format!("{}", { let __recv = (*jw.borrow().as_ref().unwrap()).clone(); let __result = __recv.fb(); __result }));

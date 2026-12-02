@@ -5565,14 +5565,15 @@ func writeFunctionTypeAliasInnerValue(out *strings.Builder, arg ast.Expr) {
 // trait-upcasting coercion handles the Box<dyn Sub> → Box<dyn Super> step. A
 // nil value stays nil: Go converts a nil interface to a nil interface.
 func writeLocalInterfaceSubtraitUpcast(out *strings.Builder, arg ast.Expr, supertraitName string) {
-	writeLocalInterfaceValueConversion(out, arg, supertraitName, true)
+	writeLocalInterfaceValueConversion(out, arg, "", supertraitName, true)
 }
 
 // writeLocalInterfaceValueConversion writes a new handle holding the value of
-// the interface arg as the interface ifaceName. A nil interface stays nil;
-// another value is coerced to the supertrait, or else boxed again in the
-// target's trait object.
-func writeLocalInterfaceValueConversion(out *strings.Builder, arg ast.Expr, ifaceName string, upcast bool) {
+// the interface arg, of interface argIface, as the interface ifaceName. A
+// nil interface stays nil; another value is coerced to the supertrait, or
+// else boxed again in the target's trait object, in the adapter that makes
+// it a value of the target when it has one.
+func writeLocalInterfaceValueConversion(out *strings.Builder, arg ast.Expr, argIface, ifaceName string, upcast bool) {
 	outer := GetOuterWrapperType()
 	inner := GetInnerWrapperType()
 	trackWrapperImports()
@@ -5586,7 +5587,13 @@ func writeLocalInterfaceValueConversion(out *strings.Builder, arg ast.Expr, ifac
 	if upcast {
 		out.WriteString(" { __v }); ")
 	} else {
-		out.WriteString(" { Box::new(__v) as ")
+		out.WriteString(" { Box::new(")
+		if adapter, ok := assignableInterfaceAdapter(argIface, ifaceName); ok {
+			out.WriteString(adapter + "(__v)")
+		} else {
+			out.WriteString("__v")
+		}
+		out.WriteString(") as ")
 		out.WriteString(rustLocalInterfaceTraitObject(ifaceName))
 		out.WriteString(" }); ")
 	}
@@ -5609,7 +5616,7 @@ func writeLocalInterfaceWrappedConstruction(out *strings.Builder, arg ast.Expr, 
 		// The value of another interface, which may be nil.
 		if argIface, ok := transpiledNamedInterfaceTypeNameFromTypes(typeInfo.GetType(arg)); ok {
 			upcast := argIface == ifaceName || localInterfaceCanRustTraitUpcast(argIface, ifaceName)
-			writeLocalInterfaceValueConversion(out, arg, ifaceName, upcast)
+			writeLocalInterfaceValueConversion(out, arg, argIface, ifaceName, upcast)
 			return
 		}
 	}
@@ -7970,6 +7977,10 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 			rightToLeft = false
 		case localInterfaceCanRustTraitUpcast(rightName, leftName):
 			leftToRight = false
+		default:
+			// Neither embeds the other: they compare as the left one,
+			// which the right one's value is adapted to.
+			leftToRight = false
 		}
 	}
 	if leftToRight == rightToLeft {
@@ -8036,6 +8047,8 @@ func writeAssignableInterfacesEquality(out *strings.Builder, left ast.Expr, righ
 	suffix := traitMethodSuffix(wideName)
 	if supertrait {
 		out.WriteString("__narrow.__go_eq_" + suffix + "(__wide)")
+	} else if adapter, ok := assignableInterfaceAdapter(narrowName, wideName); ok {
+		out.WriteString("__wide.__go_eq_" + suffix + "(&" + adapter + "((*__narrow).clone()) as " + rustLocalInterfaceParamBare(wideName) + ")")
 	} else {
 		out.WriteString("__wide.__go_eq_" + suffix + "(__narrow as " + rustLocalInterfaceParamBare(wideName) + ")")
 	}

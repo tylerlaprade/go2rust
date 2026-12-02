@@ -1640,19 +1640,28 @@ impl Clone for Box<dyn Wide + Send + Sync> {
     }
 }
 
-impl I for Box<dyn Wide + Send + Sync> {
+#[derive(Clone)]
+pub struct WideAsI(pub Box<dyn Wide + Send + Sync>);
+
+impl std::fmt::Display for WideAsI {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl I for WideAsI {
     fn __go_clone_box_i(&self) -> Box<dyn I + Send + Sync> {
         Box::new((*self).clone()) as Box<dyn I + Send + Sync>
     }
     fn __go_as_any(&self) -> &dyn Any {
-        (**self).__go_as_any()
+        (*self.0).__go_as_any()
     }
     fn __go_adapted(&self) -> Option<&dyn Any> {
-        Some(self)
+        Some(&self.0)
     }
     fn __go_eq_i(&self, other: &(dyn I + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Wide + Send + Sync>>()) {
-            return (**self).__go_eq_wide(__other.as_ref());
+            return (*self.0).__go_eq_wide(__other.as_ref());
         }
         if I::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -1668,7 +1677,7 @@ impl I for Box<dyn Wide + Send + Sync> {
         __eq
     }
     fn m(&self) -> Arc<GoCell<Option<String>>> {
-        (**self).m()
+        (*self.0).m()
     }
 }
 
@@ -1999,7 +2008,7 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __nil_result = (*d.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", (*describe(Arc::new(GoCell::new(Some({ let __iface_holder = none.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface_opt = __iface_guard.as_ref(); match __iface_opt { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__iface) => { let __iface_any = (**__iface).__go_as_any(); if let Some(typed_val) = __iface_any.downcast_ref::<pPtr>() { Box::new(typed_val.0.clone()) as Box<dyn Any + Send + Sync> } else if let Some(typed_val) = __iface_any.downcast_ref::<v>() { Box::new(typed_val.clone()) as Box<dyn Any + Send + Sync> } else { Box::new((*__iface).clone()) as Box<dyn Any + Send + Sync> } } } })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*as_i(Arc::new(GoCell::new(Some({ let __iface_holder = none.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface_opt = __iface_guard.as_ref(); match __iface_opt { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__iface) => { let __iface_any = (**__iface).__go_as_any(); if let Some(typed_val) = __iface_any.downcast_ref::<pPtr>() { Box::new(typed_val.0.clone()) as Box<dyn Any + Send + Sync> } else if let Some(typed_val) = __iface_any.downcast_ref::<v>() { Box::new(typed_val.clone()) as Box<dyn Any + Send + Sync> } else { Box::new((*__iface).clone()) as Box<dyn Any + Send + Sync> } } } })))).lock().unwrap().as_ref().unwrap())));
 
     let mut w: Arc<GoCell<Option<Box<dyn Wide + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(v { n: Arc::new(GoCell::new(Some(5))), ..Default::default() }) as Box<dyn Wide + Send + Sync>)));
-    let mut viaW: Arc<GoCell<Option<Box<dyn I + Send + Sync>>>> = { let __inner: Option<Box<dyn I + Send + Sync>> = (*w.lock().unwrap()).clone().map(|__v| -> Box<dyn I + Send + Sync> { Box::new(__v) as Box<dyn I + Send + Sync> }); Arc::new(GoCell::new(__inner)) };
+    let mut viaW: Arc<GoCell<Option<Box<dyn I + Send + Sync>>>> = { let __inner: Option<Box<dyn I + Send + Sync>> = (*w.lock().unwrap()).clone().map(|__v| -> Box<dyn I + Send + Sync> { Box::new(WideAsI(__v)) as Box<dyn I + Send + Sync> }); Arc::new(GoCell::new(__inner)) };
     println!("{} {}", format!("{}", (*describe(Arc::new(GoCell::new(Some({ let __iface_holder = viaW.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface_opt = __iface_guard.as_ref(); match __iface_opt { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__iface) => { let __iface_any = (**__iface).__go_as_any(); if let Some(typed_val) = __iface_any.downcast_ref::<pPtr>() { Box::new(typed_val.0.clone()) as Box<dyn Any + Send + Sync> } else if let Some(typed_val) = __iface_any.downcast_ref::<v>() { Box::new(typed_val.clone()) as Box<dyn Any + Send + Sync> } else { Box::new((*__iface).clone()) as Box<dyn Any + Send + Sync> } } } })))).lock().unwrap().as_ref().unwrap())), format!("{}", go_any_eq(&Arc::new(GoCell::new(Some({ let __iface_holder = viaW.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface_opt = __iface_guard.as_ref(); match __iface_opt { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__iface) => { let __iface_any = (**__iface).__go_as_any(); if let Some(typed_val) = __iface_any.downcast_ref::<pPtr>() { Box::new(typed_val.0.clone()) as Box<dyn Any + Send + Sync> } else if let Some(typed_val) = __iface_any.downcast_ref::<v>() { Box::new(typed_val.clone()) as Box<dyn Any + Send + Sync> } else { Box::new((*__iface).clone()) as Box<dyn Any + Send + Sync> } } } }))), &Arc::new(GoCell::new(Some(Box::new(v { n: Arc::new(GoCell::new(Some(5))), ..Default::default() }) as Box<dyn Any + Send + Sync>))))));
 
     let mut xs = Arc::new(GoCell::new(Some(vec![{ let __iface_holder = i.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface_opt = __iface_guard.as_ref(); match __iface_opt { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__iface) => { let __iface_any = (**__iface).__go_as_any(); if let Some(typed_val) = __iface_any.downcast_ref::<pPtr>() { Box::new(typed_val.0.clone()) as Box<dyn Any + Send + Sync> } else if let Some(typed_val) = __iface_any.downcast_ref::<v>() { Box::new(typed_val.clone()) as Box<dyn Any + Send + Sync> } else { Box::new((*__iface).clone()) as Box<dyn Any + Send + Sync> } } } }, { let __iface_holder = j.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface_opt = __iface_guard.as_ref(); match __iface_opt { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__iface) => { let __iface_any = (**__iface).__go_as_any(); if let Some(typed_val) = __iface_any.downcast_ref::<pPtr>() { Box::new(typed_val.0.clone()) as Box<dyn Any + Send + Sync> } else if let Some(typed_val) = __iface_any.downcast_ref::<v>() { Box::new(typed_val.clone()) as Box<dyn Any + Send + Sync> } else { Box::new((*__iface).clone()) as Box<dyn Any + Send + Sync> } } } }, { let __iface_holder = held().clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface_opt = __iface_guard.as_ref(); match __iface_opt { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__iface) => { let __iface_any = (**__iface).__go_as_any(); if let Some(typed_val) = __iface_any.downcast_ref::<pPtr>() { Box::new(typed_val.0.clone()) as Box<dyn Any + Send + Sync> } else if let Some(typed_val) = __iface_any.downcast_ref::<v>() { Box::new(typed_val.clone()) as Box<dyn Any + Send + Sync> } else { Box::new((*__iface).clone()) as Box<dyn Any + Send + Sync> } } } }])));

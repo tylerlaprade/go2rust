@@ -3854,26 +3854,90 @@ func writeAssignableInterfaceObjectAdapters(out *strings.Builder, ifaceName stri
 	}
 }
 
+// writeEmbeddedTraitObjectAdapter makes a value of interface ifaceName a
+// value of interface embeddedName. An interface that embeds the other has
+// its box implement the other's trait, delegating its equality. Another
+// interface assignable to it holds the box in a newtype of its own,
+// traitObjectAdapterName's, which implements the trait: the box implements
+// no trait but its own, so a method called on it is its interface's method,
+// however many interfaces it is assignable to.
 func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedName string, embeddedIface *types.Interface, delegateEquality bool) {
+	if delegateEquality {
+		writeTraitObjectAdapterImpl(out, ifaceName, rustLocalInterfaceTraitObject(ifaceName), "(**self)", "&**self", embeddedName, embeddedIface, true)
+		return
+	}
+	adapter := traitObjectAdapterName(ifaceName, embeddedName)
+	out.WriteString("\n\n#[derive(Clone)]\npub struct ")
+	out.WriteString(adapter)
+	out.WriteString("(pub ")
+	out.WriteString(rustLocalInterfaceTraitObject(ifaceName))
+	out.WriteString(");\n\nimpl std::fmt::Display for ")
+	out.WriteString(adapter)
+	out.WriteString(" {\n    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n        std::fmt::Display::fmt(&*self.0, f)\n    }\n}")
+	// The newtype is a value of every interface the target embeds too, as
+	// the target's trait has their traits as supertraits.
+	for _, name := range append([]string{embeddedName}, embeddedLocalInterfaceClosure(embeddedIface)...) {
+		iface := embeddedIface
+		if name != embeddedName {
+			iface = localInterfaceTypesByName(name)
+		}
+		writeTraitObjectAdapterImpl(out, ifaceName, adapter, "(*self.0)", "&*self.0", name, iface, false)
+	}
+}
+
+// embeddedLocalInterfaceClosure lists the local interfaces iface embeds,
+// directly or through another, each once, in the order they are reached.
+func embeddedLocalInterfaceClosure(iface *types.Interface) []string {
+	var names []string
+	seen := map[string]bool{}
+	var walk func(iface *types.Interface)
+	walk = func(iface *types.Interface) {
+		if iface == nil {
+			return
+		}
+		for i := 0; i < iface.NumEmbeddeds(); i++ {
+			named, ok := types.Unalias(iface.EmbeddedType(i)).(*types.Named)
+			if !ok || !types.IsInterface(named) {
+				continue
+			}
+			name, ok := transpiledNamedInterfaceTypeNameFromTypes(named)
+			embedded := localInterfaceTypesByName(name)
+			if !ok || seen[name] || embedded == nil {
+				continue
+			}
+			seen[name] = true
+			names = append(names, name)
+			walk(embedded)
+		}
+	}
+	walk(iface)
+	return names
+}
+
+// writeTraitObjectAdapterImpl implements interface embeddedName's trait for
+// implFor, which holds a value of interface ifaceName that inner names.
+func writeTraitObjectAdapterImpl(out *strings.Builder, ifaceName, implFor, inner, innerRef, embeddedName string, embeddedIface *types.Interface, delegateEquality bool) {
 	out.WriteString("\n\nimpl ")
 	out.WriteString(rustInterfaceTraitName(embeddedName))
 	out.WriteString(" for ")
-	out.WriteString(rustLocalInterfaceTraitObject(ifaceName))
+	out.WriteString(implFor)
 	out.WriteString(" {\n")
 	writeEmbeddedTraitObjectClone(out, embeddedName)
 	if !interfaceTypeHasNamedEmbedded(embeddedIface) {
 		out.WriteString("    fn __go_as_any(&self) -> &dyn Any {\n")
 		out.WriteString("        ")
-		out.WriteString(goAsAnyCall(goAsAnyQualifyingTraitByName(ifaceName), "(**self)", "&**self"))
+		out.WriteString(goAsAnyCall(goAsAnyQualifyingTraitByName(ifaceName), inner, innerRef))
 		out.WriteString("\n")
 		out.WriteString("    }\n")
 		if !delegateEquality {
+			// The box, which a value adapted from the same interface
+			// compares with as a value of that interface.
 			out.WriteString("    fn __go_adapted(&self) -> Option<&dyn Any> {\n")
-			out.WriteString("        Some(self)\n")
+			out.WriteString("        Some(&self.0)\n")
 			out.WriteString("    }\n")
 		}
 	}
-	writeEmbeddedTraitObjectEq(out, ifaceName, embeddedName, delegateEquality)
+	writeEmbeddedTraitObjectEq(out, ifaceName, embeddedName, delegateEquality, inner)
 	for i := 0; i < embeddedIface.NumMethods(); i++ {
 		method := embeddedIface.Method(i)
 		if methodFromEmbeddedInterface(embeddedName, method.Name()) {
@@ -3882,9 +3946,29 @@ func writeEmbeddedTraitObjectAdapter(out *strings.Builder, ifaceName, embeddedNa
 			// lists it again, as Outer interface { Inner; M() } does.
 			continue
 		}
-		writeEmbeddedTraitObjectMethod(out, method)
+		writeEmbeddedTraitObjectMethod(out, method, inner)
 	}
 	out.WriteString("}")
+}
+
+// assignableInterfaceAdapter names the newtype that holds a value of local
+// interface source as a value of local interface target, when
+// writeAssignableInterfaceObjectAdapters writes one: source is assignable
+// to target, and neither trait is the other's supertrait.
+func assignableInterfaceAdapter(source, target string) (string, bool) {
+	if !interfaceHasAssignableObjectAdapter(source, target) || localInterfaceCanRustTraitUpcast(source, target) || localInterfaceCanRustTraitUpcast(target, source) {
+		return "", false
+	}
+	return traitObjectAdapterName(source, target), true
+}
+
+// traitObjectAdapterName names the newtype that holds a value of interface
+// source as a value of interface target, which source is assignable to.
+func traitObjectAdapterName(source, target string) string {
+	name := func(iface string) string {
+		return strings.TrimPrefix(rustInterfaceTraitName(iface), "r#")
+	}
+	return name(source) + "As" + name(target)
 }
 
 func writeEmbeddedTraitObjectClone(out *strings.Builder, embeddedName string) {
@@ -3900,7 +3984,7 @@ func writeEmbeddedTraitObjectClone(out *strings.Builder, embeddedName string) {
 	out.WriteString("    }\n")
 }
 
-func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName string, delegateEquality bool) {
+func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName string, delegateEquality bool, inner string) {
 	traitSnake := traitMethodSuffix(embeddedName)
 	out.WriteString("    fn __go_eq_")
 	out.WriteString(traitSnake)
@@ -3918,7 +4002,7 @@ func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName st
 			adapted = qualifier + "::__go_adapted(other)"
 		}
 		out.WriteString("        if let Some(__other) = " + adapted + ".and_then(|__adapted| __adapted.downcast_ref::<" + rustLocalInterfaceTraitObject(ifaceName) + ">()) {\n")
-		out.WriteString("            return (**self).__go_eq_" + traitMethodSuffix(ifaceName) + "(__other.as_ref());\n")
+		out.WriteString("            return " + inner + ".__go_eq_" + traitMethodSuffix(ifaceName) + "(__other.as_ref());\n")
 		out.WriteString("        }\n")
 		// Values of two dynamic types are not equal, whoever holds them.
 		// The adapter's own type can implement several traits that
@@ -3945,13 +4029,13 @@ func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName st
 		out.WriteString("    }\n")
 		return
 	}
-	out.WriteString("        (**self).__go_eq_")
+	out.WriteString("        " + inner + ".__go_eq_")
 	out.WriteString(traitSnake)
 	out.WriteString("(other)\n")
 	out.WriteString("    }\n")
 }
 
-func writeEmbeddedTraitObjectMethod(out *strings.Builder, method *types.Func) {
+func writeEmbeddedTraitObjectMethod(out *strings.Builder, method *types.Func, inner string) {
 	if method == nil {
 		return
 	}
@@ -3985,7 +4069,7 @@ func writeEmbeddedTraitObjectMethod(out *strings.Builder, method *types.Func) {
 	out.WriteString(")")
 	writeInterfaceMethodResultTypesFromFunc(out, method)
 	out.WriteString(" {\n")
-	out.WriteString("        (**self).")
+	out.WriteString("        " + inner + ".")
 	out.WriteString(ToSnakeCase(method.Name()))
 	out.WriteString("(")
 	for i, argName := range argNames {

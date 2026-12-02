@@ -146,7 +146,8 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		"impl Viewer for Box<dyn Display_> {",
+		"pub struct Display_AsViewer(pub Box<dyn Display_>);",
+		"impl Viewer for Display_AsViewer {",
 		"Display_::__go_clone_box_display(__v.as_ref())",
 	} {
 		if !strings.Contains(rust, want) {

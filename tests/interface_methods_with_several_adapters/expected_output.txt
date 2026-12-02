@@ -1,0 +1,6 @@
+T:6 T:6 T:6 T:6
+T:6 T:6
+T:6 T:6 T:7 T:100
+T:6
+T:6
+true true false

@@ -3076,6 +3076,10 @@ run_xfail_test() {
     run_test "tests/interface_method_nil_argument"
 }
 
+@test "interface_methods_with_several_adapters" {
+    run_test "tests/interface_methods_with_several_adapters"
+}
+
 @test "interface_mutating_method_dispatch" {
     run_test "tests/interface_mutating_method_dispatch"
 }

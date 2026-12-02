@@ -956,19 +956,28 @@ impl std::fmt::Display for GoDisplayInterfaceKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.identity().1) }
 }
 
-impl Viewer for Box<dyn Display_> {
+#[derive(Clone)]
+pub struct Display_AsViewer(pub Box<dyn Display_>);
+
+impl std::fmt::Display for Display_AsViewer {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        std::fmt::Display::fmt(&*self.0, f)
+    }
+}
+
+impl Viewer for Display_AsViewer {
     fn __go_clone_box_viewer(&self) -> Box<dyn Viewer> {
         Box::new((*self).clone()) as Box<dyn Viewer>
     }
     fn __go_as_any(&self) -> &dyn Any {
-        (**self).__go_as_any()
+        (*self.0).__go_as_any()
     }
     fn __go_adapted(&self) -> Option<&dyn Any> {
-        Some(self)
+        Some(&self.0)
     }
     fn __go_eq_viewer(&self, other: &dyn Viewer) -> bool {
         if let Some(__other) = other.__go_adapted().and_then(|__adapted| __adapted.downcast_ref::<Box<dyn Display_>>()) {
-            return (**self).__go_eq_display(__other.as_ref());
+            return (*self.0).__go_eq_display(__other.as_ref());
         }
         if Viewer::__go_as_any(self).type_id() != other.__go_as_any().type_id() {
             return false;
@@ -984,7 +993,7 @@ impl Viewer for Box<dyn Display_> {
         __eq
     }
     fn show(&self) -> Rc<RefCell<Option<String>>> {
-        (**self).show()
+        (*self.0).show()
     }
 }
 
@@ -1709,7 +1718,7 @@ fn main() {
     let mut b = take_alias(go_any_handle_copy(&a));
     println!("{} {}", format!("{}", match a.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match b.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     let mut d: Rc<RefCell<Option<Box<dyn Display_>>>> = Rc::new(RefCell::new(Some(Box::new(item { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Display_>)));
-    println!("{} {} {}", format!("{}", (*view({ let __inner: Option<Box<dyn Viewer>> = (*d.borrow()).clone().map(|__v| -> Box<dyn Viewer> { Box::new(__v) as Box<dyn Viewer> }); Rc::new(RefCell::new(__inner)) }).borrow().as_ref().unwrap())), format!("{}", { let __nil_result = (*reset(d.clone()).borrow()).is_none(); __nil_result }), format!("{}", (*{ let __recv = keep(Rc::new(RefCell::new(None)), d.clone()); let __result = (*__recv.borrow().as_ref().unwrap()).show(); __result }.borrow().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", (*view({ let __inner: Option<Box<dyn Viewer>> = (*d.borrow()).clone().map(|__v| -> Box<dyn Viewer> { Box::new(Display_AsViewer(__v)) as Box<dyn Viewer> }); Rc::new(RefCell::new(__inner)) }).borrow().as_ref().unwrap())), format!("{}", { let __nil_result = (*reset(d.clone()).borrow()).is_none(); __nil_result }), format!("{}", (*{ let __recv = keep(Rc::new(RefCell::new(None)), d.clone()); let __result = (*__recv.borrow().as_ref().unwrap()).show(); __result }.borrow().as_ref().unwrap())));
     let mut ds = Rc::new(RefCell::new(Some(vec![{ let __iface_value = d.borrow().clone(); Rc::new(RefCell::new(__iface_value)) }, Rc::new(RefCell::new(Some(Box::new(item { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Display_>)))])));
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<GoDisplayInterfaceKey, Rc<RefCell<Option<i64>>>>::from([(GoDisplayInterfaceKey::new(d.clone()), Rc::new(RefCell::new(Some(1i64))))]))));
     println!("{} {}", format!("{}", ({ let __len = (*ds.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoDisplayInterfaceKey::new(Rc::new(RefCell::new(Some(Box::new(item { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Display_>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));

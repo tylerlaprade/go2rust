@@ -575,7 +575,7 @@ func walk(specs []Spec) {
 	if strings.Contains(rust, "Box::new(s) as Box<dyn positioner") {
 		t.Fatalf("type switch default binding should not box the interface handle itself:\n%s", rust)
 	}
-	if !strings.Contains(rust, "(*s.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(__v) as Box<dyn positioner> })") {
+	if !strings.Contains(rust, "(*s.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(SpecAspositioner(__v)) as Box<dyn positioner> })") {
 		t.Fatalf("type switch default binding should rebox the source trait object through the adapter:\n%s", rust)
 	}
 }
@@ -2696,11 +2696,11 @@ func use(f *Field) positioner {
 	if strings.Contains(rust, "Some((*{ let __field =") {
 		t.Fatalf("structural interface var initializer should not store the source trait object directly:\n%s", rust)
 	}
-	if !strings.Contains(rust, "impl positioner for Box<dyn Expr") {
+	if !strings.Contains(rust, "impl positioner for ExprAspositioner") {
 		t.Fatalf("structural interface var initializer should emit a boxed trait-object adapter:\n%s", rust)
 	}
 	// A nil x converts to a nil positioner.
-	if !strings.Contains(rust, "(*(*f.borrow().as_ref().unwrap()).x.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(__v) as Box<dyn positioner> })") {
+	if !strings.Contains(rust, "(*(*f.borrow().as_ref().unwrap()).x.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(ExprAspositioner(__v)) as Box<dyn positioner> })") {
 		t.Fatalf("structural interface var initializer should convert through the adapter:\n%s", rust)
 	}
 }
@@ -3631,11 +3631,11 @@ func lookup(m map[positioner]int, obj object) int {
 	if strings.Contains(rust, "let __inner: Box<dyn positioner") {
 		t.Fatalf("structural interface map lookup should not use Rust trait upcasting:\n%s", rust)
 	}
-	if !strings.Contains(rust, "impl positioner for Box<dyn object") {
+	if !strings.Contains(rust, "impl positioner for objectAspositioner") {
 		t.Fatalf("structural interface map lookup should emit a boxed trait-object adapter:\n%s", rust)
 	}
 	// A nil object converts to a nil positioner key.
-	if !strings.Contains(rust, "(*obj.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(__v) as Box<dyn positioner> })") {
+	if !strings.Contains(rust, "(*obj.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(objectAspositioner(__v)) as Box<dyn positioner> })") {
 		t.Fatalf("structural interface map lookup should convert through the adapter:\n%s", rust)
 	}
 }
