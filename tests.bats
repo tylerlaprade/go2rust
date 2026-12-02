@@ -2676,6 +2676,10 @@ run_xfail_test() {
     run_test "tests/function_types"
 }
 
+@test "function_value_call_edges" {
+    run_test "tests/function_value_call_edges"
+}
+
 @test "function_value_parameter_method_argument" {
     run_test "tests/function_value_parameter_method_argument"
 }

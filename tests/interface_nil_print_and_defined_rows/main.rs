@@ -1258,7 +1258,8 @@ pub trait FirstMethods {
 
 impl FirstMethods for First {
     fn run(&self) -> Rc<RefCell<Option<String>>> {
-        Rc::new(RefCell::new(Some(format!("{}{}", "first:".to_string(), (*{ let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = self.borrow().as_ref().unwrap().clone(); (__f)() }.borrow().as_ref().unwrap())))))
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        Rc::new(RefCell::new(Some(format!("{}{}", "first:".to_string(), (*{ let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = __self.borrow().as_ref().unwrap().clone(); (__f)() }.borrow().as_ref().unwrap())))))
     }
 }
 
@@ -1268,7 +1269,8 @@ pub trait SecondMethods {
 
 impl SecondMethods for Second {
     fn run(&self) -> Rc<RefCell<Option<String>>> {
-        Rc::new(RefCell::new(Some(format!("{}{}", "second:".to_string(), (*{ let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = self.borrow().as_ref().unwrap().clone(); (__f)() }.borrow().as_ref().unwrap())))))
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        Rc::new(RefCell::new(Some(format!("{}{}", "second:".to_string(), (*{ let __f: Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> = __self.borrow().as_ref().unwrap().clone(); (__f)() }.borrow().as_ref().unwrap())))))
     }
 }
 

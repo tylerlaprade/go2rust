@@ -169,7 +169,14 @@ func main() {
 	_, _ = x, y
 }
 `)
-	if strings.Count(rust, "let (__multi_arg_0, __multi_arg_1) = pair(); (__f)(") != 2 {
+	if strings.Count(rust, "let (__multi_arg_0, __multi_arg_1) = pair(); ") != 2 ||
+		!strings.Contains(rust, "let (__multi_arg_0, __multi_arg_1) = pair(); (__f)(") {
 		t.Fatalf("both calls should pass pair's two results as two arguments:\n%s", rust)
+	}
+	// f is read before pair runs and unwrapped after, so a nil f panics
+	// only once the arguments are evaluated (review on #603).
+	if !strings.Contains(rust, "= f.borrow().clone(); let (__multi_arg_0, __multi_arg_1) = pair(); let __f: ") ||
+		!strings.Contains(rust, " = __f_opt.unwrap(); (__f)(") {
+		t.Fatalf("f should be unwrapped after pair's results are bound:\n%s", rust)
 	}
 }

@@ -948,7 +948,8 @@ pub trait OpMethods {
 
 impl OpMethods for Op {
     fn twice(&self, x: Rc<RefCell<Option<i64>>>) -> i64 {
-        { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = self.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = self.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) }; __arg_value })))) }
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __self.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __self.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) }; __arg_value })))) }
     }
 }
 

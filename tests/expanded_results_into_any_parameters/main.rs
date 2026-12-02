@@ -771,6 +771,8 @@ fn format_any_at(value: &dyn Any, nested: bool) -> String {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<R>>>>() {
         go_format_any_pointer(nested, Rc::as_ptr(v) as *const (), || v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
+    } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>() {
+        format_slice(v)
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<i64>>>>() {
         if v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Rc::as_ptr(v)) }
     } else {

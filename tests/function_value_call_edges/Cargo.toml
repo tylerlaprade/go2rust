@@ -1,0 +1,11 @@
+[package]
+name = "function_value_call_edges"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "function_value_call_edges"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

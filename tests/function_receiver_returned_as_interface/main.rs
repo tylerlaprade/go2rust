@@ -811,16 +811,19 @@ pub trait FMethods {
 
 impl FMethods for F {
     fn run(&self) -> i64 {
-        { let __f: Rc<dyn Fn() -> i64> = self.borrow().as_ref().unwrap().clone(); (__f)() }
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        { let __f: Rc<dyn Fn() -> i64> = __self.borrow().as_ref().unwrap().clone(); (__f)() }
     }
 
     /// Box returns its receiver, a copy of the function value made at the call.
     fn r#box(&self) -> Rc<RefCell<Option<Box<dyn Runner>>>> {
-        Rc::new(RefCell::new(Some(Box::new(FAsRunner({ let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) })) as Box<dyn Runner>)))
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        Rc::new(RefCell::new(Some(Box::new(FAsRunner({ let __func_value = __self.borrow().clone(); Rc::new(RefCell::new(__func_value)) })) as Box<dyn Runner>)))
     }
 
     fn box_paren(&self) -> Rc<RefCell<Option<Box<dyn Runner>>>> {
-        Rc::new(RefCell::new(Some(Box::new(FAsRunner({ let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) })) as Box<dyn Runner>)))
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        Rc::new(RefCell::new(Some(Box::new(FAsRunner({ let __func_value = __self.borrow().clone(); Rc::new(RefCell::new(__func_value)) })) as Box<dyn Runner>)))
     }
 }
 
