@@ -996,7 +996,7 @@ impl __slices_xorshift {
 }
 
 pub fn get_name(s: Rc<RefCell<Option<Box<dyn Spec>>>>) -> Rc<RefCell<Option<String>>> {
-    { let __recv = (*s.borrow().as_ref().unwrap()).__go_clone_box_spec(); let __result = __recv.name(); __result }
+    { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }
 }
 
 pub fn cmp_strings(a: Rc<RefCell<Option<String>>>, b: Rc<RefCell<Option<String>>>) -> i64 {
@@ -1018,7 +1018,7 @@ fn main() {
         cmp_strings(get_name(a.clone()), get_name(b.clone()))
     }) as Rc<dyn Fn(Rc<RefCell<Option<Box<dyn Spec>>>>, Rc<RefCell<Option<Box<dyn Spec>>>>) -> i64>))));
     { let __range_holder = specs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for s in __range_values.iter() {
-        println!("{}", format!("{}", (*{ let __recv = (*s.borrow().as_ref().unwrap()).__go_clone_box_spec(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())));
+        println!("{}", format!("{}", (*{ let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())));
     } }
 }
 

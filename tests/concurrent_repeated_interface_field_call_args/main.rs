@@ -1374,7 +1374,7 @@ impl node for itemPtr {
 }
 
 pub fn print_pair(left: Arc<GoCell<Option<Box<dyn node + Send + Sync>>>>, right: Arc<GoCell<Option<Box<dyn node + Send + Sync>>>>) {
-    println!("{} {}", format!("{}", (*{ let __recv = (*left.lock().unwrap().as_ref().unwrap()).__go_clone_box_node(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = (*right.lock().unwrap().as_ref().unwrap()).__go_clone_box_node(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*{ let __recv = (*left.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = (*right.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())));
 }
 
 fn main() {

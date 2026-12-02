@@ -1423,7 +1423,7 @@ fn main() {
     }))); let __sent_guard = __sent.lock().unwrap(); __sent_guard.as_ref().cloned().unwrap_or_default() }; __send_chan.send(__send_value); }
     { let __send_chan = &cm; let __send_value = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("a".to_string(), Arc::new(GoCell::new(Some(1i64))))])))); __send_chan.send(__send_value); }
     { let __send_chan = &cp; let __send_value = point { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(2))), ..Default::default() }; __send_chan.send(__send_value); }
-    { let __send_chan = &cq; let __send_value = Arc::new(GoCell::new(Some(point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }))); __send_chan.send(__send_value); }
+    { let __send_chan = &cq; let __send_value = { let __sent = Arc::new(GoCell::new(Some(point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }))).clone(); __sent }; __send_chan.send(__send_value); }
     println!("{} {} {} {}", format!("{}", format_slice_values(&cs.recv().unwrap_or_default())), format!("{}", format_map(&cm.recv().unwrap_or_default())), format!("{}", cp.recv().unwrap_or_default()), format!("{}", { let __text = match { let __pointee = (*cq.recv().unwrap_or_default().lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", cs.recv().unwrap_or_default().len()));
     { let __send_chan = &cs; let __send_value = s.lock().unwrap().as_ref().unwrap().clone(); __send_chan.send(__send_value); }

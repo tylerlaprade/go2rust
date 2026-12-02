@@ -866,7 +866,7 @@ impl Node for LitPtr {
 }
 
 pub fn dump(n: Rc<RefCell<Option<Box<dyn Node>>>>) {
-    println!("{}", format!("{}", { let __recv = (*n.borrow().as_ref().unwrap()).__go_clone_box_node(); let __result = __recv.pos(); __result }));
+    println!("{}", format!("{}", { let __recv = (*n.borrow().as_ref().unwrap()).clone(); let __result = __recv.pos(); __result }));
 }
 
 pub fn r#use(w: Rc<RefCell<Option<Wrap>>>) {

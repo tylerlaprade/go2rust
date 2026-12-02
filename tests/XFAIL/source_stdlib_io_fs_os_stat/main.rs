@@ -142,7 +142,7 @@ fn main() {
         std::panic::panic_any({ let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
     }
     println!("{}", format!("{}", {
-        let __tmp_x = (*io_fs::r#mod::FileMode::r#type(&{ let __recv_value = (*{ let __recv = (*info.lock().unwrap().as_ref().unwrap()).__go_clone_box_file_info(); let __result = __recv.mode(); __result }.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }).lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_x = (*io_fs::r#mod::FileMode::r#type(&{ let __recv_value = (*{ let __recv = (*info.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.mode(); __result }.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }).lock().unwrap().as_ref().unwrap()).clone();
         let __tmp_y = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_DIR as u32))));
         __tmp_x == __tmp_y
     }));

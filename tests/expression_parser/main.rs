@@ -1637,7 +1637,7 @@ fn main() {
         println!("{} {} {} {}", format!("{}", (*strings::repeat(Arc::new(GoCell::new(Some("-".to_string()))), Arc::new(GoCell::new(Some(3)))).lock().unwrap().as_ref().unwrap())), format!("{}", src), format!("{}", "parse error:".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
         continue
     }
-        let (mut v, __tmp_1) = { let __recv = (*n.lock().unwrap().as_ref().unwrap()).__go_clone_box_node(); let __result = __recv.eval(env.clone()); __result }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
+        let (mut v, __tmp_1) = { let __recv = (*n.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.eval(env.clone()); __result }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         print!("{} => error: {}\n", format!("{}", match n.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
         continue

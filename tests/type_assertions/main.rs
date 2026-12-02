@@ -1373,7 +1373,7 @@ pub fn assert_without_check(value: Rc<RefCell<Option<Box<dyn Any>>>>) {
 }
 
 pub fn describe_shape(s: Rc<RefCell<Option<Box<dyn Shape>>>>) {
-    print!("Shape area: {:.2}\n", { let __recv = (*s.borrow().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result });
+    print!("Shape area: {:.2}\n", { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result });
 
         // Type assertion on interface
     {

@@ -1439,7 +1439,7 @@ fn main() {
 
     let mut count = Arc::new(GoCell::new(Some(0i64)));
     for (k, v) in { let __range_holder = m.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         if (*k.0.lock().unwrap().as_ref().unwrap()) {
         { let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = count.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }

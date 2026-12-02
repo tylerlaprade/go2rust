@@ -852,7 +852,7 @@ fn main() {
         // Read with nil check pattern.
     { let __range_holder = decls.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, d) in __range_values.iter().enumerate() {
         if { let __nil_result = (*d.borrow()).is_some(); __nil_result } {
-        println!("{} {}", format!("{}", i), format!("{}", (*{ let __recv = (*d.borrow().as_ref().unwrap()).__go_clone_box_decl(); let __result = __recv.decl_name(); __result }.borrow().as_ref().unwrap())));
+        println!("{} {}", format!("{}", i), format!("{}", (*{ let __recv = (*d.borrow().as_ref().unwrap()).clone(); let __result = __recv.decl_name(); __result }.borrow().as_ref().unwrap())));
     } else {
         println!("{} {}", format!("{}", i), format!("{}", "<nil>".to_string()));
     }
@@ -864,7 +864,7 @@ fn main() {
         if { let __nil_result = (*d.borrow()).is_none(); __nil_result } {
         println!("{} {}", format!("{}", i), format!("{}", "<nil>".to_string()));
     } else {
-        println!("{} {}", format!("{}", i), format!("{}", (*{ let __recv = (*d.borrow().as_ref().unwrap()).__go_clone_box_decl(); let __result = __recv.decl_name(); __result }.borrow().as_ref().unwrap())));
+        println!("{} {}", format!("{}", i), format!("{}", (*{ let __recv = (*d.borrow().as_ref().unwrap()).clone(); let __result = __recv.decl_name(); __result }.borrow().as_ref().unwrap())));
     }
     } }
 }

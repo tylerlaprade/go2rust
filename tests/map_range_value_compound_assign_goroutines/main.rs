@@ -890,6 +890,7 @@ fn main() {
     let mut counts = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("a".to_string(), Arc::new(GoCell::new(Some(2i64)))), ("b".to_string(), Arc::new(GoCell::new(Some(5i64))))]))));
     let mut n = Arc::new(GoCell::new(Some(0i64)));
     for (_, v) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         { let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     let mut text = Arc::new(GoCell::new(Some("".to_string())));
@@ -903,20 +904,24 @@ fn main() {
         { let __rhs = ({ let __map = { let __map_holder = words.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&k)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }).to_string(); (*text.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     } }
     for (_, w) in { let __range_holder = words.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let w = Arc::new(GoCell::new(Some(w.lock().unwrap().as_ref().unwrap().clone())));
         if { let __tmp_x = (*w.lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = "y".to_string(); __tmp_x == __tmp_y } {
         { let __rhs = ((*w.lock().unwrap().as_mut().unwrap())).to_string(); (*text.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
     }
     let mut f = Arc::new(GoCell::new(Some(1.0)));
     for (_, v) in { let __range_holder = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<f64>>>>::from([("h".to_string(), Arc::new(GoCell::new(Some(0.5))))])))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         { let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = f.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
         { let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = f.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() - __rhs); };
     }
     let mut s: Arc<GoCell<Option<score>>> = Arc::new(GoCell::new(Some(score(Arc::new(GoCell::new(Some(0)))))));
     for (_, v) in { let __range_holder = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<score>>>>::from([("s".to_string(), Arc::new(GoCell::new(Some(score(Arc::new(GoCell::new(Some(4 as i64))))))))])))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         { let __rhs = (*((*v.lock().unwrap().as_mut().unwrap())).0.lock().unwrap().as_ref().unwrap()).clone(); let mut guard = s.lock().unwrap(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
     }
     for (_, mut v) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         {
             let mut v = get_int();
             { let __rhs = v; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
@@ -930,12 +935,14 @@ fn main() {
     }
     let mut t = Arc::new(GoCell::new(Some(tally { n: Arc::new(GoCell::new(Some(0))) })));
     for (_, v) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         { let __target = (*t.lock().unwrap().as_ref().unwrap()).n.clone(); let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     let mut mu = GoMutex::new();
     let mut wg = WaitGroup::new();
     let mut total = Arc::new(GoCell::new(Some(0i64)));
     for (_, v) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         wg.add(1);
         let mu_thread = mu.clone(); let mut total_thread = total.clone(); let v_thread = v.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {

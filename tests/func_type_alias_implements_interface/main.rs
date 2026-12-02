@@ -814,7 +814,7 @@ impl counterMethods for counter {
 }
 
 pub fn run_speaker(s: Rc<RefCell<Option<Box<dyn Speaker>>>>) -> i64 {
-    { let __recv = (*s.borrow().as_ref().unwrap()).__go_clone_box_speaker(); let __result = __recv.speak(); __result }
+    { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.speak(); __result }
 }
 
 pub fn make_counter() -> counter {

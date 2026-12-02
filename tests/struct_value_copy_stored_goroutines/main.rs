@@ -1507,7 +1507,7 @@ fn main() {
     let mut r = Arc::new(GoCell::new(Some(Rect { w: Arc::new(GoCell::new(Some(2))), h: Arc::new(GoCell::new(Some(3))), ..Default::default() })));
     let mut shape: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Shape + Send + Sync>)));
     { let new_val = 10; *(*r.lock().unwrap().as_ref().unwrap()).w.lock().unwrap() = Some(new_val); };
-    println!("{} {} {}", format!("{}", "in an interface".to_string()), format!("{}", { let __recv = (*shape.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }), format!("{}", { let __recv = r.clone(); let __recv_ptr: *const Rect = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Rect }; let __result = unsafe { &*__recv_ptr }.area(); __result }));
+    println!("{} {} {}", format!("{}", "in an interface".to_string()), format!("{}", { let __recv = (*shape.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }), format!("{}", { let __recv = r.clone(); let __recv_ptr: *const Rect = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Rect }; let __result = unsafe { &*__recv_ptr }.area(); __result }));
 
     let mut q = p.clone();
     let mut c = Arc::new(GoCell::new(Some({ let __v = (*q.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));

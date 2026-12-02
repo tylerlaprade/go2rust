@@ -877,7 +877,7 @@ impl Key for namedKeyPtr {
 
 impl finder {
     pub fn find(&self, key: Rc<RefCell<Option<Box<dyn Key>>>>) -> Rc<RefCell<Option<String>>> {
-        { let __recv = (*key.borrow().as_ref().unwrap()).__go_clone_box_key(); let __result = __recv.name(); __result }
+        { let __recv = (*key.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }
     }
 }
 

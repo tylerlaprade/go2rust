@@ -844,7 +844,7 @@ impl Spec for ImportSpecPtr {
 }
 
 pub fn pair_o_k(prev: Rc<RefCell<Option<Box<dyn Spec>>>>, next: Rc<RefCell<Option<Box<dyn Spec>>>>) -> bool {
-    (*{ let __recv = (*prev.borrow().as_ref().unwrap()).__go_clone_box_spec(); let __result = __recv.label(); __result }.borrow().as_ref().unwrap()).clone() != (*{ let __recv = (*next.borrow().as_ref().unwrap()).__go_clone_box_spec(); let __result = __recv.label(); __result }.borrow().as_ref().unwrap()).clone()
+    (*{ let __recv = (*prev.borrow().as_ref().unwrap()).clone(); let __result = __recv.label(); __result }.borrow().as_ref().unwrap()).clone() != (*{ let __recv = (*next.borrow().as_ref().unwrap()).clone(); let __result = __recv.label(); __result }.borrow().as_ref().unwrap()).clone()
 }
 
 fn main() {

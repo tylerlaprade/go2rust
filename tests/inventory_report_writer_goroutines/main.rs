@@ -2563,7 +2563,7 @@ fn main() {
         let mut sb: Arc<GoCell<Option<strings::builder::Builder>>> = Arc::new(GoCell::new(Some(Default::default())));
         let mut rep: Arc<GoCell<Option<Box<dyn Reporter + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(textReport { inv: inv.clone(), title: Arc::new(GoCell::new(Some("stock".to_string()))), ..Default::default() }) as Box<dyn Reporter + Send + Sync>)));
         {
-        let mut err = { let __recv = (*rep.lock().unwrap().as_ref().unwrap()).__go_clone_box_reporter(); let __result = __recv.report(Arc::new(GoCell::new(Some(Box::new(strings::builder::BuilderPtr(sb.clone().clone())) as Box<dyn io::r#mod::Writer + Send + Sync>)))); __result };;
+        let mut err = { let __recv = (*rep.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.report(Arc::new(GoCell::new(Some(Box::new(strings::builder::BuilderPtr(sb.clone().clone())) as Box<dyn io::r#mod::Writer + Send + Sync>)))); __result };;
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
             println!("{} {}", format!("{}", "error".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));;
         }

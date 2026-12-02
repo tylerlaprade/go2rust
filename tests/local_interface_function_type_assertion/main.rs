@@ -860,7 +860,7 @@ pub fn probe(v: Rc<RefCell<Option<Box<dyn Any>>>>) {
         }
     });
     if ok {
-        println!("{}", format!("{}", { let __recv = (*h.borrow().as_ref().unwrap()).__go_clone_box_has_value(); let __result = __recv.value(); __result }));
+        println!("{}", format!("{}", { let __recv = (*h.borrow().as_ref().unwrap()).clone(); let __result = __recv.value(); __result }));
     } else {
         println!("{}", format!("{}", "no".to_string()));
     }

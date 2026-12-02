@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -119,7 +119,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn matches_current(value: Arc<Mutex<Option<Box<dyn example_com_importedpointer_dep::r#mod::Reader + Send + Sync>>>>) -> bool {
+pub fn matches_current(value: Arc<GoCell<Option<Box<dyn example_com_importedpointer_dep::r#mod::Reader + Send + Sync>>>>) -> bool {
     return { let __left_holder = value.clone(); let __left_guard = __left_holder.lock().unwrap(); let __left_opt: Option<&(dyn example_com_importedpointer_dep::r#mod::Reader + Send + Sync)> = __left_guard.as_ref().map(|__v| __v.as_ref()); let __right_wrapper = example_com_importedpointer_dep::r#mod::NodePtr({ let __arg_holder = example_com_importedpointer_dep::Current.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }); let __right_opt: Option<&(dyn example_com_importedpointer_dep::r#mod::Reader + Send + Sync)> = Some(&__right_wrapper as &(dyn example_com_importedpointer_dep::r#mod::Reader + Send + Sync)); let __eq = match (__left_opt, __right_opt) { (Some(__left), Some(__right)) => __left.__go_eq_reader(__right), _ => false }; __eq };
 }
 
@@ -130,7 +130,7 @@ fn main() {
     let mut done = GoChannel::<bool>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        done_thread.send(true);;;
+        { let __send_chan = &done_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -151,7 +151,7 @@ fn main() {
     let mut cleared = example_com_importedpointer_dep::get();
     println!("{} {} {}", format!("{}", { let __nil_target = example_com_importedpointer_dep::Current.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*cleared.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*{ let __field = (*original.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())));
     let mut other = (*example_com_importedpointer_dep::Other.lock().unwrap().as_ref().unwrap()).clone();
-    let mut count = Arc::new(Mutex::new(Some(0i64)));
+    let mut count = Arc::new(GoCell::new(Some(0i64)));
     {
         let __tmp_0 = (None);
         let __tmp_1 = 1;

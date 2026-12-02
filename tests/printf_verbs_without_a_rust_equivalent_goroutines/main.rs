@@ -2384,7 +2384,7 @@ fn main() {
     let mut shapes = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(Rect { w: Arc::new(GoCell::new(Some(3.0))), h: Arc::new(GoCell::new(Some(4.0))), ..Default::default() }) as Box<dyn Shape + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(Rect { w: Arc::new(GoCell::new(Some(1.0))), h: Arc::new(GoCell::new(Some(2.0))), ..Default::default() }) as Box<dyn Shape + Send + Sync>)))])));
     { let __range_holder = shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, sh) in __range_values.iter().enumerate() {
                 // Two calls on one interface value in one Printf.
-        print!("{}: area={} perim={}\n", format!("{}", i), format!("{:.2}", { let __arg_value = { let __recv = (*sh.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }; __arg_value }), format!("{:.2}", { let __arg_value = { let __recv = (*sh.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.perimeter(); __result }; __arg_value }));
+        print!("{}: area={} perim={}\n", format!("{}", i), format!("{:.2}", { let __arg_value = { let __recv = (*sh.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }; __arg_value }), format!("{:.2}", { let __arg_value = { let __recv = (*sh.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.perimeter(); __result }; __arg_value }));
     } }
         // Two calls on one interface value in one Printf.
     for (i, row) in vec![vec![1.0, 2.5], vec![10.25, 300.0]].iter().enumerate() {

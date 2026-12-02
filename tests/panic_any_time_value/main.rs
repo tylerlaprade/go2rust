@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
@@ -86,7 +86,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -149,7 +149,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn sink(args: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> i64 {
+pub fn sink(args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> i64 {
     if { let __tmp_x = (({ let __len = (*args.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 1; __tmp_x != __tmp_y } {
         std::panic::panic_any(Box::new("unexpected argument count".to_string()) as Box<dyn Any + Send + Sync>);
     }
@@ -159,12 +159,12 @@ pub fn sink(args: Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> i64 {
         let __seq_guard = __seq_holder.lock().unwrap();
         let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
         if let Some(typed_val) = any_val.downcast_ref::<time::r#mod::Time>() {
-            (Arc::new(Mutex::new(Some(typed_val.__go_value_clone()))), true)
+            (Arc::new(GoCell::new(Some(typed_val.__go_value_clone()))), true)
         } else {
-            (Arc::new(Mutex::new(Some(Default::default()))), false)
+            (Arc::new(GoCell::new(Some(Default::default()))), false)
         }
     });
-    if !ok || { let __tmp_x = (*value.lock().unwrap().as_ref().unwrap()).unix_nano(); let __tmp_y = 1_000_000_002 as i64; __tmp_x != __tmp_y } {
+    if !ok || { let __tmp_x = { let __recv = value.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.unix_nano(); __result }; let __tmp_y = 1_000_000_002 as i64; __tmp_x != __tmp_y } {
         std::panic::panic_any(Box::new("unexpected time value".to_string()) as Box<dyn Any + Send + Sync>);
     }
     ({ let __len = (*args.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64
@@ -180,6 +180,6 @@ fn main() {
     ::math_bits::__go_init_all();
     ::time::__go_init_all();
 
-    let mut value: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new({ let __v = time::unix(Arc::new(Mutex::new(Some(1 as i64))), Arc::new(Mutex::new(Some(2 as i64)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)));
-    println!("{}", format!("{}", sink(Arc::new(Mutex::new(Some(vec![{ let __any_holder = value.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } }]))))));
+    let mut value: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new({ let __v = time::unix(Arc::new(GoCell::new(Some(1 as i64))), Arc::new(GoCell::new(Some(2 as i64)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>)));
+    println!("{}", format!("{}", sink(Arc::new(GoCell::new(Some(vec![{ let __any_holder = value.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } }]))))));
 }

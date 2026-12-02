@@ -2151,6 +2151,7 @@ fn main() {
 
     let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("k".to_string(), Arc::new(GoCell::new(Some(1i64))))]))));
     for (k, v) in { let __range_holder = m.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(k.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = (*f.lock().unwrap().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) });
         show(Arc::new(GoCell::new(Some(vec![Box::new(k.clone()) as Box<dyn Any + Send + Sync>, { let __arg_value = Box::new(({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __arg_value }]))));
     }

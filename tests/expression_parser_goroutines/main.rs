@@ -1820,7 +1820,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         return;
     }
     };
-            let (mut v, __tmp_1) = { let __recv = (*n.lock().unwrap().as_ref().unwrap()).__go_clone_box_node(); let __result = __recv.eval(env_thread.clone()); __result }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;;
+            let (mut v, __tmp_1) = { let __recv = (*n.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.eval(env_thread.clone()); __result }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;;
             if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = (*Arc::new(GoCell::new(Some(format!("{} => error: {}", format!("{}", match n.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }))))).lock().unwrap().as_ref().unwrap()).clone(); (*lines_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
         {

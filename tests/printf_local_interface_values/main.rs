@@ -1123,7 +1123,7 @@ impl Named for RobotPtr {
 }
 
 pub fn describe(n: Rc<RefCell<Option<Box<dyn Named>>>>) -> Rc<RefCell<Option<String>>> {
-    Rc::new(RefCell::new(Some(format!("{} ({}) is {}", go_format_plus(false, || match n.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), { let __type_name = match n.borrow().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }, (*{ let __recv = (*n.borrow().as_ref().unwrap()).__go_clone_box_named(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())))))
+    Rc::new(RefCell::new(Some(format!("{} ({}) is {}", go_format_plus(false, || match n.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), { let __type_name = match n.borrow().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }, (*{ let __recv = (*n.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())))))
 }
 
 fn main() {

@@ -217,11 +217,11 @@ impl positioner for go_ast::r#mod::IdentPtr {
 }
 
 pub fn at(p: Arc<GoCell<Option<Box<dyn positioner + Send + Sync>>>>) -> Arc<GoCell<Option<go_token::position::Pos>>> {
-    { let __recv = (*p.lock().unwrap().as_ref().unwrap()).__go_clone_box_positioner(); let __result = __recv.pos(); __result }
+    { let __recv = (*p.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.pos(); __result }
 }
 
 pub fn describe(n: Arc<GoCell<Option<Box<dyn named + Send + Sync>>>>) -> Arc<GoCell<Option<String>>> {
-    { let __recv = (*n.lock().unwrap().as_ref().unwrap()).__go_clone_box_named(); let __result = __recv.string(); __result }
+    { let __recv = (*n.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }
 }
 
 fn main() {
@@ -248,7 +248,7 @@ fn main() {
     }), format!("{}", (*describe(Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
     let mut held: Arc<GoCell<Option<Box<dyn named + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)));
     { let new_val = "y".to_string(); *(*id.lock().unwrap().as_ref().unwrap()).name.lock().unwrap() = Some(new_val); };
-    println!("{} {}", format!("{}", (*{ let __recv = (*held.lock().unwrap().as_ref().unwrap()).__go_clone_box_named(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*describe(Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*{ let __recv = (*held.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*describe(Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
     let mut lit = Arc::new(GoCell::new(Some(go_ast::r#mod::BasicLit { kind: Arc::new(GoCell::new(Some(go_token::r#mod::Token(Arc::new(GoCell::new(Some(go_token::I_N_T as i64))))))), value: Arc::new(GoCell::new(Some("1".to_string()))), ..Default::default() })));
     println!("{}", format!("{}", {
         let __tmp_x = (*at(Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::BasicLitPtr(lit.clone())) as Box<dyn positioner + Send + Sync>)))).lock().unwrap().as_ref().unwrap()).clone();

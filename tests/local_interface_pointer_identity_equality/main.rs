@@ -857,6 +857,6 @@ fn main() {
     let mut b: Rc<RefCell<Option<Box<dyn Object>>>> = Rc::new(RefCell::new(Some(Box::new(itemPtr(alias.clone())) as Box<dyn Object>)));
     let mut c: Rc<RefCell<Option<Box<dyn Object>>>> = Rc::new(RefCell::new(Some(Box::new(itemPtr(other.clone())) as Box<dyn Object>)));
 
-    println!("{} {} {}", format!("{}", (*{ let __recv = (*a.borrow().as_ref().unwrap()).__go_clone_box_object(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*b.borrow().as_ref().unwrap()).__go_clone_box_object(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*c.borrow().as_ref().unwrap()).__go_clone_box_object(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", (*{ let __recv = (*a.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*b.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*c.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())));
     println!("{} {} {}", format!("{}", same(a.clone(), b.clone())), format!("{}", same(a.clone(), c.clone())), format!("{}", { let __nil_result = (*a.borrow()).is_none(); __nil_result }));
 }

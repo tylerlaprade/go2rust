@@ -1908,7 +1908,7 @@ pub fn describe(x: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCel
             panic!("type switch interface case condition matched no concrete implementor")
         };
         std::mem::drop(_ts_guard);
-        return Arc::new(GoCell::new(Some(format!("{}{}", "I ".to_string(), (*{ let __recv = (*t.lock().unwrap().as_ref().unwrap()).__go_clone_box_i(); let __result = __recv.m(); __result }.lock().unwrap().as_ref().unwrap())))));;
+        return Arc::new(GoCell::new(Some(format!("{}{}", "I ".to_string(), (*{ let __recv = (*t.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.m(); __result }.lock().unwrap().as_ref().unwrap())))));;
     } else if _ts_is_nil {
         let t = _ts_subject.clone();
         std::mem::drop(_ts_guard);
@@ -1938,7 +1938,7 @@ pub fn as_i(x: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Op
         }
     });;
         if ok {
-            return { let __recv = (*i.lock().unwrap().as_ref().unwrap()).__go_clone_box_i(); let __result = __recv.m(); __result };;
+            return { let __recv = (*i.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.m(); __result };;
         }
     }
     Arc::new(GoCell::new(Some("not I".to_string())))

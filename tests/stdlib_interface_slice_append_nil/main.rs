@@ -1411,7 +1411,7 @@ pub fn pad_exprs(elts: Arc<GoCell<Option<Vec<ast_Expr>>>>, length: Arc<GoCell<Op
 }
 
 pub fn pad_named_exprs(elts: Arc<GoCell<Option<ExprList>>>) -> Arc<GoCell<Option<ExprList>>> {
-    { let __base = { let __named_slice = (*elts.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.lock().unwrap(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(Default::default()); Arc::new(GoCell::new(Some(ExprList(Arc::new(GoCell::new(Some(__values))))))) }
+    { let __base = { let __named_slice = (*elts.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.lock().unwrap(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(Default::default()); Arc::new(GoCell::new(Some(ExprList(if __base_nil && __values.is_empty() { Arc::new(GoCell::new(None)) } else { Arc::new(GoCell::new(Some(__values))) })))) }
 }
 
 pub fn nil_literal() -> Arc<GoCell<Option<Vec<ast_Expr>>>> {

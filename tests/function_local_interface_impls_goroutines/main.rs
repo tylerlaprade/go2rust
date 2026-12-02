@@ -719,7 +719,7 @@ fn main() {
         __owner
     }.clone())) as Box<dyn speaker + Send + Sync>))); let mut __appended: Vec<Arc<GoCell<Option<Box<dyn speaker + Send + Sync>>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *all.lock().unwrap() = __slice_header; };
     { let __range_holder = all.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for s in __range_values.iter() {
-        println!("{} {} {}", format!("{}", (*{ let __recv = (*s.lock().unwrap().as_ref().unwrap()).__go_clone_box_speaker(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", "says".to_string()), format!("{}", (*{ let __recv = (*s.lock().unwrap().as_ref().unwrap()).__go_clone_box_speaker(); let __result = __recv.sound(); __result }.lock().unwrap().as_ref().unwrap())));
+        println!("{} {} {}", format!("{}", (*{ let __recv = (*s.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", "says".to_string()), format!("{}", (*{ let __recv = (*s.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.sound(); __result }.lock().unwrap().as_ref().unwrap())));
     } }
     let mut names = Arc::new(GoCell::new(Some(Vec::<String>::new())));
     { let __range_holder = all.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for s in __range_values.iter() {
@@ -773,10 +773,10 @@ fn main() {
         }
     });;
         if ok {
-            println!("{} {}", format!("{}", "also a speaker:".to_string()), format!("{}", (*{ let __recv = (*sp.lock().unwrap().as_ref().unwrap()).__go_clone_box_speaker(); let __result = __recv.sound(); __result }.lock().unwrap().as_ref().unwrap())));;
+            println!("{} {}", format!("{}", "also a speaker:".to_string()), format!("{}", (*{ let __recv = (*sp.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.sound(); __result }.lock().unwrap().as_ref().unwrap())));;
         }
     }
-    print!("{}\n", (*{ let __recv = (*n.lock().unwrap().as_ref().unwrap()).__go_clone_box_namer(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap()));
+    print!("{}\n", (*{ let __recv = (*n.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap()));
 }
 
 impl GoValueClone for animal {

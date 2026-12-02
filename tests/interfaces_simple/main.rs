@@ -916,8 +916,8 @@ impl geometry for rectPtr {
 
 pub fn measure(g: Rc<RefCell<Option<Box<dyn geometry>>>>) {
     println!("{}", format!("{}", match g.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }));
-    println!("{}", { let __text = go_float_string(({ let __recv = (*g.borrow().as_ref().unwrap()).__go_clone_box_geometry(); let __result = __recv.area(); __result }) as f64, false); __text });
-    println!("{}", { let __text = go_float_string(({ let __recv = (*g.borrow().as_ref().unwrap()).__go_clone_box_geometry(); let __result = __recv.perim(); __result }) as f64, false); __text });
+    println!("{}", { let __text = go_float_string(({ let __recv = (*g.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }) as f64, false); __text });
+    println!("{}", { let __text = go_float_string(({ let __recv = (*g.borrow().as_ref().unwrap()).clone(); let __result = __recv.perim(); __result }) as f64, false); __text });
 }
 
 fn main() {

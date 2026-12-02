@@ -989,7 +989,7 @@ fn main() {
     let mut r = Rc::new(RefCell::new(Some(Rect { w: Rc::new(RefCell::new(Some(2))), h: Rc::new(RefCell::new(Some(3))), ..Default::default() })));
     let mut shape: Rc<RefCell<Option<Box<dyn Shape>>>> = Rc::new(RefCell::new(Some(Box::new({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Shape>)));
     { let new_val = 10; *(*r.borrow().as_ref().unwrap()).w.borrow_mut() = Some(new_val); };
-    println!("{} {} {}", format!("{}", "in an interface".to_string()), format!("{}", { let __recv = (*shape.borrow().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }), format!("{}", { let __recv = r.clone(); let __recv_ptr: *const Rect = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Rect }; let __result = unsafe { &*__recv_ptr }.area(); __result }));
+    println!("{} {} {}", format!("{}", "in an interface".to_string()), format!("{}", { let __recv = (*shape.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }), format!("{}", { let __recv = r.clone(); let __recv_ptr: *const Rect = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Rect }; let __result = unsafe { &*__recv_ptr }.area(); __result }));
 
     let mut q = p.clone();
     let mut c = Rc::new(RefCell::new(Some({ let __v = (*q.borrow().as_ref().unwrap()).__go_value_clone(); __v })));

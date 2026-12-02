@@ -1488,6 +1488,7 @@ pub fn fill(p: Arc<GoCell<Option<__ptrSlot_map_string_int>>>, ch: GoChannel<Arc<
 pub fn total(c: Arc<GoCell<Option<Counts>>>) -> i64 {
     let mut n = Arc::new(GoCell::new(Some(0i64)));
     for (_, v) in { let __range_holder = { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); std::mem::drop(__named_map_guard); __map_holder }; let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         { let __rhs = (*v.lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     return { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };

@@ -310,7 +310,7 @@ fn main() {
     println!("{}", format!("{}", format_map(&ch.recv().unwrap_or_default())));
     { let __send_chan = &ch; let __send_value = m.clone(); __send_chan.send(__send_value); }
     for (k, v) in { let __range_holder = ch.recv().unwrap_or_default().clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         if { let __tmp_x = k.clone(); let __tmp_y = "a".to_string(); __tmp_x == __tmp_y } {
         println!("{} {}", format!("{}", k), format!("{}", (*v.lock().unwrap().as_mut().unwrap())));
     }

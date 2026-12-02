@@ -872,7 +872,7 @@ fn main() {
     let mut p = Rc::new(RefCell::new(Some(parser {  })));
     let mut x: Rc<RefCell<Option<Box<dyn Expr>>>> = Rc::new(RefCell::new(Some(Box::new(IdentPtr({ let __recv = p.clone(); let __recv_ptr: *const parser = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const parser }; let __result = unsafe { &*__recv_ptr }.parse_ident(); __result }.clone())) as Box<dyn Expr>)));
     {
-            let __go_print_arg_0 = format!("{}", (*{ let __recv = (*x.borrow().as_ref().unwrap()).__go_clone_box_expr(); let __result = __recv.kind(); __result }.borrow().as_ref().unwrap()));
+            let __go_print_arg_0 = format!("{}", (*{ let __recv = (*x.borrow().as_ref().unwrap()).clone(); let __result = __recv.kind(); __result }.borrow().as_ref().unwrap()));
             eprintln!("{}", __go_print_arg_0)
         };
 }

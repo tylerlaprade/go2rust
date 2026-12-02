@@ -1053,18 +1053,18 @@ impl FMethods for F {
 }
 
 pub fn show(b: Rc<RefCell<Option<Box<dyn Both>>>>) -> Rc<RefCell<Option<String>>> {
-    Rc::new(RefCell::new(Some(format!("{} {}", { let __type_name = match b.borrow().as_ref() { Some(__iface) => { let __any = A::__go_as_any(&**__iface); if __any.is::<T>() { "main.T" } else if __any.is::<TPtr>() { "*main.T" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }, { let __recv = (*b.borrow().as_ref().unwrap()).__go_clone_box_both(); let __result = __recv.p_a(); __result }))))
+    Rc::new(RefCell::new(Some(format!("{} {}", { let __type_name = match b.borrow().as_ref() { Some(__iface) => { let __any = A::__go_as_any(&**__iface); if __any.is::<T>() { "main.T" } else if __any.is::<TPtr>() { "*main.T" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }, { let __recv = (*b.borrow().as_ref().unwrap()).clone(); let __result = __recv.p_a(); __result }))))
 }
 
 fn main() {
     go_install_panic_exit();
     let mut b: Rc<RefCell<Option<Box<dyn Both>>>> = Rc::new(RefCell::new(Some(Box::new(T { n: Rc::new(RefCell::new(Some(3))), ..Default::default() }) as Box<dyn Both>)));
-    print!("{} {} {}\n", { let __type_name = match b.borrow().as_ref() { Some(__iface) => { let __any = A::__go_as_any(&**__iface); if __any.is::<T>() { "main.T" } else if __any.is::<TPtr>() { "*main.T" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }, { let __recv = (*b.borrow().as_ref().unwrap()).__go_clone_box_both(); let __result = __recv.p_a(); __result }, { let __recv = (*b.borrow().as_ref().unwrap()).__go_clone_box_both(); let __result = __recv.p_b(); __result });
+    print!("{} {} {}\n", { let __type_name = match b.borrow().as_ref() { Some(__iface) => { let __any = A::__go_as_any(&**__iface); if __any.is::<T>() { "main.T" } else if __any.is::<TPtr>() { "*main.T" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }, { let __recv = (*b.borrow().as_ref().unwrap()).clone(); let __result = __recv.p_a(); __result }, { let __recv = (*b.borrow().as_ref().unwrap()).clone(); let __result = __recv.p_b(); __result });
     println!("{}", format!("{}", (*show(Rc::new(RefCell::new(Some(Box::new(T { n: Rc::new(RefCell::new(Some(4))), ..Default::default() }) as Box<dyn Both>)))).borrow().as_ref().unwrap())));
     let mut r: Rc<RefCell<Option<Box<dyn Runner>>>> = Rc::new(RefCell::new(Some(Box::new(FAsRunner(Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<String>>> {
         Rc::new(RefCell::new(Some("ran".to_string())))
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>))))) as Box<dyn Runner>)));
-    print!("{}\n", (*{ let __recv = (*r.borrow().as_ref().unwrap()).__go_clone_box_runner(); let __result = __recv.run(); __result }.borrow().as_ref().unwrap()));
+    print!("{}\n", (*{ let __recv = (*r.borrow().as_ref().unwrap()).clone(); let __result = __recv.run(); __result }.borrow().as_ref().unwrap()));
     for x in &vec![Rc::new(RefCell::new(Some(Box::new(T { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Both>))), Rc::new(RefCell::new(None))] {
         print!("{}\n", { let __type_name = match x.borrow().as_ref() { Some(__iface) => { let __any = A::__go_as_any(&**__iface); if __any.is::<T>() { "main.T" } else if __any.is::<TPtr>() { "*main.T" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name });
     }

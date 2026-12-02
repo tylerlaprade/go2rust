@@ -1812,7 +1812,7 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.table")
         }
     }); __named_map.0.clone() }; let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
+        let v = Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         println!("{} {}", format!("{}", k), format!("{}", (*v.lock().unwrap().as_mut().unwrap())));
     }
         let mut sh: Arc<GoCell<Option<Box<dyn Shower + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(names(Arc::new(GoCell::new(Some(vec!["p".to_string(), "q".to_string(), "r".to_string()]))))) as Box<dyn Shower + Send + Sync>)));
@@ -1828,7 +1828,7 @@ fn main() {
         } else {
             panic!("type assertion on nil interface")
         }
-    }); __named_slice.0.clone() }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64))); let __go_print_arg_6 = { let __recv = (*sh.lock().unwrap().as_ref().unwrap()).__go_clone_box_shower(); let __result = __recv.show(); __result }; let __go_print_value = println!("{} {} {}", format!("{}", { let __v = (*__go_print_arg_5.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __seq_holder = { let __named_slice = ({
+    }); __named_slice.0.clone() }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64))); let __go_print_arg_6 = { let __recv = (*sh.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.show(); __result }; let __go_print_value = println!("{} {} {}", format!("{}", { let __v = (*__go_print_arg_5.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __seq_holder = { let __named_slice = ({
         let val = sh.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {

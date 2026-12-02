@@ -667,7 +667,7 @@ pub fn describe(s: Arc<GoCell<Option<Box<dyn Stringer + Send + Sync>>>>) -> Arc<
     return Arc::new(GoCell::new(Some({
         let mut __s = String::new();
         __s.push_str(&format!("{}", "[".to_string()));
-        __s.push_str(&format!("{}", (*{ let __recv = (*s.lock().unwrap().as_ref().unwrap()).__go_clone_box_stringer(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", (*{ let __recv = (*s.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())));
         __s.push_str(&format!("{}", "]".to_string()));
         __s
     })));

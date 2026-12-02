@@ -1026,7 +1026,7 @@ impl Shape for CirclePtr {
 }
 
 pub fn print_shape_info(s: Rc<RefCell<Option<Box<dyn Shape>>>>) {
-    print!("Area: {:.2}, Perimeter: {:.2}\n", { let __recv = (*s.borrow().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }, { let __recv = (*s.borrow().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.perimeter(); __result });
+    print!("Area: {:.2}, Perimeter: {:.2}\n", { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }, { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.perimeter(); __result });
 }
 
 fn main() {

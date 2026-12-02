@@ -32,7 +32,7 @@ impl std::fmt::Display for Writer {
 
 impl Writer {
     pub fn code(&self, c: Rc<RefCell<Option<Box<dyn Code>>>>) -> i64 {
-        { let __recv = (*c.borrow().as_ref().unwrap()).__go_clone_box_code(); let __result = __recv.value(); __result }
+        { let __recv = (*c.borrow().as_ref().unwrap()).clone(); let __result = __recv.value(); __result }
     }
 }
 

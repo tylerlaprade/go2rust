@@ -911,7 +911,7 @@ fn main() {
     let mut h: Rc<RefCell<Option<holder>>> = Rc::new(RefCell::new(Some(Default::default())));
     { let __iface_handle = Rc::new(RefCell::new(Some(Box::new(BasicPtr((*Typ.borrow().as_ref().unwrap())[(1) as usize].clone().clone())) as Box<dyn Type>))); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *(*h.borrow_mut().as_mut().unwrap()).typ.borrow_mut() = __iface_value; };
     let mut t: Rc<RefCell<Option<Box<dyn Type>>>> = Rc::new(RefCell::new(Some(Box::new(BasicPtr((*Typ.borrow().as_ref().unwrap())[(0) as usize].clone().clone())) as Box<dyn Type>)));
-    println!("{} {}", format!("{}", (*(*(*h.borrow().as_ref().unwrap()).typ.borrow().as_ref().unwrap()).tag().borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*t.borrow().as_ref().unwrap()).__go_clone_box_type_(); let __result = __recv.tag(); __result }.borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*(*(*h.borrow().as_ref().unwrap()).typ.borrow().as_ref().unwrap()).tag().borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*t.borrow().as_ref().unwrap()).clone(); let __result = __recv.tag(); __result }.borrow().as_ref().unwrap())));
 }
 
 pub(crate) fn __go_init_all() {

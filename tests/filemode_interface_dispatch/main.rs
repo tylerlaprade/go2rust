@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -124,7 +124,7 @@ pub trait typer: std::fmt::Display + Any {
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
     fn __go_eq_typer(&self, other: &(dyn typer + Send + Sync)) -> bool;
-    fn r#type(&self) -> Arc<Mutex<Option<io_fs::r#mod::FileMode>>>;
+    fn r#type(&self) -> Arc<GoCell<Option<io_fs::r#mod::FileMode>>>;
 }
 
 impl Clone for Box<dyn typer + Send + Sync> {
@@ -134,7 +134,7 @@ impl Clone for Box<dyn typer + Send + Sync> {
 }
 
 impl typer for io_fs::r#mod::FileMode {
-    fn r#type(&self) -> Arc<Mutex<Option<io_fs::r#mod::FileMode>>> {
+    fn r#type(&self) -> Arc<GoCell<Option<io_fs::r#mod::FileMode>>> {
         <io_fs::r#mod::FileMode>::r#type(self)
     }
     fn __go_clone_box_typer(&self) -> Box<dyn typer + Send + Sync> {
@@ -152,8 +152,8 @@ impl typer for io_fs::r#mod::FileMode {
     }
 }
 
-pub fn kind(t: Arc<Mutex<Option<Box<dyn typer + Send + Sync>>>>) -> Arc<Mutex<Option<io_fs::r#mod::FileMode>>> {
-    (*t.lock().unwrap().as_ref().unwrap()).r#type()
+pub fn kind(t: Arc<GoCell<Option<Box<dyn typer + Send + Sync>>>>) -> Arc<GoCell<Option<io_fs::r#mod::FileMode>>> {
+    { let __recv = (*t.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.r#type(); __result }
 }
 
 fn main() {
@@ -170,8 +170,8 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     println!("{}", format!("{}", {
-        let __tmp_x = (*kind(Arc::new(Mutex::new(Some(Box::new(io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some((io_fs::MODE_DIR as u32 | 0o644 as u32) as u32))))) as Box<dyn typer + Send + Sync>)))).lock().unwrap().as_ref().unwrap()).clone();
-        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_DIR as u32))));
+        let __tmp_x = (*kind(Arc::new(GoCell::new(Some(Box::new(io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some((io_fs::MODE_DIR as u32 | 0o644 as u32) as u32))))) as Box<dyn typer + Send + Sync>)))).lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_DIR as u32))));
         __tmp_x == __tmp_y
     }));
 }

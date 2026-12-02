@@ -1639,6 +1639,7 @@ fn main() {
 
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("k".to_string(), Rc::new(RefCell::new(Some(1i64))))]))));
     for (k, v) in { let __range_holder = m.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone())));
         print!("{}", { let __go_format_args = [Box::new((*v.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new(k.clone()) as Box<dyn Any>]; let __go_format = (*f.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) });
         show(Rc::new(RefCell::new(Some(vec![Box::new(k.clone()) as Box<dyn Any>, { let __arg_value = Box::new((*v.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>; __arg_value }]))));
     }

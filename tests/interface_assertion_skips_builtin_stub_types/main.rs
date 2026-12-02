@@ -652,7 +652,7 @@ pub fn describe(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCel
             panic!("type switch interface case condition matched no concrete implementor")
         };
         std::mem::drop(_ts_guard);
-        return Arc::new(GoCell::new(Some(format!("{}{}", "stringer ".to_string(), (*{ let __recv = (*x.lock().unwrap().as_ref().unwrap()).__go_clone_box_stringer(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())))));;
+        return Arc::new(GoCell::new(Some(format!("{}{}", "stringer ".to_string(), (*{ let __recv = (*x.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())))));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<fmt_wrapError>>>>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<fmt_wrapErrors>>>>()).is_some() {
         let x = if let Some(__err_handle) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>()) { { let __err_source = __err_handle; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) } } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<fmt_wrapError>>>>()) { Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))) } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<fmt_wrapErrors>>>>()) { Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))) } else { unreachable!("type switch error case matched no error payload") };
         std::mem::drop(_ts_guard);
@@ -708,7 +708,7 @@ fn main() {
         }
     });;
         if ok {
-            println!("{} {}", format!("{}", "wrongly a stringer".to_string()), format!("{}", (*{ let __recv = (*st.lock().unwrap().as_ref().unwrap()).__go_clone_box_stringer(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())));;
+            println!("{} {}", format!("{}", "wrongly a stringer".to_string()), format!("{}", (*{ let __recv = (*st.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())));;
         } else {
             println!("{}", format!("{}", "string is not a Stringer".to_string()));;
         }

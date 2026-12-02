@@ -1880,5 +1880,5 @@ fn main() {
     println!("{}", format!("{}", format_map(&Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<f64>>>>::from([("large".to_string(), Rc::new(RefCell::new(Some(1000000.0)))), ("small".to_string(), Rc::new(RefCell::new(Some(0.00001))))])))))));
     println!("{}", format!("{}", format_map(&Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<f32>>>>::from([("large".to_string(), Rc::new(RefCell::new(Some(1000000.0)))), ("small".to_string(), Rc::new(RefCell::new(Some(0.00001))))])))))));
     println!("{}", format!("{}", sample { large: Rc::new(RefCell::new(Some(1e+06))), small: Rc::new(RefCell::new(Some(1e-05))), ..Default::default() }));
-    print!("{}", go_sprintf(&"%v %g %.1f\n".to_string(), &[Box::new(8100000000.0) as Box<dyn Any>, Box::new(8100000000.0) as Box<dyn Any>, Box::new(2.5) as Box<dyn Any>], false));
+    print!("{}", { let __go_format_args = [Box::new(8100000000.0) as Box<dyn Any>, Box::new(8100000000.0) as Box<dyn Any>, Box::new(2.5) as Box<dyn Any>]; let __go_format = "%v %g %.1f\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
 }

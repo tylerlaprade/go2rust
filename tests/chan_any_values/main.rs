@@ -768,7 +768,7 @@ pub fn first_half() {
             panic!("type switch interface case condition matched no concrete implementor")
         };
         std::mem::drop(_ts_guard);
-        println!("{} {}", format!("{}", "shape".to_string()), format!("{}", { let __recv = (*x.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }));;
+        println!("{} {}", format!("{}", "shape".to_string()), format!("{}", { let __recv = (*x.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }));;
     }
     }
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }

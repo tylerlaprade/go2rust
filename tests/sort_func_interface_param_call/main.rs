@@ -844,7 +844,7 @@ impl Spec for ImplPtr {
 }
 
 pub fn get_name(s: Rc<RefCell<Option<Box<dyn Spec>>>>) -> Rc<RefCell<Option<String>>> {
-    { let __recv = (*s.borrow().as_ref().unwrap()).__go_clone_box_spec(); let __result = __recv.name(); __result }
+    { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }
 }
 
 pub fn call_via_closure(a: Rc<RefCell<Option<Box<dyn Spec>>>>, b: Rc<RefCell<Option<Box<dyn Spec>>>>) -> Rc<RefCell<Option<String>>> {

@@ -145,7 +145,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn fail(ctx: Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
-    { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).__go_clone_box_context(); let __result = __recv.err(); __result }
+    { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }
 }
 
 fn main() {

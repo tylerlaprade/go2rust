@@ -1457,7 +1457,7 @@ fn main() {
     let mut sum = Arc::new(GoCell::new(Some(0i64)));
     for (__range_key, n) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let key = __range_key.value();
-        let n = Arc::new(Mutex::new(Some(n.lock().unwrap().as_ref().unwrap().clone())));
+        let n = Arc::new(GoCell::new(Some(n.lock().unwrap().as_ref().unwrap().clone())));
         {
         let (mut s, mut isString) = ({
         let val = key.clone();

@@ -1187,7 +1187,7 @@ fn main() {
         println!("{}", format!("{}", "no case".to_string()));;
     }
     }
-    { let __go_print_arg_1 = { let __recv = (*s.borrow().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }; let __go_print_value = println!("{} {} {} {} {}", format!("{}", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), format!("{}", (*r.borrow().as_ref().unwrap())), format!("{}", (*r2.borrow().as_ref().unwrap())), format!("{}", ok), format!("{}", __go_print_arg_1)); __go_print_value };
+    { let __go_print_arg_1 = { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }; let __go_print_value = println!("{} {} {} {} {}", format!("{}", match s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), format!("{}", (*r.borrow().as_ref().unwrap())), format!("{}", (*r2.borrow().as_ref().unwrap())), format!("{}", ok), format!("{}", __go_print_arg_1)); __go_print_value };
 
     let mut g: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Grid { name: Rc::new(RefCell::new(Some("g".to_string()))), ..Default::default() }) as Box<dyn Any>)));
     let mut gc = Rc::new(RefCell::new(Some(({

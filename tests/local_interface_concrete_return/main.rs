@@ -961,5 +961,5 @@ fn main() {
     go_install_panic_exit();
     let mut reader = new_reader();
     let mut valuer = new_valuer();
-    println!("{} {}", format!("{}", { let __recv = (*reader.borrow().as_ref().unwrap()).__go_clone_box_reader(); let __result = __recv.read(); __result }), format!("{}", { let __recv = (*valuer.borrow().as_ref().unwrap()).__go_clone_box_valuer(); let __result = __recv.value(); __result }));
+    println!("{} {}", format!("{}", { let __recv = (*reader.borrow().as_ref().unwrap()).clone(); let __result = __recv.read(); __result }), format!("{}", { let __recv = (*valuer.borrow().as_ref().unwrap()).clone(); let __result = __recv.value(); __result }));
 }
