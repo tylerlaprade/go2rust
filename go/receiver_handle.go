@@ -695,7 +695,10 @@ func receiverIsPackageStructOperand(expr ast.Expr) bool {
 	if !ok || !namedTypeIsTranslated(named) {
 		return false
 	}
-	if _, ok := named.Underlying().(*types.Struct); !ok {
+	switch named.Underlying().(type) {
+	case *types.Interface, *types.Signature:
+		// An interface value is copied out of its cell, and a function
+		// type's methods are implemented for its cell.
 		return false
 	}
 	return !isGoSyncNamedType(named)

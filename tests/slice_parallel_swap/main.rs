@@ -863,6 +863,6 @@ impl Names {
 fn main() {
     go_install_panic_exit();
     let mut names = Rc::new(RefCell::new(Some(Names(Rc::new(RefCell::new(Some(vec!["ada".to_string(), "grace".to_string(), "lin".to_string()])))))));
-    (*names.borrow().as_ref().unwrap()).swap(Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some(2))));
-    println!("{} {}", format!("{}", (*(*names.borrow().as_ref().unwrap()).at(Rc::new(RefCell::new(Some(0)))).borrow().as_ref().unwrap())), format!("{}", (*(*names.borrow().as_ref().unwrap()).at(Rc::new(RefCell::new(Some(2)))).borrow().as_ref().unwrap())));
+    { let __recv = names.clone(); let __recv_ptr: *const Names = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Names }; let __result = unsafe { &*__recv_ptr }.swap(Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some(2)))); __result };
+    println!("{} {}", format!("{}", (*{ let __recv = names.clone(); let __recv_ptr: *const Names = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Names }; let __result = unsafe { &*__recv_ptr }.at(Rc::new(RefCell::new(Some(0)))); __result }.borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = names.clone(); let __recv_ptr: *const Names = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Names }; let __result = unsafe { &*__recv_ptr }.at(Rc::new(RefCell::new(Some(2)))); __result }.borrow().as_ref().unwrap())));
 }

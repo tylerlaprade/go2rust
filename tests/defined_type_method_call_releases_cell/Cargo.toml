@@ -1,0 +1,11 @@
+[package]
+name = "defined_type_method_call_releases_cell"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defined_type_method_call_releases_cell"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

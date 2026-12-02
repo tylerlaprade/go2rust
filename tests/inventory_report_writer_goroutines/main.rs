@@ -2461,7 +2461,7 @@ impl textReport {
         let mut it = { let __map = { let __map_holder = { let __named_map = (*self.inv.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(n)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
         { let __go_print_arg_1 = strings::join({ let __field = (*it.lock().unwrap().as_ref().unwrap()).tags.clone(); __field }, Arc::new(GoCell::new(Some(",".to_string())))); let __go_print_value = { let __s = format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __selector_holder = (*it.lock().unwrap().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __selector_holder = (*it.lock().unwrap().as_ref().unwrap()).qty.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __selector_holder = (*it.lock().unwrap().as_ref().unwrap()).price.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = __go_print_arg_1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%-6s %3d x %6.2f [%s]\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) }; __go_print_value };
     } }
-        let (_, mut err) = { let __s = format!("total: {:.2}\n", (*self.inv.lock().unwrap().as_ref().unwrap()).total()); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+        let (_, mut err) = { let __s = format!("total: {:.2}\n", { let __recv = self.inv.clone(); let __recv_ptr: *const Inventory = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Inventory }; let __result = unsafe { &*__recv_ptr }.total(); __result }); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
         return { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) };
     }
 }
@@ -2549,8 +2549,8 @@ fn main() {
     });
         started.recv().unwrap_or_default();
         let mut inv = Arc::new(GoCell::new(Some(Inventory(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Item>>>>::from([]))))))));
-        (*inv.lock().unwrap().as_ref().unwrap()).add(Arc::new(GoCell::new(Some("apple".to_string()))), Arc::new(GoCell::new(Some(3))), Arc::new(GoCell::new(Some(0.5))), Arc::new(GoCell::new(Some(vec!["fruit".to_string()]))));
-        (*inv.lock().unwrap().as_ref().unwrap()).add(
+        { let __recv = inv.clone(); let __recv_ptr: *const Inventory = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Inventory }; let __result = unsafe { &*__recv_ptr }.add(Arc::new(GoCell::new(Some("apple".to_string()))), Arc::new(GoCell::new(Some(3))), Arc::new(GoCell::new(Some(0.5))), Arc::new(GoCell::new(Some(vec!["fruit".to_string()])))); __result };
+        { let __recv = inv.clone(); let __recv_ptr: *const Inventory = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Inventory }; let __result = unsafe { &*__recv_ptr }.add(
             Arc::new(GoCell::new(Some("pear".to_string()))),
             Arc::new(GoCell::new(Some(1))),
             Arc::new(GoCell::new(Some(0.75))),
@@ -2558,9 +2558,9 @@ fn main() {
                 "fruit".to_string(),
                 "green".to_string(),
             ]))),
-        );
-        (*inv.lock().unwrap().as_ref().unwrap()).add(Arc::new(GoCell::new(Some("apple".to_string()))), Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(0.5))), Arc::new(GoCell::new(Some(vec!["red".to_string()]))));
-        (*inv.lock().unwrap().as_ref().unwrap()).add(Arc::new(GoCell::new(Some("nut".to_string()))), Arc::new(GoCell::new(Some(10))), Arc::new(GoCell::new(Some(0.1))), Arc::new(GoCell::new(Some(vec![]))));
+        ); __result };
+        { let __recv = inv.clone(); let __recv_ptr: *const Inventory = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Inventory }; let __result = unsafe { &*__recv_ptr }.add(Arc::new(GoCell::new(Some("apple".to_string()))), Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(0.5))), Arc::new(GoCell::new(Some(vec!["red".to_string()])))); __result };
+        { let __recv = inv.clone(); let __recv_ptr: *const Inventory = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Inventory }; let __result = unsafe { &*__recv_ptr }.add(Arc::new(GoCell::new(Some("nut".to_string()))), Arc::new(GoCell::new(Some(10))), Arc::new(GoCell::new(Some(0.1))), Arc::new(GoCell::new(Some(vec![])))); __result };
         let mut sb: Arc<GoCell<Option<strings::builder::Builder>>> = Arc::new(GoCell::new(Some(Default::default())));
         let mut rep: Arc<GoCell<Option<Box<dyn Reporter + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(textReport { inv: inv.clone(), title: Arc::new(GoCell::new(Some("stock".to_string()))), ..Default::default() }) as Box<dyn Reporter + Send + Sync>)));
         {

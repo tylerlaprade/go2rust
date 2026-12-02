@@ -864,7 +864,7 @@ impl Names {
 fn main() {
     go_install_panic_exit();
     let mut names = Rc::new(RefCell::new(Some(Names(Rc::new(RefCell::new(Some(vec!["ada".to_string(), "grace".to_string()])))))));
-    println!("{} {}", format!("{}", "Len:".to_string()), format!("{}", (*names.borrow().as_ref().unwrap()).len()));
-    println!("{} {}", format!("{}", "First:".to_string()), format!("{}", (*(*names.borrow().as_ref().unwrap()).first().borrow().as_ref().unwrap())));
-    println!("{} {}", format!("{}", "Join:".to_string()), format!("{}", (*(*names.borrow().as_ref().unwrap()).join().borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "Len:".to_string()), format!("{}", { let __recv = names.clone(); let __recv_ptr: *const Names = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Names }; let __result = unsafe { &*__recv_ptr }.len(); __result }));
+    println!("{} {}", format!("{}", "First:".to_string()), format!("{}", (*{ let __recv = names.clone(); let __recv_ptr: *const Names = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Names }; let __result = unsafe { &*__recv_ptr }.first(); __result }.borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "Join:".to_string()), format!("{}", (*{ let __recv = names.clone(); let __recv_ptr: *const Names = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Names }; let __result = unsafe { &*__recv_ptr }.join(); __result }.borrow().as_ref().unwrap())));
 }

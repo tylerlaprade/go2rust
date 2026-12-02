@@ -2040,6 +2040,14 @@ run_xfail_test() {
     run_test "tests/defined_over_defined_collections"
 }
 
+@test "defined_type_method_call_releases_cell" {
+    run_test "tests/defined_type_method_call_releases_cell"
+}
+
+@test "defined_type_method_call_releases_cell_goroutines" {
+    run_test "tests/defined_type_method_call_releases_cell_goroutines"
+}
+
 @test "defined_type_of_defined_collection" {
     run_test "tests/defined_type_of_defined_collection"
 }

@@ -2110,8 +2110,8 @@ fn main() {
 
     let mut s = Arc::new(GoCell::new(Some(Stats { hits: Arc::new(GoCell::new(Some(Counter(Arc::new(GoCell::new(Some(5 as i64))))))), temp: Arc::new(GoCell::new(Some(Celsius(Arc::new(GoCell::new(Some(20.0))))))), ..Default::default() })));
     let mut t = { let __owned = s.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(GoCell::new(Some(__owned))) };
-    (*(*t.lock().unwrap().as_ref().unwrap()).hits.lock().unwrap().as_mut().unwrap()).inc();
-    (*(*t.lock().unwrap().as_ref().unwrap()).temp.lock().unwrap().as_mut().unwrap()).warm();
+    { let __recv = (*t.lock().unwrap().as_ref().unwrap()).hits.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
+    { let __recv = (*t.lock().unwrap().as_ref().unwrap()).temp.clone(); let __recv_ptr: *mut Celsius = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Celsius }; let __result = unsafe { &mut *__recv_ptr }.warm(); __result };
     println!("{} {}", format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*t.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
 
     let mut counters = Arc::new(GoCell::new(Some(vec![Counter(Arc::new(GoCell::new(Some(1 as i64)))), Counter(Arc::new(GoCell::new(Some(2 as i64)))), Counter(Arc::new(GoCell::new(Some(3 as i64))))])));

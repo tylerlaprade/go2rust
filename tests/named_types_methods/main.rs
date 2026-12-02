@@ -1122,10 +1122,10 @@ impl Fahrenheit {
 fn main() {
     go_install_panic_exit();
     let mut temp: Rc<RefCell<Option<Celsius>>> = Rc::new(RefCell::new(Some(Celsius(Rc::new(RefCell::new(Some(100.0)))))));
-    print!("{}°C = {}°F\n", { let __v = (*temp.borrow().as_ref().unwrap()).clone(); __v }, (*(*temp.borrow().as_ref().unwrap()).to_fahrenheit().borrow().as_ref().unwrap()));
+    print!("{}°C = {}°F\n", { let __v = (*temp.borrow().as_ref().unwrap()).clone(); __v }, (*{ let __recv = temp.clone(); let __recv_ptr: *const Celsius = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Celsius }; let __result = unsafe { &*__recv_ptr }.to_fahrenheit(); __result }.borrow().as_ref().unwrap()));
 
     let mut f: Rc<RefCell<Option<Fahrenheit>>> = Rc::new(RefCell::new(Some(Fahrenheit(Rc::new(RefCell::new(Some(212.0)))))));
-    print!("{}°F = {}°C\n", { let __v = (*f.borrow().as_ref().unwrap()).clone(); __v }, (*(*f.borrow().as_ref().unwrap()).to_celsius().borrow().as_ref().unwrap()));
+    print!("{}°F = {}°C\n", { let __v = (*f.borrow().as_ref().unwrap()).clone(); __v }, (*{ let __recv = f.clone(); let __recv_ptr: *const Fahrenheit = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Fahrenheit }; let __result = unsafe { &*__recv_ptr }.to_celsius(); __result }.borrow().as_ref().unwrap()));
 
     let mut s: StringAlias = Rc::new(RefCell::new(Some("hello".to_string())));
     println!("{}", format!("{}", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v }));

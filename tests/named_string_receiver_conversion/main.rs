@@ -833,5 +833,5 @@ impl StdError for internalError {}
 fn main() {
     go_install_panic_exit();
     let mut err = Rc::new(RefCell::new(Some(internalError(Rc::new(RefCell::new(Some("bad import data".to_string())))))));
-    println!("{}", format!("{}", (*(*err.borrow().as_ref().unwrap()).error().borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*{ let __recv = err.clone(); let __recv_ptr: *const internalError = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const internalError }; let __result = unsafe { &*__recv_ptr }.error(); __result }.borrow().as_ref().unwrap())));
 }
