@@ -811,5 +811,5 @@ impl carrier {
 fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(carrier { path: Rc::new(RefCell::new(Some("alpha".to_string()))), ..Default::default() })));
-    (*c.borrow().as_ref().unwrap()).print_reader();
+    { let __recv = c.clone(); let __recv_ptr: *const carrier = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const carrier }; let __result = unsafe { &*__recv_ptr }.print_reader(); __result };
 }

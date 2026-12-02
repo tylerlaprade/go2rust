@@ -2573,7 +2573,7 @@ fn main() {
     println!("{}", format!("{}", (*Rc::new(RefCell::new(Some((*(*k.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap())));
     let mut l = Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(2 as i64)))))));
     println!("{} {}", format!("{}", { let __pointer = l.clone(); let v = &__pointer; { let __pointee = (*v.borrow()).clone(); match __pointee { Some(mut __receiver) => (*__receiver.string().borrow().as_ref().unwrap()).clone(), None => "<nil>".to_string() } } }), format!("{}", { let __v = (*l.borrow().as_ref().unwrap()).clone(); __v }));
-    print!("{}", go_sprintf(&"%v %s|%d\n".to_string(), &[Box::new(l.clone().clone()) as Box<dyn Any>, Box::new(l.clone().clone()) as Box<dyn Any>, Box::new((*l.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>], false));
+    print!("{}", { let __go_format_args = [Box::new(l.clone().clone()) as Box<dyn Any>, Box::new(l.clone().clone()) as Box<dyn Any>, Box::new((*l.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>]; let __go_format = "%v %s|%d\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     let mut s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", { let __pointer = l.clone(); let v = &__pointer; { let __pointee = (*v.borrow()).clone(); match __pointee { Some(mut __receiver) => (*__receiver.string().borrow().as_ref().unwrap()).clone(), None => "<nil>".to_string() } } })))));
     println!("{}", format!("{}", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v }));
     let mut c = Rc::new(RefCell::new(Some(code_(Rc::new(RefCell::new(Some("x".to_string())))))));

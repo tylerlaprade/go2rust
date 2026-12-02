@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::cell::{RefCell};
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
@@ -20,8 +20,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -157,7 +157,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -228,7 +228,7 @@ pub fn inner() {
         __defer_stack.push(Box::new(move || {
         println!("{}", format!("{}", "inner deferred".to_string()));
     }));
-        std::panic::panic_any({ let __err_holder = Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("boom".to_string()))))).clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
+        std::panic::panic_any({ let __err_holder = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("boom".to_string()))))).clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -255,7 +255,7 @@ pub fn middle() -> i64 {
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         println!("{}", format!("{}", "middle deferred".to_string()));
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
@@ -305,11 +305,11 @@ fn main() {
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut w = bufio::new_writer(Arc::new(Mutex::new(Some({ let __arg_value = Box::new((*os::Stdout().lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn io::r#mod::Writer + Send + Sync>; __arg_value }))));
+        let mut w = bufio::new_writer(Arc::new(GoCell::new(Some({ let __arg_value = Box::new((*os::Stdout().lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn io::r#mod::Writer + Send + Sync>; __arg_value }))));
         let w_defer_captured = w.clone(); __defer_stack.push(Box::new(move || {
         { let __recv = w_defer_captured.clone(); let __recv_ptr: *mut bufio::r#mod::Writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bufio::r#mod::Writer }; let __result = unsafe { &mut *__recv_ptr }.flush(); __result };
     }));
-        { let __s = format!("{}\n", format!("{}", "buffered until the deferred Flush".to_string())); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+        { let __s = format!("{}\n", format!("{}", "buffered until the deferred Flush".to_string())); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
         __defer_stack.push(Box::new(move || {
         println!("{}", format!("{}", "main deferred".to_string()));
     }));

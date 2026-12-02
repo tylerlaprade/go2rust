@@ -10,10 +10,10 @@ use std::cell::{RefCell};
 use std::cmp::Ord;
 use std::collections::BTreeMap;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
-fn format_map<K: Display + Ord + Clone, V>(map: &Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<V>>>>>>>) -> String
+fn format_map<K: Display + Ord + Clone, V>(map: &Arc<GoCell<Option<BTreeMap<K, Arc<GoCell<Option<V>>>>>>>) -> String
 where
     V: Display + Clone,
 {
@@ -22,13 +22,13 @@ where
 
 // format_map_nil prints a value the map holds no value for as __nil_text:
 // [] for a nil slice, as Go prints one.
-fn format_map_nil<K: Display + Ord + Clone, V>(map: &Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<V>>>>>>>, __nil_text: &str) -> String
+fn format_map_nil<K: Display + Ord + Clone, V>(map: &Arc<GoCell<Option<BTreeMap<K, Arc<GoCell<Option<V>>>>>>>, __nil_text: &str) -> String
 where
     V: Display + Clone,
 {
     // The entries are copied out first, in key order, so a value's String
     // method that reads this map does not wait on the lock printing holds.
-    let items: Option<Vec<(K, Arc<Mutex<Option<V>>>)>> = { let guard = map.lock().unwrap(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) };
+    let items: Option<Vec<(K, Arc<GoCell<Option<V>>>)>> = { let guard = map.lock().unwrap(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) };
     if let Some(items) = items {
         let formatted: Vec<String> = items
             .iter()
@@ -54,8 +54,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -191,7 +191,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -281,6 +281,7 @@ impl WaitGroup {
     }
 
     fn wait(&self) {
+        go_cell_check_none_held("a sync.WaitGroup");
         let (lock, cvar) = &*self.count;
         let mut count = lock.lock().unwrap();
         while *count > 0 {
@@ -343,6 +344,7 @@ impl GoMutex {
 
     fn lock(&self) {
         if self.is_nil { panic!("nil *sync.Mutex"); }
+        go_cell_check_none_held("a sync.Mutex");
         let (state, ready) = &*self.inner;
         let mut locked = state.lock().unwrap();
         while *locked {
@@ -479,22 +481,22 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let mut wg = WaitGroup::new();
-    let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<Vec<f64>>>>>::from([]))));
+    let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Vec<f64>>>>>::from([]))));
     let mut mu = GoMutex::new();
-    let mut i = Arc::new(Mutex::new(Some(1i64)));
+    let mut i = Arc::new(GoCell::new(Some(1i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x <= __tmp_y } {
         wg.add(1);
-        let m_thread = m.clone(); let mu_thread = mu.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))); std::thread::spawn(move || {
+        let m_thread = m.clone(); let mu_thread = mu.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let mut __closure = move |i: Arc<Mutex<Option<i64>>>| {
+        let mut __closure = move |i: Arc<GoCell<Option<i64>>>| {
             let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
             let __mutex_guard_source_153 = mu_thread.clone(); let __mutex_guard_153 = __mutex_guard_source_153.guard();;
-            { let __map_key = { let __map_key_holder = strings::repeat(Arc::new(Mutex::new(Some("k".to_string()))), Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Arc::new(Mutex::new(Some(vec![{ let __tmp_x = (*Arc::new(Mutex::new(Some(({ let __v = (*i.lock().unwrap().as_ref().unwrap()); __v }) as f64))).lock().unwrap().as_ref().unwrap()); let __tmp_y = 1e+20; __tmp_x * __tmp_y }, 0.25]))); (*m_thread.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };;
+            { let __map_key = { let __map_key_holder = strings::repeat(Arc::new(GoCell::new(Some("k".to_string()))), Arc::new(GoCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Arc::new(GoCell::new(Some(vec![{ let __tmp_x = (*Arc::new(GoCell::new(Some(({ let __v = (*i.lock().unwrap().as_ref().unwrap()); __v }) as f64))).lock().unwrap().as_ref().unwrap()); let __tmp_y = 1e+20; __tmp_x * __tmp_y }, 0.25]))); (*m_thread.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };;
             std::mem::drop(__mutex_guard_153);;
             while let Some(f) = __defer_stack.pop() {
                 f();

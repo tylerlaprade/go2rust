@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::cell::{RefCell};
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 /// The Go func value a func-typed expression holds, or None for a nil func.
@@ -28,7 +28,7 @@ macro_rules! impl_go_func_value {
             type Func = dyn Fn($($arg),*) -> R + Send + Sync;
             fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.clone() }
         }
-        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>>>> {
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<GoCell<Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>>>> {
             type Func = dyn Fn($($arg),*) -> R + Send + Sync;
             fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.lock().unwrap().clone() }
         }
@@ -40,8 +40,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -177,7 +177,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -255,13 +255,13 @@ fn main() {
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut marker = Arc::new(Mutex::new(Some("exec_command_context_cancel.marker".to_string())));
-        { let __path = (*marker.lock().unwrap().as_ref().unwrap()).clone(); match std::fs::remove_file(&__path) { Ok(()) => Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), Err(e) => Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(e))))) } };
-        let marker_defer_captured = Arc::new(Mutex::new((*marker.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
-        { let __path = (*marker_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); match std::fs::remove_file(&__path) { Ok(()) => Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), Err(e) => Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(e))))) } };
+        let mut marker = Arc::new(GoCell::new(Some("exec_command_context_cancel.marker".to_string())));
+        { let __path = (*marker.lock().unwrap().as_ref().unwrap()).clone(); match std::fs::remove_file(&__path) { Ok(()) => Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), Err(e) => Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(e))))) } };
+        let marker_defer_captured = Arc::new(GoCell::new((*marker.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
+        { let __path = (*marker_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); match std::fs::remove_file(&__path) { Ok(()) => Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), Err(e) => Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(e))))) } };
     }));
         let (mut ctx, mut cancel) = context::with_cancel(context::background().clone());
-        let mut cancel = Arc::new(Mutex::new(GoFuncValue::go_func_value(&cancel)));
+        let mut cancel = Arc::new(GoCell::new(GoFuncValue::go_func_value(&cancel)));
         let mut cmd = exec::command_context(ctx.clone(), "sh".to_string(), ("-c".to_string(), "printf cancelled-ran > \"$1\"".to_string(), "sh".to_string(), marker.clone()));
         {
             let __f: GoCancelFunc = cancel.lock().unwrap().as_ref().unwrap().clone();
@@ -271,12 +271,12 @@ fn main() {
         };
         let mut err = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.run(); __result };
         let (mut data, mut readErr) = os::read_file({ let __arg_holder = marker.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() });
-        let mut data = { let __slice_header = GoSliceHeader::go_slice_header(&data); Arc::new(Mutex::new(__slice_header)) };
+        let mut data = { let __slice_header = GoSliceHeader::go_slice_header(&data); Arc::new(GoCell::new(__slice_header)) };
         println!("{} {} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __nil_result = (*readErr.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __tmp_x = (({ let __len = (*data.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x == __tmp_y }));
-        println!("{}", format!("{}", { let __left = err.clone(); let __right = (*ctx.lock().unwrap().as_ref().unwrap()).err().clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
-        let (mut deadlineCtx, mut deadlineCancel) = context::with_timeout(context::background().clone(), Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(0 as i64))))))));
-        let mut deadlineCancel = Arc::new(Mutex::new(GoFuncValue::go_func_value(&deadlineCancel)));
-        let deadlineCancel_defer_captured = Arc::new(Mutex::new((*deadlineCancel.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
+        println!("{}", format!("{}", { let __left = err.clone(); let __right = { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
+        let (mut deadlineCtx, mut deadlineCancel) = context::with_timeout(context::background().clone(), Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(0 as i64))))))));
+        let mut deadlineCancel = Arc::new(GoCell::new(GoFuncValue::go_func_value(&deadlineCancel)));
+        let deadlineCancel_defer_captured = Arc::new(GoCell::new((*deadlineCancel.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
         {
             let __f: GoCancelFunc = deadlineCancel_defer_captured.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
@@ -288,10 +288,10 @@ fn main() {
         { let __rhs_holder = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.run(); __result }.clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
         { let (__tmp_0, __tmp_1) = os::read_file({ let __arg_holder = marker.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *data.lock().unwrap() = __moved_tmp_0; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *readErr.lock().unwrap() = __moved_tmp_1; };
         println!("{} {} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __nil_result = (*readErr.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __tmp_x = (({ let __len = (*data.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x == __tmp_y }));
-        println!("{}", format!("{}", { let __left = err.clone(); let __right = (*deadlineCtx.lock().unwrap().as_ref().unwrap()).err().clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
-        let (mut negativeCtx, mut negativeCancel) = context::with_timeout(context::background().clone(), Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(-1 as i64))))))));
-        let mut negativeCancel = Arc::new(Mutex::new(GoFuncValue::go_func_value(&negativeCancel)));
-        let negativeCancel_defer_captured = Arc::new(Mutex::new((*negativeCancel.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
+        println!("{}", format!("{}", { let __left = err.clone(); let __right = { let __recv = (*deadlineCtx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
+        let (mut negativeCtx, mut negativeCancel) = context::with_timeout(context::background().clone(), Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(-1 as i64))))))));
+        let mut negativeCancel = Arc::new(GoCell::new(GoFuncValue::go_func_value(&negativeCancel)));
+        let negativeCancel_defer_captured = Arc::new(GoCell::new((*negativeCancel.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
         {
             let __f: GoCancelFunc = negativeCancel_defer_captured.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
@@ -303,12 +303,12 @@ fn main() {
         { let __rhs_holder = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.run(); __result }.clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
         { let (__tmp_0, __tmp_1) = os::read_file({ let __arg_holder = marker.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *data.lock().unwrap() = __moved_tmp_0; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *readErr.lock().unwrap() = __moved_tmp_1; };
         println!("{} {} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __nil_result = (*readErr.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __tmp_x = (({ let __len = (*data.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x == __tmp_y }));
-        println!("{}", format!("{}", { let __left = err.clone(); let __right = (*negativeCtx.lock().unwrap().as_ref().unwrap()).err().clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
+        println!("{}", format!("{}", { let __left = err.clone(); let __right = { let __recv = (*negativeCtx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
         let (mut parent, mut parentCancel) = context::with_cancel(context::background().clone());
-        let mut parentCancel = Arc::new(Mutex::new(GoFuncValue::go_func_value(&parentCancel)));
+        let mut parentCancel = Arc::new(GoCell::new(GoFuncValue::go_func_value(&parentCancel)));
         let (mut child, mut childCancel) = context::with_cancel(parent.clone());
-        let mut childCancel = Arc::new(Mutex::new(GoFuncValue::go_func_value(&childCancel)));
-        let childCancel_defer_captured = Arc::new(Mutex::new((*childCancel.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
+        let mut childCancel = Arc::new(GoCell::new(GoFuncValue::go_func_value(&childCancel)));
+        let childCancel_defer_captured = Arc::new(GoCell::new((*childCancel.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
         {
             let __f: GoCancelFunc = childCancel_defer_captured.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
@@ -326,9 +326,9 @@ fn main() {
         { let __rhs_holder = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.run(); __result }.clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
         { let (__tmp_0, __tmp_1) = os::read_file({ let __arg_holder = marker.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *data.lock().unwrap() = __moved_tmp_0; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *readErr.lock().unwrap() = __moved_tmp_1; };
         println!("{} {} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __nil_result = (*readErr.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __tmp_x = (({ let __len = (*data.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x == __tmp_y }));
-        println!("{}", format!("{}", { let __left = err.clone(); let __right = (*child.lock().unwrap().as_ref().unwrap()).err().clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
+        println!("{}", format!("{}", { let __left = err.clone(); let __right = { let __recv = (*child.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
         let (mut outputCtx, mut outputCancel) = context::with_cancel(context::background().clone());
-        let mut outputCancel = Arc::new(Mutex::new(GoFuncValue::go_func_value(&outputCancel)));
+        let mut outputCancel = Arc::new(GoCell::new(GoFuncValue::go_func_value(&outputCancel)));
         { let new_val = exec::command_context(outputCtx.clone(), "sh".to_string(), ("-c".to_string(), "printf output-ran > \"$1\"".to_string(), "sh".to_string(), marker.clone())).clone(); cmd = new_val; };
         {
             let __f: GoCancelFunc = outputCancel.lock().unwrap().as_ref().unwrap().clone();
@@ -337,15 +337,15 @@ fn main() {
             )
         };
         let (mut output, mut outputErr) = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.output(); __result };
-        let mut output = { let __slice_header = GoSliceHeader::go_slice_header(&output); Arc::new(Mutex::new(__slice_header)) };
-        println!("{} {}", format!("{}", { let __nil_result = (*output.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __left = outputErr.clone(); let __right = (*outputCtx.lock().unwrap().as_ref().unwrap()).err().clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
+        let mut output = { let __slice_header = GoSliceHeader::go_slice_header(&output); Arc::new(GoCell::new(__slice_header)) };
+        println!("{} {}", format!("{}", { let __nil_result = (*output.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __left = outputErr.clone(); let __right = { let __recv = (*outputCtx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
         { let __rhs_holder = {
             let __recv = exec::command_context(context::background(), "sh".to_string(), ("-c".to_string(), "printf live-ran > \"$1\"".to_string(), "sh".to_string(), marker.clone()));
             let __result = (*__recv.lock().unwrap().as_mut().unwrap()).run();
             __result
         }.clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
         { let (__tmp_0, __tmp_1) = os::read_file({ let __arg_holder = marker.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *data.lock().unwrap() = __moved_tmp_0; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *readErr.lock().unwrap() = __moved_tmp_1; };
-        println!("{} {} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*readErr.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((data.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
+        println!("{} {} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*readErr.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((data.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
 
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {

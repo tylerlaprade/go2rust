@@ -21,7 +21,7 @@ func main() {
 	if !strings.Contains(rust, "GoChannel::<Option<") {
 		t.Fatalf("a chan func() int should carry Option<...> values:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".send(None::<") {
+	if !strings.Contains(rust, "let __send_value = None::<") {
 		t.Fatalf("sending nil should send None:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".recv().unwrap_or_default()))") {

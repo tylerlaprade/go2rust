@@ -780,7 +780,7 @@ pub fn append_string(dst: Rc<RefCell<Option<Vec<u8>>>>, s: Rc<RefCell<Option<Str
 }
 
 pub fn append_method(dst: Rc<RefCell<Option<Vec<u8>>>>, l: Rc<RefCell<Option<label>>>) -> Rc<RefCell<Option<Vec<u8>>>> {
-    { let __append_target = dst.clone(); let __append_values: Vec<_> = (*(*l.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap()).clone().as_bytes().iter().cloned().collect(); let mut __appended: Vec<u8> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.borrow()).is_none(); Rc::new(RefCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) }
+    { let __append_target = dst.clone(); let __append_values: Vec<_> = (*{ let __recv = l.clone(); let __recv_ptr: *const label = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const label }; let __result = unsafe { &*__recv_ptr }.name(); __result }.borrow().as_ref().unwrap()).clone().as_bytes().iter().cloned().collect(); let mut __appended: Vec<u8> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.borrow()).is_none(); Rc::new(RefCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) }
 }
 
 fn main() {

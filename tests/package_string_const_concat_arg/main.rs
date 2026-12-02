@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -118,8 +118,8 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn inside(path: Arc<Mutex<Option<String>>>, dir: Arc<Mutex<Option<String>>>) -> bool {
-    strings::has_prefix(Arc::new(Mutex::new(Some({ let __arg_holder = path.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some({ let __arg_value = format!("{}{}", { let __v = (*dir.lock().unwrap().as_ref().unwrap()).clone(); __v }, (*Arc::new(Mutex::new(Some(char::from_u32((example_com_stringconst_dep::SEPARATOR) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())); __arg_value }))))
+pub fn inside(path: Arc<GoCell<Option<String>>>, dir: Arc<GoCell<Option<String>>>) -> bool {
+    strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_holder = path.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_value = format!("{}{}", { let __v = (*dir.lock().unwrap().as_ref().unwrap()).clone(); __v }, (*Arc::new(GoCell::new(Some(char::from_u32((example_com_stringconst_dep::SEPARATOR) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())); __arg_value }))))
 }
 
 fn main() {
@@ -133,5 +133,5 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    println!("{}", format!("{}", inside(Arc::new(Mutex::new(Some("root/file.go".to_string()))), Arc::new(Mutex::new(Some("root".to_string()))))));
+    println!("{}", format!("{}", inside(Arc::new(GoCell::new(Some("root/file.go".to_string()))), Arc::new(GoCell::new(Some("root".to_string()))))));
 }

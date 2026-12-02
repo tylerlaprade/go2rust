@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 /// The Go func value a func-typed expression holds, or None for a nil func.
@@ -26,7 +26,7 @@ macro_rules! impl_go_func_value {
             type Func = dyn Fn($($arg),*) -> R + Send + Sync;
             fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.clone() }
         }
-        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>>>> {
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::sync::Arc<GoCell<Option<std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync>>>> {
             type Func = dyn Fn($($arg),*) -> R + Send + Sync;
             fn go_func_value(&self) -> Option<std::sync::Arc<Self::Func>> { self.lock().unwrap().clone() }
         }
@@ -80,7 +80,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -144,22 +144,22 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn make_qualifier() -> go_types::typestring::Qualifier {
-    return Arc::new(Mutex::new(Some(Arc::new(move |pkg: Arc<Mutex<Option<go_types::package::Package>>>| -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some("".to_string())))
-    }) as Arc<dyn Fn(Arc<Mutex<Option<go_types::package::Package>>>) -> Arc<Mutex<Option<String>>> + Send + Sync>)));
+    return Arc::new(GoCell::new(Some(Arc::new(move |pkg: Arc<GoCell<Option<go_types::package::Package>>>| -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some("".to_string())))
+    }) as Arc<dyn Fn(Arc<GoCell<Option<go_types::package::Package>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>)));
 }
 
-pub fn use_qualifier(qualifier: go_types::typestring::Qualifier) -> Arc<Mutex<Option<String>>> {
+pub fn use_qualifier(qualifier: go_types::typestring::Qualifier) -> Arc<GoCell<Option<String>>> {
     {
-        let __f: Arc<dyn Fn(Arc<Mutex<Option<go_types::package::Package>>>) -> Arc<Mutex<Option<String>>> + Send + Sync> = qualifier.lock().unwrap().as_ref().unwrap().clone();
+        let __f: Arc<dyn Fn(Arc<GoCell<Option<go_types::package::Package>>>) -> Arc<GoCell<Option<String>>> + Send + Sync> = qualifier.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
-            Arc::new(Mutex::new(None))
+            Arc::new(GoCell::new(None))
         )
     }
 }
 
-pub fn forward_qualifier(qualifier: go_types::typestring::Qualifier) -> Arc<Mutex<Option<String>>> {
-    use_qualifier(Arc::new(Mutex::new({ let __func_value = (*qualifier.lock().unwrap()).clone(); __func_value })))
+pub fn forward_qualifier(qualifier: go_types::typestring::Qualifier) -> Arc<GoCell<Option<String>>> {
+    use_qualifier(Arc::new(GoCell::new({ let __func_value = (*qualifier.lock().unwrap()).clone(); __func_value })))
 }
 
 fn main() {

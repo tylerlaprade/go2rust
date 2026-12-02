@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -138,12 +138,12 @@ impl std::fmt::Display for Walker {
 
 
 impl Walker {
-    pub fn has(&self, t: Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>) -> bool {
+    pub fn has(&self, t: Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>) -> bool {
         true
     }
 }
 
-pub fn has(t: Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>) -> bool {
+pub fn has(t: Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>) -> bool {
     true
 }
 
@@ -183,9 +183,9 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut w: Arc<Mutex<Option<Walker>>> = Arc::new(Mutex::new(Some(Default::default())));
-    println!("{}", format!("{}", has(Arc::new(Mutex::new(Some(Box::new(go_types::tuple::TuplePtr(go_types::new_tuple(Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(None))])))).clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))))));
-    println!("{}", format!("{}", (*w.lock().unwrap().as_ref().unwrap()).has(Arc::new(Mutex::new(Some(Box::new(go_types::tuple::TuplePtr(go_types::new_tuple(Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(None))])))).clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))))));
+    let mut w: Arc<GoCell<Option<Walker>>> = Arc::new(GoCell::new(Some(Default::default())));
+    println!("{}", format!("{}", has(Arc::new(GoCell::new(Some(Box::new(go_types::tuple::TuplePtr(go_types::new_tuple(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(None))])))).clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))))));
+    println!("{}", format!("{}", { let __method_args = (Arc::new(GoCell::new(Some(Box::new(go_types::tuple::TuplePtr(go_types::new_tuple(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(None))])))).clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))),); { let __recv = w.clone(); let __recv_ptr: *const Walker = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Walker }; let __result = unsafe { &*__recv_ptr }.has(__method_args.0); __result } }));
 }
 
 impl GoValueClone for Walker {

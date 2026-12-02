@@ -764,5 +764,5 @@ impl logger {
 fn main() {
     go_install_panic_exit();
     let mut l: Rc<RefCell<Option<logger>>> = Rc::new(RefCell::new(Some(Default::default())));
-    (*l.borrow().as_ref().unwrap()).trace(Rc::new(RefCell::new(Some("objects".to_string()))), Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("two".to_string()) as Box<dyn Any>]))));
+    { let __recv = l.clone(); let __recv_ptr: *const logger = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const logger }; let __result = unsafe { &*__recv_ptr }.trace(Rc::new(RefCell::new(Some("objects".to_string()))), Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("two".to_string()) as Box<dyn Any>])))); __result };
 }

@@ -877,7 +877,7 @@ impl Key for namedKeyPtr {
 
 impl finder {
     pub fn find(&self, key: Rc<RefCell<Option<Box<dyn Key>>>>) -> Rc<RefCell<Option<String>>> {
-        (*key.borrow().as_ref().unwrap()).name()
+        { let __recv = (*key.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }
     }
 }
 
@@ -939,6 +939,6 @@ fn main() {
     go_install_panic_exit();
     let mut key = Rc::new(RefCell::new(Some(namedKey { name: Rc::new(RefCell::new(Some("alpha".to_string()))), ..Default::default() })));
     let mut finder = Rc::new(RefCell::new(Some(finder {  })));
-    let mut found = (*finder.borrow().as_ref().unwrap()).find(Rc::new(RefCell::new(Some(Box::new({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Key>))));
+    let mut found = { let __recv = finder.clone(); let __recv_ptr: *const finder = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const finder }; let __result = unsafe { &*__recv_ptr }.find(Rc::new(RefCell::new(Some(Box::new({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Key>)))); __result };
     println!("{}", format!("{}", { let __v = (*found.borrow().as_ref().unwrap()).clone(); __v }));
 }

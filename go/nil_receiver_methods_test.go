@@ -69,7 +69,7 @@ func main() {
 	if !strings.Contains(rust, "pub fn pin(&self) -> (GoPtr<local>, i64)") {
 		t.Fatalf("expected the method to return a GoPtr:\n%s", rust)
 	}
-	if !strings.Contains(rust, "(p: Arc<Mutex<Option<pool>>>) -> (GoPtr<local>, i64)") && !strings.Contains(rust, "(p: Rc<RefCell<Option<pool>>>) -> (GoPtr<local>, i64)") {
+	if !strings.Contains(rust, "(p: Arc<GoCell<Option<pool>>>) -> (GoPtr<local>, i64)") && !strings.Contains(rust, "(p: Rc<RefCell<Option<pool>>>) -> (GoPtr<local>, i64)") {
 		t.Fatalf("the nil-receiver helper should return what its method returns:\n%s", rust)
 	}
 }

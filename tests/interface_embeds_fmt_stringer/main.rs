@@ -858,9 +858,9 @@ impl Named for dogPtr {
 pub fn describe(x: Rc<RefCell<Option<Box<dyn Named>>>>) -> Rc<RefCell<Option<String>>> {
     Rc::new(RefCell::new(Some({
         let mut __s = String::new();
-        __s.push_str(&format!("{}", (*(*x.borrow().as_ref().unwrap()).string().borrow().as_ref().unwrap())));
+        __s.push_str(&format!("{}", (*{ let __recv = (*x.borrow().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }.borrow().as_ref().unwrap())));
         __s.push_str(&format!("{}", "/".to_string()));
-        __s.push_str(&format!("{}", (*(*x.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap())));
+        __s.push_str(&format!("{}", (*{ let __recv = (*x.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())));
         __s
     })))
 }

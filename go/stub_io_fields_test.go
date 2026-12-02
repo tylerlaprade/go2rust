@@ -46,9 +46,9 @@ func main() {
 	for _, want := range []string{
 		"pub struct GoStubWriter",
 		"pub struct GoStubReader",
-		"pub stdout: Arc<Mutex<Option<GoStubWriter>>>",
-		"pub stderr: Arc<Mutex<Option<GoStubWriter>>>",
-		"pub stdin: Arc<Mutex<Option<GoStubReader>>>",
+		"pub stdout: Arc<GoCell<Option<GoStubWriter>>>",
+		"pub stderr: Arc<GoCell<Option<GoStubWriter>>>",
+		"pub stdin: Arc<GoCell<Option<GoStubReader>>>",
 		"let data = stdin.__go_read_all();",
 		"stdout.__go_write_bytes(&output.stdout);",
 		"Self::__go_error(Self::__go_exit_message(&output.status))",
@@ -60,7 +60,7 @@ func main() {
 	mainRS := mustReadFile(t, filepath.Join(dir, "main.rs"))
 	for _, want := range []string{
 		".stdout.lock().unwrap() = __iface_value.map(|__io| go2rust_stdlib_stubs::GoStubWriter::__go_from_fn(",
-		"move |__data: &[u8]| { let _ = __io.lock().unwrap().write(Arc::new(Mutex::new(Some(Vec::from(__data))))); }",
+		"move |__data: &[u8]| { let _ = __io.lock().unwrap().write(Arc::new(GoCell::new(Some(Vec::from(__data))))); }",
 		".stdin.lock().unwrap() = __iface_value.map(|__io| go2rust_stdlib_stubs::GoStubReader::__go_from_fn(",
 		"let (__n, __err) = __io.lock().unwrap().read(__buf.clone());",
 	} {

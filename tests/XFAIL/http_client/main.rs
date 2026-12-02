@@ -8,15 +8,15 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::cell::{RefCell};
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -152,7 +152,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -231,9 +231,9 @@ fn main() {
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut payload = Arc::new(Mutex::new(Some("{\"slideshow\":{\"author\":\"Yours Truly\",\"slides\":[1,2,3]}}".to_string())));
-        let mut raw = Arc::new(Mutex::new(Some(format!("{}{}", "HTTP/1.1 200 OK\r\nContent-Length: 57\r\n\r\n".to_string(), { let __v = (*payload.lock().unwrap().as_ref().unwrap()).clone(); __v }))));
-        let (mut resp, mut err) = http::read_response(bufio::new_reader(Arc::new(Mutex::new(Some({ let __arg_value = Box::new(strings::reader::ReaderPtr(strings::new_reader(Arc::new(Mutex::new(Some({ let __arg_holder = raw.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).clone())) as Box<dyn io::r#mod::Reader + Send + Sync>; __arg_value })))), ());
+        let mut payload = Arc::new(GoCell::new(Some("{\"slideshow\":{\"author\":\"Yours Truly\",\"slides\":[1,2,3]}}".to_string())));
+        let mut raw = Arc::new(GoCell::new(Some(format!("{}{}", "HTTP/1.1 200 OK\r\nContent-Length: 57\r\n\r\n".to_string(), { let __v = (*payload.lock().unwrap().as_ref().unwrap()).clone(); __v }))));
+        let (mut resp, mut err) = http::read_response(bufio::new_reader(Arc::new(GoCell::new(Some({ let __arg_value = Box::new(strings::reader::ReaderPtr(strings::new_reader(Arc::new(GoCell::new(Some({ let __arg_holder = raw.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).clone())) as Box<dyn io::r#mod::Reader + Send + Sync>; __arg_value })))), ());
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         println!("{} {}", format!("{}", "Error:".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
         {
@@ -247,11 +247,11 @@ fn main() {
         let resp_defer_captured = resp.clone(); __defer_stack.push(Box::new(move || {
         (*(*resp_defer_captured.lock().unwrap().as_ref().unwrap()).body.lock().unwrap().as_ref().unwrap()).close();
     }));
-        let (mut body, _) = io::read_all(Arc::new(Mutex::new(Some({ let __arg_value = Box::new((*(*resp.lock().unwrap().as_ref().unwrap()).body.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn io::r#mod::Reader + Send + Sync>; __arg_value }))));
-        let mut body = { let __slice_header = GoSliceHeader::go_slice_header(&body); Arc::new(Mutex::new(__slice_header)) };
-        let mut text = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((body.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
+        let (mut body, _) = io::read_all(Arc::new(GoCell::new(Some({ let __arg_value = Box::new((*(*resp.lock().unwrap().as_ref().unwrap()).body.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn io::r#mod::Reader + Send + Sync>; __arg_value }))));
+        let mut body = { let __slice_header = GoSliceHeader::go_slice_header(&body); Arc::new(GoCell::new(__slice_header)) };
+        let mut text = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((body.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
         if { let __tmp_x = (({ let __len = (*text.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); let __tmp_y = 100; __tmp_x > __tmp_y } {
-        { let new_val = Arc::new(Mutex::new(Some({ let __s = &((*text.lock().unwrap().as_ref().unwrap()).clone()); let __high = (100) as usize; __s[..__high].to_string() }))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *text.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some({ let __s = &((*text.lock().unwrap().as_ref().unwrap()).clone()); let __high = (100) as usize; __s[..__high].to_string() }))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *text.lock().unwrap() = __moved_val; };
     }
         println!("{} {}", format!("{}", "Response:".to_string()), format!("{}", { let __v = (*text.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 

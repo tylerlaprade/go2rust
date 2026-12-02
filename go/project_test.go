@@ -712,7 +712,7 @@ func use(items []item, x int) int {
 		t.Fatalf("imported generic selector call should not pass a bare concrete slice to a slice-type-param slot:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, ".iter().cloned().map(|__elem| Rc::new(RefCell::new(Some(__elem))))") &&
-		!strings.Contains(mainRS, ".iter().cloned().map(|__elem| Arc::new(Mutex::new(Some(__elem))))") {
+		!strings.Contains(mainRS, ".iter().cloned().map(|__elem| Arc::new(GoCell::new(Some(__elem))))") {
 		t.Fatalf("imported generic selector call should adapt concrete slice elements to type-param handles:\n%s", mainRS)
 	}
 }
@@ -1654,7 +1654,7 @@ func recordPositional(selx *dep.SelectorExpr) operand {
 		t.Fatalf("selector-qualified interface struct field should not clone the concrete pointer handle:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, "expr: Rc::new(RefCell::new(Some(Box::new((*selx.borrow().as_ref().unwrap()).clone()) as Box<dyn example_com_dep::Expr>)))") &&
-		!strings.Contains(mainRS, "expr: Arc::new(Mutex::new(Some(Box::new((*selx.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn example_com_dep::Expr + Send + Sync>)))") &&
+		!strings.Contains(mainRS, "expr: Arc::new(GoCell::new(Some(Box::new((*selx.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn example_com_dep::Expr + Send + Sync>)))") &&
 		!strings.Contains(mainRS, "expr: Rc::new(RefCell::new(Some(Box::new(example_com_dep::r#mod::SelectorExprPtr(selx.clone())) as Box<dyn example_com_dep::r#mod::Expr>)))") {
 		t.Fatalf("selector-qualified interface struct field should box the concrete pointee:\n%s", mainRS)
 	}
@@ -1810,13 +1810,13 @@ func main() {
 	}
 
 	depRS := mustReadFile(t, filepath.Join(tempDir, "vendor", "example_com_dep", "mod.rs"))
-	if !strings.Contains(depRS, "use std::sync::{Arc, Mutex};") {
+	if !strings.Contains(depRS, "use std::sync::{Arc};") {
 		t.Fatalf("external package with goroutine should import Arc/Mutex wrappers, got:\n%s", depRS)
 	}
 	if strings.Contains(depRS, "Rc<RefCell") {
 		t.Fatalf("external package with goroutine should not emit Rc<RefCell> wrappers, got:\n%s", depRS)
 	}
-	if !strings.Contains(depRS, "pub fn run(value: Arc<Mutex<Option<i64>>>)") {
+	if !strings.Contains(depRS, "pub fn run(value: Arc<GoCell<Option<i64>>>)") {
 		t.Fatalf("external package function signature should use Arc/Mutex wrappers, got:\n%s", depRS)
 	}
 }
@@ -1863,7 +1863,7 @@ func main() {
 	}
 
 	depRS := mustReadFile(t, filepath.Join(tempDir, "vendor", "example_com_dep", "mod.rs"))
-	if !strings.Contains(depRS, "pub fn value(value: Arc<Mutex<Option<i64>>>)") {
+	if !strings.Contains(depRS, "pub fn value(value: Arc<GoCell<Option<i64>>>)") {
 		t.Fatalf("external package should use the workspace wrapper policy, got:\n%s", depRS)
 	}
 	if strings.Contains(depRS, "Rc<RefCell") {
@@ -2488,9 +2488,9 @@ func main() {
 		t.Fatalf("external package should emit GoAtomicPointer helper, got:\n%s", depRS)
 	}
 	for _, forbidden := range []string{
-		"fn load(&self) -> Arc<Mutex<Option<T>>>",
-		"fn store(&self, value: Arc<Mutex<Option<T>>>)",
-		"fn compare_and_swap(&self, old: Arc<Mutex<Option<T>>>, new: Arc<Mutex<Option<T>>>) -> bool",
+		"fn load(&self) -> Arc<GoCell<Option<T>>>",
+		"fn store(&self, value: Arc<GoCell<Option<T>>>)",
+		"fn compare_and_swap(&self, old: Arc<GoCell<Option<T>>>, new: Arc<GoCell<Option<T>>>) -> bool",
 	} {
 		if strings.Contains(depRS, forbidden) {
 			t.Fatalf("atomic.Pointer helper should use GoPtr handles, found %q:\n%s", forbidden, depRS)
@@ -2648,7 +2648,7 @@ func (s *Set) Use() {
 	if !strings.Contains(mainRS, "pub mu: GoRWMutex") {
 		t.Fatalf("sync.RWMutex struct field should be bare, got:\n%s", mainRS)
 	}
-	if strings.Contains(mainRS, "mu: Arc<Mutex<Option<GoRWMutex>>>") || strings.Contains(mainRS, "mu.lock().unwrap()") {
+	if strings.Contains(mainRS, "mu: Arc<GoCell<Option<GoRWMutex>>>") || strings.Contains(mainRS, "mu.lock().unwrap()") {
 		t.Fatalf("sync.RWMutex field should not be treated as a wrapped field, got:\n%s", mainRS)
 	}
 }
@@ -2696,7 +2696,7 @@ func main() {
 		t.Fatalf("shared stdlib stubs should export GoRWMutex for RWMutex-returning vars, got:\n%s", stubsRS)
 	}
 	if !strings.Contains(stubsRS, "pub fn ForkLock() -> Rc<RefCell<Option<GoRWMutex>>>") &&
-		!strings.Contains(stubsRS, "pub fn ForkLock() -> Arc<Mutex<Option<GoRWMutex>>>") {
+		!strings.Contains(stubsRS, "pub fn ForkLock() -> Arc<GoCell<Option<GoRWMutex>>>") {
 		t.Fatalf("shared stdlib stubs should preserve the RWMutex variable type, got:\n%s", stubsRS)
 	}
 }
@@ -3156,7 +3156,7 @@ func Use() {
 		t.Fatalf("pointer conversion should not cast a raw unsafe pointer to a function box, got:\n%s", mainRS)
 	}
 	if strings.Contains(mainRS, "call(Rc::new(RefCell::new(Some({ let __v =") ||
-		strings.Contains(mainRS, "call(Arc::new(Mutex::new(Some({ let __v =") {
+		strings.Contains(mainRS, "call(Arc::new(GoCell::new(Some({ let __v =") {
 		t.Fatalf("function alias pointer dereference arguments should not be double-wrapped, got:\n%s", mainRS)
 	}
 }
@@ -3683,7 +3683,7 @@ func main() {}
 	if !strings.Contains(mainRS, `include!("__go2rust_helpers.rs");`) {
 		t.Fatalf("main.rs should include package-scoped helpers, got:\n%s", mainRS)
 	}
-	if strings.Contains(mainRS, "use std::sync::{Arc, Mutex};") {
+	if strings.Contains(mainRS, "use std::sync::{Arc};") {
 		t.Fatalf("main.rs should rely on helper include for Arc/Mutex imports, got:\n%s", mainRS)
 	}
 	if strings.Contains(mainRS, "use std::fmt::{Display") {
@@ -3694,7 +3694,7 @@ func main() {}
 	}
 
 	helpersRS := mustReadFile(t, filepath.Join(tempDir, packageHelperIncludeFile))
-	if !strings.Contains(helpersRS, "use std::sync::{Arc, Mutex};") {
+	if !strings.Contains(helpersRS, "use std::sync::{Arc};") {
 		t.Fatalf("helper include should import Arc/Mutex for shared helpers, got:\n%s", helpersRS)
 	}
 	if !strings.Contains(helpersRS, "use std::fmt::{Display};") {
@@ -4535,10 +4535,10 @@ func start() {
 
 	// atPos has Pos's underlying type, int, and its newtype stores the int.
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if !strings.Contains(mainRS, "pub struct atPos(pub Arc<Mutex<Option<i64>>>);") {
+	if !strings.Contains(mainRS, "pub struct atPos(pub Arc<GoCell<Option<i64>>>);") {
 		t.Fatalf("a named type over a named scalar should store the number, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "atPos(Arc::new(Mutex::new(Some(0))))") || strings.Contains(mainRS, "atPos(Arc::new(Mutex::new(Some(Pos(") {
+	if !strings.Contains(mainRS, "atPos(Arc::new(GoCell::new(Some(0))))") || strings.Contains(mainRS, "atPos(Arc::new(GoCell::new(Some(Pos(") {
 		t.Fatalf("the zero value of a named type over a named scalar should be its newtype over the number 0, got:\n%s", mainRS)
 	}
 }
@@ -4610,7 +4610,7 @@ func start() {
 	if strings.Contains(mainRS, "Option<Option<Box<dyn StdError") {
 		t.Fatalf("*error should use the same error handle shape as an error variable, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "pub fn handle(&self, err: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>)") {
+	if !strings.Contains(mainRS, "pub fn handle(&self, err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>)") {
 		t.Fatalf("*error parameter should accept the error handle shape, got:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, "self.handle(err.clone())") {
@@ -4729,10 +4729,10 @@ func use(xs Items, s uint) Items {
 	if strings.Contains(mainRS, "None::<Items>") {
 		t.Fatalf("named-slice nil conversion receiver should not be a missing Items handle, got:\n%s", mainRS)
 	}
-	if strings.Contains(mainRS, "Arc::new(Mutex::new(None::<Items>)).shift") {
+	if strings.Contains(mainRS, "Arc::new(GoCell::new(None::<Items>)).shift") {
 		t.Fatalf("named-slice nil conversion receiver should call the method on an Items value, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "Items(Arc::new(Mutex::new(None::<Vec<i64>>))).shift") {
+	if !strings.Contains(mainRS, "Items(Arc::new(GoCell::new(None::<Vec<i64>>))).shift") {
 		t.Fatalf("named-slice nil conversion receiver should construct the named slice value, got:\n%s", mainRS)
 	}
 }
@@ -4901,11 +4901,11 @@ func rounded(z nat, ntz uint32) bool {
 	}
 
 	roundRS := mustReadFile(t, filepath.Join(tempDir, "round.rs"))
-	if strings.Contains(roundRS, "let mut lsb = Arc::new(Mutex::new(Some({") {
+	if strings.Contains(roundRS, "let mut lsb = Arc::new(GoCell::new(Some({") {
 		t.Fatalf("cross-file named integer shift short declaration should store Word, not the raw scalar:\n%s", roundRS)
 	}
-	if !strings.Contains(roundRS, "let mut lsb = Arc::new(Mutex::new(Some(Word(") &&
-		!strings.Contains(roundRS, "let mut lsb = Arc::new(Mutex::new(Some(crate::arith::Word(") {
+	if !strings.Contains(roundRS, "let mut lsb = Arc::new(GoCell::new(Some(Word(") &&
+		!strings.Contains(roundRS, "let mut lsb = Arc::new(GoCell::new(Some(crate::arith::Word(") {
 		t.Fatalf("cross-file named integer shift short declaration should wrap Word:\n%s", roundRS)
 	}
 }
@@ -5014,7 +5014,7 @@ func use(l *list, n *node, flag bool) *node {
 		t.Fatalf("cross-file local assigned from a GoPtr field should use GoPtr storage:\n%s", useRS)
 	}
 	if strings.Contains(useRS, "let mut p: Rc<RefCell<Option<node>>>") ||
-		strings.Contains(useRS, "let mut p: Arc<Mutex<Option<node>>>") {
+		strings.Contains(useRS, "let mut p: Arc<GoCell<Option<node>>>") {
 		t.Fatalf("cross-file local assigned from a GoPtr field should not keep ordinary pointer wrapper storage:\n%s", useRS)
 	}
 	if strings.Contains(useRS, "p = GoPtr::local((*l") || strings.Contains(useRS, "p = GoPtr::local({ let __field") {
@@ -5162,7 +5162,7 @@ func use(c *mcache, typ *rtype) uintptr {
 	if !strings.Contains(mbitmapRS, "span: GoPtr<crate::mheap::mspan>") {
 		t.Fatalf("callee receiving a cross-file GoPtr method result should use a GoPtr parameter:\n%s", mbitmapRS)
 	}
-	if strings.Contains(mbitmapRS, "span: Arc<Mutex<Option<mspan>>>") ||
+	if strings.Contains(mbitmapRS, "span: Arc<GoCell<Option<mspan>>>") ||
 		strings.Contains(mbitmapRS, "span: Rc<RefCell<Option<mspan>>>") {
 		t.Fatalf("callee receiving a cross-file GoPtr method result should not keep the ordinary pointer wrapper:\n%s", mbitmapRS)
 	}
@@ -5257,7 +5257,7 @@ func main() {
 	if !strings.Contains(rtRS, "span: GoPtr<crate::mheap::mspan>") {
 		t.Fatalf("imported callee receiving a cross-file GoPtr method result should use a GoPtr parameter:\n%s", rtRS)
 	}
-	if strings.Contains(rtRS, "span: Arc<Mutex<Option<mspan>>>") ||
+	if strings.Contains(rtRS, "span: Arc<GoCell<Option<mspan>>>") ||
 		strings.Contains(rtRS, "span: Rc<RefCell<Option<mspan>>>") {
 		t.Fatalf("imported callee receiving a cross-file GoPtr method result should not keep the ordinary pointer wrapper:\n%s", rtRS)
 	}
@@ -6356,7 +6356,7 @@ func main() {
 	if strings.Contains(got, "USER_ARENA_CHUNK_PAGES.clone()") {
 		t.Fatalf("source-mapped package const should not be cloned as a wrapped value: %s", got)
 	}
-	if !strings.Contains(got, "Arc::new(Mutex::new(Some(USER_ARENA_CHUNK_PAGES as usize)))") {
+	if !strings.Contains(got, "Arc::new(GoCell::new(Some(USER_ARENA_CHUNK_PAGES as usize)))") {
 		t.Fatalf("source-mapped package const should be wrapped for the generated method parameter: %s", got)
 	}
 }
@@ -6830,7 +6830,7 @@ func LessAt[E cmp.Ordered](data []E, i int) bool {
 
 	rust, _, _ := TranspileWithMapping(file, fset, typeInfo, map[string]string{"cmp": "cmp"})
 	if strings.Contains(rust, "Vec<Rc<RefCell<Option<E>>>>") ||
-		strings.Contains(rust, "Vec<Arc<Mutex<Option<E>>>>") {
+		strings.Contains(rust, "Vec<Arc<GoCell<Option<E>>>>") {
 		t.Fatalf("source-mapped ordered slice should store raw elements:\n%s", rust)
 	}
 	if strings.Contains(rust, "cmp::less::<E>(Rc::new") ||
@@ -6859,7 +6859,7 @@ func isStdPkg(path string) bool {
 }
 `)
 	if strings.Contains(rust, "map(|__elem| Rc::new(RefCell::new(Some(__elem))))") ||
-		strings.Contains(rust, "map(|__elem| Arc::new(Mutex::new(Some(__elem))))") {
+		strings.Contains(rust, "map(|__elem| Arc::new(GoCell::new(Some(__elem))))") {
 		t.Fatalf("source-mapped ordered binary search should not wrap raw string slice elements:\n%s", rust)
 	}
 	if !strings.Contains(rust, "search::<Vec<String>, String>") {
@@ -6891,7 +6891,7 @@ func indexOf(tparams []*TypeParam, t *TypeParam) int {
 
 	rust, _, _ := TranspileWithMapping(file, fset, typeInfo, map[string]string{"slices": "slices"})
 	if !strings.Contains(rust, "slices::index::<Vec<Rc<RefCell<Option<TypeParam>>>>, TypeParam>") &&
-		!strings.Contains(rust, "slices::index::<Vec<Arc<Mutex<Option<TypeParam>>>>, TypeParam>") {
+		!strings.Contains(rust, "slices::index::<Vec<Arc<GoCell<Option<TypeParam>>>>, TypeParam>") {
 		t.Fatalf("source-mapped slices.Index over pointer slices should keep the existing raw pointee ABI:\n%s", rust)
 	}
 	if !strings.Contains(rust, "impl GoComparable for TypeParam") ||
@@ -6945,7 +6945,7 @@ func searchLineInfos(a []lineInfo, x int) int {
 	}
 	compareCall := rust[compareStart:compareEnd]
 	if strings.Contains(compareCall, ", Rc::new(RefCell::new(Some((*x.borrow().as_ref().unwrap()).clone())))") ||
-		strings.Contains(compareCall, ", Arc::new(Mutex::new(Some((*x.lock().unwrap().as_ref().unwrap()).clone())))") {
+		strings.Contains(compareCall, ", Arc::new(GoCell::new(Some((*x.lock().unwrap().as_ref().unwrap()).clone())))") {
 		t.Fatalf("source-mapped ordered scalar argument should pass the raw value, not a wrapper:\n%s", rust)
 	}
 }
@@ -7570,8 +7570,8 @@ func main() {
 	if strings.Contains(rtRS, "BTreeMap<typeOff,") {
 		t.Fatalf("map key using imported named scalar alias should not use the alias handle type:\n%s", rtRS)
 	}
-	if !strings.Contains(rtRS, "BTreeMap<example_com_mainmod_abi::TypeOff, Arc<Mutex<Option<example_com_mainmod_abi::Type>>>") &&
-		!strings.Contains(rtRS, "BTreeMap<example_com_mainmod_abi::r#mod::TypeOff, Arc<Mutex<Option<example_com_mainmod_abi::r#mod::Type>>>") &&
+	if !strings.Contains(rtRS, "BTreeMap<example_com_mainmod_abi::TypeOff, Arc<GoCell<Option<example_com_mainmod_abi::Type>>>") &&
+		!strings.Contains(rtRS, "BTreeMap<example_com_mainmod_abi::r#mod::TypeOff, Arc<GoCell<Option<example_com_mainmod_abi::r#mod::Type>>>") &&
 		!strings.Contains(rtRS, "BTreeMap<example_com_mainmod_abi::TypeOff, Rc<RefCell<Option<example_com_mainmod_abi::Type>>>") &&
 		!strings.Contains(rtRS, "BTreeMap<example_com_mainmod_abi::r#mod::TypeOff, Rc<RefCell<Option<example_com_mainmod_abi::r#mod::Type>>>") {
 		t.Fatalf("map key using imported named scalar alias should use the unaliased value type:\n%s", rtRS)
@@ -7638,7 +7638,7 @@ func main() {
 		t.Fatalf("cross-package noescape callee should receive the propagated GoPtr param fact:\n%s", leafRS)
 	}
 	if strings.Contains(leafRS, "pub fn touch(p: Rc<RefCell<Option<u8>>>)") ||
-		strings.Contains(leafRS, "pub fn touch(p: Arc<Mutex<Option<u8>>>)") {
+		strings.Contains(leafRS, "pub fn touch(p: Arc<GoCell<Option<u8>>>)") {
 		t.Fatalf("cross-package noescape callee should not keep the local pointer wrapper signature:\n%s", leafRS)
 	}
 
@@ -7736,7 +7736,7 @@ func main() {
 		t.Fatalf("imported generic method should receive the propagated GoPtr param fact:\n%s", slotRS)
 	}
 	if strings.Contains(slotRS, "pub fn store(&mut self, value: Rc<RefCell<Option<T>>>)") ||
-		strings.Contains(slotRS, "pub fn store(&mut self, value: Arc<Mutex<Option<T>>>)") {
+		strings.Contains(slotRS, "pub fn store(&mut self, value: Arc<GoCell<Option<T>>>)") {
 		t.Fatalf("imported generic method should not keep the ordinary pointer wrapper signature:\n%s", slotRS)
 	}
 
@@ -7875,7 +7875,7 @@ func main() {
 	if !strings.Contains(rtRS, "pub fn get(") || !strings.Contains(rtRS, " -> GoPtr<u8>") {
 		t.Fatalf("importing package returning a GoPtr field should use GoPtr result type:\n%s", rtRS)
 	}
-	if strings.Contains(rtRS, " -> Arc<Mutex<Option<u8>>>") ||
+	if strings.Contains(rtRS, " -> Arc<GoCell<Option<u8>>>") ||
 		strings.Contains(rtRS, " -> Rc<RefCell<Option<u8>>>") {
 		t.Fatalf("importing package should not keep the old pointer wrapper result for a GoPtr field:\n%s", rtRS)
 	}
@@ -8071,7 +8071,7 @@ func main() {
 	// GoPtr<Box<dyn Iface ...>>. The Load-result annotation must use the same
 	// single-wrapped payload, not the collection-element wrapped form.
 	for _, doubleWrap := range []string{
-		"GoPtr<Arc<Mutex<Option<Box<dyn Iface",
+		"GoPtr<Arc<GoCell<Option<Box<dyn Iface",
 		"GoPtr<Rc<RefCell<Option<Box<dyn Iface",
 	} {
 		if strings.Contains(mainRS, doubleWrap) {

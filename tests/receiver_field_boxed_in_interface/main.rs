@@ -2500,15 +2500,15 @@ impl State {
 
 impl M {
     pub fn fire(&self, e: Rc<RefCell<Option<Event>>>) -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
-        Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("{}", go_sprintf(&"no %q from %v".to_string(), &[Box::new((*e.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*self.state.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>], true)))))))
+        Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("{}", { let __go_format_args = [Box::new((*e.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*self.state.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>]; let __go_format = "no %q from %v".to_string(); go_sprintf(&__go_format, &__go_format_args, true) }))))))
     }
 
     pub fn describe(&self) -> Rc<RefCell<Option<String>>> {
-        Rc::new(RefCell::new(Some(format!("{}", go_sprintf(&"%q %v %v %d %s".to_string(), &[Box::new(Event(Rc::new(RefCell::new(Some("go".to_string()))))) as Box<dyn Any>, Box::new((*self.state.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*self.plain.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*self.plain.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new({ let __selector_holder = self.name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any>], false)))))
+        Rc::new(RefCell::new(Some(format!("{}", { let __go_format_args = [Box::new(Event(Rc::new(RefCell::new(Some("go".to_string()))))) as Box<dyn Any>, Box::new((*self.state.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*self.plain.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*self.plain.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new({ let __selector_holder = self.name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any>]; let __go_format = "%q %v %v %d %s".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))))
     }
 
     pub fn by_value(&self) -> Rc<RefCell<Option<String>>> {
-        Rc::new(RefCell::new(Some(format!("{}", go_sprintf(&"%v %q".to_string(), &[Box::new((*self.state.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new("x".to_string()) as Box<dyn Any>], false)))))
+        Rc::new(RefCell::new(Some(format!("{}", { let __go_format_args = [Box::new((*self.state.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new("x".to_string()) as Box<dyn Any>]; let __go_format = "%v %q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))))
     }
 
     pub fn get(&self) -> Rc<RefCell<Option<Box<dyn Any>>>> {
@@ -2544,5 +2544,5 @@ fn main() {
         }
     }
     let mut v = Rc::new(RefCell::new(Some(M { state: Rc::new(RefCell::new(Some(State(Rc::new(RefCell::new(Some(0 as i64))))))), plain: Rc::new(RefCell::new(Some(Plain(Rc::new(RefCell::new(Some(3 as i64))))))), ..Default::default() })));
-    print!("{}", go_sprintf(&"%q %v %v\n".to_string(), &[Box::new(Event(Rc::new(RefCell::new(Some("z".to_string()))))) as Box<dyn Any>, Box::new((*(*v.borrow().as_ref().unwrap()).state.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*(*v.borrow().as_ref().unwrap()).plain.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>], false));
+    print!("{}", { let __go_format_args = [Box::new(Event(Rc::new(RefCell::new(Some("z".to_string()))))) as Box<dyn Any>, Box::new((*(*v.borrow().as_ref().unwrap()).state.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*(*v.borrow().as_ref().unwrap()).plain.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>]; let __go_format = "%q %v %v\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
 }

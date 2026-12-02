@@ -456,8 +456,8 @@ func (x *Pointer[T]) CompareAndSwap(old, new *T) (swapped bool) {
 	rust := transpileParsedRegression(t, file, fset, typeInfo)
 
 	for _, forbidden := range []string{
-		"pub v: Arc<Mutex<Option<usize>>>",
-		"pub v: Arc<Mutex<Option<Arc<Mutex<Option<T>>>>>>",
+		"pub v: Arc<GoCell<Option<usize>>>",
+		"pub v: Arc<GoCell<Option<Arc<GoCell<Option<T>>>>>>",
 		"unsafe.Pointer conversion to T",
 		"load_pointer(self.v.clone())",
 		"store_pointer(self.v.clone()",
@@ -467,9 +467,9 @@ func (x *Pointer[T]) CompareAndSwap(old, new *T) (swapped bool) {
 		"new.lock().unwrap().is_some()",
 		"Arc::ptr_eq(__current, &old)",
 		"pub struct Pointer<T: Any + Clone + Send + Sync + 'static>",
-		"pub fn load(&self) -> Arc<Mutex<Option<T>>>",
-		"pub fn swap(&self, new: Arc<Mutex<Option<T>>>) -> Arc<Mutex<Option<T>>>",
-		"pub fn compare_and_swap(&self, old: Arc<Mutex<Option<T>>>, new: Arc<Mutex<Option<T>>>) -> bool",
+		"pub fn load(&self) -> Arc<GoCell<Option<T>>>",
+		"pub fn swap(&self, new: Arc<GoCell<Option<T>>>) -> Arc<GoCell<Option<T>>>",
+		"pub fn compare_and_swap(&self, old: Arc<GoCell<Option<T>>>, new: Arc<GoCell<Option<T>>>) -> bool",
 	} {
 		if strings.Contains(rust, forbidden) {
 			t.Fatalf("sync/atomic Pointer should use a typed pointer-handle slot, found %q:\n%s", forbidden, rust)
@@ -477,8 +477,8 @@ func (x *Pointer[T]) CompareAndSwap(old, new *T) (swapped bool) {
 	}
 	for _, want := range []string{
 		"pub struct Pointer<T: Any + Send + Sync + 'static>",
-		"pub v: Arc<Mutex<Option<GoPtr<T>>>>",
-		"v: Arc::new(Mutex::new(None))",
+		"pub v: Arc<GoCell<Option<GoPtr<T>>>>",
+		"v: Arc::new(GoCell::new(None))",
 		"__guard.as_ref().cloned().unwrap_or_else(|| GoPtr::nil())",
 		"let __stored = if val.is_nil() { None } else { Some(val.clone()) };",
 		"let __stored = if new.is_nil() { None } else { Some(new.clone()) };",
@@ -1174,11 +1174,11 @@ func use(n node) node {
 		t.Fatalf("struct value clone local should not shadow same-named package globals:\n%s", rust)
 	}
 	for _, want := range []string{
-		"let __go_clone_0_0 = { let __guard = self.a.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };",
-		"let __go_clone_1_0 = { let __guard = self.b.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };",
+		"let __go_clone_0_0 = { let __guard = self.a.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };",
+		"let __go_clone_1_0 = { let __guard = self.b.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };",
 		"let __go_clone_2_0 = self.next.clone();",
-		"let __go_clone_3_0 = { let __guard = self.values.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };",
-		"let __go_clone_4_0 = { let __guard = self.flags.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };",
+		"let __go_clone_3_0 = { let __guard = self.values.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };",
+		"let __go_clone_4_0 = { let __guard = self.flags.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };",
 		"Self {\n            a: __go_clone_0_0,\n            b: __go_clone_1_0,\n            next: __go_clone_2_0,\n            values: __go_clone_3_0,\n            flags: __go_clone_4_0,\n        }",
 	} {
 		if !strings.Contains(rust, want) {
@@ -1296,15 +1296,15 @@ func use() defaults {
 }
 `)
 
-	if strings.Contains(rust, "Self { a: Arc::new(Mutex::new(Some(0))), b:") {
+	if strings.Contains(rust, "Self { a: Arc::new(GoCell::new(Some(0))), b:") {
 		t.Fatalf("struct Default should not embed every field expression in one struct literal:\n%s", rust)
 	}
 	for _, want := range []string{
-		"let __go_default_0_0 = Arc::new(Mutex::new(Some(0)));",
-		"let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));",
-		"let __go_default_2_0 = Arc::new(Mutex::new(None));",
-		"let __go_default_3_0 = Arc::new(Mutex::new(None));",
-		"let __go_default_4_0 = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 2, _>(|_| false))));",
+		"let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));",
+		"let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));",
+		"let __go_default_2_0 = Arc::new(GoCell::new(None));",
+		"let __go_default_3_0 = Arc::new(GoCell::new(None));",
+		"let __go_default_4_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| false))));",
 		"Self {\n            a: __go_default_0_0,\n            b: __go_default_1_0,\n            next: __go_default_2_0,\n            values: __go_default_3_0,\n            flags: __go_default_4_0,\n        }",
 	} {
 		if !strings.Contains(rust, want) {
@@ -1327,7 +1327,7 @@ func zero() worker {
 `)
 
 	if strings.Contains(rust, "done: Rc::new(RefCell::new(None))") ||
-		strings.Contains(rust, "done: Arc::new(Mutex::new(None))") {
+		strings.Contains(rust, "done: Arc::new(GoCell::new(None))") {
 		t.Fatalf("struct Default should not wrap channel fields in Option handles:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __go_default_0_0 = Default::default();") ||
@@ -2134,11 +2134,11 @@ func Len[S ~[]E, E any](s S) int {
 `)
 
 	if strings.Contains(rust, "s: Rc<RefCell<Option<S>>>") ||
-		strings.Contains(rust, "s: Arc<Mutex<Option<S>>>") {
+		strings.Contains(rust, "s: Arc<GoCell<Option<S>>>") {
 		t.Fatalf("slice-constrained type parameter should not stay opaque in value parameter slots:\n%s", rust)
 	}
 	if !strings.Contains(rust, "Vec<Rc<RefCell<Option<E>>>>") &&
-		!strings.Contains(rust, "Vec<Arc<Mutex<Option<E>>>>") {
+		!strings.Contains(rust, "Vec<Arc<GoCell<Option<E>>>>") {
 		t.Fatalf("slice-constrained type parameter should use the slice representation:\n%s", rust)
 	}
 }
@@ -2156,7 +2156,7 @@ func LessAt[S ~[]E, E Ordered](s S, i int, j int) bool {
 `)
 
 	if strings.Contains(rust, "Vec<Rc<RefCell<Option<E>>>>") ||
-		strings.Contains(rust, "Vec<Arc<Mutex<Option<E>>>>") {
+		strings.Contains(rust, "Vec<Arc<GoCell<Option<E>>>>") {
 		t.Fatalf("ordered slice-constrained type parameter should not wrap ordered elements:\n%s", rust)
 	}
 	if !strings.Contains(rust, "Vec<E>") {
@@ -2177,7 +2177,7 @@ func Sort[E Ordered](data []E) {
 `)
 
 	if strings.Contains(rust, "Vec<Rc<RefCell<Option<E>>>>") ||
-		strings.Contains(rust, "Vec<Arc<Mutex<Option<E>>>>") {
+		strings.Contains(rust, "Vec<Arc<GoCell<Option<E>>>>") {
 		t.Fatalf("ordered slice parameter should not wrap ordered elements:\n%s", rust)
 	}
 	if !strings.Contains(rust, "Vec<E>") {
@@ -2218,9 +2218,9 @@ func Less[T Ordered](x, y T) bool {
 `)
 
 	if strings.Contains(rust, "x: Rc<RefCell<Option<T>>>") ||
-		strings.Contains(rust, "x: Arc<Mutex<Option<T>>>") ||
+		strings.Contains(rust, "x: Arc<GoCell<Option<T>>>") ||
 		strings.Contains(rust, "y: Rc<RefCell<Option<T>>>") ||
-		strings.Contains(rust, "y: Arc<Mutex<Option<T>>>") {
+		strings.Contains(rust, "y: Arc<GoCell<Option<T>>>") {
 		t.Fatalf("ordered type parameter values should be raw parameters:\n%s", rust)
 	}
 	if !strings.Contains(rust, "x: T") || !strings.Contains(rust, "y: T") {
@@ -2245,7 +2245,7 @@ func clone[P *T, T any](p P) P {
 		t.Fatalf("pointer-constrained dereference short declaration should not bind a bare type-parameter value:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut c = Rc::new(RefCell::new(Some({ let __v = (*p") &&
-		!strings.Contains(rust, "let mut c = Arc::new(Mutex::new(Some({ let __v = (*p") {
+		!strings.Contains(rust, "let mut c = Arc::new(GoCell::new(Some({ let __v = (*p") {
 		t.Fatalf("pointer-constrained dereference short declaration should wrap the cloned pointee in a handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "return c.clone();") {
@@ -2274,7 +2274,7 @@ type RegArgs struct {
 	rust, _, _ := Transpile(file, fset, typeInfo)
 
 	if !strings.Contains(rust, "let __go_default_0_0 = Rc::new(RefCell::new(Some(Bitmap(") &&
-		!strings.Contains(rust, "let __go_default_0_0 = Arc::new(Mutex::new(Some(Bitmap(") {
+		!strings.Contains(rust, "let __go_default_0_0 = Arc::new(GoCell::new(Some(Bitmap(") {
 		t.Fatalf("named array field default should construct the named type:\n%s", rust)
 	}
 	if !strings.Contains(rust, "return_is_ptr: __go_default_0_0") {
@@ -2320,14 +2320,14 @@ func mark() PallocBits {
 
 	// PallocBits holds the array's cell, as PageBits does (#393).
 	if !strings.Contains(rust, "pub struct PallocBits(pub Rc<RefCell<Option<[u64; 2]>>>);") &&
-		!strings.Contains(rust, "pub struct PallocBits(pub Arc<Mutex<Option<[u64; 2]>>>);") {
+		!strings.Contains(rust, "pub struct PallocBits(pub Arc<GoCell<Option<[u64; 2]>>>);") {
 		t.Fatalf("named array over named array should store the array's cell:\n%s", rust)
 	}
 	if strings.Contains(rust, "Option<PageBits>") {
 		t.Fatalf("named array over named array must not nest the other type's newtype:\n%s", rust)
 	}
 	if !strings.Contains(rust, "PallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(") &&
-		!strings.Contains(rust, "PallocBits(Arc::new(Mutex::new(Some(std::array::from_fn(") {
+		!strings.Contains(rust, "PallocBits(Arc::new(GoCell::new(Some(std::array::from_fn(") {
 		t.Fatalf("named array over named array default should initialize the array:\n%s", rust)
 	}
 
@@ -2440,7 +2440,7 @@ type graphNode struct {
 		t.Fatalf("named map field default should emit a custom Default impl:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __go_default_0_0 = Rc::new(RefCell::new(Some(nodeSet::default())));") &&
-		!strings.Contains(rust, "let __go_default_0_0 = Arc::new(Mutex::new(Some(nodeSet::default())));") {
+		!strings.Contains(rust, "let __go_default_0_0 = Arc::new(GoCell::new(Some(nodeSet::default())));") {
 		t.Fatalf("named map field default should construct the named map value:\n%s", rust)
 	}
 	if !strings.Contains(rust, "succ: __go_default_0_0") {
@@ -2783,7 +2783,7 @@ type cache struct {
 		t.Fatalf("sync.Map struct fields should not be bare when struct helpers treat fields as handles:\n%s", rust)
 	}
 	if !strings.Contains(rust, "pub m: Rc<RefCell<Option<sync_Map>>>") &&
-		!strings.Contains(rust, "pub m: Arc<Mutex<Option<sync_Map>>>") {
+		!strings.Contains(rust, "pub m: Arc<GoCell<Option<sync_Map>>>") {
 		t.Fatalf("sync.Map struct fields should use the normal wrapped field representation:\n%s", rust)
 	}
 }
@@ -3282,7 +3282,7 @@ func header[K comparable, V any](e *entry[K, V]) *node[K, V] {
 		t.Fatalf("generic embedded field should not use fallback embedded name:\n%s", rust)
 	}
 	if !strings.Contains(rust, "pub node: Rc<RefCell<Option<node<K, V>>>>") &&
-		!strings.Contains(rust, "pub node: Arc<Mutex<Option<node<K, V>>>>") {
+		!strings.Contains(rust, "pub node: Arc<GoCell<Option<node<K, V>>>>") {
 		t.Fatalf("generic embedded field should use the base type name:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".node") {
@@ -3792,7 +3792,9 @@ func TestGeneratePromotedMethodKeepsReadOnlyPointerReceiverShared(t *testing.T) 
 	if strings.Contains(got, "&mut self") {
 		t.Fatalf("read-only promoted pointer method should not require &mut self, got:\n%s", got)
 	}
-	if !strings.Contains(got, "let guard = embedded") || !strings.Contains(got, "guard.as_ref().unwrap()") {
+	// The embedded struct is read under its cell's lock, which is released
+	// before the method runs (#479).
+	if !strings.Contains(got, "let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };") {
 		t.Fatalf("read-only promoted pointer method should borrow embedded value immutably, got:\n%s", got)
 	}
 	if strings.Contains(got, "as_mut().unwrap()") {
@@ -3955,7 +3957,7 @@ func TestGeneratePromotedMethodKeepsMutatingPointerReceiverMutable(t *testing.T)
 	if !strings.Contains(got, "pub fn set(&mut self)") {
 		t.Fatalf("mutating promoted pointer method should use &mut self, got:\n%s", got)
 	}
-	if !strings.Contains(got, "let mut guard = embedded") || !strings.Contains(got, "guard.as_mut().unwrap()") {
+	if !strings.Contains(got, "let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };") {
 		t.Fatalf("mutating promoted pointer method should borrow embedded value mutably, got:\n%s", got)
 	}
 }

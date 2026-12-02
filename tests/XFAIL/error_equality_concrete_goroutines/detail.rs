@@ -1,4 +1,6 @@
 use crate::{
+    GoCell,
+    GoCellGuard,
     GoChannel,
     GoSlice,
     GoSliceAppendBoxed,
@@ -6,6 +8,7 @@ use crate::{
     GoSliceHeader,
     GoWrapError,
     Vec,
+    go_cell_check_none_held,
     go_error_chain,
     go_error_value_eq,
     go_error_wrap,
@@ -16,7 +19,7 @@ use crate::{
 };
 
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! vec {
@@ -27,12 +30,12 @@ macro_rules! vec {
 /// This field type is emitted before the error type that requires PartialEq.
 #[derive(Debug, Clone)]
 pub struct nestedCode {
-    pub code: Arc<Mutex<Option<String>>>,
+    pub code: Arc<GoCell<Option<String>>>,
 }
 
 impl nestedCode {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.code.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.code.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             code: __go_clone_0_0,
         }
@@ -42,7 +45,7 @@ impl nestedCode {
 
 impl Default for nestedCode {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             code: __go_default_0_0,
         }

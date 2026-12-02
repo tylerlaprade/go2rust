@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -134,15 +134,14 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut src = Arc::new(Mutex::new(Some("package p\nvar x int\n".to_string())));
+    let mut src = Arc::new(GoCell::new(Some("package p\nvar x int\n".to_string())));
     let mut fset = go_token::new_file_set();
-    let mut file = { let __recv = fset.clone(); let __recv_ptr: *mut go_token::position::FileSet = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut go_token::position::FileSet }; let __result = unsafe { &mut *__recv_ptr }.add_file(
-        Arc::new(Mutex::new(Some("p.go".to_string()))),
-        Arc::new(Mutex::new(Some(-1))),
-        Arc::new(Mutex::new(Some(({ let __len = (*src.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64))),
-    ); __result };
-    { let __recv = file.clone(); let __recv_ptr: *mut go_token::position::File = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut go_token::position::File }; let __result = unsafe { &mut *__recv_ptr }.set_lines_for_content(Arc::new(Mutex::new(Some(({ let __v = (*src.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice())))); __result };
-    let mut pos = { let __recv = file.clone(); let __recv_ptr: *const go_token::position::File = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_token::position::File }; let __result = unsafe { &*__recv_ptr }.pos(Arc::new(Mutex::new(Some(11)))); __result };
-    let mut position = { let __recv = fset.clone(); let __recv_ptr: *const go_token::position::FileSet = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_token::position::FileSet }; let __result = unsafe { &*__recv_ptr }.position(Arc::new(Mutex::new(Some({ let __arg_holder = pos.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
+    let mut file = { let __method_args = (
+    Arc::new(GoCell::new(Some("p.go".to_string()))),
+    Arc::new(GoCell::new(Some(-1))),
+    Arc::new(GoCell::new(Some(({ let __len = (*src.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64))),); { let __recv = fset.clone(); let __recv_ptr: *mut go_token::position::FileSet = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut go_token::position::FileSet }; let __result = unsafe { &mut *__recv_ptr }.add_file(__method_args.0, __method_args.1, __method_args.2); __result } };
+    { let __method_args = (Arc::new(GoCell::new(Some(({ let __v = (*src.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))),); { let __recv = file.clone(); let __recv_ptr: *mut go_token::position::File = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut go_token::position::File }; let __result = unsafe { &mut *__recv_ptr }.set_lines_for_content(__method_args.0); __result } };
+    let mut pos = { let __method_args = (Arc::new(GoCell::new(Some(11))),); { let __recv = file.clone(); let __recv_ptr: *const go_token::position::File = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_token::position::File }; let __result = unsafe { &*__recv_ptr }.pos(__method_args.0); __result } };
+    let mut position = { let __recv = fset.clone(); let __recv_ptr: *const go_token::position::FileSet = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_token::position::FileSet }; let __result = unsafe { &*__recv_ptr }.position(Arc::new(GoCell::new(Some({ let __arg_holder = pos.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
     println!("{} {} {} {} {}", format!("{}", { let __tmp_x = { let __recv = fset.clone(); let __recv_ptr: *const go_token::position::FileSet = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_token::position::FileSet }; let __result = unsafe { &*__recv_ptr }.base(); __result }; let __tmp_y = { let __recv = file.clone(); let __recv_ptr: *const go_token::position::File = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_token::position::File }; let __result = unsafe { &*__recv_ptr }.base(); __result }; __tmp_x > __tmp_y }), format!("{}", (*{ let __recv = file.clone(); let __recv_ptr: *const go_token::position::File = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_token::position::File }; let __result = unsafe { &*__recv_ptr }.name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*position.lock().unwrap().as_ref().unwrap()).filename.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __tmp_x = (*{ let __field = (*position.lock().unwrap().as_ref().unwrap()).line.clone(); __field }.lock().unwrap().as_ref().unwrap()); let __tmp_y = 0; __tmp_x > __tmp_y }), format!("{}", { let __tmp_x = (*{ let __field = (*position.lock().unwrap().as_ref().unwrap()).column.clone(); __field }.lock().unwrap().as_ref().unwrap()); let __tmp_y = 0; __tmp_x > __tmp_y }));
 }

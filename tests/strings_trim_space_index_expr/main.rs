@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -128,8 +128,8 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut split = strings::split(Arc::new(Mutex::new(Some("  file.go:12".to_string()))), Arc::new(Mutex::new(Some(":".to_string()))));
-    let mut split = { let __slice_header = GoSliceHeader::go_slice_header(&split); Arc::new(Mutex::new(__slice_header)) };
-    let mut filename = strings::trim_space(Arc::new(Mutex::new(Some({ let __seq = { let __seq_holder = split.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }))));
+    let mut split = strings::split(Arc::new(GoCell::new(Some("  file.go:12".to_string()))), Arc::new(GoCell::new(Some(":".to_string()))));
+    let mut split = { let __slice_header = GoSliceHeader::go_slice_header(&split); Arc::new(GoCell::new(__slice_header)) };
+    let mut filename = strings::trim_space(Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = split.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }))));
     println!("{}", format!("{}", { let __v = (*filename.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }

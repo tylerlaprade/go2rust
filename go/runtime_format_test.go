@@ -20,8 +20,8 @@ func main() {
 `)
 
 	for _, want := range []string{
-		`print!("{}", go_sprintf(&(*f.borrow().as_ref().unwrap()).clone(), &[Box::new(42i64) as Box<dyn Any>], false))`,
-		`format!("{}", go_sprintf(&(*f.borrow().as_ref().unwrap()).clone(), &[Box::new(43i64) as Box<dyn Any>], false))`,
+		`print!("{}", { let __go_format_args = [Box::new(42i64) as Box<dyn Any>]; let __go_format = (*f.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })`,
+		`format!("{}", { let __go_format_args = [Box::new(43i64) as Box<dyn Any>]; let __go_format = (*f.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })`,
 		"fn go_sprintf(format: &str, args: &[Box<dyn Any>], wraps: bool) -> String {",
 		"fn format_any(value: &dyn Any) -> String {",
 		"fn __go_type_name(val: &dyn Any) -> &'static str {",
@@ -136,7 +136,7 @@ func main() {
 
 	for _, want := range []string{
 		"fn go_sprintf(format: &str, args: &[Box<dyn Any + Send + Sync>], wraps: bool) -> String {",
-		"fn go_sprintf_spread(format: &str, args: &Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>, wraps: bool) -> String {",
+		"fn go_sprintf_spread(format: &str, args: &Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>, wraps: bool) -> String {",
 		"let guard = args.lock().unwrap();",
 		"fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send + Sync)) -> Option<String> {",
 	} {
@@ -184,7 +184,8 @@ func main() {
 
 	for _, want := range []string{
 		`std::panic::panic_any(format!("{}", go_sprintf_spread(&(*format.borrow().as_ref().unwrap()).clone(), &args, true)))`,
-		`std::panic::panic_any(format!("{}", go_sprintf(&(*format.borrow().as_ref().unwrap()).clone(), &[Box::new({ let __arg_holder = code.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>], false)))`,
+		// The arguments are evaluated first, and the format read on its own.
+		`std::panic::panic_any(format!("{}", { let __go_format_args = [Box::new({ let __arg_holder = code.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>]; let __go_format = (*format.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) }))`,
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q in:\n%s", want, rust)
@@ -212,7 +213,7 @@ func main() {
 		t.Fatalf("want the Rc handle of a []byte:\n%s", plain)
 	}
 	locked := transpileTypedConcurrentRegression(t, source)
-	if !strings.Contains(locked, "value.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>()") || !strings.Contains(locked, "let guard = v.lock().unwrap();") {
+	if !strings.Contains(locked, "value.downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>()") || !strings.Contains(locked, "let guard = v.lock().unwrap();") {
 		t.Fatalf("want the Arc handle of a []byte:\n%s", locked)
 	}
 }
@@ -496,7 +497,7 @@ func main() {
 `)
 
 	for _, want := range []string{
-		`go_sprintf(&"%v %x\n".to_string()`,
+		`let __go_format = "%v %x\n".to_string(); go_sprintf(&__go_format`,
 		"fn go_format_elements(__value: &dyn Any) -> Option<Vec<Box<dyn Any>>> {",
 		"if let Some(__v) = __value.downcast_ref::<[i64; 3]>() {",
 	} {

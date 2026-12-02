@@ -293,7 +293,7 @@ func rustLocalInterfaceDynType(name string) string {
 
 // rustLocalInterfaceParam returns the Rust type used at a function parameter
 // boundary for a named Go interface. Named interface params are wrapped in the
-// same Arc<Mutex<Option<Box<dyn T>>>> / Rc<RefCell<Option<Box<dyn T>>>> shape
+// same Arc<GoCell<Option<Box<dyn T>>>> / Rc<RefCell<Option<Box<dyn T>>>> shape
 // used elsewhere in the wrapper-handle model, so a Go nil interface lowers to
 // a None slot and `x == nil` lowers to an is_none() check.
 func rustLocalInterfaceParam(name string) string {
@@ -2042,7 +2042,7 @@ func goTypesCollectionElemTypeToRust(t types.Type) string {
 
 // goTypesGoPtrElemTypeToRust renders the type parameter T of GoPtr<T> for a
 // pointer's pointee type. Unlike collection elements, GoPtr::Local already
-// supplies the Arc<Mutex<Option<T>>> slot, so a transpiled named interface
+// supplies the Arc<GoCell<Option<T>>> slot, so a transpiled named interface
 // stays the bare trait object — the same shape goTypesTypeToRust gives the
 // type argument of a generic instantiation such as atomic.Pointer[Iface].
 // Wrapping it here would double-wrap the payload and disagree with every

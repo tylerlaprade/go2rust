@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -64,7 +64,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -132,17 +132,17 @@ fn main() {
     ::math_bits::__go_init_all();
     ::sort::__go_init_all();
 
-    let mut point: Arc<Mutex<Option<AnonymousStruct1>>> = Arc::new(Mutex::new(Some(Default::default())));
+    let mut point: Arc<GoCell<Option<AnonymousStruct1>>> = Arc::new(GoCell::new(Some(Default::default())));
     { let new_val = 10; *(*point.lock().unwrap().as_ref().unwrap()).x.lock().unwrap() = Some(new_val); };
     { let new_val = 20; *(*point.lock().unwrap().as_ref().unwrap()).y.lock().unwrap() = Some(new_val); };
     print!("Point: ({}, {})\n", format!("{}", (*{ let __field = (*point.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*point.lock().unwrap().as_ref().unwrap()).y.clone(); __field }.lock().unwrap().as_ref().unwrap())));
-    let mut person = Arc::new(Mutex::new(Some(AnonymousStruct2 { name: Arc::new(Mutex::new(Some("Alice".to_string()))), age: Arc::new(Mutex::new(Some(30))) })));
+    let mut person = Arc::new(GoCell::new(Some(AnonymousStruct2 { name: Arc::new(GoCell::new(Some("Alice".to_string()))), age: Arc::new(GoCell::new(Some(30))) })));
     print!("Person: {}, {} years old\n", format!("{}", (*{ let __field = (*person.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*{ let __field = (*person.lock().unwrap().as_ref().unwrap()).age.clone(); __field }.lock().unwrap().as_ref().unwrap())));
-    let mut config = Arc::new(Mutex::new(Some(AnonymousStruct3 { host: Arc::new(Mutex::new(Some("localhost".to_string()))), port: Arc::new(Mutex::new(Some(8080))), ..AnonymousStruct3::default() })));
+    let mut config = Arc::new(GoCell::new(Some(AnonymousStruct3 { host: Arc::new(GoCell::new(Some("localhost".to_string()))), port: Arc::new(GoCell::new(Some(8080))), ..AnonymousStruct3::default() })));
     { let new_val = true; *(*(*config.lock().unwrap().as_ref().unwrap()).settings.lock().unwrap().as_ref().unwrap()).debug.lock().unwrap() = Some(new_val); };
     { let new_val = false; *(*(*config.lock().unwrap().as_ref().unwrap()).settings.lock().unwrap().as_ref().unwrap()).verbose.lock().unwrap() = Some(new_val); };
     print!("Config: {}:{} (Debug: {}, Verbose: {})\n", format!("{}", (*{ let __field = (*config.lock().unwrap().as_ref().unwrap()).host.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*{ let __field = (*config.lock().unwrap().as_ref().unwrap()).port.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*(*(*config.lock().unwrap().as_ref().unwrap()).settings.lock().unwrap().as_ref().unwrap()).debug.lock().unwrap().as_ref().unwrap())), format!("{}", (*(*(*config.lock().unwrap().as_ref().unwrap()).settings.lock().unwrap().as_ref().unwrap()).verbose.lock().unwrap().as_ref().unwrap())));
-    let mut items: Arc<Mutex<Option<[AnonymousStruct5; 2]>>> = Arc::new(Mutex::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
+    let mut items: Arc<GoCell<Option<[AnonymousStruct5; 2]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
     { let new_val = 1; *{ let __seq = { let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.i_d.lock().unwrap() = Some(new_val); };
     { let new_val = "first".to_string(); *{ let __seq = { let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.value.lock().unwrap() = Some(new_val); };
     { let new_val = 2; *{ let __seq = { let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.i_d.lock().unwrap() = Some(new_val); };
@@ -151,32 +151,32 @@ fn main() {
         let item = &item.__go_value_clone();
         print!("Item {}: {{ID: {}, Value: {}}}\n", format!("{}", i), format!("{}", (*item.i_d.lock().unwrap().as_ref().unwrap())), format!("{}", (*item.value.lock().unwrap().as_ref().unwrap()).clone()));
     } }
-    let mut events = Arc::new(Mutex::new(Some(vec![AnonymousStruct6 { r#type: Arc::new(Mutex::new(Some("info".to_string()))), message: Arc::new(Mutex::new(Some("System started".to_string()))), ..Default::default() }, AnonymousStruct6 { r#type: Arc::new(Mutex::new(Some("warning".to_string()))), message: Arc::new(Mutex::new(Some("Low memory".to_string()))), ..Default::default() }, AnonymousStruct6 { r#type: Arc::new(Mutex::new(Some("error".to_string()))), message: Arc::new(Mutex::new(Some("Connection failed".to_string()))), ..Default::default() }])));
+    let mut events = Arc::new(GoCell::new(Some(vec![AnonymousStruct6 { r#type: Arc::new(GoCell::new(Some("info".to_string()))), message: Arc::new(GoCell::new(Some("System started".to_string()))), ..Default::default() }, AnonymousStruct6 { r#type: Arc::new(GoCell::new(Some("warning".to_string()))), message: Arc::new(GoCell::new(Some("Low memory".to_string()))), ..Default::default() }, AnonymousStruct6 { r#type: Arc::new(GoCell::new(Some("error".to_string()))), message: Arc::new(GoCell::new(Some("Connection failed".to_string()))), ..Default::default() }])));
     { let __range_holder = events.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for event in __range_values.iter() {
         let event = &event.__go_value_clone();
         print!("Event [{}]: {}\n", format!("{}", (*event.r#type.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*event.message.lock().unwrap().as_ref().unwrap()).clone()));
     } }
-    let mut users = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<AnonymousStruct7>>>>::from([("alice".to_string(), Arc::new(Mutex::new(Some(AnonymousStruct7 { email: Arc::new(Mutex::new(Some("alice@example.com".to_string()))), admin: Arc::new(Mutex::new(Some(true))), ..Default::default() })))), ("bob".to_string(), Arc::new(Mutex::new(Some(AnonymousStruct7 { email: Arc::new(Mutex::new(Some("bob@example.com".to_string()))), admin: Arc::new(Mutex::new(Some(false))), ..Default::default() }))))]))));
-    let mut userNames: Arc<Mutex<Option<Vec<String>>>> = Arc::new(Mutex::new(None));
+    let mut users = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<AnonymousStruct7>>>>::from([("alice".to_string(), Arc::new(GoCell::new(Some(AnonymousStruct7 { email: Arc::new(GoCell::new(Some("alice@example.com".to_string()))), admin: Arc::new(GoCell::new(Some(true))), ..Default::default() })))), ("bob".to_string(), Arc::new(GoCell::new(Some(AnonymousStruct7 { email: Arc::new(GoCell::new(Some("bob@example.com".to_string()))), admin: Arc::new(GoCell::new(Some(false))), ..Default::default() }))))]))));
+    let mut userNames: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     for (name, _) in { let __range_holder = users.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = userNames.clone(); let __append_value = name.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *userNames.lock().unwrap() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = userNames.clone(); let __append_value = name.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *userNames.lock().unwrap() = __slice_header; };
     }
     sort::strings(userNames.clone());
     { let __range_holder = userNames.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for name in __range_values.iter() {
-        let mut user = Arc::new(Mutex::new(Some({ let __map = { let __map_holder = users.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(name)).map(|__v| __v.lock().unwrap().as_ref().unwrap().__go_value_clone()).unwrap_or_else(|| Default::default()) })));
+        let mut user = Arc::new(GoCell::new(Some({ let __map = { let __map_holder = users.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(name)).map(|__v| __v.lock().unwrap().as_ref().unwrap().__go_value_clone()).unwrap_or_else(|| Default::default()) })));
         print!("User {}: {} (admin: {})\n", format!("{}", name), format!("{}", (*{ let __field = (*user.lock().unwrap().as_ref().unwrap()).email.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*{ let __field = (*user.lock().unwrap().as_ref().unwrap()).admin.clone(); __field }.lock().unwrap().as_ref().unwrap())));
     } }
 }
 
 #[derive(Debug, Clone)]
 pub struct AnonymousStruct1 {
-    pub x: Arc<Mutex<Option<i64>>>,
-    pub y: Arc<Mutex<Option<i64>>>,
+    pub x: Arc<GoCell<Option<i64>>>,
+    pub y: Arc<GoCell<Option<i64>>>,
 }
 impl AnonymousStruct1 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.x.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.y.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.x.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.y.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             x: __go_clone_0_0,
             y: __go_clone_1_0,
@@ -187,8 +187,8 @@ impl AnonymousStruct1 {
 
 impl Default for AnonymousStruct1 {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0)));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(0)));
         Self {
             x: __go_default_0_0,
             y: __go_default_1_0,
@@ -207,13 +207,13 @@ impl std::fmt::Display for AnonymousStruct1 {
 
 #[derive(Debug, Clone)]
 pub struct AnonymousStruct2 {
-    pub name: Arc<Mutex<Option<String>>>,
-    pub age: Arc<Mutex<Option<i64>>>,
+    pub name: Arc<GoCell<Option<String>>>,
+    pub age: Arc<GoCell<Option<i64>>>,
 }
 impl AnonymousStruct2 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.age.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.age.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             name: __go_clone_0_0,
             age: __go_clone_1_0,
@@ -224,8 +224,8 @@ impl AnonymousStruct2 {
 
 impl Default for AnonymousStruct2 {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(0)));
         Self {
             name: __go_default_0_0,
             age: __go_default_1_0,
@@ -244,15 +244,15 @@ impl std::fmt::Display for AnonymousStruct2 {
 
 #[derive(Debug, Clone)]
 pub struct AnonymousStruct3 {
-    pub host: Arc<Mutex<Option<String>>>,
-    pub port: Arc<Mutex<Option<i64>>>,
-    pub settings: Arc<Mutex<Option<AnonymousStruct4>>>,
+    pub host: Arc<GoCell<Option<String>>>,
+    pub port: Arc<GoCell<Option<i64>>>,
+    pub settings: Arc<GoCell<Option<AnonymousStruct4>>>,
 }
 impl AnonymousStruct3 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.host.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.port.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_2_0 = { let __guard = self.settings.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_0_0 = { let __guard = self.host.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.port.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_2_0 = { let __guard = self.settings.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
         Self {
             host: __go_clone_0_0,
             port: __go_clone_1_0,
@@ -264,9 +264,9 @@ impl AnonymousStruct3 {
 
 impl Default for AnonymousStruct3 {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(0)));
-        let __go_default_2_0 = Arc::new(Mutex::new(Some(AnonymousStruct4::default())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(0)));
+        let __go_default_2_0 = Arc::new(GoCell::new(Some(AnonymousStruct4::default())));
         Self {
             host: __go_default_0_0,
             port: __go_default_1_0,
@@ -287,13 +287,13 @@ impl std::fmt::Display for AnonymousStruct3 {
 
 #[derive(Debug, Clone)]
 pub struct AnonymousStruct4 {
-    pub debug: Arc<Mutex<Option<bool>>>,
-    pub verbose: Arc<Mutex<Option<bool>>>,
+    pub debug: Arc<GoCell<Option<bool>>>,
+    pub verbose: Arc<GoCell<Option<bool>>>,
 }
 impl AnonymousStruct4 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.debug.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.verbose.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.debug.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.verbose.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             debug: __go_clone_0_0,
             verbose: __go_clone_1_0,
@@ -304,8 +304,8 @@ impl AnonymousStruct4 {
 
 impl Default for AnonymousStruct4 {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(false)));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(false)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(false)));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(false)));
         Self {
             debug: __go_default_0_0,
             verbose: __go_default_1_0,
@@ -324,13 +324,13 @@ impl std::fmt::Display for AnonymousStruct4 {
 
 #[derive(Debug, Clone)]
 pub struct AnonymousStruct5 {
-    pub i_d: Arc<Mutex<Option<i64>>>,
-    pub value: Arc<Mutex<Option<String>>>,
+    pub i_d: Arc<GoCell<Option<i64>>>,
+    pub value: Arc<GoCell<Option<String>>>,
 }
 impl AnonymousStruct5 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.i_d.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.value.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.i_d.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.value.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             i_d: __go_clone_0_0,
             value: __go_clone_1_0,
@@ -341,8 +341,8 @@ impl AnonymousStruct5 {
 
 impl Default for AnonymousStruct5 {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0)));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             i_d: __go_default_0_0,
             value: __go_default_1_0,
@@ -361,13 +361,13 @@ impl std::fmt::Display for AnonymousStruct5 {
 
 #[derive(Debug, Clone)]
 pub struct AnonymousStruct6 {
-    pub r#type: Arc<Mutex<Option<String>>>,
-    pub message: Arc<Mutex<Option<String>>>,
+    pub r#type: Arc<GoCell<Option<String>>>,
+    pub message: Arc<GoCell<Option<String>>>,
 }
 impl AnonymousStruct6 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.r#type.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.message.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.r#type.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.message.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             r#type: __go_clone_0_0,
             message: __go_clone_1_0,
@@ -378,8 +378,8 @@ impl AnonymousStruct6 {
 
 impl Default for AnonymousStruct6 {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             r#type: __go_default_0_0,
             message: __go_default_1_0,
@@ -398,13 +398,13 @@ impl std::fmt::Display for AnonymousStruct6 {
 
 #[derive(Debug, Clone)]
 pub struct AnonymousStruct7 {
-    pub email: Arc<Mutex<Option<String>>>,
-    pub admin: Arc<Mutex<Option<bool>>>,
+    pub email: Arc<GoCell<Option<String>>>,
+    pub admin: Arc<GoCell<Option<bool>>>,
 }
 impl AnonymousStruct7 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.email.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.admin.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.email.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.admin.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             email: __go_clone_0_0,
             admin: __go_clone_1_0,
@@ -415,8 +415,8 @@ impl AnonymousStruct7 {
 
 impl Default for AnonymousStruct7 {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(false)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(false)));
         Self {
             email: __go_default_0_0,
             admin: __go_default_1_0,

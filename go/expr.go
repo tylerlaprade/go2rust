@@ -1701,7 +1701,7 @@ func methodReceiverExpressionNeedsUnwrap(expr ast.Expr) bool {
 			return true
 		}
 		// Indexing into a slice of wrapped local-interface elements yields
-		// Arc<Mutex<Option<Box<dyn Trait>>>>; the trait method has to be
+		// Arc<GoCell<Option<Box<dyn Trait>>>>; the trait method has to be
 		// dispatched through the wrapper, not on the wrapper itself.
 		if _, ok := transpiledNamedInterfaceTypeNameFromTypes(typeInfo.GetType(e)); ok {
 			return true
@@ -3274,7 +3274,7 @@ func writeTypeParamSliceCompositeLiteral(out *strings.Builder, lit *ast.Composit
 
 // writeNamedMapInnerHandleClone emits an expression yielding the inner wrapped
 // BTreeMap handle from a named-map variable. The result is the same shape as
-// would be produced by an unwrapped map variable (Arc<Mutex<Option<BTreeMap>>>
+// would be produced by an unwrapped map variable (Arc<GoCell<Option<BTreeMap>>>
 // or Rc<RefCell<Option<BTreeMap>>>). Returns false if expr is not a named map.
 func writeNamedMapInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 	if _, _, ok := namedMapTypeForExpr(expr); !ok {
@@ -5571,7 +5571,7 @@ func writeLocalInterfaceSubtraitUpcast(out *strings.Builder, arg ast.Expr, super
 }
 
 // writeLocalInterfaceWrappedConstruction emits
-// Arc::new(Mutex::new(Some(Box::new(<value>) as Box<dyn T + Send + Sync>)))
+// Arc::new(GoCell::new(Some(Box::new(<value>) as Box<dyn T + Send + Sync>)))
 // (or the single-threaded variant) for the supplied argument when it lowers to
 // a concrete value that needs to be packaged as a wrapped interface handle.
 // expectedIface is the Go interface type the argument must satisfy; it is
@@ -7321,7 +7321,7 @@ func isWrappedRangeVarType(varType string) bool {
 
 // identTypeIsWrappedPointer reports whether go/types says the ident's
 // resolved object has *Pointer type (e.g. *ImportSpec). In the transpiler
-// these become wrapped handles (Arc<Mutex<Option<T>>> or Rc<RefCell<Option<T>>>),
+// these become wrapped handles (Arc<GoCell<Option<T>>> or Rc<RefCell<Option<T>>>),
 // so the field-access path needs to unwrap before reaching named fields.
 // This catches short-decl shadows of range loop variables that
 // rangeLoopVars hasn't been updated to reflect.
@@ -12223,7 +12223,7 @@ func writeEmptyInterfaceCallArgumentValue(out *strings.Builder, arg ast.Expr) {
 		if NeedsConcurrentWrapper() {
 			TrackImport("Arc")
 			TrackImport("Mutex")
-			out.WriteString("Arc::new(Mutex::new(None::<")
+			out.WriteString("Arc::new(GoCell::new(None::<")
 		} else {
 			TrackImport("Rc")
 			TrackImport("RefCell")
@@ -15086,9 +15086,9 @@ func rustMapValueTypeKeepsHandle(rustType string) bool {
 	}
 	return wrappedFuncValueRustType(rustType) ||
 		strings.HasPrefix(rustType, "Rc<RefCell<Option<Vec<") ||
-		strings.HasPrefix(rustType, "Arc<Mutex<Option<Vec<") ||
+		strings.HasPrefix(rustType, "Arc<GoCell<Option<Vec<") ||
 		strings.HasPrefix(rustType, "Rc<RefCell<Option<BTreeMap<") ||
-		strings.HasPrefix(rustType, "Arc<Mutex<Option<BTreeMap<") ||
+		strings.HasPrefix(rustType, "Arc<GoCell<Option<BTreeMap<") ||
 		strings.HasPrefix(rustType, "GoChannel<") ||
 		rustTypeHoldsImportedErrorPayload(rustType) ||
 		strings.Contains(rustType, "Box<dyn Any")
@@ -15623,7 +15623,7 @@ func writeIdentExpression(out *strings.Builder, e *ast.Ident, ctx ExprContext, v
 		// VarTable says this variable is bare (e.g., interface parameter &dyn Trait)
 		out.WriteString(varName)
 	} else {
-		// All variables are wrapped in Arc<Mutex<Option<T>>>
+		// All variables are wrapped in Arc<GoCell<Option<T>>>
 		switch ctx {
 		case RValue:
 			if NeedsConcurrentWrapper() && isCloneableNonPointerIdent(e) {
@@ -15837,25 +15837,23 @@ func writeNamedIntegerValueReceiverMethodCall(out *strings.Builder, sel *ast.Sel
 		return false
 	}
 
-	out.WriteString(goTypesNamedTypeToRust(named))
-	out.WriteString("::")
-	out.WriteString(rustMethodSelectorName(sel))
-	out.WriteString("(")
+	// The receiver is a copy of its value, read under its cell's lock and
+	// released before the method runs (docs/core_model.md).
+	var recv strings.Builder
 	if receiverIsCurrentScalar {
-		out.WriteString(currentReceiverRustName())
+		recv.WriteString(currentReceiverRustName())
 	} else if receiverNeedsUnwrap {
-		if !writeGoPtrNamedIntegerMethodReceiverValue(out, sel.X) {
-			out.WriteString("&")
-			out.WriteString("(*")
-			writeNamedIntegerMethodReceiverHandle(out, sel.X)
-			WriteBorrowMethod(out, false)
-			out.WriteString(".as_ref().unwrap())")
+		if !writeGoPtrNamedIntegerMethodReceiverValue(&recv, sel.X) {
+			recv.WriteString("&{ let __recv_value = (*")
+			writeNamedIntegerMethodReceiverHandle(&recv, sel.X)
+			WriteBorrowMethod(&recv, false)
+			recv.WriteString(".as_ref().unwrap()).clone(); __recv_value }")
 		}
 	} else {
-		out.WriteString("&")
-		out.WriteString("(")
-		TranspileExpression(out, sel.X)
-		out.WriteString(")")
+		recv.WriteString("&")
+		recv.WriteString("(")
+		TranspileExpression(&recv, sel.X)
+		recv.WriteString(")")
 	}
 
 	var args strings.Builder
@@ -15875,11 +15873,32 @@ func writeNamedIntegerValueReceiverMethodCall(out *strings.Builder, sel *ast.Sel
 			}
 		}
 	}
-	if args.Len() > 0 {
+	// Arguments that call or receive may change the receiver, so they run
+	// first, as Go's do, and the receiver is read after them.
+	hoistArgs := args.Len() > 0 && sig.Params().Len() > 0 && !sig.Variadic() && argumentsCallOrReceive(call.Args)
+	if hoistArgs {
+		out.WriteString("{ let __method_args = (")
+		out.WriteString(args.String())
+		out.WriteString(",); ")
+	}
+	out.WriteString(goTypesNamedTypeToRust(named))
+	out.WriteString("::")
+	out.WriteString(rustMethodSelectorName(sel))
+	out.WriteString("(")
+	out.WriteString(recv.String())
+	if hoistArgs {
+		for i := 0; i < sig.Params().Len(); i++ {
+			out.WriteString(", __method_args.")
+			out.WriteString(strconv.Itoa(i))
+		}
+	} else if args.Len() > 0 {
 		out.WriteString(", ")
 		out.WriteString(args.String())
 	}
 	out.WriteString(")")
+	if hoistArgs {
+		out.WriteString(" }")
+	}
 	return true
 }
 
@@ -18204,7 +18223,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				}
 			}
 
-			// Wrap the entire array/slice in Arc<Mutex<Option<>>>
+			// Wrap the entire array/slice in Arc<GoCell<Option<>>>
 			WriteWrapperPrefix(out)
 			elemType := compositeLiteralElementType(e)
 			values := orderedArrayLiteralValues(e.Elts)
@@ -18323,7 +18342,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			if structVal, ok := mapType.Value.(*ast.StructType); ok {
 				generateAnonymousStructType(structVal)
 			}
-			// Map literal - wrap the whole map in Arc<Mutex<Option<>>>
+			// Map literal - wrap the whole map in Arc<GoCell<Option<>>>
 			TrackImport("BTreeMap")
 			WriteWrapperPrefix(out)
 			out.WriteString("BTreeMap::<")
@@ -19945,7 +19964,7 @@ func blockEndsDiverging(block *ast.BlockStmt) bool {
 
 // TranspileFuncLit transpiles a function literal (closure)
 func TranspileFuncLit(out *strings.Builder, funcLit *ast.FuncLit) {
-	// Wrap the closure in Arc<Mutex<Option<Box<dyn Fn>>>
+	// Wrap the closure in Arc<GoCell<Option<Box<dyn Fn>>>
 	WriteWrapperPrefix(out)
 	TranspileFuncLitBox(out, funcLit)
 	WriteWrapperSuffix(out)
@@ -27337,7 +27356,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 						if isFunctionTypeAliasValue(ident) {
 							needsUnwrap = false
 						} else if !isVarBare(ident.Name) {
-							// Regular variable - it's wrapped in Arc<Mutex<Option<>>>
+							// Regular variable - it's wrapped in Arc<GoCell<Option<>>>
 							needsUnwrap = true
 						}
 					}
@@ -27367,7 +27386,11 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					// Wrapped type - need to unwrap
 					// Use mutable borrow only for pointer receiver methods
 					needsMut := methodCallNeedsMutableReceiver(sel)
-					if typeInfo != nil && (typeInfo.IsPointer(ident) || needsMut) {
+					// A value method, or one promoted from an embedded
+					// field, on a struct of this package is called the same
+					// way, so no call holds its receiver's cell while it
+					// runs (docs/core_model.md).
+					if typeInfo != nil && (typeInfo.IsPointer(ident) || needsMut || receiverStructCallReleasesCell(sel)) {
 						// The call holds no borrow of the receiver's cell
 						// while the method runs, with goroutines or
 						// without, for a pointer and for a variable a
@@ -27402,6 +27425,20 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 							out.WriteString("&*__recv_ptr")
 						}
 						out.WriteString(" }.")
+						closeReceiverBlock = true
+					} else if _, ok := receiverInterfaceTraitName(ident); ok {
+						// An interface value is copied out of its cell, as Go
+						// copies one, so the method runs with the cell free
+						// (docs/core_model.md).
+						// The copy goes through the Clone impl every interface's
+						// Box has: the trait's own clone method can share its
+						// name with an embedded trait's, as heap.Interface's does
+						// with sort.Interface's, and naming the trait would need
+						// it imported into this file.
+						out.WriteString("{ let __recv = (*")
+						out.WriteString(receiverName)
+						WriteBorrowMethod(out, false)
+						out.WriteString(".as_ref().unwrap()).clone(); let __result = __recv.")
 						closeReceiverBlock = true
 					} else {
 						if methodCallFuncLitArgCapturesReceiver(call, ident.Name) {
@@ -27466,6 +27503,17 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				typeInfo2 := GetTypeInfo()
 				if typeInfo2 != nil {
 					fieldNeedsMut = methodCallNeedsMutableReceiver(sel)
+				}
+				if receiverStructCallReleasesCell(sel) {
+					// The field's cell is released before the method runs,
+					// as a variable's is (docs/core_model.md).
+					var handle strings.Builder
+					TranspileExpressionContext(&handle, fieldSel, LValue)
+					writeReleasedReceiverPrefix(out, handle.String(), methodReceiverPointeeRustType(fieldSel), fieldNeedsMut)
+					closeReceiverBlock = true
+					writeMethodCallSelectorAndArguments(out, sel, call, false)
+					out.WriteString(receiverBlockSuffix)
+					return
 				}
 				out.WriteString("(*")
 				TranspileExpressionContext(out, fieldSel, LValue)
@@ -28814,12 +28862,24 @@ func writeFunctionTypeAssertionCallTarget(out *strings.Builder, e *ast.TypeAsser
 		out.WriteString("        (|")
 		out.WriteString(paramList)
 		out.WriteString("| {\n")
-		out.WriteString("            let mut __f_guard = __f_holder")
-		WriteBorrowMethod(out, true)
-		out.WriteString(";\n")
-		out.WriteString("            let __f: &mut ")
-		out.WriteString(boxType)
-		out.WriteString(" = __f_guard.as_mut().expect(\"call of nil function\");\n")
+		if strings.HasPrefix(boxType, "Arc<dyn Fn") || strings.HasPrefix(boxType, "Rc<dyn Fn") {
+			// The function is a shared Fn: it is taken out of its cell
+			// before the call, so the cell is free while it runs, and a
+			// call of itself through the same handle works as Go's does
+			// (docs/core_model.md).
+			out.WriteString("            let __f: ")
+			out.WriteString(boxType)
+			out.WriteString(" = __f_holder")
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().expect(\"call of nil function\").clone();\n")
+		} else {
+			out.WriteString("            let mut __f_guard = __f_holder")
+			WriteBorrowMethod(out, true)
+			out.WriteString(";\n")
+			out.WriteString("            let __f: &mut ")
+			out.WriteString(boxType)
+			out.WriteString(" = __f_guard.as_mut().expect(\"call of nil function\");\n")
+		}
 		// Bind the result before the block ends so the guard outlives every
 		// temporary of the call expression.
 		out.WriteString("            let __f_result = (*__f)(")
@@ -30468,4 +30528,52 @@ func writeCallWithArgumentsEvaluatedFirst(out *strings.Builder, call *ast.CallEx
 	}
 	out.WriteString(callText.String())
 	out.WriteString(" }")
+}
+
+// writeReleasedReceiverPrefix writes the start of a method call whose
+// receiver, the struct in the cell handle is, is taken as a pointer under
+// the cell's lock, which is released before the method runs. The caller
+// writes the method and its arguments, then "; __result }".
+func writeReleasedReceiverPrefix(out *strings.Builder, handle string, recvType string, needsMut bool) {
+	out.WriteString("{ let __recv = ")
+	out.WriteString(handle)
+	out.WriteString(".clone(); let __recv_ptr: ")
+	if needsMut {
+		out.WriteString("*mut ")
+	} else {
+		out.WriteString("*const ")
+	}
+	out.WriteString(recvType)
+	out.WriteString(" = { ")
+	if needsMut {
+		out.WriteString("let mut __recv_guard = __recv")
+		WriteBorrowMethod(out, true)
+		out.WriteString("; __recv_guard.as_mut().unwrap() as *mut ")
+	} else {
+		out.WriteString("let __recv_guard = __recv")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __recv_guard.as_ref().unwrap() as *const ")
+	}
+	out.WriteString(recvType)
+	out.WriteString(" }; let __result = unsafe { ")
+	if needsMut {
+		out.WriteString("&mut *__recv_ptr")
+	} else {
+		out.WriteString("&*__recv_ptr")
+	}
+	out.WriteString(" }.")
+}
+
+// receiverInterfaceTraitName returns the trait of a translated named
+// interface the receiver variable holds, whose values have a clone method.
+func receiverInterfaceTraitName(ident *ast.Ident) (string, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return "", false
+	}
+	typ := typeInfo.GetType(ident)
+	if typ == nil || !types.IsInterface(typ) {
+		return "", false
+	}
+	return transpiledNamedInterfaceTypeNameFromTypes(typ)
 }

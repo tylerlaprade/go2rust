@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::cell::{RefCell};
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 #[allow(unused_macros)]
@@ -55,8 +55,8 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<bool>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Celsius>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Celsius>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     go_clone_registered_any(value)
@@ -70,8 +70,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -207,7 +207,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -297,6 +297,7 @@ impl WaitGroup {
     }
 
     fn wait(&self) {
+        go_cell_check_none_held("a sync.WaitGroup");
         let (lock, cvar) = &*self.count;
         let mut count = lock.lock().unwrap();
         while *count > 0 {
@@ -344,8 +345,8 @@ fn __go_type_name(val: &(dyn Any + Send + Sync)) -> &'static str {
     if val.is::<Vec<f64>>() { return "[]float64" }
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
-    if val.is::<Arc<Mutex<Option<Celsius>>>>() { return "*main.Celsius" }
-    if val.is::<Arc<Mutex<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { return "*model.Label" }
+    if val.is::<Arc<GoCell<Option<Celsius>>>>() { return "*main.Celsius" }
+    if val.is::<Arc<GoCell<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { return "*model.Label" }
     if val.is::<Celsius>() { return "main.Celsius" }
     if val.is::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { return "model.Label" }
     if let Some(__go_name) = go_registered_any_type_name(val) { return __go_name }
@@ -354,12 +355,12 @@ fn __go_type_name(val: &(dyn Any + Send + Sync)) -> &'static str {
 
 #[derive(Debug, Clone)]
 pub struct Celsius {
-    pub deg: Arc<Mutex<Option<i64>>>,
+    pub deg: Arc<GoCell<Option<i64>>>,
 }
 
 impl Celsius {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.deg.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.deg.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             deg: __go_clone_0_0,
         }
@@ -369,7 +370,7 @@ impl Celsius {
 
 impl Default for Celsius {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
         Self {
             deg: __go_default_0_0,
         }
@@ -384,28 +385,28 @@ impl std::fmt::Display for Celsius {
 
 
 impl Celsius {
-    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some(format!("{}C", (*self.deg.lock().unwrap().as_ref().unwrap())))))
+    pub fn string(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some(format!("{}C", (*self.deg.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
-pub fn make_c() -> Arc<Mutex<Option<Celsius>>> {
-    Arc::new(Mutex::new(Some(Celsius { deg: Arc::new(Mutex::new(Some(3))), ..Default::default() })))
+pub fn make_c() -> Arc<GoCell<Option<Celsius>>> {
+    Arc::new(GoCell::new(Some(Celsius { deg: Arc::new(GoCell::new(Some(3))), ..Default::default() })))
 }
 
 fn main() {
     go_install_panic_exit();
     ::example_com_fmt_stringer_imported_types_goroutines_model::__go_init_all();
 
-    let mut s: Arc<Mutex<Option<fmt_Stringer>>> = Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display((*make_c().lock().unwrap().as_ref().unwrap()).clone()))));
+    let mut s: Arc<GoCell<Option<fmt_Stringer>>> = Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display((*make_c().lock().unwrap().as_ref().unwrap()).clone()))));
     println!("{}", format!("{}", (*(*s.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())));
-    let mut v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some({ go_register_any_runtime_type::<Celsius>("main.Celsius", |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<Celsius>().expect("registered interface equality type mismatch"); __right.downcast_ref::<Celsius>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(Celsius { deg: Arc::new(Mutex::new(Some(2))), ..Default::default() }) as Box<dyn Any + Send + Sync> })));
+    let mut v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some({ go_register_any_runtime_type::<Celsius>("main.Celsius", |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<Celsius>().expect("registered interface equality type mismatch"); __right.downcast_ref::<Celsius>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(Celsius { deg: Arc::new(GoCell::new(Some(2))), ..Default::default() }) as Box<dyn Any + Send + Sync> })));
     println!("{}", format!("{}", format!("{}", ({
         let val = v.clone();
         let __stringer: Result<fmt_Stringer, String> = {
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
         } else {
             Err("interface conversion: interface is nil, not fmt.Stringer".to_string())
         }
@@ -417,7 +418,7 @@ fn main() {
         let __stringer: Result<fmt_Stringer, String> = {
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { Ok(typed_val.clone()) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Celsius>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { Ok(fmt_Stringer::__go_from_display(typed_val.clone())) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { Ok(fmt_Stringer::__go_from_display_cell(typed_val.clone())) } else { Err(format!("interface conversion: {} is not fmt.Stringer: missing method String", __go_type_name(&**any_val))) }
         } else {
             Err("interface conversion: interface is nil, not fmt.Stringer".to_string())
         }
@@ -425,33 +426,33 @@ fn main() {
         match __stringer { Ok(__s) => __s, Err(__message) => panic!("{}", __message) }
     })).__go_value); __type_name });
     let (_, mut ok) = ({
-        let val = Arc::new(Mutex::new(Some({ go_register_any_runtime_type::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>("model.Label", |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label { text: Arc::new(Mutex::new(Some("x".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync> }))).clone();
+        let val = Arc::new(GoCell::new(Some({ go_register_any_runtime_type::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>("model.Label", |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label { text: Arc::new(GoCell::new(Some("x".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync> }))).clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Arc::new(Mutex::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Arc::new(Mutex::new(None::<fmt_Stringer>)), false) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Arc::new(GoCell::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Celsius>>>>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Arc::new(GoCell::new(None::<fmt_Stringer>)), false) }
         } else {
-            (Arc::new(Mutex::new(None::<fmt_Stringer>)), false)
+            (Arc::new(GoCell::new(None::<fmt_Stringer>)), false)
         }
     });
-    let mut w: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some({ go_register_any_runtime_type::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>("model.Label", |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label { text: Arc::new(Mutex::new(Some("y".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync> })));
+    let mut w: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some({ go_register_any_runtime_type::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>("model.Label", |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label { text: Arc::new(GoCell::new(Some("y".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync> })));
     let (mut st, mut ok2) = ({
         let val = w.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Arc::new(Mutex::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Arc::new(Mutex::new(None::<fmt_Stringer>)), false) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Arc::new(GoCell::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Celsius>>>>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Arc::new(GoCell::new(None::<fmt_Stringer>)), false) }
         } else {
-            (Arc::new(Mutex::new(None::<fmt_Stringer>)), false)
+            (Arc::new(GoCell::new(None::<fmt_Stringer>)), false)
         }
     });
     println!("{} {} {}", format!("{}", ok), format!("{}", ok2), format!("{}", match st.lock().unwrap().as_ref() { Some(__iface) => format!("{}", __iface), None => "<nil>".to_string() }));
     let mut wg = WaitGroup::new();
-    let mut labels = Arc::new(Mutex::new(Some(vec!["".to_string(); (2) as usize])));
-    for (i, v) in vec![{ go_register_any_runtime_type::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>("model.Label", |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label { text: Arc::new(Mutex::new(Some("a".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync> }, { go_register_any_runtime_type::<Celsius>("main.Celsius", |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<Celsius>().expect("registered interface equality type mismatch"); __right.downcast_ref::<Celsius>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(Celsius { deg: Arc::new(Mutex::new(Some(4))), ..Default::default() }) as Box<dyn Any + Send + Sync> }].iter().enumerate() {
+    let mut labels = Arc::new(GoCell::new(Some(vec!["".to_string(); (2) as usize])));
+    for (i, v) in vec![{ go_register_any_runtime_type::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>("model.Label", |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().expect("registered interface equality type mismatch"); __right.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label { text: Arc::new(GoCell::new(Some("a".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync> }, { go_register_any_runtime_type::<Celsius>("main.Celsius", |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface formatter type mismatch"); format!("{}", __typed) }, |__value| { let __typed = __value.downcast_ref::<Celsius>().expect("registered interface clone type mismatch"); Box::new(__typed.__go_value_clone()) as Box<dyn Any + Send + Sync> }, None, Some(|__left, __right| { let __l = __left.downcast_ref::<Celsius>().expect("registered interface equality type mismatch"); __right.downcast_ref::<Celsius>().map_or(false, |__r| (&GoAnyEqProbe(__l, __r)).go_any_eq_probe()) })); Box::new(Celsius { deg: Arc::new(GoCell::new(Some(4))), ..Default::default() }) as Box<dyn Any + Send + Sync> }].iter().enumerate() {
         wg.add(1);
-        let labels_thread = labels.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(Mutex::new(Some(i as i64))); let __go_arg_1 = Arc::new(Mutex::new(Some(go_any_clone(v.as_ref())))); std::thread::spawn(move || {
+        let labels_thread = labels.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); let __go_arg_1 = Arc::new(GoCell::new(Some(go_any_clone(v.as_ref())))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let mut __closure = move |i: Arc<Mutex<Option<i64>>>, v: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>| {
+        let mut __closure = move |i: Arc<GoCell<Option<i64>>>, v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>| {
             let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
@@ -462,9 +463,9 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         let val = v.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Arc::new(Mutex::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Celsius>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { (Arc::new(Mutex::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Arc::new(Mutex::new(None::<fmt_Stringer>)), false) }
+            if let Some(typed_val) = any_val.downcast_ref::<fmt_Stringer>() { (Arc::new(GoCell::new(Some(typed_val.clone()))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Celsius>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Celsius>>>>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display(typed_val.clone())))), true) } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<example_com_fmt_stringer_imported_types_goroutines_model::r#mod::Label>>>>() { (Arc::new(GoCell::new(Some(fmt_Stringer::__go_from_display_cell(typed_val.clone())))), true) } else { (Arc::new(GoCell::new(None::<fmt_Stringer>)), false) }
         } else {
-            (Arc::new(Mutex::new(None::<fmt_Stringer>)), false)
+            (Arc::new(GoCell::new(None::<fmt_Stringer>)), false)
         }
     });;
         if ok {

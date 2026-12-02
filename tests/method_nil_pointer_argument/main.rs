@@ -796,5 +796,5 @@ impl receiver {
 fn main() {
     go_install_panic_exit();
     let mut r: Rc<RefCell<Option<receiver>>> = Rc::new(RefCell::new(Some(Default::default())));
-    println!("{}", format!("{}", (*r.borrow().as_ref().unwrap()).is_nil(Rc::new(RefCell::new(None)))));
+    println!("{}", format!("{}", { let __recv = r.clone(); let __recv_ptr: *const receiver = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const receiver }; let __result = unsafe { &*__recv_ptr }.is_nil(Rc::new(RefCell::new(None))); __result }));
 }

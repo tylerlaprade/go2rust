@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -16,7 +16,7 @@ macro_rules! print {
         std::io::Write::flush(&mut std::io::stdout()).ok();
     }};
 }
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -38,9 +38,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -143,7 +143,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -314,7 +314,7 @@ mod __go_runtime_format {
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
     #[allow(unused_imports)]
-    use super::{GoSlice, Vec};
+    use super::{GoSlice, Vec, GoCell};
 
 // A verb with its flags, as fmt reads it from a format.
 #[derive(Default, Clone, Copy)]
@@ -725,7 +725,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     if let Some(v) = value.downcast_ref::<&str>() {
         return go_format_string(&basic, string_verb, v);
     }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>() {
         let guard = v.lock().unwrap();
         let bytes: &[u8] = guard.as_deref().unwrap_or(&[]);
         if let Some(text) = go_format_bytes(spec, verb, bytes) {
@@ -746,7 +746,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     let plain_v = verb == 'v' && spec.width.is_none() && spec.precision.is_none() && !spec.plus && !spec.sharp && !spec.space;
     macro_rules! basic_slice {
         ($($t:ty),*) => {
-            $(if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<$t>>>>>() {
+            $(if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<$t>>>>>() {
                 if !plain_v && !sharp_v {
                     let guard = v.lock().unwrap();
                     let items: Vec<String> = guard.as_ref().map(|values| values.iter().map(|item| {
@@ -848,7 +848,7 @@ fn go_format_is_basic(value: &(dyn Any + Send + Sync)) -> bool {
     macro_rules! is_one_of {
         ($($t:ty),*) => { false $(|| value.is::<$t>())* };
     }
-    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<Mutex<Option<Vec<u8>>>>)
+    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<GoCell<Option<Vec<u8>>>>)
 }
 
 // A nil interface value: the nil literal, or a nil interface value boxed as
@@ -992,17 +992,17 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     println!("{}", format!("{}", "=== Basic string operations ===".to_string()));
-    let mut str = Arc::new(Mutex::new(Some("Hello, World!".to_string())));
+    let mut str = Arc::new(GoCell::new(Some("Hello, World!".to_string())));
     print!("Original string: {}\n", { let __v = (*str.lock().unwrap().as_ref().unwrap()).clone(); __v });
     print!("Length: {}\n", ({ let __len = (*str.lock().unwrap().as_ref().unwrap()).len(); __len }));
     print!("First character: {}\n", char::from_u32(({ let __s = &((*str.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[(0) as usize] }) as i64 as u32).unwrap_or('\u{FFFD}'));
     print!("Last character: {}\n", char::from_u32(({ let __s = &((*str.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[({ let __tmp_x = (({ let __len = (*str.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); let __tmp_y = 1; __tmp_x - __tmp_y }) as usize] }) as i64 as u32).unwrap_or('\u{FFFD}'));
-    print!("Substring [0:5]: {}\n", (*Arc::new(Mutex::new(Some({ let __s = &((*str.lock().unwrap().as_ref().unwrap()).clone()); let __low = (0) as usize; let __high = (5) as usize; __s[__low..__high].to_string() }))).lock().unwrap().as_ref().unwrap()));
-    print!("Substring [7:]: {}\n", (*Arc::new(Mutex::new(Some({ let __s = &((*str.lock().unwrap().as_ref().unwrap()).clone()); let __low = (7) as usize; __s[__low..].to_string() }))).lock().unwrap().as_ref().unwrap()));
+    print!("Substring [0:5]: {}\n", (*Arc::new(GoCell::new(Some({ let __s = &((*str.lock().unwrap().as_ref().unwrap()).clone()); let __low = (0) as usize; let __high = (5) as usize; __s[__low..__high].to_string() }))).lock().unwrap().as_ref().unwrap()));
+    print!("Substring [7:]: {}\n", (*Arc::new(GoCell::new(Some({ let __s = &((*str.lock().unwrap().as_ref().unwrap()).clone()); let __low = (7) as usize; __s[__low..].to_string() }))).lock().unwrap().as_ref().unwrap()));
     println!("{}", format!("{}", "\n=== String concatenation ===".to_string()));
-    let mut first = Arc::new(Mutex::new(Some("Hello".to_string())));
-    let mut second = Arc::new(Mutex::new(Some("World".to_string())));
-    let mut combined = Arc::new(Mutex::new(Some({
+    let mut first = Arc::new(GoCell::new(Some("Hello".to_string())));
+    let mut second = Arc::new(GoCell::new(Some("World".to_string())));
+    let mut combined = Arc::new(GoCell::new(Some({
         let mut __s = String::new();
         __s.push_str(&format!("{}", { let __v = (*first.lock().unwrap().as_ref().unwrap()).clone(); __v }));
         __s.push_str(&format!("{}", ", ".to_string()));
@@ -1012,98 +1012,98 @@ fn main() {
     })));
     print!("Concatenated: {}\n", { let __v = (*combined.lock().unwrap().as_ref().unwrap()).clone(); __v });
     println!("{}", format!("{}", "\n=== strings package functions ===".to_string()));
-    let mut text = Arc::new(Mutex::new(Some("  Go is awesome for systems programming  ".to_string())));
+    let mut text = Arc::new(GoCell::new(Some("  Go is awesome for systems programming  ".to_string())));
     print!("Original: '{}'\n", { let __v = (*text.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    let mut trimmed = strings::trim_space(Arc::new(Mutex::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+    let mut trimmed = strings::trim_space(Arc::new(GoCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
     print!("Trimmed: '{}'\n", { let __v = (*trimmed.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    print!("Upper: {}\n", (*strings::to_upper(Arc::new(Mutex::new(Some({ let __arg_holder = trimmed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()));
-    print!("Lower: {}\n", (*strings::to_lower(Arc::new(Mutex::new(Some({ let __arg_holder = trimmed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()));
-    print!("Title: {}\n", (*strings::title(Arc::new(Mutex::new(Some({ let __arg_holder = trimmed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()));
+    print!("Upper: {}\n", (*strings::to_upper(Arc::new(GoCell::new(Some({ let __arg_holder = trimmed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()));
+    print!("Lower: {}\n", (*strings::to_lower(Arc::new(GoCell::new(Some({ let __arg_holder = trimmed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()));
+    print!("Title: {}\n", (*strings::title(Arc::new(GoCell::new(Some({ let __arg_holder = trimmed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()));
     println!("{}", format!("{}", "\n=== String searching ===".to_string()));
-    let mut searchText = Arc::new(Mutex::new(Some("The quick brown fox jumps over the lazy dog".to_string())));
+    let mut searchText = Arc::new(GoCell::new(Some("The quick brown fox jumps over the lazy dog".to_string())));
     print!("Text: {}\n", { let __v = (*searchText.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    print!("Contains 'fox': {}\n", strings::contains(Arc::new(Mutex::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("fox".to_string())))));
-    print!("Contains 'cat': {}\n", strings::contains(Arc::new(Mutex::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("cat".to_string())))));
-    print!("Index of 'fox': {}\n", strings::index(Arc::new(Mutex::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("fox".to_string())))));
-    print!("Index of 'cat': {}\n", strings::index(Arc::new(Mutex::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("cat".to_string())))));
-    print!("IndexAny of vowels: {}\n", strings::index_any(Arc::new(Mutex::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("aeiou".to_string())))));
-    print!("Last index of 'the': {}\n", strings::last_index(Arc::new(Mutex::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("the".to_string())))));
-    print!("Count of 'the': {}\n", strings::count(Arc::new(Mutex::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("the".to_string())))));
+    print!("Contains 'fox': {}\n", strings::contains(Arc::new(GoCell::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("fox".to_string())))));
+    print!("Contains 'cat': {}\n", strings::contains(Arc::new(GoCell::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("cat".to_string())))));
+    print!("Index of 'fox': {}\n", strings::index(Arc::new(GoCell::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("fox".to_string())))));
+    print!("Index of 'cat': {}\n", strings::index(Arc::new(GoCell::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("cat".to_string())))));
+    print!("IndexAny of vowels: {}\n", strings::index_any(Arc::new(GoCell::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("aeiou".to_string())))));
+    print!("Last index of 'the': {}\n", strings::last_index(Arc::new(GoCell::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("the".to_string())))));
+    print!("Count of 'the': {}\n", strings::count(Arc::new(GoCell::new(Some({ let __arg_holder = searchText.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("the".to_string())))));
     println!("{}", format!("{}", "\n=== Prefixes and suffixes ===".to_string()));
-    let mut filename = Arc::new(Mutex::new(Some("document.txt".to_string())));
+    let mut filename = Arc::new(GoCell::new(Some("document.txt".to_string())));
     print!("Filename: {}\n", { let __v = (*filename.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    print!("Has .txt suffix: {}\n", strings::has_suffix(Arc::new(Mutex::new(Some({ let __arg_holder = filename.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some(".txt".to_string())))));
-    print!("Has .pdf suffix: {}\n", strings::has_suffix(Arc::new(Mutex::new(Some({ let __arg_holder = filename.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some(".pdf".to_string())))));
-    print!("Has 'doc' prefix: {}\n", strings::has_prefix(Arc::new(Mutex::new(Some({ let __arg_holder = filename.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("doc".to_string())))));
+    print!("Has .txt suffix: {}\n", strings::has_suffix(Arc::new(GoCell::new(Some({ let __arg_holder = filename.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(".txt".to_string())))));
+    print!("Has .pdf suffix: {}\n", strings::has_suffix(Arc::new(GoCell::new(Some({ let __arg_holder = filename.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(".pdf".to_string())))));
+    print!("Has 'doc' prefix: {}\n", strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_holder = filename.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("doc".to_string())))));
     println!("{}", format!("{}", "\n=== Splitting and joining ===".to_string()));
-    let mut csv = Arc::new(Mutex::new(Some("apple,banana,cherry,date".to_string())));
+    let mut csv = Arc::new(GoCell::new(Some("apple,banana,cherry,date".to_string())));
     print!("CSV: {}\n", { let __v = (*csv.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    let mut fruits = strings::split(Arc::new(Mutex::new(Some({ let __arg_holder = csv.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some(",".to_string()))));
-    let mut fruits = { let __slice_header = GoSliceHeader::go_slice_header(&fruits); Arc::new(Mutex::new(__slice_header)) };
+    let mut fruits = strings::split(Arc::new(GoCell::new(Some({ let __arg_holder = csv.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(",".to_string()))));
+    let mut fruits = { let __slice_header = GoSliceHeader::go_slice_header(&fruits); Arc::new(GoCell::new(__slice_header)) };
     print!("Split result: {}\n", format_slice(&fruits));
-    let mut rejoined = strings::join(fruits.clone(), Arc::new(Mutex::new(Some(" | ".to_string()))));
+    let mut rejoined = strings::join(fruits.clone(), Arc::new(GoCell::new(Some(" | ".to_string()))));
     print!("Rejoined: {}\n", { let __v = (*rejoined.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    let (mut before, mut after, mut found) = strings::cut(Arc::new(Mutex::new(Some({ let __arg_holder = csv.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some(",".to_string()))));
+    let (mut before, mut after, mut found) = strings::cut(Arc::new(GoCell::new(Some({ let __arg_holder = csv.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(",".to_string()))));
     print!("Cut first comma: {} | {} | {}\n", format!("{}", { let __v = (*before.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*after.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", found));
-    { let (__tmp_0, __tmp_1, __tmp_2) = strings::cut(Arc::new(Mutex::new(Some({ let __arg_holder = csv.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some(";".to_string())))); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *before.lock().unwrap() = __moved_tmp_0; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *after.lock().unwrap() = __moved_tmp_1; found = __tmp_2; };
+    { let (__tmp_0, __tmp_1, __tmp_2) = strings::cut(Arc::new(GoCell::new(Some({ let __arg_holder = csv.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(";".to_string())))); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *before.lock().unwrap() = __moved_tmp_0; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *after.lock().unwrap() = __moved_tmp_1; found = __tmp_2; };
     print!("Cut semicolon: {} | {} | {}\n", format!("{}", { let __v = (*before.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*after.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", found));
-    let mut sentence = Arc::new(Mutex::new(Some("The quick brown fox".to_string())));
-    let mut words = strings::fields(Arc::new(Mutex::new(Some({ let __arg_holder = sentence.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
-    let mut words = { let __slice_header = GoSliceHeader::go_slice_header(&words); Arc::new(Mutex::new(__slice_header)) };
+    let mut sentence = Arc::new(GoCell::new(Some("The quick brown fox".to_string())));
+    let mut words = strings::fields(Arc::new(GoCell::new(Some({ let __arg_holder = sentence.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+    let mut words = { let __slice_header = GoSliceHeader::go_slice_header(&words); Arc::new(GoCell::new(__slice_header)) };
     print!("Words: {}\n", format_slice(&words));
     println!("{}", format!("{}", "\n=== String replacement ===".to_string()));
-    let mut original = Arc::new(Mutex::new(Some("I like cats and cats like me".to_string())));
+    let mut original = Arc::new(GoCell::new(Some("I like cats and cats like me".to_string())));
     print!("Original: {}\n", { let __v = (*original.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    let mut replaced = strings::replace(Arc::new(Mutex::new(Some({ let __arg_holder = original.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("cats".to_string()))), Arc::new(Mutex::new(Some("dogs".to_string()))), Arc::new(Mutex::new(Some(1))));
+    let mut replaced = strings::replace(Arc::new(GoCell::new(Some({ let __arg_holder = original.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("cats".to_string()))), Arc::new(GoCell::new(Some("dogs".to_string()))), Arc::new(GoCell::new(Some(1))));
     print!("Replace first 'cats': {}\n", { let __v = (*replaced.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    let mut replacedAll = strings::replace_all(Arc::new(Mutex::new(Some({ let __arg_holder = original.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("cats".to_string()))), Arc::new(Mutex::new(Some("dogs".to_string()))));
+    let mut replacedAll = strings::replace_all(Arc::new(GoCell::new(Some({ let __arg_holder = original.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("cats".to_string()))), Arc::new(GoCell::new(Some("dogs".to_string()))));
     print!("Replace all 'cats': {}\n", { let __v = (*replacedAll.lock().unwrap().as_ref().unwrap()).clone(); __v });
     println!("{}", format!("{}", "\n=== String repetition ===".to_string()));
-    let mut pattern = Arc::new(Mutex::new(Some("Go! ".to_string())));
-    let mut repeated = strings::repeat(Arc::new(Mutex::new(Some({ let __arg_holder = pattern.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some(3))));
+    let mut pattern = Arc::new(GoCell::new(Some("Go! ".to_string())));
+    let mut repeated = strings::repeat(Arc::new(GoCell::new(Some({ let __arg_holder = pattern.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(3))));
     print!("Repeated: {}\n", { let __v = (*repeated.lock().unwrap().as_ref().unwrap()).clone(); __v });
     println!("{}", format!("{}", "\n=== String comparison ===".to_string()));
-    let mut str1 = Arc::new(Mutex::new(Some("apple".to_string())));
-    let mut str2 = Arc::new(Mutex::new(Some("banana".to_string())));
-    let mut str3 = Arc::new(Mutex::new(Some("apple".to_string())));
+    let mut str1 = Arc::new(GoCell::new(Some("apple".to_string())));
+    let mut str2 = Arc::new(GoCell::new(Some("banana".to_string())));
+    let mut str3 = Arc::new(GoCell::new(Some("apple".to_string())));
     print!("'{}' == '{}': {}\n", format!("{}", { let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*str2.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __tmp_x = ({ let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = ({ let __v = (*str2.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x == __tmp_y }));
     print!("'{}' == '{}': {}\n", format!("{}", { let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*str3.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __tmp_x = ({ let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = ({ let __v = (*str3.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x == __tmp_y }));
     print!("'{}' < '{}': {}\n", format!("{}", { let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*str2.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __tmp_x = ({ let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = ({ let __v = (*str2.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x < __tmp_y }));
-    print!("Compare('{}', '{}'): {}\n", format!("{}", { let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*str2.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", strings::compare(Arc::new(Mutex::new(Some({ let __arg_holder = str1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some({ let __arg_holder = str2.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))))));
-    print!("Compare('{}', '{}'): {}\n", format!("{}", { let __v = (*str2.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", strings::compare(Arc::new(Mutex::new(Some({ let __arg_holder = str2.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some({ let __arg_holder = str1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))))));
-    print!("Compare('{}', '{}'): {}\n", format!("{}", { let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*str3.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", strings::compare(Arc::new(Mutex::new(Some({ let __arg_holder = str1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some({ let __arg_holder = str3.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))))));
-    print!("EqualFold('Apple', 'APPLE'): {}\n", strings::equal_fold(Arc::new(Mutex::new(Some("Apple".to_string()))), Arc::new(Mutex::new(Some("APPLE".to_string())))));
+    print!("Compare('{}', '{}'): {}\n", format!("{}", { let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*str2.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", strings::compare(Arc::new(GoCell::new(Some({ let __arg_holder = str1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = str2.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))))));
+    print!("Compare('{}', '{}'): {}\n", format!("{}", { let __v = (*str2.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", strings::compare(Arc::new(GoCell::new(Some({ let __arg_holder = str2.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = str1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))))));
+    print!("Compare('{}', '{}'): {}\n", format!("{}", { let __v = (*str1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*str3.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", strings::compare(Arc::new(GoCell::new(Some({ let __arg_holder = str1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = str3.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))))));
+    print!("EqualFold('Apple', 'APPLE'): {}\n", strings::equal_fold(Arc::new(GoCell::new(Some("Apple".to_string()))), Arc::new(GoCell::new(Some("APPLE".to_string())))));
     println!("{}", format!("{}", "\n=== String building ===".to_string()));
-    let mut builder: Arc<Mutex<Option<strings::builder::Builder>>> = Arc::new(Mutex::new(Some(Default::default())));
-    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("Building ".to_string())))); __result };
-    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("a ".to_string())))); __result };
-    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("string ".to_string())))); __result };
-    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("efficiently".to_string())))); __result };
-    let mut built = (*builder.lock().unwrap().as_ref().unwrap()).string();
+    let mut builder: Arc<GoCell<Option<strings::builder::Builder>>> = Arc::new(GoCell::new(Some(Default::default())));
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("Building ".to_string())))); __result };
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("a ".to_string())))); __result };
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("string ".to_string())))); __result };
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("efficiently".to_string())))); __result };
+    let mut built = { let __recv = builder.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result };
     print!("Built string: {}\n", { let __v = (*built.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    print!("Builder length: {}\n", (*builder.lock().unwrap().as_ref().unwrap()).len());
+    print!("Builder length: {}\n", { let __recv = builder.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.len(); __result });
     println!("{}", format!("{}", "\n=== Unicode and runes ===".to_string()));
-    let mut unicode = Arc::new(Mutex::new(Some("Hello, \u{4e16}\u{754c}! \u{1f30d}".to_string())));
+    let mut unicode = Arc::new(GoCell::new(Some("Hello, \u{4e16}\u{754c}! \u{1f30d}".to_string())));
     print!("Unicode string: {}\n", { let __v = (*unicode.lock().unwrap().as_ref().unwrap()).clone(); __v });
     print!("Byte length: {}\n", ({ let __len = (*unicode.lock().unwrap().as_ref().unwrap()).len(); __len }));
-    let mut runeCount = Arc::new(Mutex::new(Some(0i64)));
+    let mut runeCount = Arc::new(GoCell::new(Some(0i64)));
     for (_, r) in { let __range_string = (*unicode.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         { let mut guard = runeCount.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         print!("Rune: {} (U+{})\n", format!("{}", r), format!("{}", format!("{:04X}", r as u32)));
     }
     print!("Rune count: {}\n", { let __v = (*runeCount.lock().unwrap().as_ref().unwrap()).clone(); __v });
     println!("{}", format!("{}", "\n=== String trimming variations ===".to_string()));
-    let mut messy = Arc::new(Mutex::new(Some("!!!Hello World!!!".to_string())));
+    let mut messy = Arc::new(GoCell::new(Some("!!!Hello World!!!".to_string())));
     print!("Original: {}\n", { let __v = (*messy.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    print!("TrimLeft '!': {}\n", (*strings::trim_left(Arc::new(Mutex::new(Some({ let __arg_holder = messy.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("!".to_string())))).lock().unwrap().as_ref().unwrap()));
-    print!("TrimRight '!': {}\n", (*strings::trim_right(Arc::new(Mutex::new(Some({ let __arg_holder = messy.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("!".to_string())))).lock().unwrap().as_ref().unwrap()));
-    print!("Trim '!': {}\n", (*strings::trim(Arc::new(Mutex::new(Some({ let __arg_holder = messy.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some("!".to_string())))).lock().unwrap().as_ref().unwrap()));
+    print!("TrimLeft '!': {}\n", (*strings::trim_left(Arc::new(GoCell::new(Some({ let __arg_holder = messy.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("!".to_string())))).lock().unwrap().as_ref().unwrap()));
+    print!("TrimRight '!': {}\n", (*strings::trim_right(Arc::new(GoCell::new(Some({ let __arg_holder = messy.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("!".to_string())))).lock().unwrap().as_ref().unwrap()));
+    print!("Trim '!': {}\n", (*strings::trim(Arc::new(GoCell::new(Some({ let __arg_holder = messy.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("!".to_string())))).lock().unwrap().as_ref().unwrap()));
     println!("{}", format!("{}", "\n=== String formatting ===".to_string()));
-    let mut name = Arc::new(Mutex::new(Some("Alice".to_string())));
-    let mut age = Arc::new(Mutex::new(Some(30i64)));
-    let mut height = Arc::new(Mutex::new(Some(5.6)));
+    let mut name = Arc::new(GoCell::new(Some("Alice".to_string())));
+    let mut age = Arc::new(GoCell::new(Some(30i64)));
+    let mut height = Arc::new(GoCell::new(Some(5.6)));
     print!("Name: {}, Age: {}, Height: {}\n", format!("{}", { let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*age.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{:.1}", { let __v = (*height.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    print!("{}", go_sprintf(&"Quoted string: %q\n".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "Quoted string: %q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     print!("String with width: '{:>10}'\n", { let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v });
     print!("Left-aligned: '{:<10}'\n", { let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v });
 }

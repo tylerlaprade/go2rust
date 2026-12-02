@@ -470,11 +470,11 @@ func (check *Checker) run(pos Pos) {
 	// atPos stores Pos's number, which the conversion reads out of the
 	// captured Pos.
 	if strings.Contains(body, "atPos(Rc::new(RefCell::new(Some((*(*pos.borrow()") ||
-		strings.Contains(body, "atPos(Arc::new(Mutex::new(Some((*(*pos.lock()") {
+		strings.Contains(body, "atPos(Arc::new(GoCell::new(Some((*(*pos.lock()") {
 		t.Fatalf("named integer conversion inside moved closure should not read the outer capture:\n%s", rust)
 	}
 	if !strings.Contains(body, "atPos(Rc::new(RefCell::new(Some((*(*pos_closure_clone_closure_clone.borrow()") &&
-		!strings.Contains(body, "atPos(Arc::new(Mutex::new(Some((*(*pos_closure_clone_closure_clone.lock()") {
+		!strings.Contains(body, "atPos(Arc::new(GoCell::new(Some((*(*pos_closure_clone_closure_clone.lock()") {
 		t.Fatalf("named integer conversion inside moved closure should read the inner capture clone:\n%s", rust)
 	}
 }
@@ -787,11 +787,11 @@ func expand(dst []int, pcBuf []int) int {
 		t.Fatalf("same var-block captures must not be cloned before earlier declarations:\n%s", rust)
 	}
 	if strings.Contains(rust, "let mut add = Rc::new(RefCell::new(Some(Rc::new(RefCell::new(Some({") ||
-		strings.Contains(rust, "let mut add = Arc::new(Mutex::new(Some(Arc::new(Mutex::new(Some({") {
+		strings.Contains(rust, "let mut add = Arc::new(GoCell::new(Some(Arc::new(GoCell::new(Some({") {
 		t.Fatalf("inferred var-block function literal should not be wrapped around an existing closure handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut add = Rc::new(RefCell::new(Some({ let mut n_closure_clone") &&
-		!strings.Contains(rust, "let mut add = Arc::new(Mutex::new(Some({ let mut n_closure_clone") {
+		!strings.Contains(rust, "let mut add = Arc::new(GoCell::new(Some({ let mut n_closure_clone") {
 		t.Fatalf("inferred var-block function literal should store the closure handle directly:\n%s", rust)
 	}
 }

@@ -1013,7 +1013,7 @@ func render(m float64, e int) string {
 	if strings.Contains(rust, `format!("%.6g`) || strings.Contains(rust, `format!("{:.6}e{:+}"`) {
 		t.Fatalf("fmt.Sprintf should not turn %%g with a precision into a Rust format:\n%s", rust)
 	}
-	for _, want := range []string{`go_sprintf(&"%.6ge%+d".to_string(),`, `go_sprintf(&"%g".to_string(),`} {
+	for _, want := range []string{`let __go_format = "%.6ge%+d".to_string(); go_sprintf(&__go_format, `, `let __go_format = "%g".to_string(); go_sprintf(&__go_format, `} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("expected %q:\n%s", want, rust)
 		}
@@ -1265,7 +1265,7 @@ func forceConcurrent(ch chan bool) {
 }
 `)
 
-	if strings.Contains(rust, `format!("{}", Arc::new(Mutex::new(Some(n.clone()))))`) ||
+	if strings.Contains(rust, `format!("{}", Arc::new(GoCell::new(Some(n.clone()))))`) ||
 		strings.Contains(rust, `format!("{}", Rc::new(RefCell::new(Some(n.clone()))))`) {
 		t.Fatalf("printing address of pointer variable should not format a freshly wrapped pointer slot:\n%s", rust)
 	}
@@ -1987,7 +1987,7 @@ func main() {
 	fmt.Println(<-errc)
 }
 `)
-	if !strings.Contains(rust, "errc.send(None);") {
+	if !strings.Contains(rust, "let __send_chan = &errc; let __send_value = None; __send_chan.send(__send_value);") {
 		t.Fatalf("nil should go on the channel as None:\n%s", rust)
 	}
 	if strings.Contains(rust, "unwrap_or_default().borrow()") || !strings.Contains(rust, ".unwrap_or_default()).as_ref() { Some(__value) => format!(\"{}\", __value), None => \"<nil>\".to_string() }") {

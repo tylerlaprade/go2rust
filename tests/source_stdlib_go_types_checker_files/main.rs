@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -121,19 +121,19 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 // The pointer's cell, and whether it was a nil pointer, a cell that held
 // nothing, when the key was made: every nil pointer is one key (#441).
-pub struct GoLocalPtrKey<T>(pub Arc<Mutex<Option<T>>>, bool);
+pub struct GoLocalPtrKey<T>(pub Arc<GoCell<Option<T>>>, bool);
 
 impl<T> Clone for GoLocalPtrKey<T> {
     fn clone(&self) -> Self { GoLocalPtrKey(self.0.clone(), self.1) }
 }
 
 impl<T> GoLocalPtrKey<T> {
-    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); GoLocalPtrKey(value, __nil) }
+    pub fn new(value: Arc<GoCell<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); GoLocalPtrKey(value, __nil) }
     // A pointer to a variable whose zero value is a cell that holds
     // nothing (a nil slice, map, interface or func) isn't nil when the
     // variable is: its key keeps the cell's identity.
-    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { GoLocalPtrKey(value, false) }
-    pub fn value(&self) -> Arc<Mutex<Option<T>>> { self.0.clone() }
+    pub fn of_cell(value: Arc<GoCell<Option<T>>>) -> Self { GoLocalPtrKey(value, false) }
+    pub fn value(&self) -> Arc<GoCell<Option<T>>> { self.0.clone() }
     fn addr(&self) -> usize { if self.1 { 0 } else { Arc::as_ptr(&self.0) as usize } }
 }
 
@@ -194,15 +194,15 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let mut fset = go_token::new_file_set();
-    let mut name = go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string()))));
-    let mut file = Arc::new(Mutex::new(Some(go_ast::r#mod::File {
-        name: go_ast::new_ident(Arc::new(Mutex::new(Some("main".to_string())))).clone(),
-        decls: Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::GenDeclPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::GenDecl { tok: Arc::new(Mutex::new(Some(go_token::r#mod::Token(Arc::new(Mutex::new(Some(go_token::V_A_R as i64))))))), specs: Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::ValueSpecPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::ValueSpec { names: Arc::new(Mutex::new(Some(vec![name.clone()]))), r#type: Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("int".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Spec + Send + Sync>)))]))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Decl + Send + Sync>)))]))),
+    let mut name = go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string()))));
+    let mut file = Arc::new(GoCell::new(Some(go_ast::r#mod::File {
+        name: go_ast::new_ident(Arc::new(GoCell::new(Some("main".to_string())))).clone(),
+        decls: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::GenDeclPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::GenDecl { tok: Arc::new(GoCell::new(Some(go_token::r#mod::Token(Arc::new(GoCell::new(Some(go_token::V_A_R as i64))))))), specs: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::ValueSpecPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::ValueSpec { names: Arc::new(GoCell::new(Some(vec![name.clone()]))), r#type: Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("int".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Spec + Send + Sync>)))]))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Decl + Send + Sync>)))]))),
         ..Default::default()
     })));
-    let mut info = Arc::new(Mutex::new(Some(go_types::api::Info { defs: Arc::new(Mutex::new(Some(BTreeMap::<go_types::GoLocalPtrKey<go_ast::r#mod::Ident>, Arc<Mutex<Option<Box<dyn go_types::object::Object + Send + Sync>>>>>::from([])))), ..Default::default() })));
-    let mut pkg = go_types::new_package(Arc::new(Mutex::new(Some("example.com/main".to_string()))), Arc::new(Mutex::new(Some("main".to_string()))));
-    let mut checker = go_types::new_checker(Arc::new(Mutex::new(None)), fset.clone(), pkg.clone(), info.clone());
-    let mut err = { let __recv = checker.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.files(Arc::new(Mutex::new(Some(vec![file.clone()])))); __result };
+    let mut info = Arc::new(GoCell::new(Some(go_types::api::Info { defs: Arc::new(GoCell::new(Some(BTreeMap::<go_types::GoLocalPtrKey<go_ast::r#mod::Ident>, Arc<GoCell<Option<Box<dyn go_types::object::Object + Send + Sync>>>>>::from([])))), ..Default::default() })));
+    let mut pkg = go_types::new_package(Arc::new(GoCell::new(Some("example.com/main".to_string()))), Arc::new(GoCell::new(Some("main".to_string()))));
+    let mut checker = go_types::new_checker(Arc::new(GoCell::new(None)), fset.clone(), pkg.clone(), info.clone());
+    let mut err = { let __recv = checker.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.files(Arc::new(GoCell::new(Some(vec![file.clone()])))); __result };
     { let __go_print_arg_1 = { let __recv = pkg.clone(); let __recv_ptr: *const go_types::package::Package = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_types::package::Package }; let __result = unsafe { &*__recv_ptr }.name(); __result }; let __go_print_value = println!("{} {} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*{ let __map = { let __map_holder = (*info.lock().unwrap().as_ref().unwrap()).defs.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&go_types::GoLocalPtrKey::new(name.clone()))).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.lock().unwrap()).is_some(); __nil_result })); __go_print_value };
 }

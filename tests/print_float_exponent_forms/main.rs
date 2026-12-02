@@ -1862,7 +1862,7 @@ fn main() {
     let mut s = Rc::new(RefCell::new(Some(format!("{}{}{}", { let __text = go_float_string((1e10) as f64, false); __text }, format!("{}", " ".to_string()), { let __text = go_float_string((2.0) as f64, false); __text }))));
     println!("{} {}", format!("{}", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(format!("{}\n", { let __text = go_float_string((3e-9) as f64, false); __text })))).borrow().as_ref().unwrap())));
     print!("{}{}", { let __text = go_float_string((4e12) as f64, false); __text }, format!("{}", "\n".to_string()));
-    print!("{}", go_sprintf(&"%v %v %g\n".to_string(), &[Box::new(Rc::new(RefCell::new(Some(vec![1e10]))).clone()) as Box<dyn Any>, Box::new(Point { x: Rc::new(RefCell::new(Some(1e+09))), y: Rc::new(RefCell::new(Some(1.0))), name: Rc::new(RefCell::new(Some("q".to_string()))), z: Rc::new(RefCell::new(Some(0.0))), ..Default::default() }) as Box<dyn Any>, Box::new(1e10) as Box<dyn Any>], false));
+    print!("{}", { let __go_format_args = [Box::new(Rc::new(RefCell::new(Some(vec![1e10]))).clone()) as Box<dyn Any>, Box::new(Point { x: Rc::new(RefCell::new(Some(1e+09))), y: Rc::new(RefCell::new(Some(1.0))), name: Rc::new(RefCell::new(Some("q".to_string()))), z: Rc::new(RefCell::new(Some(0.0))), ..Default::default() }) as Box<dyn Any>, Box::new(1e10) as Box<dyn Any>]; let __go_format = "%v %v %g\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     let mut arr: Rc<RefCell<Option<[f32; 2]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| 0.0))));
     { let __idx = (0) as usize; let __rhs = 1e+08; (*arr.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{}", format!("{}", format_slice(&arr)));

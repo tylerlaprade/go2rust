@@ -4,7 +4,7 @@ use crate::{go_float_string};
 
 use crate::{types::{Counter, Point}};
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! vec {
@@ -18,7 +18,7 @@ impl crate::types::Counter {
         { let __target = self.value.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
 
-    pub fn add(&mut self, n: Arc<Mutex<Option<i64>>>) {
+    pub fn add(&mut self, n: Arc<GoCell<Option<i64>>>) {
         { let __target = self.value.clone(); let __rhs = (*n.lock().unwrap().as_ref().unwrap()); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
 
@@ -29,13 +29,13 @@ impl crate::types::Counter {
 
 impl crate::types::Point {
     /// Methods for Point type
-    pub fn distance(&self, other: Arc<Mutex<Option<Point>>>) -> f64 {
-        let mut dx = Arc::new(Mutex::new(Some({ let __tmp_x = (*self.x.lock().unwrap().as_ref().unwrap()); let __tmp_y = (*{ let __field = (*other.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap()); __tmp_x - __tmp_y })));
-        let mut dy = Arc::new(Mutex::new(Some({ let __tmp_x = (*self.y.lock().unwrap().as_ref().unwrap()); let __tmp_y = (*{ let __field = (*other.lock().unwrap().as_ref().unwrap()).y.clone(); __field }.lock().unwrap().as_ref().unwrap()); __tmp_x - __tmp_y })));
-        return math::sqrt(Arc::new(Mutex::new(Some({ let __tmp_x = { let __bin_dx = ({ let __v = (*dx.lock().unwrap().as_ref().unwrap()).clone(); __v }); __bin_dx * __bin_dx }; let __tmp_y = { let __bin_dy = ({ let __v = (*dy.lock().unwrap().as_ref().unwrap()).clone(); __v }); __bin_dy * __bin_dy }; __tmp_x + __tmp_y }))));
+    pub fn distance(&self, other: Arc<GoCell<Option<Point>>>) -> f64 {
+        let mut dx = Arc::new(GoCell::new(Some({ let __tmp_x = (*self.x.lock().unwrap().as_ref().unwrap()); let __tmp_y = (*{ let __field = (*other.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap()); __tmp_x - __tmp_y })));
+        let mut dy = Arc::new(GoCell::new(Some({ let __tmp_x = (*self.y.lock().unwrap().as_ref().unwrap()); let __tmp_y = (*{ let __field = (*other.lock().unwrap().as_ref().unwrap()).y.clone(); __field }.lock().unwrap().as_ref().unwrap()); __tmp_x - __tmp_y })));
+        return math::sqrt(Arc::new(GoCell::new(Some({ let __tmp_x = { let __bin_dx = ({ let __v = (*dx.lock().unwrap().as_ref().unwrap()).clone(); __v }); __bin_dx * __bin_dx }; let __tmp_y = { let __bin_dy = ({ let __v = (*dy.lock().unwrap().as_ref().unwrap()).clone(); __v }); __bin_dy * __bin_dy }; __tmp_x + __tmp_y }))));
     }
 
-    pub fn r#move(&mut self, dx: Arc<Mutex<Option<f64>>>, dy: Arc<Mutex<Option<f64>>>) {
+    pub fn r#move(&mut self, dx: Arc<GoCell<Option<f64>>>, dy: Arc<GoCell<Option<f64>>>) {
         { let __target = self.x.clone(); let __rhs = (*dx.lock().unwrap().as_ref().unwrap()); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         { let __target = self.y.clone(); let __rhs = (*dy.lock().unwrap().as_ref().unwrap()); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }

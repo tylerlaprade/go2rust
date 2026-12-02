@@ -8,10 +8,10 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -33,9 +33,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -52,7 +52,7 @@ where
         "[]".to_string()
     }
 }
-fn format_nested_slice<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_nested_slice<T, C, Inner>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[Inner]>,
     Inner: AsRef<[T]>,
@@ -120,7 +120,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -251,33 +251,33 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut re = regexp::must_compile(Arc::new(Mutex::new(Some("(\\w+)@(\\w+)\\.com".to_string()))));
-    println!("{}", format!("{}", format_nested_slice(&{ let __recv = re.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_all_string_submatch(Arc::new(Mutex::new(Some("a@b.com, c@d.com".to_string()))), Arc::new(Mutex::new(Some(-1)))); __result })));
-    println!("{} {}", format!("{}", format_slice(&{ let __recv = re.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_string_index(Arc::new(Mutex::new(Some("x a@b.com".to_string())))); __result })), format!("{}", { let __recv = re.clone(); let __recv_ptr: *const regexp::r#mod::Regexp = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const regexp::r#mod::Regexp }; let __result = unsafe { &*__recv_ptr }.num_subexp(); __result }));
+    let mut re = regexp::must_compile(Arc::new(GoCell::new(Some("(\\w+)@(\\w+)\\.com".to_string()))));
+    println!("{}", format!("{}", format_nested_slice(&{ let __recv = re.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_all_string_submatch(Arc::new(GoCell::new(Some("a@b.com, c@d.com".to_string()))), Arc::new(GoCell::new(Some(-1)))); __result })));
+    println!("{} {}", format!("{}", format_slice(&{ let __recv = re.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_string_index(Arc::new(GoCell::new(Some("x a@b.com".to_string())))); __result })), format!("{}", { let __recv = re.clone(); let __recv_ptr: *const regexp::r#mod::Regexp = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const regexp::r#mod::Regexp }; let __result = unsafe { &*__recv_ptr }.num_subexp(); __result }));
     println!("{}", format!("{}", (*{ let __recv = re.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.replace_all_string_func(
-        Arc::new(Mutex::new(Some("a@b.com".to_string()))),
-        Arc::new(Mutex::new(Some(Arc::new(move |__arg0: Arc<Mutex<Option<String>>>| -> Arc<Mutex<Option<String>>> { strings::to_upper(__arg0) }) as Arc<dyn Fn(Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> + Send + Sync>))),
+        Arc::new(GoCell::new(Some("a@b.com".to_string()))),
+        Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<String>>>| -> Arc<GoCell<Option<String>>> { strings::to_upper(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>))),
     ); __result }.lock().unwrap().as_ref().unwrap())));
-    println!("{}", format!("{}", (*{ let __recv = re.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.replace_all_string(Arc::new(Mutex::new(Some("a@b.com".to_string()))), Arc::new(Mutex::new(Some("$2 at $1".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
-    let mut named = regexp::must_compile(Arc::new(Mutex::new(Some("(?P<year>\\d{4})-(?P<month>\\d{2})".to_string()))));
-    let mut m = { let __recv = named.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_string_submatch(Arc::new(Mutex::new(Some("on 2024-05".to_string())))); __result };
-    let mut m = { let __slice_header = GoSliceHeader::go_slice_header(&m); Arc::new(Mutex::new(__slice_header)) };
+    println!("{}", format!("{}", (*{ let __recv = re.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.replace_all_string(Arc::new(GoCell::new(Some("a@b.com".to_string()))), Arc::new(GoCell::new(Some("$2 at $1".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
+    let mut named = regexp::must_compile(Arc::new(GoCell::new(Some("(?P<year>\\d{4})-(?P<month>\\d{2})".to_string()))));
+    let mut m = { let __recv = named.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_string_submatch(Arc::new(GoCell::new(Some("on 2024-05".to_string())))); __result };
+    let mut m = { let __slice_header = GoSliceHeader::go_slice_header(&m); Arc::new(GoCell::new(__slice_header)) };
     { let __range_holder = { let __recv = named.clone(); let __recv_ptr: *const regexp::r#mod::Regexp = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const regexp::r#mod::Regexp }; let __result = unsafe { &*__recv_ptr }.subexp_names(); __result }.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, name) in __range_values.iter().enumerate() {
         if { let __tmp_x = (*name).clone(); let __tmp_y = "".to_string(); __tmp_x != __tmp_y } {
         println!("{} {}", format!("{}", name), format!("{}", { let __seq = { let __seq_holder = m.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }));
     }
     } }
-    println!("{}", format!("{}", format_slice(&{ let __recv = regexp::must_compile(Arc::new(Mutex::new(Some("\\s*,\\s*".to_string())))); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.split(Arc::new(Mutex::new(Some("a , b,c".to_string()))), Arc::new(Mutex::new(Some(-1)))); __result })));
-    println!("{} {}", format!("{}", (*regexp::quote_meta(Arc::new(Mutex::new(Some("1+1=2?".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = regexp::must_compile(Arc::new(Mutex::new(Some("^a.c$".to_string())))); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.match_string(Arc::new(Mutex::new(Some("abc".to_string())))); __result }));
-    let (_, mut err) = regexp::compile(Arc::new(Mutex::new(Some("a(b".to_string()))));
+    println!("{}", format!("{}", format_slice(&{ let __recv = regexp::must_compile(Arc::new(GoCell::new(Some("\\s*,\\s*".to_string())))); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.split(Arc::new(GoCell::new(Some("a , b,c".to_string()))), Arc::new(GoCell::new(Some(-1)))); __result })));
+    println!("{} {}", format!("{}", (*regexp::quote_meta(Arc::new(GoCell::new(Some("1+1=2?".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = regexp::must_compile(Arc::new(GoCell::new(Some("^a.c$".to_string())))); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.match_string(Arc::new(GoCell::new(Some("abc".to_string())))); __result }));
+    let (_, mut err) = regexp::compile(Arc::new(GoCell::new(Some("a(b".to_string()))));
     println!("{}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    let (mut ok, _) = regexp::match_string(Arc::new(Mutex::new(Some("^\\d+$".to_string()))), Arc::new(Mutex::new(Some("12345".to_string()))));
+    let (mut ok, _) = regexp::match_string(Arc::new(GoCell::new(Some("^\\d+$".to_string()))), Arc::new(GoCell::new(Some("12345".to_string()))));
     println!("{} {}", format!("{}", ok), format!("{}", (*{ let __recv = re.clone(); let __recv_ptr: *const regexp::r#mod::Regexp = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const regexp::r#mod::Regexp }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())));
     let mut done = GoChannel::<bool>::new();
     let done_thread = done.clone(); let re_thread = re.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        println!("{}", format!("{}", { let __recv = re_thread.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.match_string(Arc::new(Mutex::new(Some("z@y.com".to_string())))); __result }));;
-        done_thread.send(true);;;
+        println!("{}", format!("{}", { let __recv = re_thread.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.match_string(Arc::new(GoCell::new(Some("z@y.com".to_string())))); __result }));;
+        { let __send_chan = &done_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);

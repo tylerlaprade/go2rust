@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -142,6 +142,6 @@ fn main() {
 
     const mode: u64 = go_parser::ALL_ERRORS as u64 | go_parser::PARSE_COMMENTS as u64;
 
-    { let (__tmp_0, __tmp_1) = go_parser::parse_file(go_token::new_file_set(), Arc::new(Mutex::new(Some("x.go".to_string()))), Arc::new(Mutex::new(Some(Box::new(Arc::new(Mutex::new(Some(("package main".to_string()).as_bytes().to_go_slice()))).clone()) as Box<dyn Any + Send + Sync>))), Arc::new(Mutex::new(Some(go_parser::interface::Mode(Arc::new(Mutex::new(Some(mode as u64)))))))); };
+    { let (__tmp_0, __tmp_1) = go_parser::parse_file(go_token::new_file_set(), Arc::new(GoCell::new(Some("x.go".to_string()))), Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(("package main".to_string()).as_bytes().to_go_slice()))).clone()) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(Some(go_parser::interface::Mode(Arc::new(GoCell::new(Some(mode as u64)))))))); };
     println!("{}", format!("{}", "parsed".to_string()));
 }

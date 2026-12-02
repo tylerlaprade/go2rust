@@ -152,7 +152,7 @@ func main() {
 		"vec![Rc::new(RefCell::new(None)); (2) as usize]",
 		".inner.borrow_mut().as_mut().unwrap()).m = new_val; }",
 		// A channel of maps carries the map's handle (#346).
-		"ch.send(v.clone());",
+		"let __send_chan = &ch; let __send_value = v.clone(); __send_chan.send(__send_value);",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)

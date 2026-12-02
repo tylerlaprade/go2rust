@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 /// Runs an append, __store, for elements whose Go copy is not their Clone,
@@ -79,7 +79,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -144,14 +144,14 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 #[derive(Clone)]
 pub struct pkgObj {
-    pub obj: Arc<Mutex<Option<types_Object>>>,
-    pub name: Arc<Mutex<Option<String>>>,
+    pub obj: Arc<GoCell<Option<types_Object>>>,
+    pub name: Arc<GoCell<Option<String>>>,
 }
 
 impl pkgObj {
     pub fn __go_value_clone(&self) -> Self {
         let __go_clone_0_0 = self.obj.clone();
-        let __go_clone_1_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             obj: __go_clone_0_0,
             name: __go_clone_1_0,
@@ -162,8 +162,8 @@ impl pkgObj {
 
 impl Default for pkgObj {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(None));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));
+        let __go_default_0_0 = Arc::new(GoCell::new(None));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             obj: __go_default_0_0,
             name: __go_default_1_0,
@@ -182,7 +182,7 @@ impl std::fmt::Display for pkgObj {
 
 #[derive(Clone, Default)]
 pub struct bundle {
-    pub localpkg: Arc<Mutex<Option<types_Package>>>,
+    pub localpkg: Arc<GoCell<Option<types_Package>>>,
 }
 
 impl bundle {
@@ -204,7 +204,7 @@ impl std::fmt::Display for bundle {
 
 #[derive(Clone, Default)]
 pub struct writer {
-    pub p: Arc<Mutex<Option<bundle>>>,
+    pub p: Arc<GoCell<Option<bundle>>>,
 }
 
 impl writer {
@@ -225,7 +225,7 @@ impl std::fmt::Display for writer {
 
 
 impl writer {
-    pub fn export_path(&self, pkg: Arc<Mutex<Option<types_Package>>>) -> Arc<Mutex<Option<String>>> {
+    pub fn export_path(&self, pkg: Arc<GoCell<Option<types_Package>>>) -> Arc<GoCell<Option<String>>> {
         if {
             let __left = pkg.clone();
             let __right = (*{ let __base = self.p.clone(); __base }.lock().unwrap().as_ref().unwrap()).localpkg.clone();
@@ -233,50 +233,50 @@ impl writer {
             let __eq = __both_nil || Arc::ptr_eq(&__left, &__right);
             __eq
         } {
-        return Arc::new(Mutex::new(Some("".to_string())));
+        return Arc::new(GoCell::new(Some("".to_string())));
     }
         { let __recv = pkg.clone(); let __recv_ptr: *mut types_Package = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut types_Package }; let __result = unsafe { &mut *__recv_ptr }.name(); __result }
     }
 }
 
-pub fn export_path(pkg: Arc<Mutex<Option<types_Package>>>) -> Arc<Mutex<Option<String>>> {
+pub fn export_path(pkg: Arc<GoCell<Option<types_Package>>>) -> Arc<GoCell<Option<String>>> {
     { let __recv = pkg.clone(); let __recv_ptr: *mut types_Package = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut types_Package }; let __result = unsafe { &mut *__recv_ptr }.name(); __result }
 }
 
-pub fn remember(m: Arc<Mutex<Option<BTreeMap<GoPtrKey<types_Package>, Arc<Mutex<Option<Vec<pkgObj>>>>>>>>, pkg: Arc<Mutex<Option<types_Package>>>, obj: Arc<Mutex<Option<types_Object>>>) {
-    { let __map_key = GoPtrKey::new(pkg.clone()); let __map_value = Arc::new(Mutex::new(None)); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    { let __map_key = GoPtrKey::new(pkg.clone()); let __map_value = { let __slice = { let __map_holder = m.clone(); let __lookup_key = &GoPtrKey::new(pkg.clone()); let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().and_then(|__map| __map.get(__lookup_key).cloned()).unwrap_or_else(|| Arc::new(Mutex::new(None))) }; let __append_value = pkgObj { obj: obj.clone(), name: Arc::new(Mutex::new(Some("name".to_string()))), ..Default::default() }; let mut __appended = (*__slice.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(Mutex::new(Some(__appended))) }; (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    let mut w = Arc::new(Mutex::new(Some(writer {
-        p: Arc::new(Mutex::new(Some(bundle { localpkg: pkg.clone(), ..Default::default() }))).clone(),
+pub fn remember(m: Arc<GoCell<Option<BTreeMap<GoPtrKey<types_Package>, Arc<GoCell<Option<Vec<pkgObj>>>>>>>>, pkg: Arc<GoCell<Option<types_Package>>>, obj: Arc<GoCell<Option<types_Object>>>) {
+    { let __map_key = GoPtrKey::new(pkg.clone()); let __map_value = Arc::new(GoCell::new(None)); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = GoPtrKey::new(pkg.clone()); let __map_value = { let __slice = { let __map_holder = m.clone(); let __lookup_key = &GoPtrKey::new(pkg.clone()); let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().and_then(|__map| __map.get(__lookup_key).cloned()).unwrap_or_else(|| Arc::new(GoCell::new(None))) }; let __append_value = pkgObj { obj: obj.clone(), name: Arc::new(GoCell::new(Some("name".to_string()))), ..Default::default() }; let mut __appended = (*__slice.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(GoCell::new(Some(__appended))) }; (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    let mut w = Arc::new(GoCell::new(Some(writer {
+        p: Arc::new(GoCell::new(Some(bundle { localpkg: pkg.clone(), ..Default::default() }))).clone(),
         ..Default::default()
     })));
-    let mut pkgs: Arc<Mutex<Option<Vec<Arc<Mutex<Option<types_Package>>>>>>> = Arc::new(Mutex::new(None));
+    let mut pkgs: Arc<GoCell<Option<Vec<Arc<GoCell<Option<types_Package>>>>>>> = Arc::new(GoCell::new(None));
     for (__range_key, objs) in { let __range_holder = m.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let p = __range_key.value();
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = pkgs.clone(); let __append_value = p.clone(); let mut __appended: Vec<Arc<Mutex<Option<types_Package>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *pkgs.lock().unwrap() = __slice_header; };
-        let objs_closure_clone = objs.clone(); { let __sort_target = objs_closure_clone.clone(); let __sort_less = Arc::new(Mutex::new(Some({ let objs_closure_clone_closure_clone = objs_closure_clone.clone(); Arc::new(move |i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>| -> bool {
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = pkgs.clone(); let __append_value = p.clone(); let mut __appended: Vec<Arc<GoCell<Option<types_Package>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *pkgs.lock().unwrap() = __slice_header; };
+        let objs_closure_clone = objs.clone(); { let __sort_target = objs_closure_clone.clone(); let __sort_less = Arc::new(GoCell::new(Some({ let objs_closure_clone_closure_clone = objs_closure_clone.clone(); Arc::new(move |i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>| -> bool {
         return {
             let __tmp_x = { let __selector_holder = { let __seq = { let __seq_holder = objs_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned };
             let __tmp_y = { let __selector_holder = { let __seq = { let __seq_holder = objs_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned };
             __tmp_x < __tmp_y
         };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<i64>>>) -> bool + Send + Sync> }))); let __sort_len = { let __sort_guard = __sort_target.lock().unwrap(); __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; for __sort_i in 1..__sort_len { let mut __sort_j = __sort_i; while __sort_j > 0 { let __should_swap = { let mut __less_guard = __sort_less.lock().unwrap(); let __less = __less_guard.as_mut().expect("sort.Slice less function is nil"); __less(Arc::new(Mutex::new(Some(__sort_j as i64))), Arc::new(Mutex::new(Some((__sort_j - 1) as i64)))) }; if !__should_swap { break; } { let mut __sort_guard = __sort_target.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_j, __sort_j - 1); } } __sort_j -= 1; } } };
+    }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>, Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> }))); let __sort_len = { let __sort_guard = __sort_target.lock().unwrap(); __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; for __sort_i in 1..__sort_len { let mut __sort_j = __sort_i; while __sort_j > 0 { let __should_swap = { let mut __less_guard = __sort_less.lock().unwrap(); let __less = __less_guard.as_mut().expect("sort.Slice less function is nil"); __less(Arc::new(GoCell::new(Some(__sort_j as i64))), Arc::new(GoCell::new(Some((__sort_j - 1) as i64)))) }; if !__should_swap { break; } { let mut __sort_guard = __sort_target.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_j, __sort_j - 1); } } __sort_j -= 1; } } };
         let _ = ({ let __len = (*objs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len });
     }
-    let pkgs_closure_clone = pkgs.clone(); { let __sort_target = pkgs_closure_clone.clone(); let __sort_less = Arc::new(Mutex::new(Some({ let pkgs_closure_clone_closure_clone = pkgs_closure_clone.clone(); Arc::new(move |i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>| -> bool {
+    let pkgs_closure_clone = pkgs.clone(); { let __sort_target = pkgs_closure_clone.clone(); let __sort_less = Arc::new(GoCell::new(Some({ let pkgs_closure_clone_closure_clone = pkgs_closure_clone.clone(); Arc::new(move |i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>| -> bool {
         return {
             let __tmp_x = (*export_path({ let __seq = { let __seq_holder = pkgs_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }).lock().unwrap().as_ref().unwrap()).clone();
             let __tmp_y = (*export_path({ let __seq = { let __seq_holder = pkgs_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }).lock().unwrap().as_ref().unwrap()).clone();
             __tmp_x < __tmp_y
         };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<i64>>>) -> bool + Send + Sync> }))); let __sort_len = { let __sort_guard = __sort_target.lock().unwrap(); __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; for __sort_i in 1..__sort_len { let mut __sort_j = __sort_i; while __sort_j > 0 { let __should_swap = { let mut __less_guard = __sort_less.lock().unwrap(); let __less = __less_guard.as_mut().expect("sort.Slice less function is nil"); __less(Arc::new(Mutex::new(Some(__sort_j as i64))), Arc::new(Mutex::new(Some((__sort_j - 1) as i64)))) }; if !__should_swap { break; } { let mut __sort_guard = __sort_target.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_j, __sort_j - 1); } } __sort_j -= 1; } } };
-    let pkgs_closure_clone = pkgs.clone(); let w_closure_clone = w.clone(); { let __sort_target = pkgs_closure_clone.clone(); let __sort_less = Arc::new(Mutex::new(Some({ let pkgs_closure_clone_closure_clone = pkgs_closure_clone.clone(); Arc::new(move |i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>| -> bool {
+    }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>, Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> }))); let __sort_len = { let __sort_guard = __sort_target.lock().unwrap(); __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; for __sort_i in 1..__sort_len { let mut __sort_j = __sort_i; while __sort_j > 0 { let __should_swap = { let mut __less_guard = __sort_less.lock().unwrap(); let __less = __less_guard.as_mut().expect("sort.Slice less function is nil"); __less(Arc::new(GoCell::new(Some(__sort_j as i64))), Arc::new(GoCell::new(Some((__sort_j - 1) as i64)))) }; if !__should_swap { break; } { let mut __sort_guard = __sort_target.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_j, __sort_j - 1); } } __sort_j -= 1; } } };
+    let pkgs_closure_clone = pkgs.clone(); let w_closure_clone = w.clone(); { let __sort_target = pkgs_closure_clone.clone(); let __sort_less = Arc::new(GoCell::new(Some({ let pkgs_closure_clone_closure_clone = pkgs_closure_clone.clone(); Arc::new(move |i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>| -> bool {
         return {
             let __tmp_x = (*{ let __recv = w_closure_clone.clone(); let __recv_ptr: *const writer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const writer }; let __result = unsafe { &*__recv_ptr }.export_path({ let __seq = { let __seq_holder = pkgs_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }); __result }.lock().unwrap().as_ref().unwrap()).clone();
             let __tmp_y = (*{ let __recv = w_closure_clone.clone(); let __recv_ptr: *const writer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const writer }; let __result = unsafe { &*__recv_ptr }.export_path({ let __seq = { let __seq_holder = pkgs_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }); __result }.lock().unwrap().as_ref().unwrap()).clone();
             __tmp_x < __tmp_y
         };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<i64>>>) -> bool + Send + Sync> }))); let __sort_len = { let __sort_guard = __sort_target.lock().unwrap(); __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; for __sort_i in 1..__sort_len { let mut __sort_j = __sort_i; while __sort_j > 0 { let __should_swap = { let mut __less_guard = __sort_less.lock().unwrap(); let __less = __less_guard.as_mut().expect("sort.Slice less function is nil"); __less(Arc::new(Mutex::new(Some(__sort_j as i64))), Arc::new(Mutex::new(Some((__sort_j - 1) as i64)))) }; if !__should_swap { break; } { let mut __sort_guard = __sort_target.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_j, __sort_j - 1); } } __sort_j -= 1; } } };
+    }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>, Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> }))); let __sort_len = { let __sort_guard = __sort_target.lock().unwrap(); __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; for __sort_i in 1..__sort_len { let mut __sort_j = __sort_i; while __sort_j > 0 { let __should_swap = { let mut __less_guard = __sort_less.lock().unwrap(); let __less = __less_guard.as_mut().expect("sort.Slice less function is nil"); __less(Arc::new(GoCell::new(Some(__sort_j as i64))), Arc::new(GoCell::new(Some((__sort_j - 1) as i64)))) }; if !__should_swap { break; } { let mut __sort_guard = __sort_target.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_j, __sort_j - 1); } } __sort_j -= 1; } } };
     { let __range_holder = pkgs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for p in __range_values.iter() {
         let _ = export_path(p.clone());
         let _ = { let __recv = w.clone(); let __recv_ptr: *const writer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const writer }; let __result = unsafe { &*__recv_ptr }.export_path(p.clone()); __result };
@@ -292,7 +292,7 @@ fn main() {
     ::sort::__go_init_all();
 
     if false {
-        remember(Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)));
+        remember(Arc::new(GoCell::new(None)), Arc::new(GoCell::new(None)), Arc::new(GoCell::new(None)));
     }
     println!("{}", format!("{}", "ok".to_string()));
 }

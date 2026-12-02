@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -118,14 +118,14 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn r#use(w: Arc<Mutex<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>) {
+pub fn r#use(w: Arc<GoCell<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>) {
     let _ = &w;
 }
 
-pub fn make_buffer() -> Arc<Mutex<Option<bytes::buffer::Buffer>>> {
-    let (mut stdout, mut stderr) = (Arc::new(Mutex::new(Some(bytes::buffer::Buffer { ..Default::default() }))), Arc::new(Mutex::new(Some(bytes::buffer::Buffer { ..Default::default() }))));
-    r#use(Arc::new(Mutex::new(Some(Box::new(bytes::buffer::BufferPtr(stdout.clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))));
-    r#use(Arc::new(Mutex::new(Some(Box::new(bytes::buffer::BufferPtr(stderr.clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))));
+pub fn make_buffer() -> Arc<GoCell<Option<bytes::buffer::Buffer>>> {
+    let (mut stdout, mut stderr) = (Arc::new(GoCell::new(Some(bytes::buffer::Buffer { ..Default::default() }))), Arc::new(GoCell::new(Some(bytes::buffer::Buffer { ..Default::default() }))));
+    r#use(Arc::new(GoCell::new(Some(Box::new(bytes::buffer::BufferPtr(stdout.clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))));
+    r#use(Arc::new(GoCell::new(Some(Box::new(bytes::buffer::BufferPtr(stderr.clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))));
     return stdout.clone();
 }
 

@@ -1609,7 +1609,7 @@ pub fn show(v: Rc<RefCell<Option<Box<dyn Any>>>>) {
 fn main() {
     go_install_panic_exit();
     let mut format = Rc::new(RefCell::new(Some("%v\n".to_string())));
-    print!("{}", go_sprintf(&(*format.borrow().as_ref().unwrap()).clone(), &[Box::new(Rc::new(RefCell::new(Some(BTreeMap::<bool, Rc<RefCell<Option<i64>>>>::from([(true, Rc::new(RefCell::new(Some(1i64)))), (false, Rc::new(RefCell::new(Some(0i64))))])))).clone()) as Box<dyn Any>], false));
+    print!("{}", { let __go_format_args = [Box::new(Rc::new(RefCell::new(Some(BTreeMap::<bool, Rc<RefCell<Option<i64>>>>::from([(true, Rc::new(RefCell::new(Some(1i64)))), (false, Rc::new(RefCell::new(Some(0i64))))])))).clone()) as Box<dyn Any>]; let __go_format = (*format.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) });
     let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Rc::new(RefCell::new(Some(BTreeMap::<bool, Rc<RefCell<Option<String>>>>::from([(true, Rc::new(RefCell::new(Some("yes".to_string()))))])))).clone()) as Box<dyn Any>)));
     println!("{}", format!("{}", match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     show(Rc::new(RefCell::new(Some(Box::new(Rc::new(RefCell::new(Some(BTreeMap::<bool, Rc<RefCell<Option<bool>>>>::from([(false, Rc::new(RefCell::new(Some(true))))])))).clone()) as Box<dyn Any>))));
@@ -1622,7 +1622,7 @@ fn main() {
     let mut u64: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(1099511627776u64) as Box<dyn Any>)));
     let mut u: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(9u64) as Box<dyn Any>)));
     println!("{} {} {} {} {} {} {}", format!("{}", match u8.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match i8.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match i16.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match u16.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match u32.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match u64.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match u.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
-    print!("{}", go_sprintf(&(*format.borrow().as_ref().unwrap()).clone(), &[Box::new(9u64) as Box<dyn Any>], false));
+    print!("{}", { let __go_format_args = [Box::new(9u64) as Box<dyn Any>]; let __go_format = (*format.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) });
     print!("{} {}\n", match u8.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }, match u64.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() });
     show(Rc::new(RefCell::new(Some(Box::new(1i8) as Box<dyn Any>))));
     show(Rc::new(RefCell::new(Some(Box::new(2u16) as Box<dyn Any>))));

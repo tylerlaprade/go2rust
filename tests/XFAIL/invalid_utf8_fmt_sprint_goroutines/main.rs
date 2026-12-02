@@ -7,7 +7,7 @@ macro_rules! vec {
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 #[allow(unused_macros)]
@@ -251,7 +251,7 @@ impl<T: 'static> GoSlice<T> {
     }
 
     /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
-    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<GoCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
         let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
             Some(__array) => __array.as_mut_ptr(),
             None => panic!("runtime error: invalid memory address or nil pointer dereference"),
@@ -483,7 +483,7 @@ impl<T> GoSliceHeader<T> for std::rc::Rc<std::cell::RefCell<Option<GoSlice<T>>>>
     }
 }
 
-impl<T> GoSliceHeader<T> for std::sync::Arc<std::sync::Mutex<Option<GoSlice<T>>>> {
+impl<T> GoSliceHeader<T> for std::sync::Arc<GoCell<Option<GoSlice<T>>>> {
     fn go_slice_header(&self) -> Option<GoSlice<T>> {
         self.lock().unwrap().clone()
     }
@@ -688,7 +688,131 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+/// The cell a Go variable, field or pointee is held in: std's Mutex, except
+/// that a lock is never poisoned, and that a goroutine that locks a cell it
+/// already holds, or waits on Go's synchronization while it holds one,
+/// panics with the reason instead of waiting forever.
+pub struct GoCell<T> {
+    inner: std::sync::Mutex<T>,
+}
+
+/// A held GoCell. Dropping it releases the cell.
+pub struct GoCellGuard<'a, T> {
+    guard: std::sync::MutexGuard<'a, T>,
+    addr: usize,
+}
+
+thread_local! {
+    static GO_CELLS_HELD: std::cell::RefCell<std::vec::Vec<usize>> = const { std::cell::RefCell::new(std::vec::Vec::new()) };
+}
+
+impl<T> GoCell<T> {
+    pub const fn new(value: T) -> Self {
+        GoCell { inner: std::sync::Mutex::new(value) }
+    }
+
+    fn go_addr(&self) -> usize {
+        self as *const Self as *const () as usize
+    }
+
+    pub fn lock(&self) -> std::sync::LockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        GO_CELLS_HELD.with(|__held| {
+            if __held.borrow().contains(&__addr) {
+                panic!("go2rust: a goroutine locked a variable's cell it already holds, which would wait forever; this is a translator bug (docs/core_model.md){}", go_cell_trace());
+            }
+        });
+        let __guard = self.inner.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner());
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn try_lock(&self) -> std::sync::TryLockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        if GO_CELLS_HELD.with(|__held| __held.borrow().contains(&__addr)) {
+            return Err(std::sync::TryLockError::WouldBlock);
+        }
+        let __guard = match self.inner.try_lock() {
+            Ok(__guard) => __guard,
+            Err(std::sync::TryLockError::Poisoned(__poisoned)) => __poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(std::sync::TryLockError::WouldBlock),
+        };
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn into_inner(self) -> std::sync::LockResult<T> {
+        Ok(self.inner.into_inner().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+
+    pub fn get_mut(&mut self) -> std::sync::LockResult<&mut T> {
+        Ok(self.inner.get_mut().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+}
+
+impl<T: Default> Default for GoCell<T> {
+    fn default() -> Self {
+        GoCell::new(T::default())
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for GoCell<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.inner, f)
+    }
+}
+
+impl<'a, T> std::ops::Deref for GoCellGuard<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.guard
+    }
+}
+
+impl<'a, T> std::ops::DerefMut for GoCellGuard<'a, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.guard
+    }
+}
+
+impl<'a, T> Drop for GoCellGuard<'a, T> {
+    fn drop(&mut self) {
+        let __addr = self.addr;
+        GO_CELLS_HELD.with(|__held| {
+            let mut __cells = __held.borrow_mut();
+            if let Some(__i) = __cells.iter().rposition(|__held_addr| *__held_addr == __addr) {
+                __cells.remove(__i);
+            }
+        });
+    }
+}
+
+impl<'a, T: std::fmt::Debug> std::fmt::Debug for GoCellGuard<'a, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&*self.guard, f)
+    }
+}
+
+/// With GO2RUST_CELL_TRACE set, a cell report carries the stack, to find
+/// the generated code that held the cell.
+fn go_cell_trace() -> String {
+    if std::env::var_os("GO2RUST_CELL_TRACE").is_some() {
+        format!("\n{}", std::backtrace::Backtrace::force_capture())
+    } else {
+        String::new()
+    }
+}
+
+/// Called where a goroutine is about to wait on Go's synchronization. A
+/// cell it held would stay locked for as long as it waits, and the goroutine
+/// it waits for may need that cell first.
+pub fn go_cell_check_none_held(__waiting_on: &str) {
+    let __held = GO_CELLS_HELD.with(|__held| __held.borrow().len());
+    if __held > 0 {
+        panic!("go2rust: a goroutine waits on {} while it holds a variable's cell, which can wait forever; this is a translator bug (docs/core_model.md){}", __waiting_on, go_cell_trace());
+    }
+}
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -710,9 +834,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -774,7 +898,7 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
     }
 }
 
-fn format_any_slice_values(slice: &Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> String {
+fn format_any_slice_values(slice: &Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> String {
     let __header = { let guard = slice.lock().unwrap(); (*guard).clone() };
     if let Some(ref s) = __header {
         let formatted: Vec<String> = s.iter().map(|v| format_any(v.as_ref())).collect();
@@ -784,11 +908,11 @@ fn format_any_slice_values(slice: &Arc<Mutex<Option<Vec<Box<dyn Any + Send + Syn
     }
 }
 
-fn format_any_slice(slice: &Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> String {
+fn format_any_slice(slice: &Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> String {
     format!("[{}]", format_any_slice_values(slice))
 }
 
-fn format_any_variadic(slice: &Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> String {
+fn format_any_variadic(slice: &Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> String {
     format_any_slice_values(slice)
 }
 
@@ -841,7 +965,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -1003,6 +1127,7 @@ impl<T> GoChannel<T> {
     }
 
     fn send(&self, val: T) {
+        go_cell_check_none_held("a channel send");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -1083,6 +1208,7 @@ impl<T> GoChannel<T> {
     }
 
     fn recv(&self) -> Option<T> {
+        go_cell_check_none_held("a channel receive");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -1344,7 +1470,7 @@ mod __go_runtime_format {
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
     #[allow(unused_imports)]
-    use super::{GoSlice, Vec};
+    use super::{GoSlice, Vec, GoCell};
 
 // A verb with its flags, as fmt reads it from a format.
 #[derive(Default, Clone, Copy)]
@@ -1755,7 +1881,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     if let Some(v) = value.downcast_ref::<&str>() {
         return go_format_string(&basic, string_verb, v);
     }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>() {
         let guard = v.lock().unwrap();
         let bytes: &[u8] = guard.as_deref().unwrap_or(&[]);
         if let Some(text) = go_format_bytes(spec, verb, bytes) {
@@ -1776,7 +1902,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     let plain_v = verb == 'v' && spec.width.is_none() && spec.precision.is_none() && !spec.plus && !spec.sharp && !spec.space;
     macro_rules! basic_slice {
         ($($t:ty),*) => {
-            $(if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<$t>>>>>() {
+            $(if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<$t>>>>>() {
                 if !plain_v && !sharp_v {
                     let guard = v.lock().unwrap();
                     let items: Vec<String> = guard.as_ref().map(|values| values.iter().map(|item| {
@@ -1878,7 +2004,7 @@ fn go_format_is_basic(value: &(dyn Any + Send + Sync)) -> bool {
     macro_rules! is_one_of {
         ($($t:ty),*) => { false $(|| value.is::<$t>())* };
     }
-    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<Mutex<Option<Vec<u8>>>>)
+    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<GoCell<Option<Vec<u8>>>>)
 }
 
 // A nil interface value: the nil literal, or a nil interface value boxed as
@@ -2012,18 +2138,18 @@ pub(super) fn go_sprintf(format: &str, args: &[Box<dyn Any + Send + Sync>], wrap
 use __go_runtime_format::go_sprintf;
 
 #[derive(Debug)]
-pub struct stringerText(pub Arc<Mutex<Option<String>>>);
+pub struct stringerText(pub Arc<GoCell<Option<String>>>);
 
 impl Clone for stringerText {
     fn clone(&self) -> Self {
         let __value = (*self.0.lock().unwrap()).clone();
-        stringerText(Arc::new(Mutex::new(__value)))
+        stringerText(Arc::new(GoCell::new(__value)))
     }
 }
 
 impl Default for stringerText {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(Some(Default::default()))))
+        Self(Arc::new(GoCell::new(Some(Default::default()))))
     }
 }
 
@@ -2073,7 +2199,7 @@ impl std::ops::Add for stringerText {
     type Output = stringerText;
     fn add(self, other: Self) -> stringerText {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other.0.lock().unwrap().as_ref().unwrap());
-        stringerText(Arc::new(Mutex::new(Some(__joined))))
+        stringerText(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -2081,7 +2207,7 @@ impl std::ops::Add<String> for stringerText {
     type Output = stringerText;
     fn add(self, other: String) -> stringerText {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        stringerText(Arc::new(Mutex::new(Some(__joined))))
+        stringerText(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -2089,24 +2215,24 @@ impl std::ops::Add<&str> for stringerText {
     type Output = stringerText;
     fn add(self, other: &str) -> stringerText {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        stringerText(Arc::new(Mutex::new(Some(__joined))))
+        stringerText(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
 
 #[derive(Debug)]
-pub struct errorText(pub Arc<Mutex<Option<String>>>);
+pub struct errorText(pub Arc<GoCell<Option<String>>>);
 
 impl Clone for errorText {
     fn clone(&self) -> Self {
         let __value = (*self.0.lock().unwrap()).clone();
-        errorText(Arc::new(Mutex::new(__value)))
+        errorText(Arc::new(GoCell::new(__value)))
     }
 }
 
 impl Default for errorText {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(Some(Default::default()))))
+        Self(Arc::new(GoCell::new(Some(Default::default()))))
     }
 }
 
@@ -2156,7 +2282,7 @@ impl std::ops::Add for errorText {
     type Output = errorText;
     fn add(self, other: Self) -> errorText {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other.0.lock().unwrap().as_ref().unwrap());
-        errorText(Arc::new(Mutex::new(Some(__joined))))
+        errorText(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -2164,7 +2290,7 @@ impl std::ops::Add<String> for errorText {
     type Output = errorText;
     fn add(self, other: String) -> errorText {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        errorText(Arc::new(Mutex::new(Some(__joined))))
+        errorText(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -2172,7 +2298,7 @@ impl std::ops::Add<&str> for errorText {
     type Output = errorText;
     fn add(self, other: &str) -> errorText {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        errorText(Arc::new(Mutex::new(Some(__joined))))
+        errorText(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -2260,14 +2386,14 @@ impl PartialEq for boxedError {
 
 
 impl stringerText {
-    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
-        return Arc::new(Mutex::new(Some(format!("{}{}", "string-method".to_string(), (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfb as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
+    pub fn string(&self) -> Arc<GoCell<Option<String>>> {
+        return Arc::new(GoCell::new(Some(format!("{}{}", "string-method".to_string(), (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfb as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
     }
 }
 
 impl errorText {
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
-        return Arc::new(Mutex::new(Some(format!("{}{}", "error-method".to_string(), (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfc as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
+        return Arc::new(GoCell::new(Some(format!("{}{}", "error-method".to_string(), (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfc as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
     }
 }
 
@@ -2275,14 +2401,14 @@ impl StdError for errorText {}
 
 
 impl valueStringer {
-    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
-        return Arc::new(Mutex::new(Some(format!("{}{}", "value-stringer".to_string(), (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfd as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
+    pub fn string(&self) -> Arc<GoCell<Option<String>>> {
+        return Arc::new(GoCell::new(Some(format!("{}{}", "value-stringer".to_string(), (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfd as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
     }
 }
 
 impl valueError {
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
-        return Arc::new(Mutex::new(Some(format!("{}{}", "value-error".to_string(), (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfe as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
+        return Arc::new(GoCell::new(Some(format!("{}{}", "value-error".to_string(), (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfe as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
     }
 }
 
@@ -2290,14 +2416,14 @@ impl StdError for valueError {}
 
 
 impl boxedStringer {
-    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
-        return Arc::new(Mutex::new(Some(format!("{}{}", "boxed-stringer".to_string(), (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xf8 as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
+    pub fn string(&self) -> Arc<GoCell<Option<String>>> {
+        return Arc::new(GoCell::new(Some(format!("{}{}", "boxed-stringer".to_string(), (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xf8 as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
     }
 }
 
 impl boxedError {
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
-        return Arc::new(Mutex::new(Some(format!("{}{}", "boxed-error".to_string(), (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xf9 as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
+        return Arc::new(GoCell::new(Some(format!("{}{}", "boxed-error".to_string(), (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xf9 as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
     }
 }
 
@@ -2318,7 +2444,7 @@ fn main() {
     });
     done.recv().unwrap_or_default();
 
-    let mut invalid = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfa as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
+    let mut invalid = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfa as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
     let (mut n, mut err) = print!("{}{}{}", format!("{}", "print<".to_string()), format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ">\n".to_string()));
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
     { let (__tmp_0, __tmp_1) = println!("{} {} {}", format!("{}", "println<".to_string()), format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ">".to_string())); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
@@ -2345,11 +2471,11 @@ fn main() {
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
     { let (__tmp_0, __tmp_1) = eprint!("fprintf-method<{}>\n", valueError {  }); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("<{}>", valueStringer {  })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("<{}>", valueError {  })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    let mut boxedText: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(boxedStringer {  }) as Box<dyn Any + Send + Sync>)));
-    let mut boxedProblem: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(boxedError {  }) as Box<dyn Any + Send + Sync>)));
-    let mut boxedValues = Arc::new(Mutex::new(Some(vec![Box::new(boxedStringer {  }) as Box<dyn Any + Send + Sync>, Box::new(boxedError {  }) as Box<dyn Any + Send + Sync>])));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("<{}>", valueStringer {  })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("<{}>", valueError {  })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    let mut boxedText: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(boxedStringer {  }) as Box<dyn Any + Send + Sync>)));
+    let mut boxedProblem: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(boxedError {  }) as Box<dyn Any + Send + Sync>)));
+    let mut boxedValues = Arc::new(GoCell::new(Some(vec![Box::new(boxedStringer {  }) as Box<dyn Any + Send + Sync>, Box::new(boxedError {  }) as Box<dyn Any + Send + Sync>])));
     { let (__tmp_0, __tmp_1) = print!("{}", format!("{}", { let __text = match boxedText.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
     print!("{}", format!("{}", "\n".to_string()));
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
@@ -2360,10 +2486,10 @@ fn main() {
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
     { let (__tmp_0, __tmp_1) = eprintln!("{}", format!("{}", { let __text = match boxedProblem.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}", format!("{}", { let __text = match boxedText.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}\n", format!("{}", { let __text = match boxedProblem.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some({ let __sprint_values = boxedValues.clone(); let __sprint_guard = __sprint_values.lock().unwrap(); let mut __sprint_text = String::new(); let mut __sprint_after_string = true; for (__sprint_index, __sprint_value) in __sprint_guard.iter().flatten().enumerate() { let __sprint_is_string = __sprint_value.is::<String>(); if __sprint_index > 0 && !__sprint_is_string && !__sprint_after_string { __sprint_text.push(' '); } __sprint_text.push_str(&format_any(__sprint_value.as_ref())); __sprint_after_string = __sprint_is_string; } __sprint_text }))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}\n", format_any_variadic(&boxedValues))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}", format!("{}", { let __text = match boxedText.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}\n", format!("{}", { let __text = match boxedProblem.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some({ let __sprint_values = boxedValues.clone(); let __sprint_guard = __sprint_values.lock().unwrap(); let mut __sprint_text = String::new(); let mut __sprint_after_string = true; for (__sprint_index, __sprint_value) in __sprint_guard.iter().flatten().enumerate() { let __sprint_is_string = __sprint_value.is::<String>(); if __sprint_index > 0 && !__sprint_is_string && !__sprint_after_string { __sprint_text.push(' '); } __sprint_text.push_str(&format_any(__sprint_value.as_ref())); __sprint_after_string = __sprint_is_string; } __sprint_text }))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}\n", format_any_variadic(&boxedValues))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
     { let (__tmp_0, __tmp_1) = print!("{}", format!("{}", format_any_slice(&boxedValues))); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
     print!("{}", format!("{}", "\n".to_string()));
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
@@ -2375,31 +2501,31 @@ fn main() {
     { let (__tmp_0, __tmp_1) = eprint!("{}", format!("{}\n", format_any_variadic(&boxedValues))); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
 
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}{}", format!("{}", "x".to_string()), format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}\n", format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{} {}{}", format!("{}", 1), format!("{}", 2), format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("<{}>", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}%:{}", format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", "z".to_string()))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    let mut invalidMixed = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfa as u8, ('A' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&"[%4s][%-4s][%.1s][%4.1s][%04s][%04.1s][%-04s]".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    let mut quotedFormat = Arc::new(Mutex::new(Some("%q|%.1q|%#q|%x".to_string())));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&(*quotedFormat.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    { let (__tmp_0, __tmp_1) = print!("{}", go_sprintf(&format!("{}{}", { let __v = (*quotedFormat.lock().unwrap().as_ref().unwrap()).clone(); __v }, "\n".to_string()), &[{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}{}", format!("{}", "x".to_string()), format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}\n", format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{} {}{}", format!("{}", 1), format!("{}", 2), format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("<{}>", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}%:{}", format!("{}", { let __v = (*invalid.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", "z".to_string()))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    let mut invalidMixed = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfa as u8, ('A' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "[%4s][%-4s][%.1s][%4.1s][%04s][%04.1s][%-04s]".to_string(); go_sprintf(&__go_format, &__go_format_args, false) })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    let mut quotedFormat = Arc::new(GoCell::new(Some("%q|%.1q|%#q|%x".to_string())));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = (*quotedFormat.lock().unwrap().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    { let (__tmp_0, __tmp_1) = print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = format!("{}{}", { let __v = (*quotedFormat.lock().unwrap().as_ref().unwrap()).clone(); __v }, "\n".to_string()); go_sprintf(&__go_format, &__go_format_args, false) }); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
-    let mut textFormat = Arc::new(Mutex::new(Some("%s|%v|%4s|%.1s|%04s".to_string())));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&(*textFormat.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    { let (__tmp_0, __tmp_1) = print!("{}", go_sprintf(&format!("{}{}", { let __v = (*textFormat.lock().unwrap().as_ref().unwrap()).clone(); __v }, "\n".to_string()), &[{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
+    let mut textFormat = Arc::new(GoCell::new(Some("%s|%v|%4s|%.1s|%04s".to_string())));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = (*textFormat.lock().unwrap().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    { let (__tmp_0, __tmp_1) = print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = format!("{}{}", { let __v = (*textFormat.lock().unwrap().as_ref().unwrap()).clone(); __v }, "\n".to_string()); go_sprintf(&__go_format, &__go_format_args, false) }); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
-    { let (__tmp_0, __tmp_1) = print!("{}", go_sprintf(&format!("{}{}", { let __v = (*textFormat.lock().unwrap().as_ref().unwrap()).clone(); __v }, "\n".to_string()), &[{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
+    { let (__tmp_0, __tmp_1) = print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = invalidMixed.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = format!("{}{}", { let __v = (*textFormat.lock().unwrap().as_ref().unwrap()).clone(); __v }, "\n".to_string()); go_sprintf(&__go_format, &__go_format_args, false) }); n = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
     println!("{} {}", format!("{}", n), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
-    let mut methodFormat = Arc::new(Mutex::new(Some("%s|%v".to_string())));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&(*methodFormat.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new(stringerText(Arc::new(Mutex::new(Some("".to_string()))))) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(errorText(Arc::new(Mutex::new(Some("".to_string()))))) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    let mut collisionFormat = Arc::new(Mutex::new(Some("%s".to_string())));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}", go_sprintf(&(*collisionFormat.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new("\u{fdd0}\u{fdd1}fa".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}", format!("{}", stringerText(Arc::new(Mutex::new(Some((*invalid.lock().unwrap().as_ref().unwrap()).clone()))))))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("{}\n", format!("{}", errorText(Arc::new(Mutex::new(Some((*invalid.lock().unwrap().as_ref().unwrap()).clone()))))))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("<{}>", stringerText(Arc::new(Mutex::new(Some((*invalid.lock().unwrap().as_ref().unwrap()).clone())))))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some(format!("<{}>", errorText(Arc::new(Mutex::new(Some((*invalid.lock().unwrap().as_ref().unwrap()).clone())))))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    let mut methodFormat = Arc::new(GoCell::new(Some("%s|%v".to_string())));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(stringerText(Arc::new(GoCell::new(Some("".to_string()))))) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(errorText(Arc::new(GoCell::new(Some("".to_string()))))) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = (*methodFormat.lock().unwrap().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    let mut collisionFormat = Arc::new(GoCell::new(Some("%s".to_string())));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new("\u{fdd0}\u{fdd1}fa".to_string()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = (*collisionFormat.lock().unwrap().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}", format!("{}", stringerText(Arc::new(GoCell::new(Some((*invalid.lock().unwrap().as_ref().unwrap()).clone()))))))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("{}\n", format!("{}", errorText(Arc::new(GoCell::new(Some((*invalid.lock().unwrap().as_ref().unwrap()).clone()))))))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("<{}>", stringerText(Arc::new(GoCell::new(Some((*invalid.lock().unwrap().as_ref().unwrap()).clone())))))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some(format!("<{}>", errorText(Arc::new(GoCell::new(Some((*invalid.lock().unwrap().as_ref().unwrap()).clone())))))))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
 }
 
 #[derive(Debug, Clone, Default)]

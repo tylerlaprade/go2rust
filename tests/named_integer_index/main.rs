@@ -1152,5 +1152,5 @@ fn main() {
     let mut k: Rc<RefCell<Option<Kind>>> = Rc::new(RefCell::new(Some(Kind(Rc::new(RefCell::new(Some(1 as i32)))))));
     println!("{}", format!("{}", pick(values.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))))));
     println!("{}", format!("{}", previous(values.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))))));
-    println!("{}", format!("{}", Kind::method_pick(&(*k.borrow().as_ref().unwrap()), values.clone())));
+    println!("{}", format!("{}", Kind::method_pick(&{ let __recv_value = (*k.borrow().as_ref().unwrap()).clone(); __recv_value }, values.clone())));
 }

@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -63,7 +63,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -126,13 +126,13 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn multiple_returns() -> (i64, Arc<Mutex<Option<String>>>, bool) {
-    (42, Arc::new(Mutex::new(Some("hello".to_string()))), true)
+pub fn multiple_returns() -> (i64, Arc<GoCell<Option<String>>>, bool) {
+    (42, Arc::new(GoCell::new(Some("hello".to_string()))), true)
 }
 
-pub fn process_slice(slice: Arc<Mutex<Option<Vec<i64>>>>) -> (i64, i64) {
-    let mut sum: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
-    let mut count: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
+pub fn process_slice(slice: Arc<GoCell<Option<Vec<i64>>>>) -> (i64, i64) {
+    let mut sum: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
+    let mut count: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
 
     { let new_val = 0; *sum.lock().unwrap() = Some(new_val); };
     { let new_val = ({ let __len = (*slice.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; *count.lock().unwrap() = Some(new_val); };
@@ -155,7 +155,7 @@ fn main() {
     let (_, _, mut flag) = multiple_returns();
     print!("Only using last return: {}\n", flag);
     println!("{}", format!("{}", "\n=== Ignoring in range loops ===".to_string()));
-    let mut slice = Arc::new(Mutex::new(Some(vec![10i64, 20i64, 30i64, 40i64, 50i64])));
+    let mut slice = Arc::new(GoCell::new(Some(vec![10i64, 20i64, 30i64, 40i64, 50i64])));
     println!("{}", format!("{}", "Values only:".to_string()));
     { let __range_holder = slice.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for val in __range_values.iter().copied() {
         print!("{} ", val);
@@ -172,11 +172,11 @@ fn main() {
     }
     println!();
     println!("{}", format!("{}", "\n=== Ignoring in map iteration ===".to_string()));
-    let mut ages = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("Alice".to_string(), Arc::new(Mutex::new(Some(25i64)))), ("Bob".to_string(), Arc::new(Mutex::new(Some(30i64)))), ("Carol".to_string(), Arc::new(Mutex::new(Some(35i64))))]))));
+    let mut ages = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("Alice".to_string(), Arc::new(GoCell::new(Some(25i64)))), ("Bob".to_string(), Arc::new(GoCell::new(Some(30i64)))), ("Carol".to_string(), Arc::new(GoCell::new(Some(35i64))))]))));
     println!("{}", format!("{}", "Keys only:".to_string()));
-    let mut names: Arc<Mutex<Option<Vec<String>>>> = Arc::new(Mutex::new(None));
+    let mut names: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     for (name, _) in { let __range_holder = ages.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = names.clone(); let __append_value = name.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *names.lock().unwrap() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = names.clone(); let __append_value = name.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *names.lock().unwrap() = __slice_header; };
     }
     sort::strings(names.clone());
     { let __range_holder = names.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for name in __range_values.iter() {
@@ -184,10 +184,10 @@ fn main() {
     } }
     println!();
     println!("{}", format!("{}", "Values only:".to_string()));
-    let mut sortedAges: Arc<Mutex<Option<Vec<i64>>>> = Arc::new(Mutex::new(None));
+    let mut sortedAges: Arc<GoCell<Option<Vec<i64>>>> = Arc::new(GoCell::new(None));
     for (_, age) in { let __range_holder = ages.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        let age = Arc::new(Mutex::new(Some(age.lock().unwrap().as_ref().unwrap().clone())));
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = sortedAges.clone(); let __append_value = (*age.lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *sortedAges.lock().unwrap() = __slice_header; };
+        let age = Arc::new(GoCell::new(Some(age.lock().unwrap().as_ref().unwrap().clone())));
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = sortedAges.clone(); let __append_value = (*age.lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *sortedAges.lock().unwrap() = __slice_header; };
     }
     sort::ints(sortedAges.clone());
     { let __range_holder = sortedAges.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for age in __range_values.iter().copied() {
@@ -201,22 +201,22 @@ fn main() {
     print!("Count (ignoring sum): {}\n", count);
     println!("{}", format!("{}", "\n=== Blank identifier in declarations ===".to_string()));
     let _ = "This string is assigned but not used".to_string();
-    let (mut a, _, mut c) = (Arc::new(Mutex::new(Some(1i64))), Arc::new(Mutex::new(Some(2i64))), Arc::new(Mutex::new(Some(3i64))));
+    let (mut a, _, mut c) = (Arc::new(GoCell::new(Some(1i64))), Arc::new(GoCell::new(Some(2i64))), Arc::new(GoCell::new(Some(3i64))));
     print!("a={}, c={} (middle value ignored)\n", format!("{}", { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     println!("{}", format!("{}", "\n=== Blank identifier with type assertion ===".to_string()));
-    let mut value: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new("hello world".to_string()) as Box<dyn Any + Send + Sync>)));
+    let mut value: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new("hello world".to_string()) as Box<dyn Any + Send + Sync>)));
     {
         let (_, mut ok) = ({
         let val = value.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });;
         if ok {
@@ -229,12 +229,12 @@ fn main() {
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<i64>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(0))), false)
+                (Arc::new(GoCell::new(Some(0))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(0))), false)
+            (Arc::new(GoCell::new(Some(0))), false)
         }
     });;
         if ok {
@@ -245,19 +245,19 @@ fn main() {
     }
     println!("{}", format!("{}", "\n=== Blank identifier with channels ===".to_string()));
     let mut ch = GoChannel::<i64>::new_buffered(3 as usize);
-    ch.send(1);
-    ch.send(2);
-    ch.send(3);
+    { let __send_chan = &ch; let __send_value = 1; __send_chan.send(__send_value); }
+    { let __send_chan = &ch; let __send_value = 2; __send_chan.send(__send_value); }
+    { let __send_chan = &ch; let __send_value = 3; __send_chan.send(__send_value); }
     ch.close();
     for _ in ch.clone() {
         println!("{}", format!("{}", "Received a value (but ignored it)".to_string()));
     }
     println!("{}", format!("{}", "\n=== Blank identifier in error handling ===".to_string()));
-    let (mut result, _) = process_slice(Arc::new(Mutex::new(Some(vec![1i64, 2i64, 3i64, 4i64, 5i64]))));
+    let (mut result, _) = process_slice(Arc::new(GoCell::new(Some(vec![1i64, 2i64, 3i64, 4i64, 5i64]))));
     print!("Result (ignoring potential error): {}\n", result);
     println!("{}", format!("{}", "\n=== Complex example ===".to_string()));
-    let mut data = Arc::new(Mutex::new(Some(vec![vec![1i64, 2i64, 3i64], vec![4i64, 5i64, 6i64], vec![7i64, 8i64, 9i64]])));
-    let mut total = Arc::new(Mutex::new(Some(0i64)));
+    let mut data = Arc::new(GoCell::new(Some(vec![vec![1i64, 2i64, 3i64], vec![4i64, 5i64, 6i64], vec![7i64, 8i64, 9i64]])));
+    let mut total = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = data.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for row in __range_values.iter() {
         for val in row.iter().copied() {
         { let __rhs = val; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

@@ -336,18 +336,21 @@ func writeReceiverHandleMethodBranches(out *strings.Builder, fn *ast.FuncDecl, w
 	out.WriteString("        }\n")
 }
 
-// writeReceiverHandleMethodCall writes a call of a method that takes its
-// receiver's handle on a receiver whose handle the caller can name: the
-// handle is recorded as the call's hint, and the call runs on the struct in
-// its cell without holding the cell's borrow, which the method's own use of
-// the handle would conflict with.
+// writeReceiverHandleMethodCall writes a method call on a receiver whose
+// handle the caller can name. The struct is read under its cell's lock or
+// borrow, which is released before the method runs: a method holds no lock
+// of its receiver's cell while it runs, so it can wait on a mutex that
+// another goroutine holds while that goroutine uses the same struct (#315,
+// #479), and it can reach its receiver again through another handle. For a
+// method that takes its receiver's handle, the handle is recorded as the
+// call's hint as well.
 func writeReceiverHandleMethodCall(out *strings.Builder, sel *ast.SelectorExpr, call *ast.CallExpr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
 		return false
 	}
 	selection := typeInfo.info.Selections[sel]
-	if selection == nil || selection.Kind() != types.MethodVal || len(selection.Index()) != 1 {
+	if selection == nil || selection.Kind() != types.MethodVal {
 		return false
 	}
 	fn, ok := selection.Obj().(*types.Func)
@@ -356,7 +359,7 @@ func writeReceiverHandleMethodCall(out *strings.Builder, sel *ast.SelectorExpr, 
 	}
 	// A call on the receiver of a method that took its handle holds no
 	// borrow of it either, as a call on self held none.
-	takesHandle := methodTakesReceiverHandle(fn)
+	takesHandle := methodTakesReceiverHandle(fn) && len(selection.Index()) == 1
 	if !takesHandle && !isCurrentReceiverHandleVar(sel.X) {
 		return false
 	}
@@ -663,4 +666,90 @@ func indexContainerHoldsPointerHandles(e *ast.IndexExpr) bool {
 
 func rustTypeHoldsNonHandlePointers(rustType string) bool {
 	return strings.Contains(rustType, "GoPtr<") || strings.Contains(rustType, "GoSliceElemPtr<")
+}
+
+// receiverIsPackageStructOperand reports whether expr, a method call's
+// receiver, is a variable or a field that holds a struct declared in this
+// package, or a pointer to one: a receiver whose call is written on the
+// struct in its cell, which the call releases before the method runs
+// (docs/core_model.md). Other receivers have calls of their own: sync types,
+// another package's types, and pointers held as GoPtr.
+func receiverIsPackageStructOperand(expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	switch unwrapParens(expr).(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+	default:
+		return false
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return false
+	}
+	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || !namedTypeIsTranslated(named) {
+		return false
+	}
+	if _, ok := named.Underlying().(*types.Struct); !ok {
+		return false
+	}
+	return !isGoSyncNamedType(named)
+}
+
+// namedTypeIsTranslated reports whether named is declared by this package
+// or by another package translated from its Go source, whose methods are
+// written as this package's are; a hand-written stub's are not.
+func namedTypeIsTranslated(named *types.Named) bool {
+	typeInfo := GetTypeInfo()
+	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil || typeInfo == nil {
+		return false
+	}
+	pkg := named.Obj().Pkg()
+	if pkg == typeInfo.pkg {
+		return true
+	}
+	return !isStubBackedStdlibPackagePath(pkg.Path())
+}
+
+// receiverStructCallReleasesCell reports whether a call of sel's method on
+// a struct variable is written on a pointer to the struct taken under the
+// cell's lock, which is released before the method runs: a method of a
+// struct this package declares, or one promoted to it from an embedded
+// struct this package declares.
+func receiverStructCallReleasesCell(sel *ast.SelectorExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	selection := typeInfo.info.Selections[sel]
+	if selection == nil || selection.Kind() != types.MethodVal {
+		return false
+	}
+	fn, ok := selection.Obj().(*types.Func)
+	return ok && receiverIsPackageStructOperand(sel.X) && methodIsDeclaredInPackage(fn)
+}
+
+// methodIsDeclaredInPackage reports whether fn is a method of a type this
+// package declares. A method promoted from an embedded sync.RWMutex or from
+// another package's type has calls of its own.
+func methodIsDeclaredInPackage(fn *types.Func) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || fn == nil {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil {
+		return false
+	}
+	recv := sig.Recv().Type()
+	if ptr, ok := types.Unalias(recv).(*types.Pointer); ok {
+		recv = ptr.Elem()
+	}
+	named, ok := types.Unalias(recv).(*types.Named)
+	return ok && namedTypeIsTranslated(named) && !isGoSyncNamedType(named)
 }

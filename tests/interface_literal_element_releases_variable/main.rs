@@ -1293,7 +1293,7 @@ fn main() {
     let mut sq = Rc::new(RefCell::new(Some(Square { side: Rc::new(RefCell::new(Some(3))), ..Default::default() })));
     let mut shapes = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Box::new({ let __arg_holder = sq.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Shape>))), Rc::new(RefCell::new(Some(Box::new(SquarePtr(sq.clone().clone())) as Box<dyn Shape>)))])));
     { let __range_holder = shapes.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for s in __range_values.iter() {
-        println!("{}", format!("{}", (*s.borrow().as_ref().unwrap()).area()));
+        println!("{}", format!("{}", { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }));
     } }
     println!("{}", format!("{}", format_slice(&Rc::new(RefCell::new(Some(Vec::<fmt_Stringer>::from([fmt_Stringer::__go_from_display({ let __arg_holder = it.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }), fmt_Stringer::__go_from_display_cell(it.clone())])))))));
 }

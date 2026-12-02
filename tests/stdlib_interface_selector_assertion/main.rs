@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -121,8 +121,8 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 #[derive(Clone, Default)]
 pub struct holder {
-    pub out: Arc<Mutex<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>,
-    pub err: Arc<Mutex<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>,
+    pub out: Arc<GoCell<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>,
+    pub err: Arc<GoCell<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>,
 }
 
 impl holder {
@@ -159,19 +159,19 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut h: Arc<Mutex<Option<holder>>> = Arc::new(Mutex::new(Some(Default::default())));
+    let mut h: Arc<GoCell<Option<holder>>> = Arc::new(GoCell::new(Some(Default::default())));
     {
         let (_, mut ok) = ({
         let val = (*h.lock().unwrap().as_ref().unwrap()).out.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = <dyn io::r#mod::Writer + Send + Sync>::__go_as_any(any_val.as_ref()).downcast_ref::<Arc<Mutex<Option<os_File>>>>() {
+            if let Some(typed_val) = <dyn io::r#mod::Writer + Send + Sync>::__go_as_any(any_val.as_ref()).downcast_ref::<Arc<GoCell<Option<os_File>>>>() {
                 (typed_val.clone(), true)
             } else {
-                (Arc::new(Mutex::new(None::<os_File>)), false)
+                (Arc::new(GoCell::new(None::<os_File>)), false)
             }
         } else {
-            (Arc::new(Mutex::new(None::<os_File>)), false)
+            (Arc::new(GoCell::new(None::<os_File>)), false)
         }
     });;
         if ok {
@@ -188,10 +188,10 @@ fn main() {
             if let Some(typed_val) = <dyn io::r#mod::Writer + Send + Sync>::__go_as_any(any_val.as_ref()).downcast_ref::<bytes::buffer::BufferPtr>() {
                 (typed_val.0.clone(), true)
             } else {
-                (Arc::new(Mutex::new(None::<bytes::buffer::Buffer>)), false)
+                (Arc::new(GoCell::new(None::<bytes::buffer::Buffer>)), false)
             }
         } else {
-            (Arc::new(Mutex::new(None::<bytes::buffer::Buffer>)), false)
+            (Arc::new(GoCell::new(None::<bytes::buffer::Buffer>)), false)
         }
     });;
         if { let __nil_result = (*buf.lock().unwrap()).is_some(); __nil_result } {

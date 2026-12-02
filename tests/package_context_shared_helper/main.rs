@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -131,10 +131,10 @@ fn main() {
     ::math_bits::__go_init_all();
     ::time::__go_init_all();
 
-    let mut ctx = example_com_contextshared_event::set_exporter(Arc::new(Mutex::new(Some(Arc::new(move |__go_ref_ctx: &(dyn context::r#mod::Context + Send + Sync)| -> Arc<Mutex<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> {
-        let mut ctx = Arc::new(Mutex::new(Some(__go_ref_ctx.__go_clone_box_context())));
+    let mut ctx = example_com_contextshared_event::set_exporter(Arc::new(GoCell::new(Some(Arc::new(move |__go_ref_ctx: &(dyn context::r#mod::Context + Send + Sync)| -> Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> {
+        let mut ctx = Arc::new(GoCell::new(Some(__go_ref_ctx.__go_clone_box_context())));
         return ctx.clone();
-    }) as Arc<dyn Fn(&(dyn context::r#mod::Context + Send + Sync)) -> Arc<Mutex<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> + Send + Sync>))));
+    }) as Arc<dyn Fn(&(dyn context::r#mod::Context + Send + Sync)) -> Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> + Send + Sync>))));
     let _ = &ctx;
     println!("{}", format!("{}", "compiled".to_string()));
 }

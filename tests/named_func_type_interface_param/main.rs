@@ -771,7 +771,7 @@ impl inspectorMethods for inspector {
 fn main() {
     go_install_panic_exit();
     let mut insp: inspector = Rc::new(RefCell::new(Some(Rc::new(move |n: Rc<RefCell<Option<Box<dyn Node>>>>| -> bool {
-        println!("{}", format!("{}", (*(*n.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap())));
+        println!("{}", format!("{}", (*{ let __recv = (*n.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())));
         true
     }) as Rc<dyn Fn(Rc<RefCell<Option<Box<dyn Node>>>>) -> bool>)));
     if { let __nil_result = (*insp.borrow()).is_some(); __nil_result } {

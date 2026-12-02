@@ -756,7 +756,7 @@ pub fn describe(node: Rc<RefCell<Option<Box<dyn Node>>>>) {
         println!("{}", format!("{}", "nil node".to_string()));
         return;
     }
-    println!("{}", format!("{}", (*(*node.borrow().as_ref().unwrap()).node_name().borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*{ let __recv = (*node.borrow().as_ref().unwrap()).clone(); let __result = __recv.node_name(); __result }.borrow().as_ref().unwrap())));
 }
 
 fn main() {

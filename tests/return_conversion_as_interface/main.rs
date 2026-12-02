@@ -862,7 +862,7 @@ fn main() {
     go_install_panic_exit();
     let mut v = make_bool(Rc::new(RefCell::new(Some(true))));
     {
-            let __go_print_arg_0 = format!("{}", (*(*v.borrow().as_ref().unwrap()).kind().borrow().as_ref().unwrap()));
+            let __go_print_arg_0 = format!("{}", (*{ let __recv = (*v.borrow().as_ref().unwrap()).clone(); let __result = __recv.kind(); __result }.borrow().as_ref().unwrap()));
             eprintln!("{}", __go_print_arg_0)
         };
 }

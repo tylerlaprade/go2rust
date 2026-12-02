@@ -19,7 +19,7 @@ func main() {
 }
 `, map[string]string{"hash/crc32": "crc32"})
 
-	if !strings.Contains(rust, "let mut table = Arc::new(Mutex::new(Some(crc32::Table(Arc::new(Mutex::new(Some([1 as u32, 2 as u32") {
+	if !strings.Contains(rust, "let mut table = Arc::new(GoCell::new(Some(crc32::Table(Arc::new(GoCell::new(Some([1 as u32, 2 as u32") {
 		t.Fatalf("crc32.Table{1, 2} should be the newtype over the array in the variable's cell:\n%s", rust)
 	}
 }

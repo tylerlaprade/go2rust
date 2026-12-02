@@ -9,7 +9,7 @@ use std::any::Any;
 use std::cell::{RefCell};
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn format_any(value: &(dyn Any + Send + Sync)) -> String {
@@ -59,8 +59,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -199,7 +199,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -358,7 +358,7 @@ fn main() {
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         {
         let mut p = go_recover();;
         if !{ let __nil_result = (*p.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result } {
@@ -368,18 +368,18 @@ fn main() {
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         let mut fset = go_token::new_file_set();
-        let mut file = Arc::new(Mutex::new(Some(go_ast::r#mod::File {
-            name: go_ast::new_ident(Arc::new(Mutex::new(Some("main".to_string())))).clone(),
-            decls: Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::GenDeclPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::GenDecl { tok: Arc::new(Mutex::new(Some(go_token::r#mod::Token(Arc::new(Mutex::new(Some(go_token::V_A_R as i64))))))), specs: Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::ValueSpecPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::ValueSpec { names: Arc::new(Mutex::new(Some(vec![go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string()))))]))), r#type: Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("int".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Spec + Send + Sync>)))]))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Decl + Send + Sync>)))]))),
+        let mut file = Arc::new(GoCell::new(Some(go_ast::r#mod::File {
+            name: go_ast::new_ident(Arc::new(GoCell::new(Some("main".to_string())))).clone(),
+            decls: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::GenDeclPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::GenDecl { tok: Arc::new(GoCell::new(Some(go_token::r#mod::Token(Arc::new(GoCell::new(Some(go_token::V_A_R as i64))))))), specs: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::ValueSpecPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::ValueSpec { names: Arc::new(GoCell::new(Some(vec![go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string()))))]))), r#type: Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("int".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Spec + Send + Sync>)))]))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Decl + Send + Sync>)))]))),
             ..Default::default()
         })));
         let (mut pkg, mut err) = {
-            let __recv = Arc::new(Mutex::new(Some(go_types::api::Config::default())));
+            let __recv = Arc::new(GoCell::new(Some(go_types::api::Config::default())));
             let __result = (*__recv.lock().unwrap().as_ref().unwrap()).check(
-                Arc::new(Mutex::new(Some("main".to_string()))),
+                Arc::new(GoCell::new(Some("main".to_string()))),
                 fset.clone(),
-                Arc::new(Mutex::new(Some(vec![file.clone()]))),
-                Arc::new(Mutex::new(None)),
+                Arc::new(GoCell::new(Some(vec![file.clone()]))),
+                Arc::new(GoCell::new(None)),
             );
             __result
         };

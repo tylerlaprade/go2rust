@@ -101,7 +101,7 @@ fn main() {
 
     let mut p = Rc::new(RefCell::new(Some(example_com_package_selector_pointer_argument_helper::r#mod::Pkg { name: Rc::new(RefCell::new(Some("alpha".to_string()))), ..Default::default() })));
     let mut r = Rc::new(RefCell::new(Some(reader { current: p.clone(), ..Default::default() })));
-    (*r.borrow().as_ref().unwrap()).run();
+    { let __recv = r.clone(); let __recv_ptr: *const reader = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const reader }; let __result = unsafe { &*__recv_ptr }.run(); __result };
 }
 
 impl GoValueClone for reader {

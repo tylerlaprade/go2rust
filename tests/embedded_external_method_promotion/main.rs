@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -103,7 +103,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -274,7 +274,7 @@ mod __go_runtime_format {
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
     #[allow(unused_imports)]
-    use super::{GoSlice, Vec};
+    use super::{GoSlice, Vec, GoCell};
 
 // A verb with its flags, as fmt reads it from a format.
 #[derive(Default, Clone, Copy)]
@@ -685,7 +685,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     if let Some(v) = value.downcast_ref::<&str>() {
         return go_format_string(&basic, string_verb, v);
     }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>() {
         let guard = v.lock().unwrap();
         let bytes: &[u8] = guard.as_deref().unwrap_or(&[]);
         if let Some(text) = go_format_bytes(spec, verb, bytes) {
@@ -706,7 +706,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     let plain_v = verb == 'v' && spec.width.is_none() && spec.precision.is_none() && !spec.plus && !spec.sharp && !spec.space;
     macro_rules! basic_slice {
         ($($t:ty),*) => {
-            $(if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<$t>>>>>() {
+            $(if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<$t>>>>>() {
                 if !plain_v && !sharp_v {
                     let guard = v.lock().unwrap();
                     let items: Vec<String> = guard.as_ref().map(|values| values.iter().map(|item| {
@@ -808,7 +808,7 @@ fn go_format_is_basic(value: &(dyn Any + Send + Sync)) -> bool {
     macro_rules! is_one_of {
         ($($t:ty),*) => { false $(|| value.is::<$t>())* };
     }
-    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<Mutex<Option<Vec<u8>>>>)
+    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<GoCell<Option<Vec<u8>>>>)
 }
 
 // A nil interface value: the nil literal, or a nil interface value boxed as
@@ -943,12 +943,12 @@ use __go_runtime_format::go_sprintf;
 
 #[derive(Clone)]
 pub struct writer {
-    pub buffer: Arc<Mutex<Option<bytes::buffer::Buffer>>>,
+    pub buffer: Arc<GoCell<Option<bytes::buffer::Buffer>>>,
 }
 
 impl writer {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.buffer.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_0_0 = { let __guard = self.buffer.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
         Self {
             buffer: __go_clone_0_0,
         }
@@ -958,7 +958,7 @@ impl writer {
 
 impl Default for writer {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(Default::default())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(Default::default())));
         Self {
             buffer: __go_default_0_0,
         }
@@ -988,14 +988,14 @@ impl writer {
         embedded_ref.available()
     }
 
-    pub fn available_buffer(&self) -> Arc<Mutex<Option<Vec<u8>>>> {
+    pub fn available_buffer(&self) -> Arc<GoCell<Option<Vec<u8>>>> {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.available_buffer()
     }
 
-    pub fn bytes(&self) -> Arc<Mutex<Option<Vec<u8>>>> {
+    pub fn bytes(&self) -> Arc<GoCell<Option<Vec<u8>>>> {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
@@ -1009,7 +1009,7 @@ impl writer {
         embedded_ref.cap()
     }
 
-    pub fn grow(&self, _arg0: Arc<Mutex<Option<i64>>>) {
+    pub fn grow(&self, _arg0: Arc<GoCell<Option<i64>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
@@ -1023,49 +1023,49 @@ impl writer {
         embedded_ref.len()
     }
 
-    pub fn next(&self, _arg0: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<Vec<u8>>>> {
+    pub fn next(&self, _arg0: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Vec<u8>>>> {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.next(_arg0)
     }
 
-    pub fn read(&self, _arg0: Arc<Mutex<Option<Vec<u8>>>>) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn read(&self, _arg0: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.read(_arg0)
     }
 
-    pub fn read_byte(&self) -> (u8, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn read_byte(&self) -> (u8, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.read_byte()
     }
 
-    pub fn read_bytes(&self, _arg0: Arc<Mutex<Option<u8>>>) -> (Arc<Mutex<Option<Vec<u8>>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn read_bytes(&self, _arg0: Arc<GoCell<Option<u8>>>) -> (Arc<GoCell<Option<Vec<u8>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.read_bytes(_arg0)
     }
 
-    pub fn read_from(&self, _arg0: Arc<Mutex<Option<Box<dyn io::r#mod::Reader + Send + Sync>>>>) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn read_from(&self, _arg0: Arc<GoCell<Option<Box<dyn io::r#mod::Reader + Send + Sync>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.read_from(_arg0)
     }
 
-    pub fn read_rune(&self) -> (i32, i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn read_rune(&self) -> (i32, i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.read_rune()
     }
 
-    pub fn read_string(&self, _arg0: Arc<Mutex<Option<u8>>>) -> (Arc<Mutex<Option<String>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn read_string(&self, _arg0: Arc<GoCell<Option<u8>>>) -> (Arc<GoCell<Option<String>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
@@ -1079,63 +1079,63 @@ impl writer {
         embedded_ref.reset()
     }
 
-    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
+    pub fn string(&self) -> Arc<GoCell<Option<String>>> {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.string()
     }
 
-    pub fn truncate(&self, _arg0: Arc<Mutex<Option<i64>>>) {
+    pub fn truncate(&self, _arg0: Arc<GoCell<Option<i64>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.truncate(_arg0)
     }
 
-    pub fn unread_byte(&self) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn unread_byte(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.unread_byte()
     }
 
-    pub fn unread_rune(&self) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn unread_rune(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.unread_rune()
     }
 
-    pub fn write(&self, _arg0: Arc<Mutex<Option<Vec<u8>>>>) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn write(&self, _arg0: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.write(_arg0)
     }
 
-    pub fn write_byte(&self, _arg0: Arc<Mutex<Option<u8>>>) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn write_byte(&self, _arg0: Arc<GoCell<Option<u8>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.write_byte(_arg0)
     }
 
-    pub fn write_rune(&self, _arg0: Arc<Mutex<Option<i32>>>) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn write_rune(&self, _arg0: Arc<GoCell<Option<i32>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.write_rune(_arg0)
     }
 
-    pub fn write_string(&self, _arg0: Arc<Mutex<Option<String>>>) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn write_string(&self, _arg0: Arc<GoCell<Option<String>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
         embedded_ref.write_string(_arg0)
     }
 
-    pub fn write_to(&self, _arg0: Arc<Mutex<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn write_to(&self, _arg0: Arc<GoCell<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
         let mut guard = embedded.lock().unwrap();
         let embedded_ref = guard.as_mut().unwrap();
@@ -1157,14 +1157,14 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut w = Arc::new(Mutex::new(Some(writer { buffer: Arc::new(Mutex::new(Some(bytes::buffer::Buffer { ..Default::default() }))), ..Default::default() })));
-    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("go".to_string())))); __result };
-    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write(Arc::new(Mutex::new(Some(("rust".to_string()).as_bytes().to_go_slice())))); __result };
-    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write_byte(Arc::new(Mutex::new(Some(('!' as u8) as u8)))); __result };
+    let mut w = Arc::new(GoCell::new(Some(writer { buffer: Arc::new(GoCell::new(Some(bytes::buffer::Buffer { ..Default::default() }))), ..Default::default() })));
+    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("go".to_string())))); __result };
+    { let __method_args = (Arc::new(GoCell::new(Some(("rust".to_string()).as_bytes().to_go_slice()))),); { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write(__method_args.0); __result } };
+    { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write_byte(Arc::new(GoCell::new(Some(('!' as u8) as u8)))); __result };
     { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.reset(); __result };
-    let mut length = (*w.lock().unwrap().as_ref().unwrap()).len();
-    let mut text = (*w.lock().unwrap().as_ref().unwrap()).string();
-    print!("{}", go_sprintf(&"len=%d string=%q\n".to_string(), &[{ let __go_format_arg = Box::new(length) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    let mut length = { let __recv = w.clone(); let __recv_ptr: *const writer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const writer }; let __result = unsafe { &*__recv_ptr }.len(); __result };
+    let mut text = { let __recv = w.clone(); let __recv_ptr: *const writer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const writer }; let __result = unsafe { &*__recv_ptr }.string(); __result };
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(length) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "len=%d string=%q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
 }
 
 impl GoValueClone for writer {

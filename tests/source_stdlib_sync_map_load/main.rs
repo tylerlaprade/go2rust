@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn format_any(value: &(dyn Any + Send + Sync)) -> String {
@@ -95,7 +95,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -220,8 +220,8 @@ fn main() {
     ::sync::__go_init_all();
     ::sync_atomic::__go_init_all();
 
-    let mut m: Arc<Mutex<Option<sync::hashtriemap::Map>>> = Arc::new(Mutex::new(Some(Default::default())));
-    { let __sync_value = (*m.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.store(Arc::new(Mutex::new(Some(Box::new("key".to_string()) as Box<dyn Any + Send + Sync>))), Arc::new(Mutex::new(Some(Box::new("value".to_string()) as Box<dyn Any + Send + Sync>))));
-    let (mut value, mut ok) = { let __sync_value = (*m.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.load(Arc::new(Mutex::new(Some(Box::new("key".to_string()) as Box<dyn Any + Send + Sync>))));
+    let mut m: Arc<GoCell<Option<sync::hashtriemap::Map>>> = Arc::new(GoCell::new(Some(Default::default())));
+    { let __sync_value = (*m.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.store(Arc::new(GoCell::new(Some(Box::new("key".to_string()) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new("value".to_string()) as Box<dyn Any + Send + Sync>))));
+    let (mut value, mut ok) = { let __sync_value = (*m.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.load(Arc::new(GoCell::new(Some(Box::new("key".to_string()) as Box<dyn Any + Send + Sync>))));
     println!("{} {}", format!("{}", { let __text = match value.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", ok));
 }

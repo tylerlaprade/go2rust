@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -131,25 +131,25 @@ fn main() {
     ::time::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut f = Arc::new(Mutex::new(Some({ let mut __recv = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_DIR as u32)))); Arc::new(move || -> Arc<Mutex<Option<io_fs::r#mod::FileMode>>> { let mut __recv = __recv.clone(); __recv.perm() }) as Arc<dyn Fn() -> Arc<Mutex<Option<io_fs::r#mod::FileMode>>> + Send + Sync> })));
-    let mut g = Arc::new(Mutex::new(Some({ let mut __recv = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_SYMLINK as u32)))); Arc::new(move || -> Arc<Mutex<Option<io_fs::r#mod::FileMode>>> { let mut __recv = __recv.clone(); __recv.r#type() }) as Arc<dyn Fn() -> Arc<Mutex<Option<io_fs::r#mod::FileMode>>> + Send + Sync> })));
+    let mut f = Arc::new(GoCell::new(Some({ let mut __recv = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_DIR as u32)))); Arc::new(move || -> Arc<GoCell<Option<io_fs::r#mod::FileMode>>> { let mut __recv = __recv.clone(); __recv.perm() }) as Arc<dyn Fn() -> Arc<GoCell<Option<io_fs::r#mod::FileMode>>> + Send + Sync> })));
+    let mut g = Arc::new(GoCell::new(Some({ let mut __recv = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_SYMLINK as u32)))); Arc::new(move || -> Arc<GoCell<Option<io_fs::r#mod::FileMode>>> { let mut __recv = __recv.clone(); __recv.r#type() }) as Arc<dyn Fn() -> Arc<GoCell<Option<io_fs::r#mod::FileMode>>> + Send + Sync> })));
     println!("{} {} {}", format!("{}", {
         let __tmp_x = (*{
-            let __f: Arc<dyn Fn() -> Arc<Mutex<Option<io_fs::r#mod::FileMode>>> + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
+            let __f: Arc<dyn Fn() -> Arc<GoCell<Option<io_fs::r#mod::FileMode>>> + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
 
             )
         }.lock().unwrap().as_ref().unwrap()).clone();
-        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(0 as u32))));
+        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(0 as u32))));
         __tmp_x == __tmp_y
     }), format!("{}", {
         let __tmp_x = (*{
-            let __f: Arc<dyn Fn() -> Arc<Mutex<Option<io_fs::r#mod::FileMode>>> + Send + Sync> = g.lock().unwrap().as_ref().unwrap().clone();
+            let __f: Arc<dyn Fn() -> Arc<GoCell<Option<io_fs::r#mod::FileMode>>> + Send + Sync> = g.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
 
             )
         }.lock().unwrap().as_ref().unwrap()).clone();
-        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_SYMLINK as u32))));
+        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_SYMLINK as u32))));
         __tmp_x == __tmp_y
-    }), format!("{}", io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_DIR as u32)))).is_dir()));
+    }), format!("{}", io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_DIR as u32)))).is_dir()));
 }

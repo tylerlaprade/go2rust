@@ -788,7 +788,7 @@ impl recorder {
 
 pub fn relay(record: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<String>>>) -> ()>>>>) {
     let mut r: Rc<RefCell<Option<recorder>>> = Rc::new(RefCell::new(Some(Default::default())));
-    (*r.borrow().as_ref().unwrap()).r#use(Rc::new(RefCell::new({ let __func_value = (*record.borrow()).clone(); __func_value })));
+    { let __recv = r.clone(); let __recv_ptr: *const recorder = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const recorder }; let __result = unsafe { &*__recv_ptr }.r#use(Rc::new(RefCell::new({ let __func_value = (*record.borrow()).clone(); __func_value }))); __result };
 }
 
 fn main() {

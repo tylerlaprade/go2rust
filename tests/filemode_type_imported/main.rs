@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -132,5 +132,5 @@ fn main() {
     ::time::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    println!("{} {}", format!("{}", example_com_filemodefixture_mode::is_link(Arc::new(Mutex::new(Some((((1 as u32) << (27 as u32)) | (0o600 as u32)) as u32))))), format!("{}", example_com_filemodefixture_mode::is_link(Arc::new(Mutex::new(Some(0o755 as u32))))));
+    println!("{} {}", format!("{}", example_com_filemodefixture_mode::is_link(Arc::new(GoCell::new(Some((((1 as u32) << (27 as u32)) | (0o600 as u32)) as u32))))), format!("{}", example_com_filemodefixture_mode::is_link(Arc::new(GoCell::new(Some(0o755 as u32))))));
 }

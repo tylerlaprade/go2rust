@@ -772,5 +772,5 @@ pub fn print_value(value: Rc<RefCell<Option<String>>>) {
 fn main() {
     go_install_panic_exit();
     let mut r = Rc::new(RefCell::new(Some(Runner { callback: Rc::new(RefCell::new(Some(Rc::new(move |__arg0: Rc<RefCell<Option<String>>>| { print_value(__arg0) }) as Rc<dyn Fn(Rc<RefCell<Option<String>>>) -> ()>))), ..Default::default() })));
-    (*r.borrow().as_ref().unwrap()).run();
+    { let __recv = r.clone(); let __recv_ptr: *const Runner = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Runner }; let __result = unsafe { &*__recv_ptr }.run(); __result };
 }

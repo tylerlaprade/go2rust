@@ -10,7 +10,7 @@ import (
 
 // asyncStdlibFunctions contains stdlib functions that spawn goroutines
 // or pass user data to goroutines. When these are called, we must use
-// Arc<Mutex<>> instead of Rc<RefCell<>> for thread safety.
+// Arc<GoCell<>> instead of Rc<RefCell<>> for thread safety.
 var asyncStdlibFunctions = map[string]bool{
 	// net/http - HTTP server functions spawn goroutines for handlers
 	"net/http.HandleFunc":        true,
@@ -232,7 +232,7 @@ var syncStdlibFunctions = map[string]bool{
 // or hand user data to one. A call into them does not make the program
 // concurrent, whether or not syncStdlibFunctions lists the function.
 // strings.TrimPrefix or unicode.IsLetter made every value of a program
-// with no goroutine an Arc<Mutex<>>.
+// with no goroutine an Arc<GoCell<>>.
 var syncStdlibPackages = map[string]bool{
 	"cmp":                   true,
 	"container/heap":        true,

@@ -7,9 +7,9 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -31,9 +31,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -97,7 +97,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -213,18 +213,18 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 #[derive(Debug)]
-pub struct raw_(pub Arc<Mutex<Option<String>>>);
+pub struct raw_(pub Arc<GoCell<Option<String>>>);
 
 impl Clone for raw_ {
     fn clone(&self) -> Self {
         let __value = (*self.0.lock().unwrap()).clone();
-        raw_(Arc::new(Mutex::new(__value)))
+        raw_(Arc::new(GoCell::new(__value)))
     }
 }
 
 impl Default for raw_ {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(Some(Default::default()))))
+        Self(Arc::new(GoCell::new(Some(Default::default()))))
     }
 }
 
@@ -274,7 +274,7 @@ impl std::ops::Add for raw_ {
     type Output = raw_;
     fn add(self, other: Self) -> raw_ {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other.0.lock().unwrap().as_ref().unwrap());
-        raw_(Arc::new(Mutex::new(Some(__joined))))
+        raw_(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -282,7 +282,7 @@ impl std::ops::Add<String> for raw_ {
     type Output = raw_;
     fn add(self, other: String) -> raw_ {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        raw_(Arc::new(Mutex::new(Some(__joined))))
+        raw_(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -290,7 +290,7 @@ impl std::ops::Add<&str> for raw_ {
     type Output = raw_;
     fn add(self, other: &str) -> raw_ {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        raw_(Arc::new(Mutex::new(Some(__joined))))
+        raw_(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -305,11 +305,11 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut text = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfa as u8, ('A' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*strings::repeat(Arc::new(Mutex::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some(2)))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*strings::repeat(Arc::new(Mutex::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some(0)))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*strings::repeat(Arc::new(Mutex::new(Some({ let __arg_value = (*raw_(Arc::new(Mutex::new(Some((*text.lock().unwrap().as_ref().unwrap()).clone())))).0.lock().unwrap().as_ref().unwrap()).clone(); __arg_value }))), Arc::new(Mutex::new(Some(3)))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    let mut text = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfa as u8, ('A' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*strings::repeat(Arc::new(GoCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(2)))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*strings::repeat(Arc::new(GoCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(0)))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*strings::repeat(Arc::new(GoCell::new(Some({ let __arg_value = (*raw_(Arc::new(GoCell::new(Some((*text.lock().unwrap().as_ref().unwrap()).clone())))).0.lock().unwrap().as_ref().unwrap()).clone(); __arg_value }))), Arc::new(GoCell::new(Some(3)))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
     const collision: &'static str = "\u{fdd0}\u{fdd1}fa";
 
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((*strings::repeat(Arc::new(Mutex::new(Some("\u{fdd0}\u{fdd1}fa".to_string()))), Arc::new(Mutex::new(Some(2)))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((*strings::repeat(Arc::new(GoCell::new(Some("\u{fdd0}\u{fdd1}fa".to_string()))), Arc::new(GoCell::new(Some(2)))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))))));
 }

@@ -865,5 +865,5 @@ impl bag {
 fn main() {
     go_install_panic_exit();
     let mut bag = Rc::new(RefCell::new(Some(bag { values: Rc::new(RefCell::new(Some(vec![1i64, 2i64, 3i64]))), ..Default::default() })));
-    println!("{}", format!("{}", (*bag.borrow().as_ref().unwrap()).sum()));
+    println!("{}", format!("{}", { let __recv = bag.clone(); let __recv_ptr: *const bag = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const bag }; let __result = unsafe { &*__recv_ptr }.sum(); __result }));
 }

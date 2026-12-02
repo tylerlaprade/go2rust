@@ -8,9 +8,9 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -32,9 +32,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -98,7 +98,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -226,20 +226,20 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut x = Arc::new(Mutex::new(Some(vec![3i64, 1i64, 2i64])));
+    let mut x = Arc::new(GoCell::new(Some(vec![3i64, 1i64, 2i64])));
     println!("{}", format!("{}", sort::ints_are_sorted(x.clone())));
     sort::ints(x.clone());
     { let __go_print_arg_1 = sort::ints_are_sorted(x.clone()); let __go_print_value = println!("{} {}", format!("{}", format_slice(&x)), format!("{}", __go_print_arg_1)); __go_print_value };
-    let mut s = Arc::new(Mutex::new(Some(vec!["b".to_string(), "c".to_string(), "a".to_string()])));
+    let mut s = Arc::new(GoCell::new(Some(vec!["b".to_string(), "c".to_string(), "a".to_string()])));
     sort::strings(s.clone());
-    { let __go_print_arg_2 = sort::strings_are_sorted(s.clone()); let __go_print_arg_3 = sort::search_strings(s.clone(), Arc::new(Mutex::new(Some("b".to_string())))); let __go_print_value = println!("{} {} {}", format!("{}", format_slice(&s)), format!("{}", __go_print_arg_2), format!("{}", __go_print_arg_3)); __go_print_value };
-    let mut f = Arc::new(Mutex::new(Some(vec![2.5, (-1.0), 0.0])));
+    { let __go_print_arg_2 = sort::strings_are_sorted(s.clone()); let __go_print_arg_3 = sort::search_strings(s.clone(), Arc::new(GoCell::new(Some("b".to_string())))); let __go_print_value = println!("{} {} {}", format!("{}", format_slice(&s)), format!("{}", __go_print_arg_2), format!("{}", __go_print_arg_3)); __go_print_value };
+    let mut f = Arc::new(GoCell::new(Some(vec![2.5, (-1.0), 0.0])));
     println!("{}", format!("{}", sort::float64s_are_sorted(f.clone())));
     sort::float64s(f.clone());
     { let __go_print_arg_4 = sort::float64s_are_sorted(f.clone()); let __go_print_value = println!("{} {}", format!("{}", format_slice(&f)), format!("{}", __go_print_arg_4)); __go_print_value };
-    println!("{} {} {} {} {}", format!("{}", (*path_filepath::join(Arc::new(Mutex::new(Some(vec!["a".to_string(), "b".to_string(), "../c".to_string()])))).lock().unwrap().as_ref().unwrap())), format!("{}", (*path_filepath::clean(Arc::new(Mutex::new(Some("/x//y/./z/..".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*path_filepath::base(Arc::new(Mutex::new(Some("/x/y.go".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*path_filepath::ext(Arc::new(Mutex::new(Some("f.txt".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*path_filepath::dir(Arc::new(Mutex::new(Some("a/b/c".to_string())))).lock().unwrap().as_ref().unwrap())));
-    let (mut rel, mut err) = path_filepath::rel(Arc::new(Mutex::new(Some("/a/b".to_string()))), Arc::new(Mutex::new(Some("/a/c/d".to_string()))));
+    println!("{} {} {} {} {}", format!("{}", (*path_filepath::join(Arc::new(GoCell::new(Some(vec!["a".to_string(), "b".to_string(), "../c".to_string()])))).lock().unwrap().as_ref().unwrap())), format!("{}", (*path_filepath::clean(Arc::new(GoCell::new(Some("/x//y/./z/..".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*path_filepath::base(Arc::new(GoCell::new(Some("/x/y.go".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*path_filepath::ext(Arc::new(GoCell::new(Some("f.txt".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*path_filepath::dir(Arc::new(GoCell::new(Some("a/b/c".to_string())))).lock().unwrap().as_ref().unwrap())));
+    let (mut rel, mut err) = path_filepath::rel(Arc::new(GoCell::new(Some("/a/b".to_string()))), Arc::new(GoCell::new(Some("/a/c/d".to_string()))));
     println!("{} {}", format!("{}", { let __v = (*rel.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    let (mut ok, _) = path_filepath::r#match(Arc::new(Mutex::new(Some("*.go".to_string()))), Arc::new(Mutex::new(Some("main.go".to_string()))));
-    println!("{} {} {}", format!("{}", ok), format!("{}", path_filepath::is_abs(Arc::new(Mutex::new(Some("/x".to_string()))))), format!("{}", format_slice(&path_filepath::split_list(Arc::new(Mutex::new(Some("a:b".to_string())))))));
+    let (mut ok, _) = path_filepath::r#match(Arc::new(GoCell::new(Some("*.go".to_string()))), Arc::new(GoCell::new(Some("main.go".to_string()))));
+    println!("{} {} {}", format!("{}", ok), format!("{}", path_filepath::is_abs(Arc::new(GoCell::new(Some("/x".to_string()))))), format!("{}", format_slice(&path_filepath::split_list(Arc::new(GoCell::new(Some("a:b".to_string())))))));
 }

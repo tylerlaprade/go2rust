@@ -4009,7 +4009,7 @@ func writeCollectionFormatHandleIdent(out *strings.Builder, ident *ast.Ident) {
 		// Single-threaded package globals use GoGlobal rather than the ordinary
 		// Rc<RefCell<Option<T>>> collection handle. Cloning produces the handle
 		// expected by the formatter. In concurrent mode the global dereferences
-		// to Arc<Mutex<Option<T>>>, whose clone is the same shared handle.
+		// to Arc<GoCell<Option<T>>>, whose clone is the same shared handle.
 		out.WriteString(".clone()")
 	}
 }
@@ -6503,8 +6503,8 @@ func unwrapStoredRustType(rustType string) string {
 		switch {
 		case strings.HasPrefix(rustType, "Rc<RefCell<Option<") && strings.HasSuffix(rustType, ">>>"):
 			rustType = strings.TrimSuffix(strings.TrimPrefix(rustType, "Rc<RefCell<Option<"), ">>>")
-		case strings.HasPrefix(rustType, "Arc<Mutex<Option<") && strings.HasSuffix(rustType, ">>>"):
-			rustType = strings.TrimSuffix(strings.TrimPrefix(rustType, "Arc<Mutex<Option<"), ">>>")
+		case strings.HasPrefix(rustType, "Arc<GoCell<Option<") && strings.HasSuffix(rustType, ">>>"):
+			rustType = strings.TrimSuffix(strings.TrimPrefix(rustType, "Arc<GoCell<Option<"), ">>>")
 		default:
 			return rustType
 		}
@@ -6517,7 +6517,7 @@ func transpileUnsafeOffsetof(out *strings.Builder, call *ast.CallExpr) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		out.WriteString("Arc::new(Mutex::new(Some(")
+		out.WriteString("Arc::new(GoCell::new(Some(")
 		out.WriteString(value.String())
 		out.WriteString(")))")
 		return
@@ -6793,7 +6793,7 @@ func writeTypedErrorNone(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		out.WriteString("Arc::new(Mutex::new(" + rustNoErrorPayload() + "))")
+		out.WriteString("Arc::new(GoCell::new(" + rustNoErrorPayload() + "))")
 		return
 	}
 	TrackImport("Rc")
@@ -8957,7 +8957,7 @@ func generateMapFormatter(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		out.WriteString(`fn format_map<K: Display + Ord + Clone, V>(map: &Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<V>>>>>>>) -> String
+		out.WriteString(`fn format_map<K: Display + Ord + Clone, V>(map: &Arc<GoCell<Option<BTreeMap<K, Arc<GoCell<Option<V>>>>>>>) -> String
 where
     V: Display + Clone,
 {
@@ -8966,13 +8966,13 @@ where
 
 // format_map_nil prints a value the map holds no value for as __nil_text:
 // [] for a nil slice, as Go prints one.
-fn format_map_nil<K: Display + Ord + Clone, V>(map: &Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<V>>>>>>>, __nil_text: &str) -> String
+fn format_map_nil<K: Display + Ord + Clone, V>(map: &Arc<GoCell<Option<BTreeMap<K, Arc<GoCell<Option<V>>>>>>>, __nil_text: &str) -> String
 where
     V: Display + Clone,
 {
     // The entries are copied out first, in key order, so a value's String
     // method that reads this map does not wait on the lock printing holds.
-    let items: Option<Vec<(K, Arc<Mutex<Option<V>>>)>> = { let guard = map.lock().unwrap(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) };
+    let items: Option<Vec<(K, Arc<GoCell<Option<V>>>)>> = { let guard = map.lock().unwrap(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) };
     if let Some(items) = items {
         let formatted: Vec<String> = items
             .iter()
@@ -9048,7 +9048,7 @@ func generateSliceFormatter(out *strings.Builder, includeWrappedValues bool, inc
 			// String method may read the slice again, and a second lock of
 			// the mutex on this thread would wait forever. A GoSlice's
 			// clone is its header, which shares the elements.
-			out.WriteString(`fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+			out.WriteString(`fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -9063,7 +9063,7 @@ where
 }
 `)
 		} else {
-			out.WriteString(`fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+			out.WriteString(`fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]>,
     T: Display,
@@ -9087,9 +9087,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -9110,7 +9110,7 @@ where
 		if includeWrappedValues {
 			out.WriteString(`
 
-fn format_slice_wrapped_values<T>(slice: &[Arc<Mutex<Option<T>>>]) -> String
+fn format_slice_wrapped_values<T>(slice: &[Arc<GoCell<Option<T>>>]) -> String
 where
     T: Display,
 {
@@ -9132,12 +9132,12 @@ where
 // each pointee prints as text gives it, from a copy (#467). The pointers
 // are copied out first, and the slice's lock released, since String can
 // read the slice again.
-fn format_slice_wrapped_text<T, C>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+fn format_slice_wrapped_text<T, C>(slice: &Arc<GoCell<Option<C>>>, text: fn(&T) -> String) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Clone,
 {
-    let __elems: Option<std::vec::Vec<Arc<Mutex<Option<T>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    let __elems: Option<std::vec::Vec<Arc<GoCell<Option<T>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
     match __elems {
         Some(s) => format_slice_wrapped_text_values(&s, text),
         None => "[]".to_string(),
@@ -9145,20 +9145,20 @@ where
 }
 
 // A slice of slices of such pointers, [][]*T, row by row.
-fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Arc<GoCell<Option<C>>>, text: fn(&T) -> String) -> String
 where
     C: AsRef<[Inner]>,
-    Inner: AsRef<[Arc<Mutex<Option<T>>>]>,
+    Inner: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Clone,
 {
-    let __rows: Option<std::vec::Vec<std::vec::Vec<Arc<Mutex<Option<T>>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Arc<GoCell<Option<T>>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
     match __rows {
         Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
         None => "[]".to_string(),
     }
 }
 
-fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<Mutex<Option<T>>>], text: fn(&T) -> String) -> String {
+fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<GoCell<Option<T>>>], text: fn(&T) -> String) -> String {
     let formatted: Vec<String> = slice.iter().map(|v| {
         let __pointee = (*v.lock().unwrap()).clone();
         match __pointee.as_ref() {
@@ -9169,9 +9169,9 @@ fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<Mutex<Option<T>>>], t
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped_stringer<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped_stringer<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -9182,7 +9182,7 @@ where
     }
 }
 
-fn format_slice_wrapped_stringer_values<T>(slice: &[Arc<Mutex<Option<T>>>]) -> String
+fn format_slice_wrapped_stringer_values<T>(slice: &[Arc<GoCell<Option<T>>>]) -> String
 where
     T: Display,
 {
@@ -9340,7 +9340,7 @@ func generateNestedSliceFormatter(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		out.WriteString(`fn format_nested_slice<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>) -> String
+		out.WriteString(`fn format_nested_slice<T, C, Inner>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[Inner]>,
     Inner: AsRef<[T]>,
@@ -9392,10 +9392,10 @@ func generateNestedSliceWrappedFormatter(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		out.WriteString(`fn format_nested_slice_wrapped<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>) -> String
+		out.WriteString(`fn format_nested_slice_wrapped<T, C, Inner>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[Inner]>,
-    Inner: AsRef<[Arc<Mutex<Option<T>>>]>,
+    Inner: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -9441,9 +9441,9 @@ func generateNestedPointerSliceFormatter(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		out.WriteString(`fn format_nested_pointer_slice<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>) -> String
+		out.WriteString(`fn format_nested_pointer_slice<T, C, Inner>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<Inner>>>]>,
+    C: AsRef<[Arc<GoCell<Option<Inner>>>]>,
     Inner: AsRef<[T]>,
     T: Display,
 {
@@ -9502,10 +9502,10 @@ func generateNestedPointerSliceWrappedFormatter(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		out.WriteString(`fn format_nested_pointer_slice_wrapped<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>) -> String
+		out.WriteString(`fn format_nested_pointer_slice_wrapped<T, C, Inner>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<Inner>>>]>,
-    Inner: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<Inner>>>]>,
+    Inner: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -9578,7 +9578,7 @@ func transpilePanic(out *strings.Builder, call *ast.CallExpr) {
 		} else if callExpr, ok := call.Args[0].(*ast.CallExpr); ok {
 			// fmt.Errorf / fmt.Sprintf - extract the format string directly
 			// so the panic message is a bare string rather than the wrapped
-			// Arc<Mutex<Option<String>>> that fmt.Sprintf would normally emit.
+			// Arc<GoCell<Option<String>>> that fmt.Sprintf would normally emit.
 			if sel, ok := callExpr.Fun.(*ast.SelectorExpr); ok {
 				if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "fmt" && (sel.Sel.Name == "Errorf" || sel.Sel.Name == "Sprintf") {
 					if len(callExpr.Args) > 0 {
@@ -9685,7 +9685,7 @@ func transpileRecover(out *strings.Builder, call *ast.CallExpr) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		out.WriteString("Arc::new(Mutex::new(None::<")
+		out.WriteString("Arc::new(GoCell::new(None::<")
 		out.WriteString(anyType)
 		out.WriteString(">))")
 	} else {

@@ -3331,16 +3331,17 @@ func generatePromotedMethodWithReason(out *strings.Builder, method *ast.FuncDecl
 		} else {
 			out.WriteString("        let embedded_ref = unsafe { &*__recv_ptr };\n")
 		}
-	} else if mutableReceiver {
-		out.WriteString("        let mut guard = embedded")
-		WriteBorrowMethod(out, true)
-		out.WriteString(";\n")
-		out.WriteString("        let embedded_ref = guard.as_mut().unwrap();\n")
 	} else {
-		out.WriteString("        let guard = embedded")
-		WriteBorrowMethod(out, false)
-		out.WriteString(";\n")
-		out.WriteString("        let embedded_ref = guard.as_ref().unwrap();\n")
+		// The embedded struct is read under its lock, which is released
+		// before the method runs, as a pointer method's call does: a method
+		// that waits on a mutex another goroutine holds while that goroutine
+		// reads the same struct would otherwise wait forever (#479, #315).
+		NeedReceiverHandles()
+		if mutableReceiver {
+			out.WriteString("        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };\n")
+		} else {
+			out.WriteString("        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };\n")
+		}
 	}
 	out.WriteString("        ")
 	if !writePromotedGoPtrForwardedResult(out, goPtrResultSig, goPtrResultInfos, "", func() {

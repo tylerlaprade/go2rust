@@ -56,7 +56,9 @@ func (it *ImportTracker) GenerateImports() string {
 	if it.needs["Arc"] {
 		syncImports = append(syncImports, "Arc")
 	}
-	if it.needs["Mutex"] {
+	// A variable's cell is a GoCell, which the GoSlice helper defines; the
+	// generated code names no std Mutex.
+	if it.needs["Mutex"] && !goCellModeEnabled() {
 		if it.IsReservedName("Mutex") {
 			syncImports = append(syncImports, "Mutex as StdMutex")
 		} else {
@@ -383,6 +385,11 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if ht.goSlice() {
 		generateGoSliceHelper(&result)
 	}
+	// GoCell is defined where GoSlice would be: in each crate's helpers, or
+	// once in the shared stdlib crate.
+	if ht != nil && !ht.omitGoSlice && goCellsInUse() {
+		generateGoCellHelper(&result)
+	}
 
 	// In a program of several packages, each helper also carries the cases
 	// the other packages need it to have.
@@ -703,7 +710,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateGoAnyPtrKeyHelper(&result)
 	}
 
-	return goSliceHelperText(result.String())
+	return goSliceHelperText(withoutCellChecksUnlessInUse(result.String()))
 }
 
 func (ht *HelperTracker) HasAnyOmittingSharedStdlibHelpers() bool {
@@ -712,7 +719,7 @@ func (ht *HelperTracker) HasAnyOmittingSharedStdlibHelpers() bool {
 }
 
 func (ht *HelperTracker) HasAny() bool {
-	return ht != nil && (ht.goSlice() ||
+	return ht != nil && (ht.goSlice() || (!ht.omitGoSlice && goCellsInUse()) ||
 		ht.needsFormatMap ||
 		ht.needsFormatSlice ||
 		ht.needsFormatAny ||
@@ -847,6 +854,9 @@ func (ht *HelperTracker) ImportNames() []string {
 
 	if ht.goSlice() {
 		add(goSliceImportNames...)
+	}
+	if !ht.omitGoSlice && goCellsInUse() {
+		add(goCellImportNames...)
 	}
 	if ht.needsFormatMap {
 		add("format_map", "format_map_nil")
@@ -1084,9 +1094,9 @@ func generateGoPtrKeyHelper(out *strings.Builder, name string, includeSliceElemP
 			out.WriteString(`
 enum ` + name + `Repr<T> {
     Nil,
-    Local(Arc<Mutex<Option<T>>>),
+    Local(Arc<GoCell<Option<T>>>),
     // The slice it was taken from, its index, and the element's address.
-    SliceElem(Arc<Mutex<Option<Vec<T>>>>, usize, (usize, usize)),
+    SliceElem(Arc<GoCell<Option<Vec<T>>>>, usize, (usize, usize)),
 }
 
 pub struct ` + name + `<T>(` + name + `Repr<T>);
@@ -1102,7 +1112,7 @@ impl<T> Clone for ` + name + `<T> {
 }
 
 impl<T> ` + name + `<T> {
-    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self {
+    pub fn new(value: Arc<GoCell<Option<T>>>) -> Self {
         if value.lock().unwrap().is_none() {
             ` + name + `(` + name + `Repr::Nil)
         } else {
@@ -1113,11 +1123,11 @@ impl<T> ` + name + `<T> {
     // A pointer to a variable whose zero value is a cell that holds
     // nothing (a nil slice, map, interface or func) isn't nil when the
     // variable is: its key keeps the cell's identity.
-    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { ` + name + `(` + name + `Repr::Local(value)) }
+    pub fn of_cell(value: Arc<GoCell<Option<T>>>) -> Self { ` + name + `(` + name + `Repr::Local(value)) }
 
-    pub fn value(&self) -> Arc<Mutex<Option<T>>> {
+    pub fn value(&self) -> Arc<GoCell<Option<T>>> {
         match &self.0 {
-            ` + name + `Repr::Nil => Arc::new(Mutex::new(None)),
+            ` + name + `Repr::Nil => Arc::new(GoCell::new(None)),
             ` + name + `Repr::Local(value) => value.clone(),
             ` + name + `Repr::SliceElem(_, _, _) => panic!("pointer map key from slice element cannot be converted to a local pointer handle"),
         }
@@ -1165,19 +1175,19 @@ impl<T> std::fmt::Display for ` + name + `<T> {
 		out.WriteString(`
 // The pointer's cell, and whether it was a nil pointer, a cell that held
 // nothing, when the key was made: every nil pointer is one key (#441).
-pub struct ` + name + `<T>(pub Arc<Mutex<Option<T>>>, bool);
+pub struct ` + name + `<T>(pub Arc<GoCell<Option<T>>>, bool);
 
 impl<T> Clone for ` + name + `<T> {
     fn clone(&self) -> Self { ` + name + `(self.0.clone(), self.1) }
 }
 
 impl<T> ` + name + `<T> {
-    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); ` + name + `(value, __nil) }
+    pub fn new(value: Arc<GoCell<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); ` + name + `(value, __nil) }
     // A pointer to a variable whose zero value is a cell that holds
     // nothing (a nil slice, map, interface or func) isn't nil when the
     // variable is: its key keeps the cell's identity.
-    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { ` + name + `(value, false) }
-    pub fn value(&self) -> Arc<Mutex<Option<T>>> { self.0.clone() }
+    pub fn of_cell(value: Arc<GoCell<Option<T>>>) -> Self { ` + name + `(value, false) }
+    pub fn value(&self) -> Arc<GoCell<Option<T>>> { self.0.clone() }
     fn addr(&self) -> usize { if self.1 { 0 } else { Arc::as_ptr(&self.0) as usize } }
 }
 
@@ -1331,7 +1341,7 @@ func generateGoAnyPtrKeyHelper(out *strings.Builder) {
 pub struct GoAnyPtrKey(usize);
 
 impl GoAnyPtrKey {
-    pub fn new<T>(value: Arc<Mutex<Option<T>>>) -> Self {
+    pub fn new<T>(value: Arc<GoCell<Option<T>>>) -> Self {
         if value.lock().unwrap().is_none() {
             GoAnyPtrKey(0)
         } else {
@@ -1600,8 +1610,8 @@ func generateAnyClone(out *strings.Builder, anyCloneTypes map[string]bool, withH
 	if NeedsConcurrentWrapper() {
 		traitObject = "Box<dyn Any + Send + Sync>"
 		valueRef = "&(dyn Any + Send + Sync)"
-		handle = "Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>"
-		newCell = "Arc::new(Mutex::new("
+		handle = "Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>"
+		newCell = "Arc::new(GoCell::new("
 		read = ".lock().unwrap()"
 		write = ".lock().unwrap()"
 		pointer = "Arc"
@@ -1713,7 +1723,7 @@ func generateReceiverHandleHints(out *strings.Builder) {
 	handle := "std::rc::Rc<std::cell::RefCell<Option<T>>>"
 	borrowMut, borrow := ".borrow_mut()", ".borrow()"
 	if NeedsConcurrentWrapper() {
-		handle = "std::sync::Arc<std::sync::Mutex<Option<T>>>"
+		handle = "std::sync::Arc<GoCell<Option<T>>>"
 		borrowMut, borrow = ".lock().unwrap()", ".lock().unwrap()"
 	}
 	fmt.Fprintf(out, `
@@ -1776,11 +1786,11 @@ func generateGoPointerError(out *strings.Builder) {
 		out.WriteString("\n")
 		out.WriteString(visibility)
 		out.WriteString(`struct GoPointerError<T> {
-    handle: Arc<Mutex<Option<T>>>,
+    handle: Arc<GoCell<Option<T>>>,
 }
 
 impl<T> GoPointerError<T> {
-    fn new(handle: Arc<Mutex<Option<T>>>) -> Self { Self { handle } }
+    fn new(handle: Arc<GoCell<Option<T>>>) -> Self { Self { handle } }
 }
 
 impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
@@ -1855,8 +1865,8 @@ func generatePanicRecoverHelper(out *strings.Builder) {
 `)
 	out.WriteString("\n")
 	out.WriteString(visibility)
-	out.WriteString(`fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+	out.WriteString(`fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 `)
 	out.WriteString("\n")
@@ -2010,7 +2020,7 @@ func generatePanicExitHelper(out *strings.Builder, withBoxedValues bool, withFor
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -2267,16 +2277,16 @@ func generateGoTypeParamFieldClone(out *strings.Builder) {
 const goTypeParamFieldCloneConcurrent = `
 pub trait GoTypeParamFieldClone: Sized {
     const GO_COPY_KEEPS_HANDLE: bool;
-    fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>>;
+    fn go_type_param_field_clone(field: &std::sync::Arc<GoCell<Option<Self>>>) -> std::sync::Arc<GoCell<Option<Self>>>;
 }
 
 macro_rules! impl_go_type_param_field_clone_value {
     ($($t:ty),* $(,)?) => {
         $(impl GoTypeParamFieldClone for $t {
             const GO_COPY_KEEPS_HANDLE: bool = false;
-            fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> {
+            fn go_type_param_field_clone(field: &std::sync::Arc<GoCell<Option<Self>>>) -> std::sync::Arc<GoCell<Option<Self>>> {
                 let guard = field.lock().unwrap();
-                std::sync::Arc::new(std::sync::Mutex::new(guard.as_ref().map(|value| value.go_value_clone())))
+                std::sync::Arc::new(GoCell::new(guard.as_ref().map(|value| value.go_value_clone())))
             }
         })*
     };
@@ -2289,10 +2299,10 @@ impl<T: GoTypeParamFieldClone + GoValueClone, const N: usize> GoValueClone for [
 }
 impl<T: GoTypeParamFieldClone + GoValueClone, const N: usize> GoTypeParamFieldClone for [T; N] {
     const GO_COPY_KEEPS_HANDLE: bool = T::GO_COPY_KEEPS_HANDLE;
-    fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> {
+    fn go_type_param_field_clone(field: &std::sync::Arc<GoCell<Option<Self>>>) -> std::sync::Arc<GoCell<Option<Self>>> {
         if Self::GO_COPY_KEEPS_HANDLE { field.clone() } else {
             let guard = field.lock().unwrap();
-            std::sync::Arc::new(std::sync::Mutex::new(guard.as_ref().map(|value| value.go_value_clone())))
+            std::sync::Arc::new(GoCell::new(guard.as_ref().map(|value| value.go_value_clone())))
         }
     }
 }
@@ -2300,19 +2310,19 @@ impl<T: GoTypeParamFieldClone + GoValueClone, const N: usize> GoTypeParamFieldCl
 impl<T: Clone> GoValueClone for std::vec::Vec<T> { fn go_value_clone(&self) -> Self { self.clone() } }
 impl<T: Clone> GoTypeParamFieldClone for std::vec::Vec<T> {
     const GO_COPY_KEEPS_HANDLE: bool = true;
-    fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> { field.clone() }
+    fn go_type_param_field_clone(field: &std::sync::Arc<GoCell<Option<Self>>>) -> std::sync::Arc<GoCell<Option<Self>>> { field.clone() }
 }
 
 impl<K: Clone + Ord, V: Clone> GoValueClone for std::collections::BTreeMap<K, V> { fn go_value_clone(&self) -> Self { self.clone() } }
 impl<K: Clone + Ord, V: Clone> GoTypeParamFieldClone for std::collections::BTreeMap<K, V> {
     const GO_COPY_KEEPS_HANDLE: bool = true;
-    fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> { field.clone() }
+    fn go_type_param_field_clone(field: &std::sync::Arc<GoCell<Option<Self>>>) -> std::sync::Arc<GoCell<Option<Self>>> { field.clone() }
 }
 
-impl<T> GoValueClone for std::sync::Arc<std::sync::Mutex<Option<T>>> { fn go_value_clone(&self) -> Self { self.clone() } }
-impl<T> GoTypeParamFieldClone for std::sync::Arc<std::sync::Mutex<Option<T>>> {
+impl<T> GoValueClone for std::sync::Arc<GoCell<Option<T>>> { fn go_value_clone(&self) -> Self { self.clone() } }
+impl<T> GoTypeParamFieldClone for std::sync::Arc<GoCell<Option<T>>> {
     const GO_COPY_KEEPS_HANDLE: bool = true;
-    fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> { field.clone() }
+    fn go_type_param_field_clone(field: &std::sync::Arc<GoCell<Option<Self>>>) -> std::sync::Arc<GoCell<Option<Self>>> { field.clone() }
 }
 
 // A func value is a shared closure: a copy of the field is a new cell
@@ -2320,8 +2330,8 @@ impl<T> GoTypeParamFieldClone for std::sync::Arc<std::sync::Mutex<Option<T>>> {
 macro_rules! impl_go_type_param_field_clone_fn {
     ($(($($arg:ident),*)),* $(,)?) => { $(impl<R: 'static, $($arg: 'static),*> GoTypeParamFieldClone for std::sync::Arc<dyn Fn($($arg),*) -> R + Send + Sync> {
         const GO_COPY_KEEPS_HANDLE: bool = false;
-        fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> {
-            std::sync::Arc::new(std::sync::Mutex::new(field.lock().unwrap().clone()))
+        fn go_type_param_field_clone(field: &std::sync::Arc<GoCell<Option<Self>>>) -> std::sync::Arc<GoCell<Option<Self>>> {
+            std::sync::Arc::new(GoCell::new(field.lock().unwrap().clone()))
         }
     })* };
 }
@@ -2663,7 +2673,7 @@ func generateAnyEquality(out *strings.Builder, eqTypes map[string]string, runtim
 		TrackImport("Arc")
 		TrackImport("Mutex")
 		out.WriteString(`
-fn go_any_eq(left: &Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>, right: &Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> bool {
+fn go_any_eq(left: &Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, right: &Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> bool {
     if Arc::ptr_eq(left, right) {
         let guard = left.lock().unwrap();
         return match guard.as_ref() {
@@ -2950,15 +2960,15 @@ fn go_embedded_owner_registry() -> &'static std::sync::Mutex<std::collections::H
     REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
-%[1]sfn go_register_embedded_owner<T: Send + Sync + 'static>(embedded_key: usize, owner: Arc<Mutex<Option<T>>>) {
+%[1]sfn go_register_embedded_owner<T: Send + Sync + 'static>(embedded_key: usize, owner: Arc<GoCell<Option<T>>>) {
     go_embedded_owner_registry().lock().unwrap().insert(embedded_key, Box::new(owner));
 }
 
-%[1]sfn go_lookup_embedded_owner<T: Send + Sync + 'static>(embedded_key: usize, target: &str) -> Arc<Mutex<Option<T>>> {
+%[1]sfn go_lookup_embedded_owner<T: Send + Sync + 'static>(embedded_key: usize, target: &str) -> Arc<GoCell<Option<T>>> {
     let registry = go_embedded_owner_registry().lock().unwrap();
     let owner = registry.get(&embedded_key).unwrap_or_else(|| panic!("embedded owner registry missing {}", target));
     owner
-        .downcast_ref::<Arc<Mutex<Option<T>>>>()
+        .downcast_ref::<Arc<GoCell<Option<T>>>>()
         .unwrap_or_else(|| panic!("embedded owner registry type mismatch for {}", target))
         .clone()
 }
@@ -3130,7 +3140,7 @@ func generateAnySliceFormatter(out *strings.Builder, nestedElements bool) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		sliceType = "&Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>"
+		sliceType = "&Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>"
 		valueType = "&(dyn Any + Send + Sync)"
 		guard = "slice.lock().unwrap()"
 	} else {
@@ -3186,7 +3196,7 @@ func generateAnyMapFormatter(out *strings.Builder, nestedElements bool) {
 	if NeedsConcurrentWrapper() {
 		TrackImport("Arc")
 		TrackImport("Mutex")
-		mapType = "&Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>>>>>"
+		mapType = "&Arc<GoCell<Option<BTreeMap<K, Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>>>>"
 		guard, valueGuard = "map.lock().unwrap()", "v.lock().unwrap()"
 	} else {
 		TrackImport("Rc")
@@ -3354,6 +3364,7 @@ impl<T> GoChannel<T> {
     }
 
     fn send(&self, val: T) {
+        go_cell_check_none_held("a channel send");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -3434,6 +3445,7 @@ impl<T> GoChannel<T> {
     }
 
     fn recv(&self) -> Option<T> {
+        go_cell_check_none_held("a channel receive");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -3615,7 +3627,7 @@ impl<T> GoValueClone for GoChannel<T> {
 
 impl<T> GoTypeParamFieldClone for GoChannel<T> {
     const GO_COPY_KEEPS_HANDLE: bool = true;
-    fn go_type_param_field_clone(field: &std::sync::Arc<std::sync::Mutex<Option<Self>>>) -> std::sync::Arc<std::sync::Mutex<Option<Self>>> { field.clone() }
+    fn go_type_param_field_clone(field: &std::sync::Arc<GoCell<Option<Self>>>) -> std::sync::Arc<GoCell<Option<Self>>> { field.clone() }
 }
 `)
 	}
@@ -3650,6 +3662,7 @@ impl WaitGroup {
     }
 
     fn wait(&self) {
+        go_cell_check_none_held("a sync.WaitGroup");
         let (lock, cvar) = &*self.count;
         let mut count = lock.lock().unwrap();
         while *count > 0 {
@@ -3716,6 +3729,7 @@ impl GoMutex {
 
     fn lock(&self) {
         if self.is_nil { panic!("nil *sync.Mutex"); }
+        go_cell_check_none_held("a sync.Mutex");
         let (state, ready) = &*self.inner;
         let mut locked = state.lock().unwrap();
         while *locked {
@@ -3807,6 +3821,7 @@ impl GoRWMutex {
     }
 
     pub fn lock(&self) {
+        go_cell_check_none_held("a sync.RWMutex");
         let (state, ready) = &*self.inner;
         let mut held = state.lock().unwrap();
         held.waiting_writers += 1;
@@ -3830,6 +3845,7 @@ impl GoRWMutex {
     }
 
     pub fn r_lock(&self) {
+        go_cell_check_none_held("a sync.RWMutex");
         let (state, ready) = &*self.inner;
         let mut held = state.lock().unwrap();
         if !held.writer && held.waiting_writers == 0 {
@@ -3960,7 +3976,7 @@ func generateGoAtomicPointerHelper(out *strings.Builder) {
 		TrackImport("Mutex")
 		out.WriteString(`
 struct GoAtomicPointer<T: Send + Sync + 'static> {
-    value: Arc<Mutex<Option<GoPtr<T>>>>,
+    value: Arc<GoCell<Option<GoPtr<T>>>>,
 }
 
 impl<T: Send + Sync + 'static> GoAtomicPointer<T> {
@@ -4001,7 +4017,7 @@ impl<T: Send + Sync + 'static> Clone for GoAtomicPointer<T> {
 
 impl<T: Send + Sync + 'static> Default for GoAtomicPointer<T> {
     fn default() -> Self {
-        Self { value: Arc::new(Mutex::new(None)) }
+        Self { value: Arc::new(GoCell::new(None)) }
     }
 }
 
@@ -4375,10 +4391,10 @@ func generateUrlHelper(out *strings.Builder) {
 		out.WriteString(`
 #[derive(Debug, Clone, Default)]
 struct GoUrl {
-    scheme: Arc<Mutex<Option<String>>>,
-    host: Arc<Mutex<Option<String>>>,
-    path: Arc<Mutex<Option<String>>>,
-    raw_query: Arc<Mutex<Option<String>>>,
+    scheme: Arc<GoCell<Option<String>>>,
+    host: Arc<GoCell<Option<String>>>,
+    path: Arc<GoCell<Option<String>>>,
+    raw_query: Arc<GoCell<Option<String>>>,
 }
 
 fn go_url_parse(input: &str) -> GoUrl {
@@ -4388,10 +4404,10 @@ fn go_url_parse(input: &str) -> GoUrl {
     let host = &before_query[..slash];
     let path = if slash < before_query.len() { &before_query[slash..] } else { "" };
     GoUrl {
-        scheme: Arc::new(Mutex::new(Some(scheme.to_string()))),
-        host: Arc::new(Mutex::new(Some(host.to_string()))),
-        path: Arc::new(Mutex::new(Some(path.to_string()))),
-        raw_query: Arc::new(Mutex::new(Some(raw_query.to_string()))),
+        scheme: Arc::new(GoCell::new(Some(scheme.to_string()))),
+        host: Arc::new(GoCell::new(Some(host.to_string()))),
+        path: Arc::new(GoCell::new(Some(path.to_string()))),
+        raw_query: Arc::new(GoCell::new(Some(raw_query.to_string()))),
     }
 }
 `)
@@ -4529,7 +4545,7 @@ func writeSliceElemPtrConstructor(out *strings.Builder, outer string, cell strin
             let __id = __header.as_ref().map(|__slice| ((__slice.as_slice().as_ptr() as usize).wrapping_add(index.wrapping_mul(std::mem::size_of::<T>())), 0));
 `)
 		// Spelled with std paths: a package can declare a Mutex of its own.
-		cellPath := map[string]string{"Mutex": "std::sync::Mutex", "RefCell": "std::cell::RefCell"}[cell]
+		cellPath := map[string]string{"GoCell": "GoCell", "Mutex": "std::sync::Mutex", "RefCell": "std::cell::RefCell"}[cell]
 		outerPath := map[string]string{"Arc": "std::sync::Arc", "Rc": "std::rc::Rc"}[outer]
 		out.WriteString("            return GoSliceElemPtr { slice: " + outerPath + "::new(" + cellPath + "::new(__header)), index, id: __id };\n")
 	}
@@ -4569,7 +4585,7 @@ pub trait GoAtomicUpdate<T> {
     fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R;
 }
 
-impl<T> GoAtomicUpdate<T> for Arc<Mutex<Option<T>>> {
+impl<T> GoAtomicUpdate<T> for Arc<GoCell<Option<T>>> {
     fn atomic_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         let mut guard = self.lock().unwrap();
         f(guard.as_mut().expect("nil pointer dereference"))
@@ -4585,7 +4601,7 @@ func generateSliceElemPtrHelper(out *strings.Builder) {
 		out.WriteString(`
 #[derive(Clone)]
 pub struct GoSliceElemPtr<T> {
-    slice: Arc<Mutex<Option<Vec<T>>>>,
+    slice: Arc<GoCell<Option<Vec<T>>>>,
     index: usize,
     /// The element's identity when the pointer was made with the slice
     /// free to borrow; otherwise identity reads it from the slice.
@@ -4597,7 +4613,7 @@ pub struct GoSliceElemRef<T: Clone> {
 }
 
 pub struct GoSliceElemMutRef<T: Clone> {
-    slice: Arc<Mutex<Option<Vec<T>>>>,
+    slice: Arc<GoCell<Option<Vec<T>>>>,
     index: usize,
     value: Option<T>,
     // Whether the element was written through the guard, which then
@@ -4612,7 +4628,7 @@ pub struct GoSliceElemMutRef<T: Clone> {
 /// one element could overlap. It is taken after the header's lock, and
 /// nothing else is locked or run while it is held.
 fn go_elem_step_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner())
 }
 
@@ -4628,7 +4644,7 @@ pub trait GoArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize>: 
 
 #[derive(Clone)]
 pub struct GoDirectArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize> {
-    array: Arc<Mutex<Option<[T; N]>>>,
+    array: Arc<GoCell<Option<[T; N]>>>,
 }
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> for GoDirectArrayElemBacking<T, N> {
@@ -4658,7 +4674,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemBacking<T, N> 
 
 #[derive(Clone)]
 pub struct GoNestedArrayElemBacking<T: Clone + Send + Sync + 'static, const N: usize, const OUT: usize> {
-    outer: Arc<Mutex<Option<[[T; N]; OUT]>>>,
+    outer: Arc<GoCell<Option<[[T; N]; OUT]>>>,
     outer_index: usize,
 }
 
@@ -4768,8 +4784,8 @@ pub struct GoArrayElemMutRef<T: Clone + Send + Sync + 'static, const N: usize> {
 
 impl<T> GoSliceElemPtr<T> {
 `)
-		writeSliceElemPtrConstructor(out, "Arc", "Mutex", "try_lock")
-		out.WriteString(`    pub fn slice_handle(&self) -> Arc<Mutex<Option<Vec<T>>>> {
+		writeSliceElemPtrConstructor(out, "Arc", GetInnerWrapperTypeForConcurrent(), "try_lock")
+		out.WriteString(`    pub fn slice_handle(&self) -> Arc<GoCell<Option<Vec<T>>>> {
         self.slice.clone()
     }
 
@@ -4818,14 +4834,14 @@ impl<T: Clone> GoSliceElemPtr<T> {
 }
 
 impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtr<T, N> {
-    pub fn new(array: Arc<Mutex<Option<[T; N]>>>, index: usize) -> Self {
+    pub fn new(array: Arc<GoCell<Option<[T; N]>>>, index: usize) -> Self {
         GoArrayElemPtr {
             backing: Arc::new(GoDirectArrayElemBacking { array }),
             index,
         }
     }
 
-    pub fn nested<const OUT: usize>(outer: Arc<Mutex<Option<[[T; N]; OUT]>>>, outer_index: usize, index: usize) -> Self {
+    pub fn nested<const OUT: usize>(outer: Arc<GoCell<Option<[[T; N]; OUT]>>>, outer_index: usize, index: usize) -> Self {
         GoArrayElemPtr {
             backing: Arc::new(GoNestedArrayElemBacking { outer, outer_index }),
             index,
@@ -5024,7 +5040,7 @@ impl<T: Clone + Send + Sync + 'static, const N: usize> GoArrayElemPtrDyn<T> for 
 pub enum GoPtr<T: Send + Sync + 'static> {
     Nil,
     Raw(usize),
-    Local(Arc<Mutex<Option<T>>>),
+    Local(Arc<GoCell<Option<T>>>),
     SliceElem(GoSliceElemPtr<T>),
     ArrayElem(Arc<dyn GoArrayElemPtrDyn<T> + Send + Sync>),
 }
@@ -5054,7 +5070,7 @@ impl<T: Send + Sync + 'static> GoPtr<T> {
         }
     }
 
-    pub fn local(value: Arc<Mutex<Option<T>>>) -> Self {
+    pub fn local(value: Arc<GoCell<Option<T>>>) -> Self {
         if value.lock().unwrap().is_none() {
             GoPtr::Nil
         } else {
@@ -5838,16 +5854,16 @@ impl GoTime {
 		TrackImport("Arc")
 		TrackImport("Mutex")
 		code.WriteString(`
-    fn add(&self, duration: Arc<Mutex<Option<std::time::Duration>>>) -> Arc<Mutex<Option<GoTime>>> {
+    fn add(&self, duration: Arc<GoCell<Option<std::time::Duration>>>) -> Arc<GoCell<Option<GoTime>>> {
         let duration = *duration.lock().unwrap().as_ref().unwrap();
-        Arc::new(Mutex::new(Some(GoTime::from_unix(
+        Arc::new(GoCell::new(Some(GoTime::from_unix(
             self.seconds + duration.as_secs() as i64,
             self.nanos as i64 + duration.subsec_nanos() as i64,
         ))))
     }
 
-    fn u_t_c(&self) -> Arc<Mutex<Option<GoTime>>> {
-        Arc::new(Mutex::new(Some(self.clone())))
+    fn u_t_c(&self) -> Arc<GoCell<Option<GoTime>>> {
+        Arc::new(GoCell::new(Some(self.clone())))
     }
 
     fn unix(&self) -> i64 {
@@ -5862,8 +5878,8 @@ impl GoTime {
         self.seconds == 0 && self.nanos == 0
     }
 
-    fn format(&self, _layout: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some(self.to_string())))
+    fn format(&self, _layout: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some(self.to_string())))
     }
 }
 `)
@@ -6181,25 +6197,25 @@ func generateGoContextHelper(out *strings.Builder) {
 #[derive(Clone)]
 struct GoContext {
     done: GoChannel<bool>,
-    err: std::sync::Arc<std::sync::Mutex<Option<GO_ERROR_PAYLOAD>>>,
+    err: std::sync::Arc<GoCell<Option<GO_ERROR_PAYLOAD>>>,
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     label: String,
 }
 
 type GoCancelFunc = std::sync::Arc<dyn Fn() + Send + Sync>;
-type GoCancelCauseFunc = Arc<dyn Fn(Arc<Mutex<Option<GO_ERROR_PAYLOAD>>>) -> () + Send + Sync>;
+type GoCancelCauseFunc = Arc<dyn Fn(Arc<GoCell<Option<GO_ERROR_PAYLOAD>>>) -> () + Send + Sync>;
 
 impl GoContext {
     fn background() -> GoContext {
         GoContext {
             done: GoChannel::<bool>::new(),
-            err: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            err: std::sync::Arc::new(GoCell::new(None)),
             cancelled: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             label: "context.Background".to_string(),
         }
     }
 
-    fn parent_label(parent: &Arc<Mutex<Option<GoContext>>>) -> String {
+    fn parent_label(parent: &Arc<GoCell<Option<GoContext>>>) -> String {
         parent
             .lock()
             .unwrap()
@@ -6208,10 +6224,10 @@ impl GoContext {
             .unwrap_or_else(|| "context.Context".to_string())
     }
 
-    fn with_timeout(parent: Arc<Mutex<Option<GoContext>>>, duration: std::time::Duration) -> (Arc<Mutex<Option<GoContext>>>, Arc<Mutex<Option<GoCancelFunc>>>) {
+    fn with_timeout(parent: Arc<GoCell<Option<GoContext>>>, duration: std::time::Duration) -> (Arc<GoCell<Option<GoContext>>>, Arc<GoCell<Option<GoCancelFunc>>>) {
         let label = format!("{}.WithDeadline", GoContext::parent_label(&parent));
         let done = GoChannel::<bool>::new_buffered(1);
-        let err = std::sync::Arc::new(std::sync::Mutex::new(None::<GO_ERROR_PAYLOAD>));
+        let err = std::sync::Arc::new(GoCell::new(None::<GO_ERROR_PAYLOAD>));
         let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
         let context = GoContext {
@@ -6245,15 +6261,15 @@ impl GoContext {
         });
 
         (
-            Arc::new(Mutex::new(Some(context))),
-            Arc::new(Mutex::new(Some(cancel))),
+            Arc::new(GoCell::new(Some(context))),
+            Arc::new(GoCell::new(Some(cancel))),
         )
     }
 
-    fn with_cancel(parent: Arc<Mutex<Option<GoContext>>>) -> (Arc<Mutex<Option<GoContext>>>, Arc<Mutex<Option<GoCancelFunc>>>) {
+    fn with_cancel(parent: Arc<GoCell<Option<GoContext>>>) -> (Arc<GoCell<Option<GoContext>>>, Arc<GoCell<Option<GoCancelFunc>>>) {
         let label = format!("{}.WithCancel", GoContext::parent_label(&parent));
         let done = GoChannel::<bool>::new_buffered(1);
-        let err = std::sync::Arc::new(std::sync::Mutex::new(None::<GO_ERROR_PAYLOAD>));
+        let err = std::sync::Arc::new(GoCell::new(None::<GO_ERROR_PAYLOAD>));
         let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
         let context = GoContext {
@@ -6275,15 +6291,15 @@ impl GoContext {
         });
 
         (
-            Arc::new(Mutex::new(Some(context))),
-            Arc::new(Mutex::new(Some(cancel))),
+            Arc::new(GoCell::new(Some(context))),
+            Arc::new(GoCell::new(Some(cancel))),
         )
     }
 
-    fn with_cancel_cause(parent: Arc<Mutex<Option<GoContext>>>) -> (Arc<Mutex<Option<GoContext>>>, Arc<Mutex<Option<GoCancelCauseFunc>>>) {
+    fn with_cancel_cause(parent: Arc<GoCell<Option<GoContext>>>) -> (Arc<GoCell<Option<GoContext>>>, Arc<GoCell<Option<GoCancelCauseFunc>>>) {
         let label = format!("{}.WithCancelCause", GoContext::parent_label(&parent));
         let done = GoChannel::<bool>::new_buffered(1);
-        let err = std::sync::Arc::new(std::sync::Mutex::new(None::<GO_ERROR_PAYLOAD>));
+        let err = std::sync::Arc::new(GoCell::new(None::<GO_ERROR_PAYLOAD>));
         let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
         let context = GoContext {
@@ -6305,8 +6321,8 @@ impl GoContext {
         });
 
         (
-            Arc::new(Mutex::new(Some(context))),
-            Arc::new(Mutex::new(Some(cancel))),
+            Arc::new(GoCell::new(Some(context))),
+            Arc::new(GoCell::new(Some(cancel))),
         )
     }
 
@@ -6314,7 +6330,7 @@ impl GoContext {
         self.done.clone()
     }
 
-    fn err(&self) -> Arc<Mutex<Option<GO_ERROR_PAYLOAD>>> {
+    fn err(&self) -> Arc<GoCell<Option<GO_ERROR_PAYLOAD>>> {
         self.err.clone()
     }
 }
@@ -6380,10 +6396,10 @@ fn go_rand_float64() -> f64 {
 func generateOsArgsHelper(out *strings.Builder) {
 	if NeedsConcurrentWrapper() {
 		out.WriteString(`
-static __GO_OS_ARGS: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>>> =
-    std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(Some(std::env::args().collect::<Vec<String>>()))));
+static __GO_OS_ARGS: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Vec<String>>>>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(Some(std::env::args().collect::<Vec<String>>()))));
 
-fn go_os_args() -> std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>> {
+fn go_os_args() -> std::sync::Arc<GoCell<Option<Vec<String>>>> {
     __GO_OS_ARGS.clone()
 }
 `)
@@ -6409,29 +6425,29 @@ func generateReflectHelper(out *strings.Builder) {
 		out.WriteString(`
 #[derive(Debug, Clone, Default)]
 struct GoReflectStructTag {
-    raw: Arc<Mutex<Option<String>>>,
+    raw: Arc<GoCell<Option<String>>>,
 }
 
 impl GoReflectStructTag {
-    fn get(&self, key: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
+    fn get(&self, key: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
         let raw = (*self.raw.lock().unwrap().as_ref().unwrap()).clone();
         let key = (*key.lock().unwrap().as_ref().unwrap()).clone();
-        Arc::new(Mutex::new(Some(go_reflect_tag_get(&raw, &key))))
+        Arc::new(GoCell::new(Some(go_reflect_tag_get(&raw, &key))))
     }
 }
 
 #[derive(Debug, Clone, Default)]
 struct GoReflectField {
-    name: Arc<Mutex<Option<String>>>,
-    tag: Arc<Mutex<Option<GoReflectStructTag>>>,
+    name: Arc<GoCell<Option<String>>>,
+    tag: Arc<GoCell<Option<GoReflectStructTag>>>,
 }
 
 #[derive(Debug, Clone, Default)]
 struct GoReflectType {
-    name: Arc<Mutex<Option<String>>>,
-    kind: Arc<Mutex<Option<reflect_Kind>>>,
-    elem: Arc<Mutex<Option<Box<GoReflectType>>>>,
-    fields: Arc<Mutex<Option<Vec<GoReflectField>>>>,
+    name: Arc<GoCell<Option<String>>>,
+    kind: Arc<GoCell<Option<reflect_Kind>>>,
+    elem: Arc<GoCell<Option<Box<GoReflectType>>>>,
+    fields: Arc<GoCell<Option<Vec<GoReflectField>>>>,
 }
 
 impl std::fmt::Display for GoReflectType {
@@ -6450,39 +6466,39 @@ impl PartialEq for GoReflectType {
 impl Eq for GoReflectType {}
 
 impl GoReflectType {
-    fn string(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some((*self.name.lock().unwrap().as_ref().unwrap()).clone())))
+    fn string(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some((*self.name.lock().unwrap().as_ref().unwrap()).clone())))
     }
 
-    fn kind(&self) -> Arc<Mutex<Option<reflect_Kind>>> {
+    fn kind(&self) -> Arc<GoCell<Option<reflect_Kind>>> {
         self.kind.clone()
     }
 
-    fn elem(&self) -> Arc<Mutex<Option<GoReflectType>>> {
+    fn elem(&self) -> Arc<GoCell<Option<GoReflectType>>> {
         let elem_guard = self.elem.lock().unwrap();
         let elem = elem_guard.as_ref().expect("reflect.Type.Elem requires an element type").as_ref().clone();
-        Arc::new(Mutex::new(Some(elem)))
+        Arc::new(GoCell::new(Some(elem)))
     }
 
     fn num_field(&self) -> i64 {
         self.fields.lock().unwrap().as_ref().unwrap().len() as i64
     }
 
-    fn field(&self, index: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<GoReflectField>>> {
+    fn field(&self, index: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<GoReflectField>>> {
         let index = *index.lock().unwrap().as_ref().unwrap() as usize;
-        Arc::new(Mutex::new(Some(self.fields.lock().unwrap().as_ref().unwrap()[index].clone())))
+        Arc::new(GoCell::new(Some(self.fields.lock().unwrap().as_ref().unwrap()[index].clone())))
     }
 }
 
 type GoReflectBoolGetter = Box<dyn Fn() -> bool + Send + Sync>;
-type GoReflectBoolSetter = Box<dyn FnMut(Arc<Mutex<Option<bool>>>) -> () + Send + Sync>;
+type GoReflectBoolSetter = Box<dyn FnMut(Arc<GoCell<Option<bool>>>) -> () + Send + Sync>;
 
 #[derive(Clone)]
 struct GoReflectValue {
-    typ: Arc<Mutex<Option<GoReflectType>>>,
-    fields: Arc<Mutex<Option<Vec<GoReflectValue>>>>,
-    bool_getter: Arc<Mutex<Option<GoReflectBoolGetter>>>,
-    bool_setter: Arc<Mutex<Option<GoReflectBoolSetter>>>,
+    typ: Arc<GoCell<Option<GoReflectType>>>,
+    fields: Arc<GoCell<Option<Vec<GoReflectValue>>>>,
+    bool_getter: Arc<GoCell<Option<GoReflectBoolGetter>>>,
+    bool_setter: Arc<GoCell<Option<GoReflectBoolSetter>>>,
     unsupported: Option<&'static str>,
 }
 
@@ -6493,25 +6509,25 @@ impl GoReflectValue {
         }
     }
 
-    fn elem(&self) -> Arc<Mutex<Option<GoReflectValue>>> {
+    fn elem(&self) -> Arc<GoCell<Option<GoReflectValue>>> {
         self.panic_if_unsupported("reflect.Value.Elem");
-        Arc::new(Mutex::new(Some(self.clone())))
+        Arc::new(GoCell::new(Some(self.clone())))
     }
 
-    fn r#type(&self) -> Arc<Mutex<Option<GoReflectType>>> {
+    fn r#type(&self) -> Arc<GoCell<Option<GoReflectType>>> {
         self.panic_if_unsupported("reflect.Value.Type");
         self.typ.clone()
     }
 
-    fn kind(&self) -> Arc<Mutex<Option<reflect_Kind>>> {
+    fn kind(&self) -> Arc<GoCell<Option<reflect_Kind>>> {
         self.panic_if_unsupported("reflect.Value.Kind");
         self.typ.lock().unwrap().as_ref().unwrap().kind()
     }
 
-    fn field(&self, index: i64) -> Arc<Mutex<Option<GoReflectValue>>> {
+    fn field(&self, index: i64) -> Arc<GoCell<Option<GoReflectValue>>> {
         self.panic_if_unsupported("reflect.Value.Field");
         let index = index as usize;
-        Arc::new(Mutex::new(Some(self.fields.lock().unwrap().as_ref().unwrap()[index].clone())))
+        Arc::new(GoCell::new(Some(self.fields.lock().unwrap().as_ref().unwrap()[index].clone())))
     }
 
     fn set<T>(&self, _value: T) {
@@ -6519,7 +6535,7 @@ impl GoReflectValue {
         panic!("reflect.Value.Set requires typed lowering")
     }
 
-    fn set_bool(&mut self, value: Arc<Mutex<Option<bool>>>) {
+    fn set_bool(&mut self, value: Arc<GoCell<Option<bool>>>) {
         self.panic_if_unsupported("reflect.Value.SetBool");
         let mut setter_guard = self.bool_setter.lock().unwrap();
         let setter = setter_guard.as_mut().expect("reflect.Value.SetBool requires a settable bool field");

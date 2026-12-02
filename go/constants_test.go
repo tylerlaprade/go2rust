@@ -103,7 +103,7 @@ const PtrSize = 4 << (^uintptr(0) >> 63)
 const Int64Align = PtrSize
 `)
 
-	if strings.Contains(rust, "Arc::new") || strings.Contains(rust, "Mutex::new") {
+	if strings.Contains(rust, "Arc::new") || strings.Contains(rust, "GoCell::new") {
 		t.Fatalf("const expressions must not use runtime wrappers:\n%s", rust)
 	}
 	if !strings.Contains(rust, "pub const PTR_SIZE: i64 = 4 << (!(0 as usize) >> 63);") {
@@ -150,7 +150,7 @@ const pageCachePages = 8 * unsafe.Sizeof(pageCache{}.cache)
 	}
 	if strings.Contains(rust, "PAGE_CACHE_PAGES: usize = Arc::new") ||
 		strings.Contains(rust, "PAGE_CACHE_PAGES: usize = Rc::new") ||
-		strings.Contains(rust, "Mutex::new(Some(std::mem::size_of::<u64>()))") ||
+		strings.Contains(rust, "GoCell::new(Some(std::mem::size_of::<u64>()))") ||
 		strings.Contains(rust, "RefCell::new(Some(std::mem::size_of::<u64>()))") {
 		t.Fatalf("unsafe.Sizeof field operand in const binary initializer must not emit runtime wrappers:\n%s", rust)
 	}
@@ -1531,11 +1531,11 @@ func fill(tokens []string, keywords map[string]Token) {
 
 	rust, _, _ := Transpile(file, fset, typeInfo)
 	if strings.Contains(rust, "let mut i = Rc::new(RefCell::new(Some({") ||
-		strings.Contains(rust, "let mut i = Arc::new(Mutex::new(Some({") {
+		strings.Contains(rust, "let mut i = Arc::new(GoCell::new(Some({") {
 		t.Fatalf("short declaration from named integer arithmetic must store the named value, not the raw scalar:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut i = Rc::new(RefCell::new(Some(Token(") &&
-		!strings.Contains(rust, "let mut i = Arc::new(Mutex::new(Some(Token(") {
+		!strings.Contains(rust, "let mut i = Arc::new(GoCell::new(Some(Token(") {
 		t.Fatalf("short declaration from named integer arithmetic did not wrap Token:\n%s", rust)
 	}
 	if strings.Contains(rust, "*guard = Some(guard.as_ref().unwrap() + 1)") ||
@@ -1568,11 +1568,11 @@ func f(flag bool) StepKind {
 `)
 
 	if strings.Contains(rust, "let mut kind = Rc::new(RefCell::new(Some(STEP_BAD)))") ||
-		strings.Contains(rust, "let mut kind = Arc::new(Mutex::new(Some(STEP_BAD)))") {
+		strings.Contains(rust, "let mut kind = Arc::new(GoCell::new(Some(STEP_BAD)))") {
 		t.Fatalf("short declaration from named integer const ident must not store the raw const:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut kind = Rc::new(RefCell::new(Some(StepKind(") &&
-		!strings.Contains(rust, "let mut kind = Arc::new(Mutex::new(Some(StepKind(") {
+		!strings.Contains(rust, "let mut kind = Arc::new(GoCell::new(Some(StepKind(") {
 		t.Fatalf("short declaration from named integer const ident should wrap StepKind:\n%s", rust)
 	}
 }
@@ -1608,11 +1608,11 @@ func f(sf srcFunc) bool {
 `)
 
 	if strings.Contains(rust, "let mut lastFuncID = Rc::new(RefCell::new(Some(FUNC_I_D_NORMAL)))") ||
-		strings.Contains(rust, "let mut lastFuncID = Arc::new(Mutex::new(Some(FUNC_I_D_NORMAL)))") {
+		strings.Contains(rust, "let mut lastFuncID = Arc::new(GoCell::new(Some(FUNC_I_D_NORMAL)))") {
 		t.Fatalf("var declaration from named integer const ident must not store the raw const:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut lastFuncID = Rc::new(RefCell::new(Some(FuncID(") &&
-		!strings.Contains(rust, "let mut lastFuncID = Arc::new(Mutex::new(Some(FuncID(") {
+		!strings.Contains(rust, "let mut lastFuncID = Arc::new(GoCell::new(Some(FuncID(") {
 		t.Fatalf("var declaration from named integer const ident should wrap FuncID:\n%s", rust)
 	}
 }
@@ -1808,7 +1808,7 @@ func forceConcurrent() {
 	defer SetConcurrencyDetector(prevDetector)
 
 	rust := transpileParsedRegression(t, file, fset, typeInfo)
-	if strings.Contains(rust, "Word(Arc::new(Mutex::new(Some(1 as u64)))) as u64") ||
+	if strings.Contains(rust, "Word(Arc::new(GoCell::new(Some(1 as u64)))) as u64") ||
 		strings.Contains(rust, "Word(Rc::new(RefCell::new(Some(1 as u64)))) as u64") {
 		t.Fatalf("primitive conversion of named integer values must cast the inner scalar, not the named wrapper:\n%s", rust)
 	}
@@ -1830,7 +1830,7 @@ func set(z nat, x uint64) {
 		strings.Contains(rust, ")).borrow().as_ref().unwrap()") {
 		t.Fatalf("named integer conversion assigned into slice element should not be borrowed as a wrapper:\n%s", rust)
 	}
-	if strings.Contains(rust, "Word(Arc::new(Mutex::new(Some(") &&
+	if strings.Contains(rust, "Word(Arc::new(GoCell::new(Some(") &&
 		strings.Contains(rust, ")).lock().unwrap().as_ref().unwrap()") {
 		t.Fatalf("named integer conversion assigned into slice element should not be locked as a wrapper:\n%s", rust)
 	}
@@ -2125,11 +2125,11 @@ func rounded(z nat, ntz uint32) bool {
 `)
 
 	if strings.Contains(rust, "let mut lsb = Rc::new(RefCell::new(Some({") ||
-		strings.Contains(rust, "let mut lsb = Arc::new(Mutex::new(Some({") {
+		strings.Contains(rust, "let mut lsb = Arc::new(GoCell::new(Some({") {
 		t.Fatalf("short declaration from named integer shift must store the named value, not the raw scalar:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut lsb = Rc::new(RefCell::new(Some(Word(") &&
-		!strings.Contains(rust, "let mut lsb = Arc::new(Mutex::new(Some(Word(") {
+		!strings.Contains(rust, "let mut lsb = Arc::new(GoCell::new(Some(Word(") {
 		t.Fatalf("short declaration from named integer shift did not wrap Word:\n%s", rust)
 	}
 	if strings.Contains(rust, "1 as u64 as u32") {
@@ -2255,7 +2255,7 @@ func localDepthMask(localDepth uint8) uintptr {
 }
 `)
 
-	if strings.Contains(rust, "let __tmp_x = (*Arc::new(Mutex::new(Some(1 as usize))).lock().unwrap().as_ref().unwrap()) as u8") {
+	if strings.Contains(rust, "let __tmp_x = (*Arc::new(GoCell::new(Some(1 as usize))).lock().unwrap().as_ref().unwrap()) as u8") {
 		t.Fatalf("converted shift left operand should not be cast to the shift count type:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __shift_x = 1usize;") {
@@ -2427,7 +2427,7 @@ func main() {
 
 	rust, _, _ := Transpile(file, fset, typeInfo)
 	if strings.Contains(rust, "let new_val = Rc::new(RefCell::new(Some(std::time::Duration::from_secs(30))))") ||
-		strings.Contains(rust, "let new_val = Arc::new(Mutex::new(Some(std::time::Duration::from_secs(30))))") {
+		strings.Contains(rust, "let new_val = Arc::new(GoCell::new(Some(std::time::Duration::from_secs(30))))") {
 		t.Fatalf("assignment to named integer must write the raw named value, not a nested wrapper:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let new_val = std::time::Duration::from_secs(30)") {
@@ -2615,7 +2615,7 @@ func run() {
 
 	unwrappedWithLock := strings.Contains(rust, ".is_field().lock().unwrap().as_ref().unwrap()")
 	unwrappedWithBorrow := strings.Contains(rust, ".is_field().borrow().as_ref().unwrap()")
-	if !strings.Contains(rust, ".send((*") || (!unwrappedWithLock && !unwrappedWithBorrow) {
+	if !strings.Contains(rust, "let __send_value = (*") || (!unwrappedWithLock && !unwrappedWithBorrow) {
 		t.Fatalf("channel send should unwrap the wrapped bool returned by a method call:\n%s", rust)
 	}
 }

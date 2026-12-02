@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -121,19 +121,19 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 // The pointer's cell, and whether it was a nil pointer, a cell that held
 // nothing, when the key was made: every nil pointer is one key (#441).
-pub struct GoLocalPtrKey<T>(pub Arc<Mutex<Option<T>>>, bool);
+pub struct GoLocalPtrKey<T>(pub Arc<GoCell<Option<T>>>, bool);
 
 impl<T> Clone for GoLocalPtrKey<T> {
     fn clone(&self) -> Self { GoLocalPtrKey(self.0.clone(), self.1) }
 }
 
 impl<T> GoLocalPtrKey<T> {
-    pub fn new(value: Arc<Mutex<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); GoLocalPtrKey(value, __nil) }
+    pub fn new(value: Arc<GoCell<Option<T>>>) -> Self { let __nil = value.lock().unwrap().is_none(); GoLocalPtrKey(value, __nil) }
     // A pointer to a variable whose zero value is a cell that holds
     // nothing (a nil slice, map, interface or func) isn't nil when the
     // variable is: its key keeps the cell's identity.
-    pub fn of_cell(value: Arc<Mutex<Option<T>>>) -> Self { GoLocalPtrKey(value, false) }
-    pub fn value(&self) -> Arc<Mutex<Option<T>>> { self.0.clone() }
+    pub fn of_cell(value: Arc<GoCell<Option<T>>>) -> Self { GoLocalPtrKey(value, false) }
+    pub fn value(&self) -> Arc<GoCell<Option<T>>> { self.0.clone() }
     fn addr(&self) -> usize { if self.1 { 0 } else { Arc::as_ptr(&self.0) as usize } }
 }
 
@@ -154,14 +154,14 @@ impl<T> std::fmt::Display for GoLocalPtrKey<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "0x{:x}", self.addr()) }
 }
 
-pub fn version(info: Arc<Mutex<Option<go_types::api::Info>>>, file: Arc<Mutex<Option<go_ast::r#mod::File>>>) -> Arc<Mutex<Option<String>>> {
+pub fn version(info: Arc<GoCell<Option<go_types::api::Info>>>, file: Arc<GoCell<Option<go_ast::r#mod::File>>>) -> Arc<GoCell<Option<String>>> {
     {
-        let mut v = Arc::new(Mutex::new(Some({ let __map = { let __map_holder = (*info.lock().unwrap().as_ref().unwrap()).file_versions.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&go_types::GoLocalPtrKey::new(file.clone()))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) })));;
+        let mut v = Arc::new(GoCell::new(Some({ let __map = { let __map_holder = (*info.lock().unwrap().as_ref().unwrap()).file_versions.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&go_types::GoLocalPtrKey::new(file.clone()))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) })));;
         if { let __tmp_x = ({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = "".to_string(); __tmp_x != __tmp_y } {
-            return { let __owned = v.lock().unwrap().as_ref().unwrap().clone(); Arc::new(Mutex::new(Some(__owned))) };;
+            return { let __owned = v.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };;
         }
     }
-    Arc::new(Mutex::new(Some("".to_string())))
+    Arc::new(GoCell::new(Some("".to_string())))
 }
 
 fn main() {
@@ -200,14 +200,14 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut file = Arc::new(Mutex::new(Some(go_ast::r#mod::File { ..Default::default() })));
-    let mut info = Arc::new(Mutex::new(Some(go_types::api::Info { file_versions: Arc::new(Mutex::new(Some(BTreeMap::<go_types::GoLocalPtrKey<go_ast::r#mod::File>, Arc<Mutex<Option<String>>>>::from([(go_types::GoLocalPtrKey::new(file.clone()), Arc::new(Mutex::new(Some("go1.22".to_string()))))])))), ..Default::default() })));
-    let _ = Arc::new(Mutex::new(Some(go_types::api::Info {
-        instances: Arc::new(Mutex::new(Some(BTreeMap::<go_types::GoLocalPtrKey<go_ast::r#mod::Ident>, Arc<Mutex<Option<go_types::api::Instance>>>>::from([])))),
-        implicits: Arc::new(Mutex::new(Some(BTreeMap::<go_types::GoLocalPtrKey<Box<dyn go_ast::r#mod::Node + Send + Sync>>, Arc<Mutex<Option<Box<dyn go_types::object::Object + Send + Sync>>>>>::from([])))),
-        scopes: Arc::new(Mutex::new(Some(BTreeMap::<go_types::GoLocalPtrKey<Box<dyn go_ast::r#mod::Node + Send + Sync>>, Arc<Mutex<Option<go_types::scope::Scope>>>>::from([])))),
+    let mut file = Arc::new(GoCell::new(Some(go_ast::r#mod::File { ..Default::default() })));
+    let mut info = Arc::new(GoCell::new(Some(go_types::api::Info { file_versions: Arc::new(GoCell::new(Some(BTreeMap::<go_types::GoLocalPtrKey<go_ast::r#mod::File>, Arc<GoCell<Option<String>>>>::from([(go_types::GoLocalPtrKey::new(file.clone()), Arc::new(GoCell::new(Some("go1.22".to_string()))))])))), ..Default::default() })));
+    let _ = Arc::new(GoCell::new(Some(go_types::api::Info {
+        instances: Arc::new(GoCell::new(Some(BTreeMap::<go_types::GoLocalPtrKey<go_ast::r#mod::Ident>, Arc<GoCell<Option<go_types::api::Instance>>>>::from([])))),
+        implicits: Arc::new(GoCell::new(Some(BTreeMap::<go_types::GoLocalPtrKey<Box<dyn go_ast::r#mod::Node + Send + Sync>>, Arc<GoCell<Option<Box<dyn go_types::object::Object + Send + Sync>>>>>::from([])))),
+        scopes: Arc::new(GoCell::new(Some(BTreeMap::<go_types::GoLocalPtrKey<Box<dyn go_ast::r#mod::Node + Send + Sync>>, Arc<GoCell<Option<go_types::scope::Scope>>>>::from([])))),
         ..Default::default()
     })));
-    let _ = Arc::new(Mutex::new(Some(go_ast::r#mod::ChanType { dir: Arc::new(Mutex::new(Some(go_ast::r#mod::ChanDir(Arc::new(Mutex::new(Some(go_ast::S_E_N_D as i64))))))), ..Default::default() })));
+    let _ = Arc::new(GoCell::new(Some(go_ast::r#mod::ChanType { dir: Arc::new(GoCell::new(Some(go_ast::r#mod::ChanDir(Arc::new(GoCell::new(Some(go_ast::S_E_N_D as i64))))))), ..Default::default() })));
     println!("{}", format!("{}", (*version(info.clone(), file.clone()).lock().unwrap().as_ref().unwrap())));
 }

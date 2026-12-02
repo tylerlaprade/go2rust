@@ -1010,5 +1010,5 @@ fn main() {
     println!("{}", format!("{}", compute()));
     println!("{}", format!("{}", (*decorate().borrow().as_ref().unwrap())));
     let mut c: Rc<RefCell<Option<counter>>> = Rc::new(RefCell::new(Some(Default::default())));
-    println!("{}", format!("{}", (*c.borrow().as_ref().unwrap()).method()));
+    println!("{}", format!("{}", { let __recv = c.clone(); let __recv_ptr: *const counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const counter }; let __result = unsafe { &*__recv_ptr }.method(); __result }));
 }

@@ -1,4 +1,16 @@
-use crate::{GoSlice, GoSliceAppendBoxed, GoSliceFromSlice, GoSliceHeader, Vec};
+use crate::{
+    GoSlice,
+    GoSliceAppendBoxed,
+    GoSliceFromSlice,
+    GoSliceHeader,
+    Vec,
+    go_hint_receiver,
+    go_hint_receiver_mut,
+    go_receiver_ptr,
+    go_receiver_ptr_mut,
+    go_set_receiver_handle,
+    go_take_receiver_handle,
+};
 
 use std::cell::{RefCell};
 use std::fmt::{Display, Formatter};

@@ -1974,7 +1974,7 @@ fn main() {
     go_install_panic_exit();
     let mut e: Rc<RefCell<Option<Encoder>>> = Rc::new(RefCell::new(Some(Default::default())));
     println!("{}", format!("{}", take_reloc(Rc::new(RefCell::new(Some(RelocKind(Rc::new(RefCell::new(Some(RELOC_META as i32))))))))));
-    println!("{}", format!("{}", (*e.borrow().as_ref().unwrap()).sync(Rc::new(RefCell::new(Some(SyncMarker(Rc::new(RefCell::new(Some(SYNC_BOOL as i64))))))))));
-    println!("{}", format!("{}", (*e.borrow().as_ref().unwrap()).call_sync()));
+    println!("{}", format!("{}", { let __recv = e.clone(); let __recv_ptr: *const Encoder = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Encoder }; let __result = unsafe { &*__recv_ptr }.sync(Rc::new(RefCell::new(Some(SyncMarker(Rc::new(RefCell::new(Some(SYNC_BOOL as i64)))))))); __result }));
+    println!("{}", format!("{}", { let __recv = e.clone(); let __recv_ptr: *const Encoder = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Encoder }; let __result = unsafe { &*__recv_ptr }.call_sync(); __result }));
     println!("{}", format!("{}", field_enabled(Rc::new(RefCell::new(Some(Field(Rc::new(RefCell::new(Some(HAS_INIT as i64))))))))));
 }
