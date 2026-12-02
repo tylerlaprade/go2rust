@@ -172,6 +172,6 @@ fn main() {
     for (i, c) in "az".to_string().char_indices() {
         let mut up = Arc::new(GoCell::new(Some((c as i32) - ('a' as i32) + ('A' as i32))));
         let mut next = Arc::new(GoCell::new(Some((c as i32) + (1 as i32))));
-        println!("{} {} {} {} {} {}", format!("{}", i), format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32((({ let __v = (*up.lock().unwrap().as_ref().unwrap()); __v })) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32((({ let __v = (*next.lock().unwrap().as_ref().unwrap()); __v })) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", (c as i32) * (2 as i32)), format!("{}", (c as i32) | (0x20 as i32)), format!("{}", (c as i32) & ! (0x20 as i32)));
+        println!("{} {} {} {} {} {}", format!("{}", i), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (({ let __v = (*up.lock().unwrap().as_ref().unwrap()); __v })) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (({ let __v = (*next.lock().unwrap().as_ref().unwrap()); __v })) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", (c as i32) * (2 as i32)), format!("{}", (c as i32) | (0x20 as i32)), format!("{}", (c as i32) & ! (0x20 as i32)));
     }
 }

@@ -1369,7 +1369,7 @@ fn main() {
     }
     for (i, r) in "h\u{e9}llo".to_string().char_indices() {
         if { let __tmp_x = i as i64; let __tmp_y = 2; __tmp_x < __tmp_y } {
-        println!("{} {}", format!("{}", i), format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32(((r as i32)) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())));
+        println!("{} {}", format!("{}", i), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
     }
     }
     let mut total = Arc::new(GoCell::new(Some(0i64)));

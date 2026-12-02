@@ -1596,7 +1596,7 @@ fn main() {
         } else if okBy {
             println!("{} {}", format!("{}", "byte".to_string()), format!("{}", { let __v = (*pby.lock().unwrap().as_ref().unwrap()).clone(); __v }));
         } else if okR {
-            println!("{} {}", format!("{}", "rune".to_string()), format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32(({ let __v = (*pr.lock().unwrap().as_ref().unwrap()).clone(); __v }) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())));
+            println!("{} {}", format!("{}", "rune".to_string()), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ({ let __v = (*pr.lock().unwrap().as_ref().unwrap()).clone(); __v }) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
         } else if okC {
             println!("{} {}", format!("{}", "celsius".to_string()), { let __text = go_float_string(((*Arc::new(GoCell::new(Some({ let __named_float = *{ let __v = (*pc.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap(); __named_float } as f64))).lock().unwrap().as_ref().unwrap())) as f64, false); __text });
         } else {

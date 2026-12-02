@@ -119,7 +119,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn inside(path: Arc<GoCell<Option<String>>>, dir: Arc<GoCell<Option<String>>>) -> bool {
-    strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_holder = path.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_value = format!("{}{}", { let __v = (*dir.lock().unwrap().as_ref().unwrap()).clone(); __v }, (*Arc::new(GoCell::new(Some(char::from_u32((example_com_stringconst_dep::SEPARATOR) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())); __arg_value }))))
+    strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_holder = path.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_value = format!("{}{}", { let __v = (*dir.lock().unwrap().as_ref().unwrap()).clone(); __v }, (*Arc::new(GoCell::new(Some({ let __code = (example_com_stringconst_dep::SEPARATOR) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())); __arg_value }))))
 }
 
 fn main() {

@@ -131,6 +131,6 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    println!("{}", format!("{}", strings::contains(Arc::new(GoCell::new(Some("a/b".to_string()))), Arc::new(GoCell::new(Some(char::from_u32((SLASH) as u32).unwrap().to_string()))))));
-    println!("{}", format!("{}", strings::contains(Arc::new(GoCell::new(Some("axb".to_string()))), Arc::new(GoCell::new(Some(char::from_u32((SLASH) as u32).unwrap().to_string()))))));
+    println!("{}", format!("{}", strings::contains(Arc::new(GoCell::new(Some("a/b".to_string()))), Arc::new(GoCell::new(Some({ let __code = (SLASH) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))))));
+    println!("{}", format!("{}", strings::contains(Arc::new(GoCell::new(Some("axb".to_string()))), Arc::new(GoCell::new(Some({ let __code = (SLASH) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))))));
 }

@@ -1938,7 +1938,7 @@ fn main() {
     println!("{} {} {} {} {}", format!("{}", { let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_value = (*(*name.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone(); __arg_value }))), Arc::new(GoCell::new(Some("bl".to_string()))))), format!("{}", { let __s = &((*(*name.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[(0) as usize] }), format!("{}", (*Arc::new(GoCell::new(Some({ let __s = &((*(*name.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()); let __low = (1) as usize; let __high = (4) as usize; __s[__low..__high].to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", ((*(*name.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()).len()));
     for (i, ch) in ((*(*name.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()).char_indices() {
         if { let __tmp_x = i as i64; let __tmp_y = 2; __tmp_x == __tmp_y } {
-        println!("{}", format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32(((ch as i32)) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())));
+        println!("{}", format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((ch as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
     }
     }
     let mut s = Arc::new(GoCell::new(Some(Status(Arc::new(GoCell::new(Some(ACTIVE.to_string())))))));

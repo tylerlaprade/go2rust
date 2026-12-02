@@ -1591,7 +1591,7 @@ fn main() {
         let (mut u, mut ok) = to(Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some(r.clone()))), CaseRanges.clone());
         let (mut l, _) = to(Rc::new(RefCell::new(Some(1))), Rc::new(RefCell::new(Some(r.clone()))), CaseRanges.clone());
         let mut cr: Option<GoSliceElemPtr<CaseRange>> = lookup_case_range(Rc::new(RefCell::new(Some(r.clone()))), CaseRanges.clone());
-        println!("{} {} {} {} {}", format!("{}", (*Rc::new(RefCell::new(Some(char::from_u32((r) as u32).unwrap().to_string()))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(char::from_u32((u) as u32).unwrap().to_string()))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(char::from_u32((l) as u32).unwrap().to_string()))).borrow().as_ref().unwrap())), format!("{}", ok), format!("{}", cr.is_some()));
+        println!("{} {} {} {} {}", format!("{}", (*Rc::new(RefCell::new(Some({ let __code = (r) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some({ let __code = (u) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some({ let __code = (l) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())), format!("{}", ok), format!("{}", cr.is_some()));
     }
 }
 

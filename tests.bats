@@ -6360,6 +6360,10 @@ run_xfail_test() {
     run_test "tests/string_map_parameter_keys"
 }
 
+@test "string_of_integer_code_points" {
+    run_test "tests/string_of_integer_code_points"
+}
+
 @test "string_of_pointed_defined_string" {
     run_test "tests/string_of_pointed_defined_string"
 }

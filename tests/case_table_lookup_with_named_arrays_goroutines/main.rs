@@ -2215,7 +2215,7 @@ fn main() {
         let (mut u, mut ok) = to(Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(r.clone()))), CaseRanges.clone());
         let (mut l, _) = to(Arc::new(GoCell::new(Some(1))), Arc::new(GoCell::new(Some(r.clone()))), CaseRanges.clone());
         let mut cr: Option<GoSliceElemPtr<CaseRange>> = lookup_case_range(Arc::new(GoCell::new(Some(r.clone()))), CaseRanges.clone());
-        println!("{} {} {} {} {}", format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32((r) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32((u) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32((l) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", ok), format!("{}", cr.is_some()));
+        println!("{} {} {} {} {}", format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (r) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (u) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (l) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", ok), format!("{}", cr.is_some()));
     }
 }
 

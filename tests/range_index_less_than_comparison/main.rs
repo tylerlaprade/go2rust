@@ -859,7 +859,7 @@ fn main() {
     }
     for (i, r) in "h\u{e9}llo".to_string().char_indices() {
         if (i as i64) < 2 {
-        println!("{} {}", format!("{}", i), format!("{}", (*Rc::new(RefCell::new(Some(char::from_u32(((r as i32)) as u32).unwrap().to_string()))).borrow().as_ref().unwrap())));
+        println!("{} {}", format!("{}", i), format!("{}", (*Rc::new(RefCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())));
     }
     }
     let mut total = Rc::new(RefCell::new(Some(0i64)));

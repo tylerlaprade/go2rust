@@ -657,7 +657,7 @@ impl Event for ClickPtr {
 
 impl Key {
     pub fn kind(&self) -> Arc<GoCell<Option<String>>> {
-        return Arc::new(GoCell::new(Some(format!("{}{}", "key ".to_string(), (*Arc::new(GoCell::new(Some(char::from_u32(({ let __selector_holder = self.code.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())))));
+        return Arc::new(GoCell::new(Some(format!("{}{}", "key ".to_string(), (*Arc::new(GoCell::new(Some({ let __code = ({ let __selector_holder = self.code.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())))));
     }
 }
 

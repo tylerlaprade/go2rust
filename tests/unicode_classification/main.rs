@@ -992,5 +992,5 @@ fn main() {
         { let mut guard = words.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     }
-    println!("{} {} {} {} {}", format!("{}", "words:".to_string()), format!("{}", { let __v = (*words.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", unicode::is_title(Arc::new(GoCell::new(Some(('\u{1c5}' as i32)))))), format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32((unicode::to_title(Arc::new(GoCell::new(Some(('\u{1c6}' as i32)))))) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())), format!("{}", unicode::simple_fold(Arc::new(GoCell::new(Some(('A' as i32)))))));
+    println!("{} {} {} {} {}", format!("{}", "words:".to_string()), format!("{}", { let __v = (*words.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", unicode::is_title(Arc::new(GoCell::new(Some(('\u{1c5}' as i32)))))), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (unicode::to_title(Arc::new(GoCell::new(Some(('\u{1c6}' as i32)))))) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", unicode::simple_fold(Arc::new(GoCell::new(Some(('A' as i32)))))));
 }

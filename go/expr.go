@@ -21158,12 +21158,15 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 						}
 					}
 				} else if basic, ok := argType.Underlying().(*types.Basic); ok {
-					if basic.Kind() == types.Rune || basic.Kind() == types.Int32 || basic.Kind() == types.UntypedRune {
-						// Single rune to string
+					if basic.Kind() != types.Byte && basic.Kind() != types.Uint8 && basic.Info()&types.IsInteger != 0 {
+						// string(i) of any integer is the UTF-8 of the code
+						// point i, or of U+FFFD when i is not a valid one:
+						// negative, a surrogate or past U+10FFFF.
 						WriteWrapperPrefix(out)
-						out.WriteString("char::from_u32((")
+						out.WriteString("{ let __code = (")
 						writeNumericConversionValue(out, arg)
-						out.WriteString(") as u32).unwrap().to_string())))")
+						out.WriteString(") as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\\u{fffd}').to_string() }")
+						WriteWrapperSuffix(out)
 						return
 					} else if basic.Kind() == types.Byte || basic.Kind() == types.Uint8 {
 						// Single byte to string - e.g. string(s[0])

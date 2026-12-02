@@ -1086,7 +1086,7 @@ fn main() {
         } else if okBy {
             println!("{} {}", format!("{}", "byte".to_string()), format!("{}", { let __v = (*pby.borrow().as_ref().unwrap()).clone(); __v }));
         } else if okR {
-            println!("{} {}", format!("{}", "rune".to_string()), format!("{}", (*Rc::new(RefCell::new(Some(char::from_u32(({ let __v = (*pr.borrow().as_ref().unwrap()).clone(); __v }) as u32).unwrap().to_string()))).borrow().as_ref().unwrap())));
+            println!("{} {}", format!("{}", "rune".to_string()), format!("{}", (*Rc::new(RefCell::new(Some({ let __code = ({ let __v = (*pr.borrow().as_ref().unwrap()).clone(); __v }) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())));
         } else if okC {
             println!("{} {}", format!("{}", "celsius".to_string()), { let __text = go_float_string(((*Rc::new(RefCell::new(Some((*{ let __v = (*pc.borrow().as_ref().unwrap()).clone(); __v }.0.borrow().as_ref().unwrap()) as f64))).borrow().as_ref().unwrap())) as f64, false); __text });
         } else {

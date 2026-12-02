@@ -1,0 +1,11 @@
+[package]
+name = "string_of_integer_code_points"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "string_of_integer_code_points"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

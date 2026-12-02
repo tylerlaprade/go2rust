@@ -471,7 +471,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     for mut line in vec!["ab".to_string(), "cd".to_string()].iter().cloned() {
         for (_, ch) in (line).clone().char_indices() {
         { let new_val = "".to_string(); line = new_val; };
-        print!("{}", format!("{}", (*Arc::new(GoCell::new(Some(char::from_u32(((ch as i32)) as u32).unwrap().to_string()))).lock().unwrap().as_ref().unwrap())));
+        print!("{}", format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((ch as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
     }
         print!("{}{}{}", format!("{}", "[".to_string()), format!("{}", line), format!("{}", "]".to_string()));
     }
