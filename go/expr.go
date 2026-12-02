@@ -5559,17 +5559,31 @@ func writeFunctionTypeAliasInnerValue(out *strings.Builder, arg ast.Expr) {
 // trait-upcasting coercion handles the Box<dyn Sub> → Box<dyn Super> step. A
 // nil value stays nil: Go converts a nil interface to a nil interface.
 func writeLocalInterfaceSubtraitUpcast(out *strings.Builder, arg ast.Expr, supertraitName string) {
+	writeLocalInterfaceValueConversion(out, arg, supertraitName, true)
+}
+
+// writeLocalInterfaceValueConversion writes a new handle holding the value of
+// the interface arg as the interface ifaceName. A nil interface stays nil;
+// another value is coerced to the supertrait, or else boxed again in the
+// target's trait object.
+func writeLocalInterfaceValueConversion(out *strings.Builder, arg ast.Expr, ifaceName string, upcast bool) {
 	outer := GetOuterWrapperType()
 	inner := GetInnerWrapperType()
 	trackWrapperImports()
 	out.WriteString("{ let __inner: Option<")
-	out.WriteString(rustLocalInterfaceTraitObject(supertraitName))
+	out.WriteString(rustLocalInterfaceTraitObject(ifaceName))
 	out.WriteString("> = (*")
 	TranspileExpressionContext(out, arg, LValue)
 	WriteBorrowMethod(out, false)
 	out.WriteString(").clone().map(|__v| -> ")
-	out.WriteString(rustLocalInterfaceTraitObject(supertraitName))
-	out.WriteString(" { __v }); ")
+	out.WriteString(rustLocalInterfaceTraitObject(ifaceName))
+	if upcast {
+		out.WriteString(" { __v }); ")
+	} else {
+		out.WriteString(" { Box::new(__v) as ")
+		out.WriteString(rustLocalInterfaceTraitObject(ifaceName))
+		out.WriteString(" }); ")
+	}
 	out.WriteString(outer)
 	out.WriteString("::new(")
 	out.WriteString(inner)
@@ -5585,6 +5599,14 @@ func writeLocalInterfaceSubtraitUpcast(out *strings.Builder, arg ast.Expr, super
 // constant whose underlying integer must be wrapped in its named-type ctor
 // before it can satisfy the interface).
 func writeLocalInterfaceWrappedConstruction(out *strings.Builder, arg ast.Expr, ifaceName string, expectedIface types.Type) {
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		// The value of another interface, which may be nil.
+		if argIface, ok := transpiledNamedInterfaceTypeNameFromTypes(typeInfo.GetType(arg)); ok {
+			upcast := argIface == ifaceName || localInterfaceCanRustTraitUpcast(argIface, ifaceName)
+			writeLocalInterfaceValueConversion(out, arg, ifaceName, upcast)
+			return
+		}
+	}
 	outer := GetOuterWrapperType()
 	inner := GetInnerWrapperType()
 	trackWrapperImports()

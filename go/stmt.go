@@ -3751,7 +3751,11 @@ func writeLocalInterfaceConcreteReturnConversion(out *strings.Builder, result as
 						if writeSourceMappedPointerLocalInterfaceBox(out, result, targetType, interfaceName) {
 							return true
 						}
-						if call, ok := result.(*ast.CallExpr); ok && typeInfo.ReturnsWrappedValue(call) && !isBareBuiltinReturn(call) && !callReturnsBareChannelValue(call) && (!typeInfo.IsTypeConversion(call) || typeConversionEmitsWrappedValue(call)) {
+						// A call that returns a value, not a pointer, boxes a copy
+						// of what it returned; a pointer is the interface's
+						// dynamic value itself, below.
+						_, sourceIsPointer := types.Unalias(sourceType).(*types.Pointer)
+						if call, ok := result.(*ast.CallExpr); ok && !sourceIsPointer && typeInfo.ReturnsWrappedValue(call) && !isBareBuiltinReturn(call) && !callReturnsBareChannelValue(call) && (!typeInfo.IsTypeConversion(call) || typeConversionEmitsWrappedValue(call)) {
 							WriteWrapperPrefix(out)
 							out.WriteString("Box::new((*")
 							TranspileExpression(out, call)
@@ -3760,27 +3764,6 @@ func writeLocalInterfaceConcreteReturnConversion(out *strings.Builder, result as
 							out.WriteString(rustLocalInterfaceTraitObject(interfaceName))
 							WriteWrapperSuffix(out)
 							return true
-						}
-						if _, ok := result.(*ast.TypeAssertExpr); ok {
-							var boxed strings.Builder
-							if writeConcreteLocalInterfaceValue(&boxed, result, targetType, interfaceName) {
-								WriteWrapperPrefix(out)
-								out.WriteString(boxed.String())
-								WriteWrapperSuffix(out)
-								return true
-							}
-						}
-						// A conversion/constructor call producing a concrete value that
-						// implements the interface (e.g. `return boolVal(b)`) must be
-						// boxed; it isn't a wrapped-returning call handled above.
-						if _, ok := result.(*ast.CallExpr); ok {
-							var boxed strings.Builder
-							if writeConcreteLocalInterfaceValue(&boxed, result, targetType, interfaceName) {
-								WriteWrapperPrefix(out)
-								out.WriteString(boxed.String())
-								WriteWrapperSuffix(out)
-								return true
-							}
 						}
 						var boxed strings.Builder
 						if writeConcreteLocalInterfaceValue(&boxed, result, targetType, interfaceName) {
@@ -20579,7 +20562,7 @@ const (
 	multiResultReturnSlotNoConversion multiResultReturnSlotConversion = iota
 	multiResultReturnSlotWrapBareScalar
 	multiResultReturnSlotBoxTranspiledInterface
-	multiResultReturnSlotBoxSourceMappedPointerInterface
+	multiResultReturnSlotBoxPointerInterface
 	multiResultReturnSlotBoxStdlibInterface
 	multiResultReturnSlotUnsupportedStdlibInterface
 )
@@ -20602,9 +20585,9 @@ func writeMultiResultCallReturnWithSlotConversions(out *strings.Builder, call *a
 	needsConversion := false
 	for i := 0; i < results.Len(); i++ {
 		actualType := results.At(i).Type()
-		if ifaceName, wrapperType, ok := multiResultReturnSlotSourceMappedPointerInterfaceConversion(returnResultTypeExpr(fnType, i), actualType); ok {
+		if ifaceName, wrapperType, ok := multiResultReturnSlotPointerInterfaceConversion(returnResultTypeExpr(fnType, i), actualType); ok {
 			plans[i] = multiResultReturnSlotPlan{
-				conversion: multiResultReturnSlotBoxSourceMappedPointerInterface,
+				conversion: multiResultReturnSlotBoxPointerInterface,
 				ifaceName:  ifaceName,
 				sourceRust: wrapperType,
 			}
@@ -20686,8 +20669,8 @@ func writeMultiResultReturnSlotConversion(out *strings.Builder, tmpName string, 
 		WriteWrapperSuffix(out)
 	case multiResultReturnSlotBoxTranspiledInterface:
 		writeTranspiledInterfaceBoxedReturnTemp(out, tmpName, plan.ifaceName)
-	case multiResultReturnSlotBoxSourceMappedPointerInterface:
-		writeSourceMappedPointerInterfaceBoxedReturnTemp(out, tmpName, plan.sourceRust, plan.ifaceName)
+	case multiResultReturnSlotBoxPointerInterface:
+		writePointerInterfaceBoxedReturnTemp(out, tmpName, plan.sourceRust, plan.ifaceName)
 	case multiResultReturnSlotBoxStdlibInterface:
 		writeStdlibInterfaceBoxedReturnTemp(out, tmpName, plan.targetRust)
 	case multiResultReturnSlotUnsupportedStdlibInterface:
@@ -20711,7 +20694,11 @@ func multiResultReturnSlotInterfaceConversion(expected ast.Expr, actualType type
 	return transpiledNamedInterfaceTypeNameFromTypes(expectedType)
 }
 
-func multiResultReturnSlotSourceMappedPointerInterfaceConversion(expected ast.Expr, actualType types.Type) (string, string, bool) {
+// multiResultReturnSlotPointerInterfaceConversion names the interface and the
+// newtype a pointer result is returned in where the function returns an
+// interface: the pointer, not a copy of what it points at, is the dynamic
+// value, so it may be nil and compares by identity.
+func multiResultReturnSlotPointerInterfaceConversion(expected ast.Expr, actualType types.Type) (string, string, bool) {
 	expectedType := expectedTypeFromParamExpr(expected)
 	if expectedType == nil || actualType == nil {
 		return "", "", false
@@ -20733,6 +20720,13 @@ func multiResultReturnSlotSourceMappedPointerInterfaceConversion(expected ast.Ex
 	}
 	typeInfo := GetTypeInfo()
 	if typeInfo != nil && typeInfo.pkg != nil && elemNamed.Obj().Pkg() == typeInfo.pkg {
+		// A pointer to a type of this package is held by its own newtype.
+		if localIfaceName, ok := localNamedInterfaceTypeNameFromTypes(expectedType); ok {
+			return ifaceName, pointerLocalInterfaceWrapperNameForUse(elemNamed.Obj().Name(), localIfaceName), true
+		}
+		if _, _, ok := importedTranspiledInterfaceFromType(expectedType); ok {
+			return ifaceName, pointerLocalInterfaceWrapperNameForUse(elemNamed.Obj().Name(), ""), true
+		}
 		return "", "", false
 	}
 	if !isSourceMappedPackagePath(elemNamed.Obj().Pkg().Path()) {
@@ -20805,7 +20799,7 @@ func writeTranspiledInterfaceBoxedReturnTemp(out *strings.Builder, tmpName strin
 	WriteWrapperSuffix(out)
 }
 
-func writeSourceMappedPointerInterfaceBoxedReturnTemp(out *strings.Builder, tmpName string, wrapperType string, ifaceName string) {
+func writePointerInterfaceBoxedReturnTemp(out *strings.Builder, tmpName string, wrapperType string, ifaceName string) {
 	WriteWrapperPrefix(out)
 	out.WriteString("Box::new(")
 	out.WriteString(wrapperType)

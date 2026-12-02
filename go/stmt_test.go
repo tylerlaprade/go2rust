@@ -575,8 +575,7 @@ func walk(specs []Spec) {
 	if strings.Contains(rust, "Box::new(s) as Box<dyn positioner") {
 		t.Fatalf("type switch default binding should not box the interface handle itself:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn positioner") &&
-		!strings.Contains(rust, "Box::new({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn positioner") {
+	if !strings.Contains(rust, "(*s.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(__v) as Box<dyn positioner> })") {
 		t.Fatalf("type switch default binding should rebox the source trait object through the adapter:\n%s", rust)
 	}
 }
@@ -1002,8 +1001,10 @@ func syscallConn() (syscall.RawConn, error) {
 	if !strings.Contains(rust, "let __return_slot_0 =") {
 		t.Fatalf("converted multi-result slots should be bound before the final tuple:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __return_slot_0 = Rc::new(RefCell::new(Some(Box::new((*__return_tmp_0.borrow().as_ref().unwrap()).clone()) as Box<dyn syscall::RawConn") &&
-		!strings.Contains(rust, "let __return_slot_0 = Arc::new(GoCell::new(Some(Box::new((*__return_tmp_0.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn syscall::RawConn") {
+	// The pointer itself is the interface's value, not a copy of what it
+	// points at.
+	if !strings.Contains(rust, "let __return_slot_0 = Rc::new(RefCell::new(Some(Box::new(rawConnPtr(__return_tmp_0.clone())) as Box<dyn syscall::RawConn") &&
+		!strings.Contains(rust, "let __return_slot_0 = Arc::new(GoCell::new(Some(Box::new(rawConnPtr(__return_tmp_0.clone())) as Box<dyn syscall::RawConn") {
 		t.Fatalf("concrete pointer result should be boxed into the source-mapped interface slot:\n%s", rust)
 	}
 	if !strings.Contains(rust, "(__return_slot_0, __return_tmp_1)") {
@@ -2698,8 +2699,8 @@ func use(f *Field) positioner {
 	if !strings.Contains(rust, "impl positioner for Box<dyn Expr") {
 		t.Fatalf("structural interface var initializer should emit a boxed trait-object adapter:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new((*(*f.borrow().as_ref().unwrap()).x.borrow().as_ref().unwrap()).clone()) as Box<dyn positioner") &&
-		!strings.Contains(rust, "Box::new((*(*f.lock().unwrap().as_ref().unwrap()).x.lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn positioner") {
+	// A nil x converts to a nil positioner.
+	if !strings.Contains(rust, "(*(*f.borrow().as_ref().unwrap()).x.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(__v) as Box<dyn positioner> })") {
 		t.Fatalf("structural interface var initializer should convert through the adapter:\n%s", rust)
 	}
 }
@@ -3633,8 +3634,8 @@ func lookup(m map[positioner]int, obj object) int {
 	if !strings.Contains(rust, "impl positioner for Box<dyn object") {
 		t.Fatalf("structural interface map lookup should emit a boxed trait-object adapter:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new({ let __arg_holder = obj.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn positioner") &&
-		!strings.Contains(rust, "Box::new({ let __arg_holder = obj.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn positioner") {
+	// A nil object converts to a nil positioner key.
+	if !strings.Contains(rust, "(*obj.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(__v) as Box<dyn positioner> })") {
 		t.Fatalf("structural interface map lookup should convert through the adapter:\n%s", rust)
 	}
 }

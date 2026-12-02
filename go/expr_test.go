@@ -523,8 +523,8 @@ func declare(obj object) {
 	if !strings.Contains(rust, "downcast_ref::<Box<dyn object>>()) {\n            return (**self).__go_eq_object(__other.as_ref());") || !strings.Contains(rust, "let __eq = other.__go_eq_positioner(self);") {
 		t.Fatalf("structural interface adapter equality compares the object it holds:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new((*obj.borrow().as_ref().unwrap()).clone()) as Box<dyn positioner") &&
-		!strings.Contains(rust, "Box::new({ let __arg_holder = obj.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn positioner") {
+	// A nil object converts to a nil positioner.
+	if !strings.Contains(rust, "(*obj.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(__v) as Box<dyn positioner> })") {
 		t.Fatalf("structural interface argument should box the source trait object through the adapter:\n%s", rust)
 	}
 }

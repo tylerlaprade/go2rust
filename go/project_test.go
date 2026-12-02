@@ -1208,8 +1208,8 @@ func use(expr dep.Expr) int {
 	if strings.Contains(mainRS, "let __inner: Box<dyn positioner> = (*expr.borrow().as_ref().unwrap()).clone()") {
 		t.Fatalf("imported interface call argument should not use local subtrait upcast shape:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "Box::new((*expr.borrow().as_ref().unwrap()).clone()) as Box<dyn positioner>") &&
-		!strings.Contains(mainRS, "Box::new({ let __arg_holder = expr.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn positioner>") {
+	// A nil expr converts to a nil positioner.
+	if !strings.Contains(mainRS, "(*expr.borrow()).clone().map(|__v| -> Box<dyn positioner> { Box::new(__v) as Box<dyn positioner> })") {
 		t.Fatalf("imported interface call argument should box the imported trait object as the local interface:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, "(**self).pos()") {
@@ -1594,8 +1594,9 @@ func use(rhs []dep.Expr) int {
 	if strings.Contains(mainRS, "Box::new({ let __seq =") {
 		t.Fatalf("indexed imported interface argument should not box the wrapped element handle:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, ".borrow().as_ref().unwrap()).clone()) as Box<dyn example_com_dep::Node>") &&
-		!strings.Contains(mainRS, ".borrow().as_ref().unwrap()).clone()) as Box<dyn example_com_dep::r#mod::Node>") {
+	// A nil element converts to a nil Node.
+	if !strings.Contains(mainRS, ".borrow()).clone().map(|__v| -> Box<dyn example_com_dep::Node> { Box::new(__v) as Box<dyn example_com_dep::Node> })") &&
+		!strings.Contains(mainRS, ".borrow()).clone().map(|__v| -> Box<dyn example_com_dep::r#mod::Node> { Box::new(__v) as Box<dyn example_com_dep::r#mod::Node> })") {
 		t.Fatalf("indexed imported interface argument should unwrap and box the element value as the expected interface:\n%s", mainRS)
 	}
 }

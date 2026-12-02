@@ -4284,6 +4284,14 @@ run_xfail_test() {
     run_test "tests/nil_empty_interface_argument_goroutines"
 }
 
+@test "nil_interface_to_other_interface" {
+    run_test "tests/nil_interface_to_other_interface"
+}
+
+@test "nil_interface_to_other_interface_goroutines" {
+    run_test "tests/nil_interface_to_other_interface_goroutines"
+}
+
 @test "nil_list_len_concurrent" {
     run_test "tests/nil_list_len_concurrent"
 }
@@ -4910,6 +4918,10 @@ run_xfail_test() {
 
 @test "pointer_receiver_value_copy" {
     run_test "tests/pointer_receiver_value_copy"
+}
+
+@test "pointer_results_as_interfaces" {
+    run_test "tests/pointer_results_as_interfaces"
 }
 
 @test "pointer_slice_element_any_assertion" {
