@@ -179,7 +179,7 @@ func TestGenericExternalPackageStubFunctionUsesSignatureTypeParams(t *testing.T)
 		false,
 	)
 
-	RegisterExternalPackageStubFunction("slices", "slices", "clip", sig)
+	RegisterExternalPackageStubFunction("slices", pkg, "clip", sig)
 	got := GenerateExternalTypeStubs()
 	for _, want := range []string{
 		"pub fn clip<S, E>(",

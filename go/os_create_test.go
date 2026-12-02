@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -55,6 +57,61 @@ func main() {
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q:\n%s", want, rust)
+		}
+	}
+}
+
+// The os.OpenFile stub decodes flags with the values of the platform the
+// program is translated for, as go/types gives them, not with those of the
+// platform the translator was built on. A program translated for Linux
+// passes Linux's O_APPEND (1024); a stub decoding macOS's (8) misses it.
+func TestOsOpenFileStubDecodesTheTranslatedPlatformsFlags(t *testing.T) {
+	type openFlags struct{ append, create, excl, sync, trunc int }
+	flagsByGOOS := map[string]openFlags{
+		"linux":  {append: 1024, create: 64, excl: 128, sync: 1052672, trunc: 512},
+		"darwin": {append: 8, create: 512, excl: 2048, sync: 128, trunc: 1024},
+	}
+	// go/build reads GOOS once, when the process starts, and the export-data
+	// importer caches packages for the whole process, so the translation for
+	// another platform runs in a fresh copy of this test binary.
+	target := os.Getenv("GO2RUST_TEST_TRANSLATE_FOR")
+	if target == "" {
+		target = "linux"
+		if runtime.GOOS == "linux" {
+			target = "darwin"
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^TestOsOpenFileStubDecodesTheTranslatedPlatformsFlags$", "-test.count=1")
+		cmd.Env = append(os.Environ(), "GOOS="+target, "GOARCH=amd64", "CGO_ENABLED=0", "GO2RUST_TEST_TRANSLATE_FOR="+target)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("translating for %s failed: %v\n%s", target, err, out)
+		}
+		return
+	}
+	dir := generateSourceIoProject(t, "example.com/os-open-file-target", `package main
+
+import "os"
+
+func main() {
+	f, err := os.OpenFile("log.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return
+	}
+	f.Close()
+}
+`)
+	rust := mustReadFile(t, filepath.Join(dir, "main.rs"))
+	if stubs, err := os.ReadFile(filepath.Join(dir, "vendor", sharedStdlibStubCrateName, "lib.rs")); err == nil {
+		rust += string(stubs)
+	}
+	want := flagsByGOOS[target]
+	for _, line := range []string{
+		fmt.Sprintf("if flag & %d != 0 { options.append(true); }", want.append),
+		fmt.Sprintf("if flag & %d != 0 { if flag & %d != 0 { options.create_new(true); } else { options.create(true); } }", want.create, want.excl),
+		fmt.Sprintf("let mut native = flag & %d;", want.sync),
+		fmt.Sprintf("if flag & %d != 0 { if flag & %d != 0 { native |= %d; } else { options.truncate(true); } }", want.trunc, want.append, want.trunc),
+	} {
+		if !strings.Contains(rust, line) {
+			t.Errorf("translated for %s, the stub should decode %s's flags; missing %q:\n%s", target, target, line, rust)
 		}
 	}
 }
