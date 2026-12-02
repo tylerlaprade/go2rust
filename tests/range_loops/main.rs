@@ -217,6 +217,7 @@ fn main() {
     println!("{}", format!("{}", "Empty slice range completed".to_string()));
     println!("{}", format!("{}", "Empty map:".to_string()));
     for (k, v) in { let __range_holder = emptyMap.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Arc::new(Mutex::new(Some(v.lock().unwrap().as_ref().unwrap().clone())));
         print!("This won't print: {}, {}\n", format!("{}", k), format!("{}", (*v.lock().unwrap().as_mut().unwrap())));
     }
     println!("{}", format!("{}", "Empty map range completed".to_string()));

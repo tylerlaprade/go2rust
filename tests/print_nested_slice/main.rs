@@ -909,7 +909,7 @@ fn __go_init_globals() {
 fn main() {
     go_install_panic_exit();
     __go_init_all();
-    let mut grid = Rc::new(RefCell::new(Some(vec![vec![1i64, 2i64], vec![3i64, 4i64], Vec::new()])));
+    let mut grid = Rc::new(RefCell::new(Some(vec![vec![1i64, 2i64], vec![3i64, 4i64], Vec::nil()])));
     println!("{}", format!("{}", format_nested_slice(&grid)));
     println!("{}", format!("{}", format_nested_slice(&Rc::new(RefCell::new(Some(vec![vec!["a".to_string(), "b".to_string()], vec!["c".to_string()]]))))));
 

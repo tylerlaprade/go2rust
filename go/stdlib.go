@@ -6853,6 +6853,13 @@ func appendCallReturnsBareIndexedSlice(call *ast.CallExpr) bool {
 	if !isBuiltinAppendCall(call) || len(call.Args) == 0 {
 		return false
 	}
+	// An append to a defined slice type, element or not, makes a new
+	// value of the type in its own cell (transpileNamedSliceAppend).
+	if len(call.Args) >= 2 {
+		if _, _, named := namedSliceTypeForExpr(call.Args[0]); named {
+			return false
+		}
+	}
 	indexExpr, ok := call.Args[0].(*ast.IndexExpr)
 	if !ok {
 		return false
@@ -7354,15 +7361,27 @@ func transpileAppend(out *strings.Builder, call *ast.CallExpr) {
 			if !appendCallReturnsBareIndexedSlice(call) {
 				return false
 			}
+			// g[1] of "type grid [2][]int" is an element of the array
+			// inside the newtype, not of the newtype (#589).
+			writeHandle := func() {
+				if isNamedArrayExpression(indexExpr.X) && writeNamedArrayInnerHandleClone(out, indexExpr.X) {
+					return
+				}
+				if isNamedSliceExpression(indexExpr.X) {
+					writeNamedSliceInnerHandleClone(out, indexExpr.X)
+					return
+				}
+				TranspileExpressionContext(out, indexExpr.X, LValue)
+			}
 			writeMutableTarget := func() {
 				out.WriteString("(*")
-				TranspileExpressionContext(out, indexExpr.X, LValue)
+				writeHandle()
 				WriteBorrowMethod(out, true)
 				out.WriteString(".as_mut().unwrap())[__append_idx]")
 			}
 			writeReadTarget := func() {
 				out.WriteString("(*")
-				TranspileExpressionContext(out, indexExpr.X, LValue)
+				writeHandle()
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap())[__append_idx]")
 			}
@@ -7589,6 +7608,30 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 		if named, ok := types.Unalias(sliceType.Elem()).(*types.Named); ok && writeNamedIntegerValueForExpected(out, expr, named) {
 			return
 		}
+		// A row of "type rows [][]string" is the row's own slice, not a
+		// handle to it, as the literal rows{{"a"}} writes it (#588).
+		// Most expressions are written as their value, below: rows[i],
+		// grid[i], *p. Those written as a handle have the row read out of
+		// it: a variable (or nil, or a range variable's reference), a slice
+		// literal, which makes its own cell, and whatever the type checker
+		// says yields a handle, as a call's result, a field or s[i:j].
+		if _, isSlice := types.Unalias(sliceType.Elem()).(*types.Slice); isSlice {
+			switch inner := unwrapParens(expr).(type) {
+			case *ast.CompositeLit:
+				if !writeBareSliceCompositeLiteral(out, inner, sliceType.Elem()) {
+					writeSliceCloneOrEmpty(out, inner)
+				}
+				return
+			case *ast.Ident:
+				writeSliceCloneOrEmpty(out, inner)
+				return
+			default:
+				if typeInfo := GetTypeInfo(); typeInfo != nil && expressionReturnsWrappedValueForExtraction(typeInfo, inner) {
+					writeSliceCloneOrEmpty(out, inner)
+					return
+				}
+			}
+		}
 		if !writeOwnedExpressionValue(out, expr) {
 			TranspileExpression(out, expr)
 		}
@@ -7597,7 +7640,7 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 	writeNamedSliceInnerHandleClone(out, call.Args[0])
 	out.WriteString("; let __base_guard = __base")
 	WriteBorrowMethod(out, false)
-	out.WriteString("; let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); ")
+	out.WriteString("; let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); ")
 	if call.Ellipsis.IsValid() {
 		if isNamedSliceExpression(call.Args[1]) {
 			out.WriteString("let __src = ")
@@ -7632,13 +7675,16 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 		}
 		out.WriteString("]); ")
 	}
+	// Appending nothing to a nil slice gives the nil slice back.
 	WriteWrapperPrefix(out)
 	out.WriteString(goTypesNamedTypeToRust(named))
-	out.WriteString("(")
+	out.WriteString("(if __base_nil && __values.is_empty() { ")
+	WriteWrappedNone(out)
+	out.WriteString(" } else { ")
 	WriteWrapperPrefix(out)
 	out.WriteString("__values")
 	WriteWrapperSuffix(out)
-	out.WriteString(")")
+	out.WriteString(" })")
 	WriteWrapperSuffix(out)
 	out.WriteString(" }")
 	return true

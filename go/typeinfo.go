@@ -557,6 +557,12 @@ func (ti *TypeInfo) ReturnsWrappedValue(expr ast.Expr) bool {
 		if callReturnsBareScalar(e) {
 			return false
 		}
+		// append(s[i], ...) on an element of a slice or array of slices is
+		// the element's new header, held bare, as isExpressionResultBare
+		// says.
+		if appendCallReturnsBareIndexedSlice(e) {
+			return false
+		}
 		// A function literal's result of a function-local struct type is
 		// the struct itself, as its parameters are (#594).
 		if callReturnsBareStructAlias(e) {

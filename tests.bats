@@ -173,6 +173,231 @@ strip_go_panic_trace() {
     printf '%s\n' "$1" | awk '/^goroutine [0-9]+ \[/ { exit } /^\[signal / { next } { print }'
 }
 
+# The process a fixture's Go program and its translation both run in, and the
+# Go side of the comparison. run_fixture.sh and run_xfail_fixture.sh share
+# these, so passing and XFAIL fixtures run the same way.
+#
+# .go2rust.toml can ask for:
+#   stdin.txt (a file, not a key)    the programs' standard input
+#   exit_status = "N"                the status both programs must end with
+#   controlled_path_lookup = "true"  two PATH directories for LookPath order
+#   raw_env_hex = "NAME=HEX"         one environment variable holding raw bytes
+#   raw_argv_hex = "HEX"             one command-line argument holding raw bytes
+#   raw_cwd_hex = "HEX"              a private working directory "cwd-<bytes>"
+#   raw_cwd_entry_hex = "HEX"        an empty file of that name inside it
+#   raw_cwd_symlink_hex = "HEX=HEX"  a relative symlink inside it, link=target
+# The raw_* keys let OS-boundary fixtures hand both programs the same bytes
+# that are not valid UTF-8.
+
+# decode_fixture_hex VAR HEX [path-segment] stores the bytes HEX spells in VAR.
+# It fails on anything but whole hex bytes and on NUL, which no argument,
+# environment entry or path can hold; for a path segment, also on "/".
+decode_fixture_hex() {
+    local hex=$2
+    local segment=${3:-}
+    if [[ -z "$hex" || "$hex" =~ [^0-9A-Fa-f] ]] || (( ${#hex} % 2 != 0 )); then
+        return 1
+    fi
+    local decoded="" pair byte
+    while [[ -n "$hex" ]]; do
+        pair=${hex:0:2}
+        hex=${hex:2}
+        if [[ "${pair,,}" == "00" ]] || [[ "$segment" == "path-segment" && "${pair,,}" == "2f" ]]; then
+            return 1
+        fi
+        printf -v byte '%b' "\\x$pair"
+        decoded+=$byte
+    done
+    printf -v "$1" '%s' "$decoded"
+}
+
+# prepare_fixture_process TEST_DIR TMP_ROOT sets up what the fixture's config
+# asks of the process and exports it for run_fixture_process.
+prepare_fixture_process() {
+    local test_dir=$1
+    local tmp_root=$2
+    local spec name target value
+
+    # LookPath order fixtures need the Go and Rust programs to observe the
+    # same controlled PATH prefix. The first command is executable in both
+    # directories; the fallback command is non-executable in the first and
+    # executable in the second.
+    if [[ "$(fixture_config_value "$test_dir" "controlled_path_lookup")" = "true" ]]; then
+        local first_path_dir="$tmp_root/path-first"
+        local second_path_dir="$tmp_root/path-second"
+        mkdir -p "$first_path_dir" "$second_path_dir"
+        local command_path
+        for command_path in \
+            "$first_path_dir/go2rust-path-first" \
+            "$second_path_dir/go2rust-path-first" \
+            "$first_path_dir/go2rust-path-fallback" \
+            "$second_path_dir/go2rust-path-fallback"; do
+            printf '#!/bin/sh\nexit 0\n' > "$command_path"
+        done
+        chmod 0755 \
+            "$first_path_dir/go2rust-path-first" \
+            "$second_path_dir/go2rust-path-first" \
+            "$second_path_dir/go2rust-path-fallback"
+        chmod 0644 "$first_path_dir/go2rust-path-fallback"
+        export GO2RUST_TEST_PATH_FIRST="$first_path_dir"
+        export GO2RUST_TEST_PATH_SECOND="$second_path_dir"
+        export GO2RUST_TEST_RUNTIME_PATH="$first_path_dir:$second_path_dir:$PATH"
+    fi
+
+    spec=$(fixture_config_value "$test_dir" "raw_env_hex")
+    if [[ -n "$spec" ]]; then
+        name=${spec%%=*}
+        if [[ "$spec" != *=* || ! "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] ||
+           ! decode_fixture_hex value "${spec#*=}"; then
+            echo "Invalid raw_env_hex fixture config: $spec"
+            return 1
+        fi
+        export GO2RUST_TEST_RAW_ENV_NAME="$name"
+        export GO2RUST_TEST_RAW_ENV_VALUE="$value"
+    fi
+
+    spec=$(fixture_config_value "$test_dir" "raw_argv_hex")
+    if [[ -n "$spec" ]]; then
+        if ! decode_fixture_hex value "$spec"; then
+            echo "Invalid raw_argv_hex fixture config: $spec"
+            return 1
+        fi
+        export GO2RUST_TEST_RAW_ARG="$value"
+    fi
+
+    spec=$(fixture_config_value "$test_dir" "raw_cwd_hex")
+    if [[ -n "$spec" ]]; then
+        if ! decode_fixture_hex value "$spec" path-segment; then
+            echo "Invalid raw_cwd_hex fixture config: $spec"
+            return 1
+        fi
+        export GO2RUST_TEST_RAW_CWD="$tmp_root/cwd-$value"
+        mkdir -- "$GO2RUST_TEST_RAW_CWD"
+    fi
+
+    # The entry and the symlink stay in place for both runs, so both programs
+    # observe the same filesystem.
+    spec=$(fixture_config_value "$test_dir" "raw_cwd_entry_hex")
+    if [[ -n "$spec" ]]; then
+        if [[ -z "${GO2RUST_TEST_RAW_CWD:-}" ]] || ! decode_fixture_hex value "$spec" path-segment; then
+            echo "Invalid raw_cwd_entry_hex fixture config (it needs raw_cwd_hex): $spec"
+            return 1
+        fi
+        touch -- "$GO2RUST_TEST_RAW_CWD/$value"
+    fi
+
+    spec=$(fixture_config_value "$test_dir" "raw_cwd_symlink_hex")
+    if [[ -n "$spec" ]]; then
+        if [[ -z "${GO2RUST_TEST_RAW_CWD:-}" || "$spec" != *=* ]] ||
+           ! decode_fixture_hex name "${spec%%=*}" path-segment ||
+           ! decode_fixture_hex target "${spec#*=}" path-segment; then
+            echo "Invalid raw_cwd_symlink_hex fixture config (it needs raw_cwd_hex): $spec"
+            return 1
+        fi
+        ln -s -- "$target" "$GO2RUST_TEST_RAW_CWD/$name"
+    fi
+}
+
+# run_fixture_process DIR COMMAND... runs COMMAND from the raw working
+# directory if the fixture has one (otherwise DIR), with the controlled PATH
+# and the raw environment variable. The caller adds the raw argument, since
+# for cargo it goes after "--".
+run_fixture_process() {
+    local dir=${GO2RUST_TEST_RAW_CWD:-$1}
+    shift
+    local -a environment=("PATH=${GO2RUST_TEST_RUNTIME_PATH:-$PATH}")
+    if [[ -n "${GO2RUST_TEST_RAW_ENV_NAME:-}" ]]; then
+        environment+=("$GO2RUST_TEST_RAW_ENV_NAME=$GO2RUST_TEST_RAW_ENV_VALUE")
+    fi
+    (cd "$dir" && env "${environment[@]}" "$@")
+}
+
+# run_go_fixture TEST_DIR TMP_ROOT FAILURE_STATUS runs the fixture's Go program
+# and leaves what it printed in go_output, checked against
+# expected_output.txt (which it writes when missing). When Go cannot build or
+# run the fixture, or prints something else, it reports why and exits the
+# runner with FAILURE_STATUS.
+run_go_fixture() {
+    local test_dir=$1
+    local tmp_root=$2
+    local failure_status=$3
+
+    if [[ -f "$test_dir/go.mod" ]]; then
+        note_fixture_phase "go mod download"
+        local mod_download_output
+        if ! mod_download_output=$(cd "$test_dir" && go mod download 2>&1); then
+            echo "Go module download failed:"
+            echo "$mod_download_output"
+            exit "$failure_status"
+        fi
+    fi
+
+    # The program is built and then run, rather than run with go run: go run
+    # reports every failure as status 1, and a raw working directory is not
+    # the package's directory.
+    note_fixture_phase "go build"
+    local go_binary="$tmp_root/go-fixture"
+    local go_build_output
+    if ! go_build_output=$(cd "$test_dir" && go build -o "$go_binary" . 2>&1); then
+        echo "Go compilation failed:"
+        echo "$go_build_output"
+        exit "$failure_status"
+    fi
+
+    # A fixture whose program ends with a status other than 0, such as a
+    # panic that nothing recovers (status 2), names it as exit_status. Both
+    # programs must end with that status, and their output is compared up to
+    # Go's goroutine trace, which the translation cannot reproduce.
+    local expected_exit_status
+    expected_exit_status=$(fixture_config_value "$test_dir" "exit_status")
+    export GO2RUST_TEST_EXIT_STATUS="${expected_exit_status:-0}"
+
+    local -a go_command=("$go_binary")
+    if [[ -n "${GO2RUST_TEST_RAW_ARG+x}" ]]; then
+        go_command+=("$GO2RUST_TEST_RAW_ARG")
+    fi
+    local stdin_file
+    stdin_file=$(fixture_stdin "$test_dir")
+    note_fixture_phase "go run"
+    local go_exit_status=0
+    go_output=$(run_fixture_process "$test_dir" "${go_command[@]}" 2>&1 < "$stdin_file") || go_exit_status=$?
+    if [[ "$go_exit_status" -ne "$GO2RUST_TEST_EXIT_STATUS" ]]; then
+        if [[ -n "$expected_exit_status" ]]; then
+            echo "Go program exited with status $go_exit_status, not $expected_exit_status:"
+        else
+            echo "Go execution failed:"
+        fi
+        echo "$go_output"
+        exit "$failure_status"
+    fi
+    if [[ -n "$expected_exit_status" ]]; then
+        go_output=$(strip_go_panic_trace "$go_output")
+    fi
+
+    local expected_file="$test_dir/expected_output.txt"
+    if [[ -f "$expected_file" ]]; then
+        local expected_output
+        expected_output=$(cat "$expected_file")
+        if [[ "$go_output" != "$expected_output" ]]; then
+            echo ""
+            echo "ERROR: Go output doesn't match expected (non-deterministic?):"
+            echo ""
+            echo "Expected output:"
+            echo "$expected_output"
+            echo ""
+            echo "Actual Go output:"
+            echo "$go_output"
+            echo ""
+            echo "This likely means the Go test produces non-deterministic output."
+            echo "Please update the test to ensure deterministic output (e.g., sort map keys before iteration)."
+            exit "$failure_status"
+        fi
+    else
+        # Save the Go output as expected for future runs
+        echo "$go_output" > "$expected_file"
+    fi
+}
+
 run_transpile_and_compare() {
     local test_dir="$1"
     local go_output="$2"
@@ -280,7 +505,16 @@ run_transpile_and_compare() {
     : > "$cargo_output_file"
     local stdin_file
     stdin_file=$(fixture_stdin "$test_dir")
-    if (cd "$test_dir" && PATH="${GO2RUST_TEST_RUNTIME_PATH:-$PATH}" CARGO_TARGET_DIR="$cargo_target_dir" RUSTFLAGS="-A warnings -C opt-level=0 -C debuginfo=0" cargo "${cargo_offline_args[@]}" run --quiet >"$cargo_output_file" 2>&1 < "$stdin_file"); then
+    # The program runs in the process prepare_fixture_process set up, which
+    # can have its own working directory, so Cargo gets absolute paths.
+    local manifest_path
+    manifest_path="$(cd "$test_dir" && pwd)/Cargo.toml"
+    cargo_target_dir=$(cd "$cargo_target_dir" && pwd)
+    local -a program_args=()
+    if [[ -n "${GO2RUST_TEST_RAW_ARG+x}" ]]; then
+        program_args=(-- "$GO2RUST_TEST_RAW_ARG")
+    fi
+    if run_fixture_process "$test_dir" env CARGO_TARGET_DIR="$cargo_target_dir" RUSTFLAGS="-A warnings -C opt-level=0 -C debuginfo=0" cargo "${cargo_offline_args[@]}" run --quiet --manifest-path "$manifest_path" "${program_args[@]}" >"$cargo_output_file" 2>&1 < "$stdin_file"; then
         rust_exit_code=0
     else
         rust_exit_code=$?
@@ -341,6 +575,10 @@ run_test() {
     export -f note_fixture_phase
     export -f fixture_config_value
     export -f indent_lines
+    export -f decode_fixture_hex
+    export -f prepare_fixture_process
+    export -f run_fixture_process
+    export -f run_go_fixture
 
     local phase_file
     phase_file=$(mktemp "${TMPDIR:-/tmp}/go2rust-test-phase.XXXXXX")
@@ -382,6 +620,10 @@ run_xfail_test() {
     export -f note_fixture_phase
     export -f fixture_config_value
     export -f indent_lines
+    export -f decode_fixture_hex
+    export -f prepare_fixture_process
+    export -f run_fixture_process
+    export -f run_go_fixture
 
     local phase_file
     phase_file=$(mktemp "${TMPDIR:-/tmp}/go2rust-test-phase.XXXXXX")
@@ -768,6 +1010,10 @@ run_xfail_test() {
     run_test "tests/array_map_keys_goroutines"
 }
 
+@test "array_slice_shares_backing" {
+    run_test "tests/array_slice_shares_backing"
+}
+
 @test "array_slice_shares_elements" {
     run_test "tests/array_slice_shares_elements"
 }
@@ -1020,6 +1266,10 @@ run_xfail_test() {
     run_test "tests/channel_close_and_select_semantics"
 }
 
+@test "channel_collection_copy_semantics" {
+    run_test "tests/channel_collection_copy_semantics"
+}
+
 @test "channel_error_values" {
     run_test "tests/channel_error_values"
 }
@@ -1062,6 +1312,10 @@ run_xfail_test() {
 
 @test "channel_pipeline_call_results" {
     run_test "tests/channel_pipeline_call_results"
+}
+
+@test "channel_pointer_send" {
+    run_test "tests/channel_pointer_send"
 }
 
 @test "channel_receive_closed" {
@@ -1728,6 +1982,10 @@ run_xfail_test() {
     run_test "tests/deref_value_copies_goroutines"
 }
 
+@test "dereferenced_pointer_receiver_arg_order_goroutines" {
+    run_test "tests/dereferenced_pointer_receiver_arg_order_goroutines"
+}
+
 @test "dynamic_format_strings" {
     run_test "tests/dynamic_format_strings"
 }
@@ -2020,12 +2278,64 @@ run_xfail_test() {
     run_test "tests/file_io"
 }
 
+@test "filemode_constant_scope" {
+    run_test "tests/filemode_constant_scope"
+}
+
+@test "filemode_implicit_string" {
+    run_test "tests/filemode_implicit_string"
+}
+
+@test "filemode_interface_dispatch" {
+    run_test "tests/filemode_interface_dispatch"
+}
+
+@test "filemode_isregular" {
+    run_test "tests/filemode_isregular"
+}
+
+@test "filemode_isregular_goroutines" {
+    run_test "tests/filemode_isregular_goroutines"
+}
+
+@test "filemode_method_values" {
+    run_test "tests/filemode_method_values"
+}
+
 @test "filemode_perm" {
     run_test "tests/filemode_perm"
 }
 
 @test "filemode_perm_goroutines" {
     run_test "tests/filemode_perm_goroutines"
+}
+
+@test "filemode_string" {
+    run_test "tests/filemode_string"
+}
+
+@test "filemode_string_goroutines" {
+    run_test "tests/filemode_string_goroutines"
+}
+
+@test "filemode_type" {
+    run_test "tests/filemode_type"
+}
+
+@test "filemode_type_goroutines" {
+    run_test "tests/filemode_type_goroutines"
+}
+
+@test "filemode_type_imported" {
+    run_test "tests/filemode_type_imported"
+}
+
+@test "filemode_with_filepath" {
+    run_test "tests/filemode_with_filepath"
+}
+
+@test "filemode_with_getenv" {
+    run_test "tests/filemode_with_getenv"
 }
 
 @test "flag_parsing" {
@@ -2046,6 +2356,14 @@ run_xfail_test() {
 
 @test "float_context_int_constants" {
     run_test "tests/float_context_int_constants"
+}
+
+@test "float_default_format" {
+    run_test "tests/float_default_format"
+}
+
+@test "float_default_format_goroutines" {
+    run_test "tests/float_default_format_goroutines"
 }
 
 @test "float_struct_map_keys" {
@@ -3028,6 +3346,10 @@ run_xfail_test() {
     run_test "tests/logical_short_circuit_return"
 }
 
+@test "main_sibling_mutex_reservation" {
+    run_test "tests/main_sibling_mutex_reservation"
+}
+
 @test "make_any_slice" {
     run_test "tests/make_any_slice"
 }
@@ -3090,6 +3412,14 @@ run_xfail_test() {
 
 @test "map_array_values_print_goroutines" {
     run_test "tests/map_array_values_print_goroutines"
+}
+
+@test "map_comma_ok_assignment_handle_values" {
+    run_test "tests/map_comma_ok_assignment_handle_values"
+}
+
+@test "map_comma_ok_assignment_handle_values_goroutines" {
+    run_test "tests/map_comma_ok_assignment_handle_values_goroutines"
 }
 
 @test "map_comma_ok_assignment_targets" {
@@ -3216,6 +3546,14 @@ run_xfail_test() {
     run_test "tests/map_range_assigns_existing_goroutines"
 }
 
+@test "map_range_independent_values" {
+    run_test "tests/map_range_independent_values"
+}
+
+@test "map_range_independent_values_goroutines" {
+    run_test "tests/map_range_independent_values_goroutines"
+}
+
 @test "map_range_key_comma_ok" {
     run_test "tests/map_range_key_comma_ok"
 }
@@ -3266,6 +3604,10 @@ run_xfail_test() {
 
 @test "map_slice_range_value_assignment" {
     run_test "tests/map_slice_range_value_assignment"
+}
+
+@test "map_struct_pointer_key_identity" {
+    run_test "tests/map_struct_pointer_key_identity"
 }
 
 @test "map_value_copy_semantics" {
@@ -3596,6 +3938,14 @@ run_xfail_test() {
     run_test "tests/named_map_receiver_assign"
 }
 
+@test "named_nested_collection_append" {
+    run_test "tests/named_nested_collection_append"
+}
+
+@test "named_nested_collection_append_goroutines" {
+    run_test "tests/named_nested_collection_append_goroutines"
+}
+
 @test "named_nested_slice_prints" {
     run_test "tests/named_nested_slice_prints"
 }
@@ -3774,6 +4124,10 @@ run_xfail_test() {
 
 @test "nil_empty_interface_argument_goroutines" {
     run_test "tests/nil_empty_interface_argument_goroutines"
+}
+
+@test "nil_list_len_concurrent" {
+    run_test "tests/nil_list_len_concurrent"
 }
 
 @test "nil_map_writes_panic" {
@@ -4138,6 +4492,14 @@ run_xfail_test() {
 
 @test "package_variadic_import" {
     run_test "tests/package_variadic_import"
+}
+
+@test "panic_any_time_value" {
+    run_test "tests/panic_any_time_value"
+}
+
+@test "panic_any_time_value_goroutines" {
+    run_test "tests/panic_any_time_value_goroutines"
 }
 
 @test "panic_float_payloads_goroutines" {
@@ -6240,6 +6602,10 @@ run_xfail_test() {
     run_test "tests/typed_function_variables_goroutines"
 }
 
+@test "typed_nil_method_result" {
+    run_test "tests/typed_nil_method_result"
+}
+
 @test "typed_pointer_var_shares_pointee" {
     run_test "tests/typed_pointer_var_shares_pointee"
 }
@@ -6356,6 +6722,10 @@ run_xfail_test() {
     run_test "tests/url_parsing"
 }
 
+@test "utf8_encode_rune_array" {
+    run_test "tests/utf8_encode_rune_array"
+}
+
 @test "value_prints_without_pointer_string" {
     run_test "tests/value_prints_without_pointer_string"
 }
@@ -6444,6 +6814,14 @@ run_xfail_test() {
     run_test "tests/variadic_selector_repeated_field"
 }
 
+@test "variadic_tuple_result" {
+    run_test "tests/variadic_tuple_result"
+}
+
+@test "variadic_tuple_result_goroutines" {
+    run_test "tests/variadic_tuple_result_goroutines"
+}
+
 @test "waitgroup_sync" {
     run_test "tests/waitgroup_sync"
 }
@@ -6474,6 +6852,46 @@ run_xfail_test() {
 
 @test "wrapped_call_argument" {
     run_test "tests/wrapped_call_argument"
+}
+
+@test "XFAIL: array_slice_function_result" {
+    run_xfail_test "tests/XFAIL/array_slice_function_result"
+}
+
+@test "XFAIL: array_slice_function_result_goroutines" {
+    run_xfail_test "tests/XFAIL/array_slice_function_result_goroutines"
+}
+
+@test "XFAIL: array_slice_shares_backing_goroutines" {
+    run_xfail_test "tests/XFAIL/array_slice_shares_backing_goroutines"
+}
+
+@test "XFAIL: cross_file_error_equality" {
+    run_xfail_test "tests/XFAIL/cross_file_error_equality"
+}
+
+@test "XFAIL: cross_file_nil_receiver_helper_qualification" {
+    run_xfail_test "tests/XFAIL/cross_file_nil_receiver_helper_qualification"
+}
+
+@test "XFAIL: dereferenced_pointer_receiver_arg_order" {
+    run_xfail_test "tests/XFAIL/dereferenced_pointer_receiver_arg_order"
+}
+
+@test "XFAIL: error_array_pointer_equality" {
+    run_xfail_test "tests/XFAIL/error_array_pointer_equality"
+}
+
+@test "XFAIL: error_array_pointer_equality_goroutines" {
+    run_xfail_test "tests/XFAIL/error_array_pointer_equality_goroutines"
+}
+
+@test "XFAIL: error_equality_concrete" {
+    run_xfail_test "tests/XFAIL/error_equality_concrete"
+}
+
+@test "XFAIL: error_equality_concrete_goroutines" {
+    run_xfail_test "tests/XFAIL/error_equality_concrete_goroutines"
 }
 
 @test "XFAIL: exec_cmd_env_process" {
@@ -6528,12 +6946,24 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/filepath_eval_symlinks_non_utf8_goroutines"
 }
 
+@test "XFAIL: float_default_rounding_tie" {
+    run_xfail_test "tests/XFAIL/float_default_rounding_tie"
+}
+
 @test "XFAIL: fmt_scan_defined_type" {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
 }
 
 @test "XFAIL: http_client" {
     run_xfail_test "tests/XFAIL/http_client"
+}
+
+@test "XFAIL: imported_pointer_global_nil" {
+    run_xfail_test "tests/XFAIL/imported_pointer_global_nil"
+}
+
+@test "XFAIL: imported_pointer_global_nil_goroutines" {
+    run_xfail_test "tests/XFAIL/imported_pointer_global_nil_goroutines"
 }
 
 @test "XFAIL: invalid_utf8_copy_string" {
@@ -6712,6 +7142,30 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/invalid_utf8_strings_trim_space_goroutines"
 }
 
+@test "XFAIL: named_complex_arithmetic" {
+    run_xfail_test "tests/XFAIL/named_complex_arithmetic"
+}
+
+@test "XFAIL: named_complex_arithmetic_goroutines" {
+    run_xfail_test "tests/XFAIL/named_complex_arithmetic_goroutines"
+}
+
+@test "XFAIL: named_complex_values" {
+    run_xfail_test "tests/XFAIL/named_complex_values"
+}
+
+@test "XFAIL: named_complex_values_goroutines" {
+    run_xfail_test "tests/XFAIL/named_complex_values_goroutines"
+}
+
+@test "XFAIL: nil_guarded_slice_element_field" {
+    run_xfail_test "tests/XFAIL/nil_guarded_slice_element_field"
+}
+
+@test "XFAIL: nil_list_len" {
+    run_xfail_test "tests/XFAIL/nil_list_len"
+}
+
 @test "XFAIL: os_args_non_utf8" {
     run_xfail_test "tests/XFAIL/os_args_non_utf8"
 }
@@ -6856,6 +7310,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/os_setenv_unsetenv_goroutines"
 }
 
+@test "XFAIL: os_stat_lstat_fileinfo_mode" {
+    run_xfail_test "tests/XFAIL/os_stat_lstat_fileinfo_mode"
+}
+
+@test "XFAIL: os_stat_lstat_fileinfo_mode_goroutines" {
+    run_xfail_test "tests/XFAIL/os_stat_lstat_fileinfo_mode_goroutines"
+}
+
 @test "XFAIL: os_stat_lstat_non_utf8" {
     run_xfail_test "tests/XFAIL/os_stat_lstat_non_utf8"
 }
@@ -6912,6 +7374,30 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/os_user_home_dir_goroutines"
 }
 
+@test "XFAIL: panic_any_cross_package" {
+    run_xfail_test "tests/XFAIL/panic_any_cross_package"
+}
+
+@test "XFAIL: panic_any_dynamic_payload" {
+    run_xfail_test "tests/XFAIL/panic_any_dynamic_payload"
+}
+
+@test "XFAIL: panic_any_dynamic_payload_goroutines" {
+    run_xfail_test "tests/XFAIL/panic_any_dynamic_payload_goroutines"
+}
+
+@test "XFAIL: pointer_nil_keeps_alias" {
+    run_xfail_test "tests/XFAIL/pointer_nil_keeps_alias"
+}
+
+@test "XFAIL: pointer_nil_keeps_alias_goroutines" {
+    run_xfail_test "tests/XFAIL/pointer_nil_keeps_alias_goroutines"
+}
+
+@test "XFAIL: promoted_nil_receiver_error_goroutines" {
+    run_xfail_test "tests/XFAIL/promoted_nil_receiver_error_goroutines"
+}
+
 @test "XFAIL: reserved_prefix_string_literal" {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal"
 }
@@ -6938,6 +7424,10 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_utf8_invalid_string" {
     run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
+}
+
+@test "XFAIL: typed_nil_error_panic_recovery_goroutines" {
+    run_xfail_test "tests/XFAIL/typed_nil_error_panic_recovery_goroutines"
 }
 
 @test "XFAIL: unsafe_pointer_ops" {

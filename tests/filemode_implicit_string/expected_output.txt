@@ -1,0 +1,2 @@
+-rwxrwxrwx
+drwxr-xr--

@@ -663,12 +663,12 @@ in the first place.
 - Location: `go/external_type_stubs.go`,
   `writeFsFileModePermMethod`
 - Go symbol: `io/fs.FileMode.Perm`
-- Transpiler gap: non-source-mapped callers still represent `io/fs.FileMode`
-  through the external integer stub, so its Go method body is unavailable and
-  the generic external method emitter panics.
-- Fixture: `tests/filemode_perm/` and
-  `tests/filemode_perm_goroutines/`
-- Removal trigger: ordinary `io/fs.FileMode` callers use the source-translated
-  `io/fs` type and method body instead of the external integer stub; then
-  delete `writeFsFileModePermMethod`.
+- Programs that use only file mode values now call Go's source-translated
+  `FileMode.Perm`, including through the `os.FileMode` alias. The
+  `filemode_perm` and `filemode_perm_goroutines` fixtures cover that path.
+- The native filesystem boundary still produces the external file mode type.
+  `tests/XFAIL/source_stdlib_io_fs_os_stat/` exercises that boundary, and
+  `TestFsFileModeStubImplementsPermMethod` covers its existing shim.
+- Remove `writeFsFileModePermMethod` when native filesystem operations can
+  exchange the translated `io/fs.FileMode` with their callers.
 - Added: 2026-11-23

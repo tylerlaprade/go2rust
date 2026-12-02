@@ -886,6 +886,7 @@ fn main() {
     { let __map_holder = seen.clone(); let __key = AnonymousStruct3 { name: Rc::new(RefCell::new(Some("a".to_string()))), at: Rc::new(RefCell::new(Some(AnonymousStruct4 { line: Rc::new(RefCell::new(Some(1))), col: Rc::new(RefCell::new(Some(2))) }))) }; let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
     for (__range_key, n) in { let __range_holder = seen.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let key = __range_key.__go_value_clone();
+        let n = Rc::new(RefCell::new(Some(n.borrow().as_ref().unwrap().clone())));
         println!("{} {} {} {}", format!("{}", (*key.name.borrow().as_ref().unwrap()).clone()), format!("{}", (*(*key.at.borrow().as_ref().unwrap()).line.borrow().as_ref().unwrap())), format!("{}", (*(*key.at.borrow().as_ref().unwrap()).col.borrow().as_ref().unwrap())), format!("{}", (*n.borrow_mut().as_mut().unwrap())));
     }
 }

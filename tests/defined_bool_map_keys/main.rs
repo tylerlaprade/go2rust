@@ -942,6 +942,7 @@ fn main() {
 
     let mut count = Rc::new(RefCell::new(Some(0i64)));
     for (k, v) in { let __range_holder = m.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone())));
         if (*k.0.borrow().as_ref().unwrap()) {
         { let __rhs = (*v.borrow().as_ref().unwrap()); let mut guard = count.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }

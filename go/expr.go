@@ -11676,6 +11676,12 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 		return false
 	}
 	RegisterAnyEqType(typ)
+	if index, ok := unwrapParens(expr).(*ast.IndexExpr); ok && mapIndexHoldsChannelCell(index) {
+		// The interface holds the channel, which a map keeps inside a cell.
+		registerAnyChanKeyType(typ)
+		writeChannelExpression(out, expr)
+		return true
+	}
 	if assertion, ok := unwrapParens(expr).(*ast.TypeAssertExpr); ok {
 		if _, isElement := anySliceElementAssertionSource(assertion.X); isElement && writeAnyHandleAssertionHandle(out, assertion) {
 			// s[0].([]int) of a []any boxed again: the handle the
@@ -13074,32 +13080,12 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 			}
 		}
 	}
-	// A stdlib-stub-qualified constant of the same named type (e.g.
-	// `types.Int`, `token.ILLEGAL`) is emitted with the named Rust type by
-	// the external stub generator, so it doesn't need the constructor +
-	// `as <int>` rewrap. User package constants are emitted as the bare
-	// underlying type, so they still need wrapping below.
-	if sel, ok := value.(*ast.SelectorExpr); ok {
-		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil {
-			if xIdent, ok := sel.X.(*ast.Ident); ok {
-				if pkgName, isPkg := typeInfo.info.Uses[xIdent].(*types.PkgName); isPkg && pkgName.Imported() != nil {
-					pkgPath := pkgName.Imported().Path()
-					if isStdlibPackage(pkgPath) && !isSourceMappedPackagePath(pkgPath) {
-						if valueNamed, ok := types.Unalias(typeInfo.GetType(value)).(*types.Named); ok && sameNamedTypeDefinition(valueNamed, named) {
-							TranspileExpression(out, value)
-							return true
-						}
-					}
-				}
-			}
-		}
+	if stdlibStubSelectorConstHasNamedType(value, named) {
+		TranspileExpression(out, value)
+		return true
 	}
 	if timeDurationUsesStdTimeDuration(named) {
 		writeTimeDurationValue(out, value)
-		return true
-	}
-	if stdlibStubSelectorConstHasNamedType(value, named) {
-		TranspileExpression(out, value)
 		return true
 	}
 	if expressionHasSameExternalNamedIntegerType(value, named) {
@@ -15188,13 +15174,12 @@ func writeOwnedRangeValue(out *strings.Builder, ident *ast.Ident) bool {
 		return true
 	}
 	if isWrappedRangeVarType(varType) {
-		if copyCall, known := rangeVarGoValueCopyCall(ident); known && copyCall != ".clone()" {
-			// The range variable is the cell of a struct, as for the values
-			// of a map. Its owned value is Go's copy of what the cell holds.
+		if typ := rangeVarGoType(ident); typ != nil && !mapValueTypeKeepsHandle(typ) {
+			// Read the value out of the range variable's storage cell.
 			out.WriteString(name)
 			WriteBorrowMethod(out, false)
 			out.WriteString(".as_ref().unwrap()")
-			out.WriteString(copyCall)
+			out.WriteString(goValueCopyCallForType(typ))
 			return true
 		}
 		out.WriteString(name)
@@ -15784,7 +15769,7 @@ func namedIntegerConstReceiverType(expr ast.Expr) (*types.Named, bool) {
 		return nil, false
 	}
 	var obj types.Object
-	switch e := expr.(type) {
+	switch e := unwrapParens(expr).(type) {
 	case *ast.Ident:
 		obj = typeInfo.GetObject(e)
 	case *ast.SelectorExpr:
@@ -16329,6 +16314,14 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		}
 
 		if isPackageSelector {
+			if typeInfo != nil {
+				obj, _ := typeInfo.GetObject(e.Sel).(*types.Const)
+				if crate, name, ok := sourceReexportedIntegerConst(obj); ok {
+					TrackGeneratedCrateDependency(crate)
+					out.WriteString(crate + "::" + name)
+					break
+				}
+			}
 			// Package/type selector
 			// Check if this is an external package that needs mapping
 			if ident, ok := e.X.(*ast.Ident); ok {
@@ -19827,6 +19820,9 @@ func writeMethodValueExpressionBox(out *strings.Builder, sel *ast.SelectorExpr, 
 }
 
 func writeMethodValueReceiverSnapshot(out *strings.Builder, expr ast.Expr) {
+	if named, ok := namedIntegerConstReceiverType(expr); ok && writeExpressionForExpectedTypesType(out, unwrapParens(expr), named) {
+		return
+	}
 	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
 		out.WriteString("self.clone()")
 		return
@@ -22843,7 +22839,8 @@ func writeRuneSliceIteratorToString(out *strings.Builder) {
 
 func writeSliceCloneOrEmpty(out *strings.Builder, arg ast.Expr) {
 	if ident, ok := arg.(*ast.Ident); ok && ident.Name == "nil" {
-		out.WriteString("Vec::new()")
+		// The nil slice, not an empty one: s[i] == nil holds for it.
+		out.WriteString(bareSliceZeroValue())
 		return
 	}
 	if ident, ok := arg.(*ast.Ident); ok {
@@ -27261,7 +27258,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		// source-transpiled stdlib) is emitted as a raw scalar, so calling a
 		// method on it requires reconstructing the newtype value first.
 		if named, ok := namedIntegerConstReceiverType(sel.X); ok {
-			if writeExpressionForExpectedTypesType(out, sel.X, named) {
+			if writeExpressionForExpectedTypesType(out, unwrapParens(sel.X), named) {
 				out.WriteString(".")
 				out.WriteString(rustMethodSelectorName(sel))
 				out.WriteString("(")
@@ -27351,18 +27348,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				// Check if this variable is wrapped (not a range var, not a constant, not bare)
 				typeInfo := GetTypeInfo()
 				if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
-					needsUnwrap = typeInfo != nil && (typeInfo.IsPointer(ident) || isWrappedRangeVarType(varType) && isStdlibNamedInterfaceValueType(typeInfo.GetType(ident)))
-					if !needsUnwrap && typeInfo != nil && isWrappedRangeVarType(varType) {
-						if _, ok := transpiledNamedInterfaceTypeNameFromTypes(typeInfo.GetType(ident)); ok {
-							needsUnwrap = true
-						} else if _, ok := types.Unalias(typeInfo.GetType(ident)).(*types.TypeParam); ok {
-							// Range var whose type is a type parameter: the value
-							// is wrapped (Rc/Arc<...<T>>) and the called method is
-							// a trait method on the bound interface, so unwrap to
-							// &T to dispatch it (calling on the handle is E0599).
-							needsUnwrap = true
-						}
-					}
+					// Map range values live in cells. A channel range
+					// can yield a pointer handle without the cell marker.
+					needsUnwrap = isWrappedRangeVarType(varType) || (typeInfo != nil && typeInfo.IsPointer(ident))
 				} else {
 					if !isLocalConstantIdent(ident) {
 						if isFunctionTypeAliasValue(ident) {
@@ -28462,11 +28450,34 @@ func writeIdentFunctionCallWithExpandedMultiResultArg(out *strings.Builder, call
 	writeInferredCallTypeArgs(out, ident)
 	out.WriteString("(")
 	params := outerSig.Params()
-	for i := 0; i < params.Len(); i++ {
+	fixedCount := params.Len()
+	if outerSig.Variadic() {
+		fixedCount--
+	}
+	for i := 0; i < fixedCount; i++ {
 		if i > 0 {
 			out.WriteString(", ")
 		}
-		writeExpandedMultiResultArgSlot(out, inner, i, params.At(i).Type())
+		writeExpandedMultiResultArgSlot(out, inner, i, results.At(i).Type(), params.At(i).Type())
+	}
+	if outerSig.Variadic() {
+		if fixedCount > 0 {
+			out.WriteString(", ")
+		}
+		if fixedCount == results.Len() {
+			WriteWrappedNone(out)
+		} else {
+			WriteWrapperPrefix(out)
+			out.WriteString("vec![")
+			for i := fixedCount; i < results.Len(); i++ {
+				if i > fixedCount {
+					out.WriteString(", ")
+				}
+				writeExpandedMultiResultScalarValue(out, inner, i)
+			}
+			out.WriteString("]")
+			WriteWrapperSuffix(out)
+		}
 	}
 	out.WriteString(") }")
 	return true
@@ -28474,15 +28485,78 @@ func writeIdentFunctionCallWithExpandedMultiResultArg(out *strings.Builder, call
 
 func singleMultiResultCallArgument(call *ast.CallExpr) (*ast.CallExpr, *types.Signature, *types.Signature, bool) {
 	outerSig, ok := callSignatureFromTypeInfo(call)
-	if !ok || outerSig == nil || outerSig.Params() == nil || outerSig.Variadic() {
+	if !ok || outerSig == nil || outerSig.Params() == nil {
 		return nil, nil, nil, false
+	}
+	if outerSig.Variadic() {
+		inner, innerSig, ok := singleMultiResultCallArgumentForVariadicParams(call, outerSig.Params())
+		return inner, outerSig, innerSig, ok
 	}
 	inner, innerSig, ok := singleMultiResultCallArgumentForParams(call, outerSig.Params())
 	return inner, outerSig, innerSig, ok
 }
 
 func singleMultiResultCallArgumentForParams(call *ast.CallExpr, params *types.Tuple) (*ast.CallExpr, *types.Signature, bool) {
-	if call == nil || params == nil || len(call.Args) != 1 {
+	inner, innerSig, ok := multiResultCallArgument(call)
+	if !ok || params == nil || params.Len() != innerSig.Results().Len() {
+		return nil, nil, false
+	}
+	for i := 0; i < params.Len(); i++ {
+		if !types.AssignableTo(innerSig.Results().At(i).Type(), params.At(i).Type()) {
+			return nil, nil, false
+		}
+	}
+	return inner, innerSig, true
+}
+
+func singleMultiResultCallArgumentForVariadicParams(call *ast.CallExpr, params *types.Tuple) (*ast.CallExpr, *types.Signature, bool) {
+	inner, innerSig, ok := multiResultCallArgument(call)
+	if !ok || !callUsesGeneratedReturnSignature(inner) || call.Ellipsis.IsValid() {
+		return nil, nil, false
+	}
+	fixedCount := params.Len() - 1
+	elem := types.Unalias(params.At(fixedCount).Type()).(*types.Slice).Elem()
+	basic, isBasic := types.Unalias(elem).(*types.Basic)
+	if !isBasic || !(typeIsPredeclaredCopyScalar(basic) || basic.Kind() == types.String) {
+		return nil, nil, false
+	}
+	results := innerSig.Results()
+	if results.Len() < fixedCount {
+		return nil, nil, false
+	}
+	for i := 0; i < results.Len(); i++ {
+		result := results.At(i).Type()
+		if i >= fixedCount {
+			if !types.Identical(result, elem) {
+				return nil, nil, false
+			}
+			continue
+		}
+		expected := params.At(i).Type()
+		if types.Identical(result, expected) {
+			continue
+		}
+		if !types.AssignableTo(result, expected) {
+			return nil, nil, false
+		}
+		if multiResultScalarBoxesIntoEmptyInterface(result, expected) {
+			continue
+		}
+		if multiResultConcreteStructErrorBoxesIntoError(result, expected) {
+			continue
+		}
+		// Both channel directions use the same Rust handle.
+		_, resultIsChannel := types.Unalias(result).(*types.Chan)
+		_, expectedIsChannel := types.Unalias(expected).(*types.Chan)
+		if !resultIsChannel || !expectedIsChannel {
+			return nil, nil, false
+		}
+	}
+	return inner, innerSig, true
+}
+
+func multiResultCallArgument(call *ast.CallExpr) (*ast.CallExpr, *types.Signature, bool) {
+	if call == nil || len(call.Args) != 1 {
 		return nil, nil, false
 	}
 	inner, ok := unwrapParens(call.Args[0]).(*ast.CallExpr)
@@ -28490,17 +28564,8 @@ func singleMultiResultCallArgumentForParams(call *ast.CallExpr, params *types.Tu
 		return nil, nil, false
 	}
 	innerSig, ok := callSignatureFromTypeInfo(inner)
-	if !ok || innerSig == nil || innerSig.Results() == nil {
+	if !ok || innerSig == nil || innerSig.Results().Len() <= 1 {
 		return nil, nil, false
-	}
-	results := innerSig.Results()
-	if results.Len() <= 1 || params.Len() == 0 || params.Len() != results.Len() {
-		return nil, nil, false
-	}
-	for i := 0; i < params.Len(); i++ {
-		if !types.AssignableTo(results.At(i).Type(), params.At(i).Type()) {
-			return nil, nil, false
-		}
 	}
 	return inner, innerSig, true
 }
@@ -28518,15 +28583,63 @@ func writeExpandedMultiResultArgBinding(out *strings.Builder, inner *ast.CallExp
 	out.WriteString("; ")
 }
 
-func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, index int, expected types.Type) {
+func multiResultScalarBoxesIntoEmptyInterface(result, expected types.Type) bool {
+	basic, ok := types.Unalias(result).(*types.Basic)
+	return ok && isEmptyInterfaceType(expected) &&
+		(typeIsPredeclaredCopyScalar(basic) || basic.Kind() == types.String)
+}
+
+func multiResultConcreteStructErrorBoxesIntoError(result, expected types.Type) bool {
+	if !isGoErrorType(expected) || !isConcreteGoErrorValue(result) {
+		return false
+	}
+	_, ok := types.Unalias(result).Underlying().(*types.Struct)
+	return ok
+}
+
+func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, index int, result, expected types.Type) {
+	if multiResultScalarBoxesIntoEmptyInterface(result, expected) {
+		RegisterAnyCloneType(result)
+		WriteWrapperPrefix(out)
+		out.WriteString("Box::new(")
+		writeExpandedMultiResultScalarValue(out, inner, index)
+		out.WriteString(") as ")
+		out.WriteString(rustAnyTraitObject())
+		WriteWrapperSuffix(out)
+		return
+	}
 	slotName := fmt.Sprintf("__multi_arg_%d", index)
-	if typeIsPredeclaredCopyScalar(expected) && callResultIsBareScalar(inner, index) {
+	if multiResultConcreteStructErrorBoxesIntoError(result, expected) {
+		WriteWrapperPrefix(out)
+		out.WriteString("{ let __value = (*")
+		out.WriteString(slotName)
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()).clone(); ")
+		out.WriteString(rustErrorFromValueStart())
+		out.WriteString("__value")
+		out.WriteString(rustErrorFromValueEnd())
+		out.WriteString(" }")
+		WriteWrapperSuffix(out)
+		return
+	}
+	if typeIsPredeclaredCopyScalar(expected) && callResultIsBareScalar(inner, index) &&
+		!callResultNeedsBareScalarUnwrapFromGeneratedWrapper(inner, index) {
 		WriteWrapperPrefix(out)
 		out.WriteString(slotName)
 		WriteWrapperSuffix(out)
 		return
 	}
 	out.WriteString(slotName)
+}
+
+func writeExpandedMultiResultScalarValue(out *strings.Builder, inner *ast.CallExpr, index int) {
+	if callResultIsBareScalar(inner, index) && !callResultNeedsBareScalarUnwrapFromGeneratedWrapper(inner, index) {
+		fmt.Fprintf(out, "__multi_arg_%d", index)
+		return
+	}
+	fmt.Fprintf(out, "{ let __value = __multi_arg_%d", index)
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap().clone(); __value }")
 }
 
 func functionCallTargetUsesGoTypesFunctionParamShape(fun ast.Expr) bool {

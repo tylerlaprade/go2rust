@@ -1350,6 +1350,7 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.table")
         }
     }); __named_map.0.clone() }; let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let v = Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone())));
         println!("{} {}", format!("{}", k), format!("{}", (*v.borrow_mut().as_mut().unwrap())));
     }
         let mut sh: Rc<RefCell<Option<Box<dyn Shower>>>> = Rc::new(RefCell::new(Some(Box::new(names(Rc::new(RefCell::new(Some(vec!["p".to_string(), "q".to_string(), "r".to_string()]))))) as Box<dyn Shower>)));

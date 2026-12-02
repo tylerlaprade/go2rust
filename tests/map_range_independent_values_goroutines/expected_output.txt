@@ -1,0 +1,9 @@
+int 5 1
+captured 2 1
+aggregate 1 1
+weight 3.75
+string one! one
+struct 3 1
+slice 2
+pointer 4
+nil-pointer true

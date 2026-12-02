@@ -137,6 +137,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Nil and closed channels: blocking on nil, panics on a closed send or a bad close, blocked senders panic on close | ✅ |
 | └ `select` probes that don't wait on a receive blocked on the same channel | ✅ |
 | └ Package-level channel globals initialized with `make` | ✅ |
+| └ Channels carry pointer and channel handles, including nil pointers and package globals | ✅ |
 | └ Channels of funcs: send function literals, named functions, method values and nil; receive, range and select callable func values | ✅ |
 | └ Channels of maps carry the map itself: the receiver shares the sent map, and a nil map, or a receive from a closed channel once its buffer is drained, gives a nil map, through receives, comma-ok, `range`, `select` and every target a received map is stored in (#346) | ✅ |
 | **`const` - Constants** | |
@@ -219,6 +220,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Focused type-parameter constraints in concrete helper signatures such as `S ~[]T, T ~string` | ✅ |
 | └ Assignment from function return values | ✅ |
 | └ Variadic functions | ✅ |
+| └ Single tuple-result argument in direct variadic calls with predeclared scalar or string variadic elements; fixed `any` scalars/strings and concrete struct `error` values are converted | ✅ |
 | └ Cross-file variadic function calls | ✅ |
 | └ Imported transpiled package variadic calls | ✅ |
 | └ Address-of selector fields passed as fixed variadic arguments | ✅ |
