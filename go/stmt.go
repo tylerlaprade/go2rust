@@ -90,12 +90,12 @@ func expressionReadsWrappedLocal(expr ast.Expr, fnType *ast.FuncType) bool {
 // records the rare opt-outs (bare scalar slot from a bare-scalar call, range
 // vars, etc.) as WrapNone. Anything else that's a body-declared local is
 // assumed wrapped.
-// paramIsReboundInBody reports whether ident is a parameter that the body
-// reassigns. Such a parameter gets a cell of its own at the top of the body
-// (writeGoSliceParamHeaderCopies), a local that drops before the
-// temporaries of a tail expression, like any other body local.
-func paramIsReboundInBody(ident *ast.Ident, fnType *ast.FuncType) bool {
-	if fnType == nil || fnType.Params == nil || currentFunctionBody == nil {
+// paramHasOwnCell reports whether ident is a parameter that gets a cell of
+// its own at the top of the body (writeGoSliceParamHeaderCopies), a local
+// that drops before the temporaries of a tail expression, like any other
+// body local.
+func paramHasOwnCell(ident *ast.Ident, fnType *ast.FuncType) bool {
+	if fnType == nil || fnType.Params == nil {
 		return false
 	}
 	typeInfo := GetTypeInfo()
@@ -106,17 +106,21 @@ func paramIsReboundInBody(ident *ast.Ident, fnType *ast.FuncType) bool {
 	if obj == nil {
 		return false
 	}
-	if obj.Pos() < fnType.Params.Pos() || obj.Pos() >= fnType.Params.End() {
-		return false
+	for _, field := range fnType.Params.List {
+		for _, name := range field.Names {
+			if typeInfo.info.Defs[name] == obj {
+				return goSliceParamGetsOwnCell(field, obj)
+			}
+		}
 	}
-	return funcBodyReassignsVar(currentFunctionBody, obj, typeInfo)
+	return false
 }
 
 func identIsWrappedFunctionLocal(ident *ast.Ident, fnType *ast.FuncType) bool {
 	if ident == nil || ident.Name == "_" {
 		return false
 	}
-	if paramIsReboundInBody(ident, fnType) {
+	if paramHasOwnCell(ident, fnType) {
 		return true
 	}
 	if info := lookupVarInfo(ident.Name); info != nil {

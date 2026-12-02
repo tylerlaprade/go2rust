@@ -174,6 +174,7 @@ fn main() {
 }
 
 pub fn check(bytes: Rc<RefCell<Option<Vec<u8>>>>) {
+    let mut bytes = Rc::new(RefCell::new((*bytes.borrow()).clone()));
     let mut s = Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((bytes.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
     println!("{} {} {}", format!("{}", unicode_utf8::valid_string(Rc::new(RefCell::new(Some({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))))), format!("{}", (*s.borrow().as_ref().unwrap()).len()), format!("{}", format_slice(&Rc::new(RefCell::new(Some(((*s.borrow().as_ref().unwrap())).as_bytes().to_go_slice()))))));
 }

@@ -940,7 +940,8 @@ pub fn pts(a: Rc<RefCell<Option<i64>>>, p: Rc<RefCell<Option<P>>>) -> i64 {
 }
 
 pub fn sl(a: Rc<RefCell<Option<i64>>>, s: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
-    ((*a.borrow().as_ref().unwrap()) as i64) + (({ let __len = (*s.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return ((*a.borrow().as_ref().unwrap()) as i64) + (({ let __len = (*s.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64);
 }
 
 pub fn pair(x: Rc<RefCell<Option<i64>>>) -> (i64, i64) {

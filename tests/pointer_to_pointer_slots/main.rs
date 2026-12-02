@@ -1168,7 +1168,7 @@ pub fn min_link(mut pp: Rc<RefCell<Option<__ptrSlot_Node>>>) -> Rc<RefCell<Optio
     }) as Rc<dyn Fn(Rc<RefCell<Option<Node>>>) -> ()> }))), ..Default::default() })));
     }) as Rc<dyn Fn(Rc<RefCell<Option<Node>>>) -> Rc<RefCell<Option<__ptrSlot_Node>>>>))); let __f: Rc<dyn Fn(Rc<RefCell<Option<Node>>>) -> Rc<RefCell<Option<__ptrSlot_Node>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)({ let __f_holder = (*pp.borrow().as_ref().unwrap()).get.clone(); let __f: Rc<dyn Fn() -> Rc<RefCell<Option<Node>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() }) }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *pp.borrow_mut() = __moved_val; };
     }
-    return { let __owned = pp.borrow().as_ref().unwrap().__go_value_clone(); Rc::new(RefCell::new(Some(__owned))) };
+    { let __owned = pp.borrow().as_ref().unwrap().__go_value_clone(); Rc::new(RefCell::new(Some(__owned))) }
 }
 
 pub fn remove(l: Rc<RefCell<Option<List>>>, v: Rc<RefCell<Option<i64>>>) -> bool {

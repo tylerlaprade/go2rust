@@ -1448,6 +1448,7 @@ impl std::fmt::Display for Item {
 
 
 pub fn first(items: Rc<RefCell<Option<Vec<Item>>>>) {
+    let mut items = Rc::new(RefCell::new((*items.borrow()).clone()));
     type holder = AnonymousStruct1;
     let mut h = Rc::new(RefCell::new(Some(holder { p: GoPtr::slice_elem(GoSliceElemPtr::new(items.clone(), (1) as usize)), ..Default::default() })));
     { let new_val = "B".to_string(); *{ let __ptr_value = (*h.borrow().as_ref().unwrap()).p.with_mut(|__ptr_value| __ptr_value.title.clone()); __ptr_value }.borrow_mut() = Some(new_val); };
@@ -1459,6 +1460,7 @@ pub fn first(items: Rc<RefCell<Option<Vec<Item>>>>) {
 }
 
 pub fn second(items: Rc<RefCell<Option<Vec<Item>>>>) {
+    let mut items = Rc::new(RefCell::new((*items.borrow()).clone()));
     type holder = AnonymousStruct2;
     let mut hs = Rc::new(RefCell::new(Some(vec![holder { label: Rc::new(RefCell::new(Some("x".to_string()))), at: GoPtr::slice_elem(GoSliceElemPtr::new(items.clone(), (0) as usize)), ..Default::default() }, holder { label: Rc::new(RefCell::new(Some("y".to_string()))), at: GoPtr::slice_elem(GoSliceElemPtr::new(items.clone(), (1) as usize)), ..Default::default() }])));
     { let __range_holder = hs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for h in __range_values.iter() {

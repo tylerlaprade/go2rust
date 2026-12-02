@@ -963,6 +963,7 @@ fn main() {
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = items.clone(); let __append_value = n.clone(); let mut __appended: Vec<Arc<GoCell<Option<node>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *items.lock().unwrap() = __slice_header; };
     let mut result_closure_clone = result.clone(); let mut visit = Arc::new(GoCell::new(Some(Arc::new(move |xs: Arc<GoCell<Option<Vec<Arc<GoCell<Option<node>>>>>>>| {
         let mut result_closure_clone = result_closure_clone.clone();
+        let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
         { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for p in __range_values.iter() {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = result_closure_clone.clone(); let __append_value = p.clone(); let mut __appended: Vec<Arc<GoCell<Option<node>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *result_closure_clone.lock().unwrap() = __slice_header; };
     } }

@@ -936,6 +936,7 @@ pub fn push(mut xs: Rc<RefCell<Option<Vec<i64>>>>, v: Rc<RefCell<Option<i64>>>) 
 }
 
 pub fn reverse(xs: Rc<RefCell<Option<Vec<i64>>>>) {
+    let mut xs = Rc::new(RefCell::new((*xs.borrow()).clone()));
     let (mut i, mut j) = (Rc::new(RefCell::new(Some(0i64))), Rc::new(RefCell::new(Some((({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64)))));
     while (*i.borrow().as_ref().unwrap()) < (*j.borrow().as_ref().unwrap()) {
         {

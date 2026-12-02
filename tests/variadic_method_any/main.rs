@@ -757,6 +757,7 @@ impl std::fmt::Display for logger {
 
 impl logger {
     pub fn trace(&self, format: Rc<RefCell<Option<String>>>, args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) {
+        let mut args = Rc::new(RefCell::new((*args.borrow()).clone()));
         println!("{} {}", format!("{}", { let __v = (*format.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", ({ let __len = (*args.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     }
 }

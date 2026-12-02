@@ -1653,6 +1653,7 @@ pub fn divide(a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>) -> (i64,
 pub fn element(xs: Arc<GoCell<Option<Vec<i64>>>>, i: Arc<GoCell<Option<i64>>>) -> (i64, bool) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut v: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut ok: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
 

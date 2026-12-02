@@ -119,6 +119,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn has_stmt(stmts: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>>>>>) -> bool {
+    let mut stmts = Arc::new(GoCell::new((*stmts.lock().unwrap()).clone()));
     let mut prev: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>> = Arc::new(GoCell::new(None));
     { let __range_holder = stmts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for stmt in __range_values.iter() {
         { let __iface_handle = stmt.clone(); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *prev.lock().unwrap() = __iface_value; };
@@ -134,6 +135,7 @@ pub fn accept_stmt(stmt: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + 
 }
 
 pub fn stmt_kind(stmts: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut stmts = Arc::new(GoCell::new((*stmts.lock().unwrap()).clone()));
     { let __range_holder = stmts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for stmt in __range_values.iter() {
         {
     let _ts_subject = stmt.clone();
@@ -164,6 +166,7 @@ pub fn stmt_kind(stmts: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::
 }
 
 pub fn assert_expr_stmt(stmts: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Stmt + Send + Sync>>>>>>>>) -> bool {
+    let mut stmts = Arc::new(GoCell::new((*stmts.lock().unwrap()).clone()));
     { let __range_holder = stmts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for stmt in __range_values.iter() {
         let mut expr = ({
         let val = stmt.clone();

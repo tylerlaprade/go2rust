@@ -234,6 +234,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 pub fn byte_parts(parts: Arc<GoCell<Option<Vec<String>>>>) -> Arc<GoCell<Option<Vec<Vec<u8>>>>> {
+    let mut parts = Arc::new(GoCell::new((*parts.lock().unwrap()).clone()));
     let mut out = Arc::new(GoCell::new(Some(vec![<Vec<u8>>::nil(); (({ let __len = (*parts.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize])));
     { let __range_holder = parts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, part) in __range_values.iter().enumerate() {
         { let __idx = (i) as usize; let __rhs = (*Arc::new(GoCell::new(Some((part).as_bytes().to_go_slice()))).lock().unwrap().as_ref().unwrap()).clone(); (*out.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };

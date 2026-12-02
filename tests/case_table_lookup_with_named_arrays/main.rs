@@ -1541,6 +1541,7 @@ fn __go_init_globals() {
 
 
 pub fn lookup_case_range(r: Rc<RefCell<Option<i32>>>, caseRange: Rc<RefCell<Option<Vec<CaseRange>>>>) -> Option<GoSliceElemPtr<CaseRange>> {
+    let mut caseRange = Rc::new(RefCell::new((*caseRange.borrow()).clone()));
     let mut lo = Rc::new(RefCell::new(Some(0i64)));
     let mut hi = Rc::new(RefCell::new(Some(({ let __len = (*caseRange.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
     while (*lo.borrow().as_ref().unwrap()) < (*hi.borrow().as_ref().unwrap()) {
@@ -1567,6 +1568,7 @@ pub fn convert_case(_case: Rc<RefCell<Option<i64>>>, r: Rc<RefCell<Option<i32>>>
 }
 
 pub fn to(_case: Rc<RefCell<Option<i64>>>, r: Rc<RefCell<Option<i32>>>, caseRange: Rc<RefCell<Option<Vec<CaseRange>>>>) -> (i32, bool) {
+    let mut caseRange = Rc::new(RefCell::new((*caseRange.borrow()).clone()));
     let mut mappedRune: Rc<RefCell<Option<i32>>> = Rc::new(RefCell::new(Some(Default::default())));
     let mut foundMapping: Rc<RefCell<Option<bool>>> = Rc::new(RefCell::new(Some(false)));
 

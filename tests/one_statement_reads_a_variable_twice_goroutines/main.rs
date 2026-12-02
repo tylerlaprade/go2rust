@@ -1441,6 +1441,7 @@ pub fn pts(a: Arc<GoCell<Option<i64>>>, p: Arc<GoCell<Option<P>>>) -> i64 {
 }
 
 pub fn sl(a: Arc<GoCell<Option<i64>>>, s: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     return { let __tmp_x = ({ let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*s.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x + __tmp_y };
 }
 

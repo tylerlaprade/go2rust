@@ -3682,6 +3682,7 @@ fn main() {
     }) as Arc<dyn Fn(local) -> Arc<GoCell<Option<String>>> + Send + Sync>)));
     let _ = &__go2rust_gosyntaxL0_53;
     let __go2rust_gosyntaxL0_53_closure_clone = __go2rust_gosyntaxL0_53.clone(); let mut __go2rust_gosyntaxL0_54 = Arc::new(GoCell::new(Some(Arc::new(move |v: Arc<GoCell<Option<Vec<local>>>>| -> Arc<GoCell<Option<String>>> {
+        let mut v = Arc::new(GoCell::new((*v.lock().unwrap()).clone()));
         if { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("[]main.local(nil)".to_string())));
     }
@@ -3835,6 +3836,7 @@ pub fn __go2rust_gosyntax0_9(v: Arc<GoCell<Option<Square>>>) -> Arc<GoCell<Optio
 }
 
 pub fn __go2rust_gosyntax0_10(v: Arc<GoCell<Option<Vec<i64>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut v = Arc::new(GoCell::new((*v.lock().unwrap()).clone()));
     if { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("[]int(nil)".to_string())));
     }
@@ -4014,6 +4016,7 @@ pub fn __go2rust_gosyntax0_21(v: Arc<GoCell<Option<i32>>>) -> Arc<GoCell<Option<
 }
 
 pub fn __go2rust_gosyntax0_22(v: Arc<GoCell<Option<Vec<i32>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut v = Arc::new(GoCell::new((*v.lock().unwrap()).clone()));
     if { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("[]int32(nil)".to_string())));
     }
@@ -4071,6 +4074,7 @@ pub fn __go2rust_gosyntax0_25(v: Arc<GoCell<Option<Point>>>) -> Arc<GoCell<Optio
 }
 
 pub fn __go2rust_gosyntax0_26(v: Arc<GoCell<Option<Vec<String>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut v = Arc::new(GoCell::new((*v.lock().unwrap()).clone()));
     if { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("[]string(nil)".to_string())));
     }
@@ -4252,6 +4256,7 @@ pub fn __go2rust_gosyntax0_32(v: Arc<GoCell<Option<Record>>>) -> Arc<GoCell<Opti
 }
 
 pub fn __go2rust_gosyntax0_33(v: Arc<GoCell<Option<Vec<u8>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut v = Arc::new(GoCell::new((*v.lock().unwrap()).clone()));
     if { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("[]uint8(nil)".to_string())));
     }
@@ -4419,6 +4424,7 @@ pub fn __go2rust_gosyntax0_43(v: Arc<GoCell<Option<Point>>>) -> Arc<GoCell<Optio
 }
 
 pub fn __go2rust_gosyntax0_44(v: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Point>>>>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut v = Arc::new(GoCell::new((*v.lock().unwrap()).clone()));
     if { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("[]*main.Point(nil)".to_string())));
     }
@@ -4439,6 +4445,7 @@ pub fn __go2rust_gosyntax0_45(v: Arc<GoCell<Option<Version>>>) -> Arc<GoCell<Opt
 }
 
 pub fn __go2rust_gosyntax0_46(v: Arc<GoCell<Option<Vec<Version>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut v = Arc::new(GoCell::new((*v.lock().unwrap()).clone()));
     if { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("[]main.Version(nil)".to_string())));
     }
@@ -4491,6 +4498,7 @@ pub fn __go2rust_gosyntax0_48(v: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>
 }
 
 pub fn __go2rust_gosyntax0_49(v: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut v = Arc::new(GoCell::new((*v.lock().unwrap()).clone()));
     if { let __nil_result = (*v.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("[]interface {}(nil)".to_string())));
     }

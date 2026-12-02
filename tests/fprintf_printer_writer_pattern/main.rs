@@ -160,6 +160,7 @@ impl std::fmt::Display for printer {
 
 impl printer {
     pub fn write(&mut self, data: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
+        let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut n: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(GoCell::new(None));
 

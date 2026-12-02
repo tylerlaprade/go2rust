@@ -2639,6 +2639,7 @@ impl r#box {
 /// del removes s[i:j] the way slices.Delete does: it moves the tail down and
 /// clears what is left at the end of the backing array.
 pub fn del(s: Arc<GoCell<Option<Vec<i64>>>>, i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Vec<i64>>>> {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     let mut n = {
         let _dst_start = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize;
         let _dst_len = (*s.lock().unwrap().as_ref().unwrap()).len() - _dst_start;
@@ -2816,6 +2817,7 @@ pub fn change(p: Arc<GoCell<Option<r#box>>>) -> i64 {
 }
 
 pub fn set_first(s: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     { let __idx = (0) as usize; let __rhs = 9; (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     0
 }
@@ -2823,6 +2825,7 @@ pub fn set_first(s: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
 /// sum only reads the elements of s, so it cannot change them.
 /// rangeSet writes s[0] through a range assignment.
 pub fn range_set(s: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     for __range_value in vec![9i64].iter().copied() {
         { let __idx = (0) as usize; let __rhs = __range_value; (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
@@ -2830,6 +2833,7 @@ pub fn range_set(s: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
 }
 
 pub fn sum(s: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     let mut t = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for v in __range_values.iter().copied() {
         { let __rhs = v; let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

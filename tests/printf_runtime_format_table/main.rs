@@ -1626,7 +1626,8 @@ use __go_runtime_format::{go_sprintf, go_sprintf_spread};
 /// sprintf receives its format as a value, so the format is only known when
 /// the program runs.
 pub fn sprintf(format: Rc<RefCell<Option<String>>>, args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) -> Rc<RefCell<Option<String>>> {
-    Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || go_sprintf_spread(&(*format.borrow().as_ref().unwrap()).clone(), &args, false))))))
+    let mut args = Rc::new(RefCell::new((*args.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || go_sprintf_spread(&(*format.borrow().as_ref().unwrap()).clone(), &args, false))))));
 }
 
 pub fn show(format: Rc<RefCell<Option<String>>>, text: Rc<RefCell<Option<String>>>) {

@@ -1323,10 +1323,11 @@ impl From<ast_FuncLit> for ast_Expr {
 
 
 pub fn first_func(args: Arc<GoCell<Option<Vec<ast_Expr>>>>) -> Arc<GoCell<Option<ast_FuncLit>>> {
-    ({
+    let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
+    return ({
         let val = { let __seq = { let __seq_holder = args.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.clone();
         val.downcast_ref::<Arc<GoCell<Option<ast_FuncLit>>>>().expect("type assertion failed").clone()
-    })
+    });
 }
 
 fn main() {

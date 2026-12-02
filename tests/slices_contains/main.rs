@@ -753,14 +753,17 @@ fn main() {
 }
 
 pub fn __slices__contains__slice_int__int(s: Rc<RefCell<Option<Vec<i64>>>>, v: Rc<RefCell<Option<i64>>>) -> bool {
-    __slices__index__slice_int__int(s.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) >= 0
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return __slices__index__slice_int__int(s.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) >= 0;
 }
 
 pub fn __slices__contains__slice_string__string(s: Rc<RefCell<Option<Vec<String>>>>, v: Rc<RefCell<Option<String>>>) -> bool {
-    __slices__index__slice_string__string(s.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) >= 0
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return __slices__index__slice_string__string(s.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) >= 0;
 }
 
 pub fn __slices__index__slice_int__int(s: Rc<RefCell<Option<Vec<i64>>>>, v: Rc<RefCell<Option<i64>>>) -> i64 {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
     for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
         if (*v.borrow().as_ref().unwrap()) == (*s.borrow().as_ref().unwrap())[(i) as usize].clone() {
         return i as i64;
@@ -770,6 +773,7 @@ pub fn __slices__index__slice_int__int(s: Rc<RefCell<Option<Vec<i64>>>>, v: Rc<R
 }
 
 pub fn __slices__index__slice_string__string(s: Rc<RefCell<Option<Vec<String>>>>, v: Rc<RefCell<Option<String>>>) -> i64 {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
     for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
         if (*v.borrow().as_ref().unwrap()) == (*s.borrow().as_ref().unwrap())[(i) as usize].clone() {
         return i as i64;

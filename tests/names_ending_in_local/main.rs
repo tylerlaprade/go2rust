@@ -1370,6 +1370,7 @@ pub fn count_runes(s_local_local: Arc<GoCell<Option<String>>>) -> i64 {
 }
 
 pub fn sum(xs_local_local: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut xs_local_local = Arc::new(GoCell::new((*xs_local_local.lock().unwrap()).clone()));
     let mut t = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = xs_local_local.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
         { let __rhs = x; let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

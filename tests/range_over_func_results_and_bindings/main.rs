@@ -1248,6 +1248,7 @@ fn main() {
     __go_init_all();
     let mut __rf_done_4: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
     chunks(Arc::new(GoCell::new(Some(Arc::new(move |__rf_param_4_0: Arc<GoCell<Option<Vec<i64>>>>| -> bool {
+        let mut __rf_param_4_0 = Arc::new(GoCell::new((*__rf_param_4_0.lock().unwrap()).clone()));
         let mut c = Arc::new(GoCell::new(__rf_param_4_0.lock().unwrap().clone()));
         println!("{} {}", format!("{}", format_slice(&c)), format!("{}", ({ let __len = (*c.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
         true

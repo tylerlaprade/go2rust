@@ -1336,6 +1336,7 @@ fn __go_init_globals() {
 
 
 pub fn target(label: Arc<GoCell<Option<String>>>, values: Arc<GoCell<Option<Vec<i64>>>>) -> Arc<GoCell<Option<Vec<i64>>>> {
+    let mut values = Arc::new(GoCell::new((*values.lock().unwrap()).clone()));
     { let __rhs = (format!("{}{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }, "|".to_string())).to_string(); (*trace.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     return values.clone();
 }

@@ -738,7 +738,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 pub fn tail__string(mut s: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
     { let new_val = Rc::new(RefCell::new(Some({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); let __low = (1) as usize; __s[__low..].to_string() }))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *s.borrow_mut() = __moved_val; };
-    return { let __owned = s.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
+    { let __owned = s.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) }
 }
 
 pub fn tail__slice_byte(mut s: Rc<RefCell<Option<Vec<u8>>>>) -> Rc<RefCell<Option<Vec<u8>>>> {
@@ -752,7 +752,8 @@ pub fn section__string(s: Rc<RefCell<Option<String>>>, low: Rc<RefCell<Option<i6
 }
 
 pub fn section__slice_byte(s: Rc<RefCell<Option<Vec<u8>>>>, low: Rc<RefCell<Option<i64>>>, high: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Vec<u8>>>> {
-    Rc::new(RefCell::new(Some({ let __seq_holder = s.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = ((*low.borrow().as_ref().unwrap())) as usize; let __high = ((*high.borrow().as_ref().unwrap())) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) })))
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return Rc::new(RefCell::new(Some({ let __seq_holder = s.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = ((*low.borrow().as_ref().unwrap())) as usize; let __high = ((*high.borrow().as_ref().unwrap())) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) })));
 }
 
 pub fn as_text__string(s: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
@@ -760,7 +761,8 @@ pub fn as_text__string(s: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<Stri
 }
 
 pub fn as_text__slice_byte(s: Rc<RefCell<Option<Vec<u8>>>>) -> Rc<RefCell<Option<String>>> {
-    Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((Rc::new(RefCell::new(Some({ let __seq_holder = s.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = 0; let __high = (2) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap())))
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((Rc::new(RefCell::new(Some({ let __seq_holder = s.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = 0; let __high = (2) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
 }
 
 fn main() {

@@ -234,22 +234,26 @@ impl std::fmt::Display for T {
 
 impl T {
     pub fn m(&self, xs: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> i64 {
-        ({ let __len = (*xs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64
+        let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
+        return ({ let __len = (*xs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;
     }
 }
 
 pub fn f(xs: Arc<GoCell<Option<Vec<i64>>>>) -> bool {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     return { let __nil_result = (*xs.lock().unwrap()).is_none(); __nil_result };
 }
 
 pub fn g(prefix: Arc<GoCell<Option<String>>>, ms: Arc<GoCell<Option<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>>>>) -> (i64, bool) {
-    (
+    let mut ms = Arc::new(GoCell::new((*ms.lock().unwrap()).clone()));
+    return (
         ({ let __len = (*ms.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64,
         { let __nil_result = (*ms.lock().unwrap()).is_none(); __nil_result }
-    )
+    );
 }
 
 pub fn sum(xs: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut t = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
         { let __rhs = x; let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
@@ -258,10 +262,12 @@ pub fn sum(xs: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
 }
 
 pub fn grow(xs: Arc<GoCell<Option<Vec<String>>>>) -> Arc<GoCell<Option<Vec<String>>>> {
-    { let __append_target = xs.clone(); let __append_value = "z".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) }
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
+    return { let __append_target = xs.clone(); let __append_value = "z".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) };
 }
 
 pub fn pass(xs: Arc<GoCell<Option<Vec<i64>>>>) -> Arc<GoCell<Option<Vec<i64>>>> {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     return xs.clone();
 }
 

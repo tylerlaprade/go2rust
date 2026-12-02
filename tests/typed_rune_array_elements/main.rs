@@ -780,7 +780,8 @@ fn __go_init_globals() {
 
 
 pub fn first(values: Rc<RefCell<Option<Vec<u8>>>>) -> u8 {
-    (*values.borrow().as_ref().unwrap())[(0) as usize].clone()
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+    return (*values.borrow().as_ref().unwrap())[(0) as usize].clone();
 }
 
 fn main() {

@@ -1586,6 +1586,7 @@ fn __go_init_globals() {
 pub fn flush(wg: WaitGroup, start: GoChannel<bool>, batch: Arc<GoCell<Option<Vec<i64>>>>, n: Arc<GoCell<Option<i64>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
+    let mut batch = Arc::new(GoCell::new((*batch.lock().unwrap()).clone()));
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let wg_defer_captured = wg.clone(); __defer_stack.push(Box::new(move || {
@@ -1628,10 +1629,12 @@ pub fn flush(wg: WaitGroup, start: GoChannel<bool>, batch: Arc<GoCell<Option<Vec
 }
 
 pub fn keep(xs: Arc<GoCell<Option<Vec<i64>>>>) -> Arc<GoCell<Option<Vec<i64>>>> {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     return xs.clone();
 }
 
 pub fn sink(start: GoChannel<bool>, done: GoChannel<bool>, xs: Arc<GoCell<Option<Vec<i64>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<Vec<i64>>>>) -> () + Send + Sync>>>>) {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     start.recv().unwrap_or_default();
     {
         let __f: Arc<dyn Fn(Arc<GoCell<Option<Vec<i64>>>>) -> () + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
@@ -1643,6 +1646,7 @@ pub fn sink(start: GoChannel<bool>, done: GoChannel<bool>, xs: Arc<GoCell<Option
 }
 
 pub fn mark(start: GoChannel<bool>, done: GoChannel<bool>, xs: Arc<GoCell<Option<Vec<i64>>>>) {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     start.recv().unwrap_or_default();
     { let __idx = (0) as usize; let __rhs = 100; (*xs.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     { let __send_chan = &done; let __send_value = true; __send_chan.send(__send_value); }
@@ -1751,6 +1755,7 @@ fn main() {
             done_thread.clone(),
             xs_thread.clone(),
             Arc::new(GoCell::new(Some(Arc::new(move |xs: Arc<GoCell<Option<Vec<i64>>>>| {
+        let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
         println!("{} {}", format!("{}", "callback".to_string()), format!("{}", format_slice(&xs)));
     }) as Arc<dyn Fn(Arc<GoCell<Option<Vec<i64>>>>) -> () + Send + Sync>)))
         );

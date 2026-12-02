@@ -1,0 +1,11 @@
+[package]
+name = "slice_argument_is_a_header_copy"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "slice_argument_is_a_header_copy"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

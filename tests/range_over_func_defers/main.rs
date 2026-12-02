@@ -1252,6 +1252,7 @@ pub fn record(s: Rc<RefCell<Option<String>>>, n: Rc<RefCell<Option<i64>>>) {
 }
 
 pub fn show(prefix: Rc<RefCell<Option<String>>>, xs: Rc<RefCell<Option<Vec<i64>>>>) {
+    let mut xs = Rc::new(RefCell::new((*xs.borrow()).clone()));
     println!("{} {}", format!("{}", { let __v = (*prefix.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&xs)));
 }
 

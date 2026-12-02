@@ -1979,6 +1979,7 @@ impl std::fmt::Display for Item {
 pub fn point_at(items: Arc<GoCell<Option<Vec<Item>>>>, i: Arc<GoCell<Option<i64>>>) -> (GoPtr<Item>, Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
+    let mut items = Arc::new(GoCell::new((*items.lock().unwrap()).clone()));
     let mut p: GoPtr<Item> = GoPtr::nil();
     let mut err: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(None));
 

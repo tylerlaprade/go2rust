@@ -741,6 +741,7 @@ fn main() {
     let mut result: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(None));
     let mut result_closure_clone = result.clone(); let mut set = Rc::new(RefCell::new(Some(Rc::new(move |values: Rc<RefCell<Option<Vec<i64>>>>| {
         let mut result_closure_clone = result_closure_clone.clone();
+        let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
         { let __slice_header = GoSliceHeader::go_slice_header(&values); *result_closure_clone.borrow_mut() = __slice_header; };
     }) as Rc<dyn Fn(Rc<RefCell<Option<Vec<i64>>>>) -> ()>)));
 

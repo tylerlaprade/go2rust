@@ -1616,6 +1616,7 @@ impl Default for Phasor {
 
 
 pub fn print_dynamic(format: Rc<RefCell<Option<String>>>, args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) {
+    let mut args = Rc::new(RefCell::new((*args.borrow()).clone()));
     print!("{}", go_sprintf_spread(&(*format.borrow().as_ref().unwrap()).clone(), &args, false));
 }
 

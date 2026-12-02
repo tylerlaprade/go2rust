@@ -1781,6 +1781,7 @@ pub fn pick() -> Arc<GoCell<Option<store>>> {
 }
 
 pub fn replace_row(s: Arc<GoCell<Option<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "replaceRow".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
     { let __idx = (0) as usize; let __rhs = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([])))); (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     7
@@ -1799,12 +1800,14 @@ pub fn value_changes_key() -> i64 {
 }
 
 pub fn replace_outer(s: Arc<GoCell<Option<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>>>>>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "replaceOuter".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
     { let __idx = (0) as usize; let __rhs = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>::from([("x".to_string(), Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([])))))])))); (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     5
 }
 
 pub fn replace_elem(s: Arc<GoCell<Option<Vec<String>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     { let new_val = { let __collection_holder = { let __append_target = trace.clone(); let __append_value = "replaceElem".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *trace.lock().unwrap() = new_val; };
     { let __idx = (0) as usize; let __rhs = "y".to_string(); (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     7

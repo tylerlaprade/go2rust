@@ -597,6 +597,7 @@ impl Shape for SquarePtr {
 }
 
 pub fn total_area(shapes: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>>>>>>) -> f64 {
+    let mut shapes = Arc::new(GoCell::new((*shapes.lock().unwrap()).clone()));
     let mut t = Arc::new(GoCell::new(Some(0.0)));
     { let __range_holder = shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for s in __range_values.iter() {
         { let __rhs = { let __recv = (*s.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }; let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

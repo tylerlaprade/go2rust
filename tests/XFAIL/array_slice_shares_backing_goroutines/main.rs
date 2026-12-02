@@ -1328,6 +1328,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 pub fn fill(dst: Arc<GoCell<Option<Vec<u8>>>>, done: GoChannel<bool>) {
+    let mut dst = Arc::new(GoCell::new((*dst.lock().unwrap()).clone()));
     { let __idx = (0) as usize; let __rhs = 9 as u8; (*dst.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     { let __send_chan = &done; let __send_value = true; __send_chan.send(__send_value); }
 }

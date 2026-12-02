@@ -1,0 +1,11 @@
+[package]
+name = "package_global_value_arguments_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "package_global_value_arguments_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

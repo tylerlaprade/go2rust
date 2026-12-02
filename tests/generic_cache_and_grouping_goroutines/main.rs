@@ -785,6 +785,7 @@ impl std::ops::Neg for Celsius {
 
 impl Cache__int__slice_string {
     pub fn put(&mut self, k: Arc<GoCell<Option<i64>>>, v: Arc<GoCell<Option<Vec<String>>>>) {
+        let mut v = Arc::new(GoCell::new((*v.lock().unwrap()).clone()));
         {
         let (_, mut ok) = { let __map = { let __map_holder = self.data.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&{ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v })) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } };;
         if !ok {
@@ -898,6 +899,7 @@ pub fn new_cache__int__slice_string(limit: Arc<GoCell<Option<i64>>>) -> Arc<GoCe
 }
 
 pub fn sum_by___user__int(xs: Arc<GoCell<Option<Vec<User>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<User>>>) -> i64 + Send + Sync>>>>) -> i64 {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut total: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter() {
         let x = &x.__go_value_clone();
@@ -912,6 +914,7 @@ pub fn sum_by___user__int(xs: Arc<GoCell<Option<Vec<User>>>>, f: Arc<GoCell<Opti
 }
 
 pub fn sum_by___user__float64(xs: Arc<GoCell<Option<Vec<User>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<User>>>) -> f64 + Send + Sync>>>>) -> f64 {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut total: Arc<GoCell<Option<f64>>> = Arc::new(GoCell::new(Some(0.0)));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter() {
         let x = &x.__go_value_clone();
@@ -926,6 +929,7 @@ pub fn sum_by___user__float64(xs: Arc<GoCell<Option<Vec<User>>>>, f: Arc<GoCell<
 }
 
 pub fn sum_by___celsius___celsius(xs: Arc<GoCell<Option<Vec<Celsius>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<Celsius>>>) -> Arc<GoCell<Option<Celsius>>> + Send + Sync>>>>) -> Arc<GoCell<Option<Celsius>>> {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut total: Arc<GoCell<Option<Celsius>>> = Arc::new(GoCell::new(Some(Celsius(Arc::new(GoCell::new(Some(0.0)))))));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().cloned() {
         { let __rhs = (*{
@@ -939,6 +943,7 @@ pub fn sum_by___celsius___celsius(xs: Arc<GoCell<Option<Vec<Celsius>>>>, f: Arc<
 }
 
 pub fn group_by___user__int(xs: Arc<GoCell<Option<Vec<User>>>>, key: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<User>>>) -> i64 + Send + Sync>>>>) -> Arc<GoCell<Option<BTreeMap<i64, Arc<GoCell<Option<Vec<User>>>>>>>> {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut out = Arc::new(GoCell::new(Some(BTreeMap::<i64, Arc<GoCell<Option<Vec<User>>>>>::new())));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter() {
         let x = &x.__go_value_clone();

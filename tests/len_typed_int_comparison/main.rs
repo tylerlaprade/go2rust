@@ -737,6 +737,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn consumed_all(values: Rc<RefCell<Option<Vec<i64>>>>) -> bool {
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
     let mut i: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(0)));
     { let new_val = 0; *i.borrow_mut() = Some(new_val); };
     while ((*i.borrow().as_ref().unwrap()) as i64) < (({ let __len = (*values.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
@@ -746,11 +747,13 @@ pub fn consumed_all(values: Rc<RefCell<Option<Vec<i64>>>>) -> bool {
 }
 
 pub fn last_index(values: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
-    (({ let __len = (*values.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64)
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+    return (({ let __len = (*values.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64);
 }
 
 pub fn within_double(values: Rc<RefCell<Option<Vec<i64>>>>, i: Rc<RefCell<Option<i64>>>) -> bool {
-    ((*i.borrow().as_ref().unwrap()) as i64) < ((({ let __len = (*values.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) + (({ let __len = (*values.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) as i64)
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+    return ((*i.borrow().as_ref().unwrap()) as i64) < ((({ let __len = (*values.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) + (({ let __len = (*values.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) as i64);
 }
 
 fn main() {

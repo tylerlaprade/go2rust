@@ -864,8 +864,9 @@ fn __go_init_globals() {
 
 
 pub fn target(label: Rc<RefCell<Option<String>>>, values: Rc<RefCell<Option<Vec<i64>>>>) -> Rc<RefCell<Option<Vec<i64>>>> {
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
     { let __rhs = (format!("{}{}", (*label.borrow().as_ref().unwrap()), "|".to_string())).to_string(); (*trace.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
-    values.clone()
+    return values.clone();
 }
 
 pub fn index(label: Rc<RefCell<Option<String>>>, value: Rc<RefCell<Option<i64>>>) -> i64 {

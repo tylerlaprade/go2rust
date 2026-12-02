@@ -803,7 +803,8 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn count(args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) -> i64 {
-    ({ let __len = (*args.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64
+    let mut args = Rc::new(RefCell::new((*args.borrow()).clone()));
+    return ({ let __len = (*args.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;
 }
 
 pub fn label(value: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>> {

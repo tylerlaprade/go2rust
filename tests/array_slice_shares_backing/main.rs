@@ -831,6 +831,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 pub fn fill(dst: Rc<RefCell<Option<Vec<u8>>>>) {
+    let mut dst = Rc::new(RefCell::new((*dst.borrow()).clone()));
     { let __idx = (0) as usize; let __rhs = 9 as u8; (*dst.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
 }
 

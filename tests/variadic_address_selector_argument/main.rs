@@ -826,6 +826,7 @@ impl loader {
 }
 
 pub fn r#use(cfg: Rc<RefCell<Option<Config>>>, patterns: Rc<RefCell<Option<Vec<String>>>>) -> Rc<RefCell<Option<String>>> {
+    let mut patterns = Rc::new(RefCell::new((*patterns.borrow()).clone()));
     return Rc::new(RefCell::new(Some({
         let mut __s = String::new();
         __s.push_str(&format!("{}", (*(*cfg.borrow().as_ref().unwrap()).name.borrow().as_ref().unwrap()).clone()));

@@ -951,10 +951,12 @@ pub fn force_concurrent_wrappers() {
 }
 
 pub fn pick_name(names: Arc<GoCell<Option<Vec<String>>>>, idx: Arc<GoCell<Option<example_com_importedembed_base::r#mod::Index>>>) -> Arc<GoCell<Option<String>>> {
-    Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = names.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[{ let __named_value = (*{ let __v = (*idx.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as usize].clone() })))
+    let mut names = Arc::new(GoCell::new((*names.lock().unwrap()).clone()));
+    return Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = names.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[{ let __named_value = (*{ let __v = (*idx.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as usize].clone() })));
 }
 
 pub fn touch_name_ptr(names: Arc<GoCell<Option<Vec<String>>>>, idx: Arc<GoCell<Option<example_com_importedembed_base::r#mod::Index>>>) {
+    let mut names = Arc::new(GoCell::new((*names.lock().unwrap()).clone()));
     let _ = GoSliceElemPtr::new(names.clone(), { let __named_value = (*{ let __v = (*idx.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as usize);
 }
 

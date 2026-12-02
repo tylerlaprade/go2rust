@@ -1957,6 +1957,8 @@ impl std::fmt::Display for cell {
 /// with pointer arithmetic: two windows of one array overlap when the first
 /// element of one lies inside the other.
 pub fn overlaps(a: Arc<GoCell<Option<Vec<i64>>>>, b: Arc<GoCell<Option<Vec<i64>>>>) -> bool {
+    let mut a = Arc::new(GoCell::new((*a.lock().unwrap()).clone()));
+    let mut b = Arc::new(GoCell::new((*b.lock().unwrap()).clone()));
     if { let __tmp_x = (({ let __len = (*a.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x == __tmp_y } || { let __tmp_x = (({ let __len = (*b.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x == __tmp_y } {
         return false;
     }

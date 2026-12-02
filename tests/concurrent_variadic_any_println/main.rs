@@ -1024,6 +1024,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 pub fn log(values: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
+    let mut values = Arc::new(GoCell::new((*values.lock().unwrap()).clone()));
     println!("{}", format_any_variadic(&values));
 }
 

@@ -1301,6 +1301,8 @@ pub fn mk_s() -> Arc<GoCell<Option<Vec<i64>>>> {
 }
 
 pub fn set(s: Arc<GoCell<Option<Vec<String>>>>, g: Arc<GoCell<Option<Vec<Vec<String>>>>>, b: Arc<GoCell<Option<[[String; 3]; 3]>>>, name: Arc<GoCell<Option<String>>>) {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    let mut g = Arc::new(GoCell::new((*g.lock().unwrap()).clone()));
     { let __idx = (0) as usize; let __rhs = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     { let __outer_idx = (0) as usize; let __idx = (0) as usize; let __rhs = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); (*g.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     { let __outer_idx = (1) as usize; let __idx = (2) as usize; let __rhs = ({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }); (*b.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };

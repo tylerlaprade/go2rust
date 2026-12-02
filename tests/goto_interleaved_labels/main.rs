@@ -842,6 +842,7 @@ pub fn visit(seen: Rc<RefCell<Option<BTreeMap<i64, Rc<RefCell<Option<bool>>>>>>>
 /// walk mirrors regexp's tryBacktrack: a job loop whose body jumps over a
 /// check on the first pass and back to it from a switch.
 pub fn walk(start: Rc<RefCell<Option<Vec<i64>>>>, next: Rc<RefCell<Option<BTreeMap<i64, Rc<RefCell<Option<Vec<i64>>>>>>>>) -> Rc<RefCell<Option<Vec<i64>>>> {
+    let mut start = Rc::new(RefCell::new((*start.borrow()).clone()));
     let mut order: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(None));
     let mut seen = Rc::new(RefCell::new(Some(BTreeMap::<i64, Rc<RefCell<Option<bool>>>>::from([]))));
     let mut jobs = { let __append_target = Rc::new(RefCell::new(None)).clone(); let __append_values: Vec<_> = { let __slice_holder = start.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().cloned().collect(); let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.borrow()).is_none(); Rc::new(RefCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) };

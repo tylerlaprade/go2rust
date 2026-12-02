@@ -232,6 +232,7 @@ impl errReader {
     }
 
     pub fn read(&self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
+        let mut p = Arc::new(GoCell::new((*p.lock().unwrap()).clone()));
         (
             0,
             Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("unused".to_string())))))

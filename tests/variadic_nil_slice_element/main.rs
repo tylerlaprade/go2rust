@@ -119,6 +119,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn collect(groups: Arc<GoCell<Option<Vec<Vec<String>>>>>) -> Arc<GoCell<Option<Vec<String>>>> {
+    let mut groups = Arc::new(GoCell::new((*groups.lock().unwrap()).clone()));
     let mut out: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     { let __range_holder = groups.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for group in __range_values.iter() {
         for value in group.iter() {

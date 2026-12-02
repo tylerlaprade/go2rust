@@ -1572,6 +1572,7 @@ pub mod os {
 
 
 pub fn dump(env: Arc<GoCell<Option<Vec<String>>>>) {
+    let mut env = Arc::new(GoCell::new((*env.lock().unwrap()).clone()));
     println!("{}", format!("{}", ({ let __len = (*env.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     { let __range_holder = env.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for entry in __range_values.iter() {
         println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((entry).as_bytes().to_go_slice()))))));

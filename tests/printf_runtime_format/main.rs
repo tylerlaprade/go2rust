@@ -1195,20 +1195,24 @@ impl Status {
 /// logf is the wrapper most programs have: the format arrives as a value, so
 /// it is only known when the program runs.
 pub fn logf(format: Arc<GoCell<Option<String>>>, args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
+    let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
     print!("{}", go_format_plus(false, || go_sprintf_spread(&format!("{}{}", { let __v = (*format.lock().unwrap().as_ref().unwrap()).clone(); __v }, "\n".to_string()), &args, false)));
 }
 
 pub fn sprintf(format: Arc<GoCell<Option<String>>>, args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> Arc<GoCell<Option<String>>> {
-    Arc::new(GoCell::new(Some(format!("{}", go_format_plus(false, || go_sprintf_spread(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &args, false))))))
+    let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
+    return Arc::new(GoCell::new(Some(format!("{}", go_format_plus(false, || go_sprintf_spread(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &args, false))))));
 }
 
 pub fn errorf(format: Arc<GoCell<Option<String>>>, args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
-    Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", go_format_plus(false, || go_sprintf_spread(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &args, true))))))))
+    let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
+    return Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", go_format_plus(false, || go_sprintf_spread(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &args, true))))))));
 }
 
 /// showPair passes its arguments on as a list to a format that is known when
 /// the program is translated: a constant, and one written out in the call.
 pub fn show_pair(args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
+    let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
     print!("{}", go_format_plus(false, || go_sprintf_spread(&PAIR_LAYOUT, &args, false)));
     let mut text = Arc::new(GoCell::new(Some(format!("{}", go_format_plus(false, || go_sprintf_spread(&"%v|%v".to_string(), &args, false))))));
     println!("{}", format!("{}", { let __v = (*text.lock().unwrap().as_ref().unwrap()).clone(); __v }));

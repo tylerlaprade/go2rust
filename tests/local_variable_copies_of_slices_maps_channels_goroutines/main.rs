@@ -1418,6 +1418,7 @@ impl std::fmt::Display for Point {
 
 
 pub fn sum(xs: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut total = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
         { let __rhs = x; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

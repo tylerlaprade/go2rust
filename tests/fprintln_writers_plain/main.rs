@@ -1760,18 +1760,20 @@ impl std::fmt::Display for Logger {
 
 impl Lines {
     pub fn write(&mut self, p: Rc<RefCell<Option<Vec<u8>>>>) -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
+        let mut p = Rc::new(RefCell::new((*p.borrow()).clone()));
         let mut s = Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((p.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
         if ((*s.borrow().as_ref().unwrap()).len() as i64) > (0 as i64) && { let __s = &((*s.borrow().as_ref().unwrap()).clone()); __s.as_bytes()[(((*s.borrow().as_ref().unwrap()).len() as i64) - (1 as i64)) as usize] } == ('\n' as u8) {
         { let new_val = Rc::new(RefCell::new(Some({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); let __high = (((*s.borrow().as_ref().unwrap()).len() as i64) - (1 as i64)) as usize; __s[..__high].to_string() }))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *s.borrow_mut() = __moved_val; };
     }
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = self.got.clone(); let __append_value = (*s.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *self.got.borrow_mut() = __slice_header; };
         { let __target = self.bytes.clone(); let __rhs = ({ let __len = (*p.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-        (({ let __len = (*p.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64, Rc::new(RefCell::new(None)))
+        return (({ let __len = (*p.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64, Rc::new(RefCell::new(None)));
     }
 }
 
 impl Logger {
     pub fn log(&self, args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) {
+        let mut args = Rc::new(RefCell::new((*args.borrow()).clone()));
         { let __s = format!("{}\n", format_any_variadic(&{ let __append_target = Rc::new(RefCell::new(Some(vec![Box::new({ let __selector_holder = self.prefix.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any>]))).clone(); let __append_values: Vec<_> = { let __slice_holder = args.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().map(|__go_elem| go_any_clone(__go_elem.as_ref())).collect(); let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend_copying_with(__append_values, |__go_elem| go_any_try_clone(__go_elem.as_ref())); let __append_was_nil = (*__append_target.borrow()).is_none(); Rc::new(RefCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) })); (*self.out.borrow_mut().as_mut().unwrap()).write(Rc::new(RefCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     }
 }

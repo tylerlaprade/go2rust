@@ -1756,6 +1756,7 @@ pub fn record(s: Arc<GoCell<Option<String>>>, n: Arc<GoCell<Option<i64>>>) {
 }
 
 pub fn show(prefix: Arc<GoCell<Option<String>>>, xs: Arc<GoCell<Option<Vec<i64>>>>) {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     println!("{} {}", format!("{}", { let __v = (*prefix.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&xs)));
 }
 

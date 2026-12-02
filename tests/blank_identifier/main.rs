@@ -131,6 +131,7 @@ pub fn multiple_returns() -> (i64, Arc<GoCell<Option<String>>>, bool) {
 }
 
 pub fn process_slice(slice: Arc<GoCell<Option<Vec<i64>>>>) -> (i64, i64) {
+    let mut slice = Arc::new(GoCell::new((*slice.lock().unwrap()).clone()));
     let mut sum: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut count: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
 

@@ -2261,6 +2261,7 @@ pub fn add_to(p: Arc<GoCell<Option<i64>>>, x: Arc<GoCell<Option<i64>>>) {
 }
 
 pub fn get_slice(s: Arc<GoCell<Option<Vec<i64>>>>) -> Arc<GoCell<Option<Vec<i64>>>> {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "slice".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
     return s.clone();
 }
@@ -2273,6 +2274,7 @@ pub fn get_index() -> i64 {
 /// change sets the element the first argument points to; the callee reads
 /// it only after all the arguments are evaluated.
 pub fn change(s: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     { let __idx = (0) as usize; let __rhs = 5; (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     1
 }
@@ -2286,6 +2288,7 @@ pub fn set_then_panic(p: Arc<GoCell<Option<i64>>>) {
 pub fn recovered(s: Arc<GoCell<Option<Vec<i64>>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         __defer_stack.push(Box::new(move || {

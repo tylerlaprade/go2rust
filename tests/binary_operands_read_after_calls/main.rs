@@ -983,11 +983,13 @@ pub fn new_record() -> Rc<RefCell<Option<record>>> {
 }
 
 pub fn bump(s: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
     { let __idx = (0) as usize; let mut __seq_guard = s.borrow_mut(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx] + 1; }
     1
 }
 
 pub fn fill(s: Rc<RefCell<Option<Vec<i64>>>>, v: Rc<RefCell<Option<i64>>>) {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
     { let __idx = (1) as usize; let __rhs = (*v.borrow().as_ref().unwrap()); (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
 }
 

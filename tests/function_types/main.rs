@@ -945,6 +945,7 @@ pub fn apply_unary(op: UnaryOp, x: Rc<RefCell<Option<i64>>>) -> i64 {
 }
 
 pub fn filter(numbers: Rc<RefCell<Option<Vec<i64>>>>, pred: Predicate) -> Rc<RefCell<Option<Vec<i64>>>> {
+    let mut numbers = Rc::new(RefCell::new((*numbers.borrow()).clone()));
     let mut result: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(None));
     { let __range_holder = numbers.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for num in __range_values.iter().copied() {
         if { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> bool> = pred.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(num)))) } {
@@ -955,6 +956,7 @@ pub fn filter(numbers: Rc<RefCell<Option<Vec<i64>>>>, pred: Predicate) -> Rc<Ref
 }
 
 pub fn transform(numbers: Rc<RefCell<Option<Vec<i64>>>>, op: UnaryOp) -> Rc<RefCell<Option<Vec<i64>>>> {
+    let mut numbers = Rc::new(RefCell::new((*numbers.borrow()).clone()));
     let mut result = Rc::new(RefCell::new(Some(vec![0i64; (({ let __len = (*numbers.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize])));
     { let __range_holder = numbers.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, num) in __range_values.iter().copied().enumerate() {
         { let __idx = (i) as usize; let __rhs = { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = op.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(num)))) }; (*result.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };

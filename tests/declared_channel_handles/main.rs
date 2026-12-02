@@ -1329,6 +1329,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 pub fn mark(start: GoChannel<bool>, done: GoChannel<bool>, xs: Arc<GoCell<Option<Vec<i64>>>>) {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     start.recv().unwrap_or_default();
     { let __idx = (0) as usize; let __rhs = 9; (*xs.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     { let __send_chan = &done; let __send_value = true; __send_chan.send(__send_value); }

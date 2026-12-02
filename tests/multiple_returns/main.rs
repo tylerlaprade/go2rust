@@ -254,6 +254,7 @@ pub fn calculate(a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>) -> (i
 }
 
 pub fn process_data(data: Arc<GoCell<Option<Vec<i64>>>>) -> (i64, i64, i64) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut min: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut max: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut sum: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
@@ -292,6 +293,7 @@ pub fn get_person_info() -> (Arc<GoCell<Option<String>>>, i64, f64, bool) {
 
 /// Function that can return early with different values
 pub fn find_in_slice(slice: Arc<GoCell<Option<Vec<i64>>>>, target: Arc<GoCell<Option<i64>>>) -> (i64, bool) {
+    let mut slice = Arc::new(GoCell::new((*slice.lock().unwrap()).clone()));
     let mut index: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut found: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
 

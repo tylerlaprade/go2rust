@@ -1555,6 +1555,7 @@ pub(super) fn go_sprintf_spread(format: &str, args: &Rc<RefCell<Option<Vec<Box<d
 use __go_runtime_format::{go_sprintf, go_sprintf_spread};
 
 pub fn panicf(format: Rc<RefCell<Option<String>>>, args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) {
+    let mut args = Rc::new(RefCell::new((*args.borrow()).clone()));
     std::panic::panic_any(format!("{}", go_sprintf_spread(&(*format.borrow().as_ref().unwrap()).clone(), &args, true)));
 }
 

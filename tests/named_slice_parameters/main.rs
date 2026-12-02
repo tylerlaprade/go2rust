@@ -763,7 +763,7 @@ pub fn total(ns: Rc<RefCell<Option<Numbers>>>) -> i64 {
 
 pub fn grow(mut ns: Rc<RefCell<Option<Numbers>>>) -> Rc<RefCell<Option<Numbers>>> {
     { let new_val = { let __base = { let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.borrow(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(4); Rc::new(RefCell::new(Some(Numbers(if __base_nil && __values.is_empty() { Rc::new(RefCell::new(None)) } else { Rc::new(RefCell::new(Some(__values))) })))) }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *ns.borrow_mut() = __moved_val; };
-    return ns.clone();
+    ns.clone()
 }
 
 pub fn merge(a: Rc<RefCell<Option<Numbers>>>, b: Rc<RefCell<Option<Numbers>>>) -> Rc<RefCell<Option<Numbers>>> {
