@@ -1355,14 +1355,17 @@ pub fn type_name(value: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<
 }
 
 pub fn box_slice(xs: Rc<RefCell<Option<Vec<i64>>>>) -> Rc<RefCell<Option<Box<dyn Any>>>> {
-    Rc::new(RefCell::new(Some(Box::new(xs.clone()) as Box<dyn Any>)))
+    let mut xs = Rc::new(RefCell::new((*xs.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(Box::new(xs.clone()) as Box<dyn Any>)));
 }
 
 pub fn box_with_error(xs: Rc<RefCell<Option<Vec<i64>>>>) -> (Rc<RefCell<Option<Box<dyn Any>>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
-    (Rc::new(RefCell::new(Some(Box::new(xs.clone()) as Box<dyn Any>))), Rc::new(RefCell::new(None)))
+    let mut xs = Rc::new(RefCell::new((*xs.borrow()).clone()));
+    return (Rc::new(RefCell::new(Some(Box::new(xs.clone()) as Box<dyn Any>))), Rc::new(RefCell::new(None)));
 }
 
 pub fn box_named_result(xs: Rc<RefCell<Option<Vec<i64>>>>) -> Rc<RefCell<Option<Box<dyn Any>>>> {
+    let mut xs = Rc::new(RefCell::new((*xs.borrow()).clone()));
     let mut result: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
 
     { let new_val = Box::new(xs.clone()) as Box<dyn Any>; *result.borrow_mut() = Some(new_val); };
@@ -1370,6 +1373,7 @@ pub fn box_named_result(xs: Rc<RefCell<Option<Vec<i64>>>>) -> Rc<RefCell<Option<
 }
 
 pub fn classify_all(args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) -> Rc<RefCell<Option<String>>> {
+    let mut args = Rc::new(RefCell::new((*args.borrow()).clone()));
     let mut out = Rc::new(RefCell::new(Some("".to_string())));
     { let __range_holder = args.clone(); let __range_guard = __range_holder.borrow(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for arg in __range_values.map(|__range_index| { let __range_guard = __range_holder.borrow(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }) {
         {
@@ -1395,6 +1399,7 @@ pub fn box_pointer(p: Rc<RefCell<Option<Point>>>) -> Rc<RefCell<Option<Box<dyn A
 }
 
 pub fn sum(xs: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
+    let mut xs = Rc::new(RefCell::new((*xs.borrow()).clone()));
     let mut total = Rc::new(RefCell::new(Some(0i64)));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
         { let __rhs = x; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

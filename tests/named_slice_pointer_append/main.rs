@@ -874,7 +874,7 @@ impl Display for nodes {
 
 pub fn add(mut xs: Rc<RefCell<Option<nodes>>>, n: Rc<RefCell<Option<node>>>) -> Rc<RefCell<Option<nodes>>> {
     { let new_val = { let __base = { let __named_slice = (*xs.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.borrow(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(n.clone()); Rc::new(RefCell::new(Some(nodes(if __base_nil && __values.is_empty() { Rc::new(RefCell::new(None)) } else { Rc::new(RefCell::new(Some(__values))) })))) }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *xs.borrow_mut() = __moved_val; };
-    return xs.clone();
+    xs.clone()
 }
 
 pub fn keep(xs: Rc<RefCell<Option<nodes>>>) -> Rc<RefCell<Option<nodes>>> {

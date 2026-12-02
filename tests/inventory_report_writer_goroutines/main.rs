@@ -2416,6 +2416,7 @@ impl std::fmt::Display for textReport {
 
 impl Inventory {
     pub fn add(&self, name: Arc<GoCell<Option<String>>>, qty: Arc<GoCell<Option<i64>>>, price: Arc<GoCell<Option<f64>>>, tags: Arc<GoCell<Option<Vec<String>>>>) {
+        let mut tags = Arc::new(GoCell::new((*tags.lock().unwrap()).clone()));
         let mut __self = self.clone();
         {
         let (mut it, mut ok) = { let __map = { let __map_holder = __self.0.clone().clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }))) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } };;

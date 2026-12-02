@@ -1702,8 +1702,9 @@ pub fn add_to(p: Rc<RefCell<Option<i64>>>, x: Rc<RefCell<Option<i64>>>) {
 }
 
 pub fn get_slice(s: Rc<RefCell<Option<Vec<i64>>>>) -> Rc<RefCell<Option<Vec<i64>>>> {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
     { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "slice".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *order.borrow_mut() = new_val; };
-    s.clone()
+    return s.clone();
 }
 
 pub fn get_index() -> i64 {
@@ -1714,6 +1715,7 @@ pub fn get_index() -> i64 {
 /// change sets the element the first argument points to; the callee reads
 /// it only after all the arguments are evaluated.
 pub fn change(s: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
     { let __idx = (0) as usize; let __rhs = 5; (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     1
 }
@@ -1727,6 +1729,7 @@ pub fn set_then_panic(p: Rc<RefCell<Option<i64>>>) {
 pub fn recovered(s: Rc<RefCell<Option<Vec<i64>>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         __defer_stack.push(Box::new(move || {

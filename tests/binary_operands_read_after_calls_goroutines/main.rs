@@ -1455,11 +1455,13 @@ pub fn new_record() -> Arc<GoCell<Option<record>>> {
 }
 
 pub fn bump(s: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     { let __idx = (0) as usize; let mut __seq_guard = s.lock().unwrap(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx] + 1; }
     1
 }
 
 pub fn fill(s: Arc<GoCell<Option<Vec<i64>>>>, v: Arc<GoCell<Option<i64>>>) {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     { let __idx = (1) as usize; let __rhs = { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
 }
 

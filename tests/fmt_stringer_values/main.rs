@@ -1300,6 +1300,7 @@ pub fn stringer(v: Rc<RefCell<Option<fmt_Stringer>>>) -> Rc<RefCell<Option<fmt_S
 }
 
 pub fn join(items: Rc<RefCell<Option<Vec<fmt_Stringer>>>>) -> Rc<RefCell<Option<String>>> {
+    let mut items = Rc::new(RefCell::new((*items.borrow()).clone()));
     let mut out = Rc::new(RefCell::new(Some("".to_string())));
     { let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, it) in __range_values.iter().enumerate() {
         if i as i64 > 0 {

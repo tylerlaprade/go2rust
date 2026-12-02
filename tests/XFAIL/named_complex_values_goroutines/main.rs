@@ -2116,6 +2116,7 @@ impl Default for Phasor {
 
 
 pub fn print_dynamic(format: Arc<GoCell<Option<String>>>, args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
+    let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
     print!("{}", go_sprintf_spread(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &args, false));
 }
 

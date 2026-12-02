@@ -799,11 +799,13 @@ impl std::io::Write for GoSlice<u8> {
 
 `
 
-// writeGoSliceParamHeaderCopies gives each slice parameter that the function
-// assigns to, or takes the address of, a cell of its own holding a copy of
-// the caller's header. Go passes a slice by its header, so `xs = nil` or
-// `xs = append(xs, v)` in the callee must not reach the caller's variable;
-// the elements stay shared through the backing array.
+// writeGoSliceParamHeaderCopies gives each slice parameter a cell of its
+// own holding a copy of the caller's header. Go passes a slice by its
+// header: `xs = nil` or `xs = append(xs, v)` in the callee must not reach
+// the caller's variable, and the same assignments to the caller's variable
+// while the function runs, from a closure or to a package-level variable,
+// must not reach the parameter. The elements stay shared through the
+// backing array.
 func writeGoSliceParamHeaderCopies(out *strings.Builder, fn *ast.FuncDecl, indent string) {
 	if fn == nil {
 		return
@@ -820,22 +822,11 @@ func writeGoSliceParamHeaderCopiesFor(out *strings.Builder, fnType *ast.FuncType
 		return
 	}
 	for _, field := range fnType.Params.List {
-		rustType := GoTypeToRust(field.Type)
-		if !strings.HasPrefix(rustType, GetOuterWrapperType()+"<"+GetInnerWrapperType()+"<Option<Vec<") {
-			continue
-		}
 		for _, name := range field.Names {
 			if name == nil || name.Name == "_" {
 				continue
 			}
-			obj := typeInfo.info.Defs[name]
-			if obj == nil {
-				continue
-			}
-			if _, ok := types.Unalias(obj.Type()).(*types.Slice); !ok {
-				continue
-			}
-			if !funcBodyReassignsVar(body, obj, typeInfo) && !funcLitInBodyUsesVar(body, obj, typeInfo) {
+			if !goSliceParamGetsOwnCell(field, typeInfo.info.Defs[name]) {
 				continue
 			}
 			rustName := RustLocalIdent(name.Name)
@@ -854,62 +845,19 @@ func writeGoSliceParamHeaderCopiesFor(out *strings.Builder, fnType *ast.FuncType
 	}
 }
 
-// funcLitInBodyUsesVar reports whether a function literal in body uses obj.
-// The closure keeps the parameter's cell after the call returns, so the
-// parameter needs a header of its own: a later x = y in the caller must not
-// change the slice the closure sees.
-func funcLitInBodyUsesVar(body *ast.BlockStmt, obj types.Object, typeInfo *TypeInfo) bool {
-	found := false
-	ast.Inspect(body, func(node ast.Node) bool {
-		if found {
-			return false
-		}
-		lit, ok := node.(*ast.FuncLit)
-		if !ok {
-			return true
-		}
-		ast.Inspect(lit.Body, func(inner ast.Node) bool {
-			if ident, ok := inner.(*ast.Ident); ok && typeInfo.info.Uses[ident] == obj {
-				found = true
-			}
-			return !found
-		})
+// goSliceParamGetsOwnCell reports whether obj, a parameter declared in
+// field, is a slice that writeGoSliceParamHeaderCopies gives a cell of its
+// own: a local of the body, which drops before the temporaries of a tail
+// expression.
+func goSliceParamGetsOwnCell(field *ast.Field, obj types.Object) bool {
+	if !goSliceModeEnabled() || field == nil || obj == nil {
 		return false
-	})
-	return found
-}
-
-// funcBodyReassignsVar reports whether body assigns to obj or takes its
-// address, anywhere including in function literals.
-func funcBodyReassignsVar(body *ast.BlockStmt, obj types.Object, typeInfo *TypeInfo) bool {
-	found := false
-	isObj := func(expr ast.Expr) bool {
-		ident, ok := unwrapParens(expr).(*ast.Ident)
-		return ok && typeInfo.info.Uses[ident] == obj
 	}
-	ast.Inspect(body, func(node ast.Node) bool {
-		if found {
-			return false
-		}
-		switch n := node.(type) {
-		case *ast.AssignStmt:
-			for _, lhs := range n.Lhs {
-				if isObj(lhs) {
-					found = true
-				}
-			}
-		case *ast.RangeStmt:
-			if n.Tok == token.ASSIGN && (isObj(n.Key) || isObj(n.Value)) {
-				found = true
-			}
-		case *ast.UnaryExpr:
-			if n.Op == token.AND && isObj(n.X) {
-				found = true
-			}
-		}
-		return !found
-	})
-	return found
+	if !strings.HasPrefix(GoTypeToRust(field.Type), GetOuterWrapperType()+"<"+GetInnerWrapperType()+"<Option<Vec<") {
+		return false
+	}
+	_, ok := types.Unalias(obj.Type()).(*types.Slice)
+	return ok
 }
 
 // goSliceLocalVariable reports whether expr names a local variable or

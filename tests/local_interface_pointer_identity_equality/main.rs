@@ -844,7 +844,7 @@ impl Object for itemPtr {
 }
 
 pub fn same(a: Rc<RefCell<Option<Box<dyn Object>>>>, b: Rc<RefCell<Option<Box<dyn Object>>>>) -> bool {
-    { let __left_holder = a.clone(); let __left_guard = __left_holder.borrow(); let __left_opt: Option<&dyn Object> = __left_guard.as_ref().map(|__v| __v.as_ref()); let __right_holder = b.clone(); let __right_guard = __right_holder.borrow(); let __right_opt: Option<&dyn Object> = __right_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_object(__right), _ => false }; __eq }
+    { let __left_value = { let __holder = a.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __left_opt: Option<&dyn Object> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = b.clone(); let __value = (*__holder.borrow()).clone(); __value }; let __right_opt: Option<&dyn Object> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_object(__right), _ => false }; __eq }
 }
 
 fn main() {

@@ -1050,15 +1050,18 @@ fn main() {
 }
 
 pub fn __slices__sort_func__slice_pair__pair(x: Rc<RefCell<Option<Vec<pair>>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut x = Rc::new(RefCell::new((*x.borrow()).clone()));
     let mut n = Rc::new(RefCell::new(Some(({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
     { let __call_arg3 = Rc::new(RefCell::new(Some({ let __arg_value = math_bits::len(Rc::new(RefCell::new(Some({ let __arg_value = (*n.borrow().as_ref().unwrap()) as u64; __arg_value })))); __arg_value }))); __slices_pdqsort_cmp_func__pair(x.clone(), Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), __call_arg3, Rc::new(RefCell::new({ let __func_value = (*cmp.borrow()).clone(); __func_value }))) };
 }
 
 pub fn __slices__sort_stable_func__slice_pair__pair(x: Rc<RefCell<Option<Vec<pair>>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut x = Rc::new(RefCell::new((*x.borrow()).clone()));
     __slices_stable_cmp_func__pair(x.clone(), Rc::new(RefCell::new(Some({ let __arg_value = ({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value }))), Rc::new(RefCell::new({ let __func_value = (*cmp.borrow()).clone(); __func_value })));
 }
 
 pub fn __slices_pdqsort_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, mut a: Rc<RefCell<Option<i64>>>, mut b: Rc<RefCell<Option<i64>>>, mut limit: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     const maxInsertion: i64 = 12;
 
     let mut wasBalanced = Rc::new(RefCell::new(Some(true)));let mut wasPartitioned = Rc::new(RefCell::new(Some(true)));
@@ -1109,6 +1112,7 @@ pub fn __slices_pdqsort_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, mut
 }
 
 pub fn __slices_stable_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, n: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut blockSize = Rc::new(RefCell::new(Some(20i64)));
     let (mut a, mut b) = (Rc::new(RefCell::new(Some(0i64))), { let __owned = blockSize.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) });
     while (*b.borrow().as_ref().unwrap()) <= (*n.borrow().as_ref().unwrap()) {
@@ -1140,6 +1144,7 @@ pub fn __slices_stable_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, n: R
 }
 
 pub fn __slices_insertion_sort_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut i = Rc::new(RefCell::new(Some((*a.borrow().as_ref().unwrap()) + 1)));
     while (*i.borrow().as_ref().unwrap()) < (*b.borrow().as_ref().unwrap()) {
         let mut j = { let __owned = i.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
@@ -1161,6 +1166,7 @@ pub fn __slices_insertion_sort_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>
 }
 
 pub fn __slices_heap_sort_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut first = { let __owned = a.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
     let mut lo = Rc::new(RefCell::new(Some(0i64)));
     let mut hi = Rc::new(RefCell::new(Some((*b.borrow().as_ref().unwrap()) - (*a.borrow().as_ref().unwrap()))));
@@ -1187,6 +1193,7 @@ pub fn __slices_heap_sort_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a
 }
 
 pub fn __slices_break_patterns_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut length = Rc::new(RefCell::new(Some((*b.borrow().as_ref().unwrap()) - (*a.borrow().as_ref().unwrap()))));
     if (*length.borrow().as_ref().unwrap()) >= 8 {
         let mut random = Rc::new(RefCell::new(Some(__slices_xorshift(Rc::new(RefCell::new(Some((*length.borrow().as_ref().unwrap()) as u64)))))));
@@ -1213,6 +1220,7 @@ pub fn __slices_break_patterns_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>
 }
 
 pub fn __slices_choose_pivot_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) -> (i64, Rc<RefCell<Option<__slices_sortedHint>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut pivot: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(0)));
     let mut hint: Rc<RefCell<Option<__slices_sortedHint>>> = Rc::new(RefCell::new(Some(Default::default())));
 
@@ -1241,6 +1249,7 @@ const maxSwaps: i64 = 4 * 3;
 }
 
 pub fn __slices_reverse_range_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut i = { let __owned = a.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
     let mut j = Rc::new(RefCell::new(Some((*b.borrow().as_ref().unwrap()) - 1)));
     while (*i.borrow().as_ref().unwrap()) < (*j.borrow().as_ref().unwrap()) {
@@ -1260,6 +1269,7 @@ pub fn __slices_reverse_range_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>
 }
 
 pub fn __slices_partial_insertion_sort_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) -> bool {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     const maxSteps: i64 = 5;
 const shortestShifting: i64 = 50;
 
@@ -1329,6 +1339,7 @@ const shortestShifting: i64 = 50;
 }
 
 pub fn __slices_partition_equal_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, pivot: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) -> i64 {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut newpivot: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(0)));
 
     {
@@ -1369,6 +1380,7 @@ pub fn __slices_partition_equal_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>
 }
 
 pub fn __slices_partition_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, pivot: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) -> (i64, bool) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut newpivot: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(0)));
     let mut alreadyPartitioned: Rc<RefCell<Option<bool>>> = Rc::new(RefCell::new(Some(false)));
 
@@ -1451,6 +1463,7 @@ pub fn __slices_partition_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a
 }
 
 pub fn __slices_sym_merge_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, m: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     if (*m.borrow().as_ref().unwrap()) - (*a.borrow().as_ref().unwrap()) == 1 {
         let mut i = { let __owned = m.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
         let mut j = { let __owned = b.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
@@ -1537,6 +1550,7 @@ pub fn __slices_sym_merge_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a
 }
 
 pub fn __slices_sift_down_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, lo: Rc<RefCell<Option<i64>>>, hi: Rc<RefCell<Option<i64>>>, first: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut root = { let __owned = lo.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
     loop {
         let mut child = Rc::new(RefCell::new(Some(2 * (*root.borrow().as_ref().unwrap()) + 1)));
@@ -1568,17 +1582,20 @@ pub fn __slices_next_power_of_two(length: Rc<RefCell<Option<i64>>>) -> u64 {
 }
 
 pub fn __slices_median_adjacent_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, swaps: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) -> i64 {
-    __slices_median_cmp_func__pair(data.clone(), Rc::new(RefCell::new(Some({ let __arg_value = (*a.borrow().as_ref().unwrap()) - 1; __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_value = (*a.borrow().as_ref().unwrap()) + 1; __arg_value }))), swaps.clone(), Rc::new(RefCell::new({ let __func_value = (*cmp.borrow()).clone(); __func_value })))
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
+    return __slices_median_cmp_func__pair(data.clone(), Rc::new(RefCell::new(Some({ let __arg_value = (*a.borrow().as_ref().unwrap()) - 1; __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_value = (*a.borrow().as_ref().unwrap()) + 1; __arg_value }))), swaps.clone(), Rc::new(RefCell::new({ let __func_value = (*cmp.borrow()).clone(); __func_value })));
 }
 
 pub fn __slices_median_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, mut a: Rc<RefCell<Option<i64>>>, mut b: Rc<RefCell<Option<i64>>>, mut c: Rc<RefCell<Option<i64>>>, swaps: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) -> i64 {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     { let (__tmp_0, __tmp_1) = __slices_order2_cmp_func__pair(data.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), swaps.clone(), Rc::new(RefCell::new({ let __func_value = (*cmp.borrow()).clone(); __func_value }))); *a.borrow_mut() = Some(__tmp_0); *b.borrow_mut() = Some(__tmp_1); };
     { let (__tmp_0, __tmp_1) = __slices_order2_cmp_func__pair(data.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_holder = c.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), swaps.clone(), Rc::new(RefCell::new({ let __func_value = (*cmp.borrow()).clone(); __func_value }))); *b.borrow_mut() = Some(__tmp_0); *c.borrow_mut() = Some(__tmp_1); };
     { let (__tmp_0, __tmp_1) = __slices_order2_cmp_func__pair(data.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), swaps.clone(), Rc::new(RefCell::new({ let __func_value = (*cmp.borrow()).clone(); __func_value }))); *a.borrow_mut() = Some(__tmp_0); *b.borrow_mut() = Some(__tmp_1); };
-    return (*b.borrow().as_ref().unwrap());
+    (*b.borrow().as_ref().unwrap())
 }
 
 pub fn __slices_rotate_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, m: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut i = Rc::new(RefCell::new(Some((*m.borrow().as_ref().unwrap()) - (*a.borrow().as_ref().unwrap()))));
     let mut j = Rc::new(RefCell::new(Some((*b.borrow().as_ref().unwrap()) - (*m.borrow().as_ref().unwrap()))));
     while (*i.borrow().as_ref().unwrap()) != (*j.borrow().as_ref().unwrap()) {
@@ -1594,6 +1611,7 @@ pub fn __slices_rotate_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: R
 }
 
 pub fn __slices_order2_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, swaps: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) -> (i64, i64) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     if { let __f: Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*b.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value })))) } < 0 {
         { let mut guard = swaps.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
         return ((*b.borrow().as_ref().unwrap()), (*a.borrow().as_ref().unwrap()));
@@ -1602,6 +1620,7 @@ pub fn __slices_order2_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: R
 }
 
 pub fn __slices_swap_range_cmp_func__pair(data: Rc<RefCell<Option<Vec<pair>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, n: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
+    let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     let mut i = Rc::new(RefCell::new(Some(0i64)));
     while (*i.borrow().as_ref().unwrap()) < (*n.borrow().as_ref().unwrap()) {
         {

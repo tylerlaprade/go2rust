@@ -1613,6 +1613,7 @@ impl std::fmt::Display for item {
 
 
 pub fn show(args: Rc<RefCell<Option<Vec<Box<dyn Any>>>>>) {
+    let mut args = Rc::new(RefCell::new((*args.borrow()).clone()));
     println!("{}", format_any_variadic(&args));
 }
 

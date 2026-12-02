@@ -822,6 +822,7 @@ pub fn pair() -> (i64, i64) {
 }
 
 pub fn sum(values: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
     let mut total = Rc::new(RefCell::new(Some(0i64)));
     { let __range_holder = values.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for value in __range_values.iter().copied() {
         { let __rhs = value; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
@@ -830,11 +831,13 @@ pub fn sum(values: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
 }
 
 pub fn collect__int(values: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
-    (*values.borrow().as_ref().unwrap())[(1) as usize].clone()
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+    return (*values.borrow().as_ref().unwrap())[(1) as usize].clone();
 }
 
 pub fn with_prefix(prefix: Rc<RefCell<Option<String>>>, values: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
-    ((*prefix.borrow().as_ref().unwrap()).len() as i64) + (sum(values.clone()) as i64)
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+    return ((*prefix.borrow().as_ref().unwrap()).len() as i64) + (sum(values.clone()) as i64);
 }
 
 pub fn mixed() -> (Rc<RefCell<Option<String>>>, i64, i64) {
@@ -842,7 +845,8 @@ pub fn mixed() -> (Rc<RefCell<Option<String>>>, i64, i64) {
 }
 
 pub fn no_extras(first: Rc<RefCell<Option<i64>>>, second: Rc<RefCell<Option<i64>>>, rest: Rc<RefCell<Option<Vec<i64>>>>) -> bool {
-    (*first.borrow().as_ref().unwrap()) + (*second.borrow().as_ref().unwrap()) == 5 && { let __nil_result = (*rest.borrow()).is_none(); __nil_result }
+    let mut rest = Rc::new(RefCell::new((*rest.borrow()).clone()));
+    return (*first.borrow().as_ref().unwrap()) + (*second.borrow().as_ref().unwrap()) == 5 && { let __nil_result = (*rest.borrow()).is_none(); __nil_result };
 }
 
 pub fn words() -> (Rc<RefCell<Option<String>>>, Rc<RefCell<Option<String>>>) {
@@ -850,7 +854,8 @@ pub fn words() -> (Rc<RefCell<Option<String>>>, Rc<RefCell<Option<String>>>) {
 }
 
 pub fn join(values: Rc<RefCell<Option<Vec<String>>>>) -> Rc<RefCell<Option<String>>> {
-    Rc::new(RefCell::new(Some(format!("{}{}", (*values.borrow().as_ref().unwrap())[(0) as usize].clone(), (*values.borrow().as_ref().unwrap())[(1) as usize].clone()))))
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(format!("{}{}", (*values.borrow().as_ref().unwrap())[(0) as usize].clone(), (*values.borrow().as_ref().unwrap())[(1) as usize].clone()))));
 }
 
 pub fn triple__int(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, c: Rc<RefCell<Option<i64>>>) -> (i64, i64, i64) {
@@ -858,10 +863,12 @@ pub fn triple__int(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, c: 
 }
 
 pub fn report(first: Rc<RefCell<Option<i64>>>, rest: Rc<RefCell<Option<Vec<i64>>>>) {
+    let mut rest = Rc::new(RefCell::new((*rest.borrow()).clone()));
     println!("{} {} {}", format!("{}", { let __v = (*first.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*rest.borrow().as_ref().unwrap())[(0) as usize].clone()), format!("{}", (*rest.borrow().as_ref().unwrap())[(1) as usize].clone()));
 }
 
 pub fn report_tag(mut tag: Rc<RefCell<Option<Box<dyn Any>>>>, values: Rc<RefCell<Option<Vec<i64>>>>) {
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
     {
     let _ts_subject = tag.clone();
     let _ts_guard = _ts_subject.borrow();
@@ -898,6 +905,7 @@ pub fn error_fields() -> (Rc<RefCell<Option<tupleError>>>, i64, i64) {
 }
 
 pub fn report_error(err: Rc<RefCell<Option<Rc<dyn StdError>>>>, values: Rc<RefCell<Option<Vec<i64>>>>) {
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
     println!("{} {} {}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", err.borrow().as_ref().unwrap())))).borrow().as_ref().unwrap())), format!("{}", (*values.borrow().as_ref().unwrap())[(0) as usize].clone()), format!("{}", (*values.borrow().as_ref().unwrap())[(1) as usize].clone()));
 }
 

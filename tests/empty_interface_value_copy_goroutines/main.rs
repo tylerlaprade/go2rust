@@ -1522,7 +1522,7 @@ pub fn get() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
 
 pub fn reassign(mut v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
     { let new_val = Box::new("changed in callee".to_string()) as Box<dyn Any + Send + Sync>; *v.lock().unwrap() = Some(new_val); };
-    return go_any_handle_copy(&v);
+    go_any_handle_copy(&v)
 }
 
 fn main() {

@@ -257,7 +257,7 @@ func main() {
 `)
 	for _, want := range []string{
 		"if A::__go_as_any(self).type_id() != ",
-		"let __left_holder = p.clone();",
+		"let __left_value = { let __holder = p.clone();",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)

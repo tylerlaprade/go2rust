@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -7019,7 +7020,8 @@ func wrap(words []int) int64 {
 }
 `)
 
-	if strings.Contains(rust, "s.borrow()") || strings.Contains(rust, "s.lock()") {
+	// The parameter s, not words, whose header the function copies.
+	if regexp.MustCompile(`\bs\.(borrow|lock)\(\)`).MatchString(rust) {
 		t.Fatalf("local struct alias closure params should be bare struct values:\n%s", rust)
 	}
 	if strings.Contains(rust, "Rc::new(RefCell::new(Some(score") ||

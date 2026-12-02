@@ -793,6 +793,7 @@ impl std::fmt::Display for item {
 
 
 pub fn pop(items: Rc<RefCell<Option<Vec<Rc<RefCell<Option<item>>>>>>>) -> Rc<RefCell<Option<Box<dyn Any>>>> {
+    let mut items = Rc::new(RefCell::new((*items.borrow()).clone()));
     let mut x = (*items.borrow().as_ref().unwrap())[(0) as usize].clone().clone();
     return Rc::new(RefCell::new(Some(Box::new(x.clone()) as Box<dyn Any>)));
 }

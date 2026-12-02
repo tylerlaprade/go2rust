@@ -1987,6 +1987,7 @@ impl Inst {
 }
 
 pub fn assign(r: Arc<GoCell<Option<runner>>>, program: Arc<GoCell<Option<Vec<Inst>>>>) {
+    let mut program = Arc::new(GoCell::new((*program.lock().unwrap()).clone()));
     { let new_val = GoPtr::slice_elem(GoSliceElemPtr::new(program.clone(), (0) as usize)); (*r.lock().unwrap().as_mut().unwrap()).inst = new_val; };
 }
 

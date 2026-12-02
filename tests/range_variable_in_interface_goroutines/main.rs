@@ -2113,6 +2113,7 @@ impl std::fmt::Display for item {
 
 
 pub fn show(args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
+    let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
     println!("{}", format_any_variadic(&args));
 }
 

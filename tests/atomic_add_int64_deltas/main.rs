@@ -1042,7 +1042,8 @@ impl std::fmt::Display for stats {
 
 
 pub fn size(s: Arc<GoCell<Option<Vec<String>>>>) -> i64 {
-    ({ let __len = (*s.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    return ({ let __len = (*s.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;
 }
 
 fn main() {

@@ -1024,6 +1024,7 @@ fn main() {
 }
 
 pub fn check(b: Arc<GoCell<Option<Vec<u8>>>>) {
+    let mut b = Arc::new(GoCell::new((*b.lock().unwrap()).clone()));
     let mut s = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((b.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
     println!("{} {}", format!("{}", ({ let __len = (*s.lock().unwrap().as_ref().unwrap()).len(); __len })), format!("{}", format_slice(&Arc::new(GoCell::new(Some(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))))));
 }

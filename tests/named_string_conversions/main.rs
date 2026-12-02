@@ -829,7 +829,8 @@ pub fn from_string(s: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<Path>>> 
 }
 
 pub fn from_bytes(b: Rc<RefCell<Option<Vec<u8>>>>) -> Rc<RefCell<Option<Path>>> {
-    Rc::new(RefCell::new(Some(Path(Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((b.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())))))))
+    let mut b = Rc::new(RefCell::new((*b.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(Path(Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((b.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())))))));
 }
 
 fn main() {

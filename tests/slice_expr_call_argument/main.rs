@@ -737,7 +737,8 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn count(values: Rc<RefCell<Option<Vec<u8>>>>) -> i64 {
-    ({ let __len = (*values.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+    return ({ let __len = (*values.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;
 }
 
 fn main() {

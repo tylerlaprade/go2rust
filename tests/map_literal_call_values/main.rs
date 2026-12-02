@@ -972,6 +972,8 @@ pub fn mk_s() -> Rc<RefCell<Option<Vec<i64>>>> {
 }
 
 pub fn set(s: Rc<RefCell<Option<Vec<String>>>>, g: Rc<RefCell<Option<Vec<Vec<String>>>>>, b: Rc<RefCell<Option<[[String; 3]; 3]>>>, name: Rc<RefCell<Option<String>>>) {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    let mut g = Rc::new(RefCell::new((*g.borrow()).clone()));
     { let __idx = (0) as usize; let __rhs = (*name.borrow().as_ref().unwrap()).clone(); (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     { let __outer_idx = (0) as usize; let __idx = (0) as usize; let __rhs = (*name.borrow().as_ref().unwrap()).clone(); (*g.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     { let __outer_idx = (1) as usize; let __idx = (2) as usize; let __rhs = (*name.borrow().as_ref().unwrap()).clone(); (*b.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };

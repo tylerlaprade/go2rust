@@ -119,6 +119,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn count_non_nil(exprs: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>>>>>>) -> i64 {
+    let mut exprs = Arc::new(GoCell::new((*exprs.lock().unwrap()).clone()));
     let mut count = Arc::new(GoCell::new(Some(0i64)));
     let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*exprs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {

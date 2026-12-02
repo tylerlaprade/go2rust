@@ -1274,6 +1274,7 @@ impl Wrapped for numPtr {
 }
 
 pub fn total(ds: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn Duration_ + Send + Sync>>>>>>>>) -> i64 {
+    let mut ds = Arc::new(GoCell::new((*ds.lock().unwrap()).clone()));
     let mut sum = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = ds.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for d in __range_values.iter() {
         { let __rhs = { let __recv = (*d.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.seconds(); __result }; let mut guard = sum.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

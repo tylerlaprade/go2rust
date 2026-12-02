@@ -1235,7 +1235,7 @@ impl<T> Iterator for GoChannel<T> {
 pub fn replace(mut ch: GoChannel<i64>) -> GoChannel<i64> {
     ch = GoChannel::<i64>::new_buffered(1 as usize);
     { let __send_chan = &ch; let __send_value = 7; __send_chan.send(__send_value); }
-    return ch.clone();
+    ch.clone()
 }
 
 fn main() {

@@ -808,6 +808,7 @@ pub fn nil_seen() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>
 }
 
 pub fn restore(values: Rc<RefCell<Option<Vec<i64>>>>, seen: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>) {
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
     { let new_val = { let __collection_holder = values.clone(); let __collection_guard = __collection_holder.borrow(); (*__collection_guard).clone() }; *currentValues.borrow_mut() = new_val; };
     { let new_val = seen.clone(); currentSeen.set(new_val); };
 }

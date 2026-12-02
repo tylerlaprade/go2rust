@@ -235,6 +235,7 @@ impl std::fmt::Display for source {
 
 
 pub fn flatten(groups: Arc<GoCell<Option<Vec<Vec<String>>>>>) -> Arc<GoCell<Option<Vec<String>>>> {
+    let mut groups = Arc::new(GoCell::new((*groups.lock().unwrap()).clone()));
     let mut out: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     { let __range_holder = groups.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for group in __range_values.iter() {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = out.clone(); let __append_values: Vec<_> = group.iter().cloned().collect(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.lock().unwrap()).is_none(); Arc::new(GoCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) })); *out.lock().unwrap() = __slice_header; };

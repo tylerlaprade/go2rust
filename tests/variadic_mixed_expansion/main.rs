@@ -737,6 +737,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn join(prefix: Rc<RefCell<Option<String>>>, sep: Rc<RefCell<Option<String>>>, parts: Rc<RefCell<Option<Vec<String>>>>) -> Rc<RefCell<Option<String>>> {
+    let mut parts = Rc::new(RefCell::new((*parts.borrow()).clone()));
     let mut out = { let __owned = prefix.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
     { let __range_holder = parts.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for p in __range_values.iter() {
         { let __rhs = (format!("{}{}", (*sep.borrow().as_ref().unwrap()), p)).to_string(); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };

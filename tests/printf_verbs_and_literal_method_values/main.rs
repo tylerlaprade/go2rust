@@ -1562,6 +1562,7 @@ impl StdError for ParseError {}
 pub fn parse(lines: Arc<GoCell<Option<Vec<String>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
+    let mut lines = Arc::new(GoCell::new((*lines.lock().unwrap()).clone()));
     let mut total: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(GoCell::new(None));
 

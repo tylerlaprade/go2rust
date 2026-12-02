@@ -1659,6 +1659,7 @@ impl std::fmt::Display for Item {
 pub fn point_at(items: Rc<RefCell<Option<Vec<Item>>>>, i: Rc<RefCell<Option<i64>>>) -> (GoPtr<Item>, Rc<RefCell<Option<Box<dyn Any>>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
+    let mut items = Rc::new(RefCell::new((*items.borrow()).clone()));
     let mut p: GoPtr<Item> = GoPtr::nil();
     let mut err: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
 

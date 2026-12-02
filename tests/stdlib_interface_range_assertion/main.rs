@@ -955,6 +955,7 @@ impl exporter {
 }
 
 pub fn count_type_names(objs: Rc<RefCell<Option<Vec<types_Object>>>>) -> i64 {
+    let mut objs = Rc::new(RefCell::new((*objs.borrow()).clone()));
     let mut count = Rc::new(RefCell::new(Some(0i64)));
     { let __range_holder = objs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for o in __range_values.iter() {
         {

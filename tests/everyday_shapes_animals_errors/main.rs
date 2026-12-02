@@ -1517,6 +1517,7 @@ pub fn lookup(m: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>
 }
 
 pub fn sum(nums: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
+    let mut nums = Arc::new(GoCell::new((*nums.lock().unwrap()).clone()));
     let mut t = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = nums.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for n in __range_values.iter().copied() {
         { let __rhs = n; let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

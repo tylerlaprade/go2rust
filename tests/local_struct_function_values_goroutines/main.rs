@@ -1205,6 +1205,7 @@ fn main() {
 }
 
 pub fn __slices__sort_func__slice_local__local(x: Arc<GoCell<Option<Vec<local>>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) {
+    let mut x = Arc::new(GoCell::new((*x.lock().unwrap()).clone()));
     let mut n = Arc::new(GoCell::new(Some(({ let __len = (*x.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
     { let __call_arg3 = Arc::new(GoCell::new(Some({ let __arg_value = math_bits::len(Arc::new(GoCell::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value }))); __slices_pdqsort_cmp_func__local(
     x.clone(),
@@ -1216,6 +1217,7 @@ pub fn __slices__sort_func__slice_local__local(x: Arc<GoCell<Option<Vec<local>>>
 }
 
 pub fn __slices__sort_func__slice_pair__pair(x: Arc<GoCell<Option<Vec<pair>>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) {
+    let mut x = Arc::new(GoCell::new((*x.lock().unwrap()).clone()));
     let mut n = Arc::new(GoCell::new(Some(({ let __len = (*x.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
     { let __call_arg3 = Arc::new(GoCell::new(Some({ let __arg_value = math_bits::len(Arc::new(GoCell::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value }))); __slices_pdqsort_cmp_func__pair(
     x.clone(),
@@ -1248,6 +1250,7 @@ pub fn __cmp__compare__int(x: Arc<GoCell<Option<i64>>>, y: Arc<GoCell<Option<i64
 }
 
 pub fn __slices_pdqsort_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, mut a: Arc<GoCell<Option<i64>>>, mut b: Arc<GoCell<Option<i64>>>, mut limit: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     const maxInsertion: i64 = 12;
 
     let mut wasBalanced = Arc::new(GoCell::new(Some(true)));let mut wasPartitioned = Arc::new(GoCell::new(Some(true)));
@@ -1371,6 +1374,7 @@ pub fn __slices_pdqsort_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, m
 }
 
 pub fn __slices_pdqsort_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, mut a: Arc<GoCell<Option<i64>>>, mut b: Arc<GoCell<Option<i64>>>, mut limit: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     const maxInsertion: i64 = 12;
 
     let mut wasBalanced = Arc::new(GoCell::new(Some(true)));let mut wasPartitioned = Arc::new(GoCell::new(Some(true)));
@@ -1498,6 +1502,7 @@ pub fn __cmp_is_na_n__int(x: Arc<GoCell<Option<i64>>>) -> bool {
 }
 
 pub fn __slices_insertion_sort_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut i = Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y })));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y } {
         let mut j = { let __owned = i.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
@@ -1538,6 +1543,7 @@ pub fn __slices_insertion_sort_cmp_func__local(data: Arc<GoCell<Option<Vec<local
 }
 
 pub fn __slices_insertion_sort_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut i = Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y })));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y } {
         let mut j = { let __owned = i.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
@@ -1578,6 +1584,7 @@ pub fn __slices_insertion_sort_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>
 }
 
 pub fn __slices_heap_sort_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut first = { let __owned = a.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     let mut lo = Arc::new(GoCell::new(Some(0i64)));
     let mut hi = Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x - __tmp_y })));
@@ -1616,6 +1623,7 @@ pub fn __slices_heap_sort_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>,
 }
 
 pub fn __slices_heap_sort_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut first = { let __owned = a.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     let mut lo = Arc::new(GoCell::new(Some(0i64)));
     let mut hi = Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x - __tmp_y })));
@@ -1654,6 +1662,7 @@ pub fn __slices_heap_sort_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a
 }
 
 pub fn __slices_break_patterns_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut length = Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x - __tmp_y })));
     if { let __tmp_x = { let __v = (*length.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 8; __tmp_x >= __tmp_y } {
         let mut random = Arc::new(GoCell::new(Some(__slices_xorshift(Arc::new(GoCell::new(Some(({ let __v = (*length.lock().unwrap().as_ref().unwrap()); __v }) as u64)))))));
@@ -1689,6 +1698,7 @@ let mut idx = Arc::new(GoCell::new(Some(__go_binary_8)));
 }
 
 pub fn __slices_break_patterns_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut length = Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x - __tmp_y })));
     if { let __tmp_x = { let __v = (*length.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 8; __tmp_x >= __tmp_y } {
         let mut random = Arc::new(GoCell::new(Some(__slices_xorshift(Arc::new(GoCell::new(Some(({ let __v = (*length.lock().unwrap().as_ref().unwrap()); __v }) as u64)))))));
@@ -1724,6 +1734,7 @@ let mut idx = Arc::new(GoCell::new(Some(__go_binary_8)));
 }
 
 pub fn __slices_choose_pivot_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) -> (i64, Arc<GoCell<Option<__slices_sortedHint>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut pivot: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut hint: Arc<GoCell<Option<__slices_sortedHint>>> = Arc::new(GoCell::new(Some(Default::default())));
 
@@ -1774,6 +1785,7 @@ const maxSwaps: i64 = 4 * 3;
 }
 
 pub fn __slices_choose_pivot_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) -> (i64, Arc<GoCell<Option<__slices_sortedHint>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut pivot: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut hint: Arc<GoCell<Option<__slices_sortedHint>>> = Arc::new(GoCell::new(Some(Default::default())));
 
@@ -1824,6 +1836,7 @@ const maxSwaps: i64 = 4 * 3;
 }
 
 pub fn __slices_reverse_range_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut i = { let __owned = a.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     let mut j = Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x - __tmp_y })));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y } {
@@ -1843,6 +1856,7 @@ pub fn __slices_reverse_range_cmp_func__local(data: Arc<GoCell<Option<Vec<local>
 }
 
 pub fn __slices_reverse_range_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut i = { let __owned = a.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     let mut j = Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x - __tmp_y })));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y } {
@@ -1862,6 +1876,7 @@ pub fn __slices_reverse_range_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>
 }
 
 pub fn __slices_partial_insertion_sort_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) -> bool {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     const maxSteps: i64 = 5;
 const shortestShifting: i64 = 50;
 
@@ -1972,6 +1987,7 @@ const shortestShifting: i64 = 50;
 }
 
 pub fn __slices_partial_insertion_sort_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) -> bool {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     const maxSteps: i64 = 5;
 const shortestShifting: i64 = 50;
 
@@ -2082,6 +2098,7 @@ const shortestShifting: i64 = 50;
 }
 
 pub fn __slices_partition_equal_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, pivot: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) -> i64 {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut newpivot: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
 
     {
@@ -2160,6 +2177,7 @@ pub fn __slices_partition_equal_cmp_func__local(data: Arc<GoCell<Option<Vec<loca
 }
 
 pub fn __slices_partition_equal_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, pivot: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) -> i64 {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut newpivot: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
 
     {
@@ -2238,6 +2256,7 @@ pub fn __slices_partition_equal_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>
 }
 
 pub fn __slices_partition_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, pivot: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) -> (i64, bool) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut newpivot: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut alreadyPartitioned: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
 
@@ -2396,6 +2415,7 @@ pub fn __slices_partition_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>,
 }
 
 pub fn __slices_partition_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, pivot: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) -> (i64, bool) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut newpivot: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut alreadyPartitioned: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
 
@@ -2554,6 +2574,7 @@ pub fn __slices_partition_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a
 }
 
 pub fn __slices_sift_down_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, lo: Arc<GoCell<Option<i64>>>, hi: Arc<GoCell<Option<i64>>>, first: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut root = { let __owned = lo.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     loop {
         let mut child = Arc::new(GoCell::new(Some({ let __tmp_x = { let __tmp_x = 2; let __tmp_y = { let __v = (*root.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x * __tmp_y }; let __tmp_y = 1; __tmp_x + __tmp_y })));
@@ -2611,6 +2632,7 @@ pub fn __slices_sift_down_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>,
 }
 
 pub fn __slices_sift_down_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, lo: Arc<GoCell<Option<i64>>>, hi: Arc<GoCell<Option<i64>>>, first: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     let mut root = { let __owned = lo.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     loop {
         let mut child = Arc::new(GoCell::new(Some({ let __tmp_x = { let __tmp_x = 2; let __tmp_y = { let __v = (*root.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x * __tmp_y }; let __tmp_y = 1; __tmp_x + __tmp_y })));
@@ -2672,28 +2694,31 @@ pub fn __slices_next_power_of_two(length: Arc<GoCell<Option<i64>>>) -> u64 {
 }
 
 pub fn __slices_median_adjacent_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, swaps: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) -> i64 {
-    __slices_median_cmp_func__local(
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
+    return __slices_median_cmp_func__local(
         data.clone(),
         Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x - __tmp_y }))),
         Arc::new(GoCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
         Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y }))),
         swaps.clone(),
         Arc::new(GoCell::new({ let __func_value = (*cmp.lock().unwrap()).clone(); __func_value }))
-    )
+    );
 }
 
 pub fn __slices_median_adjacent_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, swaps: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) -> i64 {
-    __slices_median_cmp_func__pair(
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
+    return __slices_median_cmp_func__pair(
         data.clone(),
         Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x - __tmp_y }))),
         Arc::new(GoCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
         Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y }))),
         swaps.clone(),
         Arc::new(GoCell::new({ let __func_value = (*cmp.lock().unwrap()).clone(); __func_value }))
-    )
+    );
 }
 
 pub fn __slices_median_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, mut a: Arc<GoCell<Option<i64>>>, mut b: Arc<GoCell<Option<i64>>>, mut c: Arc<GoCell<Option<i64>>>, swaps: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) -> i64 {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     { let (__tmp_0, __tmp_1) = __slices_order2_cmp_func__local(
         data.clone(),
         Arc::new(GoCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
@@ -2719,6 +2744,7 @@ pub fn __slices_median_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, mu
 }
 
 pub fn __slices_median_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, mut a: Arc<GoCell<Option<i64>>>, mut b: Arc<GoCell<Option<i64>>>, mut c: Arc<GoCell<Option<i64>>>, swaps: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) -> i64 {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     { let (__tmp_0, __tmp_1) = __slices_order2_cmp_func__pair(
         data.clone(),
         Arc::new(GoCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
@@ -2744,6 +2770,7 @@ pub fn __slices_median_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, mut 
 }
 
 pub fn __slices_order2_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, swaps: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<local>>>, Arc<GoCell<Option<local>>>) -> i64 + Send + Sync>>>>) -> (i64, i64) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     if {
         let __tmp_x =
             {
@@ -2763,6 +2790,7 @@ pub fn __slices_order2_cmp_func__local(data: Arc<GoCell<Option<Vec<local>>>>, a:
 }
 
 pub fn __slices_order2_cmp_func__pair(data: Arc<GoCell<Option<Vec<pair>>>>, a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, swaps: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<pair>>>, Arc<GoCell<Option<pair>>>) -> i64 + Send + Sync>>>>) -> (i64, i64) {
+    let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
     if {
         let __tmp_x =
             {

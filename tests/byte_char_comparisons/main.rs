@@ -761,7 +761,8 @@ impl std::fmt::Display for opAppender {
 
 impl opAppender {
     pub fn append_op(&self, path: Rc<RefCell<Option<Vec<u8>>>>, op: Rc<RefCell<Option<u8>>>) -> Rc<RefCell<Option<Vec<u8>>>> {
-        { let __append_target = path.clone(); let __append_value = (*op.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<u8> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }
+        let mut path = Rc::new(RefCell::new((*path.borrow()).clone()));
+        return { let __append_target = path.clone(); let __append_value = (*op.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<u8> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) };
     }
 }
 
@@ -774,7 +775,8 @@ pub fn starts_with_v(s: Rc<RefCell<Option<String>>>) -> bool {
 }
 
 pub fn append_op(path: Rc<RefCell<Option<Vec<u8>>>>, op: Rc<RefCell<Option<u8>>>) -> Rc<RefCell<Option<Vec<u8>>>> {
-    { let __append_target = path.clone(); let __append_value = (*op.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<u8> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) }
+    let mut path = Rc::new(RefCell::new((*path.borrow()).clone()));
+    return { let __append_target = path.clone(); let __append_value = (*op.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<u8> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) };
 }
 
 pub fn classify_op(op: Rc<RefCell<Option<u8>>>) -> Rc<RefCell<Option<String>>> {

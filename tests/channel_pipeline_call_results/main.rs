@@ -1476,6 +1476,7 @@ let out_defer_captured = out_thread.clone(); __defer_stack.push(Box::new(move ||
 }
 
 pub fn fan_in(chs: Arc<GoCell<Option<Vec<GoChannel<i64>>>>>) -> GoChannel<i64> {
+    let mut chs = Arc::new(GoCell::new((*chs.lock().unwrap()).clone()));
     let mut out = GoChannel::<i64>::new();
     let mut wg = WaitGroup::new();
     { let __range_holder = chs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for c in __range_values.iter() {

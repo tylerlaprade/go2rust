@@ -877,6 +877,7 @@ impl Expr for litPtr {
 
 impl checker {
     pub fn r#use(&mut self, args: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Box<dyn Expr>>>>>>>>) {
+        let mut args = Rc::new(RefCell::new((*args.borrow()).clone()));
         { let __range_holder = args.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for a in __range_values.iter() {
         { let __target = self.n.clone(); let __rhs = (*{ let __recv = (*a.borrow().as_ref().unwrap()).clone(); let __result = __recv.kind(); __result }.borrow().as_ref().unwrap()).len() as i64; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }

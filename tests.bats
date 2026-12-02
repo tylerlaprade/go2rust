@@ -2980,6 +2980,10 @@ run_xfail_test() {
     run_test "tests/interface_compare_with_embedded_interface_goroutines"
 }
 
+@test "interface_compares_with_itself_goroutines" {
+    run_test "tests/interface_compares_with_itself_goroutines"
+}
+
 @test "interface_embed_upcast" {
     run_test "tests/interface_embed_upcast"
 }
@@ -4532,6 +4536,10 @@ run_xfail_test() {
     run_test "tests/package_global_slice_snapshot"
 }
 
+@test "package_global_value_arguments_goroutines" {
+    run_test "tests/package_global_value_arguments_goroutines"
+}
+
 @test "package_interface_concrete_equality" {
     run_test "tests/package_interface_concrete_equality"
 }
@@ -5702,6 +5710,10 @@ run_xfail_test() {
 
 @test "simple_range" {
     run_test "tests/simple_range"
+}
+
+@test "slice_argument_is_a_header_copy" {
+    run_test "tests/slice_argument_is_a_header_copy"
 }
 
 @test "slice_elem_linked_list" {
@@ -7490,6 +7502,10 @@ run_xfail_test() {
 
 @test "XFAIL: os_user_home_dir_goroutines" {
     run_xfail_test "tests/XFAIL/os_user_home_dir_goroutines"
+}
+
+@test "XFAIL: package_function_value_method_call" {
+    run_xfail_test "tests/XFAIL/package_function_value_method_call"
 }
 
 @test "XFAIL: panic_any_cross_package" {

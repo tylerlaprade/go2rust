@@ -737,6 +737,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn sort_pair__slice_string__string(x: Rc<RefCell<Option<Vec<String>>>>, less: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<String>>>, Rc<RefCell<Option<String>>>) -> bool>>>>) {
+    let mut x = Rc::new(RefCell::new((*x.borrow()).clone()));
     if { let __f: Rc<dyn Fn(Rc<RefCell<Option<String>>>, Rc<RefCell<Option<String>>>) -> bool> = less.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[(1) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[(0) as usize].clone(); __arg_value })))) } {
         {
             let __go_lhs_sequence_0 = x.clone();

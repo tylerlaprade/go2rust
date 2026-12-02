@@ -151,6 +151,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn sink(args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> i64 {
+    let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
     if { let __tmp_x = (({ let __len = (*args.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 1; __tmp_x != __tmp_y } {
         std::panic::panic_any(Box::new("unexpected argument count".to_string()) as Box<dyn Any + Send + Sync>);
     }
@@ -168,7 +169,7 @@ pub fn sink(args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> i64 {
     if !ok || { let __tmp_x = { let __recv = value.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.unix_nano(); __result }; let __tmp_y = 1_000_000_002 as i64; __tmp_x != __tmp_y } {
         std::panic::panic_any(Box::new("unexpected time value".to_string()) as Box<dyn Any + Send + Sync>);
     }
-    ({ let __len = (*args.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64
+    return ({ let __len = (*args.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;
 }
 
 fn main() {

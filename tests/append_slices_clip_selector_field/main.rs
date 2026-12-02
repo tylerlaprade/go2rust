@@ -280,13 +280,14 @@ fn main() {
 }
 
 pub fn __slices__clip__slice_string__string(s: Arc<GoCell<Option<Vec<String>>>>) -> Arc<GoCell<Option<Vec<String>>>> {
-    Arc::new(GoCell::new(Some({
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    return Arc::new(GoCell::new(Some({
         let mut __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned };
         let __low = 0;
         let __high = (({ let __len = (*s.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize;
         let __max = (({ let __len = (*s.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize;
         __seq.reslice3_zeroed(__low, __high, __max)
-    })))
+    })));
 }
 
 impl GoValueClone for Config {

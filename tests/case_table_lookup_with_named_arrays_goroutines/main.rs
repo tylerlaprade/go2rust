@@ -2120,6 +2120,7 @@ fn __go_init_globals() {
 
 
 pub fn lookup_case_range(r: Arc<GoCell<Option<i32>>>, caseRange: Arc<GoCell<Option<Vec<CaseRange>>>>) -> Option<GoSliceElemPtr<CaseRange>> {
+    let mut caseRange = Arc::new(GoCell::new((*caseRange.lock().unwrap()).clone()));
     let mut lo = Arc::new(GoCell::new(Some(0i64)));
     let mut hi = Arc::new(GoCell::new(Some(({ let __len = (*caseRange.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
     while { let __tmp_x = { let __v = (*lo.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*hi.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y } {
@@ -2177,6 +2178,7 @@ pub fn convert_case(_case: Arc<GoCell<Option<i64>>>, r: Arc<GoCell<Option<i32>>>
 }
 
 pub fn to(_case: Arc<GoCell<Option<i64>>>, r: Arc<GoCell<Option<i32>>>, caseRange: Arc<GoCell<Option<Vec<CaseRange>>>>) -> (i32, bool) {
+    let mut caseRange = Arc::new(GoCell::new((*caseRange.lock().unwrap()).clone()));
     let mut mappedRune: Arc<GoCell<Option<i32>>> = Arc::new(GoCell::new(Some(Default::default())));
     let mut foundMapping: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
 

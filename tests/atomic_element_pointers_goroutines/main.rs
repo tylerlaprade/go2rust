@@ -1861,6 +1861,7 @@ impl<T: Send + Sync + 'static> std::fmt::Debug for GoPtr<T> {
 pub fn add(c: Arc<GoCell<Option<Vec<i64>>>>, wg: WaitGroup) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
+    let mut c = Arc::new(GoCell::new((*c.lock().unwrap()).clone()));
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let wg_defer_captured = wg.clone(); __defer_stack.push(Box::new(move || {

@@ -1659,6 +1659,7 @@ fn main() {
     println!("{}", format!("{}", "\n=== Complex error handling flow ===".to_string()));
 
     let mut processData = Arc::new(GoCell::new(Some(Arc::new(move |data: Arc<GoCell<Option<Vec<i64>>>>| -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+        let mut data = Arc::new(GoCell::new((*data.lock().unwrap()).clone()));
         if { let __tmp_x = (({ let __len = (*data.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x == __tmp_y } {
         return Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("empty data"))))));
     }

@@ -1092,7 +1092,8 @@ pub fn mark_counts(m: Rc<RefCell<Option<Counts>>>) {
 }
 
 pub fn first_counts(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>) -> Rc<RefCell<Option<Counts>>> {
-    Rc::new(RefCell::new(Some(Counts((*s.borrow().as_ref().unwrap())[(0) as usize].clone()))))
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(Counts((*s.borrow().as_ref().unwrap())[(0) as usize].clone()))));
 }
 
 pub fn make_map() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {
@@ -1100,6 +1101,7 @@ pub fn make_map() -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>
 }
 
 pub fn take(ms: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>) -> i64 {
+    let mut ms = Rc::new(RefCell::new((*ms.borrow()).clone()));
     let mut n = Rc::new(RefCell::new(Some(0i64)));
     { let __range_holder = ms.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for m in __range_values.iter() {
         { let __map_key = "seen".to_string(); let __map_value = Rc::new(RefCell::new(Some(1))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };

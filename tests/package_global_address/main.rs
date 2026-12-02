@@ -995,9 +995,10 @@ pub fn swap(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) {
 }
 
 pub fn reset_and_len(x: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
+    let mut x = Rc::new(RefCell::new((*x.borrow()).clone()));
     { let __idx = (0) as usize; let __rhs = 5; (*x.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     { let new_val = None; *items_1.borrow_mut() = new_val; };
-    ({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64
+    return ({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;
 }
 
 fn main() {

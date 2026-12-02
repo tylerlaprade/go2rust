@@ -1062,7 +1062,8 @@ impl std::fmt::Display for Task {
 
 
 pub fn show(xs: Arc<GoCell<Option<Vec<String>>>>) -> Arc<GoCell<Option<String>>> {
-    Arc::new(GoCell::new(Some(format!("{} {}", format!("{}", ({ let __len = (*xs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", format_slice(&xs))))))
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
+    return Arc::new(GoCell::new(Some(format!("{} {}", format!("{}", ({ let __len = (*xs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", format_slice(&xs))))));
 }
 
 fn main() {

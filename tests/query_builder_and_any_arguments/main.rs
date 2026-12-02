@@ -479,6 +479,7 @@ impl std::fmt::Display for upperWriter {
 
 impl Query {
     pub fn r#where(&mut self, cond: Arc<GoCell<Option<String>>>, args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> Arc<GoCell<Option<Query>>> {
+        let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
         if let Some(mut q) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*q.lock().unwrap().as_ref().unwrap()).wheres.clone(); let __append_value = ({ let __v = (*cond.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *(*q.lock().unwrap().as_ref().unwrap()).wheres.lock().unwrap() = __slice_header; };
         if { let __nil_target = (*q.lock().unwrap().as_ref().unwrap()).params.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result } {
@@ -544,11 +545,12 @@ impl User {
 
 impl upperWriter {
     pub fn write(&mut self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
+        let mut p = Arc::new(GoCell::new((*p.lock().unwrap()).clone()));
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = self.buf.clone(); let __append_values: Vec<_> = { let __slice_holder = Arc::new(GoCell::new(Some((*strings::to_upper(Arc::new(GoCell::new(Some({ let __arg_value = String::from_utf8(std::vec::Vec::from((p.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap(); __arg_value })))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))).clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().cloned().collect(); let mut __appended: Vec<u8> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.lock().unwrap()).is_none(); Arc::new(GoCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) })); *self.buf.lock().unwrap() = __slice_header; };
-        (
+        return (
             ({ let __len = (*p.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64,
             Arc::new(GoCell::new(None))
-        )
+        );
     }
 }
 
@@ -636,6 +638,7 @@ pub fn from(t: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Query>>> {
 }
 
 pub fn emit(w: Arc<GoCell<Option<Box<dyn Writer + Send + Sync>>>>, parts: Arc<GoCell<Option<Vec<String>>>>) -> i64 {
+    let mut parts = Arc::new(GoCell::new((*parts.lock().unwrap()).clone()));
     let mut total = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = parts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for p in __range_values.iter() {
         let (mut n, _) = { let __method_args = (Arc::new(GoCell::new(Some((p).as_bytes().to_go_slice()))),); { let __recv = w.clone(); let __recv_ptr: *mut Box<dyn Writer + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn Writer + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.write(__method_args.0); __result } };

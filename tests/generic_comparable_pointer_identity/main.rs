@@ -770,6 +770,7 @@ impl std::fmt::Display for Var {
 
 
 pub fn changed__ptr__var(r#in: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Var>>>>>>>, subst: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Var>>>) -> Rc<RefCell<Option<Var>>>>>>>) -> bool {
+    let mut r#in = Rc::new(RefCell::new((*r#in.borrow()).clone()));
     if (({ let __len = (*r#in.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) == (0 as i64) {
         return false;
     }

@@ -284,6 +284,7 @@ impl std::fmt::Display for queue {
 
 
 pub fn drop(items: Arc<GoCell<Option<Vec<String>>>>, mut n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Vec<String>>>> {
+    let mut items = Arc::new(GoCell::new((*items.lock().unwrap()).clone()));
     if { let __tmp_x = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*items.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x > __tmp_y } {
         { let new_val = ({ let __len = (*items.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; *n.lock().unwrap() = Some(new_val); };
     }

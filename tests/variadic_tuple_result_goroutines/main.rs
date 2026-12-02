@@ -1292,6 +1292,7 @@ pub fn fields() -> (Arc<GoCell<Option<String>>>, Arc<GoCell<Option<String>>>, Ar
 }
 
 pub fn join(prefix: Arc<GoCell<Option<String>>>, values: Arc<GoCell<Option<Vec<String>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut values = Arc::new(GoCell::new((*values.lock().unwrap()).clone()));
     return Arc::new(GoCell::new(Some({
         let mut __s = String::new();
         __s.push_str(&format!("{}", { let __v = (*prefix.lock().unwrap().as_ref().unwrap()).clone(); __v }));
@@ -1302,7 +1303,8 @@ pub fn join(prefix: Arc<GoCell<Option<String>>>, values: Arc<GoCell<Option<Vec<S
 }
 
 pub fn collect__int(values: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
-    { let __seq = { let __seq_holder = values.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }
+    let mut values = Arc::new(GoCell::new((*values.lock().unwrap()).clone()));
+    return { let __seq = { let __seq_holder = values.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
 }
 
 pub fn generic_fields() -> (i64, i64) {
@@ -1316,10 +1318,12 @@ pub fn channel_fields() -> (GoChannel<i64>, i64) {
 }
 
 pub fn report(ch: GoChannel<i64>, values: Arc<GoCell<Option<Vec<i64>>>>) {
+    let mut values = Arc::new(GoCell::new((*values.lock().unwrap()).clone()));
     println!("{} {}", format!("{}", ch.recv().unwrap_or_default()), format!("{}", { let __seq = { let __seq_holder = values.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }));
 }
 
 pub fn report_tag(mut tag: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, values: Arc<GoCell<Option<Vec<i64>>>>) {
+    let mut values = Arc::new(GoCell::new((*values.lock().unwrap()).clone()));
     {
     let _ts_subject = tag.clone();
     let _ts_guard = _ts_subject.lock().unwrap();
@@ -1360,6 +1364,7 @@ pub fn error_fields() -> (Arc<GoCell<Option<tupleError>>>, i64, i64) {
 }
 
 pub fn report_error(err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>, values: Arc<GoCell<Option<Vec<i64>>>>) {
+    let mut values = Arc::new(GoCell::new((*values.lock().unwrap()).clone()));
     println!("{} {} {}", format!("{}", (*Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __seq = { let __seq_holder = values.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", { let __seq = { let __seq_holder = values.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
 }
 

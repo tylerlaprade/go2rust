@@ -950,6 +950,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 pub fn show(tag: Rc<RefCell<Option<String>>>, xs: Rc<RefCell<Option<Vec<i64>>>>) {
+    let mut xs = Rc::new(RefCell::new((*xs.borrow()).clone()));
     println!("{} {} {}", format!("{}", { let __v = (*tag.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&xs)), format!("{}", ({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }
 
@@ -958,6 +959,7 @@ pub fn invoke(f: Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>) {
 }
 
 pub fn report(xs: Rc<RefCell<Option<Vec<i64>>>>, n: Rc<RefCell<Option<i64>>>) {
+    let mut xs = Rc::new(RefCell::new((*xs.borrow()).clone()));
     println!("{} {} {}", format!("{}", "report".to_string()), format!("{}", format_slice(&xs)), format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }));
 }
 

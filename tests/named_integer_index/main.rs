@@ -1134,16 +1134,19 @@ impl Ord for Kind {
 
 impl Kind {
     pub fn method_pick(&self, values: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
-        (*values.borrow().as_ref().unwrap())[(*self.0.borrow().as_ref().unwrap()) as usize].clone()
+        let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+        return (*values.borrow().as_ref().unwrap())[(*self.0.borrow().as_ref().unwrap()) as usize].clone();
     }
 }
 
 pub fn pick(values: Rc<RefCell<Option<Vec<i64>>>>, k: Rc<RefCell<Option<Kind>>>) -> i64 {
-    (*values.borrow().as_ref().unwrap())[(*(*k.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as usize].clone()
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+    return (*values.borrow().as_ref().unwrap())[(*(*k.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as usize].clone();
 }
 
 pub fn previous(values: Rc<RefCell<Option<Vec<i64>>>>, k: Rc<RefCell<Option<Kind>>>) -> i64 {
-    (*values.borrow().as_ref().unwrap())[((*(*k.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) - 1) as usize].clone()
+    let mut values = Rc::new(RefCell::new((*values.borrow()).clone()));
+    return (*values.borrow().as_ref().unwrap())[((*(*k.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) - 1) as usize].clone();
 }
 
 fn main() {

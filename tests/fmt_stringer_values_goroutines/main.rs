@@ -1513,6 +1513,7 @@ pub fn stringer(v: Arc<GoCell<Option<fmt_Stringer>>>) -> Arc<GoCell<Option<fmt_S
 }
 
 pub fn join(items: Arc<GoCell<Option<Vec<fmt_Stringer>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut items = Arc::new(GoCell::new((*items.lock().unwrap()).clone()));
     let mut out = Arc::new(GoCell::new(Some("".to_string())));
     { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, it) in __range_values.iter().enumerate() {
         if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x > __tmp_y } {

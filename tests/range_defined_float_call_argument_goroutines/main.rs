@@ -1441,6 +1441,7 @@ impl std::ops::Neg for Celsius {
 
 
 pub fn sum_by(xs: Arc<GoCell<Option<Vec<Celsius>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<Celsius>>>) -> Arc<GoCell<Option<Celsius>>> + Send + Sync>>>>) -> Arc<GoCell<Option<Celsius>>> {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut total: Arc<GoCell<Option<Celsius>>> = Arc::new(GoCell::new(Some(Celsius(Arc::new(GoCell::new(Some(0.0)))))));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().cloned() {
         { let __rhs = (*{

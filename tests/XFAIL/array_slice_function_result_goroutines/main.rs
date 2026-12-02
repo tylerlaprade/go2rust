@@ -1332,6 +1332,7 @@ pub fn make_array() -> Arc<GoCell<Option<[i64; 3]>>> {
 }
 
 pub fn update(view: Arc<GoCell<Option<Vec<i64>>>>, done: GoChannel<bool>) {
+    let mut view = Arc::new(GoCell::new((*view.lock().unwrap()).clone()));
     { let __idx = (1) as usize; let __rhs = 9; (*view.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     { let __send_chan = &done; let __send_value = true; __send_chan.send(__send_value); }
 }

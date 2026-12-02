@@ -368,6 +368,7 @@ pub fn max__string(a: Arc<GoCell<Option<String>>>, b: Arc<GoCell<Option<String>>
 }
 
 pub fn filter__int(xs: Arc<GoCell<Option<Vec<i64>>>>, keep: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> Arc<GoCell<Option<Vec<i64>>>> {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut out: Arc<GoCell<Option<Vec<i64>>>> = Arc::new(GoCell::new(None));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
         if {
@@ -383,6 +384,7 @@ pub fn filter__int(xs: Arc<GoCell<Option<Vec<i64>>>>, keep: Arc<GoCell<Option<Ar
 }
 
 pub fn reduce__int__int(xs: Arc<GoCell<Option<Vec<i64>>>>, init: Arc<GoCell<Option<i64>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>, Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>>>>) -> i64 {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut acc = { let __owned = init.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
         { let new_val = {
@@ -397,6 +399,7 @@ pub fn reduce__int__int(xs: Arc<GoCell<Option<Vec<i64>>>>, init: Arc<GoCell<Opti
 }
 
 pub fn reduce__string__string(xs: Arc<GoCell<Option<Vec<String>>>>, init: Arc<GoCell<Option<String>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<String>>>, Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut acc = { let __owned = init.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter() {
         { let new_val = {
@@ -411,6 +414,7 @@ pub fn reduce__string__string(xs: Arc<GoCell<Option<Vec<String>>>>, init: Arc<Go
 }
 
 pub fn map__int__string(xs: Arc<GoCell<Option<Vec<i64>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>>>>) -> Arc<GoCell<Option<Vec<String>>>> {
+    let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut out = Arc::new(GoCell::new(Some(vec!["".to_string(); (({ let __len = (*xs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize])));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, x) in __range_values.iter().copied().enumerate() {
         { let __idx = (i) as usize; let __rhs = (*{

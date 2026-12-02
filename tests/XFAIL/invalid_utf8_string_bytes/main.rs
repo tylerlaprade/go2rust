@@ -839,6 +839,7 @@ fn main() {
 }
 
 pub fn check(b: Rc<RefCell<Option<Vec<u8>>>>) {
+    let mut b = Rc::new(RefCell::new((*b.borrow()).clone()));
     let mut s = Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((b.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
     println!("{} {}", format!("{}", (*s.borrow().as_ref().unwrap()).len()), format!("{}", format_slice(&Rc::new(RefCell::new(Some(((*s.borrow().as_ref().unwrap())).as_bytes().to_go_slice()))))));
 }

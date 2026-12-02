@@ -738,7 +738,8 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn first(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>) -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {
-    (*s.borrow().as_ref().unwrap())[(0) as usize].clone()
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return (*s.borrow().as_ref().unwrap())[(0) as usize].clone();
 }
 
 fn main() {

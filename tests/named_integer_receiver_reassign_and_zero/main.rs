@@ -1871,6 +1871,7 @@ impl StdError for StockError {}
 
 impl Inventory {
     pub fn add(&mut self, name: Arc<GoCell<Option<String>>>, price: Arc<GoCell<Option<Money>>>, qty: Arc<GoCell<Option<i64>>>, tags: Arc<GoCell<Option<Vec<String>>>>) -> Arc<GoCell<Option<Item>>> {
+        let mut tags = Arc::new(GoCell::new((*tags.lock().unwrap()).clone()));
         {
         let (mut it, mut ok) = { let __map = { let __map_holder = self.items.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&({ let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }))) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } };;
         if ok {

@@ -1394,12 +1394,15 @@ impl Grid {
 }
 
 pub fn fill(s: Arc<GoCell<Option<Vec<i64>>>>, n: Arc<GoCell<Option<i64>>>) {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
         { let __idx = (i) as usize; let __rhs = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
 }
 
 pub fn fill_each(s: Arc<GoCell<Option<Vec<i64>>>>, ns: Arc<GoCell<Option<Vec<i64>>>>) {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    let mut ns = Arc::new(GoCell::new((*ns.lock().unwrap()).clone()));
     for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
         { let __idx = (i) as usize; let __rhs = { let __seq = { let __seq_holder = ns.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = (i as i64); let __tmp_y = (({ let __len = (*ns.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); i64::wrapping_rem(__tmp_x, __tmp_y) }) as usize].clone() }; (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }

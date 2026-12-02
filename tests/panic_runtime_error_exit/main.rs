@@ -744,7 +744,8 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn at(s: Rc<RefCell<Option<Vec<i64>>>>, i: Rc<RefCell<Option<i64>>>) -> i64 {
-    (*s.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone()
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return (*s.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone();
 }
 
 fn main() {

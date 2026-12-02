@@ -66,7 +66,7 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		"-> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {\n    (*s.borrow().as_ref().unwrap())[(0) as usize].clone()\n}",
+		"-> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {\n    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));\n    return (*s.borrow().as_ref().unwrap())[(0) as usize].clone();\n}",
 		"let mut m = (*s.borrow().as_ref().unwrap())[(0) as usize].clone();",
 		"let new_val = (*s.borrow().as_ref().unwrap())[(0) as usize].clone(); p = new_val;",
 		"let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&\"x\".to_string()))",
@@ -115,7 +115,7 @@ func main() {
 		"Tables(Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(None)); (2) as usize]))))",
 		"{ let new_val = m.clone(); (*rows.borrow_mut().as_mut().unwrap())[(0) as usize].m = new_val; }",
 		"let (mut p, mut n) = ((*s.borrow().as_ref().unwrap())[(0) as usize].clone(), ",
-		"-> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {\n    ((*s.borrow().as_ref().unwrap())[(0) as usize].clone())\n}",
+		"-> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {\n    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));\n    return ((*s.borrow().as_ref().unwrap())[(0) as usize].clone());\n}",
 		`.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))`,
 		".as_ref().map(|__v| __v.to_vec()).unwrap_or_default()",
 	} {

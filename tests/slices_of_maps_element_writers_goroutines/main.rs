@@ -1606,7 +1606,8 @@ pub fn mark_counts(m: Arc<GoCell<Option<Counts>>>) {
 }
 
 pub fn first_counts(s: Arc<GoCell<Option<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>>>>) -> Arc<GoCell<Option<Counts>>> {
-    Arc::new(GoCell::new(Some(Counts({ let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }))))
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    return Arc::new(GoCell::new(Some(Counts({ let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }))));
 }
 
 pub fn make_map() -> Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>> {
@@ -1614,6 +1615,7 @@ pub fn make_map() -> Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>
 }
 
 pub fn take(ms: Arc<GoCell<Option<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>>>>) -> i64 {
+    let mut ms = Arc::new(GoCell::new((*ms.lock().unwrap()).clone()));
     let mut n = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = ms.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for m in __range_values.iter() {
         { let __map_key = "seen".to_string(); let __map_value = Arc::new(GoCell::new(Some(1))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };

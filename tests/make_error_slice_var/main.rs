@@ -738,6 +738,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn collect(names: Rc<RefCell<Option<Vec<String>>>>) -> Rc<RefCell<Option<Vec<Rc<RefCell<Option<Rc<dyn StdError>>>>>>>> {
+    let mut names = Rc::new(RefCell::new((*names.borrow()).clone()));
     let mut n = Rc::new(RefCell::new(Some(({ let __len = (*names.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));let mut errs: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Rc<dyn StdError>>>>>>>> = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(None::<Rc<dyn StdError>>)); ((*n.borrow().as_ref().unwrap())) as usize])));
     { let __range_holder = names.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, name) in __range_values.iter().enumerate() {
         let errs_closure_clone = errs.clone(); let i_closure_clone = i.clone(); let name_closure_clone = name.clone(); { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || {

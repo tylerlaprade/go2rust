@@ -1572,6 +1572,7 @@ pub mod os {
 
 
 pub fn output(env: Arc<GoCell<Option<Vec<String>>>>, script: Arc<GoCell<Option<String>>>) {
+    let mut env = Arc::new(GoCell::new((*env.lock().unwrap()).clone()));
     let mut cmd = exec::command("/bin/sh".to_string(), ("-c".to_string(), script.clone()));
     { let new_val = env.clone(); (*cmd.lock().unwrap().as_mut().unwrap()).env = new_val; };
     let (mut out, mut err) = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.output(); __result };
