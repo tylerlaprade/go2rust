@@ -426,7 +426,16 @@ print_pressure_report() {
     fi
     echo
     echo "Filesystem:"
-    df -h "$repo_root" /private/tmp "${TMPDIR:-/tmp}" 2>/dev/null | awk 'NR == 1 || !seen[$1, $9]++'
+    # /private/tmp exists only on macOS, and df fails on a missing path,
+    # which pipefail would turn into the script's exit.
+    local -a df_paths=()
+    local df_path
+    for df_path in "$repo_root" /private/tmp "${TMPDIR:-/tmp}"; do
+        if [[ -e "$df_path" ]]; then
+            df_paths+=("$df_path")
+        fi
+    done
+    df -h "${df_paths[@]}" 2>/dev/null | awk 'NR == 1 || !seen[$1, $9]++'
 
     local vm_stat_snapshot
     vm_stat_snapshot=$(vm_stat 2>/dev/null || true)
