@@ -4568,6 +4568,10 @@ run_xfail_test() {
     run_test "tests/package_global_channel_make"
 }
 
+@test "package_global_comma_ok_initializers" {
+    run_test "tests/package_global_comma_ok_initializers"
+}
+
 @test "package_global_error" {
     run_test "tests/package_global_error"
 }

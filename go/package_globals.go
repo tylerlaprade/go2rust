@@ -1273,6 +1273,9 @@ func initializerHasPackageGlobal(init *types.Initializer, globalByName map[strin
 }
 
 func writePackageGlobalMultiValueInit(out *strings.Builder, init *types.Initializer, globalByName map[string]packageGlobal) {
+	if writePackageGlobalCommaOkInit(out, init) {
+		return
+	}
 	out.WriteString("    let (")
 	tempNames := make([]string, len(init.Lhs))
 	for i, lhs := range init.Lhs {
@@ -1303,6 +1306,41 @@ func writePackageGlobalMultiValueInit(out *strings.Builder, init *types.Initiali
 		bareScalar := callExpr != nil && callResultIsBareScalar(callExpr, i)
 		writePackageGlobalInitTempAssignment(out, global, tempNames[i], bareScalar)
 	}
+}
+
+// writePackageGlobalCommaOkInit writes var v, ok = m[k], x.(T) or <-c at
+// package level as the assignment v, ok = m[k] is written in a function:
+// the expression has two values only in that form.
+func writePackageGlobalCommaOkInit(out *strings.Builder, init *types.Initializer) bool {
+	if len(init.Lhs) != 2 {
+		return false
+	}
+	switch rhs := unwrapParens(init.Rhs).(type) {
+	case *ast.IndexExpr, *ast.TypeAssertExpr:
+	case *ast.UnaryExpr:
+		if rhs.Op != token.ARROW {
+			return false
+		}
+	default:
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	lhs := make([]ast.Expr, len(init.Lhs))
+	for i, v := range init.Lhs {
+		ident := &ast.Ident{Name: v.Name(), NamePos: v.Pos()}
+		if v.Name() != "_" {
+			typeInfo.info.Uses[ident] = v
+		}
+		lhs[i] = ident
+	}
+	assign := &ast.AssignStmt{Lhs: lhs, TokPos: init.Rhs.Pos(), Tok: token.ASSIGN, Rhs: []ast.Expr{init.Rhs}}
+	out.WriteString("    ")
+	TranspileStatement(out, assign, nil, nil, nil, nil, "    ")
+	out.WriteString("\n")
+	return true
 }
 
 func writePackageGlobalInitTempAssignment(out *strings.Builder, global packageGlobal, tempName string, tempBareScalar bool) {
