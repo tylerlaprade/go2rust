@@ -1255,7 +1255,7 @@ pub(crate) static sem: std::sync::LazyLock<std::sync::Arc<GoCell<Option<GoChanne
 
 fn __go_init_globals() {
     *sem.lock().unwrap() = Some(Default::default());
-    *sem.lock().unwrap() = Some(GoChannel::<token>::new_buffered((size()) as usize));
+    *sem.lock().unwrap() = Some(GoChannel::<token>::new_buffered({ let __cap = ((size()) as usize) as isize; if __cap < 0 || (__cap as u128) * (std::mem::size_of::<token>().max(1) as u128) > (1u128 << 48) { panic!("makechan: size out of range") } __cap as usize }));
 }
 
 

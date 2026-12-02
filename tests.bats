@@ -3524,6 +3524,10 @@ run_xfail_test() {
     run_test "tests/make_capacity_wrapped_call"
 }
 
+@test "make_channel_capacity_out_of_range" {
+    run_test "tests/make_channel_capacity_out_of_range"
+}
+
 @test "make_default_slice_type_annotation" {
     run_test "tests/make_default_slice_type_annotation"
 }

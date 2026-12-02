@@ -7992,7 +7992,7 @@ func transpileMake(out *strings.Builder, call *ast.CallExpr) {
 				out.WriteString("GoChannel::<")
 				out.WriteString(elemType)
 				out.WriteString(">::new_buffered(")
-				writeChannelCapacityAsUsize(out, call.Args[1])
+				writeChannelCapacityAsUsize(out, call.Args[1], elemType)
 				out.WriteString(")")
 			} else {
 				// Unbuffered: make(chan T)
@@ -8199,7 +8199,7 @@ func writeMakeNamedType(out *strings.Builder, call *ast.CallExpr) bool {
 		out.WriteString(elemType)
 		if len(call.Args) > 1 {
 			out.WriteString(">::new_buffered(")
-			writeChannelCapacityAsUsize(out, call.Args[1])
+			writeChannelCapacityAsUsize(out, call.Args[1], elemType)
 			out.WriteString(")")
 		} else {
 			out.WriteString(">::new()")
@@ -8261,13 +8261,27 @@ func writeSliceMakeBody(out *strings.Builder, args []ast.Expr, elementType strin
 	out.WriteString("]")
 }
 
-func writeChannelCapacityAsUsize(out *strings.Builder, expr ast.Expr) {
+// writeChannelCapacityAsUsize writes the capacity of make(chan T, n) for a
+// channel of elemType values. A capacity that is negative, or that is too
+// large for the channel's buffer to be allocated, panics as Go's makechan
+// does; a constant one Go has checked already.
+func writeChannelCapacityAsUsize(out *strings.Builder, expr ast.Expr, elemType string) {
 	if lit, ok := expr.(*ast.BasicLit); ok && lit.Kind == token.INT {
 		out.WriteString(RustIntegerLiteral(lit.Value))
 		out.WriteString(" as usize")
 		return
 	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if tv, ok := typeInfo.info.Types[expr]; ok && tv.Value != nil {
+			writeExpressionAsUsize(out, expr)
+			return
+		}
+	}
+	out.WriteString("{ let __cap = (")
 	writeExpressionAsUsize(out, expr)
+	out.WriteString(") as isize; if __cap < 0 || (__cap as u128) * (std::mem::size_of::<")
+	out.WriteString(elemType)
+	out.WriteString(">().max(1) as u128) > (1u128 << 48) { panic!(\"makechan: size out of range\") } __cap as usize }")
 }
 
 func transpileCap(out *strings.Builder, call *ast.CallExpr) {

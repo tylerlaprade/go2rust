@@ -1,0 +1,4 @@
+true makechan: size out of range
+true makechan: size out of range
+true makechan: size out of range
+1 3

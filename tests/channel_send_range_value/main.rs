@@ -1235,7 +1235,7 @@ impl<T> Iterator for GoChannel<T> {
 fn main() {
     go_install_panic_exit();
     let mut values = Arc::new(GoCell::new(Some(vec!["alpha".to_string(), "beta".to_string()])));
-    let mut ch = GoChannel::<String>::new_buffered((({ let __len = (*values.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize);
+    let mut ch = GoChannel::<String>::new_buffered({ let __cap = ((({ let __len = (*values.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize) as isize; if __cap < 0 || (__cap as u128) * (std::mem::size_of::<String>().max(1) as u128) > (1u128 << 48) { panic!("makechan: size out of range") } __cap as usize });
     { let __range_holder = values.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for value in __range_values.iter() {
         { let __send_chan = &ch; let __send_value = (*value).clone(); __send_chan.send(__send_value); }
     } }

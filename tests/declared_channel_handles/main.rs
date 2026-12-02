@@ -1503,7 +1503,7 @@ pub fn declared() {
         // The initializer reads the c it shadows.
     let mut c = Arc::new(GoCell::new(Some(2i64)));
     {
-        let mut c = GoChannel::<i64>::new_buffered(({ let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize);
+        let mut c = GoChannel::<i64>::new_buffered({ let __cap = (({ let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize) as isize; if __cap < 0 || (__cap as u128) * (std::mem::size_of::<i64>().max(1) as u128) > (1u128 << 48) { panic!("makechan: size out of range") } __cap as usize });
         println!("{}", format!("{}", c.capacity()));
     }
     let mut chans = GoChannel::<GoChannel<i64>>::new_buffered(1 as usize);

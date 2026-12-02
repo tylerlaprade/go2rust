@@ -99,7 +99,8 @@ func main() {
 	fmt.Println(c)
 }
 `)
-	if !strings.Contains(rust, "new_buffered(((*c.borrow().as_ref().unwrap())) as usize)") {
+	// The capacity is checked, as makechan checks it.
+	if !strings.Contains(rust, "new_buffered({ let __cap = (((*c.borrow().as_ref().unwrap())) as usize) as isize;") {
 		t.Fatalf("the capacity should read the outer c's cell:\n%s", rust)
 	}
 }
