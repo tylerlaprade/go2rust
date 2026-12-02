@@ -186,8 +186,23 @@ strip_go_panic_trace() {
 #   raw_cwd_hex = "HEX"              a private working directory "cwd-<bytes>"
 #   raw_cwd_entry_hex = "HEX"        an empty file of that name inside it
 #   raw_cwd_symlink_hex = "HEX=HEX"  a relative symlink inside it, link=target
+#   non_utf8_file_names = "true"     the programs make file names that are not
+#                                    valid UTF-8
 # The raw_* keys let OS-boundary fixtures hand both programs the same bytes
 # that are not valid UTF-8.
+
+# A runner exits with this status when the fixture cannot run on this machine
+# at all; its last phase says why.
+export GO2RUST_TEST_SKIP_STATUS=3
+
+# skip_fixture PHASE_FILE DETAIL_FILE reports the test as skipped, giving the
+# runner's last phase as the reason.
+skip_fixture() {
+    local reason
+    reason=$(cat "$1")
+    rm -f "$1" "$2"
+    skip "$reason"
+}
 
 # decode_fixture_hex VAR HEX [path-segment] stores the bytes HEX spells in VAR.
 # It fails on anything but whole hex bytes and on NUL, which no argument,
@@ -217,6 +232,19 @@ prepare_fixture_process() {
     local test_dir=$1
     local tmp_root=$2
     local spec name target value
+
+    # Some filesystems refuse names that are not valid UTF-8 (macOS's APFS
+    # does), and there such a fixture's programs cannot run.
+    local non_utf8_file_names
+    non_utf8_file_names=$(fixture_config_value "$test_dir" "non_utf8_file_names")
+    if [[ "$non_utf8_file_names" = "true" ]]; then
+        local probe_error
+        if ! probe_error=$(mkdir -- "$tmp_root/probe-"$'\xfa' 2>&1); then
+            note_fixture_phase "this filesystem refuses file names that are not valid UTF-8 (${probe_error##*: })"
+            exit "$GO2RUST_TEST_SKIP_STATUS"
+        fi
+        rmdir -- "$tmp_root/probe-"$'\xfa'
+    fi
 
     # LookPath order fixtures need the Go and Rust programs to observe the
     # same controlled PATH prefix. The first command is executable in both
@@ -594,6 +622,9 @@ run_test() {
     else
         exit_code=$?
     fi
+    if [[ "$exit_code" -eq "$GO2RUST_TEST_SKIP_STATUS" ]]; then
+        skip_fixture "$phase_file" "$phase_detail_file"
+    fi
     if [[ "$exit_code" -ne 0 ]]; then
         if [[ "$exit_code" -eq 124 ]]; then
             report_fixture_timeout "$timeout" "$phase_file" "$phase_detail_file"
@@ -638,6 +669,9 @@ run_xfail_test() {
         exit_code=0
     else
         exit_code=$?
+    fi
+    if [[ "$exit_code" -eq "$GO2RUST_TEST_SKIP_STATUS" ]]; then
+        skip_fixture "$phase_file" "$phase_detail_file"
     fi
     if [[ "$exit_code" -ne 0 ]]; then
         if [[ "$exit_code" -eq 124 ]]; then

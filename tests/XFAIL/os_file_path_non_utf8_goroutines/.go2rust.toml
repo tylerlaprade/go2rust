@@ -1,1 +1,2 @@
 raw_cwd_hex = "42"
+non_utf8_file_names = "true"

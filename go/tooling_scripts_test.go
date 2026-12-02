@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -1027,7 +1028,42 @@ source <(awk '/^# BEGIN GENERATED TESTS/ { exit } { print }' ../tests.bats)
 	return string(out), err
 }
 
+// refusedNonUTF8FileName is the error the temp folder gives for a file name
+// that is not valid UTF-8, or nil where such names are accepted.
+func refusedNonUTF8FileName(t *testing.T) error {
+	t.Helper()
+	return os.Mkdir(filepath.Join(t.TempDir(), "\xfa"), 0o755)
+}
+
+func TestFixtureProcessSkipsWhereNonUTF8FileNamesAreRefused(t *testing.T) {
+	refused := refusedNonUTF8FileName(t)
+	script := `export GO2RUST_TEST_PHASE_FILE="$1/phase"
+if (prepare_fixture_process "$1" "$2"); then
+    echo prepared
+elif [[ $? -eq $GO2RUST_TEST_SKIP_STATUS ]]; then
+    echo "skipped: $(cat "$GO2RUST_TEST_PHASE_FILE")"
+fi
+ls -A "$2"
+`
+	out, err := runFixtureProcessScript(t, `non_utf8_file_names = "true"`, script)
+	if err != nil {
+		t.Fatalf("fixture process script failed: %v\n%s", err, out)
+	}
+	if refused == nil {
+		if out != "prepared\n" {
+			t.Fatalf("where non-UTF-8 names are accepted, prepare_fixture_process should go on and leave no probe behind; output = %q", out)
+		}
+		return
+	}
+	if !strings.HasPrefix(out, "skipped: this filesystem refuses file names that are not valid UTF-8 (") {
+		t.Fatalf("where non-UTF-8 names are refused (%v), prepare_fixture_process should end with the skip status and say why; output = %q", refused, out)
+	}
+}
+
 func TestFixtureProcessGivesProgramsRawBytes(t *testing.T) {
+	if err := refusedNonUTF8FileName(t); err != nil {
+		t.Skipf("this filesystem refuses file names that are not valid UTF-8: %v", err)
+	}
 	config := `raw_env_hex = "GO2RUST_BAD=fa41"
 raw_argv_hex = "fb42"
 raw_cwd_hex = "fc43"

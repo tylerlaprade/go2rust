@@ -131,3 +131,11 @@ raw_cwd_symlink_hex = "fe4c=fa54"  # a symlink in that directory, link=target
 ```
 
 NUL is rejected everywhere, and `/` in a name. Passing and XFAIL fixtures run the same way: the helpers that set up the process live in `tests.bats`, and `tests/support/run_fixture.sh` and `tests/support/run_xfail_fixture.sh` both use them.
+
+Some filesystems refuse file names that are not valid UTF-8; macOS's APFS is one. A fixture whose programs make such names, whether through `raw_cwd_hex` and its siblings or in their own code, says so:
+
+```toml
+non_utf8_file_names = "true"
+```
+
+Before running such a fixture, the harness tries once to create a directory with a non-UTF-8 name in the fixture's temp folder. Where the filesystem refuses it, Bats reports the fixture as skipped, with the filesystem's error as the reason, and `./test.sh` counts it under Skipped, apart from passing and XFAIL fixtures. Where the name is accepted, as on CI's Linux runners, the fixture runs in full.
