@@ -1,0 +1,11 @@
+[package]
+name = "blank_package_variable_initializers"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "blank_package_variable_initializers"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

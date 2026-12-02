@@ -785,12 +785,20 @@ func registerAnonymousStructsInFieldList(fields *ast.FieldList) {
 	}
 }
 
+// hasNamedPackageGlobals reports whether the package has a package-level
+// variable to declare, or a blank one, var _ = f(), whose initializer calls
+// something.
 func hasNamedPackageGlobals(globalVars []*ast.GenDecl) bool {
 	for _, genDecl := range globalVars {
 		for _, spec := range genDecl.Specs {
 			valueSpec, ok := spec.(*ast.ValueSpec)
 			if !ok {
 				continue
+			}
+			for _, value := range valueSpec.Values {
+				if expressionCallsOrReceives(value) {
+					return true
+				}
 			}
 			for _, name := range valueSpec.Names {
 				if name.Name != "_" {
@@ -805,6 +813,10 @@ func hasNamedPackageGlobals(globalVars []*ast.GenDecl) bool {
 func TranspilePackageGlobals(out *strings.Builder, globalVars []*ast.GenDecl) {
 	globals := collectPackageGlobals(globalVars)
 	if len(globals) == 0 {
+		if hasNamedPackageGlobals(globalVars) {
+			// Only blank variables, whose initializers still run.
+			transpilePackageGlobalInit(out, globals)
+		}
 		return
 	}
 	if NeedsConcurrentWrapper() && packageGlobalsHaveMapHandle(globals) {
@@ -1108,7 +1120,7 @@ func transpilePackageGlobalInit(out *strings.Builder, globals []packageGlobal) {
 		globalByName[global.name] = global
 	}
 	for i, init := range typeInfo.info.InitOrder {
-		if !initializerHasPackageGlobal(init, globalByName) {
+		if !initializerHasPackageGlobal(init, globalByName) && !blankInitializerRuns(init) {
 			continue
 		}
 		if useHelpers {
@@ -1126,6 +1138,13 @@ func transpilePackageGlobalInit(out *strings.Builder, globals []packageGlobal) {
 }
 
 func writePackageGlobalInitializer(out *strings.Builder, init *types.Initializer, globalByName map[string]packageGlobal) {
+	if blankInitializerRuns(init) {
+		// var _ = f() runs f in its turn, for what it does.
+		out.WriteString("    let _ = ")
+		TranspileExpression(out, init.Rhs)
+		out.WriteString(";\n")
+		return
+	}
 	if len(init.Lhs) == 1 {
 		writePackageGlobalSingleInit(out, globalByName[bindingName(init.Lhs[0])], init.Rhs)
 	} else {
@@ -1194,7 +1213,7 @@ func writePackageGlobalZeroAssignments(out *strings.Builder, globals []packageGl
 
 func transpilePackageGlobalOrderHelpers(out *strings.Builder, globalByName map[string]packageGlobal, initOrder []*types.Initializer) {
 	for i, init := range initOrder {
-		if !initializerHasPackageGlobal(init, globalByName) {
+		if !initializerHasPackageGlobal(init, globalByName) && !blankInitializerRuns(init) {
 			continue
 		}
 		out.WriteString("\n\npub(crate) fn __go_init_order_")
@@ -1261,6 +1280,22 @@ func writePackageInitOnceStart(out *strings.Builder) {
 
 func writePackageInitOnceEnd(out *strings.Builder) {
 	out.WriteString("    });\n")
+}
+
+// blankInitializerRuns reports whether init sets only blank variables, as
+// var _ = f() does, and calls or receives something: it runs only for what
+// its expression does. var _ I = (*T)(nil), a compile-time check, does
+// nothing.
+func blankInitializerRuns(init *types.Initializer) bool {
+	if len(init.Lhs) == 0 {
+		return false
+	}
+	for _, lhs := range init.Lhs {
+		if lhs.Name() != "_" {
+			return false
+		}
+	}
+	return expressionCallsOrReceives(init.Rhs)
 }
 
 func initializerHasPackageGlobal(init *types.Initializer, globalByName map[string]packageGlobal) bool {

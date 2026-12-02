@@ -1,0 +1,5 @@
+0 total=10
+1 blank before its dependency=10
+2 blank pair
+3 blank after=11
+total: 10
