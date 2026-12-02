@@ -3832,6 +3832,10 @@ run_xfail_test() {
     run_test "tests/method_call_arguments_change_receiver_goroutines"
 }
 
+@test "method_call_on_received_interface" {
+    run_test "tests/method_call_on_received_interface"
+}
+
 @test "method_call_struct_field_pointer" {
     run_test "tests/method_call_struct_field_pointer"
 }

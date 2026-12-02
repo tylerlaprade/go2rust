@@ -1723,6 +1723,12 @@ func methodReceiverExpressionNeedsUnwrap(expr ast.Expr) bool {
 		}
 		return typeInfo.IsPointer(e)
 	case *ast.UnaryExpr:
+		if e.Op == token.ARROW && typeInfo != nil {
+			// A value received as an interface comes in a cell of its
+			// own, like an element read from a slice.
+			_, ok := transpiledNamedInterfaceTypeNameFromTypes(typeInfo.GetType(e))
+			return ok
+		}
 		return e.Op == token.AND && typeInfo != nil && typeInfo.IsPointer(e)
 	case *ast.ParenExpr:
 		return methodReceiverExpressionNeedsUnwrap(e.X)
