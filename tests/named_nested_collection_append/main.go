@@ -58,6 +58,18 @@ func main() {
 	src[0] = 10
 	h.row[0] = 20
 	fmt.Println(t1, len(t1))
+	// A row appended by append(u[0], ...), a parenthesized range variable,
+	// a nil row, which stays nil, and a nil table with nothing added to it,
+	// which stays nil.
+	t2 := table{}
+	t2 = append(t2, append(u[0], 2))
+	for _, x := range u {
+		t2 = append(t2, (x))
+	}
+	t2 = append(t2, nil)
+	var t3 table
+	t3 = append(t3, table{}...)
+	fmt.Println(t2, len(t2), t2[2] == nil, t3 == nil)
 
 	t := table{{1}, nil}
 	t[1] = append(t[1], 2, 3)

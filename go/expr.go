@@ -22814,7 +22814,8 @@ func writeRuneSliceIteratorToString(out *strings.Builder) {
 
 func writeSliceCloneOrEmpty(out *strings.Builder, arg ast.Expr) {
 	if ident, ok := arg.(*ast.Ident); ok && ident.Name == "nil" {
-		out.WriteString("Vec::new()")
+		// The nil slice, not an empty one: s[i] == nil holds for it.
+		out.WriteString(bareSliceZeroValue())
 		return
 	}
 	if ident, ok := arg.(*ast.Ident); ok {

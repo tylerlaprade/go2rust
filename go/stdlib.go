@@ -7562,8 +7562,8 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 		if _, isSlice := types.Unalias(sliceType.Elem()).(*types.Slice); isSlice {
 			switch inner := unwrapParens(expr).(type) {
 			case *ast.CompositeLit:
-				if !writeBareSliceCompositeLiteral(out, expr, sliceType.Elem()) {
-					writeSliceCloneOrEmpty(out, expr)
+				if !writeBareSliceCompositeLiteral(out, inner, sliceType.Elem()) {
+					writeSliceCloneOrEmpty(out, inner)
 				}
 				return
 			case *ast.Ident:
@@ -7584,7 +7584,7 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 	writeNamedSliceInnerHandleClone(out, call.Args[0])
 	out.WriteString("; let __base_guard = __base")
 	WriteBorrowMethod(out, false)
-	out.WriteString("; let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); ")
+	out.WriteString("; let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); ")
 	if call.Ellipsis.IsValid() {
 		if isNamedSliceExpression(call.Args[1]) {
 			out.WriteString("let __src = ")
@@ -7619,13 +7619,16 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 		}
 		out.WriteString("]); ")
 	}
+	// Appending nothing to a nil slice gives the nil slice back.
 	WriteWrapperPrefix(out)
 	out.WriteString(goTypesNamedTypeToRust(named))
-	out.WriteString("(")
+	out.WriteString("(if __base_nil && __values.is_empty() { ")
+	WriteWrappedNone(out)
+	out.WriteString(" } else { ")
 	WriteWrapperPrefix(out)
 	out.WriteString("__values")
 	WriteWrapperSuffix(out)
-	out.WriteString(")")
+	out.WriteString(" })")
 	WriteWrapperSuffix(out)
 	out.WriteString(" }")
 	return true

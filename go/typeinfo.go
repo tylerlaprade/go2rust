@@ -557,6 +557,12 @@ func (ti *TypeInfo) ReturnsWrappedValue(expr ast.Expr) bool {
 		if callReturnsBareScalar(e) {
 			return false
 		}
+		// append(s[i], ...) on an element of a slice or array of slices is
+		// the element's new header, held bare, as isExpressionResultBare
+		// says.
+		if appendCallReturnsBareIndexedSlice(e) {
+			return false
+		}
 		// Both function calls and type conversions return wrapped values
 		// (TranspileTypeConversion wraps its output with WriteWrapperPrefix/Suffix)
 		return true
