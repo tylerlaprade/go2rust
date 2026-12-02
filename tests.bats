@@ -515,6 +515,18 @@ run_transpile_and_compare() {
     else
         cargo_build_exit_code=$?
     fi
+    # Offline mode only says a registry index exists, not that it holds every
+    # crate the generated code needs. When Cargo names --offline as the reason
+    # it failed, the build fetches them once; later builds find them cached.
+    if [[ "$cargo_build_exit_code" -ne 0 && ${#cargo_offline_args[@]} -gt 0 ]] && grep -q -- "--offline" "$cargo_output_file"; then
+        cargo_offline_args=()
+        : > "$cargo_output_file"
+        if (cd "$test_dir" && CARGO_TARGET_DIR="$cargo_target_dir" RUSTFLAGS="-A warnings -C opt-level=0 -C debuginfo=0" cargo build >"$cargo_output_file" 2>&1); then
+            cargo_build_exit_code=0
+        else
+            cargo_build_exit_code=$?
+        fi
+    fi
 
     if [[ "$cargo_build_exit_code" -ne 0 ]]; then
         if [[ "$remove_cargo_target" = true ]]; then

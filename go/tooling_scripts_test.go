@@ -651,6 +651,18 @@ func TestBatsMarksPerTestTempRootOwner(t *testing.T) {
 	}
 }
 
+func TestBatsRetriesCargoBuildOnlineWhenOfflineCacheLacksCrates(t *testing.T) {
+	script := readBatsWithFixtureRunners(t)
+	for _, want := range []string{
+		`if [[ "$cargo_build_exit_code" -ne 0 && ${#cargo_offline_args[@]} -gt 0 ]] && grep -q -- "--offline" "$cargo_output_file"; then`,
+		`cargo_offline_args=()`,
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("tests.bats should rebuild without --offline when Cargo blames offline mode; missing %q", want)
+		}
+	}
+}
+
 func TestBatsTranspileOnlySkipsCargoWithoutXfailPromotion(t *testing.T) {
 	data, err := os.ReadFile("../tests.bats")
 	if err != nil {
