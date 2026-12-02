@@ -1064,6 +1064,14 @@ run_xfail_test() {
     run_test "tests/append_string_to_bytes"
 }
 
+@test "append_with_no_values" {
+    run_test "tests/append_with_no_values"
+}
+
+@test "append_with_no_values_goroutines" {
+    run_test "tests/append_with_no_values_goroutines"
+}
+
 @test "arguments_are_copies" {
     run_test "tests/arguments_are_copies"
 }

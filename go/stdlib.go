@@ -7120,6 +7120,24 @@ func writeAppendElementsVec(out *strings.Builder, args []ast.Expr, writeAppendEl
 }
 
 func transpileAppend(out *strings.Builder, call *ast.CallExpr) {
+	// append(s) appends nothing: it is s, a new header that shares s's
+	// array, in a cell of its own as any append's result is.
+	if len(call.Args) == 1 && !call.Ellipsis.IsValid() {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && isDefinedCollectionType(typeInfo.GetType(call.Args[0])) {
+			// A defined slice type's value is its own newtype: a copy of
+			// the variable's, or the literal itself.
+			WriteWrapperPrefix(out)
+			if !writeDefinedCollectionOwnedValue(out, call.Args[0]) {
+				TranspileExpression(out, call.Args[0])
+			}
+			WriteWrapperSuffix(out)
+			return
+		}
+		if !writeGoSliceFreshCellFromVariable(out, call.Args[0]) {
+			TranspileExpression(out, call.Args[0])
+		}
+		return
+	}
 	if len(call.Args) >= 2 {
 		if transpileNamedSliceAppend(out, call) {
 			return

@@ -1,0 +1,11 @@
+[package]
+name = "append_with_no_values"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "append_with_no_values"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
