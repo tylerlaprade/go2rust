@@ -5668,6 +5668,10 @@ run_xfail_test() {
     run_test "tests/rune_escape_literals"
 }
 
+@test "rune_literal_escapes" {
+    run_test "tests/rune_literal_escapes"
+}
+
 @test "rune_literals_in_byte_fields" {
     run_test "tests/rune_literals_in_byte_fields"
 }

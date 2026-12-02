@@ -818,15 +818,12 @@ func RustCharLiteral(goLiteral string) string {
 	if len(goLiteral) < 2 || goLiteral[0] != '\'' {
 		return goLiteral
 	}
-	unquoted, err := strconv.Unquote(goLiteral)
-	if err != nil {
+	// UnquoteChar, not Unquote: '\xca' is the rune U+00CA, where Unquote
+	// gives the one byte 0xca, which is no UTF-8 text.
+	r, _, tail, err := strconv.UnquoteChar(goLiteral[1:len(goLiteral)-1], '\'')
+	if err != nil || tail != "" || goLiteral[len(goLiteral)-1] != '\'' {
 		return goLiteral
 	}
-	runes := []rune(unquoted)
-	if len(runes) != 1 {
-		return goLiteral
-	}
-	r := runes[0]
 	var out strings.Builder
 	out.WriteByte('\'')
 	switch r {
