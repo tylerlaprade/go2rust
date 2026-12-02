@@ -222,7 +222,9 @@ prepare_fixture_process() {
     # same controlled PATH prefix. The first command is executable in both
     # directories; the fallback command is non-executable in the first and
     # executable in the second.
-    if [[ "$(fixture_config_value "$test_dir" "controlled_path_lookup")" = "true" ]]; then
+    local controlled_path_lookup
+    controlled_path_lookup=$(fixture_config_value "$test_dir" "controlled_path_lookup")
+    if [[ "$controlled_path_lookup" = "true" ]]; then
         local first_path_dir="$tmp_root/path-first"
         local second_path_dir="$tmp_root/path-second"
         mkdir -p "$first_path_dir" "$second_path_dir"
