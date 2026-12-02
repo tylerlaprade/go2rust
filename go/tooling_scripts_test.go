@@ -640,7 +640,7 @@ func TestTestScriptBuildsDefaultBinaryInTemp(t *testing.T) {
 func TestBatsMarksPerTestTempRootOwner(t *testing.T) {
 	script := readBatsWithFixtureRunners(t)
 	for _, want := range []string{
-		`test_tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/go2rust-test.XXXXXX")`,
+		`test_tmp_root=$(mktemp -d "${tmp_parent%/}/go2rust-test.XXXXXX")`,
 		`echo "$$" > "$test_tmp_root/go2rust-test.pid"`,
 		`echo "$$" > "$cargo_target_dir/go2rust-test.pid"`,
 	} {

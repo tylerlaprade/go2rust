@@ -6,7 +6,10 @@ phase_detail_file="$3"
 export GO2RUST_TEST_PHASE_FILE="$phase_file"
 export GO2RUST_TEST_PHASE_DETAIL_FILE="$phase_detail_file"
 note_fixture_phase "allocating temp workspace"
-test_tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/go2rust-test.XXXXXX")
+# macOS sets TMPDIR with a trailing slash, and the doubled slash it would leave
+# in PATH entries made from this folder differs from the clean paths Go returns.
+tmp_parent=${TMPDIR:-/tmp}
+test_tmp_root=$(mktemp -d "${tmp_parent%/}/go2rust-test.XXXXXX")
 echo "$$" > "$test_tmp_root/go2rust-test.pid"
 trap 'rm -rf "$test_tmp_root"' EXIT
 export GO2RUST_TEST_TMP="$test_tmp_root"
