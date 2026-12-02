@@ -993,7 +993,7 @@ fn main() {
     print!("rune count: {}\n", ({ let __len = (*runes.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }));
 
         // Rune slice back to string
-    let mut backToString = Rc::new(RefCell::new(Some((*runes.borrow().as_ref().unwrap()).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>())));
+    let mut backToString = Rc::new(RefCell::new(Some({ let __rune_slice_holder = runes.clone(); let __rune_slice_guard = __rune_slice_holder.borrow(); match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>(), None => String::new() } })));
     print!("runes to string: {}\n", { let __v = (*backToString.borrow().as_ref().unwrap()).clone(); __v });
 
         // Boolean conversions (not direct, but showing concept)

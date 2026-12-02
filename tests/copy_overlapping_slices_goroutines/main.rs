@@ -1473,7 +1473,7 @@ fn main() {
         }
         Arc::new(GoCell::new(Some(_n as i64)))
     };
-    println!("{}", format!("{}", (*Arc::new(GoCell::new(Some((*r.lock().unwrap().as_ref().unwrap()).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>()))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*Arc::new(GoCell::new(Some({ let __rune_slice_holder = r.clone(); let __rune_slice_guard = __rune_slice_holder.lock().unwrap(); match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>(), None => String::new() } }))).lock().unwrap().as_ref().unwrap())));
     let mut done = GoChannel::<Vec<i64>>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {

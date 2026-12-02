@@ -1,0 +1,11 @@
+[package]
+name = "string_of_nil_and_defined_rune_slices"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "string_of_nil_and_defined_rune_slices"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

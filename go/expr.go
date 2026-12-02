@@ -21135,11 +21135,23 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 					WriteWrapperSuffix(out)
 					return
 				}
-				// Check if converting from []byte or []rune
+				// Check if converting from []byte or []rune, or a slice of
+				// a type defined on byte or rune.
 				if slice, ok := argType.Underlying().(*types.Slice); ok {
 					elemType := slice.Elem()
-					if basic, ok := elemType.(*types.Basic); ok {
-						if basic.Kind() == types.Byte || basic.Kind() == types.Uint8 {
+					if basic, ok := elemType.Underlying().(*types.Basic); ok {
+						if (basic.Kind() == types.Byte || basic.Kind() == types.Uint8) && sliceElemIsDefinedScalar(arg) {
+							WriteWrapperPrefix(out)
+							out.WriteString(stringFromUTF8Open())
+							out.WriteString("(")
+							writeUnwrappedSliceCloneOrEmpty(out, arg)
+							out.WriteString(").iter().map(|__b| ")
+							writeDefinedScalarElementValue(out, "__b")
+							out.WriteString(").collect::<std::vec::Vec<u8>>()")
+							out.WriteString(stringFromUTF8Close())
+							WriteWrapperSuffix(out)
+							return
+						} else if basic.Kind() == types.Byte || basic.Kind() == types.Uint8 {
 							// []byte to string
 							WriteWrapperPrefix(out)
 							out.WriteString(stringFromUTF8Open())
@@ -22847,48 +22859,63 @@ func writeUnwrappedSliceCloneOf(out *strings.Builder, arg ast.Expr, nilIsEmpty b
 }
 
 func writeRuneSliceStringValue(out *strings.Builder, arg ast.Expr) {
-	if isNamedSliceExpression(arg) {
-		// A defined []rune type holds the slice inside it.
-		out.WriteString("{ let __rune_slice_holder = ")
-		writeNamedSliceInnerHandleClone(out, arg)
-		out.WriteString("; let __rune_slice_guard = __rune_slice_holder")
-		WriteBorrowMethod(out, false)
-		// A nil slice converts to "".
-		out.WriteString("; match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes)")
-		writeRuneSliceIteratorToString(out)
-		out.WriteString(", None => String::new() } }")
-		return
-	}
+	definedElem := sliceElemIsDefinedScalar(arg)
 	if sliceConversionSourceIsBare(arg) {
 		out.WriteString("(")
 		TranspileExpression(out, arg)
 		out.WriteString(")")
-		writeRuneSliceIteratorToString(out)
+		writeRuneSliceIteratorToString(out, definedElem)
 		return
 	}
-	if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
-		out.WriteString("(*")
+	out.WriteString("{ let __rune_slice_holder = ")
+	if isNamedSliceExpression(arg) {
+		// A defined []rune type holds the slice inside it.
+		writeNamedSliceInnerHandleClone(out, arg)
+	} else if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
 		out.WriteString(RustIdentForUse(ident))
-		WriteBorrowMethod(out, false)
-		out.WriteString(".as_ref().unwrap())")
-		writeRuneSliceIteratorToString(out)
-		return
-	}
-	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.ReturnsWrappedValue(arg) {
-		out.WriteString("{ let __rune_slice_holder = ")
+		out.WriteString(".clone()")
+	} else if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.ReturnsWrappedValue(arg) {
 		TranspileExpressionContext(out, arg, LValue)
-		out.WriteString(".clone(); let __rune_slice_guard = __rune_slice_holder")
-		WriteBorrowMethod(out, false)
-		out.WriteString("; (*__rune_slice_guard.as_ref().unwrap())")
-		writeRuneSliceIteratorToString(out)
-		out.WriteString(" }")
-		return
+		out.WriteString(".clone()")
+	} else {
+		TranspileExpression(out, arg)
 	}
+	out.WriteString("; let __rune_slice_guard = __rune_slice_holder")
+	WriteBorrowMethod(out, false)
+	// A nil slice converts to "".
+	out.WriteString("; match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes)")
+	writeRuneSliceIteratorToString(out, definedElem)
+	out.WriteString(", None => String::new() } }")
+}
+
+// sliceElemIsDefinedScalar reports whether the elements of the slice arg
+// are of a defined type, as those of a []MyRune are, which holds its value
+// in a cell rather than bare.
+func sliceElemIsDefinedScalar(arg ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	argType := typeInfo.GetType(arg)
+	if argType == nil {
+		return false
+	}
+	slice, ok := argType.Underlying().(*types.Slice)
+	if !ok {
+		return false
+	}
+	_, ok = types.Unalias(slice.Elem()).(*types.Named)
+	return ok
+}
+
+// writeDefinedScalarElementValue writes the value an element of a defined
+// scalar type named name holds.
+func writeDefinedScalarElementValue(out *strings.Builder, name string) {
 	out.WriteString("(*")
-	TranspileExpression(out, arg)
+	out.WriteString(name)
+	out.WriteString(".0")
 	WriteBorrowMethod(out, false)
 	out.WriteString(".as_ref().unwrap())")
-	writeRuneSliceIteratorToString(out)
 }
 
 // sliceConversionSourceIsBare reports whether arg, the operand of
@@ -22906,7 +22933,13 @@ func sliceConversionSourceIsBare(arg ast.Expr) bool {
 	return anyBoxedCollectionExprIsBare(arg, argType.Underlying())
 }
 
-func writeRuneSliceIteratorToString(out *strings.Builder) {
+func writeRuneSliceIteratorToString(out *strings.Builder, definedElem bool) {
+	if definedElem {
+		out.WriteString(".iter().map(|__c| char::from_u32(")
+		writeDefinedScalarElementValue(out, "__c")
+		out.WriteString(" as u32).unwrap_or('\\u{FFFD}')).collect::<String>()")
+		return
+	}
 	out.WriteString(".iter().map(|&c| char::from_u32(c as u32).unwrap_or('\\u{FFFD}')).collect::<String>()")
 }
 
