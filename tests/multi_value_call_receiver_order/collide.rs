@@ -24,8 +24,8 @@ macro_rules! vec {
     ($($__x:expr),+ $(,)?) => (GoSlice::from(<[_]>::into_vec(std::boxed::Box::new([$($__x),+]))));
 }
 pub fn collide() {
-    let mut __go_mv_9_0 = Rc::new(RefCell::new(Some("user".to_string())));
+    let mut u__go_mv_9_0 = Rc::new(RefCell::new(Some("user".to_string())));
     let (mut __go_mv_1_0, mut __go_mv_1_1) = divmod(Rc::new(RefCell::new(Some(9))), Rc::new(RefCell::new(Some(4))));
     println!("{} {}", format!("{}", __go_mv_1_0), format!("{}", __go_mv_1_1));
-    println!("{}", format!("{}", { let __v = (*__go_mv_9_0.borrow().as_ref().unwrap()).clone(); __v }));
+    println!("{}", format!("{}", { let __v = (*u__go_mv_9_0.borrow().as_ref().unwrap()).clone(); __v }));
 }

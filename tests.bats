@@ -2964,6 +2964,10 @@ run_xfail_test() {
     run_test "tests/local_variable_copies_of_slices_maps_channels_goroutines"
 }
 
+@test "locals_spelled_like_functions" {
+    run_test "tests/locals_spelled_like_functions"
+}
+
 @test "logical_four_part_condition" {
     run_test "tests/logical_four_part_condition"
 }
@@ -6274,6 +6278,14 @@ run_xfail_test() {
 
 @test "variable_declarations" {
     run_test "tests/variable_declarations"
+}
+
+@test "variables_named_like_temporaries" {
+    run_test "tests/variables_named_like_temporaries"
+}
+
+@test "variables_named_like_temporaries_goroutines" {
+    run_test "tests/variables_named_like_temporaries_goroutines"
 }
 
 @test "variables_named_nil" {
