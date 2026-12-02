@@ -835,5 +835,5 @@ fn main() {
     { let new_val = Rc::new(move || -> i64 {
         7
     }) as Rc<dyn Fn() -> i64>; *f.borrow_mut() = Some(new_val); };
-    println!("{} {} {}", format!("{}", (*r.borrow().as_ref().unwrap()).run()), format!("{}", (*p.borrow().as_ref().unwrap()).run()), format!("{}", f.run()));
+    println!("{} {} {}", format!("{}", { let __recv = (*r.borrow().as_ref().unwrap()).clone(); let __result = __recv.run(); __result }), format!("{}", { let __recv = (*p.borrow().as_ref().unwrap()).clone(); let __result = __recv.run(); __result }), format!("{}", f.run()));
 }

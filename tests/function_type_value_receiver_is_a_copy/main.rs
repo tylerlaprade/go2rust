@@ -862,5 +862,5 @@ fn main() {
     let (mut r, mut reassign) = pick(Rc::new(RefCell::new({ let __func_value = (*f.borrow()).clone(); __func_value })));
     let mut reassign = Rc::new(RefCell::new(GoFuncValue::go_func_value(&reassign)));
     { let __f: Rc<dyn Fn() -> ()> = reassign.borrow().as_ref().unwrap().clone(); (__f)() };
-    println!("{}", format!("{}", (*r.borrow().as_ref().unwrap()).run()));
+    println!("{}", format!("{}", { let __recv = (*r.borrow().as_ref().unwrap()).clone(); let __result = __recv.run(); __result }));
 }
