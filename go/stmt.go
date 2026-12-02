@@ -16560,6 +16560,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 										} else {
 											writeMoveWrappedInnerAssignment(out, s.Lhs[0], s.Rhs[0])
 										}
+									} else if writeEmptyInterfaceAssignment(out, s.Lhs[0], s.Rhs[0]) {
+										// &x assigned to any boxes the pointer, as a declaration does.
 									} else {
 										// Special case: p = &x where p is a pointer
 										// We need to extract the value from x, not clone the whole Arc

@@ -1,0 +1,11 @@
+[package]
+name = "address_assigned_to_empty_interface"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "address_assigned_to_empty_interface"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -740,6 +740,10 @@ run_xfail_test() {
 
 
 # BEGIN GENERATED TESTS - DO NOT EDIT
+@test "address_assigned_to_empty_interface" {
+    run_test "tests/address_assigned_to_empty_interface"
+}
+
 @test "address_of_fields_and_elements" {
     run_test "tests/address_of_fields_and_elements"
 }
