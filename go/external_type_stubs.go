@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 )
 
 var externalTypeStubs = make(map[string]bool)
@@ -60,6 +59,9 @@ type externalPackageStub struct {
 }
 
 type externalPackageStubFunction struct {
+	// Package is the function's package as go/types loaded it, for the
+	// platform the program is translated for.
+	Package           *types.Package
 	ImportPath        string
 	ParamCount        int
 	ParamTypes        []string
@@ -680,7 +682,7 @@ func RegisterExternalPackageSelector(sel *ast.SelectorExpr) {
 		if !ok {
 			return
 		}
-		RegisterExternalPackageStubFunction(pkgName, obj.Pkg().Path(), ToSnakeCase(obj.Name()), sig)
+		RegisterExternalPackageStubFunction(pkgName, obj.Pkg(), ToSnakeCase(obj.Name()), sig)
 	case *types.Const:
 		RegisterExternalPackageStubConstantValue(pkgName, rustConstName(sel.Sel.Name), obj.Type(), obj.Val())
 	case *types.Var:
@@ -747,8 +749,8 @@ func RegisterExternalPackageFunctionFallback(sel *ast.SelectorExpr, argCount int
 	pkg.Functions[funcName] = fn
 }
 
-func RegisterExternalPackageStubFunction(pkgName string, importPath string, funcName string, sig *types.Signature) {
-	if pkgName == "" || funcName == "" || sig == nil {
+func RegisterExternalPackageStubFunction(pkgName string, goPackage *types.Package, funcName string, sig *types.Signature) {
+	if pkgName == "" || goPackage == nil || funcName == "" || sig == nil {
 		return
 	}
 	trackWrapperImports()
@@ -759,7 +761,8 @@ func RegisterExternalPackageStubFunction(pkgName string, importPath string, func
 		return
 	}
 	fn := externalPackageStubFunction{
-		ImportPath: importPath,
+		Package:    goPackage,
+		ImportPath: goPackage.Path(),
 		ParamCount: sig.Params().Len(),
 	}
 	typeParams := sig.TypeParams()
@@ -4442,9 +4445,44 @@ func writeOsCreateFunction(out *strings.Builder, fn externalPackageStubFunction)
 	out.WriteString("    }\n")
 }
 
+// osOpenFlags holds os's O_* flags as go/types gives them for the platform
+// the program is translated for.
+type osOpenFlags struct {
+	rdonly, wronly, rdwr, append, create, excl, sync, trunc int64
+}
+
+func osOpenFlagsOf(goPackage *types.Package) (osOpenFlags, bool) {
+	var flags osOpenFlags
+	if goPackage == nil {
+		return flags, false
+	}
+	for name, value := range map[string]*int64{
+		"O_RDONLY": &flags.rdonly,
+		"O_WRONLY": &flags.wronly,
+		"O_RDWR":   &flags.rdwr,
+		"O_APPEND": &flags.append,
+		"O_CREATE": &flags.create,
+		"O_EXCL":   &flags.excl,
+		"O_SYNC":   &flags.sync,
+		"O_TRUNC":  &flags.trunc,
+	} {
+		flag, ok := goPackage.Scope().Lookup(name).(*types.Const)
+		if !ok {
+			return flags, false
+		}
+		v, exact := constant.Int64Val(constant.ToInt(flag.Val()))
+		if !exact {
+			return flags, false
+		}
+		*value = v
+	}
+	return flags, true
+}
+
 // Part of the os-file-create shim (docs/bridge_debt.md). os.OpenFile opens the
-// file with std::fs::OpenOptions set from Go's flags, which the type checker
-// has folded to this platform's values, for the os.File stub.
+// file with std::fs::OpenOptions set from Go's flags, decoded with the values
+// go/types gives os's O_* constants for the platform the program is
+// translated for, for the os.File stub.
 func writeOsOpenFileFunction(out *strings.Builder, fn externalPackageStubFunction) {
 	intType := wrappedExternalStubType("i64")
 	intBorrow := ".borrow()"
@@ -4454,6 +4492,12 @@ func writeOsOpenFileFunction(out *strings.Builder, fn externalPackageStubFunctio
 	out.WriteString("    pub fn open_file<T0: GoStringArg, T1: 'static, T2: 'static>(_arg0: T0, _arg1: T1, _arg2: T2) -> ")
 	writeExternalStubReturnType(out, fn.ReturnTypes)
 	out.WriteString(" {\n")
+	flags, ok := osOpenFlagsOf(fn.Package)
+	if !ok {
+		out.WriteString("        panic!(\"os.OpenFile bridge: go/types gave no values for os's O_* flags; transpile os instead — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md\")\n")
+		out.WriteString("    }\n")
+		return
+	}
 	out.WriteString("        let path = _arg0.into_go_string();\n")
 	out.WriteString("        let flag: i64 = if let Some(v) = (&_arg1 as &dyn std::any::Any).downcast_ref::<i64>() {\n")
 	out.WriteString("            *v\n")
@@ -4464,23 +4508,23 @@ func writeOsOpenFileFunction(out *strings.Builder, fn externalPackageStubFunctio
 	out.WriteString("        } else {\n")
 	out.WriteString("            0\n")
 	out.WriteString("        };\n")
-	fmt.Fprintf(out, "        let access = flag & %d;\n", syscall.O_RDONLY|syscall.O_WRONLY|syscall.O_RDWR)
+	fmt.Fprintf(out, "        let access = flag & %d;\n", flags.rdonly|flags.wronly|flags.rdwr)
 	out.WriteString("        let mut options = std::fs::OpenOptions::new();\n")
-	fmt.Fprintf(out, "        options.read(access == %d || access == %d).write(access == %d || access == %d);\n", syscall.O_RDONLY, syscall.O_RDWR, syscall.O_WRONLY, syscall.O_RDWR)
-	fmt.Fprintf(out, "        if flag & %d != 0 { options.append(true); }\n", syscall.O_APPEND)
-	fmt.Fprintf(out, "        if flag & %d != 0 { if flag & %d != 0 { options.create_new(true); } else { options.create(true); } }\n", syscall.O_CREAT, syscall.O_EXCL)
+	fmt.Fprintf(out, "        options.read(access == %d || access == %d).write(access == %d || access == %d);\n", flags.rdonly, flags.rdwr, flags.wronly, flags.rdwr)
+	fmt.Fprintf(out, "        if flag & %d != 0 { options.append(true); }\n", flags.append)
+	fmt.Fprintf(out, "        if flag & %d != 0 { if flag & %d != 0 { options.create_new(true); } else { options.create(true); } }\n", flags.create, flags.excl)
 	// Rust refuses append with truncate; on Unix the truncation goes in as
 	// the open flag Go passes, so both hold in one open. O_SYNC has no
 	// OpenOptions setter and goes in the same way. custom_flags replaces
 	// the mask, so both share one call.
 	fmt.Fprintf(out, "        #[cfg(unix)]\n")
 	fmt.Fprintf(out, "        {\n")
-	fmt.Fprintf(out, "            let mut native = flag & %d;\n", syscall.O_SYNC)
-	fmt.Fprintf(out, "            if flag & %d != 0 { if flag & %d != 0 { native |= %d; } else { options.truncate(true); } }\n", syscall.O_TRUNC, syscall.O_APPEND, syscall.O_TRUNC)
+	fmt.Fprintf(out, "            let mut native = flag & %d;\n", flags.sync)
+	fmt.Fprintf(out, "            if flag & %d != 0 { if flag & %d != 0 { native |= %d; } else { options.truncate(true); } }\n", flags.trunc, flags.append, flags.trunc)
 	fmt.Fprintf(out, "            if native != 0 { std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, native as i32); }\n")
 	fmt.Fprintf(out, "        }\n")
 	fmt.Fprintf(out, "        #[cfg(not(unix))]\n")
-	fmt.Fprintf(out, "        if flag & %d != 0 { options.truncate(true); }\n", syscall.O_TRUNC)
+	fmt.Fprintf(out, "        if flag & %d != 0 { options.truncate(true); }\n", flags.trunc)
 	// The permission bits a created file gets, before the umask, as Go's.
 	if currentExternalTypeStubs()["fs_FileMode"] {
 		out.WriteString("        let perm: Option<u32> = if let Some(v) = (&_arg2 as &dyn std::any::Any).downcast_ref::<fs_FileMode>() { Some(v.0 & 0o777) } else if let Some(v) = (&_arg2 as &dyn std::any::Any).downcast_ref::<u32>() { Some(*v & 0o777) } else { None };\n")

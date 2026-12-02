@@ -178,6 +178,7 @@ func (h *ExternalPackageHandler) transpilePackage(pkgPath string) error {
 
 	// Override the project path to output to vendor directory
 	generator.projectPath = outputDir
+	generator.outputPath = outputDir
 
 	// For vendor packages, we don't require go.mod
 	generator.isVendorPackage = true

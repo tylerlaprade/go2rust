@@ -497,10 +497,12 @@ in the first place.
   opened: reads and writes go to the disk file, a write after `Close` fails
   with Go's "file already closed", and `Close` closes it. A failure is an
   `*fs.PathError` with op "open", as Go's. `os.OpenFile` opens the file with
-  the flags the type checker folded to this platform's values. This replaces
-  `GoFile`, which is deleted, so the bridge has one file type instead of
-  two. `os.IsNotExist`, `os.IsExist` and `os.IsPermission` look at the Rust
-  I/O error's kind, through an `*fs.PathError`; Go compares the errno.
+  the flags decoded with the values go/types gives os's `O_*` constants
+  for the platform the program is translated for, and panics where
+  go/types gives none. This replaces `GoFile`, which is deleted, so the
+  bridge has one file type instead of two. `os.IsNotExist`, `os.IsExist`
+  and `os.IsPermission` look at the Rust I/O error's kind, through an
+  `*fs.PathError`; Go compares the errno.
   `FileInfo.ModTime` is the time from the file's metadata.
 - Fixture: `tests/os_create_write/`, `tests/os_create_write_plain/`,
   `tests/os_file_handle_reassignment/`, `tests/file_io/`,

@@ -471,6 +471,17 @@ colorize_output() {
                 echo -e "\033[31m✗ $test_name\033[0m"
             fi
             in_failure=true
+        elif [[ "$line" =~ ^"ok ".*" # skip" ]]; then
+            # Skipped test - always shown, with the reason it cannot run here
+            local test_name
+            test_name=$(tap_test_name "$line")
+            local skip_reason="${test_name#* # skip }"
+            test_name="${test_name%% # skip*}"
+            if [[ "$test_name" =~ (.+)" in "[0-9]+ms$ ]]; then
+                test_name="${BASH_REMATCH[1]}"
+            fi
+            echo -e "\033[36m⊘ $test_name\033[0m \033[90m(skipped: $skip_reason)\033[0m"
+            in_failure=false
         elif [[ "$line" =~ ^"ok " ]] && [[ "$line" =~ " XFAIL:" ]]; then
             # XFAIL tests - yellow ⚠ (only show if verbose)
             if [[ "$VERBOSE" = true ]]; then
@@ -588,11 +599,12 @@ TOTAL_TIME=$((END_TIME - START_TIME))
 echo -e "\033[90mTotal time: ${TOTAL_TIME}s\033[0m"
 
 # Count all test types from the captured output
-PASSING=$(awk '/^ok / && !/XFAIL/ { count++ } END { print count + 0 }' <<< "$TEST_OUTPUT")
+SKIPPED=$(awk '/^ok / && / # skip/ { count++ } END { print count + 0 }' <<< "$TEST_OUTPUT")
+PASSING=$(awk '/^ok / && !/XFAIL/ && !/ # skip/ { count++ } END { print count + 0 }' <<< "$TEST_OUTPUT")
 FAILING=$(awk '/^not ok / && !/XFAIL/ { count++ } END { print count + 0 }' <<< "$TEST_OUTPUT")
 # Only count XFAIL tests from actual test result lines (ok or not ok), not error messages
-XFAIL_TOTAL=$(awk '/^(ok |not ok )/ && /XFAIL/ { count++ } END { print count + 0 }' <<< "$TEST_OUTPUT")
-TOTAL=$((PASSING + FAILING + XFAIL_TOTAL))
+XFAIL_TOTAL=$(awk '/^(ok |not ok )/ && /XFAIL/ && !/ # skip/ { count++ } END { print count + 0 }' <<< "$TEST_OUTPUT")
+TOTAL=$((PASSING + FAILING + XFAIL_TOTAL + SKIPPED))
 
 if [[ "$TOTAL" -eq 0 ]]; then
     echo -e "\033[31m✗ No test results were reported.\033[0m"
@@ -608,6 +620,9 @@ if [[ "$FAILING" -gt 0 ]]; then
     echo -e "\033[31m✗ Failing: $FAILING/$TOTAL\033[0m"
 fi
 echo -e "\033[33m⚠ XFAIL: $XFAIL_TOTAL/$TOTAL\033[0m"
+if [[ "$SKIPPED" -gt 0 ]]; then
+    echo -e "\033[36m⊘ Skipped: $SKIPPED/$TOTAL\033[0m"
+fi
 
 if [[ "$FAILING" -gt 0 ]]; then
     echo ""

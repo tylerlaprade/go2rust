@@ -15,6 +15,7 @@ import (
 type ProjectGenerator struct {
 	goFiles                  []string
 	projectPath              string
+	outputPath               string
 	packageName              string
 	isLibrary                bool
 	hasMain                  bool
@@ -80,6 +81,7 @@ func NewProjectGenerator(goFiles []string) *ProjectGenerator {
 	return &ProjectGenerator{
 		goFiles:        goFiles,
 		projectPath:    filepath.Dir(goFiles[0]),
+		outputPath:     filepath.Dir(goFiles[0]),
 		projectImports: NewImportTracker(),
 		externalMode:   ModeTranspile, // Default to transpile mode
 		goImports:      make(map[string][]string),
@@ -124,6 +126,12 @@ func directoryIsInGoModule(dir string) bool {
 // SetExternalPackageMode sets how external packages should be handled
 func (pg *ProjectGenerator) SetExternalPackageMode(mode ExternalPackageMode) {
 	pg.externalMode = mode
+}
+
+// SetOutputPath writes the Rust into dir instead of next to the Go source,
+// which is still loaded from where it is.
+func (pg *ProjectGenerator) SetOutputPath(dir string) {
+	pg.outputPath = dir
 }
 
 // checkForExternalPackages scans for external package imports when mode is 'none'
@@ -229,6 +237,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 
 		// Use PackageLoader to get full type information
 		loader := NewPackageLoader(pg.projectPath)
+		loader.SetOutputDir(pg.outputPath)
 
 		// Load with the current directory pattern
 		if err := loader.LoadWithDependencies(pg.packageLoadPatterns()); err != nil {
@@ -278,7 +287,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 		fmt.Fprintf(os.Stderr, "Generating stubs for external packages...\n")
 
 		// Generate stub implementations
-		stubGen := NewStubGenerator(pg.projectPath)
+		stubGen := NewStubGenerator(pg.projectPath, pg.outputPath)
 		if err := stubGen.GenerateStubsFromImports(astFiles); err != nil {
 			return fmt.Errorf("failed to generate stubs: %v", err)
 		}
@@ -522,7 +531,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 		}
 
 		outputName := pg.moduleNameForBase(baseName)
-		rustFilename := pg.moduleFilePath(filename, outputName)
+		rustFilename := pg.moduleFilePath(outputName)
 		initFeatures := packageInitFeaturesForFile(file)
 
 		var rustCode string
@@ -634,7 +643,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 			states = append(states, packageLoader.GetPackageStates()...)
 		}
 		states = append(states, packageState)
-		if err := WriteSharedStdlibStubCrate(pg.projectPath, states, pg.packageMapping); err != nil {
+		if err := WriteSharedStdlibStubCrate(pg.outputPath, states, pg.packageMapping); err != nil {
 			return err
 		}
 	}
@@ -757,8 +766,8 @@ func (pg *ProjectGenerator) moduleNameForBase(baseName string) string {
 	return SanitizeRustModuleName(outputName)
 }
 
-func (pg *ProjectGenerator) moduleFilePath(filename, moduleName string) string {
-	return filepath.Join(filepath.Dir(filename), SanitizeRustModuleFileName(moduleName)+".rs")
+func (pg *ProjectGenerator) moduleFilePath(moduleName string) string {
+	return filepath.Join(pg.outputPath, SanitizeRustModuleFileName(moduleName)+".rs")
 }
 
 const maxSingleLineCrateUseLen = 120
@@ -1445,7 +1454,7 @@ func (pg *ProjectGenerator) generateMainRs(fileSet *token.FileSet, astFilesByPat
 	}
 	mainRust.WriteString(mainContent)
 
-	mainRsPath := filepath.Join(pg.projectPath, "main.rs")
+	mainRsPath := filepath.Join(pg.outputPath, "main.rs")
 	return os.WriteFile(mainRsPath, []byte(cellSpellingForMode(mainRust.String())), 0644)
 }
 
@@ -1745,7 +1754,7 @@ func writePackageInitPlanCall(out *strings.Builder, indent, moduleName, function
 }
 
 func (pg *ProjectGenerator) generateCargoToml() error {
-	cargoPath := filepath.Join(pg.projectPath, "Cargo.toml")
+	cargoPath := filepath.Join(pg.outputPath, "Cargo.toml")
 	crateNames := pg.sortedCrateNames()
 	dependencyCrateNames := crateNames
 	if pg.useSharedStdlibStubCrate {
@@ -1841,7 +1850,7 @@ overflow-checks = false
 }
 
 func (pg *ProjectGenerator) generatedRustContains(needle string) bool {
-	entries, err := os.ReadDir(pg.projectPath)
+	entries, err := os.ReadDir(pg.outputPath)
 	if err != nil {
 		return false
 	}
@@ -1849,7 +1858,7 @@ func (pg *ProjectGenerator) generatedRustContains(needle string) bool {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".rs") {
 			continue
 		}
-		content, err := os.ReadFile(filepath.Join(pg.projectPath, entry.Name()))
+		content, err := os.ReadFile(filepath.Join(pg.outputPath, entry.Name()))
 		if err != nil {
 			continue
 		}
@@ -1907,7 +1916,7 @@ func (pg *ProjectGenerator) generateLibRs(packageState *PackageState, astFilesBy
 	}
 	writeLibraryPackageInitAll(&libRust, initDependencyCrates, pg.initModules, pg.packageInitPlan(astFilesByPath), stubIoEOFRegistration(pg.typeInfoPackagePath(), packageState))
 
-	libRsPath := filepath.Join(pg.projectPath, "lib.rs")
+	libRsPath := filepath.Join(pg.outputPath, "lib.rs")
 	return os.WriteFile(libRsPath, []byte(cellSpellingForMode(libRust.String())), 0644)
 }
 
@@ -1973,6 +1982,6 @@ func writeLibraryPackageInitAll(out *strings.Builder, dependencyCrates []string,
 
 func (pg *ProjectGenerator) writePackageHelperFile(packageState *PackageState) error {
 	helpers := pg.packageHelperModuleCode(packageState)
-	helperPath := filepath.Join(pg.projectPath, packageHelperIncludeFile)
+	helperPath := filepath.Join(pg.outputPath, packageHelperIncludeFile)
 	return os.WriteFile(helperPath, []byte(cellSpellingForMode(helpers)), 0644)
 }

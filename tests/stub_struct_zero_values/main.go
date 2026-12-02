@@ -20,8 +20,8 @@ func main() {
 	fmt.Println(lit.Value, len(lit.Value))
 	idents := []*ast.Ident{{}, {Name: "y"}}
 	fmt.Println(idents[0].Name == "", idents[1].Name)
-	// A pointer field starts nil: PidFD is a *int, whose Rust field is the
-	// same cell an int field is.
-	attr := &syscall.SysProcAttr{}
-	fmt.Println(attr.PidFD == nil, attr.Setpgid)
+	// A pointer field starts nil: Base is a *byte, whose Rust field is the
+	// same cell a byte field is.
+	iov := &syscall.Iovec{}
+	fmt.Println(iov.Base == nil, (&ast.CompositeLit{}).Incomplete)
 }

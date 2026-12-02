@@ -37,6 +37,10 @@ tests/
 3. Generated `.rs` files are tracked in Git as examples
 4. Runs both versions and compares outputs - they must match exactly
 
+### Generated Rust on a machine other than CI's
+
+Go's standard library differs from platform to platform, through build tags and constants such as `os.O_APPEND`, so the translation does too. The tracked `.rs` and `Cargo.toml` files are the translation for CI's platform, linux/amd64 (`GO2RUST_SNAPSHOT_GOOS` and `GO2RUST_SNAPSHOT_GOARCH` in `tests.bats`). On any other machine, such as a Mac, the harness translates each fixture twice: once for linux/amd64 into the fixture's directory, which refreshes the tracked files exactly as CI would, and once for the machine itself into the fixture's temp folder, with `go2rust --output-dir`, and that second translation is the one built and run. A run on a Mac leaves the tree clean unless the translator's output changed.
+
 ## XFAIL Auto-Promotion
 
 XFAIL tests automatically promote to working tests when they start passing:
@@ -131,3 +135,11 @@ raw_cwd_symlink_hex = "fe4c=fa54"  # a symlink in that directory, link=target
 ```
 
 NUL is rejected everywhere, and `/` in a name. Passing and XFAIL fixtures run the same way: the helpers that set up the process live in `tests.bats`, and `tests/support/run_fixture.sh` and `tests/support/run_xfail_fixture.sh` both use them.
+
+Some filesystems refuse file names that are not valid UTF-8; macOS's APFS is one. A fixture whose programs make such names, whether through `raw_cwd_hex` and its siblings or in their own code, says so:
+
+```toml
+non_utf8_file_names = "true"
+```
+
+Before running such a fixture, the harness tries once to create a directory with a non-UTF-8 name in the fixture's temp folder. Where the filesystem refuses it, Bats reports the fixture as skipped, with the filesystem's error as the reason, and `./test.sh` counts it under Skipped, apart from passing and XFAIL fixtures. Where the name is accepted, as on CI's Linux runners, the fixture runs in full.
