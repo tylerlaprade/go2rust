@@ -1578,13 +1578,13 @@ pub fn __slices__contains__slice_string__string(s: Arc<Mutex<Option<Vec<String>>
 
 pub fn __slices__sort_func__slice_segment__segment(x: Arc<Mutex<Option<Vec<segment>>>>, cmp: Arc<Mutex<Option<Arc<dyn Fn(Arc<Mutex<Option<segment>>>, Arc<Mutex<Option<segment>>>) -> i64 + Send + Sync>>>>) {
     let mut n = Arc::new(Mutex::new(Some(({ let __len = (*x.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
-    __slices_pdqsort_cmp_func__segment(
-        x.clone(),
-        Arc::new(Mutex::new(Some(0))),
-        Arc::new(Mutex::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
-        Arc::new(Mutex::new(Some({ let __arg_value = math_bits::len(Arc::new(Mutex::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value }))),
-        Arc::new(Mutex::new({ let __func_value = (*cmp.lock().unwrap()).clone(); __func_value }))
-    );
+    { let __call_arg3 = Arc::new(Mutex::new(Some({ let __arg_value = math_bits::len(Arc::new(Mutex::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value }))); __slices_pdqsort_cmp_func__segment(
+    x.clone(),
+    Arc::new(Mutex::new(Some(0))),
+    Arc::new(Mutex::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
+    __call_arg3,
+    Arc::new(Mutex::new({ let __func_value = (*cmp.lock().unwrap()).clone(); __func_value }))
+) };
 }
 
 pub fn __slices__binary_search_func__slice_segment__segment__string(x: Arc<Mutex<Option<Vec<segment>>>>, target: Arc<Mutex<Option<String>>>, cmp: Arc<Mutex<Option<Arc<dyn Fn(Arc<Mutex<Option<segment>>>, Arc<Mutex<Option<String>>>) -> i64 + Send + Sync>>>>) -> (i64, bool) {
@@ -1662,12 +1662,12 @@ pub fn __slices__max_func__slice_segment__segment(x: Arc<Mutex<Option<Vec<segmen
 
 pub fn __slices__sort__slice_string__string(x: Arc<Mutex<Option<Vec<String>>>>) {
     let mut n = Arc::new(Mutex::new(Some(({ let __len = (*x.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
-    __slices_pdqsort_ordered__string(
-        x.clone(),
-        Arc::new(Mutex::new(Some(0))),
-        Arc::new(Mutex::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
-        Arc::new(Mutex::new(Some({ let __arg_value = math_bits::len(Arc::new(Mutex::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value })))
-    );
+    { let __call_arg3 = Arc::new(Mutex::new(Some({ let __arg_value = math_bits::len(Arc::new(Mutex::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value }))); __slices_pdqsort_ordered__string(
+    x.clone(),
+    Arc::new(Mutex::new(Some(0))),
+    Arc::new(Mutex::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
+    __call_arg3
+) };
 }
 
 pub fn __slices_stable_cmp_func__person(data: Arc<Mutex<Option<Vec<person>>>>, n: Arc<Mutex<Option<i64>>>, cmp: Arc<Mutex<Option<Arc<dyn Fn(Arc<Mutex<Option<person>>>, Arc<Mutex<Option<person>>>) -> i64 + Send + Sync>>>>) {

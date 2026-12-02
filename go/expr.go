@@ -27650,6 +27650,16 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		return
 	}
 
+	// gc evaluates a call's argument calls before its other operands, so
+	// show(a, f()) passes the a that f leaves. Those arguments are bound
+	// first, in order, and the call takes the bindings.
+	if callArgsEvaluatedFirst[call] == nil {
+		if first := callArgumentsToEvaluateFirst(call); len(first) > 0 {
+			writeCallWithArgumentsEvaluatedFirst(out, call, first)
+			return
+		}
+	}
+
 	// Check if this is a closure call (calling a variable that holds a function)
 	closureCallSuffix := ""
 	forceMultilineFunctionArgs := false
@@ -27809,6 +27819,8 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 	var argOut *strings.Builder
 	argSeed := 0
 	argIsFuncLit := false
+	firstArgs := callArgsEvaluatedFirst[call]
+	argIndex := -1
 	flushArg := func() {
 		if argOut != nil {
 			text := argOut.String()[argSeed:]
@@ -27816,12 +27828,17 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			if !argIsFuncLit {
 				text = scopeCallArgumentGuards(text)
 			}
+			if binding, ok := firstArgs.bindingOf(argIndex); ok {
+				firstArgs.values[argIndex] = text
+				text = binding
+			}
 			callOut.WriteString(text)
 			argOut = nil
 		}
 	}
 	for i, arg := range call.Args {
 		flushArg()
+		argIndex = i
 		out = callOut
 		if multilineFunctionArgs {
 			if i > 0 {
@@ -30205,4 +30222,137 @@ func methodValueReceiverPointeeRustType(sel *ast.SelectorExpr) (string, bool) {
 		return "", false
 	}
 	return rustType, true
+}
+
+// callArgsFirst holds, for a call being written with some arguments
+// evaluated first, the name each such argument is bound to and the Rust
+// the call would have passed for it.
+type callArgsFirst struct {
+	names  map[int]string
+	values map[int]string
+}
+
+var callArgsEvaluatedFirst = map[*ast.CallExpr]*callArgsFirst{}
+
+func (c *callArgsFirst) bindingOf(i int) (string, bool) {
+	if c == nil {
+		return "", false
+	}
+	name, ok := c.names[i]
+	return name, ok
+}
+
+// callArgumentsToEvaluateFirst returns the indexes of the arguments of a
+// function call that gc evaluates before the others: those that call or
+// receive, when an argument before one of them reads a variable, whose
+// value the call may change. It returns nothing for a variadic call.
+func callArgumentsToEvaluateFirst(call *ast.CallExpr) []int {
+	if len(call.Args) < 2 || call.Ellipsis.IsValid() {
+		return nil
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil
+	}
+	if sig, ok := callSignatureFromTypeInfo(call); !ok || sig.Variadic() || sig.Params().Len() != len(call.Args) {
+		return nil
+	}
+	readsBefore := false
+	var first []int
+	for i, arg := range call.Args {
+		if argumentMayChangeVariables(typeInfo, arg) {
+			first = append(first, i)
+			continue
+		}
+		if len(first) == 0 && argumentReadsVariable(typeInfo, arg) {
+			readsBefore = true
+		}
+	}
+	if !readsBefore {
+		return nil
+	}
+	// Only the calls after a variable read need to move, but the calls
+	// before it keep their order against them by moving too.
+	return first
+}
+
+// argumentMayChangeVariables reports whether evaluating arg calls a function
+// or receives from a channel, either of which may change a variable. A
+// conversion, a function literal, and the builtins that only compute a
+// value from their operands (len, cap, min, max, real, imag, complex) run
+// nothing of the program's.
+func argumentMayChangeVariables(typeInfo *TypeInfo, arg ast.Expr) bool {
+	found := false
+	ast.Inspect(arg, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			fun := unwrapParens(n.Fun)
+			if tv, ok := typeInfo.info.Types[fun]; ok && tv.IsType() {
+				return true
+			}
+			if ident, ok := fun.(*ast.Ident); ok {
+				if _, isBuiltin := typeInfo.info.Uses[ident].(*types.Builtin); isBuiltin {
+					switch ident.Name {
+					case "len", "cap", "min", "max", "real", "imag", "complex":
+						return true
+					}
+				}
+			}
+			found = true
+		case *ast.UnaryExpr:
+			if n.Op == token.ARROW {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// argumentReadsVariable reports whether an argument's value is read from a
+// variable, not a constant or a function literal.
+func argumentReadsVariable(typeInfo *TypeInfo, arg ast.Expr) bool {
+	arg = unwrapParens(arg)
+	if _, ok := arg.(*ast.FuncLit); ok {
+		return false
+	}
+	if tv, ok := typeInfo.info.Types[arg]; ok && tv.Value != nil {
+		return false
+	}
+	if ident, ok := arg.(*ast.Ident); ok && ident.Name == "nil" {
+		return false
+	}
+	return true
+}
+
+// writeCallWithArgumentsEvaluatedFirst writes the call in a block that
+// first binds the arguments at the given indexes, written as the call
+// writes them.
+func writeCallWithArgumentsEvaluatedFirst(out *strings.Builder, call *ast.CallExpr, first []int) {
+	state := &callArgsFirst{names: map[int]string{}, values: map[int]string{}}
+	for _, i := range first {
+		state.names[i] = fmt.Sprintf("__call_arg%d", i)
+	}
+	callArgsEvaluatedFirst[call] = state
+	var callText strings.Builder
+	transpileCallInOrder(&callText, call)
+	delete(callArgsEvaluatedFirst, call)
+	if len(state.values) != len(first) {
+		// The call was written by a path that writes its arguments
+		// another way; it stands as it is.
+		out.WriteString(callText.String())
+		return
+	}
+	out.WriteString("{ ")
+	for _, i := range first {
+		out.WriteString("let ")
+		out.WriteString(state.names[i])
+		out.WriteString(" = ")
+		out.WriteString(state.values[i])
+		out.WriteString("; ")
+	}
+	out.WriteString(callText.String())
+	out.WriteString(" }")
 }
