@@ -1425,7 +1425,7 @@ fn main() {
     println!("{} {}", format!("{}", { let __text = match a.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", format_slice(&Arc::new(GoCell::new(Some(vec![4i64]))))));
 
     let mut v = Arc::new(GoCell::new(Some(Values(Arc::new(GoCell::new(Some(vec![5i64, 6i64])))))));
-    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*v.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*v.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = v.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = v.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
 
     let mut h = Arc::new(GoCell::new(Some(holder { items: Arc::new(GoCell::new(Some(vec![7i64]))), ..Default::default() })));
     let mut w = { let __slice_header = GoSliceHeader::go_slice_header(&((*h.lock().unwrap().as_ref().unwrap()).items)); Arc::new(GoCell::new(__slice_header)) };

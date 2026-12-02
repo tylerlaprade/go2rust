@@ -3056,10 +3056,6 @@ func isNamedCollectionAssertion(expr ast.Expr) bool {
 }
 
 func writeNamedSliceInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
-	return writeNamedSliceInnerHandleCloneWithNilSlot(out, expr, false)
-}
-
-func writeNamedSliceInnerHandleCloneWithNilSlot(out *strings.Builder, expr ast.Expr, allowNilSlot bool) bool {
 	if _, _, ok := namedSliceTypeForExpr(expr); !ok {
 		return false
 	}
@@ -3110,21 +3106,14 @@ func writeNamedSliceInnerHandleCloneWithNilSlot(out *strings.Builder, expr ast.E
 		out.WriteString("; __named_slice.0.clone() }")
 		return true
 	}
-	if allowNilSlot {
-		// A nil assignment can clear the outer slot. For nil comparison,
-		// this represents the same value as a named slice with a nil handle.
-		out.WriteString("{ let __named_slice = ")
-		TranspileExpressionContext(out, expr, LValue)
-		WriteBorrowMethod(out, false)
-		out.WriteString(".as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| ")
-		WriteWrappedNone(out)
-		out.WriteString("); __named_slice }")
-	} else {
-		out.WriteString("{ let __named_slice = (*")
-		TranspileExpressionContext(out, expr, LValue)
-		WriteBorrowMethod(out, false)
-		out.WriteString(".as_ref().unwrap()).0.clone(); __named_slice }")
-	}
+	// A cell with no value in it is the nil slice, as an argument or a field
+	// given nil leaves it.
+	out.WriteString("{ let __named_slice = ")
+	TranspileExpressionContext(out, expr, LValue)
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| ")
+	WriteWrappedNone(out)
+	out.WriteString("); __named_slice }")
 	return true
 }
 
@@ -3343,10 +3332,14 @@ func writeNamedMapInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 		out.WriteString("; __named_map.0.clone() }")
 		return true
 	}
-	out.WriteString("{ let __named_map = (*")
+	// A cell with no value in it is the nil map, as an argument or a field
+	// given nil leaves it.
+	out.WriteString("{ let __named_map = ")
 	TranspileExpressionContext(out, expr, LValue)
 	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()).0.clone(); __named_map }")
+	out.WriteString(".as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| ")
+	WriteWrappedNone(out)
+	out.WriteString("); __named_map }")
 	return true
 }
 
@@ -7667,7 +7660,7 @@ func writeNamedSliceNilComparison(out *strings.Builder, expr ast.Expr, op token.
 		return false
 	}
 	out.WriteString("{ let __slice_holder = ")
-	writeNamedSliceInnerHandleCloneWithNilSlot(out, expr, true)
+	writeNamedSliceInnerHandleClone(out, expr)
 	out.WriteString("; let __slice_guard = __slice_holder")
 	WriteBorrowMethod(out, false)
 	out.WriteString("; (*__slice_guard).")

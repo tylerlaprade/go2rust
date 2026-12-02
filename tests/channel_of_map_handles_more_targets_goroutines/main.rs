@@ -1470,7 +1470,7 @@ fn main() {
 
     { let __send_chan = &ch; let __send_value = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("r".to_string(), Arc::new(GoCell::new(Some(3i64))))])))); __send_chan.send(__send_value); }
     let mut c = take(ch.clone());
-    { let __map_key = "s".to_string(); let __map_value = Arc::new(GoCell::new(Some(4))); (*{ let __named_map = (*c.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "s".to_string(); let __map_value = Arc::new(GoCell::new(Some(4))); (*{ let __named_map = c.lock().unwrap().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{}", format!("{}", { let __named_map_holder = c.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }));
 
     let mut maps = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(None::<BTreeMap<String, Arc<GoCell<Option<i64>>>>>)), Arc::new(GoCell::new(None::<BTreeMap<String, Arc<GoCell<Option<i64>>>>>))])));
@@ -1695,7 +1695,7 @@ fn main() {
     let mut cch = GoChannel::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>::new_buffered(1 as usize);
     { let __send_chan = &cch; let __send_value = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("z".to_string(), Arc::new(GoCell::new(Some(1i64))))])))); __send_chan.send(__send_value); }
     let (mut __recv_value, mut __recv_ok) = match cch.recv() { Some(v) => (v, Arc::new(GoCell::new(Some(true)))), None => (Default::default(), Arc::new(GoCell::new(Some(false)))) }; *counts.lock().unwrap() = Some(Counts(__recv_value)); let mut okd = { let __owned = __recv_ok.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };;
-    { let __map_key = "x".to_string(); let __map_value = Arc::new(GoCell::new(Some(1))); (*{ let __named_map = (*counts.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "x".to_string(); let __map_value = Arc::new(GoCell::new(Some(1))); (*{ let __named_map = counts.lock().unwrap().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", { let __named_map_holder = counts.clone(); let __named_map_guard = __named_map_holder.lock().unwrap(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }), format!("{}", { let __v = (*okd.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut nch = GoChannel::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>::new_buffered(1 as usize);

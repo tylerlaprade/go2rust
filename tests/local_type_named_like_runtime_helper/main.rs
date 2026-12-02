@@ -1348,7 +1348,7 @@ pub fn display_named() -> i64 {
     
     let mut d: Arc<GoCell<Option<Display__>>> = Arc::new(GoCell::new(Some(Display__(Arc::new(GoCell::new(Some(2 as i64)))))));
     let mut xs = Arc::new(GoCell::new(Some(Display_(Arc::new(GoCell::new(Some(vec![1i64, 2i64])))))));
-    return { let __tmp_x = ((*Arc::new(GoCell::new(Some({ let __named_value = (*{ let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap()) as i64); let __tmp_y = ({ let __slice_holder = { let __named_slice = (*xs.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64); __tmp_x + __tmp_y };
+    return { let __tmp_x = ((*Arc::new(GoCell::new(Some({ let __named_value = (*{ let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap()) as i64); let __tmp_y = ({ let __slice_holder = { let __named_slice = xs.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64); __tmp_x + __tmp_y };
 }
 
 pub fn limit_named() -> i64 {

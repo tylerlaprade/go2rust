@@ -1121,14 +1121,14 @@ fn main() {
     let mut ns = Rc::new(RefCell::new(Some(Ints(Rc::new(RefCell::new(Some(vec![4i64, 5i64])))))));
     let mut oldNamed = Rc::new(RefCell::new(ns.borrow().clone()));
     {
-        let __go_lhs_sequence_1 = { let __held_cell = { let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __held_slice = (*__held_cell.borrow()).clone(); Rc::new(RefCell::new(__held_slice)) };
+        let __go_lhs_sequence_1 = { let __held_cell = { let __named_slice = ns.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __held_slice = (*__held_cell.borrow()).clone(); Rc::new(RefCell::new(__held_slice)) };
         let __go_lhs_index_1 = (1) as usize;
         let __tmp_0 = Ints(Rc::new(RefCell::new(Some(vec![6i64]))));
         let __tmp_1 = 0;
         *ns.borrow_mut() = Some(__tmp_0);
         (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };
-    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*oldNamed.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", format_slice(&{ let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice })));
+    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = oldNamed.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice })), format!("{}", format_slice(&{ let __named_slice = ns.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice })));
 
         // nil stored by a parallel assignment leaves other pointers to the
         // same value alone.

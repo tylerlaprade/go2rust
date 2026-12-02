@@ -1328,7 +1328,7 @@ pub fn classify(value: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<S
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<IntList>()).is_some() {
         let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<IntList>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        return Rc::new(RefCell::new(Some(format!("IntList len {}", { let __slice_holder = { let __named_slice = (*v.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }))));;
+        return Rc::new(RefCell::new(Some(format!("IntList len {}", { let __slice_holder = { let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }))));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<Registry>()).is_some() {
         let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Registry>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
@@ -1488,7 +1488,7 @@ fn main() {
         println!("{} {}", format!("{}", "element: Point".to_string()), format!("{}", (*(*v.borrow().as_ref().unwrap()).x.borrow().as_ref().unwrap())));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<IntList>()).is_some() {
         let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<IntList>()).unwrap().clone())));
-        println!("{} {}", format!("{}", "element: IntList".to_string()), format!("{}", { let __slice_holder = { let __named_slice = (*v.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));;
+        println!("{} {}", format!("{}", "element: IntList".to_string()), format!("{}", { let __slice_holder = { let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));;
     } else {
         let v = _ts_val.unwrap();
         println!("{}", format!("{}", "element: other".to_string()));;
@@ -1634,7 +1634,7 @@ let mut got = { let __slice_header = GoSliceHeader::go_slice_header(&got); Rc::n
         }
     });;
         if ok {
-            println!("{} {}", format!("{}", "comma-ok defined:".to_string()), format!("{}", { let __slice_holder = { let __named_slice = (*got.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));;
+            println!("{} {}", format!("{}", "comma-ok defined:".to_string()), format!("{}", { let __slice_holder = { let __named_slice = got.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));;
         }
     }
     {

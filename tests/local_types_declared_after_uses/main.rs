@@ -2903,11 +2903,11 @@ pub fn before() {
 /// A package type named before a local type of its name is the package's.
 pub fn shadow_slice() {
     let mut a: Arc<GoCell<Option<S>>> = Arc::new(GoCell::new(Some(S(Arc::new(GoCell::new(Some(vec![1i64])))))));
-    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = (*a.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", format_slice(&{ let __named_slice = (*a.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })));
+    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = a.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", format_slice(&{ let __named_slice = a.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })));
     {
         #[allow(unused_imports)] use self::__go_local_type_4::*;
         let mut b = Arc::new(GoCell::new(Some(S(Arc::new(GoCell::new(Some(vec!["x".to_string(), "y".to_string()])))))));
-        println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = (*b.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", format_slice(&{ let __named_slice = (*b.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })));
+        println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = b.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", format_slice(&{ let __named_slice = b.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })));
     }
 }
 

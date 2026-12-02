@@ -1736,7 +1736,7 @@ pub fn make_tags() -> Rc<RefCell<Option<Tags>>> {
 fn main() {
     go_install_panic_exit();
     let mut g = Rc::new(RefCell::new(Some(Grid(Rc::new(RefCell::new(Some(vec![{ let __slice_holder = Rc::new(RefCell::new(Some(("ab".to_string()).chars().map(|c| c as i32).collect::<Vec<_>>()))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }, { let __slice_holder = Rc::new(RefCell::new(Some(("cd".to_string()).chars().map(|c| c as i32).collect::<Vec<_>>()))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }])))))));
-    { let __seq = { let __named_slice = (*g.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __outer_idx = (1) as usize; let __idx = (0) as usize; let __rhs = ('X' as i32); (*__seq.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
+    { let __seq = { let __named_slice = g.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __outer_idx = (1) as usize; let __idx = (0) as usize; let __rhs = ('X' as i32); (*__seq.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     let mut t = Rc::new(RefCell::new(Some(Tags(Rc::new(RefCell::new(Some(vec!["a".to_string(), "b".to_string()])))))));
     let mut c = Rc::new(RefCell::new(Some(Counts(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(1i64))))]))))))));
     let mut tr = Rc::new(RefCell::new(Some(Triple(Rc::new(RefCell::new(Some([1i64, 2i64, 3i64])))))));

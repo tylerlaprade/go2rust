@@ -4923,7 +4923,7 @@ impl item_ {
     /// String reads the items holding it again, through shownItems.
     pub fn string(&self) -> Arc<GoCell<Option<String>>> {
         let mut all = Arc::new(GoCell::new(Some((*(*shownItems.lock().unwrap().as_ref().unwrap()).lock().unwrap().as_ref().unwrap()).clone())));
-        return Arc::new(GoCell::new(Some(format!("{}{}{}{}", format!("{}", "item ".to_string()), format!("{}", (*Arc::new(GoCell::new(Some({ let __named_value = (*self.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap())), format!("{}", " of ".to_string()), format!("{}", { let __slice_holder = { let __named_slice = (*all.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })))));
+        return Arc::new(GoCell::new(Some(format!("{}{}{}{}", format!("{}", "item ".to_string()), format!("{}", (*Arc::new(GoCell::new(Some({ let __named_value = (*self.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap())), format!("{}", " of ".to_string()), format!("{}", { let __slice_holder = { let __named_slice = all.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })))));
     }
 }
 

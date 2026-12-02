@@ -852,9 +852,9 @@ fn main() {
     }
     } }
     let mut named = Rc::new(RefCell::new(Some(ints(Rc::new(RefCell::new(Some(vec![8i64, 9i64])))))));
-    for i in 0..(({ let __range_holder = { let __named_slice = (*named.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for i in 0..(({ let __range_holder = { let __named_slice = named.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
         if (i as i64) < 1 {
-        println!("{} {} {}", format!("{}", "named".to_string()), format!("{}", i), format!("{}", { let __seq_holder = { let __named_slice = (*named.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (i) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
+        println!("{} {} {}", format!("{}", "named".to_string()), format!("{}", i), format!("{}", { let __seq_holder = { let __named_slice = named.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = (i) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
     }
     }
     for (i, r) in "h\u{e9}llo".to_string().char_indices() {

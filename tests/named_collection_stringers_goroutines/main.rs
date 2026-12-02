@@ -2249,7 +2249,7 @@ fn main() {
     println!("{}", format!("{}", started.recv().unwrap_or_default()));
 
     let mut g = Arc::new(GoCell::new(Some(Grid(Arc::new(GoCell::new(Some(vec![{ let __slice_holder = Arc::new(GoCell::new(Some(("ab".to_string()).chars().map(|c| c as i32).collect::<Vec<_>>()))).clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }, { let __slice_holder = Arc::new(GoCell::new(Some(("cd".to_string()).chars().map(|c| c as i32).collect::<Vec<_>>()))).clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }])))))));
-    { let __seq = { let __named_slice = (*g.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __outer_idx = (1) as usize; let __idx = (0) as usize; let __rhs = ('X' as i32); (*__seq.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
+    { let __seq = { let __named_slice = g.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __outer_idx = (1) as usize; let __idx = (0) as usize; let __rhs = ('X' as i32); (*__seq.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     let mut t = Arc::new(GoCell::new(Some(Tags(Arc::new(GoCell::new(Some(vec!["a".to_string(), "b".to_string()])))))));
     let mut c = Arc::new(GoCell::new(Some(Counts(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("x".to_string(), Arc::new(GoCell::new(Some(1i64))))]))))))));
     let mut tr = Arc::new(GoCell::new(Some(Triple(Arc::new(GoCell::new(Some([1i64, 2i64, 3i64])))))));

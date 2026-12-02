@@ -913,7 +913,7 @@ fn main() {
     println!("{} {}", format!("{}", match a.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![4i64]))))));
 
     let mut v = Rc::new(RefCell::new(Some(Values(Rc::new(RefCell::new(Some(vec![5i64, 6i64])))))));
-    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*v.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*v.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
 
     let mut h = Rc::new(RefCell::new(Some(holder { items: Rc::new(RefCell::new(Some(vec![7i64]))), ..Default::default() })));
     let mut w = { let __slice_header = GoSliceHeader::go_slice_header(&((*h.borrow().as_ref().unwrap()).items)); Rc::new(RefCell::new(__slice_header)) };

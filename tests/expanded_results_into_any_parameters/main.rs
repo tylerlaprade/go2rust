@@ -1043,11 +1043,11 @@ pub fn slice() -> (Rc<RefCell<Option<Vec<i64>>>>, i64) {
 }
 
 pub fn nil_values() -> (Rc<RefCell<Option<Values>>>, i64) {
-    (Rc::new(RefCell::new(None)), 10)
+    (Rc::new(RefCell::new(Some(Default::default()))), 10)
 }
 
 pub fn nil_counts() -> (Rc<RefCell<Option<Counts>>>, i64) {
-    (Rc::new(RefCell::new(None)), 11)
+    (Rc::new(RefCell::new(Some(Counts(Rc::new(RefCell::new(None)))))), 11)
 }
 
 pub fn nil_anys() -> (Rc<RefCell<Option<Vec<Box<dyn Any>>>>>, i64) {

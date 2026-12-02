@@ -81,9 +81,9 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		"Lists({ let __named_map = (*o.borrow().as_ref().unwrap()).0.clone(); __named_map })",
+		"Lists({ let __named_map = o.borrow().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_map })",
 		"Lists(raw.clone())",
-		"let mut back = { let __named_map = (*o.borrow().as_ref().unwrap()).0.clone(); __named_map };",
+		"let mut back = { let __named_map = o.borrow().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_map };",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)

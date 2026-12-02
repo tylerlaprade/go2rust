@@ -2614,7 +2614,7 @@ pub fn literal_operands_after_values() {
         let mut __slot_o78 = Arc::new(GoCell::new(Some(ints(s.clone()))));
         let mut __slot_o79: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
         { let __f_holder = (*__slot_s76.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v75.clone()) };
-        { let __idx = ({ let __v = (*__slot_o79.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __v = (*__slot_v77.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*{ let __named_slice = (*__slot_o78.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+        { let __idx = ({ let __v = (*__slot_o79.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __v = (*__slot_v77.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*{ let __named_slice = __slot_o78.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     println!("{} {}", format!("{}", format_slice(&first)), format!("{}", format_slice(&s)));
     { let __slice_header = GoSliceHeader::go_slice_header(&s); *first.lock().unwrap() = __slice_header; };

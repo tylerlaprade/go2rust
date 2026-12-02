@@ -4953,7 +4953,7 @@ func rounded(z *Float, lsb Word) Word {
 	if strings.Contains(roundRS, "let __field = (*z.lock().unwrap().as_ref().unwrap()).mant.clone(); __field") {
 		t.Fatalf("named-slice field passed to []Word parameter should not pass the nat handle:\n%s", roundRS)
 	}
-	if strings.Count(roundRS, ".mant.lock().unwrap().as_ref().unwrap()).0.clone()") != 2 {
+	if strings.Count(roundRS, ".mant.lock().unwrap().as_ref().map(|__v| __v.0.clone())") != 2 {
 		t.Fatalf("named-slice field passed to []Word parameter should pass inner slice handles:\n%s", roundRS)
 	}
 }
@@ -5310,7 +5310,7 @@ func rounded(z *Float, n int, lsb Word) {
 	if strings.Contains(roundRS, ".mant.lock().unwrap().as_mut().unwrap(); __seq[__idx]") {
 		t.Fatalf("named-slice field compound assignment should not index the named wrapper:\n%s", roundRS)
 	}
-	if strings.Count(roundRS, ".mant.lock().unwrap().as_ref().unwrap()).0.clone()") != 2 {
+	if strings.Count(roundRS, ".mant.lock().unwrap().as_ref().map(|__v| __v.0.clone())") != 2 {
 		t.Fatalf("named-slice field compound assignment should mutate inner slice handles:\n%s", roundRS)
 	}
 }

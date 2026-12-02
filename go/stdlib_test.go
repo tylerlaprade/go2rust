@@ -1493,10 +1493,10 @@ func shift(z nat, m, n uint32) int {
 	if strings.Contains(rust, "(*nat(") {
 		t.Fatalf("copy named-slice source should not borrow a named slice value as a wrapper handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let _dst_holder = { let __named_slice = (*z.borrow().as_ref().unwrap()).0.clone(); __named_slice }") {
+	if !strings.Contains(rust, "let _dst_holder = { let __named_slice = z.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }") {
 		t.Fatalf("copy named-slice destination should use the inner slice handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __slice_holder = { let __named_slice = (*z.borrow().as_ref().unwrap()).0.clone(); __named_slice }") {
+	if !strings.Contains(rust, "let __slice_holder = { let __named_slice = z.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }") {
 		t.Fatalf("copy named-slice source slice should read from the inner slice handle:\n%s", rust)
 	}
 }
@@ -1515,7 +1515,7 @@ func fill(dst nat, src nat, d int) int {
 	if strings.Contains(rust, "(*nat(") {
 		t.Fatalf("copy named-slice destination slice should not borrow a constructed named slice as a handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let _dst_holder = { let __named_slice = (*dst.borrow().as_ref().unwrap()).0.clone(); __named_slice }") {
+	if !strings.Contains(rust, "let _dst_holder = { let __named_slice = dst.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }") {
 		t.Fatalf("copy named-slice destination slice should use the inner slice handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "[_dst_start + _i]") {

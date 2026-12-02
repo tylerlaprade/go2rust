@@ -5669,6 +5669,10 @@ func writeNamedMapOptionClone(out *strings.Builder, rhs ast.Expr) {
 }
 
 func writeNamedMapAssignmentOptionValue(out *strings.Builder, targetNamed *types.Named, rhs ast.Expr, rhsType types.Type) {
+	if ident, ok := unwrapParens(rhs).(*ast.Ident); ok && ident.Name == "nil" {
+		out.WriteString(namedCollectionNilOption(targetNamed))
+		return
+	}
 	if _, _, rhsIsNamedMap := namedMapTypeFromType(rhsType); rhsIsNamedMap {
 		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.ReturnsWrappedValue(rhs) {
 			writeNamedMapOptionClone(out, rhs)
@@ -5697,6 +5701,38 @@ func writeNamedMapAssignmentOptionValue(out *strings.Builder, targetNamed *types
 		}
 	}
 	out.WriteString("))")
+}
+
+// namedCollectionNilOption is the cell content for nil of the defined
+// slice or map type named: Some of the type's nil value, as its zero value
+// is, so every read of the variable finds the newtype it expects.
+func namedCollectionNilOption(named *types.Named) string {
+	return "Some(" + zeroValueForTypesType(named) + ")"
+}
+
+// nilAssignmentOptionValue is what x = nil stores in x's cell: None, or for
+// a defined slice or map type that type's nil value.
+func nilAssignmentOptionValue(lhs ast.Expr) string {
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if named, ok := definedCollectionType(typeInfo.GetType(lhs)); ok {
+			return namedCollectionNilOption(named)
+		}
+	}
+	return "None"
+}
+
+// definedCollectionType returns typ as a defined slice or map type.
+func definedCollectionType(typ types.Type) (*types.Named, bool) {
+	if typ == nil {
+		return nil, false
+	}
+	if named, _, ok := namedSliceTypeFromType(typ); ok {
+		return named, true
+	}
+	if named, _, ok := namedMapTypeFromType(typ); ok {
+		return named, true
+	}
+	return nil, false
 }
 
 func writePackageGlobalNamedMapAssignment(out *strings.Builder, lhsIdent *ast.Ident, rhs ast.Expr, typeInfo *TypeInfo) bool {
@@ -5783,7 +5819,9 @@ func writePackageGlobalCollectionAssignment(out *strings.Builder, lhs ast.Expr, 
 		return true
 	}
 	if ident, ok := rhs.(*ast.Ident); ok && ident.Name == "nil" {
-		out.WriteString("{ let new_val = None; *")
+		out.WriteString("{ let new_val = ")
+		out.WriteString(nilAssignmentOptionValue(lhs))
+		out.WriteString("; *")
 		out.WriteString(rustPackageGlobalName(lhsIdent.Name))
 		WriteBorrowMethod(out, true)
 		out.WriteString(" = new_val; }")
@@ -7259,8 +7297,17 @@ func writeCurrentReceiverPointerHandleReturnValue(out *strings.Builder, result a
 }
 
 func writeNilReturnValue(out *strings.Builder, expected ast.Expr) {
-	if typ := GetTypeInfo().GetType(expected); isChannelFieldType(typ) {
+	typ := GetTypeInfo().GetType(expected)
+	if isChannelFieldType(typ) {
 		writeChannelNilDefault(out, goTypesTypeToRust(typ))
+		return
+	}
+	if named, ok := definedCollectionType(typ); ok {
+		// The cell holds the defined type's nil value, as a variable of it
+		// does.
+		WriteWrapperPrefix(out)
+		out.WriteString(zeroValueForTypesType(named))
+		WriteWrapperSuffix(out)
 		return
 	}
 	WriteWrappedNone(out)
@@ -12192,7 +12239,39 @@ func writeParallelAssignmentTempValueForTarget(out *strings.Builder, lhs ast.Exp
 		WriteWrappedNone(out)
 		return
 	}
+	if parallelDefinedCollectionTargetTakesNil(lhs, rhs) {
+		// The cell content x = nil stores (writeParallelNilAssignmentTarget).
+		out.WriteString(nilAssignmentOptionValue(lhs))
+		return
+	}
 	writeParallelAssignmentTempValue(out, rhs)
+}
+
+// parallelDefinedCollectionTargetTakesNil reports whether lhs = nil in a
+// parallel assignment stores nil of a defined slice or map type in the cell
+// of a variable or field.
+func parallelDefinedCollectionTargetTakesNil(lhs ast.Expr, rhs ast.Expr) bool {
+	if ident, ok := unwrapParens(rhs).(*ast.Ident); !ok || ident.Name != "nil" {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	switch target := unwrapParens(lhs).(type) {
+	case *ast.Ident:
+		if target.Name == "_" {
+			return false
+		}
+	case *ast.SelectorExpr:
+		if selection, ok := typeInfo.info.Selections[target]; !ok || selection.Kind() != types.FieldVal {
+			return false
+		}
+	default:
+		return false
+	}
+	_, ok := definedCollectionType(typeInfo.GetType(lhs))
+	return ok
 }
 
 // parallelPointerHandleTargetTakesNil reports whether lhs = nil in a parallel
@@ -16779,7 +16858,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									out.WriteString("*")
 									TranspileExpressionContext(out, s.Lhs[0], LValue)
 									WriteBorrowMethod(out, true)
-									out.WriteString(" = None")
+									out.WriteString(" = ")
+									out.WriteString(nilAssignmentOptionValue(s.Lhs[0]))
 								} else if writeFuncValueAssignment(out, s) {
 									// A func variable keeps its cell and takes a copy of the func value.
 								} else if writePointerHandleAssignment(out, s.Lhs[0], s.Rhs[0]) {

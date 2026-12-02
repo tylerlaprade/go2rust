@@ -1110,7 +1110,7 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.names")
         }
     }))));
-    println!("{} {}", format!("{}", match top.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __slice_holder = { let __named_slice = (*back.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+    println!("{} {}", format!("{}", match top.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __slice_holder = { let __named_slice = back.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
 
     let mut g = Rc::new(RefCell::new(Some(grid(Rc::new(RefCell::new(Some([3i64, 4i64])))))));
     let mut pg: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(g.clone().clone()) as Box<dyn Any>)));
@@ -1143,11 +1143,11 @@ fn main() {
     if _ts_val.and_then(|__v| __v.downcast_ref::<table_>()).is_some() {
         let t = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<table_>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        println!("{} {} {}", format!("{}", "table".to_string()), format!("{}", { let __named_map_holder = t.clone(); let __named_map_guard = __named_map_holder.borrow(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }), format!("{}", { let __map_holder = { let __named_map = (*t.borrow().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));;
+        println!("{} {} {}", format!("{}", "table".to_string()), format!("{}", { let __named_map_holder = t.clone(); let __named_map_guard = __named_map_holder.borrow(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }), format!("{}", { let __map_holder = { let __named_map = t.borrow().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<names>()).is_some() {
         let t = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<names>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        println!("{} {}", format!("{}", "names".to_string()), format!("{}", format_slice(&{ let __named_slice = (*t.borrow().as_ref().unwrap()).0.clone(); __named_slice })));;
+        println!("{} {}", format!("{}", "names".to_string()), format!("{}", format_slice(&{ let __named_slice = t.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice })));;
     }
     }
     let (mut n, mut ok) = ({
@@ -1161,7 +1161,7 @@ fn main() {
             (Rc::new(RefCell::new(Some(Default::default()))), false)
         }
     });
-    println!("{} {} {}", format!("{}", format_slice(&{ let __named_slice = (*n.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", ok), format!("{}", { let __slice_holder = { let __named_slice = (*n.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+    println!("{} {} {}", format!("{}", format_slice(&{ let __named_slice = n.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice })), format!("{}", ok), format!("{}", { let __slice_holder = { let __named_slice = n.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
     { let (__tmp_0, __tmp_1) = ({
         let __idx = (5) as usize;
         let __seq_holder = v.clone();
@@ -1194,7 +1194,7 @@ impl Display for rows {
 }
 
     let mut rs = Rc::new(RefCell::new(Some(rows(Rc::new(RefCell::new(Some(vec![row { a: Rc::new(RefCell::new(Some(1))), ..Default::default() }, row { a: Rc::new(RefCell::new(Some(2))), ..Default::default() }])))))));
-    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = (*rs.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", (*{ let __seq_holder = { let __named_slice = (*rs.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.a.borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = rs.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", (*{ let __seq_holder = { let __named_slice = rs.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.a.borrow().as_ref().unwrap())));
     type base = Rc<RefCell<Option<Vec<i64>>>>;
     #[derive(Debug, Clone, Default)]
 pub struct numbers(pub base);
@@ -1206,7 +1206,7 @@ impl Display for numbers {
 }
 
     let mut ns = Rc::new(RefCell::new(Some(numbers(Rc::new(RefCell::new(Some(vec![4i64, 5i64])))))));
-    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __seq_holder = { let __named_slice = (*ns.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
+    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = ns.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __seq_holder = { let __named_slice = ns.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
 }
 
 #[derive(Debug, Clone, PartialEq)]

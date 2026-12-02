@@ -1421,7 +1421,11 @@ func writePackageGlobalCompositeInit(out *strings.Builder, global packageGlobal,
 	}
 	mapType := packageGlobalMapLiteralType(global.typ, lit)
 	if mapType != nil {
-		writePackageGlobalMapLiteralInit(out, rustPackageGlobalName(global.name), mapType, lit)
+		var definedMap *types.Named
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			definedMap, _, _ = namedMapTypeFromType(typeInfo.GetType(lit))
+		}
+		writePackageGlobalMapLiteralInit(out, rustPackageGlobalName(global.name), mapType, definedMap, lit)
 		return true
 	}
 	sliceType := packageGlobalSliceLiteralType(global.typ, lit)
@@ -1479,7 +1483,10 @@ func rustHelperIdentPart(name string) string {
 	return out.String()
 }
 
-func writePackageGlobalMapLiteralInit(out *strings.Builder, name string, mapType *types.Map, lit *ast.CompositeLit) {
+// writePackageGlobalMapLiteralInit fills the global name from the map
+// literal lit. A literal of a defined map type stores that type's value,
+// the newtype around the map's handle.
+func writePackageGlobalMapLiteralInit(out *strings.Builder, name string, mapType *types.Map, definedMap *types.Named, lit *ast.CompositeLit) {
 	TrackImport("BTreeMap")
 	out.WriteString("    {\n")
 	if len(lit.Elts) > packageGlobalMapLiteralChunkSize {
@@ -1513,10 +1520,7 @@ func writePackageGlobalMapLiteralInit(out *strings.Builder, name string, mapType
 			out.WriteString(fmt.Sprintf("_%d", chunk))
 			out.WriteString("(&mut __go_map);\n")
 		}
-		out.WriteString("        *")
-		out.WriteString(name)
-		WriteBorrowMethod(out, true)
-		out.WriteString(" = Some(__go_map);\n")
+		writePackageGlobalMapLiteralStore(out, name, definedMap)
 		out.WriteString("    }\n")
 		return
 	}
@@ -1526,11 +1530,26 @@ func writePackageGlobalMapLiteralInit(out *strings.Builder, name string, mapType
 	out.WriteString(goTypesMapValueToRust(mapType.Elem()))
 	out.WriteString(">::new();\n")
 	writePackageGlobalMapLiteralElements(out, "        ", "__go_map", mapType, lit.Elts)
+	writePackageGlobalMapLiteralStore(out, name, definedMap)
+	out.WriteString("    }\n")
+}
+
+func writePackageGlobalMapLiteralStore(out *strings.Builder, name string, definedMap *types.Named) {
 	out.WriteString("        *")
 	out.WriteString(name)
 	WriteBorrowMethod(out, true)
-	out.WriteString(" = Some(__go_map);\n")
-	out.WriteString("    }\n")
+	out.WriteString(" = Some(")
+	if definedMap != nil {
+		out.WriteString(goTypesNamedTypeToRust(definedMap))
+		out.WriteString("(")
+		WriteWrapperPrefix(out)
+		out.WriteString("__go_map")
+		WriteWrapperSuffix(out)
+		out.WriteString(")")
+	} else {
+		out.WriteString("__go_map")
+	}
+	out.WriteString(");\n")
 }
 
 func writePackageGlobalMapLiteralElements(out *strings.Builder, indent string, mapName string, mapType *types.Map, elts []ast.Expr) {

@@ -1626,14 +1626,14 @@ fn main() {
     let mut ns = Arc::new(GoCell::new(Some(Ints(Arc::new(GoCell::new(Some(vec![4i64, 5i64])))))));
     let mut oldNamed = Arc::new(GoCell::new(ns.lock().unwrap().clone()));
     {
-        let __go_lhs_sequence_1 = { let __held_cell = { let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __held_slice = (*__held_cell.lock().unwrap()).clone(); Arc::new(GoCell::new(__held_slice)) };
+        let __go_lhs_sequence_1 = { let __held_cell = { let __named_slice = ns.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __held_slice = (*__held_cell.lock().unwrap()).clone(); Arc::new(GoCell::new(__held_slice)) };
         let __go_lhs_index_1 = (1) as usize;
         let __tmp_0 = Ints(Arc::new(GoCell::new(Some(vec![6i64]))));
         let __tmp_1 = 0;
         *ns.lock().unwrap() = Some(__tmp_0);
         (*__go_lhs_sequence_1.lock().unwrap().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };
-    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = (*oldNamed.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", format_slice(&{ let __named_slice = (*ns.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })));
+    println!("{} {}", format!("{}", format_slice(&{ let __named_slice = oldNamed.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", format_slice(&{ let __named_slice = ns.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })));
 
         // nil stored by a parallel assignment leaves other pointers to the
         // same value alone.

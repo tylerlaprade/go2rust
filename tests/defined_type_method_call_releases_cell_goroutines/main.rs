@@ -2256,7 +2256,7 @@ fn main() {
         (__f)(
             Arc::new(GoCell::new(Some("b".to_string())))
         )
-    }; __tmp_x + __tmp_y }), format!("{}", { let __recv = names.clone(); let __recv_ptr: *const Names = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Names }; let __result = unsafe { &*__recv_ptr }.count(); __result }), format!("{}", format_slice(&{ let __named_slice = (*names.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })));
+    }; __tmp_x + __tmp_y }), format!("{}", { let __recv = names.clone(); let __recv_ptr: *const Names = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Names }; let __result = unsafe { &*__recv_ptr }.count(); __result }), format!("{}", format_slice(&{ let __named_slice = names.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })));
 
     let mut counts = Arc::new(GoCell::new(Some(Counts(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([]))))))));
     let mut bump = Arc::new(GoCell::new(Some({ let mut __recv = ({ let __v = (*counts.lock().unwrap().as_ref().unwrap()).clone(); __v }); Arc::new(move |__arg0: Arc<GoCell<Option<String>>>| -> i64 { let mut __recv = __recv.clone(); __recv.bump(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> i64 + Send + Sync> })));
@@ -2265,5 +2265,5 @@ fn main() {
         (__f)(
             Arc::new(GoCell::new(Some("x".to_string())))
         )
-    }; __tmp_x + __tmp_y }), format!("{}", { let __map = { let __map_holder = { let __named_map = (*counts.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    }; __tmp_x + __tmp_y }), format!("{}", { let __map = { let __map_holder = { let __named_map = counts.lock().unwrap().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_map }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 }

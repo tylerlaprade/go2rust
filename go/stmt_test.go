@@ -2528,8 +2528,8 @@ func add(seen valueMap, key int, pos int) {
 	if strings.Contains(rust, "let __slice = { let __map_holder = seen.clone();") {
 		t.Fatalf("append to a named map value should borrow the named map inner handle, not the named value slot:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __named_map = (*seen.borrow().as_ref().unwrap()).0.clone(); __named_map") &&
-		!strings.Contains(rust, "let __named_map = (*seen.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map") {
+	if !strings.Contains(rust, "let __named_map = seen.borrow().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_map") &&
+		!strings.Contains(rust, "let __named_map = seen.lock().unwrap().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_map") {
 		t.Fatalf("append to a named map value should unwrap the named map handle:\n%s", rust)
 	}
 }
@@ -7049,8 +7049,8 @@ func (x *Int) Bits() []Word {
 	if strings.Contains(rust, "return self.abs.clone();") {
 		t.Fatalf("named-slice field returned as unnamed slice should not return the named wrapper handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "return { let __named_slice = (*self.abs.borrow().as_ref().unwrap()).0.clone(); __named_slice };") &&
-		!strings.Contains(rust, "return { let __named_slice = (*self.abs.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice };") {
+	if !strings.Contains(rust, "return { let __named_slice = self.abs.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice };") &&
+		!strings.Contains(rust, "return { let __named_slice = self.abs.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice };") {
 		t.Fatalf("named-slice field returned as unnamed slice should return the inner slice handle:\n%s", rust)
 	}
 }
@@ -7166,8 +7166,8 @@ func set(z nat, x Word) {
 		strings.Contains(rust, "(*z.lock().unwrap().as_mut().unwrap())") {
 		t.Fatalf("tuple assignment into named-slice elements should not index the named wrapper:\n%s", rust)
 	}
-	if !strings.Contains(rust, "__named_slice = (*z.borrow().as_ref().unwrap()).0.clone()") &&
-		!strings.Contains(rust, "__named_slice = (*z.lock().unwrap().as_ref().unwrap()).0.clone()") {
+	if !strings.Contains(rust, "__named_slice = z.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None)))") &&
+		!strings.Contains(rust, "__named_slice = z.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None)))") {
 		t.Fatalf("tuple assignment into named-slice elements should use the inner slice handle:\n%s", rust)
 	}
 }

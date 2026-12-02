@@ -1574,7 +1574,7 @@ fn main() {
 
     { let __send_chan = &ch; let __send_value = m.clone(); __send_chan.send(__send_value); }
     let mut counts: Arc<GoCell<Option<Counts>>> = Arc::new(GoCell::new(Some(Counts(ch.recv().unwrap_or_default()))));
-    { let __map_key = "i".to_string(); let __map_value = Arc::new(GoCell::new(Some(9))); (*{ let __named_map = (*counts.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "i".to_string(); let __map_value = Arc::new(GoCell::new(Some(9))); (*{ let __named_map = counts.lock().unwrap().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __send_chan = &ch; let __send_value = m.clone(); __send_chan.send(__send_value); }
     let mut pair = ch.recv().unwrap_or_default();let mut y = Arc::new(GoCell::new(Some(1i64)));
     { let __map_key = "j".to_string(); let __map_value = Arc::new(GoCell::new(Some(10))); (*pair.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
@@ -1587,7 +1587,7 @@ fn main() {
     let mut into: Arc<GoCell<Option<Counts>>> = Arc::new(GoCell::new(Some(Counts(Arc::new(GoCell::new(None))))));
     { let __send_chan = &ch; let __send_value = m.clone(); __send_chan.send(__send_value); }
     match ch.recv() { Some(__received) => { *into.lock().unwrap() = Some(Counts(__received)); *okInto.lock().unwrap() = Some(true); }, None => { *into.lock().unwrap() = Some(Counts(Default::default())); *okInto.lock().unwrap() = Some(false); } };
-    { let __map_key = "l".to_string(); let __map_value = Arc::new(GoCell::new(Some(12))); (*{ let __named_map = (*into.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "l".to_string(); let __map_value = Arc::new(GoCell::new(Some(12))); (*{ let __named_map = into.lock().unwrap().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_map }.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     let mut h2: Arc<GoCell<Option<holder>>> = Arc::new(GoCell::new(Some(Default::default())));
     { let __send_chan = &ch; let __send_value = m.clone(); __send_chan.send(__send_value); }
     match ch.recv() { Some(__received) => { (*h2.lock().unwrap().as_mut().unwrap()).m = __received; *ok.lock().unwrap() = Some(true); }, None => { (*h2.lock().unwrap().as_mut().unwrap()).m = Default::default(); *ok.lock().unwrap() = Some(false); } };
@@ -1597,7 +1597,7 @@ fn main() {
     match ch.recv() { Some(__received) => { { let new_val = __received; global.set(new_val); } *ok.lock().unwrap() = Some(true); }, None => { { let new_val = Default::default(); global.set(new_val); } *ok.lock().unwrap() = Some(false); } };
     match ch.recv() { Some(__received) => { *into.lock().unwrap() = Some(Counts(__received)); }, None => { *into.lock().unwrap() = Some(Counts(Default::default())); } };
     match ch.recv() { Some(__received) => { (*h2.lock().unwrap().as_mut().unwrap()).m = __received; }, None => { (*h2.lock().unwrap().as_mut().unwrap()).m = Default::default(); } };
-    println!("{} {} {} {}", format!("{}", { let __nil_result = (*global.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __map_holder = { let __named_map = (*into.lock().unwrap().as_ref().unwrap()).0.clone(); __named_map }; let __map_guard = __map_holder.lock().unwrap(); (*__map_guard).is_none() }), format!("{}", { let __nil_target = (*h2.lock().unwrap().as_ref().unwrap()).m.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    println!("{} {} {} {}", format!("{}", { let __nil_result = (*global.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __map_holder = { let __named_map = into.lock().unwrap().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_map }; let __map_guard = __map_holder.lock().unwrap(); (*__map_guard).is_none() }), format!("{}", { let __nil_target = (*h2.lock().unwrap().as_ref().unwrap()).m.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut viaPtr = GoChannel::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>::new_buffered(2 as usize);
     let mut pointed: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>> = Arc::new(GoCell::new(None));

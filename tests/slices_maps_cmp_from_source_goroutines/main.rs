@@ -2206,7 +2206,7 @@ fn main() {
     let mut ids = Arc::new(GoCell::new(Some(IDs(Arc::new(GoCell::new(Some(vec![9i64, 4i64, 7i64])))))));
     __slices__sort___i_ds__int(Arc::new(GoCell::new(Some({ let __arg_holder = ids.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
     let (mut idx, mut found) = __slices__binary_search___i_ds__int(Arc::new(GoCell::new(Some({ let __arg_holder = ids.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(7))));
-    { let __go_print_arg_9 = __slices__clone___i_ds__int(Arc::new(GoCell::new(Some({ let __arg_holder = ids.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); let __go_print_value = print!("{} {} {} {}\n", format!("{}", format_slice(&{ let __named_slice = (*ids.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", "main.IDs"), format!("{}", idx), format!("{}", found)); __go_print_value };
+    { let __go_print_arg_9 = __slices__clone___i_ds__int(Arc::new(GoCell::new(Some({ let __arg_holder = ids.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); let __go_print_value = print!("{} {} {} {}\n", format!("{}", format_slice(&{ let __named_slice = ids.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", "main.IDs"), format!("{}", idx), format!("{}", found)); __go_print_value };
     let mut zero = Arc::new(GoCell::new(Some(0.0)));
     let (mut nan, mut negInf) = ({ let __tuple_value = Arc::new(GoCell::new(Some({ let __bin_zero = ({ let __v = (*zero.lock().unwrap().as_ref().unwrap()).clone(); __v }); __bin_zero / __bin_zero }))); __tuple_value }, { let __tuple_value = Arc::new(GoCell::new(Some({ let __tmp_x = -1.0; let __tmp_y = { let __v = (*zero.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x / __tmp_y }))); __tuple_value });
     let mut fl = Arc::new(GoCell::new(Some(vec![3.0, ({ let __v = (*nan.lock().unwrap().as_ref().unwrap()).clone(); __v }), 1.0, ({ let __v = (*negInf.lock().unwrap().as_ref().unwrap()).clone(); __v })])));
@@ -3567,9 +3567,9 @@ pub fn __slices__sort__slice__celsius___celsius(x: Arc<GoCell<Option<Vec<Celsius
 }
 
 pub fn __slices__sort___i_ds__int(x: Arc<GoCell<Option<IDs>>>) {
-    let mut n = Arc::new(GoCell::new(Some({ let __slice_holder = { let __named_slice = (*x.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64)));
+    let mut n = Arc::new(GoCell::new(Some({ let __slice_holder = { let __named_slice = x.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64)));
     { let __call_arg3 = Arc::new(GoCell::new(Some({ let __arg_value = math_bits::len(Arc::new(GoCell::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value }))); __slices_pdqsort_ordered__int(
-    { let __named_slice = (*x.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice },
+    { let __named_slice = x.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice },
     Arc::new(GoCell::new(Some(0))),
     Arc::new(GoCell::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
     __call_arg3
@@ -3654,12 +3654,12 @@ pub fn __cmp__less__string(x: Arc<GoCell<Option<String>>>, y: Arc<GoCell<Option<
 }
 
 pub fn __slices__binary_search___i_ds__int(x: Arc<GoCell<Option<IDs>>>, target: Arc<GoCell<Option<i64>>>) -> (i64, bool) {
-    let mut n = Arc::new(GoCell::new(Some({ let __slice_holder = { let __named_slice = (*x.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64)));
+    let mut n = Arc::new(GoCell::new(Some({ let __slice_holder = { let __named_slice = x.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64)));
     let (mut i, mut j) = (Arc::new(GoCell::new(Some(0i64))), { let __tuple_value = { let __owned = n.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) }; __tuple_value });
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y } {
         let mut h = Arc::new(GoCell::new(Some((({ let __tmp_x = (*Arc::new(GoCell::new(Some((({ let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x + __tmp_y })) as u64))).lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x >> __tmp_y })) as i64)));
         if __cmp__less__int(
-            Arc::new(GoCell::new(Some({ let __seq_holder = { let __named_slice = (*x.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = ({ let __v = (*h.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }))),
+            Arc::new(GoCell::new(Some({ let __seq_holder = { let __named_slice = x.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __seq_index = ({ let __v = (*h.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }))),
             Arc::new(GoCell::new(Some({ let __arg_holder = target.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
         ) {
         { let new_val = { let __tmp_x = { let __v = (*h.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y }; *i.lock().unwrap() = Some(new_val); };
@@ -3674,7 +3674,7 @@ pub fn __slices__binary_search___i_ds__int(x: Arc<GoCell<Option<IDs>>>, target: 
             if __go_cond_0 {
                 let __go_cond_1 = {
                     let __go_cond_2 = {
-                        let __tmp_x = { let __seq_holder = { let __named_slice = (*x.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() };
+                        let __tmp_x = { let __seq_holder = { let __named_slice = x.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __seq_index = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() };
                         let __tmp_y = { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v };
                         __tmp_x == __tmp_y
                     };
@@ -3682,7 +3682,7 @@ pub fn __slices__binary_search___i_ds__int(x: Arc<GoCell<Option<IDs>>>, target: 
                         true
                     } else {
                         let __go_cond_3 = {
-                            let __go_cond_4 = __slices_is_na_n__int(Arc::new(GoCell::new(Some({ let __seq_holder = { let __named_slice = (*x.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }))));
+                            let __go_cond_4 = __slices_is_na_n__int(Arc::new(GoCell::new(Some({ let __seq_holder = { let __named_slice = x.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __seq_index = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }))));
                             if __go_cond_4 {
                                 let __go_cond_5 = __slices_is_na_n__int(Arc::new(GoCell::new(Some({ let __arg_holder = target.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
                                 __go_cond_5
@@ -3703,9 +3703,9 @@ pub fn __slices__binary_search___i_ds__int(x: Arc<GoCell<Option<IDs>>>, target: 
 
 pub fn __slices__clone___i_ds__int(s: Arc<GoCell<Option<IDs>>>) -> Arc<GoCell<Option<IDs>>> {
     if { let __slice_holder = { let __named_slice = s.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); (*__slice_guard).is_none() } {
-        return Arc::new(GoCell::new(None));
+        return Arc::new(GoCell::new(Some(Default::default())));
     }
-    { let __base = { let __named_slice = IDs(Arc::new(GoCell::new(Some(Vec::<i64>::new())))); __named_slice.0.clone() }; let __base_guard = __base.lock().unwrap(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); let __src = { let __named_slice = (*s.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __src_guard = __src.lock().unwrap(); if let Some(__src_values) = __src_guard.as_ref() { __values.extend(__src_values.iter().cloned()); }; Arc::new(GoCell::new(Some(IDs(if __base_nil && __values.is_empty() { Arc::new(GoCell::new(None)) } else { Arc::new(GoCell::new(Some(__values))) })))) }
+    { let __base = { let __named_slice = IDs(Arc::new(GoCell::new(Some(Vec::<i64>::new())))); __named_slice.0.clone() }; let __base_guard = __base.lock().unwrap(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); let __src = { let __named_slice = s.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __src_guard = __src.lock().unwrap(); if let Some(__src_values) = __src_guard.as_ref() { __values.extend(__src_values.iter().cloned()); }; Arc::new(GoCell::new(Some(IDs(if __base_nil && __values.is_empty() { Arc::new(GoCell::new(None)) } else { Arc::new(GoCell::new(Some(__values))) })))) }
 }
 
 pub fn __cmp__or__int(vals: Arc<GoCell<Option<Vec<i64>>>>) -> i64 {
