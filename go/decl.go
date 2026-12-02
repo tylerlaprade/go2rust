@@ -11300,6 +11300,15 @@ func transpileMethodImplWithVisibility(out *strings.Builder, fn *ast.FuncDecl, a
 			} else if currentReceiverIsStructValue() {
 				// A value receiver is the method's own copy of the struct.
 				out.WriteString("self" + goStructValueCopyCall)
+			} else if currentReceiverIsFunctionValue() {
+				// A defined function type's methods take its cell; a value
+				// receiver is a cell of its own, holding the function, so
+				// assigning it leaves the caller's alone.
+				out.WriteString("{ let __func_value = self")
+				WriteBorrowMethod(out, false)
+				out.WriteString(".clone(); ")
+				writeCellAround(out, "__func_value")
+				out.WriteString(" }")
 			} else {
 				out.WriteString("self.clone()")
 			}

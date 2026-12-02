@@ -2232,6 +2232,14 @@ run_xfail_test() {
     run_test "tests/function_type_pointer_return"
 }
 
+@test "function_type_value_receiver_is_a_copy" {
+    run_test "tests/function_type_value_receiver_is_a_copy"
+}
+
+@test "function_type_value_receiver_is_a_copy_goroutines" {
+    run_test "tests/function_type_value_receiver_is_a_copy_goroutines"
+}
+
 @test "function_types" {
     run_test "tests/function_types"
 }

@@ -1,0 +1,11 @@
+[package]
+name = "function_type_value_receiver_is_a_copy"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "function_type_value_receiver_is_a_copy"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

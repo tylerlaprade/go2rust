@@ -27706,7 +27706,8 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			// Check if this variable has been renamed (captured in closure)
 			varName := RustIdentForUse(ident)
 			if isCurrentReceiverIdent(ident) {
-				varName = "self"
+				// The receiver's alias, when the method rebinds it.
+				varName = currentReceiverRustName()
 			}
 			if currentCaptureRenames != nil {
 				if renamed, exists := currentCaptureRenames[ident.Name]; exists {
