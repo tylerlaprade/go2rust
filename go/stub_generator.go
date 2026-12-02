@@ -11,14 +11,17 @@ import (
 // StubGenerator generates stub implementations for external packages
 type StubGenerator struct {
 	projectPath    string
+	outputPath     string
 	packageMapping map[string]string // Maps Go import path to Rust crate name
 	generatedStubs map[string]bool   // Track which stubs have been generated
 }
 
-// NewStubGenerator creates a new stub generator
-func NewStubGenerator(projectPath string) *StubGenerator {
+// NewStubGenerator creates a stub generator that keeps the stubs a person
+// completed in projectPath and writes the stub crates into outputPath.
+func NewStubGenerator(projectPath string, outputPath string) *StubGenerator {
 	return &StubGenerator{
 		projectPath:    projectPath,
+		outputPath:     outputPath,
 		packageMapping: make(map[string]string),
 		generatedStubs: make(map[string]bool),
 	}
@@ -72,7 +75,7 @@ func (sg *StubGenerator) generateStub(importPath, pkgName string) error {
 	sg.packageMapping[importPath] = crateName
 
 	// Create external_stubs directory
-	vendorDir := filepath.Join(sg.projectPath, "external_stubs")
+	vendorDir := filepath.Join(sg.outputPath, "external_stubs")
 	if err := os.MkdirAll(vendorDir, 0755); err != nil {
 		return fmt.Errorf("failed to create external_stubs directory: %v", err)
 	}
@@ -83,15 +86,24 @@ func (sg *StubGenerator) generateStub(importPath, pkgName string) error {
 		return fmt.Errorf("failed to create package directory: %v", err)
 	}
 
-	// Generate lib.rs with TODO comments (only if it doesn't exist)
+	// Generate lib.rs with TODO comments, unless a person already completed
+	// the stub, which is then carried into the output.
 	libRsPath := filepath.Join(pkgDir, "lib.rs")
-	if _, err := os.Stat(libRsPath); os.IsNotExist(err) {
+	completedStub, err := os.ReadFile(filepath.Join(sg.projectPath, "external_stubs", crateName, "lib.rs"))
+	if os.IsNotExist(err) {
 		libRsContent := sg.generateLibRsContent(importPath, pkgName)
 		if err := os.WriteFile(libRsPath, []byte(cellSpellingForMode(libRsContent)), 0644); err != nil {
 			return fmt.Errorf("failed to write lib.rs: %v", err)
 		}
 		fmt.Fprintf(os.Stderr, "Generated NEW stub for %s at external_stubs/%s/\n", importPath, crateName)
+	} else if err != nil {
+		return fmt.Errorf("failed to read the completed stub for %s: %v", importPath, err)
 	} else {
+		if sg.outputPath != sg.projectPath {
+			if err := os.WriteFile(libRsPath, completedStub, 0644); err != nil {
+				return fmt.Errorf("failed to write lib.rs: %v", err)
+			}
+		}
 		fmt.Fprintf(os.Stderr, "Using existing stub for %s at external_stubs/%s/\n", importPath, crateName)
 	}
 

@@ -17,6 +17,7 @@ import (
 // PackageLoader loads Go packages with full type information
 type PackageLoader struct {
 	workDir                  string
+	outputDir                string
 	mainPkg                  *packages.Package
 	allPackages              map[string]*packages.Package // import path -> package
 	packageMapping           map[string]string            // Go import -> Rust crate name
@@ -99,10 +100,17 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"context":               true,
 }
 
+// SetOutputDir writes the vendor crates under dir instead of the directory
+// the packages load from.
+func (pl *PackageLoader) SetOutputDir(dir string) {
+	pl.outputDir = dir
+}
+
 // NewPackageLoader creates a new package loader
 func NewPackageLoader(workDir string) *PackageLoader {
 	return &PackageLoader{
 		workDir:                     workDir,
+		outputDir:                   workDir,
 		allPackages:                 make(map[string]*packages.Package),
 		packageMapping:              make(map[string]string),
 		sourceStdlibPackages:        make(map[string]bool),
@@ -915,7 +923,7 @@ func (pl *PackageLoader) typeCheckLocalPackage(pkg *packages.Package, imp types.
 // TranspileAll transpiles all loaded packages
 func (pl *PackageLoader) TranspileAll() error {
 	// Create output directory for external packages
-	vendorDir := filepath.Join(pl.workDir, "vendor")
+	vendorDir := filepath.Join(pl.outputDir, "vendor")
 	if len(pl.packageMapping) > 0 {
 		if err := pl.removeStaleGeneratedVendorCrates(vendorDir); err != nil {
 			return err
@@ -1363,7 +1371,7 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 		return fmt.Errorf("no crate name for package %s", pkg.PkgPath)
 	}
 
-	outputDir := filepath.Join(pl.workDir, "vendor", crateName)
+	outputDir := filepath.Join(pl.outputDir, "vendor", crateName)
 	if err := os.RemoveAll(outputDir); err != nil {
 		return fmt.Errorf("failed to remove prior output directory: %v", err)
 	}

@@ -18,6 +18,9 @@ go build -o go2rust ./go
 # Transpile a Go file
 ./go2rust input.go > output.rs
 
+# Write the Rust (main.rs, Cargo.toml, vendor/) into another directory
+./go2rust --output-dir /tmp/out ./tests/hello_world
+
 # Run tests
 ./test.sh
 

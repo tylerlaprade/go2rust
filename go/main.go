@@ -14,6 +14,7 @@ var (
 	externalPackagesFlag    = flag.String("external-packages", "transpile", "How to handle external packages: transpile, ffi, or none")
 	sourceStdlibPackagesArg = flag.String("source-stdlib-packages", "", "Comma-separated stdlib import paths to transpile from source instead of using the bridge (e.g., 'path/filepath,go/token'). Also accepts 'all' or 'std' to opt in everything, suffix '/...' for a subtree, and suffix '+deps' to include stdlib imports recursively. Same effect as setting GO2RUST_SOURCE_STDLIB_PACKAGES.")
 	rawFlag                 = flag.String("raw", "", "Transpile a raw Go source string and write Rust to stdout. Use '-' to read source from stdin. Skips disk I/O and dependency resolution; intended for single-file snippets.")
+	outputDirFlag           = flag.String("output-dir", "", "Write the Rust (main.rs, Cargo.toml, vendor/) into this directory instead of next to the Go source, which is still loaded from where it is.")
 	helpFlag                = flag.Bool("help", false, "Show help message")
 )
 
@@ -97,6 +98,13 @@ func main() {
 
 	// Set the external package mode
 	generator.SetExternalPackageMode(externalMode)
+	if *outputDirFlag != "" {
+		if err := os.MkdirAll(*outputDirFlag, 0o755); err != nil {
+			fmt.Fprintf(os.Stderr, "Error creating output directory: %v\n", err)
+			os.Exit(1)
+		}
+		generator.SetOutputPath(*outputDirFlag)
+	}
 
 	genErr := generator.Generate()
 	if genErr != nil {
@@ -123,6 +131,8 @@ func showHelp() {
 	fmt.Printf("  --raw <source>                  Transpile a raw Go source string and write Rust to stdout.\n")
 	fmt.Printf("                                  Use '-' to read source from stdin. Skips disk I/O and\n")
 	fmt.Printf("                                  dependency resolution; intended for single-file snippets.\n")
+	fmt.Printf("  --output-dir <dir>              Write the Rust (main.rs, Cargo.toml, vendor/) into <dir> instead\n")
+	fmt.Printf("                                  of next to the Go source, which still loads from where it is.\n")
 	fmt.Printf("  --help                          Show this help message\n\n")
 	fmt.Printf("Examples:\n")
 	fmt.Printf("  %s main.go                                                 # Transpile with default settings\n", os.Args[0])
