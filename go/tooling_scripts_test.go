@@ -981,7 +981,7 @@ func TestBatsFixtureTimeoutKillsLingeringChildren(t *testing.T) {
 		`note_fixture_phase "cargo build"`,
 		`cargo "${cargo_offline_args[@]}" build >"$cargo_output_file" 2>&1`,
 		`note_fixture_phase "cargo run"`,
-		`cargo "${cargo_offline_args[@]}" run --quiet >"$cargo_output_file" 2>&1`,
+		`cargo "${cargo_offline_args[@]}" run --quiet --manifest-path "$manifest_path" "${program_args[@]}" >"$cargo_output_file" 2>&1`,
 		`Rust compilation failed:`,
 		`Rust execution failed:`,
 		`report_fixture_timeout "$timeout" "$phase_file" "$phase_detail_file"`,
@@ -1007,6 +1007,71 @@ func TestBatsRunWithPrefixUsesPerTestTempRoot(t *testing.T) {
 	} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("run_with_prefix should keep capture files under the per-test temp root; missing %q", want)
+		}
+	}
+}
+
+// runFixtureProcessScript loads the helper functions from tests.bats, which
+// the fixture runners share, and runs script in bash.
+func runFixtureProcessScript(t *testing.T, fixtureConfig string, script string) (string, error) {
+	t.Helper()
+	fixtureDir := t.TempDir()
+	if err := os.WriteFile(fixtureDir+"/.go2rust.toml", []byte(fixtureConfig), 0o644); err != nil {
+		t.Fatalf("WriteFile(.go2rust.toml) error = %v", err)
+	}
+	prelude := `set -e
+source <(awk '/^# BEGIN GENERATED TESTS/ { exit } { print }' ../tests.bats)
+`
+	cmd := exec.Command("bash", "-c", prelude+script, "bash", fixtureDir, t.TempDir())
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func TestFixtureProcessGivesProgramsRawBytes(t *testing.T) {
+	config := `raw_env_hex = "GO2RUST_BAD=fa41"
+raw_argv_hex = "fb42"
+raw_cwd_hex = "fc43"
+raw_cwd_entry_hex = "fd44"
+raw_cwd_symlink_hex = "fe45=fd44"
+`
+	script := `prepare_fixture_process "$1" "$2"
+run_fixture_process "$1" /bin/sh -c '
+printf "%s" "$GO2RUST_BAD" | od -An -tx1
+basename "$(pwd -P)" | od -An -tx1
+ls | od -An -tx1
+readlink "$(printf "\376E")" | od -An -tx1
+' sh
+printf "%s" "$GO2RUST_TEST_RAW_ARG" | od -An -tx1
+`
+	out, err := runFixtureProcessScript(t, config, script)
+	if err != nil {
+		t.Fatalf("fixture process script failed: %v\n%s", err, out)
+	}
+	got := strings.Fields(out)
+	want := strings.Fields(`fa 41
+63 77 64 2d fc 43 0a
+fd 44 0a fe 45 0a
+fd 44 0a
+fb 42`)
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("fixture process bytes = %q, want %q", got, want)
+	}
+}
+
+func TestFixtureProcessRejectsBytesNoProcessCanHold(t *testing.T) {
+	for _, config := range []string{
+		`raw_env_hex = "GO2RUST_BAD=fa0041"`,
+		`raw_env_hex = "GO2RUST_BAD"`,
+		`raw_env_hex = "1BAD=41"`,
+		`raw_argv_hex = "4"`,
+		`raw_argv_hex = "zz"`,
+		`raw_cwd_hex = "412f42"`,
+		`raw_cwd_entry_hex = "41"`,
+		"raw_cwd_hex = \"41\"\nraw_cwd_symlink_hex = \"4142\"",
+	} {
+		out, err := runFixtureProcessScript(t, config, `prepare_fixture_process "$1" "$2"`)
+		if err == nil || !strings.Contains(out, "Invalid raw_") {
+			t.Fatalf("prepare_fixture_process accepted %q: err=%v output=%q", config, err, out)
 		}
 	}
 }
