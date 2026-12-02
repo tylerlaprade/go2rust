@@ -17485,7 +17485,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 										}
 										TranspileExpression(out, valueSpec.Values[i])
 									} else if _, directFuncType := valueSpec.Type.(*ast.FuncType); directFuncType {
+										// var g func(int) = func(x int) {...}: the variable is
+										// a cell, as g := func(x int) {...} makes.
+										WriteWrapperPrefix(out)
 										TranspileFuncLitBox(out, funcLit)
+										WriteWrapperSuffix(out)
 									} else if usesWrappedHandle, hasTypeInfo := functionTypeExprUsesWrappedHandle(valueSpec.Type); usesWrappedHandle {
 										WriteWrapperPrefix(out)
 										TranspileFuncLitBox(out, funcLit)

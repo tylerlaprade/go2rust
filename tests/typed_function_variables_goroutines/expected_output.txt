@@ -1,0 +1,6 @@
+started
+g 1
+h 2 three
+9
+g again 6
+true 14
