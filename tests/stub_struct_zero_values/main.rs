@@ -766,6 +766,33 @@ impl ast_BasicLit {
 
 
 #[derive(Debug, Clone)]
+pub struct ast_CompositeLit {
+    pub incomplete: Rc<RefCell<Option<bool>>>,
+}
+
+impl Default for ast_CompositeLit {
+    fn default() -> Self {
+        Self {
+            incomplete: Rc::new(RefCell::new(Some(false))),
+        }
+    }
+}
+
+impl std::fmt::Display for ast_CompositeLit {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "<ast_CompositeLit>")
+    }
+}
+
+
+impl ast_CompositeLit {
+    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
+        None
+    }
+}
+
+
+#[derive(Debug, Clone)]
 pub struct ast_Ident {
     pub name: Rc<RefCell<Option<String>>>,
 }
@@ -792,29 +819,19 @@ impl ast_Ident {
 }
 
 
-#[derive(Debug, Clone)]
-pub struct syscall_SysProcAttr {
-    pub pid_f_d: Rc<RefCell<Option<i64>>>,
-    pub setpgid: Rc<RefCell<Option<bool>>>,
+#[derive(Debug, Clone, Default)]
+pub struct syscall_Iovec {
+    pub base: Rc<RefCell<Option<u8>>>,
 }
 
-impl Default for syscall_SysProcAttr {
-    fn default() -> Self {
-        Self {
-            pid_f_d: Default::default(),
-            setpgid: Rc::new(RefCell::new(Some(false))),
-        }
-    }
-}
-
-impl std::fmt::Display for syscall_SysProcAttr {
+impl std::fmt::Display for syscall_Iovec {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "<syscall_SysProcAttr>")
+        write!(f, "<syscall_Iovec>")
     }
 }
 
 
-impl syscall_SysProcAttr {
+impl syscall_Iovec {
     pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
         None
     }
@@ -926,8 +943,8 @@ fn main() {
     let mut idents = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(ast_Ident { ..Default::default() }))), Rc::new(RefCell::new(Some(ast_Ident { name: Rc::new(RefCell::new(Some("y".to_string()))), ..Default::default() })))])));
     println!("{} {}", format!("{}", { let __selector_holder = (*(*idents.borrow().as_ref().unwrap())[(0) as usize].clone().borrow().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned } == "".to_string()), format!("{}", (*(*(*idents.borrow().as_ref().unwrap())[(1) as usize].clone().borrow().as_ref().unwrap()).name.borrow().as_ref().unwrap()).clone()));
 
-        // A pointer field starts nil: PidFD is a *int, whose Rust field is the
-        // same cell an int field is.
-    let mut attr = Rc::new(RefCell::new(Some(syscall_SysProcAttr { ..Default::default() })));
-    println!("{} {}", format!("{}", { let __nil_target = (*attr.borrow().as_ref().unwrap()).pid_f_d.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", (*(*attr.borrow().as_ref().unwrap()).setpgid.borrow().as_ref().unwrap())));
+        // A pointer field starts nil: Base is a *byte, whose Rust field is the
+        // same cell a byte field is.
+    let mut iov = Rc::new(RefCell::new(Some(syscall_Iovec { ..Default::default() })));
+    println!("{} {}", format!("{}", { let __nil_target = (*iov.borrow().as_ref().unwrap()).base.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", (*(*(Rc::new(RefCell::new(Some(ast_CompositeLit { ..Default::default() })))).borrow().as_ref().unwrap()).incomplete.borrow().as_ref().unwrap())));
 }
