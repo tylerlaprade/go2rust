@@ -3271,3 +3271,7 @@ fn main() {
 }), format!("{:#}", report { r: Arc::new(GoCell::new(Some(Default::default()))), g: Arc::new(GoCell::new(Some(grade(Arc::new(GoCell::new(Some(0))))))), gs: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Arc::new(GoCell::new(Some(0)))))))), t: Arc::new(GoCell::new(Some(Default::default()))), tally: Arc::new(GoCell::new(Some(Default::default()))), s: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(0))))))) }));
     print!("{}|{}\n", format!("{}", holder { c: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(3 as i64))))))), code: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(4 as i64))))))), ..Default::default() }), format!("{}", (*Arc::new(GoCell::new(Some(format!("{}", format!("{}", holder { c: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(5 as i64))))))), code: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(6 as i64))))))), ..Default::default() }))))).lock().unwrap().as_ref().unwrap())));
 }
+
+pub fn __go_nil_recv_grade_string(g: Arc<GoCell<Option<grade>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("G".to_string())))
+}

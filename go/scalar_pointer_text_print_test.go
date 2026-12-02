@@ -15,7 +15,7 @@ import "fmt"
 
 type counter int
 
-func (c *counter) String() string { return "c" }
+func (c *counter) String() string { return fmt.Sprint("c", int(*c)) }
 
 func main() {
 	k := counter(4)

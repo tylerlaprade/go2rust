@@ -809,3 +809,7 @@ fn main() {
     println!("{}", format!("{}", (*describe(Rc::new(RefCell::new(Some(Rc::new(wrapped { msg: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() }) as Rc<dyn StdError>)))).borrow().as_ref().unwrap())));
     println!("{}", format!("{}", (*describe(Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("plain"))))))).borrow().as_ref().unwrap())));
 }
+
+pub fn __go_nil_recv_wrapped_unwrap(w: Rc<RefCell<Option<wrapped>>>) -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
+    Rc::new(RefCell::new(None))
+}

@@ -623,9 +623,7 @@ impl std::fmt::Display for ElemPtr {
 
 impl Stringer for ElemPtr {
     fn string(&self) -> Arc<GoCell<Option<String>>> {
-        let __recv_ptr: *const Elem = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Elem };
-        let __recv = unsafe { &*__recv_ptr };
-        Elem::string(__recv)
+        __go_nil_recv_elem_string(self.0.clone())
     }
     fn __go_clone_box_stringer(&self) -> Box<dyn Stringer + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Stringer + Send + Sync>

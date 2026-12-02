@@ -1250,3 +1250,13 @@ fn main() {
     let mut p: Rc<RefCell<Option<Parser>>> = Rc::new(RefCell::new(Some(Default::default())));
     { let __recv = p.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.parse(); __result };
 }
+
+pub fn __go_nil_recv_parser_r_use(p: Rc<RefCell<Option<Parser>>>, keyword: Rc<RefCell<Option<Token>>>) {
+    { let _switch_val = (*keyword.borrow().as_ref().unwrap()).clone();
+    if _switch_val == (Token(Rc::new(RefCell::new(Some(VAR as i64))))) {
+            println!("{}", format!("{}", "snapshot".to_string()));
+        } else {
+            println!("{}", format!("{}", "alias".to_string()));
+        }
+    }
+}

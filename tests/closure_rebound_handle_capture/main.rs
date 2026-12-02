@@ -819,9 +819,7 @@ impl std::fmt::Display for identPtr {
 
 impl expr for identPtr {
     fn expr_node(&self) {
-        let __recv_ptr: *const ident = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const ident };
-        let __recv = unsafe { &*__recv_ptr };
-        ident::expr_node(__recv)
+        __go_nil_recv_ident_expr_node(self.0.clone())
     }
     fn __go_clone_box_expr(&self) -> Box<dyn expr> {
         Box::new(self.clone()) as Box<dyn expr>
@@ -865,4 +863,7 @@ pub fn grouped() -> i64 {
 fn main() {
     go_install_panic_exit();
     println!("{}", format!("{}", grouped()));
+}
+
+pub fn __go_nil_recv_ident_expr_node(__recv: Rc<RefCell<Option<ident>>>) {
 }

@@ -843,7 +843,7 @@ pub fn total_method_score(h: Rc<RefCell<Option<holder>>>, items: Rc<RefCell<Opti
     let mut total = Rc::new(RefCell::new(Some(0i64)));
     { let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for item in __range_values.iter() {
         let item = &item.__go_value_clone();
-        { let __rhs = { let __recv = (*h.borrow().as_ref().unwrap()).s.clone(); let __recv_ptr: *const scorer = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const scorer }; let __result = unsafe { &*__recv_ptr }.score(Rc::new(RefCell::new(Some((*item).__go_value_clone())))); __result }; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        { let __rhs = __go_nil_recv_scorer_score({ let __field = (*h.borrow().as_ref().unwrap()).s.clone(); __field }, Rc::new(RefCell::new(Some((*item).__go_value_clone())))); let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
     return (*total.borrow().as_ref().unwrap());
 }
@@ -855,4 +855,8 @@ fn main() {
     println!("{}", format!("{}", (*(*first(items.clone()).borrow().as_ref().unwrap()).name.borrow().as_ref().unwrap()).clone()));
     println!("{}", format!("{}", total_score(items.clone())));
     println!("{}", format!("{}", total_method_score(h.clone(), items.clone())));
+}
+
+pub fn __go_nil_recv_scorer_score(s: Rc<RefCell<Option<scorer>>>, item: Rc<RefCell<Option<item>>>) -> i64 {
+    (*(*item.borrow().as_ref().unwrap()).name.borrow().as_ref().unwrap()).len() as i64
 }

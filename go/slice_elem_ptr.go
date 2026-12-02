@@ -2823,7 +2823,26 @@ func goPtrSlotParamGoPtrResultInfoForCall(call *ast.CallExpr, paramIndex int) (g
 	return goPtrSlotParamGoPtrResultInfoForFunc(fn, paramIndex)
 }
 
+// nilReceiverHelperMethodParam maps parameter paramIndex of fn to the
+// declaration and index its type is decided by. A nil-receiver helper's
+// first parameter is its method's receiver, and its parameter i+1 is the
+// method's parameter i, which has the type the method's callers pass.
+func nilReceiverHelperMethodParam(fn *ast.FuncDecl, paramIndex int) (*ast.FuncDecl, int, bool) {
+	method, ok := nilPointerReceiverSyntheticOrigin(fn)
+	if !ok {
+		return fn, paramIndex, true
+	}
+	if paramIndex == 0 {
+		return nil, 0, false
+	}
+	return method, paramIndex - 1, true
+}
+
 func goPtrParamInfoForDeclObject(fn *ast.FuncDecl, paramIndex int) (string, bool) {
+	fn, paramIndex, ok := nilReceiverHelperMethodParam(fn, paramIndex)
+	if !ok {
+		return "", false
+	}
 	fnObj, ok := sliceElemPtrReturnFuncObject(fn)
 	if !ok {
 		return "", false
@@ -2832,6 +2851,10 @@ func goPtrParamInfoForDeclObject(fn *ast.FuncDecl, paramIndex int) (string, bool
 }
 
 func goPtrParamDeclElemRustType(fn *ast.FuncDecl, paramIndex int) (string, bool) {
+	fn, paramIndex, ok := nilReceiverHelperMethodParam(fn, paramIndex)
+	if !ok {
+		return "", false
+	}
 	if elemRustType, ok := syncAtomicPointerMethodGoPtrParamDeclElemRustType(fn, paramIndex); ok {
 		return elemRustType, true
 	}
@@ -2847,6 +2870,10 @@ func goPtrParamDeclElemRustType(fn *ast.FuncDecl, paramIndex int) (string, bool)
 }
 
 func goPtrSlotParamDeclElemRustType(fn *ast.FuncDecl, paramIndex int) (string, bool) {
+	fn, paramIndex, ok := nilReceiverHelperMethodParam(fn, paramIndex)
+	if !ok {
+		return "", false
+	}
 	fnObj, ok := sliceElemPtrReturnFuncObject(fn)
 	if !ok {
 		return "", false

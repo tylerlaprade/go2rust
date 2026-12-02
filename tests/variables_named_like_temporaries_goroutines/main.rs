@@ -1356,7 +1356,7 @@ impl T {
 }
 
 pub fn pick(u__recv: Arc<GoCell<Option<T>>>, u__guard: Arc<GoCell<Option<T>>>) -> i64 {
-    { let __recv = u__recv.clone(); let __recv_ptr: *const T = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const T }; let __result = unsafe { &*__recv_ptr }.read(u__guard.clone()); __result }
+    __go_nil_recv_t_read(u__recv.clone(), u__guard.clone())
 }
 
 /// rebind sets its parameter in a closure, which boxes the parameter in a
@@ -1395,7 +1395,7 @@ fn main() {
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
     let mut a = Arc::new(GoCell::new(Some(T { n: Arc::new(GoCell::new(Some(1))), ..Default::default() })));
     let mut u__recv = Arc::new(GoCell::new(Some(T { n: Arc::new(GoCell::new(Some(2))), ..Default::default() })));
-    println!("{} {}", format!("{}", { let __recv = a.clone(); let __recv_ptr: *const T = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const T }; let __result = unsafe { &*__recv_ptr }.read(u__recv.clone()); __result }), format!("{}", pick(a.clone(), u__recv.clone())));
+    println!("{} {}", format!("{}", __go_nil_recv_t_read(a.clone(), u__recv.clone())), format!("{}", pick(a.clone(), u__recv.clone())));
     let mut u__rhs = Arc::new(GoCell::new(Some(5i64)));
     { let __rhs = { let __recv = a.clone(); let __recv_ptr: *mut T = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut T }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(GoCell::new(Some({ let __arg_holder = u__rhs.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }; let mut guard = u__rhs.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     const u__n: i64 = 3;
@@ -1439,6 +1439,10 @@ fn main() {
     let mut n1: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));let mut n2: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     { let mut __scan_src = GoScanRuneFns { read: Box::new(|| { let (__scan_r, _, __scan_e) = { let __recv = u__r.clone(); let __recv_ptr: *mut strings::reader::Reader = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::reader::Reader }; let __result = unsafe { &mut *__recv_ptr }.read_rune(); __result }; let __scan_text = (*__scan_e.lock().unwrap()).as_ref().map(|__scan_x| __scan_x.to_string()); match __scan_text { None => Ok(char::from_u32(__scan_r as u32)), Some(__scan_t) if __scan_t == "EOF" => Ok(None), Some(__scan_t) => Err(__scan_t) } }), unread: Box::new(|| { let _ = { let __recv = u__r.clone(); let __recv_ptr: *mut strings::reader::Reader = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::reader::Reader }; let __result = unsafe { &mut *__recv_ptr }.unread_rune(); __result }; }) }; let __scan_format: String = String::new(); let mut __scan_targets: std::vec::Vec<GoScanTarget> = std::vec![GoScanTarget::Int(64, { let __scan_h = n1.clone(); Box::new(move |__scan_v: i64| { *__scan_h.lock().unwrap() = Some(__scan_v as i64); }) }), GoScanTarget::Int(64, { let __scan_h = n2.clone(); Box::new(move |__scan_v: i64| { *__scan_h.lock().unwrap() = Some(__scan_v as i64); }) })]; let (__scan_n, __scan_err) = go_fmt_scan(&mut __scan_src, 's', &__scan_format, &mut __scan_targets); drop(__scan_targets); (__scan_n, match __scan_err { None => Arc::new(GoCell::new(None)), Some(GoScanError::Eof) => Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("EOF".to_string()))))), Some(GoScanError::UnexpectedEof) => Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("unexpected EOF".to_string()))))), Some(GoScanError::Msg(__scan_msg)) => Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(__scan_msg))))) }) };
     println!("{}", format!("{}", { let __tmp_x = { let __v = (*n1.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*n2.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x + __tmp_y }));
+}
+
+pub fn __go_nil_recv_t_read(t: Arc<GoCell<Option<T>>>, other: Arc<GoCell<Option<T>>>) -> i64 {
+    return (*(*other.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap());
 }
 
 #[derive(Debug, Clone, Default)]

@@ -770,3 +770,7 @@ fn main() {
     let mut r: Rc<RefCell<Option<Runner>>> = Rc::new(RefCell::new(Some(Default::default())));
     println!("{}", format!("{}", (*{ let __recv = r.clone(); let __recv_ptr: *const Runner = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Runner }; let __result = unsafe { &*__recv_ptr }.run_piped(); __result }.borrow().as_ref().unwrap())));
 }
+
+pub fn __go_nil_recv_runner_run_piped_1(r: Rc<RefCell<Option<Runner>>>) -> Rc<RefCell<Option<String>>> {
+    Rc::new(RefCell::new(Some("private method".to_string())))
+}

@@ -2158,3 +2158,7 @@ fn main() {
     println!("{}", format!("{}", (*recover_nil_error().borrow().as_ref().unwrap())));
     println!("{}", format!("{}", (*recover_bounds_error().borrow().as_ref().unwrap())));
 }
+
+pub fn __go_nil_recv_lazy_payload_string(__recv: Rc<RefCell<Option<lazyPayload>>>) -> Rc<RefCell<Option<String>>> {
+    std::panic::panic_any(format!("formatted while recover was still possible"));
+}

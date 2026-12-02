@@ -874,3 +874,7 @@ fn main() {
     { let __recv = b.clone(); let __recv_ptr: *mut r#box = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut r#box }; let __result = unsafe { &mut *__recv_ptr }.flush(); __result };
     println!("{}", format!("{}", ({ let __len_target = { let __field = (*b.borrow().as_ref().unwrap()).items.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })));
 }
+
+pub fn __go_nil_recv_r_box_print(b: Rc<RefCell<Option<r#box>>>, n: Rc<RefCell<Option<i64>>>) {
+    println!("{}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }));
+}

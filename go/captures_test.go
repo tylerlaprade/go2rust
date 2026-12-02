@@ -579,9 +579,10 @@ func TestFuncLitMethodArgUsesCapturedSliceClone(t *testing.T) {
 
 type TypeParam struct{}
 
-type unifier struct{}
+type unifier struct{ depth int }
 
 func (u *unifier) inferred(tparams []*TypeParam) []*TypeParam {
+	u.depth++
 	return tparams
 }
 

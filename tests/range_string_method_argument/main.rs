@@ -1278,3 +1278,7 @@ fn main() {
         { let __recv = e.clone(); let __recv_ptr: *const Encoder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Encoder }; let __result = unsafe { &*__recv_ptr }.string(Arc::new(GoCell::new(Some((*value).clone())))); __result };
     } }
 }
+
+pub fn __go_nil_recv_encoder_string(e: Arc<GoCell<Option<Encoder>>>, s: Arc<GoCell<Option<String>>>) {
+    println!("{}", format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+}

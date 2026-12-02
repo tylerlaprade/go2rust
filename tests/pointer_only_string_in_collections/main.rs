@@ -1488,6 +1488,10 @@ fn main() {
     println!("{}", format!("{}", match ns.borrow().as_ref() { Some(__iface) => format!("{}", __iface), None => "<nil>".to_string() }));
 }
 
+pub fn __go_nil_recv_tags_string(t: Rc<RefCell<Option<Tags>>>) -> Rc<RefCell<Option<Label>>> {
+    Rc::new(RefCell::new(Some(Label(Rc::new(RefCell::new(Some("tags".to_string())))))))
+}
+
 pub(crate) fn __go_init_all() {
     static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
     __GO_INIT_ONCE.call_once(|| {

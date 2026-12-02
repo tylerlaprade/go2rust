@@ -252,9 +252,7 @@ impl std::fmt::Display for errReaderPtr {
 
 impl io::r#mod::Reader for errReaderPtr {
     fn read(&mut self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
-        let __recv_ptr: *mut errReader = { let mut __recv_guard = self.0.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut errReader };
-        let __recv = unsafe { &mut *__recv_ptr };
-        errReader::read(__recv, p)
+        __go_nil_recv_err_reader_read(self.0.clone(), p)
     }
     fn __go_clone_box_reader(&self) -> Box<dyn io::r#mod::Reader + Send + Sync> {
         Box::new(self.clone()) as Box<dyn io::r#mod::Reader + Send + Sync>
@@ -312,6 +310,14 @@ fn main() {
         let mut c: Arc<GoCell<Option<Celsius>>> = Arc::new(GoCell::new(Some(Celsius(Arc::new(GoCell::new(Some(0.0)))))));
         { panic!("fmt.Sscan: an operand that is not a pointer to a bool, number, string or []byte is not supported; see docs/bridge_debt.md fmt-scan"); #[allow(unreachable_code)] (0 as i64, Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(String::new())))))) };
     }
+}
+
+pub fn __go_nil_recv_err_reader_read(r: Arc<GoCell<Option<errReader>>>, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    let mut p = Arc::new(GoCell::new((*p.lock().unwrap()).clone()));
+    (
+        0,
+        Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("unused".to_string())))))
+    )
 }
 
 impl GoValueClone for errReader {

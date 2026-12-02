@@ -896,9 +896,7 @@ impl std::fmt::Display for IdentPtr {
 
 impl Expr for IdentPtr {
     fn expr_node(&self) {
-        let __recv_ptr: *const Ident = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const Ident };
-        let __recv = unsafe { &*__recv_ptr };
-        Ident::expr_node(__recv)
+        __go_nil_recv_ident_expr_node(self.0.clone())
     }
     fn __go_clone_box_expr(&self) -> Box<dyn Expr> {
         Box::new(self.clone()) as Box<dyn Expr>
@@ -1037,9 +1035,7 @@ impl Stmt for ExprStmt {
 
 impl Stmt for ExprStmtPtr {
     fn stmt_node(&self) {
-        let __recv_ptr: *const ExprStmt = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const ExprStmt };
-        let __recv = unsafe { &*__recv_ptr };
-        ExprStmt::stmt_node(__recv)
+        __go_nil_recv_expr_stmt_stmt_node(self.0.clone())
     }
     fn __go_clone_box_stmt(&self) -> Box<dyn Stmt> {
         Box::new(self.clone()) as Box<dyn Stmt>
@@ -1072,4 +1068,10 @@ fn main() {
 
     let mut st = Rc::new(RefCell::new(Some(ExprStmt { x: Rc::new(RefCell::new(Some(Box::new(IdentPtr(id.clone())) as Box<dyn Expr>))), ..Default::default() })));
     walk_stmt(Rc::new(RefCell::new(Some(Box::new(ExprStmtPtr(st.clone())) as Box<dyn Stmt>))));
+}
+
+pub fn __go_nil_recv_expr_stmt_stmt_node(s: Rc<RefCell<Option<ExprStmt>>>) {
+}
+
+pub fn __go_nil_recv_ident_expr_node(i: Rc<RefCell<Option<Ident>>>) {
 }

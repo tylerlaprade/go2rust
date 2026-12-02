@@ -599,9 +599,7 @@ impl speaker for catPtr {
         cat::name(__recv)
     }
     fn sound(&self) -> Arc<GoCell<Option<String>>> {
-        let __recv_ptr: *const cat = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const cat };
-        let __recv = unsafe { &*__recv_ptr };
-        cat::sound(__recv)
+        __go_nil_recv_cat_sound(self.0.clone())
     }
     fn __go_clone_box_speaker(&self) -> Box<dyn speaker + Send + Sync> {
         Box::new(self.clone()) as Box<dyn speaker + Send + Sync>
@@ -777,6 +775,10 @@ fn main() {
         }
     }
     print!("{}\n", (*{ let __recv = (*n.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap()));
+}
+
+pub fn __go_nil_recv_cat_sound(c: Arc<GoCell<Option<cat>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("meow".to_string())))
 }
 
 impl GoValueClone for animal {

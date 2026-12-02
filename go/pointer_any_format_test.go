@@ -81,7 +81,7 @@ func main() {
 	for _, want := range []string{
 		`{ let __pointee = (*v.borrow()).clone(); match __pointee { Some(mut __receiver) => (*__receiver.string().borrow().as_ref().unwrap()).clone(), None => "<nil>".to_string() } }`,
 		`let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); match __pointee { Some(mut __receiver) => (*__receiver.string().borrow().as_ref().unwrap()).clone(), None => "<nil>".to_string() } }`,
-		`let mut __receiver = __pointee.unwrap_or_default(); (*__receiver.string().borrow().as_ref().unwrap()).clone() }`,
+		`(*__go_nil_recv_mark_string(v.clone()).borrow().as_ref().unwrap()).clone()`,
 		`(*__go_nil_recv_label__string(v.clone()).borrow().as_ref().unwrap()).clone()`,
 		`|| match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })`,
 	} {
@@ -103,7 +103,7 @@ type rank int
 
 func (r *rank) Error() int { return 7 }
 
-func (r *rank) String() string { return "rank" }
+func (r *rank) String() string { return fmt.Sprint("rank", int(*r)) }
 
 type Label string
 

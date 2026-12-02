@@ -45,13 +45,14 @@ func collectNilPointerReceiverMethodHelpers(file *ast.File, typeInfo *TypeInfo, 
 		helpers = make(map[string]string)
 	}
 	// A method that tests its receiver for nil is written for a nil
-	// receiver: recursion over a list or a tree ends on one. Every call on
-	// a pointer goes through the helper, which takes the pointer.
+	// receiver: recursion over a list or a tree ends on one. So is one that
+	// never reads its receiver. Every call on a pointer goes through the
+	// helper, which takes the pointer.
 	for _, methodList := range methods {
 		for _, method := range methodList {
 			fn := methodFuncForDecl(method, typeInfo)
 			key := methodOverrideKey(fn)
-			if key != "" && methodComparesReceiverWithNil(method, typeInfo) {
+			if key != "" && methodIsWrittenForNilReceiver(method, typeInfo) {
 				helpers[key] = nilPointerReceiverMethodHelperName(fn)
 				nilAwareMethodHelpers[key] = true
 				if fn.Pkg() != nil {
@@ -101,7 +102,7 @@ func otherFileNilAwareMethodHelpers(typeInfo *TypeInfo) map[string]string {
 		return helpers
 	}
 	for decl, moduleName := range ctx.Package.MethodDeclModuleNames {
-		if moduleName == "" || moduleName == ctx.CurrentModuleName || !methodComparesReceiverWithNil(decl, typeInfo) {
+		if moduleName == "" || moduleName == ctx.CurrentModuleName || !methodIsWrittenForNilReceiver(decl, typeInfo) {
 			continue
 		}
 		fn := methodFuncForDecl(decl, typeInfo)
@@ -157,6 +158,43 @@ func otherPackageNilAwareMethodHelpers(ctx *TranspileContext, typeInfo *TypeInfo
 // nilAwareMethodHelpers holds the methods whose helper every call on a
 // pointer receiver uses, not only a call on a typed nil.
 var nilAwareMethodHelpers = map[string]bool{}
+
+// methodIsWrittenForNilReceiver reports whether a method with a pointer
+// receiver runs for a nil receiver: it compares the receiver with nil, or it
+// never names it, as func (*T) Kind() string { return "t" } does. Go calls
+// either on a nil pointer, held directly or in an interface, without a
+// panic. Generic receivers are left alone.
+func methodIsWrittenForNilReceiver(method *ast.FuncDecl, typeInfo *TypeInfo) bool {
+	if method == nil || method.Body == nil || method.Recv == nil || len(method.Recv.List) != 1 {
+		return false
+	}
+	receiver := method.Recv.List[0]
+	star, ok := receiver.Type.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	if _, ok := star.X.(*ast.Ident); !ok {
+		return false
+	}
+	if len(receiver.Names) == 0 || receiver.Names[0] == nil || receiver.Names[0].Name == "_" {
+		return true
+	}
+	if len(receiver.Names) != 1 {
+		return false
+	}
+	receiverObj := typeInfo.info.Defs[receiver.Names[0]]
+	if receiverObj == nil {
+		return false
+	}
+	used := false
+	ast.Inspect(method.Body, func(node ast.Node) bool {
+		if ident, ok := node.(*ast.Ident); ok && typeInfo.info.Uses[ident] == receiverObj {
+			used = true
+		}
+		return !used
+	})
+	return !used || methodComparesReceiverWithNil(method, typeInfo)
+}
 
 // methodComparesReceiverWithNil reports whether a method with a pointer
 // receiver compares the receiver with nil in its body, outside a function
@@ -289,6 +327,7 @@ func methodHasPointerReceiver(method *types.Func) bool {
 
 func nilPointerReceiverMethodHelperName(method *types.Func) string {
 	receiverName := "receiver"
+	collides := false
 	if sig, ok := method.Type().(*types.Signature); ok && sig.Recv() != nil {
 		receiverType := types.Unalias(sig.Recv().Type())
 		if pointer, ok := receiverType.(*types.Pointer); ok {
@@ -303,8 +342,37 @@ func nilPointerReceiverMethodHelperName(method *types.Func) string {
 		if path := strings.LastIndex(head, "::"); path >= 0 {
 			receiverName = receiverName[path+2:]
 		}
+		if named, ok := receiverType.(*types.Named); ok {
+			collides = unexportedTypeNameCollidesByCase(named.Obj())
+		}
 	}
-	return "__go_nil_recv_" + rustIdentFragment(receiverName) + "_" + rustIdentFragment(rustMethodNameForTypesFunc(method))
+	receiverFragment := rustIdentFragment(receiverName)
+	if collides {
+		// e beside E: the unexported type's helpers take a suffix, as a
+		// field that collides by case does (#387).
+		receiverFragment += "__lower"
+	}
+	return "__go_nil_recv_" + receiverFragment + "_" + rustIdentFragment(rustMethodNameForTypesFunc(method))
+}
+
+// unexportedTypeNameCollidesByCase reports whether obj is an unexported
+// package-level type whose name is another type's of the package but for
+// case, as e is E's, so the two would have the same snake_case name.
+func unexportedTypeNameCollidesByCase(obj *types.TypeName) bool {
+	if obj == nil || obj.Exported() || obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
+		return false
+	}
+	fragment := rustIdentFragment(obj.Name())
+	scope := obj.Pkg().Scope()
+	for _, name := range scope.Names() {
+		if name == obj.Name() {
+			continue
+		}
+		if _, ok := scope.Lookup(name).(*types.TypeName); ok && rustIdentFragment(name) == fragment {
+			return true
+		}
+	}
+	return false
 }
 
 func rustIdentFragment(name string) string {

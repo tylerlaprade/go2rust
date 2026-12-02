@@ -933,6 +933,60 @@ impl reader {
 fn main() {
     go_install_panic_exit();
     let mut r = Rc::new(RefCell::new(Some(reader {  })));
-    println!("{}", format!("{}", { let __recv = r.clone(); let __recv_ptr: *const reader = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const reader }; let __result = unsafe { &*__recv_ptr }.pick(Rc::new(RefCell::new(Some(0)))); __result }));
-    println!("{}", format!("{}", { let __recv = r.clone(); let __recv_ptr: *const reader = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const reader }; let __result = unsafe { &*__recv_ptr }.pick(Rc::new(RefCell::new(Some(2)))); __result }));
+    println!("{}", format!("{}", __go_nil_recv_reader_pick(r.clone(), Rc::new(RefCell::new(Some(0))))));
+    println!("{}", format!("{}", __go_nil_recv_reader_pick(r.clone(), Rc::new(RefCell::new(Some(2))))));
+}
+
+pub fn __go_nil_recv_reader_pick(r: Rc<RefCell<Option<reader>>>, v: Rc<RefCell<Option<i64>>>) -> i64 {
+    let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
+
+    let mut res: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(0)));
+
+    let __go_previous_panic_hook = go_silence_panic_hook();
+    let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if (*v.borrow().as_ref().unwrap()) < 0 {
+        __defer_stack.push(Box::new(move || {
+        { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || {
+    }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
+    }));
+    }
+        { let _switch_val = (*v.borrow().as_ref().unwrap());
+    if _switch_val == (0) {
+            {
+        { let new_val = 0; *res.borrow_mut() = Some(new_val); };;
+        // Execute deferred functions
+        while let Some(f) = __defer_stack.pop() {
+            f();
+        }
+        return (*res.borrow().as_ref().unwrap());
+    }
+        } else {
+            {
+        { let new_val = 1; *res.borrow_mut() = Some(new_val); };;
+        // Execute deferred functions
+        while let Some(f) = __defer_stack.pop() {
+            f();
+        }
+        return (*res.borrow().as_ref().unwrap());
+    }
+        }
+    }
+    }));
+    match __go_panic_result {
+        Ok(__go_value) => {
+            go_restore_panic_hook(__go_previous_panic_hook);
+            __go_value
+        }
+        Err(__go_panic_payload) => {
+            go_store_panic_payload(__go_panic_payload);
+            while let Some(f) = __defer_stack.pop() {
+                if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+                    go_store_panic_payload(__go_defer_panic);
+                }
+            }
+            go_restore_panic_hook(__go_previous_panic_hook);
+            go_resume_unrecovered_panic();
+            (*res.borrow().as_ref().unwrap())
+        }
+    }
 }

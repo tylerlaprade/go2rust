@@ -528,6 +528,18 @@ fn main() {
     println!("{} {}", format!("{}", { let __left = (Rc::new(RefCell::new(Some(Rc::new((*pointer_operand(pointer.clone()).borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>)))).clone(); let __right = error_operand({ let __err_source = first.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }).clone(); let __same_handle = Rc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.borrow(); let __right_guard = __right.borrow(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }), format!("{}", { let __v = (*evaluationOrder.borrow().as_ref().unwrap()).clone(); __v }));
 }
 
+pub fn __go_nil_recv_cycle_error_error(__recv: Rc<RefCell<Option<cycleError>>>) -> Rc<RefCell<Option<String>>> {
+    Rc::new(RefCell::new(Some("cycle".to_string())))
+}
+
+pub fn __go_nil_recv_nil_safe_error_error(__recv: Rc<RefCell<Option<nilSafeError>>>) -> Rc<RefCell<Option<String>>> {
+    Rc::new(RefCell::new(Some("custom".to_string())))
+}
+
+pub fn __go_nil_recv_nil_safe_error_unwrap(__recv: Rc<RefCell<Option<nilSafeError>>>) -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
+    Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("inner".to_string())))))
+}
+
 pub(crate) fn __go_init_functions() {
 }
 

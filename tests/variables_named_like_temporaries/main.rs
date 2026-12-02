@@ -786,7 +786,7 @@ impl T {
 }
 
 pub fn pick(u__recv: Rc<RefCell<Option<T>>>, u__guard: Rc<RefCell<Option<T>>>) -> i64 {
-    { let __recv = u__recv.clone(); let __recv_ptr: *const T = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const T }; let __result = unsafe { &*__recv_ptr }.read(u__guard.clone()); __result }
+    __go_nil_recv_t_read(u__recv.clone(), u__guard.clone())
 }
 
 /// rebind sets its parameter in a closure, which boxes the parameter in a
@@ -806,7 +806,7 @@ fn main() {
     go_install_panic_exit();
     let mut a = Rc::new(RefCell::new(Some(T { n: Rc::new(RefCell::new(Some(1))), ..Default::default() })));
     let mut u__recv = Rc::new(RefCell::new(Some(T { n: Rc::new(RefCell::new(Some(2))), ..Default::default() })));
-    println!("{} {}", format!("{}", { let __recv = a.clone(); let __recv_ptr: *const T = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const T }; let __result = unsafe { &*__recv_ptr }.read(u__recv.clone()); __result }), format!("{}", pick(a.clone(), u__recv.clone())));
+    println!("{} {}", format!("{}", __go_nil_recv_t_read(a.clone(), u__recv.clone())), format!("{}", pick(a.clone(), u__recv.clone())));
     let mut u__rhs = Rc::new(RefCell::new(Some(5i64)));
     { let __rhs = { let __recv = a.clone(); let __recv_ptr: *mut T = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut T }; let __result = unsafe { &mut *__recv_ptr }.add(Rc::new(RefCell::new(Some({ let __arg_holder = u__rhs.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }; let mut guard = u__rhs.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     const u__n: i64 = 3;
@@ -843,6 +843,10 @@ fn main() {
     let mut u__y__ = Rc::new(RefCell::new(Some(2i64)));
     let mut u__y = Rc::new(RefCell::new(Some(3i64)));
     println!("{} {} {} {}", format!("{}", { let __v = (*u__y_.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__y__.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__y.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", rebind(a.clone())));
+}
+
+pub fn __go_nil_recv_t_read(t: Rc<RefCell<Option<T>>>, other: Rc<RefCell<Option<T>>>) -> i64 {
+    return (*(*other.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap());
 }
 
 #[derive(Debug, Clone, Default)]

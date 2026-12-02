@@ -864,9 +864,7 @@ impl std::fmt::Display for IdentPtr {
 
 impl Expr for IdentPtr {
     fn pos(&self) -> i64 {
-        let __recv_ptr: *const Ident = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const Ident };
-        let __recv = unsafe { &*__recv_ptr };
-        Ident::pos(__recv)
+        __go_nil_recv_ident_pos(self.0.clone())
     }
     fn __go_clone_box_expr(&self) -> Box<dyn Expr> {
         Box::new(self.clone()) as Box<dyn Expr>
@@ -924,9 +922,7 @@ impl std::fmt::Display for StarExprPtr {
 
 impl Expr for StarExprPtr {
     fn pos(&self) -> i64 {
-        let __recv_ptr: *const StarExpr = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const StarExpr };
-        let __recv = unsafe { &*__recv_ptr };
-        StarExpr::pos(__recv)
+        __go_nil_recv_star_expr_pos(self.0.clone())
     }
     fn __go_clone_box_expr(&self) -> Box<dyn Expr> {
         Box::new(self.clone()) as Box<dyn Expr>
@@ -993,4 +989,12 @@ fn main() {
     go_install_panic_exit();
     let mut fields = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Field { r#type: Rc::new(RefCell::new(Some(Box::new(StarExprPtr(Rc::new(RefCell::new(Some(StarExpr { x: Rc::new(RefCell::new(Some(Box::new(IdentPtr(Rc::new(RefCell::new(Some(Ident { name: Rc::new(RefCell::new(Some("hello".to_string()))), ..Default::default() }))).clone())) as Box<dyn Expr>))), ..Default::default() }))).clone())) as Box<dyn Expr>))), ..Default::default() })))])));
     println!("{}", format!("{}", (*unwrap(fields.clone()).borrow().as_ref().unwrap())));
+}
+
+pub fn __go_nil_recv_ident_pos(i: Rc<RefCell<Option<Ident>>>) -> i64 {
+    1
+}
+
+pub fn __go_nil_recv_star_expr_pos(s: Rc<RefCell<Option<StarExpr>>>) -> i64 {
+    2
 }

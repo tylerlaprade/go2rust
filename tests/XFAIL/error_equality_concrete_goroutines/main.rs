@@ -630,6 +630,18 @@ fn main() {
     }));
 }
 
+pub fn __go_nil_recv_cycle_error_error(__recv: Arc<GoCell<Option<cycleError>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("cycle".to_string())))
+}
+
+pub fn __go_nil_recv_nil_safe_error_error(__recv: Arc<GoCell<Option<nilSafeError>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("custom".to_string())))
+}
+
+pub fn __go_nil_recv_nil_safe_error_unwrap(__recv: Arc<GoCell<Option<nilSafeError>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+    Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("inner".to_string())))))
+}
+
 pub(crate) fn __go_init_functions() {
 }
 

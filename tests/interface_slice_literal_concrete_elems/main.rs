@@ -851,9 +851,7 @@ impl std::fmt::Display for UnaryExprPtr {
 
 impl Expr for UnaryExprPtr {
     fn expr_node(&self) {
-        let __recv_ptr: *const UnaryExpr = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const UnaryExpr };
-        let __recv = unsafe { &*__recv_ptr };
-        UnaryExpr::expr_node(__recv)
+        __go_nil_recv_unary_expr_expr_node(self.0.clone())
     }
     fn __go_clone_box_expr(&self) -> Box<dyn Expr> {
         Box::new(self.clone()) as Box<dyn Expr>
@@ -910,9 +908,7 @@ impl std::fmt::Display for IdentPtr {
 
 impl Expr for IdentPtr {
     fn expr_node(&self) {
-        let __recv_ptr: *const Ident = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const Ident };
-        let __recv = unsafe { &*__recv_ptr };
-        Ident::expr_node(__recv)
+        __go_nil_recv_ident_expr_node(self.0.clone())
     }
     fn __go_clone_box_expr(&self) -> Box<dyn Expr> {
         Box::new(self.clone()) as Box<dyn Expr>
@@ -964,4 +960,10 @@ fn main() {
     }
     }
     } }
+}
+
+pub fn __go_nil_recv_ident_expr_node(__recv: Rc<RefCell<Option<Ident>>>) {
+}
+
+pub fn __go_nil_recv_unary_expr_expr_node(__recv: Rc<RefCell<Option<UnaryExpr>>>) {
 }

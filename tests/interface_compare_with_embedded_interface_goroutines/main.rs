@@ -1871,9 +1871,7 @@ impl std::fmt::Display for pPtr {
 
 impl Inner for pPtr {
     fn a(&self) -> Arc<GoCell<Option<String>>> {
-        let __recv_ptr: *const p = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const p };
-        let __recv = unsafe { &*__recv_ptr };
-        p::a(__recv)
+        __go_nil_recv_p_a(self.0.clone())
     }
     fn __go_clone_box_inner(&self) -> Box<dyn Inner + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Inner + Send + Sync>
@@ -1912,9 +1910,7 @@ impl Outer for p {
 
 impl Outer for pPtr {
     fn b(&self) -> Arc<GoCell<Option<String>>> {
-        let __recv_ptr: *const p = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const p };
-        let __recv = unsafe { &*__recv_ptr };
-        p::b(__recv)
+        __go_nil_recv_p_b(self.0.clone())
     }
     fn __go_clone_box_outer(&self) -> Box<dyn Outer + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Outer + Send + Sync>
@@ -2050,4 +2046,12 @@ fn main() {
     let mut nilOuter: Arc<GoCell<Option<Box<dyn Outer + Send + Sync>>>> = Arc::new(GoCell::new(None));
     let mut nilInner: Arc<GoCell<Option<Box<dyn Inner + Send + Sync>>>> = Arc::new(GoCell::new(None));
     println!("{} {} {}", format!("{}", { let __narrow_holder = nilOuter.clone(); let __wide_holder = nilInner.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __narrow_holder = nilOuter.clone(); let __wide_holder = e.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __wide_holder = e.clone(); let __narrow_holder = nilOuter.clone(); let __narrow_guard = __narrow_holder.lock().unwrap(); let __narrow_opt: Option<&(dyn Outer + Send + Sync)> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.lock().unwrap(); let __wide_opt: Option<&(dyn Inner + Send + Sync)> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }));
+}
+
+pub fn __go_nil_recv_p_a(__recv: Arc<GoCell<Option<p>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("pa".to_string())))
+}
+
+pub fn __go_nil_recv_p_b(__recv: Arc<GoCell<Option<p>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("pb".to_string())))
 }

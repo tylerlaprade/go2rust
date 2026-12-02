@@ -1498,9 +1498,7 @@ impl Shape for SquarePtr {
         Square::area(__recv)
     }
     fn name(&self) -> Arc<GoCell<Option<String>>> {
-        let __recv_ptr: *const Square = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Square };
-        let __recv = unsafe { &*__recv_ptr };
-        Square::name(__recv)
+        __go_nil_recv_square_name(self.0.clone())
     }
     fn __go_clone_box_shape(&self) -> Box<dyn Shape + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Shape + Send + Sync>
@@ -1645,4 +1643,8 @@ fn main() {
     { let __range_holder = shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for _ in __range_values.iter() {
         println!("{}", format!("{}", (*describe(Arc::new(GoCell::new({ let __channel = (*p.lock().unwrap().as_ref().unwrap()).out.clone(); __channel }.recv().unwrap_or_default())).clone()).lock().unwrap().as_ref().unwrap())));
     } }
+}
+
+pub fn __go_nil_recv_square_name(s: Arc<GoCell<Option<Square>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("square".to_string())))
 }

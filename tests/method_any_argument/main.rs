@@ -839,3 +839,7 @@ fn main() {
     });
     println!("{}", format!("{}", { let __v = (*seen.borrow().as_ref().unwrap()).clone(); __v }));
 }
+
+pub fn __go_nil_recv_store_set(s: Rc<RefCell<Option<store>>>, value: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<Box<dyn Any>>>> {
+    go_any_handle_copy(&value)
+}

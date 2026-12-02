@@ -1355,9 +1355,7 @@ impl std::fmt::Display for pPtr {
 
 impl Inner for pPtr {
     fn a(&self) -> Rc<RefCell<Option<String>>> {
-        let __recv_ptr: *const p = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const p };
-        let __recv = unsafe { &*__recv_ptr };
-        p::a(__recv)
+        __go_nil_recv_p_a(self.0.clone())
     }
     fn __go_clone_box_inner(&self) -> Box<dyn Inner> {
         Box::new(self.clone()) as Box<dyn Inner>
@@ -1396,9 +1394,7 @@ impl Outer for p {
 
 impl Outer for pPtr {
     fn b(&self) -> Rc<RefCell<Option<String>>> {
-        let __recv_ptr: *const p = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const p };
-        let __recv = unsafe { &*__recv_ptr };
-        p::b(__recv)
+        __go_nil_recv_p_b(self.0.clone())
     }
     fn __go_clone_box_outer(&self) -> Box<dyn Outer> {
         Box::new(self.clone()) as Box<dyn Outer>
@@ -1495,4 +1491,12 @@ fn main() {
     let mut nilOuter: Rc<RefCell<Option<Box<dyn Outer>>>> = Rc::new(RefCell::new(None));
     let mut nilInner: Rc<RefCell<Option<Box<dyn Inner>>>> = Rc::new(RefCell::new(None));
     println!("{} {} {}", format!("{}", { let __narrow_holder = nilOuter.clone(); let __wide_holder = nilInner.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Outer> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __narrow_holder = nilOuter.clone(); let __wide_holder = e.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Outer> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }), format!("{}", { let __wide_holder = e.clone(); let __narrow_holder = nilOuter.clone(); let __narrow_guard = __narrow_holder.borrow(); let __narrow_opt: Option<&dyn Outer> = __narrow_guard.as_ref().map(|__v| __v.as_ref()); let __wide_guard = __wide_holder.borrow(); let __wide_opt: Option<&dyn Inner> = __wide_guard.as_ref().map(|__v| __v.as_ref()); let __eq = match (__narrow_opt, __wide_opt) { (None, None) => true, (Some(__narrow), Some(__wide)) => __narrow.__go_eq_inner(__wide), _ => false }; __eq }));
+}
+
+pub fn __go_nil_recv_p_a(__recv: Rc<RefCell<Option<p>>>) -> Rc<RefCell<Option<String>>> {
+    Rc::new(RefCell::new(Some("pa".to_string())))
+}
+
+pub fn __go_nil_recv_p_b(__recv: Rc<RefCell<Option<p>>>) -> Rc<RefCell<Option<String>>> {
+    Rc::new(RefCell::new(Some("pb".to_string())))
 }

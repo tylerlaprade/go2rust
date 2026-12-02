@@ -978,7 +978,7 @@ pub fn count_type_names(objs: Rc<RefCell<Option<Vec<types_Object>>>>) -> i64 {
 pub fn accept_object_keys(index: Rc<RefCell<Option<BTreeMap<types_Object, Rc<RefCell<Option<u64>>>>>>>, e: Rc<RefCell<Option<exporter>>>) {
     for (__range_key, _) in { let __range_holder = index.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let obj = Rc::new(RefCell::new(Some(__range_key.clone())));
-        { let __recv = e.clone(); let __recv_ptr: *const exporter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const exporter }; let __result = unsafe { &*__recv_ptr }.accept(obj.clone()); __result };
+        __go_nil_recv_exporter_accept(e.clone(), obj.clone());
     }
 }
 
@@ -989,4 +989,8 @@ fn main() {
         accept_object_keys(Rc::new(RefCell::new(None)), Rc::new(RefCell::new(None)));
     }
     println!("{}", format!("{}", "ok".to_string()));
+}
+
+pub fn __go_nil_recv_exporter_accept(e: Rc<RefCell<Option<exporter>>>, obj: Rc<RefCell<Option<types_Object>>>) {
+    let _ = &obj;
 }

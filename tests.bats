@@ -4312,6 +4312,14 @@ run_xfail_test() {
     run_test "tests/nil_pointer_map_key_goroutines"
 }
 
+@test "nil_pointer_receiver_methods" {
+    run_test "tests/nil_pointer_receiver_methods"
+}
+
+@test "nil_pointer_receiver_methods_goroutines" {
+    run_test "tests/nil_pointer_receiver_methods_goroutines"
+}
+
 @test "nil_receiver_method_in_other_file" {
     run_test "tests/nil_receiver_method_in_other_file"
 }

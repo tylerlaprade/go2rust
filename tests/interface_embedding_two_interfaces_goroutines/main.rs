@@ -504,9 +504,7 @@ impl std::fmt::Display for SquarePtr {
 
 impl Named for SquarePtr {
     fn name(&self) -> Arc<GoCell<Option<String>>> {
-        let __recv_ptr: *const Square = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Square };
-        let __recv = unsafe { &*__recv_ptr };
-        Square::name(__recv)
+        __go_nil_recv_square_name(self.0.clone())
     }
     fn __go_clone_box_named(&self) -> Box<dyn Named + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Named + Send + Sync>
@@ -729,6 +727,10 @@ fn main() {
         { let __map_key = { let __map_key_holder = { let __recv = (*it.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = { let __inner: Option<Box<dyn Shape + Send + Sync>> = (*it.lock().unwrap()).clone().map(|__v| -> Box<dyn Shape + Send + Sync> { __v }); Arc::new(GoCell::new(__inner)) }; (*byName.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     } }
     println!("{} {}", format!("{}", ({ let __len = (*byName.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), { let __text = go_float_string(({ let __recv = { let __map = { let __map_holder = byName.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"square".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __result = (*__recv.lock().unwrap().as_ref().unwrap()).area(); __result }) as f64, false); __text });
+}
+
+pub fn __go_nil_recv_square_name(s: Arc<GoCell<Option<Square>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("square".to_string())))
 }
 
 impl GoValueClone for Rect {

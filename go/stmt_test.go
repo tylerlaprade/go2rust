@@ -5471,12 +5471,12 @@ func update(w writer, s *sample) writer {
 func TestConcurrentPointerReceiverMethodCallBreaksFunctionValueArgumentAcrossLines(t *testing.T) {
 	rust := transpileTypedConcurrentRegression(t, `package main
 
-type timer struct{}
+type timer struct{ armed bool }
 type g struct{}
 
 func ready(arg any, seq uintptr, delay int64) {}
 
-func (t *timer) init(f func(any, uintptr, int64), arg any) {}
+func (t *timer) init(f func(any, uintptr, int64), arg any) { t.armed = true }
 
 func use(t *timer, gp *g) {
 	go func() {}()
@@ -5970,10 +5970,10 @@ func caller(seed uint32, extra uint) uint64 {
 func TestTupleShortDeclReregistersNewBareBoolAfterWrappedShadow(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
-type iter struct{}
+type iter struct{ step int }
 
 func (it *iter) pair(seed int) (int, int, bool) {
-	return seed, seed + 1, true
+	return seed, seed + it.step, true
 }
 
 func caller(it *iter, seed int) int {

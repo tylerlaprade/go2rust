@@ -132,15 +132,15 @@ fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<items_>>>>() {
         go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<label_>>>>() {
-        (*__go_nil_recv_label__string(v.clone()).lock().unwrap().as_ref().unwrap()).clone()
+        (*__go_nil_recv_label___lower_string(v.clone()).lock().unwrap().as_ref().unwrap()).clone()
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<level>>>>() {
         if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<mark>>>>() {
-        { let __pointee = (*v.lock().unwrap()).as_ref().map(|__n| { let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); let mut __receiver = __pointee.unwrap_or_default(); (*__receiver.string().lock().unwrap().as_ref().unwrap()).clone() }
+        (*__go_nil_recv_mark_string(v.clone()).lock().unwrap().as_ref().unwrap()).clone()
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<names>>>>() {
         go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<rank>>>>() {
-        { let __pointee = (*v.lock().unwrap()).as_ref().map(|__n| { let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); match __pointee { Some(mut __receiver) => (*__receiver.string().lock().unwrap().as_ref().unwrap()).clone(), None => "<nil>".to_string() } }
+        (*__go_nil_recv_rank_string(v.clone()).lock().unwrap().as_ref().unwrap()).clone()
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<ratio>>>>() {
         if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<tagged>>>>() {
@@ -5085,11 +5085,31 @@ fn main() {
     { let __go_print_arg_1 = shape(Arc::new(GoCell::new(Some({ let __arg_value = format!("{}", format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(tg.clone().clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })); __arg_value })))); let __go_print_value = println!("{} {}", format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(rk.clone().clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
 }
 
-pub fn __go_nil_recv_label__string(l: Arc<GoCell<Option<label_>>>) -> Arc<GoCell<Option<String>>> {
+pub fn __go_nil_recv_both_string(b: Arc<GoCell<Option<both>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("string".to_string())))
+}
+
+pub fn __go_nil_recv_label___lower_string(l: Arc<GoCell<Option<label_>>>) -> Arc<GoCell<Option<String>>> {
     if { let __nil_result = (*l.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("missing".to_string())));
     }
     Arc::new(GoCell::new(Some(format!("{}{}", format!("{}", "label ".to_string()), format!("{}", (*Arc::new(GoCell::new(Some({ let __named_value = (*{ let __v = (*l.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap()))))))
+}
+
+pub fn __go_nil_recv_mark_string(__recv: Arc<GoCell<Option<mark>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("mark".to_string())))
+}
+
+pub fn __go_nil_recv_rank_error(r: Arc<GoCell<Option<rank>>>) -> i64 {
+    7
+}
+
+pub fn __go_nil_recv_rank_string(r: Arc<GoCell<Option<rank>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("rank".to_string())))
+}
+
+pub fn __go_nil_recv_tagged_string(t: Arc<GoCell<Option<tagged>>>) -> Arc<GoCell<Option<Label>>> {
+    Arc::new(GoCell::new(Some(Label(Arc::new(GoCell::new(Some("label".to_string())))))))
 }
 
 #[derive(Clone, Default)]

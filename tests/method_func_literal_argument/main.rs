@@ -956,9 +956,16 @@ fn main() {
     });
 
     let mut r = Arc::new(GoCell::new(Some(runner {  })));
-    { let __recv = r.clone(); let __recv_ptr: *const runner = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const runner }; let __result = unsafe { &*__recv_ptr }.run(
-        Arc::new(GoCell::new(Some(Arc::new(move || {
+    __go_nil_recv_runner_run(r.clone(), Arc::new(GoCell::new(Some(Arc::new(move || {
         println!("{}", format!("{}", "ran".to_string()));
-    }) as Arc<dyn Fn() -> () + Send + Sync>))),
-    ); __result };
+    }) as Arc<dyn Fn() -> () + Send + Sync>))));
+}
+
+pub fn __go_nil_recv_runner_run(r: Arc<GoCell<Option<runner>>>, f: Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>) {
+    {
+        let __f: Arc<dyn Fn() -> () + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    };
 }

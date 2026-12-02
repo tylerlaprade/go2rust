@@ -1978,3 +1978,7 @@ fn main() {
     println!("{}", format!("{}", { let __recv = e.clone(); let __recv_ptr: *const Encoder = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Encoder }; let __result = unsafe { &*__recv_ptr }.call_sync(); __result }));
     println!("{}", format!("{}", field_enabled(Rc::new(RefCell::new(Some(Field(Rc::new(RefCell::new(Some(HAS_INIT as i64))))))))));
 }
+
+pub fn __go_nil_recv_encoder_sync(__recv: Rc<RefCell<Option<Encoder>>>, m: Rc<RefCell<Option<SyncMarker>>>) -> i64 {
+    (*Rc::new(RefCell::new(Some((*(*m.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap())
+}

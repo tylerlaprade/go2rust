@@ -1122,7 +1122,15 @@ fn main() {
     println!("{}", format!("{}", (*{ let __recv = outerWithNilInner.clone(); let __recv_ptr: *const outerError = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const outerError }; let __result = unsafe { &*__recv_ptr }.error(); __result }.lock().unwrap().as_ref().unwrap())));
     let mut upper: Arc<GoCell<Option<E>>> = Arc::new(GoCell::new(None));
     let mut lower: Arc<GoCell<Option<e>>> = Arc::new(GoCell::new(None));
-    println!("{} {}", format!("{}", (*{ let __recv = upper.clone(); let __recv_ptr: *const E = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const E }; let __result = unsafe { &*__recv_ptr }.error(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = lower.clone(); let __recv_ptr: *const e = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const e }; let __result = unsafe { &*__recv_ptr }.error(); __result }.lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*__go_nil_recv_e_error(upper.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_e__lower_error(lower.clone()).lock().unwrap().as_ref().unwrap())));
+}
+
+pub fn __go_nil_recv_e_error(__recv: Arc<GoCell<Option<E>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("E".to_string())))
+}
+
+pub fn __go_nil_recv_e__lower_error(__recv: Arc<GoCell<Option<e>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("e".to_string())))
 }
 
 pub fn __go_nil_recv_inner_error_error(err: Arc<GoCell<Option<innerError>>>) -> Arc<GoCell<Option<String>>> {

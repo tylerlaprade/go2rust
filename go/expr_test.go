@@ -2589,9 +2589,9 @@ type Expr interface {
 	Pos() int
 }
 
-type checker struct{}
+type checker struct{ seen int }
 
-func (c *checker) consume(args ...Expr) {}
+func (c *checker) consume(args ...Expr) { c.seen += len(args) }
 
 type indexed struct {
 	indices []Expr
@@ -4175,10 +4175,10 @@ type Map struct {
 	seed int
 }
 
-type table struct{}
+type table struct{ base int }
 
 func (t *table) Put(m *Map) int {
-	return m.seed
+	return t.base + m.seed
 }
 
 func (m *Map) Use(t *table) int {
@@ -4202,13 +4202,13 @@ func TestNamedIntegerConversionCallArgumentWrapsExpectedNamedParam(t *testing.T)
 
 type ctrl uint8
 
-type group struct{}
+type group struct{ last ctrl }
 
 func h2(hash uintptr) uintptr {
 	return hash >> 7
 }
 
-func (g *group) set(c ctrl) {}
+func (g *group) set(c ctrl) { g.last = c }
 
 func use(g *group, hash uintptr) {
 	g.set(ctrl(h2(hash)))
@@ -9570,11 +9570,11 @@ func TestMethodPointerArgsPreserveHandles(t *testing.T) {
 
 import "go/types"
 
-type term struct{}
+type term struct{ tilde bool }
 type termlist []*term
 
 func (x *term) union(y *term) (*term, *term) { return x, y }
-func (x *term) includes(t types.Type) bool { return false }
+func (x *term) includes(t types.Type) bool { return x.tilde }
 
 func (xl termlist) norm(t types.Type) {
 	for i, xi := range xl {

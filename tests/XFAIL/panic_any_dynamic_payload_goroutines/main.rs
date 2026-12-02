@@ -2963,3 +2963,7 @@ fn main() {
     println!("{}", format!("{}", (*recover_bounds_error().lock().unwrap().as_ref().unwrap())));
     recover_in_goroutine_literals();
 }
+
+pub fn __go_nil_recv_lazy_payload_string(__recv: Arc<GoCell<Option<lazyPayload>>>) -> Arc<GoCell<Option<String>>> {
+    std::panic::panic_any(Box::new("formatted while recover was still possible".to_string()) as Box<dyn Any + Send + Sync>);
+}

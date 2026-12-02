@@ -1157,9 +1157,7 @@ impl Sized for Dir {
 
 impl Sized for DirPtr {
     fn size(&self) -> i64 {
-        let __recv_ptr: *const Dir = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Dir };
-        let __recv = unsafe { &*__recv_ptr };
-        Dir::size(__recv)
+        __go_nil_recv_dir_size(self.0.clone())
     }
     fn __go_clone_box_sized(&self) -> Box<dyn Sized + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Sized + Send + Sync>
@@ -1224,9 +1222,7 @@ impl std::fmt::Display for ProblemPtr {
 
 impl Named for ProblemPtr {
     fn name(&self) -> Arc<GoCell<Option<String>>> {
-        let __recv_ptr: *const Problem = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Problem };
-        let __recv = unsafe { &*__recv_ptr };
-        Problem::name(__recv)
+        __go_nil_recv_problem_name(self.0.clone())
     }
     fn __go_clone_box_named(&self) -> Box<dyn Named + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Named + Send + Sync>
@@ -1284,9 +1280,7 @@ impl std::fmt::Display for CounterPtr {
 
 impl Named for CounterPtr {
     fn name(&self) -> Arc<GoCell<Option<String>>> {
-        let __recv_ptr: *const Counter = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Counter };
-        let __recv = unsafe { &*__recv_ptr };
-        Counter::name(__recv)
+        __go_nil_recv_counter_name(self.0.clone())
     }
     fn __go_clone_box_named(&self) -> Box<dyn Named + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Named + Send + Sync>
@@ -1387,6 +1381,18 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     } }
     println!("{}", format!("{}", { let __seq = { let __seq_holder = out.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }));
     println!("{}", format!("{}", { let __seq = { let __seq_holder = out.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
+}
+
+pub fn __go_nil_recv_counter_name(c: Arc<GoCell<Option<Counter>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("counter".to_string())))
+}
+
+pub fn __go_nil_recv_dir_size(d: Arc<GoCell<Option<Dir>>>) -> i64 {
+    0
+}
+
+pub fn __go_nil_recv_problem_name(p: Arc<GoCell<Option<Problem>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("problem".to_string())))
 }
 
 impl GoValueClone for File {

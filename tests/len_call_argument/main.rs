@@ -1276,3 +1276,7 @@ fn main() {
     let mut e: Arc<GoCell<Option<Encoder>>> = Arc::new(GoCell::new(Some(Default::default())));
     { let __method_args = (Arc::new(GoCell::new(Some(({ let __len = (*values.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))),); { let __recv = e.clone(); let __recv_ptr: *const Encoder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Encoder }; let __result = unsafe { &*__recv_ptr }.len(__method_args.0); __result } };
 }
+
+pub fn __go_nil_recv_encoder_len(e: Arc<GoCell<Option<Encoder>>>, x: Arc<GoCell<Option<i64>>>) {
+    println!("{}", format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+}

@@ -4516,6 +4516,20 @@ func writePointerLocalInterfaceForwardMethodFromTypes(out *strings.Builder, meth
 	out.WriteString(")")
 	writeInterfaceMethodResultTypesFromFunc(out, method)
 	out.WriteString(" {\n")
+	if helperName, ok := pointerWrapperNilReceiverHelper(goTypeName, method.Name()); ok {
+		// The method runs for a nil pointer too: its helper takes the
+		// pointer, which may hold nothing.
+		out.WriteString("        ")
+		out.WriteString(helperName)
+		out.WriteString("(self.0.clone()")
+		for _, argName := range argNames {
+			out.WriteString(", ")
+			out.WriteString(argName)
+		}
+		out.WriteString(")\n")
+		out.WriteString("    }\n")
+		return
+	}
 	if pointerTypeMethodTakesReceiverHandle(goTypeName, method.Name()) {
 		// The method takes the handle it is called on; the call holds no
 		// borrow of it, which the method's own use would conflict with.
@@ -4544,6 +4558,28 @@ func writePointerLocalInterfaceForwardMethodFromTypes(out *strings.Builder, meth
 	}
 	out.WriteString(")\n")
 	out.WriteString("    }\n")
+}
+
+// pointerWrapperNilReceiverHelper names the helper that runs the method of
+// *typeName with the pointer itself as its receiver, when the file being
+// written has one: the method is written for a nil receiver, so the newtype
+// of a nil pointer in an interface calls it too.
+func pointerWrapperNilReceiverHelper(typeName, methodName string) (string, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || len(currentNilPointerReceiverMethodHelpers) == 0 {
+		return "", false
+	}
+	obj, ok := typeInfo.pkg.Scope().Lookup(typeName).(*types.TypeName)
+	if !ok {
+		return "", false
+	}
+	found, index, _ := types.LookupFieldOrMethod(types.NewPointer(obj.Type()), true, obj.Pkg(), methodName)
+	fn, ok := found.(*types.Func)
+	if !ok || len(index) != 1 || !methodHasPointerReceiver(fn) || !nilAwareMethodHelpers[methodOverrideKey(fn)] {
+		return "", false
+	}
+	helperName, ok := currentNilPointerReceiverMethodHelpers[methodOverrideKey(fn)]
+	return helperName, ok
 }
 
 // writePointerWrapperReceiverRef binds __recv to the value the pointer newtype

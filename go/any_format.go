@@ -348,8 +348,9 @@ func anyFormatScalarPointerArm(ptr *types.Pointer) (anyFormatArm, bool) {
 // through its Error or String method, as fmt does. No lock of the pointee's
 // cell is held while the method runs, since the method can read the pointee
 // again through another pointer:
-//   - A method written for a nil receiver, one that compares it with nil,
-//     is called through its nil-receiver helper with the pointer itself.
+//   - A method written for a nil receiver, one that compares it with nil
+//     or never reads it, is called through its nil-receiver helper with the
+//     pointer itself.
 //   - A pointer-receiver method runs on a copy of the pointee that shares
 //     its storage, so a write through the receiver reaches the variable. One
 //     that has no name for its receiver runs for a nil pointer too, on a

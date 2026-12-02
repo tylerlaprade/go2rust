@@ -876,9 +876,9 @@ func TestConcurrentArrayElemPointerCallResultReceiverBreaksAcrossLines(t *testin
 
 type span struct{}
 
-type spanSet struct{}
+type spanSet struct{ n int }
 
-func (s *spanSet) push(span *span) {}
+func (s *spanSet) push(span *span) { s.n++ }
 
 type holder struct {
 	sets [2]spanSet
@@ -2610,10 +2610,14 @@ func (n *node) indirect() *indirect {
 }
 
 type table struct {
-	root Pointer[indirect]
+	root  Pointer[indirect]
+	limit int
 }
 
 func (t *table) consume(i *indirect) {
+	if t.limit < 0 {
+		panic("negative limit")
+	}
 }
 
 func walk(t *table, flag bool) *indirect {
@@ -7047,14 +7051,18 @@ type inst struct {
 	out int
 }
 
-type machine struct{}
+type machine struct {
+	budget int
+}
 type thread struct {
-	inst *inst
+	inst   *inst
+	budget int
 }
 
 func (m *machine) alloc(i *inst) *thread {
 	t := new(thread)
 	t.inst = i
+	t.budget = m.budget
 	return t
 }
 

@@ -855,9 +855,7 @@ impl std::fmt::Display for LitPtr {
 
 impl Expr for LitPtr {
     fn expr_node(&self) {
-        let __recv_ptr: *const Lit = { let __recv_guard = self.0.borrow(); __recv_guard.as_ref().unwrap() as *const Lit };
-        let __recv = unsafe { &*__recv_ptr };
-        Lit::expr_node(__recv)
+        __go_nil_recv_lit_expr_node(self.0.clone())
     }
     fn __go_clone_box_expr(&self) -> Box<dyn Expr> {
         Box::new(self.clone()) as Box<dyn Expr>
@@ -932,4 +930,7 @@ fn main() {
     let mut lit = Rc::new(RefCell::new(Some(Lit { value: Rc::new(RefCell::new(Some(7))), ..Default::default() })));
     let (mut p, mut q) = describe(Rc::new(RefCell::new(Some(Box::new(LitPtr(lit.clone())) as Box<dyn Expr>))));
     println!("{} {}", format!("{}", p), format!("{}", q));
+}
+
+pub fn __go_nil_recv_lit_expr_node(l: Rc<RefCell<Option<Lit>>>) {
 }
