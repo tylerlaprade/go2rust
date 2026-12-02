@@ -1029,7 +1029,7 @@ impl Machine {
         let mut prev = Rc::new(RefCell::new(Some({ let __selector_holder = self.state.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
         { let new_val = next.borrow().as_ref().unwrap().clone(); *self.state.borrow_mut() = Some(new_val); };
         {
-        let (mut f, mut ok) = { let __map_holder = self.on_enter.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&(*next.borrow().as_ref().unwrap()))) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } };
+        let (mut f, mut ok) = { let __map_holder = self.on_enter.clone(); let __map_guard = __map_holder.borrow(); match __map_guard.as_ref().and_then(|__map| __map.get(&(*next.borrow().as_ref().unwrap()))) { /* MAP_COMMA_OK */ Some(v) => ({ let __held = v.borrow().clone(); Rc::new(RefCell::new(__held)) }, true), None => (Default::default(), false) } };
 let mut f = Rc::new(RefCell::new(GoFuncValue::go_func_value(&f)));;
         if ok {
             { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = prev.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) };;

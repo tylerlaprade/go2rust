@@ -11316,6 +11316,16 @@ func writeMapCommaOkFoundValue(out *strings.Builder, indexExpr *ast.IndexExpr, s
 		out.WriteString("v.clone()")
 		return
 	}
+	var valueType types.Type
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		valueType = typeInfo.GetMapValueType(indexExpr.X)
+	}
+	// Functions and errors share their payloads, but the variable and the
+	// map entry must have independent slots for reassignment.
+	if valueType != nil {
+		_, isFunction := types.Unalias(valueType).Underlying().(*types.Signature)
+		heldInOwnCell = heldInOwnCell || isFunction || isGoErrorType(valueType)
+	}
 	if heldInOwnCell {
 		// The value is about to be moved into an existing target. Moving it
 		// out of the map's own handle would empty the map entry, so the
@@ -11328,10 +11338,6 @@ func writeMapCommaOkFoundValue(out *strings.Builder, indexExpr *ast.IndexExpr, s
 		WriteWrapperOptionSuffix(out)
 		out.WriteString(" }")
 		return
-	}
-	var valueType types.Type
-	if typeInfo := GetTypeInfo(); typeInfo != nil {
-		valueType = typeInfo.GetMapValueType(indexExpr.X)
 	}
 	if valueType != nil && isEmptyInterfaceType(valueType) {
 		// v, ok := m[k] for interface{} values: a copy in a cell of the
@@ -15969,11 +15975,22 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// clone of the value in a cell of its own to move it from.
 				takesOverHandle := s.Tok != token.DEFINE && mapCommaOkAssignTakesOverHandle(s.Lhs[0], indexExpr)
 				heldInOwnCell := s.Tok != token.DEFINE && !valueDiscarded && !takesOverHandle && mapCommaOkValueIsSliceOrMap(indexExpr)
-				writeMapCommaOkFoundValue(out, indexExpr, valueKeepsHandle, valueDiscarded, heldInOwnCell)
-				out.WriteString(", ")
-				out.WriteString("true")
-				out.WriteString("), None => (")
-				writeMapCommaOkMissingValue(out, indexExpr, valueKeepsHandle)
+				// A short declaration binds the channel itself. The map stores
+				// its channel in a cell, including a nil channel at a present key.
+				declaresChannel := s.Tok == token.DEFINE && !valueDiscarded && mapIndexHoldsChannelCell(indexExpr)
+				if declaresChannel {
+					out.WriteString("v")
+					WriteBorrowMethod(out, false)
+					out.WriteString(".as_ref().cloned().unwrap_or_default()")
+				} else {
+					writeMapCommaOkFoundValue(out, indexExpr, valueKeepsHandle, valueDiscarded, heldInOwnCell)
+				}
+				out.WriteString(", true), None => (")
+				if declaresChannel {
+					out.WriteString("Default::default()")
+				} else {
+					writeMapCommaOkMissingValue(out, indexExpr, valueKeepsHandle)
+				}
 				out.WriteString(", ")
 				out.WriteString("false")
 				out.WriteString(") }")
@@ -15981,6 +15998,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(" }")
 				}
 				if s.Tok == token.DEFINE {
+					if declaresChannel {
+						registerBareShortDecl(s.Lhs[0])
+					}
 					registerBareShortDecl(s.Lhs[1])
 				} else {
 					out.WriteString(";")

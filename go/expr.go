@@ -11676,6 +11676,12 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 		return false
 	}
 	RegisterAnyEqType(typ)
+	if index, ok := unwrapParens(expr).(*ast.IndexExpr); ok && mapIndexHoldsChannelCell(index) {
+		// The interface holds the channel, which a map keeps inside a cell.
+		registerAnyChanKeyType(typ)
+		writeChannelExpression(out, expr)
+		return true
+	}
 	if assertion, ok := unwrapParens(expr).(*ast.TypeAssertExpr); ok {
 		if _, isElement := anySliceElementAssertionSource(assertion.X); isElement && writeAnyHandleAssertionHandle(out, assertion) {
 			// s[0].([]int) of a []any boxed again: the handle the

@@ -3120,6 +3120,14 @@ run_xfail_test() {
     run_test "tests/map_array_values_print_goroutines"
 }
 
+@test "map_comma_ok_assignment_handle_values" {
+    run_test "tests/map_comma_ok_assignment_handle_values"
+}
+
+@test "map_comma_ok_assignment_handle_values_goroutines" {
+    run_test "tests/map_comma_ok_assignment_handle_values_goroutines"
+}
+
 @test "map_comma_ok_assignment_targets" {
     run_test "tests/map_comma_ok_assignment_targets"
 }
