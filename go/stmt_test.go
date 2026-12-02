@@ -8720,9 +8720,9 @@ func main() {
 `)
 
 	for what, want := range map[string]string{
-		"local pointer":  "points.send(p.clone());",
-		"global pointer": "points.send({ let __sent = (*global.borrow().as_ref().unwrap()).clone(); __sent });",
-		"pointer call":   "points.send({ let __sent = point().clone(); __sent });",
+		"local pointer":  "let __send_value = p.clone(); __send_chan.send(__send_value);",
+		"global pointer": "let __send_value = { let __sent = (*global.borrow().as_ref().unwrap()).clone(); __sent }; __send_chan.send(__send_value);",
+		"pointer call":   "let __send_value = { let __sent = point().clone(); __sent }; __send_chan.send(__send_value);",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("sending a %s did not copy the stored Go pointer handle, missing %q", what, want)
@@ -8758,12 +8758,12 @@ func main() {
 `)
 
 	for what, want := range map[string]string{
-		"local slice":  "slices.send(s.borrow().as_ref().unwrap().clone());",
-		"global slice": "slices.send(globalSlice.borrow().as_ref().unwrap().clone());",
-		"slice call":   "slices.send((*slice_value().borrow().as_ref().unwrap()).clone());",
-		"local map":    "maps.send(m.clone());",
-		"global map":   "maps.send(globalMap.clone());",
-		"map call":     "maps.send({ let __map_handle = map_value().clone(); __map_handle });",
+		"local slice":  "let __send_value = s.borrow().as_ref().unwrap().clone(); __send_chan.send(__send_value);",
+		"global slice": "let __send_value = globalSlice.borrow().as_ref().unwrap().clone(); __send_chan.send(__send_value);",
+		"slice call":   "let __send_value = (*slice_value().borrow().as_ref().unwrap()).clone(); __send_chan.send(__send_value);",
+		"local map":    "let __send_value = m.clone(); __send_chan.send(__send_value);",
+		"global map":   "let __send_value = globalMap.clone(); __send_chan.send(__send_value);",
+		"map call":     "let __send_value = { let __map_handle = map_value().clone(); __map_handle }; __send_chan.send(__send_value);",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("sending a %s used the wrong collection representation, missing %q", what, want)
