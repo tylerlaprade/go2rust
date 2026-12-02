@@ -3053,7 +3053,9 @@ func use(h heap.Interface, i int) {
 		strings.Contains(rust, "Some((*h.lock().unwrap().as_ref().unwrap()).len())") {
 		t.Fatalf("interface method call argument should not hold the receiver lock through the callee:\n%s", rust)
 	}
-	if !strings.Contains(rust, "Some({ let __arg_value = (*h.borrow().as_ref().unwrap()).len(); __arg_value })") &&
+	// The interface value is copied out of its cell before len runs.
+	if !strings.Contains(rust, "Some({ let __arg_value = { let __recv = (*h.borrow().as_ref().unwrap()).__go_clone_box_interface(); let __result = __recv.len(); __result }; __arg_value })") &&
+		!strings.Contains(rust, "Some({ let __arg_value = (*h.borrow().as_ref().unwrap()).len(); __arg_value })") &&
 		!strings.Contains(rust, "Some({ let __arg_value = (*h.lock().unwrap().as_ref().unwrap()).len(); __arg_value })") {
 		t.Fatalf("interface method call argument should scope the receiver lock before wrapping:\n%s", rust)
 	}

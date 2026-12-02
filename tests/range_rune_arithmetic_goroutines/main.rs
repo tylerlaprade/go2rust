@@ -138,7 +138,7 @@ pub fn caesar(s: Arc<GoCell<Option<String>>>, k: Arc<GoCell<Option<i64>>>) -> Ar
             { let __recv = b.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_rune(Arc::new(GoCell::new(Some(c as i32)))); __result };
         }
     }
-    return (*b.lock().unwrap().as_ref().unwrap()).string();
+    return { let __recv = b.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result };
 }
 
 fn main() {

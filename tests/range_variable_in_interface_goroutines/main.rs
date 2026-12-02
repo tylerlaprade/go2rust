@@ -2132,7 +2132,7 @@ fn main() {
 
     let mut format = Arc::new(GoCell::new(Some("%s (first)\n".to_string())));
     for dir in &vec!["a".to_string(), "b".to_string()] {
-        print!("{}", go_sprintf(&(*format.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new((*dir).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+        print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new((*dir).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = (*format.lock().unwrap().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) });
         { let new_val = "%s\n".to_string(); *format.lock().unwrap() = Some(new_val); };
         show(Arc::new(GoCell::new(Some(vec![Box::new((*dir).clone()) as Box<dyn Any + Send + Sync>, Box::new(1i64) as Box<dyn Any + Send + Sync>]))));
         let mut x: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new((*dir).clone()) as Box<dyn Any + Send + Sync>)));
@@ -2142,8 +2142,8 @@ fn main() {
     let mut f = Arc::new(GoCell::new(Some("%d:%v\n".to_string())));
     for (i, it) in vec![item { name: Arc::new(GoCell::new(Some("x".to_string()))), ..Default::default() }, item { name: Arc::new(GoCell::new(Some("y".to_string()))), ..Default::default() }].iter().enumerate() {
         let it = &it.__go_value_clone();
-        print!("{}", go_sprintf(&(*f.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new(i as i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __selector_holder = it.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
-        print!("{}", format!("{}", (*Arc::new(GoCell::new(Some(format!("{}", go_sprintf(&(*f.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new(i as i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new((*it).__go_value_clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false))))).lock().unwrap().as_ref().unwrap())));
+        print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(i as i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __selector_holder = it.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = (*f.lock().unwrap().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) });
+        print!("{}", format!("{}", (*Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(i as i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new((*it).__go_value_clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = (*f.lock().unwrap().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })))).lock().unwrap().as_ref().unwrap())));
         let mut boxed: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new((*it).__go_value_clone()) as Box<dyn Any + Send + Sync>)));
         { let new_val = "changed".to_string(); *it.name.lock().unwrap() = Some(new_val); };
         println!("{} {}", format!("{}", { let __text = match boxed.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", (*it.name.lock().unwrap().as_ref().unwrap()).clone()));
@@ -2151,7 +2151,7 @@ fn main() {
 
     let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("k".to_string(), Arc::new(GoCell::new(Some(1i64))))]))));
     for (k, v) in { let __range_holder = m.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        print!("{}", go_sprintf(&(*f.lock().unwrap().as_ref().unwrap()).clone(), &[{ let __go_format_arg = Box::new(({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(k.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+        print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(k.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = (*f.lock().unwrap().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) });
         show(Arc::new(GoCell::new(Some(vec![Box::new(k.clone()) as Box<dyn Any + Send + Sync>, { let __arg_value = Box::new(({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __arg_value }]))));
     }
 

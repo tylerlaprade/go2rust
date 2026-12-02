@@ -1551,7 +1551,7 @@ pub fn describe__int(v: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>>
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
         let x = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        return Arc::new(GoCell::new(Some(format!("{}", go_sprintf(&"string %q".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)))));;
+        return Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "string %q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))));;
     } else {
         let x = _ts_subject.clone();
         std::mem::drop(_ts_guard);
@@ -1580,7 +1580,7 @@ pub fn describe__string(v: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Str
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
         let x = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        return Arc::new(GoCell::new(Some(format!("{}", go_sprintf(&"string %q".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)))));;
+        return Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "string %q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))));;
     } else {
         let x = _ts_subject.clone();
         std::mem::drop(_ts_guard);
@@ -1609,7 +1609,7 @@ pub fn describe__float64(v: Arc<GoCell<Option<f64>>>) -> Arc<GoCell<Option<Strin
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
         let x = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        return Arc::new(GoCell::new(Some(format!("{}", go_sprintf(&"string %q".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)))));;
+        return Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "string %q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))));;
     } else {
         let x = _ts_subject.clone();
         std::mem::drop(_ts_guard);

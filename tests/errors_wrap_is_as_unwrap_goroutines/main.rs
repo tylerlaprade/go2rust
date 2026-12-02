@@ -2766,7 +2766,7 @@ pub fn find(key: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Arc<dyn StdEr
     if { let __tmp_x = ({ let __v = (*key.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = "".to_string(); __tmp_x == __tmp_y } {
         return Arc::new(GoCell::new(Some(Arc::new(NotFound { key: Arc::new(GoCell::new(Some("empty".to_string()))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>)));
     }
-    Arc::new(GoCell::new(Some(go_error_wrap(format!("{}", go_sprintf(&"find %q: %w".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*ErrNotFound.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { {
+    Arc::new(GoCell::new(Some(go_error_wrap(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*ErrNotFound.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { {
         let __err_holder = ErrNotFound.clone();
         let __err_guard = __err_holder.lock().unwrap();
         match __err_guard.as_ref() {
@@ -2783,7 +2783,7 @@ pub fn find(key: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Arc<dyn StdEr
                 }
             }
         }
-    } }; __go_format_arg }], true)), vec![{ let __err_handle = { let __err_source = ErrNotFound.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))))
+    } }; __go_format_arg }]; let __go_format = "find %q: %w".to_string(); go_sprintf(&__go_format, &__go_format_args, true) }), vec![{ let __err_handle = { let __err_source = ErrNotFound.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))))
 }
 
 pub fn load(key: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {

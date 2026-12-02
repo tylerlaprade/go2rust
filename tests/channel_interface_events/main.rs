@@ -755,7 +755,7 @@ fn main() {
         let mut seen: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));;
         for __iface_value in events_thread.clone() {
         let mut e = Arc::new(GoCell::new(__iface_value));
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = seen.clone(); let __append_value = (*(*e.lock().unwrap().as_ref().unwrap()).kind().lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *seen.lock().unwrap() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = seen.clone(); let __append_value = (*{ let __recv = (*e.lock().unwrap().as_ref().unwrap()).__go_clone_box_event(); let __result = __recv.kind(); __result }.lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *seen.lock().unwrap() = __slice_header; };
     };
         { let __send_chan = &done_thread; let __send_value = seen.lock().unwrap().as_ref().unwrap().clone(); __send_chan.send(__send_value); };;
     })) {
@@ -831,14 +831,14 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     { let __recv = bus.clone(); let __recv_ptr: *const Bus = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Bus }; let __result = unsafe { &*__recv_ptr }.close(); __result };
     for __iface_value in a.clone() {
         let mut e = Arc::new(GoCell::new(__iface_value));
-        println!("{} {}", format!("{}", "a got".to_string()), format!("{}", (*(*e.lock().unwrap().as_ref().unwrap()).kind().lock().unwrap().as_ref().unwrap())));
+        println!("{} {}", format!("{}", "a got".to_string()), format!("{}", (*{ let __recv = (*e.lock().unwrap().as_ref().unwrap()).__go_clone_box_event(); let __result = __recv.kind(); __result }.lock().unwrap().as_ref().unwrap())));
     }
     loop {
         let (mut e, mut ok) = match b.recv() { Some(v) => (Arc::new(GoCell::new(v)), Arc::new(GoCell::new(Some(true)))), None => (Arc::new(GoCell::new(None::<Box<dyn Event + Send + Sync>>)), Arc::new(GoCell::new(Some(false)))) };
         if !{ let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         break
     }
-        println!("{} {}", format!("{}", "b got".to_string()), format!("{}", (*(*e.lock().unwrap().as_ref().unwrap()).kind().lock().unwrap().as_ref().unwrap())));
+        println!("{} {}", format!("{}", "b got".to_string()), format!("{}", (*{ let __recv = (*e.lock().unwrap().as_ref().unwrap()).__go_clone_box_event(); let __result = __recv.kind(); __result }.lock().unwrap().as_ref().unwrap())));
     }
     let mut results = GoChannel::<Option<Box<dyn Event + Send + Sync>>>::new();
     let results_thread = results.clone(); std::thread::spawn(move || {
@@ -903,7 +903,7 @@ let results_defer_captured = results_thread.clone(); __defer_stack.push(Box::new
         if ok {
             println!("{} {} {}", format!("{}", "click at".to_string()), format!("{}", (*{ let __field = (*c.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*c.lock().unwrap().as_ref().unwrap()).y.clone(); __field }.lock().unwrap().as_ref().unwrap())));;
         } else {
-            println!("{} {}", format!("{}", "other".to_string()), format!("{}", (*(*e.lock().unwrap().as_ref().unwrap()).kind().lock().unwrap().as_ref().unwrap())));;
+            println!("{} {}", format!("{}", "other".to_string()), format!("{}", (*{ let __recv = (*e.lock().unwrap().as_ref().unwrap()).__go_clone_box_event(); let __result = __recv.kind(); __result }.lock().unwrap().as_ref().unwrap())));;
         }
     }
     }

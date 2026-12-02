@@ -1827,7 +1827,7 @@ fn main() {
         } else {
             panic!("type assertion on nil interface")
         }
-    }); __named_slice.0.clone() }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64))); let __go_print_arg_6 = (*sh.lock().unwrap().as_ref().unwrap()).show(); let __go_print_value = println!("{} {} {}", format!("{}", { let __v = (*__go_print_arg_5.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __seq_holder = { let __named_slice = ({
+    }); __named_slice.0.clone() }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64))); let __go_print_arg_6 = { let __recv = (*sh.lock().unwrap().as_ref().unwrap()).__go_clone_box_shower(); let __result = __recv.show(); __result }; let __go_print_value = println!("{} {} {}", format!("{}", { let __v = (*__go_print_arg_5.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __seq_holder = { let __named_slice = ({
         let val = sh.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {

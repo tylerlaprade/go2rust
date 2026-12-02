@@ -1008,5 +1008,5 @@ fn main() {
     
 
     let mut d = Rc::new(RefCell::new(Some(Box::new({ let __arg_holder = co.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn describer>)));
-    println!("{} {}", format!("{}", "describer:".to_string()), format!("{}", (*(*d.borrow().as_ref().unwrap()).describe().borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "describer:".to_string()), format!("{}", (*{ let __recv = (*d.borrow().as_ref().unwrap()).__go_clone_box_describer(); let __result = __recv.describe(); __result }.borrow().as_ref().unwrap())));
 }

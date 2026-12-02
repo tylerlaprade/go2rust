@@ -1754,7 +1754,7 @@ fn main() {
     println!("{} {}", format!("{}", match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match y.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 
         // %x and a width apply to the text String gives.
-    print!("{}", go_sprintf(&"%x|%X|%10s|%-8v|\n".to_string(), &[Box::new((*t.borrow()).clone().unwrap_or_default()) as Box<dyn Any>, Box::new((*t.borrow()).clone().unwrap_or_default()) as Box<dyn Any>, Box::new((*t.borrow()).clone().unwrap_or_default()) as Box<dyn Any>, Box::new((*tr.borrow().as_ref().unwrap()).__go_value_clone()) as Box<dyn Any>], false));
+    print!("{}", { let __go_format_args = [Box::new((*t.borrow()).clone().unwrap_or_default()) as Box<dyn Any>, Box::new((*t.borrow()).clone().unwrap_or_default()) as Box<dyn Any>, Box::new((*t.borrow()).clone().unwrap_or_default()) as Box<dyn Any>, Box::new((*tr.borrow().as_ref().unwrap()).__go_value_clone()) as Box<dyn Any>]; let __go_format = "%x|%X|%10s|%-8v|\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     let mut raw = Rc::new(RefCell::new(Some(Raw(Rc::new(RefCell::new(Some(vec![1 as u8, 2 as u8])))))));
     print!("{} {} {}\n", go_format_hex_bytes(format!("{}", (*raw.borrow().as_ref().unwrap())).as_bytes(), false), format!("{}", (*raw.borrow().as_ref().unwrap())), format!("{}", (*raw.borrow().as_ref().unwrap())));
 

@@ -2386,7 +2386,7 @@ fn main() {
 
     let mut w = Arc::new(GoCell::new(Some(Named { counter: Arc::new(GoCell::new(Some(Counter { n: Arc::new(GoCell::new(Some(2))), ..Default::default() }))), name: Arc::new(GoCell::new(Some("w".to_string()))), ..Default::default() })));
     { let __method_args = (Arc::new(GoCell::new(Some({ let __selector_holder = (*(*w.lock().unwrap().as_mut().unwrap()).counter.lock().unwrap().as_mut().unwrap()).n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))),); { let __recv = w.clone(); let __recv_ptr: *mut Named = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Named }; let __result = unsafe { &mut *__recv_ptr }.add(__method_args.0); __result } };
-    { let __method_args = (Arc::new(GoCell::new(Some({ let __tmp_x = (*(*(*w.lock().unwrap().as_ref().unwrap()).counter.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x + __tmp_y }))),); (*(*w.lock().unwrap().as_ref().unwrap()).counter.lock().unwrap().as_mut().unwrap()).add(__method_args.0) };
+    { let __method_args = (Arc::new(GoCell::new(Some({ let __tmp_x = (*(*(*w.lock().unwrap().as_ref().unwrap()).counter.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x + __tmp_y }))),); { let __recv = (*w.lock().unwrap().as_ref().unwrap()).counter.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.add(__method_args.0); __result } };
     println!("{} {}", format!("{}", (*(*(*w.lock().unwrap().as_ref().unwrap()).counter.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*w.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));
 
     let mut s = Arc::new(GoCell::new(Some(Service {
@@ -2401,7 +2401,7 @@ fn main() {
     Arc::new(GoCell::new(Some("%d lines so far".to_string()))),
     Arc::new(GoCell::new(Some(vec![
         Box::new(({ let __len = ({ let __len_target = { let __field = (*(*s.lock().unwrap().as_mut().unwrap()).logger.lock().unwrap().as_mut().unwrap()).lines.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })) as Box<dyn Any + Send + Sync>,
-    ]))),); (*(*s.lock().unwrap().as_ref().unwrap()).logger.lock().unwrap().as_mut().unwrap()).log(__method_args.0, __method_args.1) };
+    ]))),); { let __recv = (*s.lock().unwrap().as_ref().unwrap()).logger.clone(); let __recv_ptr: *mut Logger = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Logger }; let __result = unsafe { &mut *__recv_ptr }.log(__method_args.0, __method_args.1); __result } };
     { let __range_holder = (*(*s.lock().unwrap().as_mut().unwrap()).logger.lock().unwrap().as_mut().unwrap()).lines.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for line in __range_values.iter() {
         println!("{}", format!("{}", line));
     } }

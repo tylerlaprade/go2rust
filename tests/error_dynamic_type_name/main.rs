@@ -1742,7 +1742,7 @@ pub fn check(n: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Rc<dyn StdError>>
         } else if (*n.borrow().as_ref().unwrap()) == 5 {
             return Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("five".to_string())))));
         } else if (*n.borrow().as_ref().unwrap()) == 7 {
-            return Rc::new(RefCell::new(Some(go_error_wrap(format!("{}", go_sprintf(&"seven: %w".to_string(), &[Box::new(NotFound { key: Rc::new(RefCell::new(Some("7".to_string()))), ..Default::default() }) as Box<dyn Any>], true)), vec![{ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(NotFound { key: Rc::new(RefCell::new(Some("7".to_string()))), ..Default::default() }) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }]))));
+            return Rc::new(RefCell::new(Some(go_error_wrap(format!("{}", { let __go_format_args = [Box::new(NotFound { key: Rc::new(RefCell::new(Some("7".to_string()))), ..Default::default() }) as Box<dyn Any>]; let __go_format = "seven: %w".to_string(); go_sprintf(&__go_format, &__go_format_args, true) }), vec![{ let __err_handle = Rc::new(RefCell::new(Some(Rc::new(NotFound { key: Rc::new(RefCell::new(Some("7".to_string()))), ..Default::default() }) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }]))));
         }
     Rc::new(RefCell::new(None))
 }

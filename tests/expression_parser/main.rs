@@ -1597,7 +1597,7 @@ impl parser {
         }
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", go_sprintf(&"unexpected %q at %d".to_string(), &[{ let __go_format_arg = Box::new(c) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __selector_holder = self.pos.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any + Send + Sync>; __go_format_arg }], true)))))))
+            Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(c) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __selector_holder = self.pos.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "unexpected %q at %d".to_string(); go_sprintf(&__go_format, &__go_format_args, true) }))))))
         );
     }
 }
@@ -1637,12 +1637,12 @@ fn main() {
         println!("{} {} {} {}", format!("{}", (*strings::repeat(Arc::new(GoCell::new(Some("-".to_string()))), Arc::new(GoCell::new(Some(3)))).lock().unwrap().as_ref().unwrap())), format!("{}", src), format!("{}", "parse error:".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
         continue
     }
-        let (mut v, __tmp_1) = (*n.lock().unwrap().as_ref().unwrap()).eval(env.clone()); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
+        let (mut v, __tmp_1) = { let __recv = (*n.lock().unwrap().as_ref().unwrap()).__go_clone_box_node(); let __result = __recv.eval(env.clone()); __result }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         print!("{} => error: {}\n", format!("{}", match n.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
         continue
     }
-        print!("{}", go_sprintf(&"%s => %g\n".to_string(), &[{ let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*n.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __iface_holder = n.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface: Box<dyn Node + Send + Sync> = __iface_guard.as_ref().unwrap().__go_clone_box_node(); __iface as Box<dyn Any + Send + Sync> } }; __go_format_arg }, { let __go_format_arg = Box::new(v) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+        print!("{}", { let __go_format_args = [{ let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*n.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __iface_holder = n.clone(); let __iface_guard = __iface_holder.lock().unwrap(); let __iface: Box<dyn Node + Send + Sync> = __iface_guard.as_ref().unwrap().__go_clone_box_node(); __iface as Box<dyn Any + Send + Sync> } }; __go_format_arg }, { let __go_format_arg = Box::new(v) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%s => %g\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     }
     let mut n: Arc<GoCell<Option<Box<dyn Node + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(NumPtr(Arc::new(GoCell::new(Some(Num { v: Arc::new(GoCell::new(Some(2.5))), ..Default::default() }))).clone())) as Box<dyn Node + Send + Sync>)));
     println!("{}", format!("{}", match n.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }));

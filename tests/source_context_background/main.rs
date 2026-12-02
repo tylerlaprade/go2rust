@@ -129,6 +129,6 @@ fn main() {
     ::time::__go_init_all();
 
     let mut ctx = context::background();
-    println!("{}", format!("{}", { let __nil_result = (*(*ctx.lock().unwrap().as_ref().unwrap()).err().lock().unwrap()).is_none(); __nil_result }));
-    println!("{}", format!("{}", (*ctx.lock().unwrap().as_ref().unwrap()).done().is_nil()));
+    println!("{}", format!("{}", { let __nil_result = (*{ let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).__go_clone_box_context(); let __result = __recv.err(); __result }.lock().unwrap()).is_none(); __nil_result }));
+    println!("{}", format!("{}", { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).__go_clone_box_context(); let __result = __recv.done(); __result }.is_nil()));
 }

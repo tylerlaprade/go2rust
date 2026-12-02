@@ -1285,14 +1285,14 @@ fn main() {
     { let __iface_handle = Rc::new(RefCell::new(Some(Box::new(Rect { w: Rc::new(RefCell::new(Some(1.0))), h: Rc::new(RefCell::new(Some(1.0))), ..Default::default() }) as Box<dyn Shape>))); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *(*h.borrow_mut().as_mut().unwrap()).s.borrow_mut() = __iface_value; };
     println!("{}", format!("{}", match (*h.borrow().as_ref().unwrap()).s.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }));
     let mut sp: Rc<RefCell<Option<Box<dyn Shape>>>> = Rc::new(RefCell::new(Some(Box::new(Spare__int { v: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Shape>)));
-    println!("{}", { let __text = go_float_string(((*sp.borrow().as_ref().unwrap()).area()) as f64, false); __text });
+    println!("{}", { let __text = go_float_string(({ let __recv = (*sp.borrow().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }) as f64, false); __text });
     let mut rs = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Box::new(FirstAsRunner(Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<String>>> {
         Rc::new(RefCell::new(Some("a".to_string())))
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>))))) as Box<dyn Runner>))), Rc::new(RefCell::new(Some(Box::new(SecondAsRunner(Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<String>>> {
         Rc::new(RefCell::new(Some("b".to_string())))
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>>))))) as Box<dyn Runner>)))])));
     { let __range_holder = rs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for r in __range_values.iter() {
-        println!("{}", format!("{}", (*(*r.borrow().as_ref().unwrap()).run().borrow().as_ref().unwrap())));
+        println!("{}", format!("{}", (*{ let __recv = (*r.borrow().as_ref().unwrap()).__go_clone_box_runner(); let __result = __recv.run(); __result }.borrow().as_ref().unwrap())));
     } }
     let mut r = Rc::new(RefCell::new(Some(Rows(Rc::new(RefCell::new(Some([[0i64, 1i64], [0i64, 1i64]])))))));
     println!("{} {}", format!("{}", { let __seq_holder = { let __named_array = (*r.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() } == { let __seq_holder = { let __named_array = (*r.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", { let __seq_holder = { let __named_array = (*r.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() } != (*Rc::new(RefCell::new(Some([0i64, 1i64]))).borrow().as_ref().unwrap()).clone()));

@@ -1525,7 +1525,7 @@ pub fn describe(s: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>>) -> Arc<GoC
     if { let __nil_result = (*s.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("<nil shape>".to_string())));
     }
-    Arc::new(GoCell::new(Some(format!("{}:{}", format!("{}", (*(*s.lock().unwrap().as_ref().unwrap()).name().lock().unwrap().as_ref().unwrap())), format!("{}", { let __arg_value = (*s.lock().unwrap().as_ref().unwrap()).area(); __arg_value })))))
+    Arc::new(GoCell::new(Some(format!("{}:{}", format!("{}", (*{ let __recv = (*s.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __arg_value = { let __recv = (*s.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }; __arg_value })))))
 }
 
 pub fn receive(ch: GoChannel<Option<Box<dyn Shape + Send + Sync>>>) -> Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>> {
@@ -1602,7 +1602,7 @@ fn main() {
         println!("{}", format!("{}", "skip nil".to_string()));
         continue
     }
-        { let __rhs = (*shape.lock().unwrap().as_ref().unwrap()).area(); let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        { let __rhs = { let __recv = (*shape.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         { let __send_chan = &{ let __channel = (*p.lock().unwrap().as_ref().unwrap()).out.clone(); __channel }; let __send_value = { let __iface_handle = { let __iface_value = shape.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }; let __iface_value = (*__iface_handle.lock().unwrap()).clone(); __iface_value }; __send_chan.send(__send_value); }
     }
     println!("{} {}", format!("{}", "total".to_string()), format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }));

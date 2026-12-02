@@ -27438,6 +27438,17 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 						}
 						out.WriteString(" }.")
 						closeReceiverBlock = true
+					} else if traitName, ok := receiverInterfaceTraitName(ident); ok {
+						// An interface value is copied out of its cell, as Go
+						// copies one, so the method runs with the cell free
+						// (docs/core_model.md).
+						out.WriteString("{ let __recv = (*")
+						out.WriteString(receiverName)
+						WriteBorrowMethod(out, false)
+						out.WriteString(".as_ref().unwrap()).__go_clone_box_")
+						out.WriteString(traitMethodSuffix(traitName))
+						out.WriteString("(); let __result = __recv.")
+						closeReceiverBlock = true
 					} else {
 						if methodCallFuncLitArgCapturesReceiver(call, ident.Name) {
 							out.WriteString("{ let __recv = ")
@@ -27501,6 +27512,17 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				typeInfo2 := GetTypeInfo()
 				if typeInfo2 != nil {
 					fieldNeedsMut = methodCallNeedsMutableReceiver(sel)
+				}
+				if receiverStructCallReleasesCell(sel) {
+					// The field's cell is released before the method runs,
+					// as a variable's is (docs/core_model.md).
+					var handle strings.Builder
+					TranspileExpressionContext(&handle, fieldSel, LValue)
+					writeReleasedReceiverPrefix(out, handle.String(), methodReceiverPointeeRustType(fieldSel), fieldNeedsMut)
+					closeReceiverBlock = true
+					writeMethodCallSelectorAndArguments(out, sel, call, false)
+					out.WriteString(receiverBlockSuffix)
+					return
 				}
 				out.WriteString("(*")
 				TranspileExpressionContext(out, fieldSel, LValue)
@@ -30390,4 +30412,52 @@ func writeCallWithArgumentsEvaluatedFirst(out *strings.Builder, call *ast.CallEx
 	}
 	out.WriteString(callText.String())
 	out.WriteString(" }")
+}
+
+// writeReleasedReceiverPrefix writes the start of a method call whose
+// receiver, the struct in the cell handle is, is taken as a pointer under
+// the cell's lock, which is released before the method runs. The caller
+// writes the method and its arguments, then "; __result }".
+func writeReleasedReceiverPrefix(out *strings.Builder, handle string, recvType string, needsMut bool) {
+	out.WriteString("{ let __recv = ")
+	out.WriteString(handle)
+	out.WriteString(".clone(); let __recv_ptr: ")
+	if needsMut {
+		out.WriteString("*mut ")
+	} else {
+		out.WriteString("*const ")
+	}
+	out.WriteString(recvType)
+	out.WriteString(" = { ")
+	if needsMut {
+		out.WriteString("let mut __recv_guard = __recv")
+		WriteBorrowMethod(out, true)
+		out.WriteString("; __recv_guard.as_mut().unwrap() as *mut ")
+	} else {
+		out.WriteString("let __recv_guard = __recv")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __recv_guard.as_ref().unwrap() as *const ")
+	}
+	out.WriteString(recvType)
+	out.WriteString(" }; let __result = unsafe { ")
+	if needsMut {
+		out.WriteString("&mut *__recv_ptr")
+	} else {
+		out.WriteString("&*__recv_ptr")
+	}
+	out.WriteString(" }.")
+}
+
+// receiverInterfaceTraitName returns the trait of a translated named
+// interface the receiver variable holds, whose values have a clone method.
+func receiverInterfaceTraitName(ident *ast.Ident) (string, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return "", false
+	}
+	typ := typeInfo.GetType(ident)
+	if typ == nil || !types.IsInterface(typ) {
+		return "", false
+	}
+	return transpiledNamedInterfaceTypeNameFromTypes(typ)
 }

@@ -162,13 +162,13 @@ fn main() {
     ::time::__go_init_all();
 
     let mut localBase = time::unix(Arc::new(GoCell::new(Some(1700000000 as i64))), Arc::new(GoCell::new(Some(0 as i64))));
-    let mut base = (*localBase.lock().unwrap().as_ref().unwrap()).u_t_c();
+    let mut base = { let __recv = localBase.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.u_t_c(); __result };
     println!("{} {}", format!("{}", "Base time:".to_string()), format!("{}", { let __v = (*base.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    let mut future = (*base.lock().unwrap().as_ref().unwrap()).add(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::HOUR as i64))))))));
+    let mut future = { let __recv = base.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.add(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::HOUR as i64)))))))); __result };
     println!("{} {}", format!("{}", "One hour later:".to_string()), format!("{}", { let __v = (*future.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    println!("{} {}", format!("{}", "Unix timestamp:".to_string()), format!("{}", (*base.lock().unwrap().as_ref().unwrap()).unix()));
+    println!("{} {}", format!("{}", "Unix timestamp:".to_string()), format!("{}", { let __recv = base.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.unix(); __result }));
     let mut ev: Arc<GoCell<Option<event>>> = Arc::new(GoCell::new(Some(Default::default())));
-    println!("{} {}", format!("{}", "Zero field:".to_string()), format!("{}", (*(*ev.lock().unwrap().as_ref().unwrap()).when.lock().unwrap().as_ref().unwrap()).is_zero()));
+    println!("{} {}", format!("{}", "Zero field:".to_string()), format!("{}", { let __recv = (*ev.lock().unwrap().as_ref().unwrap()).when.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.is_zero(); __result }));
 }
 
 impl GoValueClone for event {

@@ -1732,7 +1732,7 @@ fn main() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     }
-    println!("{}", format!("{}", (*sh.lock().unwrap().as_ref().unwrap()).area()));
+    println!("{}", format!("{}", { let __recv = (*sh.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }));
 
         // Both targets are evaluated before either is stored.
     let mut idx = GoChannel::<i64>::new_buffered(1 as usize);

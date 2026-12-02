@@ -1013,7 +1013,7 @@ func render(m float64, e int) string {
 	if strings.Contains(rust, `format!("%.6g`) || strings.Contains(rust, `format!("{:.6}e{:+}"`) {
 		t.Fatalf("fmt.Sprintf should not turn %%g with a precision into a Rust format:\n%s", rust)
 	}
-	for _, want := range []string{`go_sprintf(&"%.6ge%+d".to_string(),`, `go_sprintf(&"%g".to_string(),`} {
+	for _, want := range []string{`let __go_format = "%.6ge%+d".to_string(); go_sprintf(&__go_format, `, `let __go_format = "%g".to_string(); go_sprintf(&__go_format, `} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("expected %q:\n%s", want, rust)
 		}

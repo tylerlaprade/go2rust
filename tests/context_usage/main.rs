@@ -268,14 +268,14 @@ fn main() {
         let mut operationDone = time::after(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((500 as i64 * time::MILLISECOND) as i64))))))));
         {
     let __go_select_channel_0 = operationDone.clone();
-    let __go_select_channel_1 = (*ctx.lock().unwrap().as_ref().unwrap()).done().clone();
+    let __go_select_channel_1 = { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).__go_clone_box_context(); let __result = __recv.done(); __result }.clone();
     loop {
         if let Some(_) = __go_select_channel_0.try_recv_select() {
             println!("{}", format!("{}", "Operation completed".to_string()));
             break;
         }
         if let Some(_) = __go_select_channel_1.try_recv_select() {
-            println!("{} {}", format!("{}", "Context cancelled:".to_string()), format!("{}", { let __text = match (*ctx.lock().unwrap().as_ref().unwrap()).err().lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+            println!("{} {}", format!("{}", "Context cancelled:".to_string()), format!("{}", { let __text = match { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).__go_clone_box_context(); let __result = __recv.err(); __result }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -289,8 +289,8 @@ fn main() {
                 Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("boom".to_string())))))
             )
         };
-        (*ctx2.lock().unwrap().as_ref().unwrap()).done().recv().unwrap_or_default();
-        println!("{} {}", format!("{}", "Cause cancel:".to_string()), format!("{}", { let __text = match (*ctx2.lock().unwrap().as_ref().unwrap()).err().lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+        { let __recv = (*ctx2.lock().unwrap().as_ref().unwrap()).__go_clone_box_context(); let __result = __recv.done(); __result }.recv().unwrap_or_default();
+        println!("{} {}", format!("{}", "Cause cancel:".to_string()), format!("{}", { let __text = match { let __recv = (*ctx2.lock().unwrap().as_ref().unwrap()).__go_clone_box_context(); let __result = __recv.err(); __result }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {

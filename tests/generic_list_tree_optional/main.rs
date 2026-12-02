@@ -1471,7 +1471,7 @@ pub fn describe__int(v: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>>
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
         let x = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        return Rc::new(RefCell::new(Some(format!("{}", go_sprintf(&"string %q".to_string(), &[Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>], false)))));;
+        return Rc::new(RefCell::new(Some(format!("{}", { let __go_format_args = [Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>]; let __go_format = "string %q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))));;
     } else {
         let x = _ts_subject.clone();
         std::mem::drop(_ts_guard);
@@ -1500,7 +1500,7 @@ pub fn describe__string(v: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<Str
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
         let x = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        return Rc::new(RefCell::new(Some(format!("{}", go_sprintf(&"string %q".to_string(), &[Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>], false)))));;
+        return Rc::new(RefCell::new(Some(format!("{}", { let __go_format_args = [Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>]; let __go_format = "string %q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))));;
     } else {
         let x = _ts_subject.clone();
         std::mem::drop(_ts_guard);
@@ -1529,7 +1529,7 @@ pub fn describe__float64(v: Rc<RefCell<Option<f64>>>) -> Rc<RefCell<Option<Strin
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
         let x = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        return Rc::new(RefCell::new(Some(format!("{}", go_sprintf(&"string %q".to_string(), &[Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>], false)))));;
+        return Rc::new(RefCell::new(Some(format!("{}", { let __go_format_args = [Box::new({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>]; let __go_format = "string %q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))));;
     } else {
         let x = _ts_subject.clone();
         std::mem::drop(_ts_guard);

@@ -2563,7 +2563,7 @@ fn main() {
     let mut f = Rc::new(RefCell::new(Some((*Rc::new(RefCell::new(Some((*(*c.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as f64))).borrow().as_ref().unwrap()) * 9.0 / 5.0 + 32.0)));
     let mut warmer = Rc::new(RefCell::new(Some(Celsius(Rc::new(RefCell::new(Some(((*(*c.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 3.0))))))));
     println!("{} {} {} {}", format!("{}", { let __v = (*c.borrow().as_ref().unwrap()).clone(); __v }), { let __text = go_float_string(({ let __v = (*f.borrow().as_ref().unwrap()).clone(); __v }) as f64, false); __text }, format!("{}", { let __v = (*warmer.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*warmer.borrow().as_ref().unwrap()) > (*c.borrow().as_ref().unwrap())));
-    print!("{}", go_format_plus(false, || go_sprintf(&"%.1f %v %T\n".to_string(), &[Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*warmer.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>], false)));
+    print!("{}", go_format_plus(false, || { let __go_format_args = [Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*warmer.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>]; let __go_format = "%.1f %v %T\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }));
 
     let mut n = Rc::new(RefCell::new(Some(Name(Rc::new(RefCell::new(Some("ada".to_string())))))));
     let mut upper = Rc::new(RefCell::new(Some(Name(Rc::new(RefCell::new(Some(format!("{}{}", (*Rc::new(RefCell::new(Some((*(*n.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()).clone()))).borrow().as_ref().unwrap()), "!".to_string()))))))));
@@ -2603,7 +2603,7 @@ fn main() {
         { let __rhs = (*(i).0.borrow().as_ref().unwrap()).clone(); let mut guard = sum.borrow_mut(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
     }
     println!("{}", format!("{}", { let __v = (*sum.borrow().as_ref().unwrap()).clone(); __v }));
-    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || go_sprintf(&"%*d|%-*d|".to_string(), &[Box::new((*total.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new(7i64) as Box<dyn Any>, Box::new(Count(Rc::new(RefCell::new(Some(3 as i64))))) as Box<dyn Any>, Box::new(1i64) as Box<dyn Any>], false)))))).borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || { let __go_format_args = [Box::new((*total.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new(7i64) as Box<dyn Any>, Box::new(Count(Rc::new(RefCell::new(Some(3 as i64))))) as Box<dyn Any>, Box::new(1i64) as Box<dyn Any>]; let __go_format = "%*d|%-*d|".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))))).borrow().as_ref().unwrap())));
     let mut d: Rc<RefCell<Option<Duration__>>> = Rc::new(RefCell::new(Some(Duration__(Rc::new(RefCell::new(Some(5 as i64)))))));
     println!("{} {}", format!("{}", Duration__(Rc::new(RefCell::new(Some(((*(*d.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1)))))), format!("{}", Duration_(Rc::new(RefCell::new(Some("x".to_string()))))));
 

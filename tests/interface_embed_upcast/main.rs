@@ -1054,7 +1054,7 @@ impl Stmt for ExprStmtPtr {
 }
 
 pub fn dump_node(n: Rc<RefCell<Option<Box<dyn Node>>>>) {
-    println!("{} {}", format!("{}", "node pos:".to_string()), format!("{}", (*n.borrow().as_ref().unwrap()).pos()));
+    println!("{} {}", format!("{}", "node pos:".to_string()), format!("{}", { let __recv = (*n.borrow().as_ref().unwrap()).__go_clone_box_node(); let __result = __recv.pos(); __result }));
 }
 
 pub fn walk_expr(e: Rc<RefCell<Option<Box<dyn Expr>>>>) {

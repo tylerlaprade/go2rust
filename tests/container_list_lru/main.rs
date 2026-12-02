@@ -1251,7 +1251,7 @@ impl LRU {
         {
         let (mut el, mut ok) = { let __map = { let __map_holder = self.items.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&({ let __v = (*key.lock().unwrap().as_ref().unwrap()).clone(); __v }))) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } };;
         if ok {
-            (*self.ll.lock().unwrap().as_mut().unwrap()).move_to_front(el.clone());;
+            { let __recv = self.ll.clone(); let __recv_ptr: *mut container_list::r#mod::List = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut container_list::r#mod::List }; let __result = unsafe { &mut *__recv_ptr }.move_to_front(el.clone()); __result };;
             return ((*(*({
         let val = (*el.lock().unwrap().as_ref().unwrap()).value.clone();
         let guard = val.lock().unwrap();
@@ -1265,7 +1265,7 @@ impl LRU {
     }
         (
             0,
-            Arc::new(GoCell::new(Some(go_error_wrap(format!("{}", go_sprintf(&"get %q: %w".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*ErrMissing.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __err_holder = ErrMissing.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }], true)), vec![{ let __err_handle = { let __err_source = ErrMissing.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))))
+            Arc::new(GoCell::new(Some(go_error_wrap(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*ErrMissing.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __err_holder = ErrMissing.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }]; let __go_format = "get %q: %w".to_string(); go_sprintf(&__go_format, &__go_format_args, true) }), vec![{ let __err_handle = { let __err_source = ErrMissing.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))))
         )
     }
 
@@ -1282,19 +1282,19 @@ impl LRU {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "*main.entry")
         }
     }).lock().unwrap().as_ref().unwrap()).value.lock().unwrap() = Some(new_val); };;
-            (*self.ll.lock().unwrap().as_mut().unwrap()).move_to_front(el.clone());;
+            { let __recv = self.ll.clone(); let __recv_ptr: *mut container_list::r#mod::List = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut container_list::r#mod::List }; let __result = unsafe { &mut *__recv_ptr }.move_to_front(el.clone()); __result };;
             return;;
         }
     }
         let mut el = { let __recv = self.ll.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.push_front(Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(entry { key: Arc::new(GoCell::new(Some({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), value: Arc::new(GoCell::new(Some({ let __arg_holder = value.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))).clone()) as Box<dyn Any + Send + Sync>)))); __result };
         { let __map_key = ({ let __v = (*key.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = el.clone(); (*self.items.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         if {
-            let __tmp_x = (*self.ll.lock().unwrap().as_ref().unwrap()).len();
+            let __tmp_x = { let __recv = self.ll.clone(); let __recv_ptr: *const container_list::r#mod::List = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::List }; let __result = unsafe { &*__recv_ptr }.len(); __result };
             let __tmp_y = (*self.cap.lock().unwrap().as_ref().unwrap());
             __tmp_x > __tmp_y
         } {
-        let mut last = (*self.ll.lock().unwrap().as_ref().unwrap()).back();
-        (*self.ll.lock().unwrap().as_mut().unwrap()).remove(last.clone());
+        let mut last = { let __recv = self.ll.clone(); let __recv_ptr: *const container_list::r#mod::List = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::List }; let __result = unsafe { &*__recv_ptr }.back(); __result };
+        { let __recv = self.ll.clone(); let __recv_ptr: *mut container_list::r#mod::List = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut container_list::r#mod::List }; let __result = unsafe { &mut *__recv_ptr }.remove(last.clone()); __result };
         { let __map_handle = self.items.clone(); let __delete_key = &{ let __selector_holder = (*({
         let val = (*last.lock().unwrap().as_ref().unwrap()).value.clone();
         let guard = val.lock().unwrap();
@@ -1309,7 +1309,7 @@ impl LRU {
 
     pub fn keys(&self) -> Arc<GoCell<Option<Vec<String>>>> {
         let mut keys: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
-        let mut el = (*self.ll.lock().unwrap().as_ref().unwrap()).front();
+        let mut el = { let __recv = self.ll.clone(); let __recv_ptr: *const container_list::r#mod::List = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const container_list::r#mod::List }; let __result = unsafe { &*__recv_ptr }.front(); __result };
     while { let __nil_result = (*el.lock().unwrap()).is_some(); __nil_result } {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = keys.clone(); let __append_value = { let __selector_holder = (*({
         let val = (*el.lock().unwrap().as_ref().unwrap()).value.clone();
@@ -1396,7 +1396,7 @@ fn main() {
     }
         (*sb.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(GoCell::new(Some(format!("{}={}", format!("{}", (*e.k.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*e.n.lock().unwrap().as_ref().unwrap())))))));
     } }
-    println!("{}", format!("{}", (*(*sb.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*{ let __recv = sb.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())));
 }
 
 #[derive(Debug, Clone)]

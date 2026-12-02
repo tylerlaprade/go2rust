@@ -1276,7 +1276,7 @@ impl Wrapped for numPtr {
 pub fn total(ds: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn Duration_ + Send + Sync>>>>>>>>) -> i64 {
     let mut sum = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = ds.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for d in __range_values.iter() {
-        { let __rhs = (*d.lock().unwrap().as_ref().unwrap()).seconds(); let mut guard = sum.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        { let __rhs = { let __recv = (*d.lock().unwrap().as_ref().unwrap()).__go_clone_box_duration(); let __result = __recv.seconds(); __result }; let mut guard = sum.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
     return { let __v = (*sum.lock().unwrap().as_ref().unwrap()).clone(); __v };
 }
@@ -1303,7 +1303,7 @@ fn main() {
     }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>, Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> }))); let __sort_len = { let __sort_guard = __sort_target.lock().unwrap(); __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; for __sort_i in 1..__sort_len { let mut __sort_j = __sort_i; while __sort_j > 0 { let __should_swap = { let mut __less_guard = __sort_less.lock().unwrap(); let __less = __less_guard.as_mut().expect("sort.Slice less function is nil"); __less(Arc::new(GoCell::new(Some(__sort_j as i64))), Arc::new(GoCell::new(Some((__sort_j - 1) as i64)))) }; if !__should_swap { break; } { let mut __sort_guard = __sort_target.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_j, __sort_j - 1); } } __sort_j -= 1; } } };
     println!("{}", format!("{}", format_slice_wrapped_stringer(&items)));
     let mut w: Arc<GoCell<Option<Box<dyn Wrapped + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(num(Arc::new(GoCell::new(Some(9 as i64 as i64))))) as Box<dyn Wrapped + Send + Sync>)));
-    println!("{} {}", format!("{}", (*w.lock().unwrap().as_ref().unwrap()).less(Arc::new(GoCell::new(Some(Box::new(num(Arc::new(GoCell::new(Some(10 as i64 as i64))))) as Box<dyn Ord_ + Send + Sync>))))), format!("{}", total(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(num(Arc::new(GoCell::new(Some(1 as i64 as i64))))) as Box<dyn Duration_ + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(num(Arc::new(GoCell::new(Some(2 as i64 as i64))))) as Box<dyn Duration_ + Send + Sync>)))]))))));
+    println!("{} {}", format!("{}", { let __recv = (*w.lock().unwrap().as_ref().unwrap()).__go_clone_box_wrapped(); let __result = __recv.less(Arc::new(GoCell::new(Some(Box::new(num(Arc::new(GoCell::new(Some(10 as i64 as i64))))) as Box<dyn Ord_ + Send + Sync>)))); __result }), format!("{}", total(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(num(Arc::new(GoCell::new(Some(1 as i64 as i64))))) as Box<dyn Duration_ + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(num(Arc::new(GoCell::new(Some(2 as i64 as i64))))) as Box<dyn Duration_ + Send + Sync>)))]))))));
     
     let mut l = Arc::new(GoCell::new(Some(Box::new(4.5) as Box<dyn Any + Send + Sync>)));
     let mut n: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = go_any_handle_copy(&l);

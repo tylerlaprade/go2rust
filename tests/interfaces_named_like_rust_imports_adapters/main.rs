@@ -1682,7 +1682,7 @@ impl Wrapped for numPtr {
 }
 
 pub fn view(v: Rc<RefCell<Option<Box<dyn Viewer>>>>) -> Rc<RefCell<Option<String>>> {
-    (*v.borrow().as_ref().unwrap()).show()
+    { let __recv = (*v.borrow().as_ref().unwrap()).__go_clone_box_viewer(); let __result = __recv.show(); __result }
 }
 
 pub fn reset(mut d: Rc<RefCell<Option<Box<dyn Display_>>>>) -> Rc<RefCell<Option<Box<dyn Display_>>>> {
@@ -1715,5 +1715,5 @@ fn main() {
     println!("{} {}", format!("{}", ({ let __len = (*ds.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoDisplayInterfaceKey::new(Rc::new(RefCell::new(Some(Box::new(item { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Display_>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     let mut w: Rc<RefCell<Option<Box<dyn Wrapped>>>> = Rc::new(RefCell::new(Some(Box::new(num(Rc::new(RefCell::new(Some(9 as i64 as i64))))) as Box<dyn Wrapped>)));
     let mut i: Rc<RefCell<Option<Box<dyn Inner>>>> = Rc::new(RefCell::new(Some(Box::new(num(Rc::new(RefCell::new(Some(10 as i64 as i64))))) as Box<dyn Inner>)));
-    println!("{} {}", format!("{}", (*w.borrow().as_ref().unwrap()).less(Rc::new(RefCell::new(Some(Box::new(num(Rc::new(RefCell::new(Some(10 as i64 as i64))))) as Box<dyn Inner>))))), format!("{}", (*i.borrow().as_ref().unwrap()).less(Rc::new(RefCell::new(Some(Box::new(num(Rc::new(RefCell::new(Some(3 as i64 as i64))))) as Box<dyn Inner>))))));
+    println!("{} {}", format!("{}", { let __recv = (*w.borrow().as_ref().unwrap()).__go_clone_box_wrapped(); let __result = __recv.less(Rc::new(RefCell::new(Some(Box::new(num(Rc::new(RefCell::new(Some(10 as i64 as i64))))) as Box<dyn Inner>)))); __result }), format!("{}", { let __recv = (*i.borrow().as_ref().unwrap()).__go_clone_box_inner(); let __result = __recv.less(Rc::new(RefCell::new(Some(Box::new(num(Rc::new(RefCell::new(Some(3 as i64 as i64))))) as Box<dyn Inner>)))); __result }));
 }

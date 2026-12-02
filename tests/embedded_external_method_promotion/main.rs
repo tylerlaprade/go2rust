@@ -1162,9 +1162,9 @@ fn main() {
     { let __method_args = (Arc::new(GoCell::new(Some(("rust".to_string()).as_bytes().to_go_slice()))),); { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write(__method_args.0); __result } };
     { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.write_byte(Arc::new(GoCell::new(Some(('!' as u8) as u8)))); __result };
     { let __recv = w.clone(); let __recv_ptr: *mut writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut writer }; let __result = unsafe { &mut *__recv_ptr }.reset(); __result };
-    let mut length = (*w.lock().unwrap().as_ref().unwrap()).len();
-    let mut text = (*w.lock().unwrap().as_ref().unwrap()).string();
-    print!("{}", go_sprintf(&"len=%d string=%q\n".to_string(), &[{ let __go_format_arg = Box::new(length) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    let mut length = { let __recv = w.clone(); let __recv_ptr: *const writer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const writer }; let __result = unsafe { &*__recv_ptr }.len(); __result };
+    let mut text = { let __recv = w.clone(); let __recv_ptr: *const writer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const writer }; let __result = unsafe { &*__recv_ptr }.string(); __result };
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(length) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "len=%d string=%q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
 }
 
 impl GoValueClone for writer {

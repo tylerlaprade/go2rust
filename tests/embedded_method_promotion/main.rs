@@ -1063,7 +1063,7 @@ impl Service {
     /// Method that shadows embedded method
     pub fn value(&self) -> i64 {
                 // This should shadow Counter.Value()
-        (*self.counter.borrow().as_ref().unwrap()).value() * 10
+        ({ let __recv = self.counter.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.value(); __result } * 10)
     }
 
     pub fn add(&mut self, n: Rc<RefCell<Option<i64>>>) {
@@ -1166,7 +1166,7 @@ fn main() {
         // Call promoted methods from Counter
     { let __recv = svc.clone(); let __recv_ptr: *mut Service = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Service }; let __result = unsafe { &mut *__recv_ptr }.increment(); __result };
     { let __recv = svc.clone(); let __recv_ptr: *mut Service = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Service }; let __result = unsafe { &mut *__recv_ptr }.add(Rc::new(RefCell::new(Some(5)))); __result };
-    print!("Counter value (via promoted method): {}\n", (*(*svc.borrow().as_ref().unwrap()).counter.borrow().as_ref().unwrap()).value());
+    print!("Counter value (via promoted method): {}\n", { let __recv = (*svc.borrow().as_ref().unwrap()).counter.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.value(); __result });
 
         // Call Service's own methods
     print!("Service name: {}\n", (*{ let __recv = svc.clone(); let __recv_ptr: *const Service = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Service }; let __result = unsafe { &*__recv_ptr }.name(); __result }.borrow().as_ref().unwrap()));
@@ -1184,7 +1184,7 @@ fn main() {
 
     { let __recv = svcPtr.clone(); let __recv_ptr: *const Service = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Service }; let __result = unsafe { &*__recv_ptr }.log(Rc::new(RefCell::new(Some("Pointer service".to_string())))); __result };
     { let __recv = svcPtr.clone(); let __recv_ptr: *mut Service = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Service }; let __result = unsafe { &mut *__recv_ptr }.increment(); __result };
-    print!("Pointer service counter: {}\n", (*(*svcPtr.borrow().as_ref().unwrap()).counter.borrow().as_ref().unwrap()).value());
+    print!("Pointer service counter: {}\n", { let __recv = (*svcPtr.borrow().as_ref().unwrap()).counter.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.value(); __result });
 
         // Test multi-level embedding
     println!("{}", format!("{}", "\n=== Multi-level embedding ===".to_string()));

@@ -1642,7 +1642,7 @@ impl Named for RobotPtr {
 }
 
 pub fn describe(n: Arc<GoCell<Option<Box<dyn Named + Send + Sync>>>>) -> Arc<GoCell<Option<String>>> {
-    Arc::new(GoCell::new(Some(format!("{} ({}) is {}", format!("{}", go_format_plus(false, || match n.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() })), format!("{}", { let __type_name = match n.lock().unwrap().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }), format!("{}", (*(*n.lock().unwrap().as_ref().unwrap()).name().lock().unwrap().as_ref().unwrap()))))))
+    Arc::new(GoCell::new(Some(format!("{} ({}) is {}", format!("{}", go_format_plus(false, || match n.lock().unwrap().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() })), format!("{}", { let __type_name = match n.lock().unwrap().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<PersonPtr>() { "*main.Person" } else if __any.is::<Pet>() { "main.Pet" } else if __any.is::<PetPtr>() { "*main.Pet" } else if __any.is::<RobotPtr>() { "*main.Robot" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }), format!("{}", (*{ let __recv = (*n.lock().unwrap().as_ref().unwrap()).__go_clone_box_named(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap()))))))
 }
 
 fn main() {

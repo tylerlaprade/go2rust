@@ -972,7 +972,7 @@ pub fn describe(s: Rc<RefCell<Option<Box<dyn Shape>>>>) -> Rc<RefCell<Option<Str
     if { let __nil_result = (*s.borrow()).is_none(); __nil_result } {
         return Rc::new(RefCell::new(Some("nil".to_string())));
     }
-    Rc::new(RefCell::new(Some(format!("{}", format!("{}", (*s.borrow().as_ref().unwrap()).area())))))
+    Rc::new(RefCell::new(Some(format!("{}", format!("{}", { let __recv = (*s.borrow().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result })))))
 }
 
 /// *p = v with p a pointer to an interface variable stores v's value in

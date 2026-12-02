@@ -2122,7 +2122,7 @@ pub fn check(n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Arc<dyn StdError 
         } else if { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 5; __tmp_x == __tmp_y } {
             return Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("five".to_string())))));
         } else if { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 7; __tmp_x == __tmp_y } {
-            return Arc::new(GoCell::new(Some(go_error_wrap(format!("{}", go_sprintf(&"seven: %w".to_string(), &[{ let __go_format_arg = Box::new(NotFound { key: Arc::new(GoCell::new(Some("7".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }], true)), vec![{ let __err_handle = Arc::new(GoCell::new(Some(Arc::new(NotFound { key: Arc::new(GoCell::new(Some("7".to_string()))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
+            return Arc::new(GoCell::new(Some(go_error_wrap(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(NotFound { key: Arc::new(GoCell::new(Some("7".to_string()))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "seven: %w".to_string(); go_sprintf(&__go_format, &__go_format_args, true) }), vec![{ let __err_handle = Arc::new(GoCell::new(Some(Arc::new(NotFound { key: Arc::new(GoCell::new(Some("7".to_string()))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
         }
     return Arc::new(GoCell::new(None));
 }

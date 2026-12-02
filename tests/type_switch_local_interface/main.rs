@@ -962,7 +962,7 @@ pub fn describe(n: Rc<RefCell<Option<Box<dyn namer>>>>) -> Rc<RefCell<Option<Str
         return { let __recv = v.clone(); let __recv_ptr: *const beta = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const beta }; let __result = unsafe { &*__recv_ptr }.name(); __result };;
     }
     }
-    (*n.borrow().as_ref().unwrap()).name()
+    { let __recv = (*n.borrow().as_ref().unwrap()).__go_clone_box_namer(); let __result = __recv.name(); __result }
 }
 
 pub fn pick_alpha() -> Rc<RefCell<Option<alpha>>> {

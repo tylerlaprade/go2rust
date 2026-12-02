@@ -2059,7 +2059,7 @@ let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
-        print!("{}", go_sprintf(&"%q\n".to_string(), &[{ let __go_format_arg = Box::new(Arc::new(GoCell::new(Some(vec!["from".to_string(), "goroutine".to_string()]))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));;
+        print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(Arc::new(GoCell::new(Some(vec!["from".to_string(), "goroutine".to_string()]))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });;
         while let Some(f) = __defer_stack.pop() {
             f();
         }
@@ -2092,7 +2092,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     let mut b = Arc::new(GoCell::new(Some(("hello".to_string()).as_bytes().to_go_slice())));
     let mut n = Arc::new(GoCell::new(Some(3i64)));
     let mut err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(GoCell::new(None));
-    print!("{}", go_sprintf(&"%d %q %v\n".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(Arc::new(GoCell::new(Some({
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(Arc::new(GoCell::new(Some({
         let __seq_holder = b.clone();
         let __seq_guard = __seq_holder.lock().unwrap();
         let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -2102,9 +2102,9 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         let __high = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize;
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
-    }))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }], false));
+    }))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }]; let __go_format = "%d %q %v\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     { let __rhs_holder = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("boom".to_string()))))).clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
-    print!("{}", go_sprintf(&"%q %v\n".to_string(), &[{ let __go_format_arg = Box::new(Arc::new(GoCell::new(Some({
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(Arc::new(GoCell::new(Some({
         let __seq_holder = b.clone();
         let __seq_guard = __seq_holder.lock().unwrap();
         let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -2114,9 +2114,9 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         let __high = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize;
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
-    }))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }], false));
+    }))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { { let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }; __go_format_arg }]; let __go_format = "%q %v\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     let mut s = Arc::new(GoCell::new(Some(vec!["a".to_string(), "b c".to_string(), "\"q\"".to_string()])));
-    print!("{}", go_sprintf(&"%q\n".to_string(), &[{ let __go_format_arg = Box::new(Arc::new(GoCell::new(Some({
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(Arc::new(GoCell::new(Some({
         let __seq_holder = s.clone();
         let __seq_guard = __seq_holder.lock().unwrap();
         let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -2126,8 +2126,8 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         let __high = (1) as usize;
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
-    }))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
-    print!("{}", go_sprintf(&"%q|%5s|%-3s|%x\n".to_string(), &[{ let __go_format_arg = Box::new(s.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(Arc::new(GoCell::new(Some({
+    }))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(s.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(Arc::new(GoCell::new(Some({
         let __seq_holder = s.clone();
         let __seq_guard = __seq_holder.lock().unwrap();
         let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -2157,11 +2157,11 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         let __high = (2) as usize;
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
-    }))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    }))).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%q|%5s|%-3s|%x\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     let mut nums = Arc::new(GoCell::new(Some(vec![1i64, (-2i64), 30i64])));
-    print!("{}", go_sprintf(&"%d|%03d|%x|%v|%5v|%q\n".to_string(), &[{ let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(nums.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%d|%03d|%x|%v|%5v|%q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     let mut fs = Arc::new(GoCell::new(Some(vec![1.5, 2.0])));
-    print!("{}", go_sprintf(&"%.2f|%v|%6.1f\n".to_string(), &[{ let __go_format_arg = Box::new(fs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(fs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(fs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(fs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(fs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(fs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%.2f|%v|%6.1f\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     let mut bs = Arc::new(GoCell::new(Some(vec![true, false])));
-    print!("{}", go_sprintf(&"%t|%v|%6t\n".to_string(), &[{ let __go_format_arg = Box::new(bs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(bs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(bs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+    print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(bs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(bs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(bs.clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%t|%v|%6t\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
 }

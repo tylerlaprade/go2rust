@@ -940,7 +940,7 @@ fn main() {
     println!("{} {}", format!("{}", format_slice(&{ let __map = { let __map_holder = byDept.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoLocalPtrKey::new(eng.clone()))).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) })), format!("{}", ({ let __len = (*byDept.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     println!("{} {}", format!("{}", (*(*{ let __base = (*{ let __recv = eng.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.promote(); __result }.lock().unwrap().as_ref().unwrap()).lead.clone(); __base }.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __nil_target = (*eng.lock().unwrap().as_ref().unwrap()).lead.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_some(); __nil_result }));
     let mut r: Arc<GoCell<Option<Box<dyn Registrar + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(DeptPtr(eng.clone())) as Box<dyn Registrar + Send + Sync>)));
-    (*r.lock().unwrap().as_ref().unwrap()).register();
+    { let __recv = (*r.lock().unwrap().as_ref().unwrap()).__go_clone_box_registrar(); let __result = __recv.register(); __result };
     let mut register = Arc::new(GoCell::new(Some({ let __recv = eng.clone(); Arc::new(move || { let __recv_ptr = go_hint_receiver_mut(&__recv); unsafe { &mut *__recv_ptr }.register() }) as Arc<dyn Fn() -> () + Send + Sync> })));
     {
         let __f: Arc<dyn Fn() -> () + Send + Sync> = register.lock().unwrap().as_ref().unwrap().clone();

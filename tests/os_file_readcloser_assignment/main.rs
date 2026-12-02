@@ -142,7 +142,7 @@ fn main() {
     let mut rc: Arc<GoCell<Option<Box<dyn io::r#mod::ReadCloser + Send + Sync>>>> = Arc::new(GoCell::new(None));
     { let __iface_handle = Arc::new(GoCell::new(Some(Box::new({ let __arg_holder = file.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn io::r#mod::ReadCloser + Send + Sync>))); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *rc.lock().unwrap() = __iface_value; };
     {
-        let mut err = (*rc.lock().unwrap().as_ref().unwrap()).close();;
+        let mut err = { let __recv = (*rc.lock().unwrap().as_ref().unwrap()).__go_clone_box_read_closer(); let __result = __recv.close(); __result };;
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
             std::panic::panic_any({ let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });;
         }

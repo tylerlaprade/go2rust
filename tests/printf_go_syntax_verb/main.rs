@@ -3824,7 +3824,7 @@ pub fn __go2rust_gosyntax0_7(v: Arc<GoCell<Option<Circle>>>) -> Arc<GoCell<Optio
 }
 
 pub fn __go2rust_gosyntax0_8(v: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
-    Arc::new(GoCell::new(Some(format!("{}", go_sprintf(&"%q".to_string(), &[{ let __go_format_arg = Box::new({ let __v = Arc::new(GoCell::new(Some({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }.to_string()))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)))))
+    Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __v = Arc::new(GoCell::new(Some({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }.to_string()))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))))
 }
 
 pub fn __go2rust_gosyntax0_9(v: Arc<GoCell<Option<Square>>>) -> Arc<GoCell<Option<String>>> {
@@ -3918,7 +3918,7 @@ pub fn __go2rust_gosyntax0_13(v: Arc<GoCell<Option<Level>>>) -> Arc<GoCell<Optio
 }
 
 pub fn __go2rust_gosyntax0_14(v: Arc<GoCell<Option<Name>>>) -> Arc<GoCell<Option<String>>> {
-    Arc::new(GoCell::new(Some(format!("{}", go_sprintf(&"%q".to_string(), &[{ let __go_format_arg = Box::new({ let __v = Arc::new(GoCell::new(Some((*(*v.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false)))))
+    Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __v = Arc::new(GoCell::new(Some((*(*v.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }))))
 }
 
 pub fn __go2rust_gosyntax0_15(v: Arc<GoCell<Option<Celsius>>>) -> Arc<GoCell<Option<String>>> {

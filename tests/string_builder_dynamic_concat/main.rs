@@ -127,7 +127,7 @@ pub fn wrap(name: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
         __s.push_str(&format!("{}", ")".to_string()));
         __s
     })))); __result };
-    return (*out.lock().unwrap().as_ref().unwrap()).string();
+    return { let __recv = out.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result };
 }
 
 fn main() {

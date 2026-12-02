@@ -322,9 +322,21 @@ func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Ex
 		}
 	} else {
 		NeedGoSprintf()
-		out.WriteString("go_sprintf(&")
-		writeOwnedStringStdlibArg(out, format)
-		out.WriteString(", &[")
+		// The format is read in a statement of its own, so its cell is
+		// not held while an argument calls or receives: before the
+		// arguments when it calls itself, after them when it is a
+		// variable, as Go orders them.
+		formatFirst := expressionCallsOrReceives(format)
+		out.WriteString("{ ")
+		if formatFirst {
+			out.WriteString("let __go_format = ")
+			writeOwnedStringStdlibArg(out, format)
+			out.WriteString("; ")
+		}
+		defer func() {
+			out.WriteString(" }")
+		}()
+		out.WriteString("let __go_format_args = [")
 		for i, arg := range args {
 			if i > 0 {
 				out.WriteString(", ")
@@ -343,7 +355,13 @@ func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Ex
 			}
 			writeVariadicPackedElementValue(out, arg, nil, nil, true)
 		}
-		out.WriteString("]")
+		out.WriteString("]; ")
+		if !formatFirst {
+			out.WriteString("let __go_format = ")
+			writeOwnedStringStdlibArg(out, format)
+			out.WriteString("; ")
+		}
+		out.WriteString("go_sprintf(&__go_format, &__go_format_args")
 	}
 	if wraps {
 		out.WriteString(", true)")

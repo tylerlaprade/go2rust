@@ -2497,7 +2497,7 @@ fn main() {
 
     let mut other = Arc::new(GoCell::new(Some(Counter { n: Arc::new(GoCell::new(Some(0))), last: Default::default() })));
     { let __recv = c.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.remember(other.clone()); __result };
-    (*(*other.lock().unwrap().as_ref().unwrap()).last.lock().unwrap().as_mut().unwrap()).inc();
+    { let __recv = (*other.lock().unwrap().as_ref().unwrap()).last.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     println!("{} {}", format!("{}", "stored receiver".to_string()), format!("{}", (*{ let __field = (*c.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 
     let mut v: Arc<GoCell<Option<Counter>>> = Arc::new(GoCell::new(Some(Default::default())));

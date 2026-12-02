@@ -924,7 +924,7 @@ impl Node for LitPtr {
 }
 
 pub fn describe(e: Rc<RefCell<Option<Box<dyn Expr>>>>) -> (i64, i64) {
-    ((*e.borrow().as_ref().unwrap()).pos(), (*e.borrow().as_ref().unwrap()).end())
+    ({ let __recv = (*e.borrow().as_ref().unwrap()).__go_clone_box_expr(); let __result = __recv.pos(); __result }, { let __recv = (*e.borrow().as_ref().unwrap()).__go_clone_box_expr(); let __result = __recv.end(); __result })
 }
 
 fn main() {

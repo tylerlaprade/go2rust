@@ -2291,7 +2291,7 @@ pub fn find(key: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<Rc<dyn StdErr
     if (*key.borrow().as_ref().unwrap()).clone() == "".to_string() {
         return Rc::new(RefCell::new(Some(Rc::new(NotFound { key: Rc::new(RefCell::new(Some("empty".to_string()))), ..Default::default() }) as Rc<dyn StdError>)));
     }
-    Rc::new(RefCell::new(Some(go_error_wrap(format!("{}", go_sprintf(&"find %q: %w".to_string(), &[Box::new({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>, { let __go_format_arg: Box<dyn Any> = if { let __nil_result = (*ErrNotFound.borrow()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { {
+    Rc::new(RefCell::new(Some(go_error_wrap(format!("{}", { let __go_format_args = [Box::new({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>, { let __go_format_arg: Box<dyn Any> = if { let __nil_result = (*ErrNotFound.borrow()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { {
         let __err_holder = ErrNotFound.clone();
         let __err_guard = __err_holder.borrow();
         match __err_guard.as_ref() {
@@ -2308,7 +2308,7 @@ pub fn find(key: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<Rc<dyn StdErr
                 }
             }
         }
-    } }; __go_format_arg }], true)), vec![{ let __err_handle = { let __err_source = ErrNotFound.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }]))))
+    } }; __go_format_arg }]; let __go_format = "find %q: %w".to_string(); go_sprintf(&__go_format, &__go_format_args, true) }), vec![{ let __err_handle = { let __err_source = ErrNotFound.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }]))))
 }
 
 pub fn load(key: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<Rc<dyn StdError>>>> {

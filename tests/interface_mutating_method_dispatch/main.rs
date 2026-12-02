@@ -952,13 +952,13 @@ impl collector {
     /// calls the &mut-self method add.
     pub fn visit(&mut self, n: Rc<RefCell<Option<Box<dyn Node>>>>) -> Rc<RefCell<Option<Box<dyn Visitor>>>> {
         if let Some(mut c) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
-        { let __method_args = (Rc::new(RefCell::new(Some({ let __arg_value = (*n.borrow().as_ref().unwrap()).count(); __arg_value }))),); { let __recv = c.clone(); let __recv_ptr = go_receiver_ptr_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.add(__method_args.0); __result } };
+        { let __method_args = (Rc::new(RefCell::new(Some({ let __arg_value = { let __recv = (*n.borrow().as_ref().unwrap()).__go_clone_box_node(); let __result = __recv.count(); __result }; __arg_value }))),); { let __recv = c.clone(); let __recv_ptr = go_receiver_ptr_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.add(__method_args.0); __result } };
         if (*(*c.borrow().as_ref().unwrap()).total.borrow().as_ref().unwrap()) > 100 as i64 {
         return Rc::new(RefCell::new(None));
     }
         return Rc::new(RefCell::new(Some(Box::new(collectorPtr(c.clone())) as Box<dyn Visitor>)));
         } else {
-        self.add(Rc::new(RefCell::new(Some({ let __arg_value = (*n.borrow().as_ref().unwrap()).count(); __arg_value }))));
+        self.add(Rc::new(RefCell::new(Some({ let __arg_value = { let __recv = (*n.borrow().as_ref().unwrap()).__go_clone_box_node(); let __result = __recv.count(); __result }; __arg_value }))));
         if (*self.total.borrow().as_ref().unwrap()) > 100 {
         return Rc::new(RefCell::new(None));
     }

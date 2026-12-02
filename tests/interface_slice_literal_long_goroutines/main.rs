@@ -1690,8 +1690,8 @@ fn main() {
     ])));
     let mut total = Arc::new(GoCell::new(Some(0.0)));
     { let __range_holder = shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, s) in __range_values.iter().enumerate() {
-        print!("{} {}\n", format!("{}", i), format!("{:.2}", { let __arg_value = (*s.lock().unwrap().as_ref().unwrap()).area(); __arg_value }));
-        { let __rhs = (*s.lock().unwrap().as_ref().unwrap()).area(); let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        print!("{} {}\n", format!("{}", i), format!("{:.2}", { let __arg_value = { let __recv = (*s.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }; __arg_value }));
+        { let __rhs = { let __recv = (*s.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result }; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
     print!("total {:.2}\n", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v });
 }

@@ -2115,7 +2115,7 @@ impl MapLabel {
 impl RuntimeLabel {
     pub fn string(&self) -> Rc<RefCell<Option<String>>> {
         let mut format = Rc::new(RefCell::new(Some("%v".to_string())));
-        return Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || go_sprintf(&(*format.borrow().as_ref().unwrap()).clone(), &[{ let __go_format_arg: Box<dyn Any> = if { let __nil_result = (*self.inner.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result } { Box::new(GoFormatNil) } else { { let __any_holder = self.inner.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } } }; __go_format_arg }], false))))));
+        return Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || { let __go_format_args = [{ let __go_format_arg: Box<dyn Any> = if { let __nil_result = (*self.inner.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result } { Box::new(GoFormatNil) } else { { let __any_holder = self.inner.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } } }; __go_format_arg }]; let __go_format = (*format.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })))));
     }
 }
 

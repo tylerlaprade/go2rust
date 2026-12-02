@@ -122,7 +122,7 @@ pub fn build(done: GoChannel<bool>) -> Arc<GoCell<Option<String>>> {
     let mut output: Arc<GoCell<Option<strings::builder::Builder>>> = Arc::new(GoCell::new(Some(Default::default())));
     { let __recv = output.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("ready".to_string())))); __result };
     { let __send_chan = &done; let __send_value = true; __send_chan.send(__send_value); }
-    return (*output.lock().unwrap().as_ref().unwrap()).string();
+    return { let __recv = output.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result };
 }
 
 fn main() {

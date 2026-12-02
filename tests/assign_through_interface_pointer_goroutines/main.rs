@@ -1487,7 +1487,7 @@ pub fn describe(s: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>>) -> Arc<GoC
     if { let __nil_result = (*s.lock().unwrap()).is_none(); __nil_result } {
         return Arc::new(GoCell::new(Some("nil".to_string())));
     }
-    Arc::new(GoCell::new(Some(format!("{}", format!("{}", (*s.lock().unwrap().as_ref().unwrap()).area())))))
+    Arc::new(GoCell::new(Some(format!("{}", format!("{}", { let __recv = (*s.lock().unwrap().as_ref().unwrap()).__go_clone_box_shape(); let __result = __recv.area(); __result })))))
 }
 
 /// *p = v with p a pointer to an interface variable stores v's value in

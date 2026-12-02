@@ -692,13 +692,28 @@ func receiverIsPackageStructOperand(expr ast.Expr) bool {
 		typ = ptr.Elem()
 	}
 	named, ok := types.Unalias(typ).(*types.Named)
-	if !ok || named.Obj() == nil || named.Obj().Pkg() != typeInfo.pkg {
+	if !ok || !namedTypeIsTranslated(named) {
 		return false
 	}
 	if _, ok := named.Underlying().(*types.Struct); !ok {
 		return false
 	}
 	return !isGoSyncNamedType(named)
+}
+
+// namedTypeIsTranslated reports whether named is declared by this package
+// or by another package translated from its Go source, whose methods are
+// written as this package's are; a hand-written stub's are not.
+func namedTypeIsTranslated(named *types.Named) bool {
+	typeInfo := GetTypeInfo()
+	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil || typeInfo == nil {
+		return false
+	}
+	pkg := named.Obj().Pkg()
+	if pkg == typeInfo.pkg {
+		return true
+	}
+	return !isStubBackedStdlibPackagePath(pkg.Path())
 }
 
 // receiverStructCallReleasesCell reports whether a call of sel's method on
@@ -736,5 +751,5 @@ func methodIsDeclaredInPackage(fn *types.Func) bool {
 		recv = ptr.Elem()
 	}
 	named, ok := types.Unalias(recv).(*types.Named)
-	return ok && named.Obj() != nil && named.Obj().Pkg() == typeInfo.pkg && !isGoSyncNamedType(named)
+	return ok && namedTypeIsTranslated(named) && !isGoSyncNamedType(named)
 }

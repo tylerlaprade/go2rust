@@ -532,7 +532,7 @@ impl Query {
         if { let __tmp_x = (*self.limit.lock().unwrap().as_ref().unwrap()); let __tmp_y = 0; __tmp_x > __tmp_y } {
         (*b.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(GoCell::new(Some(format!(" LIMIT {}", (*self.limit.lock().unwrap().as_ref().unwrap()))))));
     }
-        return (*b.lock().unwrap().as_ref().unwrap()).string();
+        return { let __recv = b.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result };
     }
 }
 

@@ -262,7 +262,7 @@ fn main() {
     let mut d: Rc<RefCell<Option<Box<dyn example_com_traitowner_dep::r#mod::Display_>>>> = Rc::new(RefCell::new(Some(Box::new(item {  }) as Box<dyn example_com_traitowner_dep::r#mod::Display_>)));
     let mut o: Rc<RefCell<Option<Box<dyn example_com_traitowner_dep::r#mod::Display__>>>> = Rc::new(RefCell::new(Some(Box::new(item {  }) as Box<dyn example_com_traitowner_dep::r#mod::Display__>)));
     let mut mine: Rc<RefCell<Option<Box<dyn Display_>>>> = Rc::new(RefCell::new(Some(Box::new(item {  }) as Box<dyn Display_>)));
-    println!("{} {} {}", format!("{}", (*example_com_traitowner_dep::r#use(d.clone()).borrow().as_ref().unwrap())), format!("{}", (*example_com_traitowner_dep::use_other(o.clone()).borrow().as_ref().unwrap())), format!("{}", (*(*mine.borrow().as_ref().unwrap()).paint().borrow().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", (*example_com_traitowner_dep::r#use(d.clone()).borrow().as_ref().unwrap())), format!("{}", (*example_com_traitowner_dep::use_other(o.clone()).borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*mine.borrow().as_ref().unwrap()).__go_clone_box_display(); let __result = __recv.paint(); __result }.borrow().as_ref().unwrap())));
 }
 
 impl GoValueClone for item {
