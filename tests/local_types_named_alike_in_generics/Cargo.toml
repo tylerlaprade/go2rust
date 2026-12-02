@@ -1,0 +1,11 @@
+[package]
+name = "local_types_named_alike_in_generics"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "local_types_named_alike_in_generics"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

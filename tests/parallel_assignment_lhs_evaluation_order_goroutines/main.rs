@@ -1367,19 +1367,19 @@ fn main() {
 
     let mut left = Arc::new(GoCell::new(Some(vec![0i64, 0i64])));
     let mut right = Arc::new(GoCell::new(Some(vec![0i64, 0i64])));
-    let mut __go_lhs_sequence_0 = Arc::new(GoCell::new(Some(vec![10i64])));
-    let mut __go_lhs_index_0 = Arc::new(GoCell::new(Some(0i64)));
+    let mut u__go_lhs_sequence_0 = Arc::new(GoCell::new(Some(vec![10i64])));
+    let mut u__go_lhs_index_0 = Arc::new(GoCell::new(Some(0i64)));
     {
-        let __go_lhs_sequence_0_ = target(Arc::new(GoCell::new(Some("left sequence".to_string()))), left.clone()).clone();
-        let __go_lhs_index_0_ = (index(Arc::new(GoCell::new(Some("left index".to_string()))), Arc::new(GoCell::new(Some(0))))) as usize;
+        let __go_lhs_sequence_0 = target(Arc::new(GoCell::new(Some("left sequence".to_string()))), left.clone()).clone();
+        let __go_lhs_index_0 = (index(Arc::new(GoCell::new(Some("left index".to_string()))), Arc::new(GoCell::new(Some(0))))) as usize;
         let __go_lhs_sequence_1 = target(Arc::new(GoCell::new(Some("right sequence".to_string()))), right.clone()).clone();
         let __go_lhs_index_1 = (index(Arc::new(GoCell::new(Some("right index".to_string()))), Arc::new(GoCell::new(Some(1))))) as usize;
         let __tmp_0 = result(
             Arc::new(GoCell::new(Some("left result".to_string()))),
-            Arc::new(GoCell::new(Some({ let __arg_value = { let __seq = { let __seq_holder = __go_lhs_sequence_0.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*__go_lhs_index_0.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))
+            Arc::new(GoCell::new(Some({ let __arg_value = { let __seq = { let __seq_holder = u__go_lhs_sequence_0.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*u__go_lhs_index_0.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }; __arg_value })))
         );
         let __tmp_1 = result(Arc::new(GoCell::new(Some("right result".to_string()))), Arc::new(GoCell::new(Some(20))));
-        (*__go_lhs_sequence_0_.lock().unwrap().as_mut().unwrap())[__go_lhs_index_0_] = __tmp_0;
+        (*__go_lhs_sequence_0.lock().unwrap().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
         (*__go_lhs_sequence_1.lock().unwrap().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };
     println!("{}", format!("{}", { let __v = (*trace.lock().unwrap().as_ref().unwrap()).clone(); __v }));

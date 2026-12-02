@@ -80,6 +80,39 @@ func typeExprIsRegisteredBareStructAlias(expr ast.Expr) bool {
 	return typeIsRegisteredBareStructAlias(t)
 }
 
+// localVarTypeToRust is the Rust type of a variable declared with the type
+// expression expr. A function-local struct type is the bare struct its
+// alias names, but a variable of it is a cell, as one of any other struct
+// type is: var q pair (#594).
+func localVarTypeToRust(expr ast.Expr) string {
+	if ident, ok := expr.(*ast.Ident); ok && IsBareStructAlias(ident.Name) {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeIsRegisteredBareStructAlias(typeInfo.GetType(ident)) {
+			trackWrapperImports()
+			return GetOuterWrapperType() + "<" + GetInnerWrapperType() + "<Option<" + RustTypeNameForUse(ident.Name) + ">>>"
+		}
+	}
+	return GoTypeToRust(expr)
+}
+
+// callReturnsBareStructAlias reports whether call gives a value of a
+// function-local struct type, which a function literal returns as the
+// struct itself (#594). A conversion, local(v), is not a call: it passes
+// v's cell through. A generic function whose Rust stays generic returns a
+// type parameter's value in a cell whatever the type argument is, so the
+// shape of the result comes from callResultShapeSignature, as for a bare
+// scalar.
+func callReturnsBareStructAlias(call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	if call == nil || typeInfo == nil || typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	sig, ok := callResultShapeSignature(call)
+	if !ok || sig.Results().Len() != 1 {
+		return false
+	}
+	return typeIsRegisteredBareStructAlias(sig.Results().At(0).Type())
+}
+
 func typeIsRegisteredBareStructAlias(t types.Type) bool {
 	if t == nil {
 		return false

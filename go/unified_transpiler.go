@@ -237,6 +237,7 @@ func (ut *UnifiedTranspiler) typeCheckAll() error {
 	if err != nil {
 		return err
 	}
+	renameReservedPrefixBindings(ut.globalTypeInfo.info, ut.allASTFiles)
 
 	// Set the global type info so all transpilation functions can use it
 	SetTypeInfo(ut.globalTypeInfo)

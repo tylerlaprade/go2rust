@@ -288,6 +288,9 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 
 		// Regular type checking (will have missing types for external packages)
 		typeInfo, err := NewTypeInfo(astFiles, fileSet)
+		if typeInfo != nil {
+			renameReservedPrefixBindings(typeInfo.info, astFiles)
+		}
 		if err != nil {
 			// This is expected with stubs - external types won't be available
 			fmt.Fprintf(os.Stderr, "Note: Type checking incomplete (external packages are stubs): %v\n", err)
@@ -312,6 +315,9 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 		}
 		// Regular type checking for projects without external dependencies
 		typeInfo, err := NewTypeInfo(astFiles, fileSet)
+		if typeInfo != nil {
+			renameReservedPrefixBindings(typeInfo.info, astFiles)
+		}
 		// Each %#v is written by a helper in Go.
 		if err == nil && typeInfo != nil {
 			if rewritten, rewrittenInfo, ok := rewriteGoSyntaxVerbs("", astFiles, fileSet, typeInfo.info, typeInfo.pkg, nil); ok {

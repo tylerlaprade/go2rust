@@ -1,0 +1,11 @@
+[package]
+name = "variables_named_like_temporaries"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "variables_named_like_temporaries"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

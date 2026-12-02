@@ -4328,6 +4328,7 @@ func TranspileSource(source string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("type check error: %v", err)
 	}
+	renameReservedPrefixBindings(typeInfo.info, []*ast.File{file})
 
 	cd := NewConcurrencyDetector()
 	cd.AnalyzeProject([]*ast.File{file})

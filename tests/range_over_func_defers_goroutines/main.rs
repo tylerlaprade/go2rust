@@ -1493,7 +1493,7 @@ pub fn seq3(r#yield: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> b
         if !{
             let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> = r#yield.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
-                i.clone()
+                Arc::new(GoCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
             )
         } {
         return;
@@ -1842,7 +1842,7 @@ pub fn h() {
         {
             let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> () + Send + Sync> = __rf_fn_4_3_closure_clone.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
-                __rf_arg_4_3_0_closure_clone.clone()
+                Arc::new(GoCell::new(Some({ let __arg_holder = __rf_arg_4_3_0_closure_clone.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
             )
         };
     }) as Arc<dyn Fn() -> () + Send + Sync>)));
@@ -1854,7 +1854,7 @@ let mut __rf_fn_4_4 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__rf_fn_4
         {
             let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> () + Send + Sync> = __rf_fn_4_4_closure_clone.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
-                __rf_arg_4_4_0_closure_clone.clone()
+                Arc::new(GoCell::new(Some({ let __arg_holder = __rf_arg_4_4_0_closure_clone.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
             )
         };
     }) as Arc<dyn Fn() -> () + Send + Sync>)));

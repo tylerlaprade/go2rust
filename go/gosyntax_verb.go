@@ -929,7 +929,7 @@ func goWriteReflectType(b *strings.Builder, t types.Type, depth int) {
 			b.WriteString(obj.Pkg().Name())
 			b.WriteString(".")
 		}
-		if name, ok := monoTypeGoNames[obj.Name()]; ok && obj.Pkg() != nil && obj.Parent() == obj.Pkg().Scope() {
+		if name, ok := monoTypeGoName(obj); ok {
 			b.WriteString(name)
 			return
 		}

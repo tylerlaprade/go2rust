@@ -2014,7 +2014,7 @@ pub fn apply(fs: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<O
         { let new_val = {
             let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
-                x.clone()
+                Arc::new(GoCell::new(Some({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
             )
         }; *x.lock().unwrap() = Some(new_val); };
     } }

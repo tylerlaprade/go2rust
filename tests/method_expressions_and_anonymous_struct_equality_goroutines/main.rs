@@ -473,7 +473,7 @@ fn main() {
     println!("{} {}", format!("{}", { let __v = (*v.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", (*{
         let __f: Arc<dyn Fn(Arc<GoCell<Option<Vec_>>>, Arc<GoCell<Option<f64>>>) -> Arc<GoCell<Option<Vec_>>> + Send + Sync> = scale.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
-            v.clone(),
+            Arc::new(GoCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))),
             Arc::new(GoCell::new(Some(0.5)))
         )
     }.lock().unwrap().as_ref().unwrap())));

@@ -1314,7 +1314,7 @@ pub fn case_c(a: Arc<GoCell<Option<bool>>>, b: Arc<GoCell<Option<bool>>>, c: Arc
 
 /// A label that is a Rust keyword, and a local whose name a flag would take.
 pub fn case_d(x: Arc<GoCell<Option<bool>>>) {
-    let mut __goto_reenter_a = Arc::new(GoCell::new(Some(7i64)));
+    let mut u__goto_reenter_a = Arc::new(GoCell::new(Some(7i64)));
     let mut n = Arc::new(GoCell::new(Some(0i64)));
     let mut __goto_reenter_match = false;
     'r#match: loop {
@@ -1329,22 +1329,22 @@ pub fn case_d(x: Arc<GoCell<Option<bool>>>) {
         if { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x < __tmp_y } {
         { __goto_reenter_match = true; continue 'r#match; }
     }
-        println!("{} {} {} {}", format!("{}", "D".to_string()), format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__goto_reenter_a.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+        println!("{} {} {} {}", format!("{}", "D".to_string()), format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__goto_reenter_a.lock().unwrap().as_ref().unwrap()).clone(); __v }));
         break 'r#match;
     };
 }
 
 /// Two labels whose flag names would clash, with nested early loops.
 pub fn case_e(x: Arc<GoCell<Option<bool>>>) {
-    let mut __goto_reenter_a = Arc::new(GoCell::new(Some(1i64)));
+    let mut u__goto_reenter_a = Arc::new(GoCell::new(Some(1i64)));
     let (mut n, mut m) = (Arc::new(GoCell::new(Some(0i64))), Arc::new(GoCell::new(Some(0i64))));
     let mut __goto_reenter_a_ = false;
     'a_: loop {
-        let mut __goto_reenter_a__ = false;
+        let mut __goto_reenter_a = false;
         'a: loop {
             's1: {
                 's2: {
-                    if !__goto_reenter_a__ {
+                    if !__goto_reenter_a {
                         if !__goto_reenter_a_ {
                             if { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         break 's1;
@@ -1357,14 +1357,14 @@ pub fn case_e(x: Arc<GoCell<Option<bool>>>) {
                     { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
                 }
                 if { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x < __tmp_y } {
-        { __goto_reenter_a__ = true; continue 'a; }
+        { __goto_reenter_a = true; continue 'a; }
     }
                 { let mut guard = m.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
             }
             if { let __tmp_x = { let __v = (*m.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x < __tmp_y } {
         { __goto_reenter_a_ = true; continue 'a_; }
     }
-            println!("{} {} {} {} {}", format!("{}", "E".to_string()), format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*m.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__goto_reenter_a.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+            println!("{} {} {} {} {}", format!("{}", "E".to_string()), format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*m.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u__goto_reenter_a.lock().unwrap().as_ref().unwrap()).clone(); __v }));
             break 'a;
         };
         break 'a_;
