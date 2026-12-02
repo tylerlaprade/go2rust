@@ -199,6 +199,8 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 		fmt.Fprintf(os.Stderr, "Package loading warning: %v\n", err)
 	}
 
+	pl.collectFileModeSourcePackage()
+
 	fmt.Fprintf(os.Stderr, "Loaded %d packages with full type information\n", len(pl.allPackages))
 	for _, pkg := range pl.allPackages {
 		// A program may name a variable nil, shadowing the predeclared nil.
@@ -221,6 +223,89 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 	pl.rewriteMainPointerSlots()
 	pl.boxCapturedReboundVariables()
 	return nil
+}
+
+// FileMode is declared by io/fs and re-exported by os. Pure FileMode
+// operations can use its Go methods without importing an os filesystem handle.
+// Mixing those handles with source io/fs still introduces a Cargo cycle.
+func fileModeSourceCompatible(obj types.Object) bool {
+	if obj == nil || obj.Pkg() == nil || (obj.Pkg().Path() != "os" && obj.Pkg().Path() != "io/fs") {
+		return true
+	}
+	switch o := obj.(type) {
+	case *types.Func:
+		if isFSFileMode(receiverNamed(o)) {
+			return true
+		}
+		// Simple native calls such as os.Getenv do not carry filesystem
+		// handles, interfaces or error types across the crate boundary.
+		sig := o.Type().(*types.Signature)
+		if o.Pkg().Path() != "os" || sig.Recv() != nil {
+			return false
+		}
+		for _, tuple := range []*types.Tuple{sig.Params(), sig.Results()} {
+			for i := 0; i < tuple.Len(); i++ {
+				if _, ok := types.Unalias(tuple.At(i).Type()).(*types.Basic); !ok {
+					return false
+				}
+			}
+		}
+	case *types.TypeName:
+		named, _ := types.Unalias(o.Type()).(*types.Named)
+		return isFSFileMode(named)
+	case *types.Var:
+		return false
+	}
+	return true
+}
+
+// A FileMode value can call its source methods implicitly. In particular,
+// fmt prints it through String even if the program never selects the method.
+func sourceFileModeUses(info *types.Info) (usesMode, compatible bool) {
+	if info == nil {
+		return false, false
+	}
+	for _, obj := range info.Uses {
+		if !fileModeSourceCompatible(obj) {
+			return false, false
+		}
+		if fn, ok := obj.(*types.Func); ok && isFSFileMode(receiverNamed(fn)) {
+			usesMode = true
+		}
+		if named, ok := types.Unalias(obj.Type()).(*types.Named); ok && isFSFileMode(named) {
+			usesMode = true
+		}
+	}
+	return usesMode, true
+}
+
+func isFSFileMode(named *types.Named) bool {
+	return named != nil && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "io/fs" && named.Obj().Name() == "FileMode"
+}
+
+func (pl *PackageLoader) collectFileModeSourcePackage() {
+	needed := false
+	for path, pkg := range pl.allPackages {
+		if pkg != pl.mainPkg && isStdlibPackage(path) {
+			continue
+		}
+		usesMode, compatible := sourceFileModeUses(pkg.TypesInfo)
+		if !compatible {
+			return
+		}
+		needed = needed || usesMode
+	}
+	if needed && !pl.isSourceStdlibPackage("io/fs") {
+		for obj := range pl.computeSourceStdlibReachable() {
+			if !fileModeSourceCompatible(obj) {
+				return
+			}
+		}
+		if fs := loadedPackagesByPath(pl.mainPkg)["io/fs"]; fs != nil {
+			pl.sourceStdlibPackages[fs.PkgPath] = true
+			pl.collectAllPackagesFrom(fs, false)
+		}
+	}
 }
 
 // rewriteMainGoSyntaxVerbs writes each %#v of the main package with a

@@ -2036,12 +2036,64 @@ run_xfail_test() {
     run_test "tests/file_io"
 }
 
+@test "filemode_constant_scope" {
+    run_test "tests/filemode_constant_scope"
+}
+
+@test "filemode_implicit_string" {
+    run_test "tests/filemode_implicit_string"
+}
+
+@test "filemode_interface_dispatch" {
+    run_test "tests/filemode_interface_dispatch"
+}
+
+@test "filemode_isregular" {
+    run_test "tests/filemode_isregular"
+}
+
+@test "filemode_isregular_goroutines" {
+    run_test "tests/filemode_isregular_goroutines"
+}
+
+@test "filemode_method_values" {
+    run_test "tests/filemode_method_values"
+}
+
 @test "filemode_perm" {
     run_test "tests/filemode_perm"
 }
 
 @test "filemode_perm_goroutines" {
     run_test "tests/filemode_perm_goroutines"
+}
+
+@test "filemode_string" {
+    run_test "tests/filemode_string"
+}
+
+@test "filemode_string_goroutines" {
+    run_test "tests/filemode_string_goroutines"
+}
+
+@test "filemode_type" {
+    run_test "tests/filemode_type"
+}
+
+@test "filemode_type_goroutines" {
+    run_test "tests/filemode_type_goroutines"
+}
+
+@test "filemode_type_imported" {
+    run_test "tests/filemode_type_imported"
+}
+
+@test "filemode_with_filepath" {
+    run_test "tests/filemode_with_filepath"
+}
+
+@test "filemode_with_getenv" {
+    run_test "tests/filemode_with_getenv"
 }
 
 @test "flag_parsing" {

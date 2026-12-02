@@ -13080,32 +13080,12 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 			}
 		}
 	}
-	// A stdlib-stub-qualified constant of the same named type (e.g.
-	// `types.Int`, `token.ILLEGAL`) is emitted with the named Rust type by
-	// the external stub generator, so it doesn't need the constructor +
-	// `as <int>` rewrap. User package constants are emitted as the bare
-	// underlying type, so they still need wrapping below.
-	if sel, ok := value.(*ast.SelectorExpr); ok {
-		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil {
-			if xIdent, ok := sel.X.(*ast.Ident); ok {
-				if pkgName, isPkg := typeInfo.info.Uses[xIdent].(*types.PkgName); isPkg && pkgName.Imported() != nil {
-					pkgPath := pkgName.Imported().Path()
-					if isStdlibPackage(pkgPath) && !isSourceMappedPackagePath(pkgPath) {
-						if valueNamed, ok := types.Unalias(typeInfo.GetType(value)).(*types.Named); ok && sameNamedTypeDefinition(valueNamed, named) {
-							TranspileExpression(out, value)
-							return true
-						}
-					}
-				}
-			}
-		}
+	if stdlibStubSelectorConstHasNamedType(value, named) {
+		TranspileExpression(out, value)
+		return true
 	}
 	if timeDurationUsesStdTimeDuration(named) {
 		writeTimeDurationValue(out, value)
-		return true
-	}
-	if stdlibStubSelectorConstHasNamedType(value, named) {
-		TranspileExpression(out, value)
 		return true
 	}
 	if expressionHasSameExternalNamedIntegerType(value, named) {
@@ -15789,7 +15769,7 @@ func namedIntegerConstReceiverType(expr ast.Expr) (*types.Named, bool) {
 		return nil, false
 	}
 	var obj types.Object
-	switch e := expr.(type) {
+	switch e := unwrapParens(expr).(type) {
 	case *ast.Ident:
 		obj = typeInfo.GetObject(e)
 	case *ast.SelectorExpr:
@@ -16315,6 +16295,14 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		}
 
 		if isPackageSelector {
+			if typeInfo != nil {
+				obj, _ := typeInfo.GetObject(e.Sel).(*types.Const)
+				if crate, name, ok := sourceReexportedIntegerConst(obj); ok {
+					TrackGeneratedCrateDependency(crate)
+					out.WriteString(crate + "::" + name)
+					break
+				}
+			}
 			// Package/type selector
 			// Check if this is an external package that needs mapping
 			if ident, ok := e.X.(*ast.Ident); ok {
@@ -19813,6 +19801,9 @@ func writeMethodValueExpressionBox(out *strings.Builder, sel *ast.SelectorExpr, 
 }
 
 func writeMethodValueReceiverSnapshot(out *strings.Builder, expr ast.Expr) {
+	if named, ok := namedIntegerConstReceiverType(expr); ok && writeExpressionForExpectedTypesType(out, unwrapParens(expr), named) {
+		return
+	}
 	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
 		out.WriteString("self.clone()")
 		return
@@ -27248,7 +27239,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		// source-transpiled stdlib) is emitted as a raw scalar, so calling a
 		// method on it requires reconstructing the newtype value first.
 		if named, ok := namedIntegerConstReceiverType(sel.X); ok {
-			if writeExpressionForExpectedTypesType(out, sel.X, named) {
+			if writeExpressionForExpectedTypesType(out, unwrapParens(sel.X), named) {
 				out.WriteString(".")
 				out.WriteString(rustMethodSelectorName(sel))
 				out.WriteString("(")
