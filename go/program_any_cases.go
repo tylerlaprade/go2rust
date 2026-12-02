@@ -338,7 +338,7 @@ var standardRustTypeNames = map[string]bool{
 	"u8": true, "u16": true, "u32": true, "u64": true, "usize": true,
 	"f32": true, "f64": true, "bool": true, "char": true, "str": true, "String": true,
 	"dyn": true, "Box": true, "Option": true, "Vec": true,
-	"Rc": true, "RefCell": true, "Arc": true, "Mutex": true,
+	"Rc": true, "RefCell": true, "Arc": true, "Mutex": true, "GoCell": true,
 	"BTreeMap": true, "Any": true, "StdError": true, "Send": true, "Sync": true,
 	"Fn": true, "FnMut": true, "FnOnce": true,
 }

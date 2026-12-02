@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -118,9 +118,9 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn count_non_nil(exprs: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>>>>>>) -> i64 {
-    let mut count = Arc::new(Mutex::new(Some(0i64)));
-    let mut i = Arc::new(Mutex::new(Some(0i64)));
+pub fn count_non_nil(exprs: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>>>>>>) -> i64 {
+    let mut count = Arc::new(GoCell::new(Some(0i64)));
+    let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*exprs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {
         if { let __nil_result = (*{ let __seq = { let __seq_holder = exprs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }.lock().unwrap()).is_some(); __nil_result } {
         { let mut guard = count.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -151,6 +151,6 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut exprs = Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))])));
+    let mut exprs = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))])));
     println!("{}", format!("{}", count_non_nil(exprs.clone())));
 }

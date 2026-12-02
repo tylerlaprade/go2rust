@@ -779,7 +779,7 @@ impl Label {
     }
 
     pub fn echo(&self, other: Rc<RefCell<Option<Label>>>) -> Rc<RefCell<Option<String>>> {
-        (*other.borrow().as_ref().unwrap()).name()
+        { let __recv = other.clone(); let __recv_ptr: *const Label = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Label }; let __result = unsafe { &*__recv_ptr }.name(); __result }
     }
 
     pub fn format(&self) -> Rc<RefCell<Option<String>>> {

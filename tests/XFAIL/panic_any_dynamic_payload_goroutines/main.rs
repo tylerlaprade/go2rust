@@ -8,7 +8,7 @@ use std::any::Any;
 use std::cell::{RefCell};
 use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
@@ -245,7 +245,7 @@ impl<T: 'static> GoSlice<T> {
     }
 
     /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
-    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<GoCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
         let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
             Some(__array) => __array.as_mut_ptr(),
             None => panic!("runtime error: invalid memory address or nil pointer dereference"),
@@ -477,7 +477,7 @@ impl<T> GoSliceHeader<T> for std::rc::Rc<std::cell::RefCell<Option<GoSlice<T>>>>
     }
 }
 
-impl<T> GoSliceHeader<T> for std::sync::Arc<std::sync::Mutex<Option<GoSlice<T>>>> {
+impl<T> GoSliceHeader<T> for std::sync::Arc<GoCell<Option<GoSlice<T>>>> {
     fn go_slice_header(&self) -> Option<GoSlice<T>> {
         self.lock().unwrap().clone()
     }
@@ -682,6 +682,130 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
+/// The cell a Go variable, field or pointee is held in: std's Mutex, except
+/// that a lock is never poisoned, and that a goroutine that locks a cell it
+/// already holds, or waits on Go's synchronization while it holds one,
+/// panics with the reason instead of waiting forever.
+pub struct GoCell<T> {
+    inner: std::sync::Mutex<T>,
+}
+
+/// A held GoCell. Dropping it releases the cell.
+pub struct GoCellGuard<'a, T> {
+    guard: std::sync::MutexGuard<'a, T>,
+    addr: usize,
+}
+
+thread_local! {
+    static GO_CELLS_HELD: std::cell::RefCell<std::vec::Vec<usize>> = const { std::cell::RefCell::new(std::vec::Vec::new()) };
+}
+
+impl<T> GoCell<T> {
+    pub const fn new(value: T) -> Self {
+        GoCell { inner: std::sync::Mutex::new(value) }
+    }
+
+    fn go_addr(&self) -> usize {
+        self as *const Self as *const () as usize
+    }
+
+    pub fn lock(&self) -> std::sync::LockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        GO_CELLS_HELD.with(|__held| {
+            if __held.borrow().contains(&__addr) {
+                panic!("go2rust: a goroutine locked a variable's cell it already holds, which would wait forever; this is a translator bug (docs/core_model.md){}", go_cell_trace());
+            }
+        });
+        let __guard = self.inner.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner());
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn try_lock(&self) -> std::sync::TryLockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        if GO_CELLS_HELD.with(|__held| __held.borrow().contains(&__addr)) {
+            return Err(std::sync::TryLockError::WouldBlock);
+        }
+        let __guard = match self.inner.try_lock() {
+            Ok(__guard) => __guard,
+            Err(std::sync::TryLockError::Poisoned(__poisoned)) => __poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(std::sync::TryLockError::WouldBlock),
+        };
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn into_inner(self) -> std::sync::LockResult<T> {
+        Ok(self.inner.into_inner().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+
+    pub fn get_mut(&mut self) -> std::sync::LockResult<&mut T> {
+        Ok(self.inner.get_mut().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+}
+
+impl<T: Default> Default for GoCell<T> {
+    fn default() -> Self {
+        GoCell::new(T::default())
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for GoCell<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.inner, f)
+    }
+}
+
+impl<'a, T> std::ops::Deref for GoCellGuard<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.guard
+    }
+}
+
+impl<'a, T> std::ops::DerefMut for GoCellGuard<'a, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.guard
+    }
+}
+
+impl<'a, T> Drop for GoCellGuard<'a, T> {
+    fn drop(&mut self) {
+        let __addr = self.addr;
+        GO_CELLS_HELD.with(|__held| {
+            let mut __cells = __held.borrow_mut();
+            if let Some(__i) = __cells.iter().rposition(|__held_addr| *__held_addr == __addr) {
+                __cells.remove(__i);
+            }
+        });
+    }
+}
+
+impl<'a, T: std::fmt::Debug> std::fmt::Debug for GoCellGuard<'a, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&*self.guard, f)
+    }
+}
+
+/// With GO2RUST_CELL_TRACE set, a cell report carries the stack, to find
+/// the generated code that held the cell.
+fn go_cell_trace() -> String {
+    if std::env::var_os("GO2RUST_CELL_TRACE").is_some() {
+        format!("\n{}", std::backtrace::Backtrace::force_capture())
+    } else {
+        String::new()
+    }
+}
+
+/// Called where a goroutine is about to wait on Go's synchronization. A
+/// cell it held would stay locked for as long as it waits, and the goroutine
+/// it waits for may need that cell first.
+pub fn go_cell_check_none_held(__waiting_on: &str) {
+    let __held = GO_CELLS_HELD.with(|__held| __held.borrow().len());
+    if __held > 0 {
+        panic!("go2rust: a goroutine waits on {} while it holds a variable's cell, which can wait forever; this is a translator bug (docs/core_model.md){}", __waiting_on, go_cell_trace());
+    }
+}
 
 // Go expands a pointer to a struct only when the pointer is the value being
 // printed. Inside a struct or a slice it prints the address. That is also
@@ -728,11 +852,11 @@ fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
-    } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>() {
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() {
         match (*v.lock().unwrap()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
-    } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<lazyPayload>>>>() {
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<lazyPayload>>>>() {
         match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() }
-    } else if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<payload>>>>() {
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<payload>>>>() {
         go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
@@ -767,9 +891,9 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<bool>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<lazyPayload>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<payload>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<lazyPayload>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<payload>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<label_>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<payload>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
@@ -781,7 +905,7 @@ fn go_any_clone(value: &(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync> {
 }
 
 #[allow(dead_code)]
-fn go_any_handle_copy(handle: &Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
+fn go_any_handle_copy(handle: &Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
     let __copy = match handle.lock().unwrap().as_ref() {
         None => None,
         Some(value) => match go_any_try_clone(&**value) {
@@ -789,14 +913,14 @@ fn go_any_handle_copy(handle: &Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -
             None => return handle.clone(),
         },
     };
-    Arc::new(Mutex::new(__copy))
+    Arc::new(GoCell::new(__copy))
 }
 
 /// Stores Go's copy of source's value in target's cell. A source that no
 /// one else holds gives up its value; a value whose type has no copy comes
 /// back for the caller to share instead.
 #[allow(dead_code)]
-fn go_any_store(target: &Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>, source: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Option<Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>> {
+fn go_any_store(target: &Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, source: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Option<Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>> {
     if Arc::ptr_eq(target, &source) {
         return None;
     }
@@ -820,8 +944,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -960,7 +1084,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -1024,11 +1148,11 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 struct GoPointerError<T> {
-    handle: Arc<Mutex<Option<T>>>,
+    handle: Arc<GoCell<Option<T>>>,
 }
 
 impl<T> GoPointerError<T> {
-    fn new(handle: Arc<Mutex<Option<T>>>) -> Self { Self { handle } }
+    fn new(handle: Arc<GoCell<Option<T>>>) -> Self { Self { handle } }
 }
 
 impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
@@ -1196,6 +1320,7 @@ impl<T> GoChannel<T> {
     }
 
     fn send(&self, val: T) {
+        go_cell_check_none_held("a channel send");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -1276,6 +1401,7 @@ impl<T> GoChannel<T> {
     }
 
     fn recv(&self) -> Option<T> {
+        go_cell_check_none_held("a channel receive");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -1483,7 +1609,7 @@ impl errors_errorString {
     pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
         None
     }
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
         panic!("errors_errorString.error bridge: generic stub method body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
     }
 }
@@ -1505,7 +1631,7 @@ impl errors_joinError {
     pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
         None
     }
-    pub fn error(&self) -> Arc<Mutex<Option<String>>> {
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
         panic!("errors_joinError.error bridge: generic stub method body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
     }
 }
@@ -1513,12 +1639,12 @@ impl errors_joinError {
 
 #[derive(Debug, Clone)]
 pub struct payload {
-    pub value: Arc<Mutex<Option<i64>>>,
+    pub value: Arc<GoCell<Option<i64>>>,
 }
 
 impl payload {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.value.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.value.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             value: __go_clone_0_0,
         }
@@ -1528,7 +1654,7 @@ impl payload {
 
 impl Default for payload {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
         Self {
             value: __go_default_0_0,
         }
@@ -1569,18 +1695,18 @@ impl std::fmt::Display for lazyPayload {
 
 
 #[derive(Debug)]
-pub struct label_(pub Arc<Mutex<Option<String>>>);
+pub struct label_(pub Arc<GoCell<Option<String>>>);
 
 impl Clone for label_ {
     fn clone(&self) -> Self {
         let __value = (*self.0.lock().unwrap()).clone();
-        label_(Arc::new(Mutex::new(__value)))
+        label_(Arc::new(GoCell::new(__value)))
     }
 }
 
 impl Default for label_ {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(Some(Default::default()))))
+        Self(Arc::new(GoCell::new(Some(Default::default()))))
     }
 }
 
@@ -1630,7 +1756,7 @@ impl std::ops::Add for label_ {
     type Output = label_;
     fn add(self, other: Self) -> label_ {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other.0.lock().unwrap().as_ref().unwrap());
-        label_(Arc::new(Mutex::new(Some(__joined))))
+        label_(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -1638,7 +1764,7 @@ impl std::ops::Add<String> for label_ {
     type Output = label_;
     fn add(self, other: String) -> label_ {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        label_(Arc::new(Mutex::new(Some(__joined))))
+        label_(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -1646,18 +1772,18 @@ impl std::ops::Add<&str> for label_ {
     type Output = label_;
     fn add(self, other: &str) -> label_ {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        label_(Arc::new(Mutex::new(Some(__joined))))
+        label_(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
 
 impl lazyPayload {
-    pub fn string(&self) -> Arc<Mutex<Option<String>>> {
+    pub fn string(&self) -> Arc<GoCell<Option<String>>> {
         std::panic::panic_any(Box::new("formatted while recover was still possible".to_string()) as Box<dyn Any + Send + Sync>);
     }
 }
 
-pub fn classify_recovered(result: Arc<Mutex<Option<String>>>, original: Arc<Mutex<Option<payload>>>) {
+pub fn classify_recovered(result: Arc<GoCell<Option<String>>>, original: Arc<GoCell<Option<payload>>>) {
     {
     let _ts_subject = go_recover().clone();
     let _ts_guard = _ts_subject.lock().unwrap();
@@ -1669,19 +1795,19 @@ pub fn classify_recovered(result: Arc<Mutex<Option<String>>>, original: Arc<Mute
         }
         __any
     });
-    if _ts_val.and_then(|__v| __v.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<Mutex<Option<errors_errorString>>>>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<Mutex<Option<errors_joinError>>>>()).is_some() {
-        let recovered = if let Some(__err_handle) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>()) { { let __err_source = __err_handle; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) } } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<Mutex<Option<errors_errorString>>>>()) { Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))) } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<Mutex<Option<errors_joinError>>>>()) { Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))) } else { unreachable!("type switch error case matched no error payload") };
+    if _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<errors_errorString>>>>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<errors_joinError>>>>()).is_some() {
+        let recovered = if let Some(__err_handle) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>()) { { let __err_source = __err_handle; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) } } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<errors_errorString>>>>()) { Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))) } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<errors_joinError>>>>()) { Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))) } else { unreachable!("type switch error case matched no error payload") };
         std::mem::drop(_ts_guard);
-        { let new_val = (*Arc::new(Mutex::new(Some(format!("error true {}", (*Arc::new(Mutex::new(Some(format!("{}", recovered.lock().unwrap().as_ref().unwrap())))).lock().unwrap().as_ref().unwrap()))))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };;
+        { let new_val = (*Arc::new(GoCell::new(Some(format!("error true {}", (*Arc::new(GoCell::new(Some(format!("{}", recovered.lock().unwrap().as_ref().unwrap())))).lock().unwrap().as_ref().unwrap()))))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<payload>()).is_some() {
-        let recovered = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<payload>()).unwrap().__go_value_clone())));
+        let recovered = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<payload>()).unwrap().__go_value_clone())));
         std::mem::drop(_ts_guard);
         { let new_val = 11; *(*recovered.lock().unwrap().as_ref().unwrap()).value.lock().unwrap() = Some(new_val); };;
-        { let new_val = (*Arc::new(Mutex::new(Some(format!("struct true {} {}", format!("{}", (*{ let __field = (*recovered.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*original.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())))))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };;
-    } else if _ts_val.and_then(|__v| __v.downcast_ref::<Arc<Mutex<Option<payload>>>>()).is_some() {
-        let recovered = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<Mutex<Option<payload>>>>()).unwrap().clone();
+        { let new_val = (*Arc::new(GoCell::new(Some(format!("struct true {} {}", format!("{}", (*{ let __field = (*recovered.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*original.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())))))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };;
+    } else if _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<payload>>>>()).is_some() {
+        let recovered = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<payload>>>>()).unwrap().clone();
         std::mem::drop(_ts_guard);
-        { let new_val = (*Arc::new(Mutex::new(Some(format!("pointer true {} {}", format!("{}", {
+        { let new_val = (*Arc::new(GoCell::new(Some(format!("pointer true {} {}", format!("{}", {
     let __left = recovered.clone();
     let __right = original.clone();
     let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
@@ -1690,13 +1816,13 @@ pub fn classify_recovered(result: Arc<Mutex<Option<String>>>, original: Arc<Mute
 }), format!("{}", (*{ let __field = (*recovered.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())))))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };;
         { let new_val = 10; *(*recovered.lock().unwrap().as_ref().unwrap()).value.lock().unwrap() = Some(new_val); };;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<i64>()).is_some() {
-        let recovered = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<i64>()).unwrap().clone())));
+        let recovered = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<i64>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        { let new_val = (*Arc::new(Mutex::new(Some(format!("int true {}", { let __v = (*recovered.lock().unwrap().as_ref().unwrap()).clone(); __v })))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };;
+        { let new_val = (*Arc::new(GoCell::new(Some(format!("int true {}", { let __v = (*recovered.lock().unwrap().as_ref().unwrap()).clone(); __v })))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
-        let recovered = Arc::new(Mutex::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
+        let recovered = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        { let new_val = (*Arc::new(Mutex::new(Some(format!("string true {}", { let __v = (*recovered.lock().unwrap().as_ref().unwrap()).clone(); __v })))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };;
+        { let new_val = (*Arc::new(GoCell::new(Some(format!("string true {}", { let __v = (*recovered.lock().unwrap().as_ref().unwrap()).clone(); __v })))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };;
     } else {
         let recovered = _ts_subject.clone();
         std::mem::drop(_ts_guard);
@@ -1705,10 +1831,10 @@ pub fn classify_recovered(result: Arc<Mutex<Option<String>>>, original: Arc<Mute
     }
 }
 
-pub fn recover_value(value: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>, original: Arc<Mutex<Option<payload>>>) -> Arc<Mutex<Option<String>>> {
+pub fn recover_value(value: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, original: Arc<GoCell<Option<payload>>>) -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1736,18 +1862,18 @@ pub fn recover_value(value: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>, orig
     }
 }
 
-pub fn print_recovered(label_local: Arc<Mutex<Option<String>>>) {
+pub fn print_recovered(label_local: Arc<GoCell<Option<String>>>) {
     let (mut value, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });
     println!("{} {} {}", format!("{}", { let __v = (*label_local.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }));
@@ -1759,7 +1885,7 @@ pub fn inner_panic() {
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         __defer_stack.push(Box::new(move || {
-        print_recovered(Arc::new(Mutex::new(Some("inner".to_string()))));
+        print_recovered(Arc::new(GoCell::new(Some("inner".to_string()))));
     }));
         std::panic::panic_any(Box::new("B".to_string()) as Box<dyn Any + Send + Sync>);
     }));
@@ -1788,7 +1914,7 @@ pub fn outer_panic() {
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         inner_panic();
         println!("{}", format!("{}", "after inner".to_string()));
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
@@ -1814,29 +1940,29 @@ pub fn outer_panic() {
     }
 }
 
-pub fn save_outer_panic(result: Arc<Mutex<Option<String>>>) {
+pub fn save_outer_panic(result: Arc<GoCell<Option<String>>>) {
     let (mut value, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });
     if ok {
-        { let new_val = (*Arc::new(Mutex::new(Some(format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v })))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };
+        { let new_val = (*Arc::new(GoCell::new(Some(format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v })))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };
     }
 }
 
-pub fn nested_panic() -> Arc<Mutex<Option<String>>> {
+pub fn nested_panic() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1871,10 +1997,10 @@ pub fn nested_panic() -> Arc<Mutex<Option<String>>> {
     }
 }
 
-pub fn explicit_runtime_text() -> Arc<Mutex<Option<String>>> {
+pub fn explicit_runtime_text() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1912,7 +2038,7 @@ pub fn replacement_panic() {
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         __defer_stack.push(Box::new(move || {
-        print_recovered(Arc::new(Mutex::new(Some("replacement".to_string()))));
+        print_recovered(Arc::new(GoCell::new(Some("replacement".to_string()))));
     }));
         __defer_stack.push(Box::new(move || {
         panic_b();
@@ -1938,19 +2064,19 @@ pub fn replacement_panic() {
     }
 }
 
-pub fn save_probe(result: Arc<Mutex<Option<String>>>) {
+pub fn save_probe(result: Arc<GoCell<Option<String>>>) {
     let mut value = go_recover();
     if { let __nil_result = (*value.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result } {
         { let new_val = "nil".to_string(); *result.lock().unwrap() = Some(new_val); };
         return;
     }
-    { let new_val = (*Arc::new(Mutex::new(Some(format!("{}", { let __text = match value.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };
+    { let new_val = (*Arc::new(GoCell::new(Some(format!("{}", { let __text = match value.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })))).lock().unwrap().as_ref().unwrap()).clone(); *result.lock().unwrap() = Some(new_val); };
 }
 
-pub fn probe() -> Arc<Mutex<Option<String>>> {
+pub fn probe() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1984,11 +2110,11 @@ pub fn probe() -> Arc<Mutex<Option<String>>> {
     }
 }
 
-pub fn normal_probe_cannot_recover_outer() -> (Arc<Mutex<Option<String>>>, Arc<Mutex<Option<String>>>) {
+pub fn normal_probe_cannot_recover_outer() -> (Arc<GoCell<Option<String>>>, Arc<GoCell<Option<String>>>) {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut outer: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
-    let mut probed: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut outer: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
+    let mut probed: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1996,7 +2122,7 @@ pub fn normal_probe_cannot_recover_outer() -> (Arc<Mutex<Option<String>>>, Arc<M
         save_outer_panic(outer_defer_captured.clone());
     }));
         let mut probed_defer_captured = probed.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut probed_defer_captured = probed_defer_captured.clone();
         { let new_val = probe(); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *probed_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
@@ -2022,23 +2148,23 @@ pub fn normal_probe_cannot_recover_outer() -> (Arc<Mutex<Option<String>>>, Arc<M
     }
 }
 
-pub fn indirect_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
+pub fn indirect_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
     go_recover().clone()
 }
 
-pub fn only_direct_deferred_call_can_recover() -> Arc<Mutex<Option<String>>> {
+pub fn only_direct_deferred_call_can_recover() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let mut indirect = indirect_recover();
         let mut direct = go_recover();
-        { let new_val = Arc::new(Mutex::new(Some(format!("depth {} {}", format!("{}", { let __nil_result = (*indirect.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __text = match direct.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("depth {} {}", format!("{}", { let __nil_result = (*indirect.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __text = match direct.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         std::panic::panic_any(Box::new("direct".to_string()) as Box<dyn Any + Send + Sync>);
@@ -2062,33 +2188,33 @@ pub fn only_direct_deferred_call_can_recover() -> Arc<Mutex<Option<String>>> {
     }
 }
 
-pub fn formatter_runs_only_for_uncaught_panic() -> Arc<Mutex<Option<String>>> {
+pub fn formatter_runs_only_for_uncaught_panic() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let (_, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<lazyPayload>>>>() {
+            if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<lazyPayload>>>>() {
                 (typed_val.clone(), true)
             } else {
-                (Arc::new(Mutex::new(None::<lazyPayload>)), false)
+                (Arc::new(GoCell::new(None::<lazyPayload>)), false)
             }
         } else {
-            (Arc::new(Mutex::new(None::<lazyPayload>)), false)
+            (Arc::new(GoCell::new(None::<lazyPayload>)), false)
         }
     });
-        { let new_val = Arc::new(Mutex::new(Some(format!("lazy {}", ok)))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("lazy {}", ok)))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-        std::panic::panic_any(Box::new(Arc::new(Mutex::new(Some(lazyPayload {  }))).clone()) as Box<dyn Any + Send + Sync>);
+        std::panic::panic_any(Box::new(Arc::new(GoCell::new(Some(lazyPayload {  }))).clone()) as Box<dyn Any + Send + Sync>);
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -2109,45 +2235,45 @@ pub fn formatter_runs_only_for_uncaught_panic() -> Arc<Mutex<Option<String>>> {
     }
 }
 
-pub fn recover_nil_value(useLiteral: Arc<Mutex<Option<bool>>>) -> Arc<Mutex<Option<String>>> {
+pub fn recover_nil_value(useLiteral: Arc<GoCell<Option<bool>>>) -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let mut recovered = go_recover();
         let (mut err, mut ok) = ({
         let val = recovered.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>() {
-                ({ let __err_source = typed_val; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }, true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<errors_errorString>>>>() {
-                (Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<errors_joinError>>>>() {
-                (Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
+            if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() {
+                ({ let __err_source = typed_val; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<errors_errorString>>>>() {
+                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<errors_joinError>>>>() {
+                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
             } else {
-                (Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
+                (Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
             }
         } else {
-            (Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
+            (Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
         }
     });
         if !ok {
         { let new_val = "nil false".to_string(); *result_defer_captured.lock().unwrap() = Some(new_val); };
         return;
     }
-        { let new_val = Arc::new(Mutex::new(Some(format!("nil {} {}", format!("{}", ok), format!("{}", (*Arc::new(Mutex::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))).lock().unwrap().as_ref().unwrap())))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("nil {} {}", format!("{}", ok), format!("{}", (*Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))).lock().unwrap().as_ref().unwrap())))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         if { let __v = (*useLiteral.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         std::panic::panic_any(format!("{}", None));
     }
-        let mut value: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(None));
+        let mut value: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(None));
         std::panic::panic_any({ let __any_holder = value.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } });
     }));
     match __go_panic_result {
@@ -2169,34 +2295,34 @@ pub fn recover_nil_value(useLiteral: Arc<Mutex<Option<bool>>>) -> Arc<Mutex<Opti
     }
 }
 
-pub fn explicit_string_is_not_error() -> Arc<Mutex<Option<String>>> {
+pub fn explicit_string_is_not_error() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let (_, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>() {
-                ({ let __err_source = typed_val; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }, true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<errors_errorString>>>>() {
-                (Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<errors_joinError>>>>() {
-                (Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
+            if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() {
+                ({ let __err_source = typed_val; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<errors_errorString>>>>() {
+                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<errors_joinError>>>>() {
+                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
             } else {
-                (Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
+                (Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
             }
         } else {
-            (Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
+            (Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
         }
     });
-        { let new_val = Arc::new(Mutex::new(Some(format!("string error {}", ok)))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("string error {}", ok)))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         std::panic::panic_any(Box::new("panic called with nil argument".to_string()) as Box<dyn Any + Send + Sync>);
@@ -2220,15 +2346,15 @@ pub fn explicit_string_is_not_error() -> Arc<Mutex<Option<String>>> {
     }
 }
 
-pub fn recover_named_string() -> Arc<Mutex<Option<String>>> {
+pub fn recover_named_string() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let mut recovered = go_recover();
         let (mut value, mut namedOK) = ({
@@ -2236,12 +2362,12 @@ pub fn recover_named_string() -> Arc<Mutex<Option<String>>> {
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<label_>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(Default::default()))), false)
+                (Arc::new(GoCell::new(Some(Default::default()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(Default::default()))), false)
+            (Arc::new(GoCell::new(Some(Default::default()))), false)
         }
     });
         let (_, mut stringOK) = ({
@@ -2249,18 +2375,18 @@ pub fn recover_named_string() -> Arc<Mutex<Option<String>>> {
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });
-        { let new_val = Arc::new(Mutex::new(Some(format!("named {} {} {}", format!("{}", namedOK), format!("{}", stringOK), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("named {} {} {}", format!("{}", namedOK), format!("{}", stringOK), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-        std::panic::panic_any(Box::new(label_(Arc::new(Mutex::new(Some("kept".to_string()))))) as Box<dyn Any + Send + Sync>);
+        std::panic::panic_any(Box::new(label_(Arc::new(GoCell::new(Some("kept".to_string()))))) as Box<dyn Any + Send + Sync>);
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -2281,30 +2407,30 @@ pub fn recover_named_string() -> Arc<Mutex<Option<String>>> {
     }
 }
 
-pub fn recover_shadowed_string(__go_shadowed_nil: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
+pub fn recover_shadowed_string(__go_shadowed_nil: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let (mut value, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });
-        { let new_val = Arc::new(Mutex::new(Some(format!("shadow string {} {}", format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("shadow string {} {}", format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         std::panic::panic_any(Box::new({ let __arg_holder = __go_shadowed_nil.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>);
@@ -2328,30 +2454,30 @@ pub fn recover_shadowed_string(__go_shadowed_nil: Arc<Mutex<Option<String>>>) ->
     }
 }
 
-pub fn recover_shadowed_int(__go_shadowed_nil: Arc<Mutex<Option<i64>>>) -> Arc<Mutex<Option<String>>> {
+pub fn recover_shadowed_int(__go_shadowed_nil: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let (mut value, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<i64>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(0))), false)
+                (Arc::new(GoCell::new(Some(0))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(0))), false)
+            (Arc::new(GoCell::new(Some(0))), false)
         }
     });
-        { let new_val = Arc::new(Mutex::new(Some(format!("shadow int {} {}", format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("shadow int {} {}", format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         std::panic::panic_any(Box::new({ let __arg_holder = __go_shadowed_nil.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>);
@@ -2375,33 +2501,33 @@ pub fn recover_shadowed_int(__go_shadowed_nil: Arc<Mutex<Option<i64>>>) -> Arc<M
     }
 }
 
-pub fn recover_slice_element() -> Arc<Mutex<Option<String>>> {
+pub fn recover_slice_element() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let (mut value, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });
-        { let new_val = Arc::new(Mutex::new(Some(format!("slice panic {} {}", format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("slice panic {} {}", format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-        let mut values = Arc::new(Mutex::new(Some(vec![Box::new("element".to_string()) as Box<dyn Any + Send + Sync>])));
+        let mut values = Arc::new(GoCell::new(Some(vec![Box::new("element".to_string()) as Box<dyn Any + Send + Sync>])));
         std::panic::panic_any({ let __idx = (0) as usize; let __seq_holder = values.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) });
     }));
     match __go_panic_result {
@@ -2423,38 +2549,38 @@ pub fn recover_slice_element() -> Arc<Mutex<Option<String>>> {
     }
 }
 
-pub fn recover_nil_error() -> Arc<Mutex<Option<String>>> {
+pub fn recover_nil_error() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let (mut recovered, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>() {
-                ({ let __err_source = typed_val; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }, true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<errors_errorString>>>>() {
-                (Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<errors_joinError>>>>() {
-                (Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
+            if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() {
+                ({ let __err_source = typed_val; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<errors_errorString>>>>() {
+                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<errors_joinError>>>>() {
+                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
             } else {
-                (Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
+                (Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
             }
         } else {
-            (Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
+            (Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
         }
     });
-        { let new_val = Arc::new(Mutex::new(Some(format!("nil error {} {}", format!("{}", ok), format!("{}", { let __text = match recovered.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("nil error {} {}", format!("{}", ok), format!("{}", { let __text = match recovered.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-        let mut value: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(Mutex::new(None));
-        std::panic::panic_any({ let __err_holder = value.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
+        let mut value: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(GoCell::new(None));
+        std::panic::panic_any({ let __err_holder = value.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -2475,37 +2601,37 @@ pub fn recover_nil_error() -> Arc<Mutex<Option<String>>> {
     }
 }
 
-pub fn recover_bounds_error() -> Arc<Mutex<Option<String>>> {
+pub fn recover_bounds_error() -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let (mut recovered, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>>() {
-                ({ let __err_source = typed_val; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) }, true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<errors_errorString>>>>() {
-                (Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<Mutex<Option<errors_joinError>>>>() {
-                (Arc::new(Mutex::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
+            if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() {
+                ({ let __err_source = typed_val; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<errors_errorString>>>>() {
+                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<errors_joinError>>>>() {
+                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
             } else {
-                (Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
+                (Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
             }
         } else {
-            (Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
+            (Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), false)
         }
     });
-        { let new_val = Arc::new(Mutex::new(Some(format!("bounds error {} {}", format!("{}", ok), format!("{}", { let __text = match recovered.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("bounds error {} {}", format!("{}", ok), format!("{}", { let __text = match recovered.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-        let mut values = Arc::new(Mutex::new(Some(vec![Box::new("element".to_string()) as Box<dyn Any + Send + Sync>])));
+        let mut values = Arc::new(GoCell::new(Some(vec![Box::new("element".to_string()) as Box<dyn Any + Send + Sync>])));
         std::panic::panic_any({ let __idx = (1) as usize; let __seq_holder = values.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) });
     }));
     match __go_panic_result {
@@ -2535,21 +2661,21 @@ pub fn recover_in_goroutine_literals() {
         let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 let done_defer_captured = done_thread.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let (mut value, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });
-        done_defer_captured.send((*Arc::new(Mutex::new(Some(format!("go literal {} {}", format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).clone());
+        { let __send_chan = &done_defer_captured; let __send_value = (*Arc::new(GoCell::new(Some(format!("go literal {} {}", format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).clone(); __send_chan.send(__send_value); }
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));;
         std::panic::panic_any(Box::new("without args".to_string()) as Box<dyn Any + Send + Sync>);;
@@ -2583,28 +2709,28 @@ let done_defer_captured = done_thread.clone(); __defer_stack.push(Box::new(move 
     });
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
 
-    let done_thread = done.clone(); let __go_arg_0 = Arc::new(Mutex::new(Some(1))); std::thread::spawn(move || {
+    let done_thread = done.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(1))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let mut __closure = move |code: Arc<Mutex<Option<i64>>>| {
+        let mut __closure = move |code: Arc<GoCell<Option<i64>>>| {
             let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 let code_defer_captured = code.clone(); let done_defer_captured = done_thread.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let (mut value, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });
-        done_defer_captured.send((*Arc::new(Mutex::new(Some(format!("go literal arg {} {} {}", format!("{}", { let __v = (*code_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).clone());
+        { let __send_chan = &done_defer_captured; let __send_value = (*Arc::new(GoCell::new(Some(format!("go literal arg {} {} {}", format!("{}", { let __v = (*code_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ok), format!("{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).clone(); __send_chan.send(__send_value); }
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));;
             std::panic::panic_any(Box::new("with args".to_string()) as Box<dyn Any + Send + Sync>);;
@@ -2646,21 +2772,21 @@ let code_defer_captured = code.clone(); let done_defer_captured = done_thread.cl
         let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 let done_defer_captured = done_thread.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let (mut value, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });
-        done_defer_captured.send((*Arc::new(Mutex::new(Some(format!("go result recovered {}", ok && { let __tmp_x = ({ let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = "result".to_string(); __tmp_x == __tmp_y })))).lock().unwrap().as_ref().unwrap()).clone());
+        { let __send_chan = &done_defer_captured; let __send_value = (*Arc::new(GoCell::new(Some(format!("go result recovered {}", ok && { let __tmp_x = ({ let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = "result".to_string(); __tmp_x == __tmp_y })))).lock().unwrap().as_ref().unwrap()).clone(); __send_chan.send(__send_value); }
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));;
         std::panic::panic_any(Box::new("result".to_string()) as Box<dyn Any + Send + Sync>);;
@@ -2694,28 +2820,28 @@ let done_defer_captured = done_thread.clone(); __defer_stack.push(Box::new(move 
     });
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
 
-    let done_thread = done.clone(); let __go_arg_0 = Arc::new(Mutex::new(Some(2))); std::thread::spawn(move || {
+    let done_thread = done.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(2))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let mut __closure = move |code: Arc<Mutex<Option<i64>>>| {
+        let mut __closure = move |code: Arc<GoCell<Option<i64>>>| {
             let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 let code_defer_captured = code.clone(); let done_defer_captured = done_thread.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let (mut value, mut ok) = ({
         let val = go_recover().clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<std::string::String>() {
-                (Arc::new(Mutex::new(Some(typed_val.clone()))), true)
+                (Arc::new(GoCell::new(Some(typed_val.clone()))), true)
             } else {
-                (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+                (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
             }
         } else {
-            (Arc::new(Mutex::new(Some(std::string::String::new()))), false)
+            (Arc::new(GoCell::new(Some(std::string::String::new()))), false)
         }
     });
-        done_defer_captured.send((*Arc::new(Mutex::new(Some(format!("go result arg {} recovered {}", format!("{}", { let __v = (*code_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ok && { let __tmp_x = ({ let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = "result arg".to_string(); __tmp_x == __tmp_y }))))).lock().unwrap().as_ref().unwrap()).clone());
+        { let __send_chan = &done_defer_captured; let __send_value = (*Arc::new(GoCell::new(Some(format!("go result arg {} recovered {}", format!("{}", { let __v = (*code_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ok && { let __tmp_x = ({ let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = "result arg".to_string(); __tmp_x == __tmp_y }))))).lock().unwrap().as_ref().unwrap()).clone(); __send_chan.send(__send_value); }
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));;
             std::panic::panic_any(Box::new("result arg".to_string()) as Box<dyn Any + Send + Sync>);;
@@ -2752,19 +2878,19 @@ let code_defer_captured = code.clone(); let done_defer_captured = done_thread.cl
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
 }
 
-pub fn recover_and_read_interface(value: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<Mutex<Option<String>>> {
+pub fn recover_and_read_interface(value: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Option<String>>> {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
-    let mut result: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(String::new())));
+    let mut result: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut saved = go_any_handle_copy(&value);
         let mut result_defer_captured = result.clone(); let saved_defer_captured = saved.clone(); __defer_stack.push(Box::new(move || {
-        { let __f_holder = Arc::new(Mutex::new(Some(Arc::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut result_defer_captured = result_defer_captured.clone();
         let mut recovered = go_recover();
-        { let new_val = Arc::new(Mutex::new(Some(format!("lock {} {}", format!("{}", { let __text = match recovered.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match saved_defer_captured.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
+        { let new_val = Arc::new(GoCell::new(Some(format!("lock {} {}", format!("{}", { let __text = match recovered.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match saved_defer_captured.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *result_defer_captured.lock().unwrap() = __moved_val; };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         std::panic::panic_any({ let __any_holder = value.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } });
@@ -2803,18 +2929,18 @@ fn main() {
     });
 
     println!("{}", format!("{}", (*recover_value(
-        Arc::new(Mutex::new(Some({ let __err_holder = Arc::new(Mutex::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("boom".to_string()))))).clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(Mutex::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }))),
-        Arc::new(Mutex::new(None))
+        Arc::new(GoCell::new(Some({ let __err_holder = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("boom".to_string()))))).clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }))),
+        Arc::new(GoCell::new(None))
     ).lock().unwrap().as_ref().unwrap())));
-    let mut structValue = Arc::new(Mutex::new(Some(payload { value: Arc::new(Mutex::new(Some(7))), ..Default::default() })));
-    println!("{}", format!("{}", (*recover_value(Arc::new(Mutex::new(Some({ let __arg_value = Box::new({ let __arg_holder = structValue.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any + Send + Sync>; __arg_value }))), structValue.clone()).lock().unwrap().as_ref().unwrap())));
+    let mut structValue = Arc::new(GoCell::new(Some(payload { value: Arc::new(GoCell::new(Some(7))), ..Default::default() })));
+    println!("{}", format!("{}", (*recover_value(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = structValue.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any + Send + Sync>; __arg_value }))), structValue.clone()).lock().unwrap().as_ref().unwrap())));
 
-    let mut pointerValue = Arc::new(Mutex::new(Some(payload { value: Arc::new(Mutex::new(Some(8))), ..Default::default() })));
-    println!("{}", format!("{}", (*recover_value(Arc::new(Mutex::new(Some(Box::new(pointerValue.clone()) as Box<dyn Any + Send + Sync>))), pointerValue.clone()).lock().unwrap().as_ref().unwrap())));
+    let mut pointerValue = Arc::new(GoCell::new(Some(payload { value: Arc::new(GoCell::new(Some(8))), ..Default::default() })));
+    println!("{}", format!("{}", (*recover_value(Arc::new(GoCell::new(Some(Box::new(pointerValue.clone()) as Box<dyn Any + Send + Sync>))), pointerValue.clone()).lock().unwrap().as_ref().unwrap())));
     println!("{} {}", format!("{}", "pointer write".to_string()), format!("{}", (*{ let __field = (*pointerValue.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 
-    println!("{}", format!("{}", (*recover_value(Arc::new(Mutex::new(Some(Box::new(9i64) as Box<dyn Any + Send + Sync>))), Arc::new(Mutex::new(None))).lock().unwrap().as_ref().unwrap())));
-    println!("{}", format!("{}", (*recover_value(Arc::new(Mutex::new(Some(Box::new("text".to_string()) as Box<dyn Any + Send + Sync>))), Arc::new(Mutex::new(None))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*recover_value(Arc::new(GoCell::new(Some(Box::new(9i64) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(None))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*recover_value(Arc::new(GoCell::new(Some(Box::new("text".to_string()) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(None))).lock().unwrap().as_ref().unwrap())));
     println!("{} {}", format!("{}", "literal".to_string()), format!("{}", (*explicit_runtime_text().lock().unwrap().as_ref().unwrap())));
     println!("{} {}", format!("{}", "top".to_string()), format!("{}", (*nested_panic().lock().unwrap().as_ref().unwrap())));
     replacement_panic();
@@ -2823,15 +2949,15 @@ fn main() {
     println!("{} {} {}", format!("{}", "scoped".to_string()), format!("{}", { let __v = (*outer.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*probed.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     println!("{}", format!("{}", (*only_direct_deferred_call_can_recover().lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*formatter_runs_only_for_uncaught_panic().lock().unwrap().as_ref().unwrap())));
-    println!("{} {}", format!("{}", "dynamic".to_string()), format!("{}", (*recover_nil_value(Arc::new(Mutex::new(Some(false)))).lock().unwrap().as_ref().unwrap())));
-    println!("{} {}", format!("{}", "literal".to_string()), format!("{}", (*recover_nil_value(Arc::new(Mutex::new(Some(true)))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "dynamic".to_string()), format!("{}", (*recover_nil_value(Arc::new(GoCell::new(Some(false)))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "literal".to_string()), format!("{}", (*recover_nil_value(Arc::new(GoCell::new(Some(true)))).lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*explicit_string_is_not_error().lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*recover_named_string().lock().unwrap().as_ref().unwrap())));
-    println!("{}", format!("{}", (*recover_shadowed_string(Arc::new(Mutex::new(Some("shadowed".to_string())))).lock().unwrap().as_ref().unwrap())));
-    println!("{}", format!("{}", (*recover_shadowed_int(Arc::new(Mutex::new(Some(17)))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*recover_shadowed_string(Arc::new(GoCell::new(Some("shadowed".to_string())))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*recover_shadowed_int(Arc::new(GoCell::new(Some(17)))).lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*recover_slice_element().lock().unwrap().as_ref().unwrap())));
-    println!("{}", format!("{}", (*recover_and_read_interface(Arc::new(Mutex::new(Some(Box::new("same".to_string()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
-    let mut nilValue: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(Mutex::new(None));
+    println!("{}", format!("{}", (*recover_and_read_interface(Arc::new(GoCell::new(Some(Box::new("same".to_string()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
+    let mut nilValue: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(None));
     println!("{}", format!("{}", (*recover_and_read_interface(go_any_handle_copy(&nilValue)).lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*recover_nil_error().lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*recover_bounds_error().lock().unwrap().as_ref().unwrap())));

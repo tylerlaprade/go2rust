@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -57,7 +57,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -125,7 +125,7 @@ pub trait positioner: std::fmt::Display + Any {
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
     fn __go_eq_positioner(&self, other: &(dyn positioner + Send + Sync)) -> bool;
-    fn pos(&self) -> Arc<Mutex<Option<go_token::position::Pos>>>;
+    fn pos(&self) -> Arc<GoCell<Option<go_token::position::Pos>>>;
 }
 
 impl Clone for Box<dyn positioner + Send + Sync> {
@@ -139,7 +139,7 @@ pub trait named: std::fmt::Display + Any {
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
     fn __go_eq_named(&self, other: &(dyn named + Send + Sync)) -> bool;
-    fn string(&self) -> Arc<Mutex<Option<String>>>;
+    fn string(&self) -> Arc<GoCell<Option<String>>>;
 }
 
 impl Clone for Box<dyn named + Send + Sync> {
@@ -149,7 +149,7 @@ impl Clone for Box<dyn named + Send + Sync> {
 }
 
 impl named for go_ast::r#mod::IdentPtr {
-    fn string(&self) -> Arc<Mutex<Option<String>>> {
+    fn string(&self) -> Arc<GoCell<Option<String>>> {
         {
             let __recv_ptr: *const go_ast::r#mod::Ident = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_ast::r#mod::Ident };
             let __recv = unsafe { &*__recv_ptr };
@@ -172,7 +172,7 @@ impl named for go_ast::r#mod::IdentPtr {
 }
 
 impl positioner for go_ast::r#mod::BasicLitPtr {
-    fn pos(&self) -> Arc<Mutex<Option<go_token::position::Pos>>> {
+    fn pos(&self) -> Arc<GoCell<Option<go_token::position::Pos>>> {
         {
             let __recv_ptr: *const go_ast::r#mod::BasicLit = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_ast::r#mod::BasicLit };
             let __recv = unsafe { &*__recv_ptr };
@@ -195,7 +195,7 @@ impl positioner for go_ast::r#mod::BasicLitPtr {
 }
 
 impl positioner for go_ast::r#mod::IdentPtr {
-    fn pos(&self) -> Arc<Mutex<Option<go_token::position::Pos>>> {
+    fn pos(&self) -> Arc<GoCell<Option<go_token::position::Pos>>> {
         {
             let __recv_ptr: *const go_ast::r#mod::Ident = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_ast::r#mod::Ident };
             let __recv = unsafe { &*__recv_ptr };
@@ -217,12 +217,12 @@ impl positioner for go_ast::r#mod::IdentPtr {
     }
 }
 
-pub fn at(p: Arc<Mutex<Option<Box<dyn positioner + Send + Sync>>>>) -> Arc<Mutex<Option<go_token::position::Pos>>> {
-    (*p.lock().unwrap().as_ref().unwrap()).pos()
+pub fn at(p: Arc<GoCell<Option<Box<dyn positioner + Send + Sync>>>>) -> Arc<GoCell<Option<go_token::position::Pos>>> {
+    { let __recv = (*p.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.pos(); __result }
 }
 
-pub fn describe(n: Arc<Mutex<Option<Box<dyn named + Send + Sync>>>>) -> Arc<Mutex<Option<String>>> {
-    (*n.lock().unwrap().as_ref().unwrap()).string()
+pub fn describe(n: Arc<GoCell<Option<Box<dyn named + Send + Sync>>>>) -> Arc<GoCell<Option<String>>> {
+    { let __recv = (*n.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }
 }
 
 fn main() {
@@ -244,7 +244,7 @@ fn main() {
     let mut done = GoChannel::<bool>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        done_thread.send(true);;;
+        { let __send_chan = &done_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -252,18 +252,18 @@ fn main() {
     }
     });
     done.recv().unwrap_or_default();
-    let mut id = go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string()))));
+    let mut id = go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string()))));
     println!("{} {}", format!("{}", {
-        let __tmp_x = (*at(Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn positioner + Send + Sync>)))).lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_x = (*at(Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn positioner + Send + Sync>)))).lock().unwrap().as_ref().unwrap()).clone();
         let __tmp_y = (*{ let __recv = id.clone(); let __recv_ptr: *const go_ast::r#mod::Ident = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_ast::r#mod::Ident }; let __result = unsafe { &*__recv_ptr }.pos(); __result }.lock().unwrap().as_ref().unwrap()).clone();
         __tmp_x == __tmp_y
-    }), format!("{}", (*describe(Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
-    let mut held: Arc<Mutex<Option<Box<dyn named + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)));
+    }), format!("{}", (*describe(Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
+    let mut held: Arc<GoCell<Option<Box<dyn named + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)));
     { let new_val = "y".to_string(); *(*id.lock().unwrap().as_ref().unwrap()).name.lock().unwrap() = Some(new_val); };
-    println!("{} {}", format!("{}", (*(*held.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())), format!("{}", (*describe(Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
-    let mut lit = Arc::new(Mutex::new(Some(go_ast::r#mod::BasicLit { kind: Arc::new(Mutex::new(Some(go_token::r#mod::Token(Arc::new(Mutex::new(Some(go_token::I_N_T as i64))))))), value: Arc::new(Mutex::new(Some("1".to_string()))), ..Default::default() })));
+    println!("{} {}", format!("{}", (*{ let __recv = (*held.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*describe(Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(id.clone())) as Box<dyn named + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
+    let mut lit = Arc::new(GoCell::new(Some(go_ast::r#mod::BasicLit { kind: Arc::new(GoCell::new(Some(go_token::r#mod::Token(Arc::new(GoCell::new(Some(go_token::I_N_T as i64))))))), value: Arc::new(GoCell::new(Some("1".to_string()))), ..Default::default() })));
     println!("{}", format!("{}", {
-        let __tmp_x = (*at(Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::BasicLitPtr(lit.clone())) as Box<dyn positioner + Send + Sync>)))).lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_x = (*at(Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::BasicLitPtr(lit.clone())) as Box<dyn positioner + Send + Sync>)))).lock().unwrap().as_ref().unwrap()).clone();
         let __tmp_y = (*{ let __recv = lit.clone(); let __recv_ptr: *const go_ast::r#mod::BasicLit = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_ast::r#mod::BasicLit }; let __result = unsafe { &*__recv_ptr }.pos(); __result }.lock().unwrap().as_ref().unwrap()).clone();
         __tmp_x == __tmp_y
     }));

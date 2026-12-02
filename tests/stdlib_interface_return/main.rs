@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -118,47 +118,47 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn make_expr() -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
-    Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::Ident { ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))
+pub fn make_expr() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
+    Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::Ident { ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))
 }
 
-pub fn make_ident_expr() -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
-    Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))
+pub fn make_ident_expr() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
+    Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))
 }
 
-pub fn make_unary_expr() -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
-    Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::UnaryExprPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::UnaryExpr { x: Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))
+pub fn make_unary_expr() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
+    Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::UnaryExprPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::UnaryExpr { x: Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))
 }
 
-pub fn make_var_expr() -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
-    let mut expr: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)));
+pub fn make_var_expr() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
+    let mut expr: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)));
     return expr.clone();
 }
 
-pub fn make_assigned_selector_expr() -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
-    let mut expr: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> = Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)));
-    { let __iface_handle = Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::SelectorExprPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::SelectorExpr {
-        x: Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("pkg".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))),
-        sel: go_ast::new_ident(Arc::new(Mutex::new(Some("Name".to_string())))).clone(),
+pub fn make_assigned_selector_expr() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
+    let mut expr: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)));
+    { let __iface_handle = Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::SelectorExprPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::SelectorExpr {
+        x: Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("pkg".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))),
+        sel: go_ast::new_ident(Arc::new(GoCell::new(Some("Name".to_string())))).clone(),
         ..Default::default()
     }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *expr.lock().unwrap() = __iface_value; };
     return expr.clone();
 }
 
 pub fn make_expr_slice_len() -> i64 {
-    let mut exprs = Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))])));
-    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = exprs.clone(); let __append_value = Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("y".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))); let mut __appended: Vec<Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *exprs.lock().unwrap() = __slice_header; };
-    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = exprs.clone(); let __append_value = make_ident_expr().clone(); let mut __appended: Vec<Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *exprs.lock().unwrap() = __slice_header; };
-    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = exprs.clone(); let __append_value = Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::SelectorExprPtr(Arc::new(Mutex::new(Some(go_ast::r#mod::SelectorExpr {
-        x: Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("pkg".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))),
-        sel: go_ast::new_ident(Arc::new(Mutex::new(Some("Name".to_string())))).clone(),
+    let mut exprs = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))])));
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = exprs.clone(); let __append_value = Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("y".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))); let mut __appended: Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *exprs.lock().unwrap() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = exprs.clone(); let __append_value = make_ident_expr().clone(); let mut __appended: Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *exprs.lock().unwrap() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = exprs.clone(); let __append_value = Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::SelectorExprPtr(Arc::new(GoCell::new(Some(go_ast::r#mod::SelectorExpr {
+        x: Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("pkg".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))),
+        sel: go_ast::new_ident(Arc::new(GoCell::new(Some("Name".to_string())))).clone(),
         ..Default::default()
-    }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))); let mut __appended: Vec<Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *exprs.lock().unwrap() = __slice_header; };
+    }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))); let mut __appended: Vec<Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *exprs.lock().unwrap() = __slice_header; };
     return ({ let __len = (*exprs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;
 }
 
-pub fn asserted_field_element() -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
-    let mut field = Arc::new(Mutex::new(Some(go_ast::r#mod::Field { r#type: Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::ArrayTypePtr(Arc::new(Mutex::new(Some(go_ast::r#mod::ArrayType { elt: Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("int".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() })));
+pub fn asserted_field_element() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
+    let mut field = Arc::new(GoCell::new(Some(go_ast::r#mod::Field { r#type: Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::ArrayTypePtr(Arc::new(GoCell::new(Some(go_ast::r#mod::ArrayType { elt: Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("int".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), ..Default::default() })));
     return { let __iface_value = (*({
         let val = (*field.lock().unwrap().as_ref().unwrap()).r#type.clone();
         let guard = val.lock().unwrap();
@@ -171,7 +171,7 @@ pub fn asserted_field_element() -> Arc<Mutex<Option<Box<dyn go_ast::r#mod::Expr 
         } else {
             panic!("type assertion on nil interface")
         }
-    }).lock().unwrap().as_ref().unwrap()).elt.lock().unwrap().clone(); Arc::new(Mutex::new(__iface_value)) };
+    }).lock().unwrap().as_ref().unwrap()).elt.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) };
 }
 
 fn main() {

@@ -87,7 +87,7 @@ func (sg *StubGenerator) generateStub(importPath, pkgName string) error {
 	libRsPath := filepath.Join(pkgDir, "lib.rs")
 	if _, err := os.Stat(libRsPath); os.IsNotExist(err) {
 		libRsContent := sg.generateLibRsContent(importPath, pkgName)
-		if err := os.WriteFile(libRsPath, []byte(libRsContent), 0644); err != nil {
+		if err := os.WriteFile(libRsPath, []byte(cellSpellingForMode(libRsContent)), 0644); err != nil {
 			return fmt.Errorf("failed to write lib.rs: %v", err)
 		}
 		fmt.Fprintf(os.Stderr, "Generated NEW stub for %s at external_stubs/%s/\n", importPath, crateName)

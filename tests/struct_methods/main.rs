@@ -788,8 +788,8 @@ impl rect {
 fn main() {
     go_install_panic_exit();
     let mut r = Rc::new(RefCell::new(Some(rect { width: Rc::new(RefCell::new(Some(10))), height: Rc::new(RefCell::new(Some(5))), ..Default::default() })));
-    println!("{} {}", format!("{}", "area: ".to_string()), format!("{}", (*r.borrow().as_ref().unwrap()).area()));
-    println!("{} {}", format!("{}", "perim:".to_string()), format!("{}", (*r.borrow().as_ref().unwrap()).perim()));
+    println!("{} {}", format!("{}", "area: ".to_string()), format!("{}", { let __recv = r.clone(); let __recv_ptr: *const rect = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const rect }; let __result = unsafe { &*__recv_ptr }.area(); __result }));
+    println!("{} {}", format!("{}", "perim:".to_string()), format!("{}", { let __recv = r.clone(); let __recv_ptr: *const rect = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const rect }; let __result = unsafe { &*__recv_ptr }.perim(); __result }));
 
     let mut rp = r.clone();
     println!("{} {}", format!("{}", "area: ".to_string()), format!("{}", { let __recv = rp.clone(); let __recv_ptr: *const rect = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const rect }; let __result = unsafe { &*__recv_ptr }.area(); __result }));

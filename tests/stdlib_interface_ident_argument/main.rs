@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -118,11 +118,11 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn pass_tuple(t: Arc<Mutex<Option<go_types::tuple::Tuple>>>) -> bool {
-    has(Arc::new(Mutex::new(Some(Box::new(go_types::tuple::TuplePtr(t.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))))
+pub fn pass_tuple(t: Arc<GoCell<Option<go_types::tuple::Tuple>>>) -> bool {
+    has(Arc::new(GoCell::new(Some(Box::new(go_types::tuple::TuplePtr(t.clone())) as Box<dyn go_types::r#type::Type + Send + Sync>))))
 }
 
-pub fn has(t: Arc<Mutex<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>) -> bool {
+pub fn has(t: Arc<GoCell<Option<Box<dyn go_types::r#type::Type + Send + Sync>>>>) -> bool {
     true
 }
 
@@ -162,6 +162,6 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut tuple = go_types::new_tuple(Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(None))]))));
+    let mut tuple = go_types::new_tuple(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(None))]))));
     println!("{}", format!("{}", pass_tuple(tuple.clone())));
 }

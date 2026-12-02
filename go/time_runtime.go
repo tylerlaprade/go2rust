@@ -94,7 +94,7 @@ func writeTimeNewTimerHookBody(out *strings.Builder, fn *ast.FuncDecl, indent st
 	lines := []string{
 		"let __when = " + readInt(param(0)) + ";",
 		"let __period = " + readInt(param(1)) + ";",
-		"let __timer = " + timerType + " { " + timerInitFieldName + ": Arc::new(Mutex::new(Some(true))), ..Default::default() };",
+		"let __timer = " + timerType + " { " + timerInitFieldName + ": Arc::new(GoCell::new(Some(true))), ..Default::default() };",
 		"let __owner = __timer." + timerInitFieldName + ".clone();",
 		"let __drain: Option<Box<dyn Fn() -> bool + Send + Sync>> = if (*" + cp + ".lock().unwrap()).map_or(false, |__cp| __cp != 0) {",
 		"    match " + arg + ".lock().unwrap().as_ref().and_then(|__arg| __arg.downcast_ref::<GoChannel<Time>>()) {",
@@ -110,11 +110,12 @@ func writeTimeNewTimerHookBody(out *strings.Builder, fn *ast.FuncDecl, indent st
 		"let __fire_f = " + f + ".clone();",
 		"let __fire_arg = " + arg + ".clone();",
 		"go_time_timer_start(&__owner, __when, __period, Box::new(move |__delta: i64| {",
-		"    let mut __f_guard = __fire_f.lock().unwrap();",
-		"    let __f = __f_guard.as_mut().expect(\"call of nil function\");",
-		"    (*__f)(__fire_arg.clone(), Arc::new(Mutex::new(Some(0usize))), Arc::new(Mutex::new(Some(__delta))));",
+		"    // The function is taken out of its cell before the call, so the",
+		"    // cell is free while the function runs (docs/core_model.md).",
+		"    let __f = __fire_f.lock().unwrap().as_ref().expect(\"call of nil function\").clone();",
+		"    (*__f)(__fire_arg.clone(), Arc::new(GoCell::new(Some(0usize))), Arc::new(GoCell::new(Some(__delta))));",
 		"}), __drain);",
-		"Arc::new(Mutex::new(Some(__timer)))",
+		"Arc::new(GoCell::new(Some(__timer)))",
 	}
 	for _, text := range lines {
 		out.WriteString(indent)
@@ -144,7 +145,7 @@ fn go_time_runtime_nano() -> i64 {
 		return
 	}
 	out.WriteString(`
-type GoTimeTimerOwner = std::sync::Arc<std::sync::Mutex<Option<bool>>>;
+type GoTimeTimerOwner = std::sync::Arc<GoCell<Option<bool>>>;
 
 struct GoTimeTimer {
     owner: GoTimeTimerOwner,

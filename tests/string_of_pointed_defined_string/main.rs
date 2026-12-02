@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -120,18 +120,18 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 #[derive(Debug)]
-pub struct code_(pub Arc<Mutex<Option<String>>>);
+pub struct code_(pub Arc<GoCell<Option<String>>>);
 
 impl Clone for code_ {
     fn clone(&self) -> Self {
         let __value = (*self.0.lock().unwrap()).clone();
-        code_(Arc::new(Mutex::new(__value)))
+        code_(Arc::new(GoCell::new(__value)))
     }
 }
 
 impl Default for code_ {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(Some(Default::default()))))
+        Self(Arc::new(GoCell::new(Some(Default::default()))))
     }
 }
 
@@ -181,7 +181,7 @@ impl std::ops::Add for code_ {
     type Output = code_;
     fn add(self, other: Self) -> code_ {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other.0.lock().unwrap().as_ref().unwrap());
-        code_(Arc::new(Mutex::new(Some(__joined))))
+        code_(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -189,7 +189,7 @@ impl std::ops::Add<String> for code_ {
     type Output = code_;
     fn add(self, other: String) -> code_ {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        code_(Arc::new(Mutex::new(Some(__joined))))
+        code_(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
@@ -197,19 +197,19 @@ impl std::ops::Add<&str> for code_ {
     type Output = code_;
     fn add(self, other: &str) -> code_ {
         let __joined = format!("{}{}", self.0.lock().unwrap().as_ref().unwrap(), other);
-        code_(Arc::new(Mutex::new(Some(__joined))))
+        code_(Arc::new(GoCell::new(Some(__joined))))
     }
 }
 
 
 #[derive(Debug, Clone)]
 pub struct item {
-    pub name: Arc<Mutex<Option<code_>>>,
+    pub name: Arc<GoCell<Option<code_>>>,
 }
 
 impl item {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             name: __go_clone_0_0,
         }
@@ -219,7 +219,7 @@ impl item {
 
 impl Default for item {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(code_(Arc::new(Mutex::new(Some(String::new())))))));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(String::new())))))));
         Self {
             name: __go_default_0_0,
         }
@@ -234,26 +234,26 @@ impl std::fmt::Display for item {
 }
 
 
-pub(crate) static current_1: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Option<Arc<Mutex<Option<code_>>>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::Mutex::new(None)));
+pub(crate) static current_1: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Arc<GoCell<Option<code_>>>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
 
 fn __go_init_globals() {
-    *current_1.lock().unwrap() = Some(Arc::new(Mutex::new(None)));
+    *current_1.lock().unwrap() = Some(Arc::new(GoCell::new(None)));
 }
 
 
 impl code_ {
     /// Text is written for a nil receiver too.
-    pub fn text(&self) -> Arc<Mutex<Option<String>>> {
+    pub fn text(&self) -> Arc<GoCell<Option<String>>> {
         if false {
-        return Arc::new(Mutex::new(Some("none".to_string())));
+        return Arc::new(GoCell::new(Some("none".to_string())));
     }
-        Arc::new(Mutex::new(Some((*self.0.lock().unwrap().as_ref().unwrap()).clone())))
+        Arc::new(GoCell::new(Some((*self.0.lock().unwrap().as_ref().unwrap()).clone())))
     }
 }
 
-pub fn upper(p: Arc<Mutex<Option<code_>>>) -> Arc<Mutex<Option<String>>> {
-    strings::to_upper(Arc::new(Mutex::new(Some({ let __arg_value = (*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone(); __arg_value }))))
+pub fn upper(p: Arc<GoCell<Option<code_>>>) -> Arc<GoCell<Option<String>>> {
+    strings::to_upper(Arc::new(GoCell::new(Some({ let __arg_value = (*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone(); __arg_value }))))
 }
 
 /// string(*p) of a pointer to a defined string type reads the string the
@@ -269,27 +269,27 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     __go_init_all();
-    let mut c = Arc::new(Mutex::new(Some(code_(Arc::new(Mutex::new(Some("x".to_string())))))));
+    let mut c = Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some("x".to_string())))))));
     let mut p = c.clone();
-    println!("{} {} {} {}", format!("{}", (*Arc::new(Mutex::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())), format!("{}", format!("{}{}", (*Arc::new(Mutex::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()), "!".to_string())), format!("{}", { let __tmp_x = (*Arc::new(Mutex::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = "x".to_string(); __tmp_x == __tmp_y }), format!("{}", ({ let __len = (*Arc::new(Mutex::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()).len(); __len })));
+    println!("{} {} {} {}", format!("{}", (*Arc::new(GoCell::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())), format!("{}", format!("{}{}", (*Arc::new(GoCell::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()), "!".to_string())), format!("{}", { let __tmp_x = (*Arc::new(GoCell::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = "x".to_string(); __tmp_x == __tmp_y }), format!("{}", ({ let __len = (*Arc::new(GoCell::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()).len(); __len })));
     println!("{} {} {}", format!("{}", (*(*c.lock().unwrap().as_ref().unwrap()).text().lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_code__text(p.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*upper(p.clone()).lock().unwrap().as_ref().unwrap())));
-    let mut none: Arc<Mutex<Option<code_>>> = Arc::new(Mutex::new(None));
+    let mut none: Arc<GoCell<Option<code_>>> = Arc::new(GoCell::new(None));
     println!("{}", format!("{}", (*__go_nil_recv_code__text(none.clone()).lock().unwrap().as_ref().unwrap())));
-    let mut it = Arc::new(Mutex::new(Some(item { name: Arc::new(Mutex::new(Some(code_(Arc::new(Mutex::new(Some("field".to_string()))))))), ..Default::default() })));
+    let mut it = Arc::new(GoCell::new(Some(item { name: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some("field".to_string()))))))), ..Default::default() })));
     let mut q = (*it.lock().unwrap().as_ref().unwrap()).name.clone();
-    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some((*(*q.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __seq = { let __seq_holder = Arc::new(Mutex::new(Some((*Arc::new(Mutex::new(Some((*(*q.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }));
-    let mut g = Arc::new(Mutex::new(Some(code_(Arc::new(Mutex::new(Some("global".to_string())))))));
+    println!("{} {}", format!("{}", (*Arc::new(GoCell::new(Some((*(*q.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __seq = { let __seq_holder = Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some((*(*q.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }));
+    let mut g = Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some("global".to_string())))))));
     { let new_val = g.clone().clone(); *current_1.lock().unwrap() = Some(new_val); };
-    println!("{}", format!("{}", (*Arc::new(Mutex::new(Some((*(*(*current_1.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())));
-    { let new_val = code_(Arc::new(Mutex::new(Some("y".to_string())))); *p.lock().unwrap() = Some(new_val); };
-    println!("{} {}", format!("{}", (*Arc::new(Mutex::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    println!("{}", format!("{}", (*Arc::new(GoCell::new(Some((*(*(*current_1.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())));
+    { let new_val = code_(Arc::new(GoCell::new(Some("y".to_string())))); *p.lock().unwrap() = Some(new_val); };
+    println!("{} {}", format!("{}", (*Arc::new(GoCell::new(Some((*(*p.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }
 
-pub fn __go_nil_recv_code__text(c: Arc<Mutex<Option<code_>>>) -> Arc<Mutex<Option<String>>> {
+pub fn __go_nil_recv_code__text(c: Arc<GoCell<Option<code_>>>) -> Arc<GoCell<Option<String>>> {
     if { let __nil_result = (*c.lock().unwrap()).is_none(); __nil_result } {
-        return Arc::new(Mutex::new(Some("none".to_string())));
+        return Arc::new(GoCell::new(Some("none".to_string())));
     }
-    Arc::new(Mutex::new(Some((*(*c.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone())))
+    Arc::new(GoCell::new(Some((*(*c.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone())))
 }
 
 pub(crate) fn __go_init_all() {

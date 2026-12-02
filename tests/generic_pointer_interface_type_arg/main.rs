@@ -849,7 +849,7 @@ impl Shape for SqPtr {
 }
 
 pub fn area_of(s: Rc<RefCell<Option<Box<dyn Shape>>>>) -> i64 {
-    (*s.borrow().as_ref().unwrap()).area()
+    { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }
 }
 
 pub fn sum_all__ptr__sq(items: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Sq>>>>>>>) -> i64 {

@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// Arguments that read the receiver of a method call are evaluated before
-// the receiver is locked.
+// Arguments that read the receiver of a method call, or that call or
+// receive and so may reach it, are evaluated before the receiver is locked.
 //
 // A pointer-receiver call c.Add(c.n) is written as
 //
@@ -60,6 +60,11 @@ func methodCallArgsReadReceiver(call *ast.CallExpr) (*ast.SelectorExpr, int, boo
 	if !ok || rootVar.Parent() == nil || rootVar.Parent() == rootVar.Pkg().Scope() {
 		return nil, 0, false
 	}
+	// An argument that calls or receives may reach the receiver through a
+	// closure or a pointer, and write it while a read holds its cell.
+	if !sig.Variadic() && argumentsCallOrReceive(call.Args) {
+		return sel, sig.Params().Len(), true
+	}
 	if !methodCallNeedsMutableReceiver(sel) && !NeedsConcurrentWrapper() {
 		return nil, 0, false
 	}
@@ -67,6 +72,15 @@ func methodCallArgsReadReceiver(call *ast.CallExpr) (*ast.SelectorExpr, int, boo
 		return nil, 0, false
 	}
 	return sel, sig.Params().Len(), true
+}
+
+func argumentsCallOrReceive(args []ast.Expr) bool {
+	for _, arg := range args {
+		if expressionCallsOrReceives(arg) {
+			return true
+		}
+	}
+	return false
 }
 
 // methodReceiverRootIdent returns the variable a receiver operand is read
@@ -138,7 +152,7 @@ func hoistMethodCallArgs(text string, method string, arity int) (string, bool) {
 	// holds no borrow, but a borrow an argument takes lasts until the call
 	// returns, and the method, which took the receiver's handle, borrows it
 	// again (receiver_handle.go).
-	if !strings.Contains(prefix, ".borrow_mut()") && !strings.Contains(prefix, ".lock()") &&
+	if !strings.Contains(prefix, ".borrow_mut()") && !strings.Contains(prefix, ".borrow()") && !strings.Contains(prefix, ".lock()") &&
 		!strings.Contains(prefix, "go_hint_receiver") && !strings.Contains(prefix, "go_receiver_ptr") {
 		return "", false
 	}

@@ -215,11 +215,11 @@ func use(c *cache, items []node) *node {
 `)
 
 	if !strings.Contains(rust, "pub buf: Rc<RefCell<Option<[GoPtr<node>; 2]>>>") &&
-		!strings.Contains(rust, "pub buf: Arc<Mutex<Option<[GoPtr<node>; 2]>>>") {
+		!strings.Contains(rust, "pub buf: Arc<GoCell<Option<[GoPtr<node>; 2]>>>") {
 		t.Fatalf("pointer array field assigned a GoPtr value should store GoPtr slots:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub buf: Rc<RefCell<Option<[Rc<RefCell<Option<node>>>; 2]>>>") ||
-		strings.Contains(rust, "pub buf: Arc<Mutex<Option<[Arc<Mutex<Option<node>>>; 2]>>>") {
+		strings.Contains(rust, "pub buf: Arc<GoCell<Option<[Arc<GoCell<Option<node>>>; 2]>>>") {
 		t.Fatalf("pointer array field should not use ordinary pointer wrappers once GoPtr slot identity is proven:\n%s", rust)
 	}
 	if !strings.Contains(rust, "std::array::from_fn(|_| GoPtr::nil())") {
@@ -230,7 +230,7 @@ func use(c *cache, items []node) *node {
 		t.Fatalf("assignment into a GoPtr pointer array slot should convert the slice-element handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "fn pop(c: Rc<RefCell<Option<cache>>>) -> GoPtr<node>") &&
-		!strings.Contains(rust, "fn pop(c: Arc<Mutex<Option<cache>>>) -> GoPtr<node>") {
+		!strings.Contains(rust, "fn pop(c: Arc<GoCell<Option<cache>>>) -> GoPtr<node>") {
 		t.Fatalf("return from a GoPtr pointer array slot should use GoPtr result type:\n%s", rust)
 	}
 	if strings.Contains(rust, "return GoPtr::local(s.clone())") {
@@ -255,11 +255,11 @@ func pick(items []node) *node {
 `)
 
 	if !strings.Contains(rust, "let mut batch: Rc<RefCell<Option<[GoPtr<node>; 2]>>>") &&
-		!strings.Contains(rust, "let mut batch: Arc<Mutex<Option<[GoPtr<node>; 2]>>>") {
+		!strings.Contains(rust, "let mut batch: Arc<GoCell<Option<[GoPtr<node>; 2]>>>") {
 		t.Fatalf("pointer array local assigned a GoPtr value should store GoPtr slots:\n%s", rust)
 	}
 	if strings.Contains(rust, "let mut batch: Rc<RefCell<Option<[Rc<RefCell<Option<node>>>; 2]>>>") ||
-		strings.Contains(rust, "let mut batch: Arc<Mutex<Option<[Arc<Mutex<Option<node>>>; 2]>>>") {
+		strings.Contains(rust, "let mut batch: Arc<GoCell<Option<[Arc<GoCell<Option<node>>>; 2]>>>") {
 		t.Fatalf("pointer array local should not use ordinary pointer wrappers once GoPtr slot identity is proven:\n%s", rust)
 	}
 	if !strings.Contains(rust, "std::array::from_fn(|_| GoPtr::nil())") {
@@ -270,7 +270,7 @@ func pick(items []node) *node {
 		t.Fatalf("assignment into a GoPtr pointer array local slot should convert the slice-element handle:\n%s", rust)
 	}
 	if !strings.Contains(rust, "fn pick(items: Rc<RefCell<Option<Vec<node>>>>) -> GoPtr<node>") &&
-		!strings.Contains(rust, "fn pick(items: Arc<Mutex<Option<Vec<node>>>>) -> GoPtr<node>") {
+		!strings.Contains(rust, "fn pick(items: Arc<GoCell<Option<Vec<node>>>>) -> GoPtr<node>") {
 		t.Fatalf("return from a GoPtr pointer array local slot should use GoPtr result type:\n%s", rust)
 	}
 	if strings.Contains(rust, "return GoPtr::local({ let __seq") {
@@ -304,7 +304,7 @@ func wire(items []node) {
 `)
 
 	if !strings.Contains(rust, "let mut batch: Rc<RefCell<Option<[GoPtr<node>; 2]>>>") &&
-		!strings.Contains(rust, "let mut batch: Arc<Mutex<Option<[GoPtr<node>; 2]>>>") {
+		!strings.Contains(rust, "let mut batch: Arc<GoCell<Option<[GoPtr<node>; 2]>>>") {
 		t.Fatalf("test setup should store pointer array local elements as GoPtr slots:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __ptr = (*batch.borrow().as_ref().unwrap())[(0) as usize].clone()") &&
@@ -385,7 +385,7 @@ func use(rawAddr uintptr, items []node) uintptr {
 `)
 
 	if !strings.Contains(rust, "pub buf: Rc<RefCell<Option<[GoPtr<node>; 2]>>>") &&
-		!strings.Contains(rust, "pub buf: Arc<Mutex<Option<[GoPtr<node>; 2]>>>") {
+		!strings.Contains(rust, "pub buf: Arc<GoCell<Option<[GoPtr<node>; 2]>>>") {
 		t.Fatalf("test setup should store pointer array field elements as GoPtr slots:\n%s", rust)
 	}
 	addrStart := strings.Index(rust, "pub fn addr(c:")
@@ -427,11 +427,11 @@ func fill(items []node) struct {
 `)
 
 	if !strings.Contains(rust, "pub buf: Rc<RefCell<Option<[GoPtr<node>; 2]>>>") &&
-		!strings.Contains(rust, "pub buf: Arc<Mutex<Option<[GoPtr<node>; 2]>>>") {
+		!strings.Contains(rust, "pub buf: Arc<GoCell<Option<[GoPtr<node>; 2]>>>") {
 		t.Fatalf("anonymous pointer array field assigned a GoPtr value should store GoPtr slots:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub buf: Rc<RefCell<Option<[Rc<RefCell<Option<node>>>; 2]>>>") ||
-		strings.Contains(rust, "pub buf: Arc<Mutex<Option<[Arc<Mutex<Option<node>>>; 2]>>>") {
+		strings.Contains(rust, "pub buf: Arc<GoCell<Option<[Arc<GoCell<Option<node>>>; 2]>>>") {
 		t.Fatalf("anonymous pointer array field should not use ordinary pointer wrappers once GoPtr slot identity is proven:\n%s", rust)
 	}
 	if !strings.Contains(rust, "std::array::from_fn(|_| GoPtr::nil())") {
@@ -789,7 +789,7 @@ func use(values *[8]byte) byte {
 `)
 
 	if !strings.Contains(rust, "fn pick(values: Rc<RefCell<Option<[u8; 8]>>>, i: Rc<RefCell<Option<i64>>>) -> Option<GoArrayElemPtr<u8, 8>>") &&
-		!strings.Contains(rust, "fn pick(values: Arc<Mutex<Option<[u8; 8]>>>, i: Arc<Mutex<Option<i64>>>) -> Option<GoArrayElemPtr<u8, 8>>") {
+		!strings.Contains(rust, "fn pick(values: Arc<GoCell<Option<[u8; 8]>>>, i: Arc<GoCell<Option<i64>>>) -> Option<GoArrayElemPtr<u8, 8>>") {
 		t.Fatalf("unnamed array element pointer result should use the array element pointer helper in the signature:\n%s", rust)
 	}
 	if !strings.Contains(rust, "return Some(GoArrayElemPtr::new(values.clone(), (7) as usize));") ||
@@ -1323,7 +1323,7 @@ func fatal(gp *g, mp *m, flag bool) *g {
 		t.Fatalf("pointer parameter reassigned from a GoPtr field should use a GoPtr ABI:\n%s", rust)
 	}
 	if strings.Contains(rust, "gp: Rc<RefCell<Option<g>>>") ||
-		strings.Contains(rust, "gp: Arc<Mutex<Option<g>>>") {
+		strings.Contains(rust, "gp: Arc<GoCell<Option<g>>>") {
 		t.Fatalf("pointer parameter reassigned from a GoPtr field should not keep old wrapper storage:\n%s", rust)
 	}
 	if strings.Contains(rust, "gp = GoPtr::local(") {
@@ -1376,8 +1376,8 @@ func use(w writer) {
 	}
 	if strings.Contains(rust, "pub fn write(&self, pp: Rc<RefCell<Option<p>>>)") ||
 		strings.Contains(rust, "pub fn write(&mut self, pp: Rc<RefCell<Option<p>>>)") ||
-		strings.Contains(rust, "pub fn write(&self, pp: Arc<Mutex<Option<p>>>)") ||
-		strings.Contains(rust, "pub fn write(&mut self, pp: Arc<Mutex<Option<p>>>)") {
+		strings.Contains(rust, "pub fn write(&self, pp: Arc<GoCell<Option<p>>>)") ||
+		strings.Contains(rust, "pub fn write(&mut self, pp: Arc<GoCell<Option<p>>>)") {
 		t.Fatalf("method should not keep the old pointer-wrapper parameter ABI:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".write(pp.clone())") {
@@ -1419,7 +1419,7 @@ func choose(h *Heap, useMain bool) {
 		t.Fatalf("both named and anonymous pointer fields assigned slice element addresses should use GoPtr storage, found %d:\n%s", count, rust)
 	}
 	if strings.Contains(rust, "pub arena_hints: Rc<RefCell<Option<Hint>>>") ||
-		strings.Contains(rust, "pub arena_hints: Arc<Mutex<Option<Hint>>>") {
+		strings.Contains(rust, "pub arena_hints: Arc<GoCell<Option<Hint>>>") {
 		t.Fatalf("anonymous pointer field assigned a slice element address should not keep the old pointer wrapper:\n%s", rust)
 	}
 }
@@ -1462,7 +1462,7 @@ func get(t *Type, addr uintptr, flag bool) *byte {
 		t.Fatalf("function merging raw pointer and GoPtr field returns should use GoPtr result type:\n%s", rust)
 	}
 	if strings.Contains(rust, " -> Rc<RefCell<Option<u8>>>") ||
-		strings.Contains(rust, " -> Arc<Mutex<Option<u8>>>") {
+		strings.Contains(rust, " -> Arc<GoCell<Option<u8>>>") {
 		t.Fatalf("mixed GoPtr/raw pointer returns should not keep the old pointer wrapper result:\n%s", rust)
 	}
 }
@@ -1625,7 +1625,7 @@ func read(n Name) byte {
 		t.Fatalf("method returning an unsafe raw pointer should use GoPtr result type:\n%s", rust)
 	}
 	if strings.Contains(rust, ".data(Rc::new(RefCell::new(Some(2)))).borrow().as_ref().unwrap()") ||
-		strings.Contains(rust, ".data(Arc::new(Mutex::new(Some(2)))).lock().unwrap().as_ref().unwrap()") {
+		strings.Contains(rust, ".data(Arc::new(GoCell::new(Some(2)))).lock().unwrap().as_ref().unwrap()") {
 		t.Fatalf("dereferencing a GoPtr call result should not treat it as the old pointer wrapper:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let __ptr_handle =") || !strings.Contains(rust, "__ptr_handle.borrow(); __ptr_value.as_ref().unwrap().clone()") {
@@ -1840,9 +1840,9 @@ func makePtr(h *Holder, flag int) *Type {
 		t.Fatalf("function merging nil, local address, and GoPtr field returns should use GoPtr result type:\n%s", rust)
 	}
 	if strings.Contains(rust, "return Rc::new(RefCell::new(None))") ||
-		strings.Contains(rust, "return Arc::new(Mutex::new(None))") ||
+		strings.Contains(rust, "return Arc::new(GoCell::new(None))") ||
 		strings.Contains(rust, "Rc::new(RefCell::new(Some(typ") ||
-		strings.Contains(rust, "Arc::new(Mutex::new(Some(typ") {
+		strings.Contains(rust, "Arc::new(GoCell::new(Some(typ") {
 		t.Fatalf("GoPtr return function should not emit old pointer wrapper returns:\n%s", rust)
 	}
 	if !strings.Contains(rust, "return GoPtr::nil();") {
@@ -1911,7 +1911,7 @@ func (r rtype) set(v int) {
 		t.Fatalf("function merging raw pointer and embedded pointer field returns should use GoPtr result type:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub r#type: Rc<RefCell<Option<Type>>>") ||
-		strings.Contains(rust, "pub r#type: Arc<Mutex<Option<Type>>>") {
+		strings.Contains(rust, "pub r#type: Arc<GoCell<Option<Type>>>") {
 		t.Fatalf("embedded pointer field should not keep ordinary pointer wrapper storage once returned as GoPtr:\n%s", rust)
 	}
 	if strings.Contains(rust, "GoPtr::local(r.r#type.clone())") {
@@ -2036,7 +2036,7 @@ func use(h HasCommon) *Type {
 		t.Fatalf("interface implementation should match the concrete GoPtr-returning method:\n%s", rust)
 	}
 	if strings.Contains(rust, "fn common(&self) -> Rc<RefCell<Option<Type>>>") ||
-		strings.Contains(rust, "fn common(&self) -> Arc<Mutex<Option<Type>>>") {
+		strings.Contains(rust, "fn common(&self) -> Arc<GoCell<Option<Type>>>") {
 		t.Fatalf("interface method should not keep the old pointer wrapper result when the concrete method returns GoPtr:\n%s", rust)
 	}
 }
@@ -2081,7 +2081,7 @@ func fill(l *list, n *node) {
 		t.Fatalf("local assigned from a GoPtr field should use GoPtr storage:\n%s", rust)
 	}
 	if strings.Contains(rust, "let mut p: Rc<RefCell<Option<node>>>") ||
-		strings.Contains(rust, "let mut p: Arc<Mutex<Option<node>>>") {
+		strings.Contains(rust, "let mut p: Arc<GoCell<Option<node>>>") {
 		t.Fatalf("local assigned from a GoPtr field should not keep ordinary pointer wrapper storage:\n%s", rust)
 	}
 }
@@ -2126,7 +2126,7 @@ func call(dst *box, src *box) {
 		t.Fatalf("field assigned from a parameter discovered through a field-backed return should use GoPtr storage:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub q: Rc<RefCell<Option<node>>>") ||
-		strings.Contains(rust, "pub q: Arc<Mutex<Option<node>>>") {
+		strings.Contains(rust, "pub q: Arc<GoCell<Option<node>>>") {
 		t.Fatalf("field assigned from a late-discovered GoPtr parameter should not keep ordinary pointer wrapper storage:\n%s", rust)
 	}
 }
@@ -2303,7 +2303,7 @@ func main() {
 	if strings.Contains(rust, "GoPtr<Box<dyn Any") {
 		t.Fatalf("generic pointer load should not erase T into a GoPtr<Box<dyn Any>>:\n%s", rust)
 	}
-	if !strings.Contains(rust, "pub fn load(&self) -> Arc<Mutex<Option<T>>>") {
+	if !strings.Contains(rust, "pub fn load(&self) -> Arc<GoCell<Option<T>>>") {
 		t.Fatalf("generic pointer load should return the typed pointer wrapper:\n%s", rust)
 	}
 }
@@ -2413,7 +2413,7 @@ func walk(t *table, flag bool) *indirect {
 		t.Fatalf("callee receiving a promoted GoPtr local should use a GoPtr parameter:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub fn consume(i: Rc<RefCell<Option<indirect>>>)") ||
-		strings.Contains(rust, "pub fn consume(i: Arc<Mutex<Option<indirect>>>)") {
+		strings.Contains(rust, "pub fn consume(i: Arc<GoCell<Option<indirect>>>)") {
 		t.Fatalf("callee receiving a promoted GoPtr local should not keep the ordinary pointer wrapper:\n%s", rust)
 	}
 	if !strings.Contains(rust, "consume(i.clone())") {
@@ -2534,7 +2534,7 @@ func use(buf []byte) {
 		t.Fatalf("struct field initialized from a captured GoPtr local should use GoPtr storage:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub ptr: Rc<RefCell<Option<u8>>>") ||
-		strings.Contains(rust, "pub ptr: Arc<Mutex<Option<u8>>>") {
+		strings.Contains(rust, "pub ptr: Arc<GoCell<Option<u8>>>") {
 		t.Fatalf("struct field initialized from a captured GoPtr local should not keep wrapper storage:\n%s", rust)
 	}
 	if !strings.Contains(rust, "ptr: GoPtr::slice_elem_opt(") {
@@ -2632,7 +2632,7 @@ func walk(t *table, flag bool) *indirect {
 		t.Fatalf("method receiving a promoted GoPtr local should use a GoPtr parameter:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub fn consume(&self, i: Rc<RefCell<Option<indirect>>>)") ||
-		strings.Contains(rust, "pub fn consume(&self, i: Arc<Mutex<Option<indirect>>>)") {
+		strings.Contains(rust, "pub fn consume(&self, i: Arc<GoCell<Option<indirect>>>)") {
 		t.Fatalf("method receiving a promoted GoPtr local should not keep the ordinary pointer wrapper:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".consume(i.clone())") {
@@ -2679,7 +2679,7 @@ func walk(t *table, h *holder) {
 		t.Fatalf("method receiving a GoPtr-returning call result should use a GoPtr parameter:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub fn consume(&mut self, i: Rc<RefCell<Option<indirect>>>)") ||
-		strings.Contains(rust, "pub fn consume(&mut self, i: Arc<Mutex<Option<indirect>>>)") {
+		strings.Contains(rust, "pub fn consume(&mut self, i: Arc<GoCell<Option<indirect>>>)") {
 		t.Fatalf("method receiving a GoPtr-returning call result should not keep the ordinary pointer wrapper:\n%s", rust)
 	}
 	if strings.Contains(rust, ".consume(Rc::new") || strings.Contains(rust, ".consume(Arc::new") {
@@ -2753,7 +2753,7 @@ func pick(h *holder) (int, *node, bool) {
 		t.Fatalf("GoPtr call result in a later return slot should promote that result type:\n%s", rust)
 	}
 	if strings.Contains(rust, " -> (i64, Rc<RefCell<Option<node>>>, bool)") ||
-		strings.Contains(rust, " -> (i64, Arc<Mutex<Option<node>>>, bool)") {
+		strings.Contains(rust, " -> (i64, Arc<GoCell<Option<node>>>, bool)") {
 		t.Fatalf("GoPtr call result in a later return slot should not keep the ordinary pointer wrapper:\n%s", rust)
 	}
 }
@@ -2808,7 +2808,7 @@ func build(s *state) {
 		t.Fatalf("pointer parameter returned in a later tuple slot should promote that result type:\n%s", rust)
 	}
 	if strings.Contains(rust, " -> (Option<GoArrayElemPtr<item, 2>>, Rc<RefCell<Option<node>>>, i64)") ||
-		strings.Contains(rust, " -> (Option<GoArrayElemPtr<item, 2>>, Arc<Mutex<Option<node>>>, i64)") {
+		strings.Contains(rust, " -> (Option<GoArrayElemPtr<item, 2>>, Arc<GoCell<Option<node>>>, i64)") {
 		t.Fatalf("pointer parameter returned in a later tuple slot should not keep the ordinary pointer wrapper:\n%s", rust)
 	}
 	if !strings.Contains(rust, "x = __tmp_1.clone();") {
@@ -2853,7 +2853,7 @@ func use(head *entry[int, string]) bool {
 		t.Fatalf("imported generic GoPtr call result should use its instantiated pointer element type:\n%s", rust)
 	}
 	if strings.Contains(rust, "Rc<RefCell<Option<entry<K, V>>>>") ||
-		strings.Contains(rust, "Arc<Mutex<Option<entry<K, V>>>>") {
+		strings.Contains(rust, "Arc<GoCell<Option<entry<K, V>>>>") {
 		t.Fatalf("imported generic GoPtr call result should not keep the ordinary pointer wrapper:\n%s", rust)
 	}
 	if !strings.Contains(rust, "GoPtr::local(") || !strings.Contains(rust, "Some(self.clone())") {
@@ -3050,7 +3050,7 @@ func walk[T any](t *table[T], flag bool) *indirect[T] {
 		t.Fatalf("generic method receiving a promoted GoPtr local should use a GoPtr parameter:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub fn consume(&self, i: Rc<RefCell<Option<indirect<T>>>>)") ||
-		strings.Contains(rust, "pub fn consume(&self, i: Arc<Mutex<Option<indirect<T>>>>)") {
+		strings.Contains(rust, "pub fn consume(&self, i: Arc<GoCell<Option<indirect<T>>>>)") {
 		t.Fatalf("generic method receiving a promoted GoPtr local should not keep the ordinary pointer wrapper:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".consume(i.clone())") {
@@ -3106,9 +3106,9 @@ func walk[T any](t *table[T], n *node[T]) {
 		t.Fatalf("generic method receiving var-assigned GoPtr locals should use GoPtr parameters:\n%s", rust)
 	}
 	if strings.Contains(rust, "old: Rc<RefCell<Option<entry<T>>>>") ||
-		strings.Contains(rust, "old: Arc<Mutex<Option<entry<T>>>>") ||
+		strings.Contains(rust, "old: Arc<GoCell<Option<entry<T>>>>") ||
 		strings.Contains(rust, "parent: Rc<RefCell<Option<indirect<T>>>>") ||
-		strings.Contains(rust, "parent: Arc<Mutex<Option<indirect<T>>>>") {
+		strings.Contains(rust, "parent: Arc<GoCell<Option<indirect<T>>>>") {
 		t.Fatalf("generic method receiving var-assigned GoPtr locals should not keep ordinary pointer wrappers:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".expand(old.clone(), parent.clone())") {
@@ -3166,11 +3166,11 @@ func walk[T any](t *table[T], n *node[T]) {
 		t.Fatalf("grouped generic method pointer params receiving GoPtr locals should use GoPtr parameters:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub fn expand(&self, old: Rc<RefCell<Option<entry<T>>>>") ||
-		strings.Contains(rust, "pub fn expand(&self, old: Arc<Mutex<Option<entry<T>>>>") ||
+		strings.Contains(rust, "pub fn expand(&self, old: Arc<GoCell<Option<entry<T>>>>") ||
 		strings.Contains(rust, "next: Rc<RefCell<Option<entry<T>>>>, parent") ||
-		strings.Contains(rust, "next: Arc<Mutex<Option<entry<T>>>>, parent") ||
+		strings.Contains(rust, "next: Arc<GoCell<Option<entry<T>>>>, parent") ||
 		strings.Contains(rust, "parent: Rc<RefCell<Option<indirect<T>>>>)") ||
-		strings.Contains(rust, "parent: Arc<Mutex<Option<indirect<T>>>>)") {
+		strings.Contains(rust, "parent: Arc<GoCell<Option<indirect<T>>>>)") {
 		t.Fatalf("grouped generic method pointer params should not keep ordinary pointer wrappers:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".expand(old.clone(), next.clone(), parent.clone())") {
@@ -3339,7 +3339,7 @@ func use[T any](slot *Pointer[entry[T]], n *node[T]) {
 		t.Fatalf("generic method impl containing a GoPtr<T> parameter should keep ordinary declaration bounds:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub fn store(&mut self, value: Rc<RefCell<Option<T>>>)") ||
-		strings.Contains(rust, "pub fn store(&mut self, value: Arc<Mutex<Option<T>>>)") {
+		strings.Contains(rust, "pub fn store(&mut self, value: Arc<GoCell<Option<T>>>)") {
 		t.Fatalf("generic *T method param receiving a concrete GoPtr should not keep the ordinary pointer wrapper:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".store(old.clone())") {
@@ -3456,7 +3456,7 @@ func (h *heap) grow() {
 		t.Fatalf("pointer-to-pointer param targeting a GoPtr field slot should receive a GoPtr value slot:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub fn sys_alloc(&mut self, hintList: Rc<RefCell<Option<Rc<RefCell<Option<arenaHint>>>>>>)") ||
-		strings.Contains(rust, "pub fn sys_alloc(&mut self, hintList: Arc<Mutex<Option<Arc<Mutex<Option<arenaHint>>>>>>)") {
+		strings.Contains(rust, "pub fn sys_alloc(&mut self, hintList: Arc<GoCell<Option<Arc<GoCell<Option<arenaHint>>>>>>)") {
 		t.Fatalf("pointer-to-pointer param targeting a GoPtr field slot must not use the old pointer wrapper slot:\n%s", rust)
 	}
 	if !strings.Contains(rust, "hintList.assign(Some(new_val));") {
@@ -3476,7 +3476,7 @@ func (h *heap) grow() {
 		t.Fatalf("direct method call with addressed GoPtr field should pass a GoPtr slot handle:\n%s", rust)
 	}
 	if strings.Contains(rust, "__method_arg0 = Rc::new(RefCell::new(Some(self.arena_hints.clone())))") ||
-		strings.Contains(rust, "__method_arg0 = Arc::new(Mutex::new(Some(self.arena_hints.clone())))") {
+		strings.Contains(rust, "__method_arg0 = Arc::new(GoCell::new(Some(self.arena_hints.clone())))") {
 		t.Fatalf("direct method call with addressed GoPtr field must not pass the old wrapper slot shape:\n%s", rust)
 	}
 	if strings.Contains(rust, "__dst_guard.as_ref().unwrap().borrow_mut()") {
@@ -3516,7 +3516,7 @@ func put(s *state, addr uintptr, conservative bool) {
 }
 `)
 
-	if !strings.Contains(rust, "pub buf: Arc<Mutex<Option<work>>>") &&
+	if !strings.Contains(rust, "pub buf: Arc<GoCell<Option<work>>>") &&
 		!strings.Contains(rust, "pub buf: Rc<RefCell<Option<work>>>") {
 		t.Fatalf("test setup should leave the field as an ordinary wrapped pointer slot:\n%s", rust)
 	}
@@ -4227,7 +4227,7 @@ func pick(bucket []entry) *entry {
 `)
 
 	if !strings.Contains(rust, "fn pick(bucket: Rc<RefCell<Option<Vec<entry>>>>) -> Option<GoSliceElemPtr<entry>>") &&
-		!strings.Contains(rust, "fn pick(bucket: Arc<Mutex<Option<Vec<entry>>>>) -> Option<GoSliceElemPtr<entry>>") {
+		!strings.Contains(rust, "fn pick(bucket: Arc<GoCell<Option<Vec<entry>>>>) -> Option<GoSliceElemPtr<entry>>") {
 		t.Fatalf("direct slice element pointer return should expose the slice element pointer representation:\n%s", rust)
 	}
 	if strings.Contains(rust, `unimplemented!("slice element pointer return requires pointer representation support")`) {
@@ -4297,7 +4297,7 @@ func consume(values []byte) (err error) {
 	if !strings.Contains(rust, "p = __tmp_0.clone();") {
 		t.Fatalf("tuple reassignment should copy the slice element pointer slot directly:\n%s", rust)
 	}
-	if strings.Contains(rust, "let mut p: Rc<RefCell<Option<u8>>>") || strings.Contains(rust, "let mut p: Arc<Mutex<Option<u8>>>") {
+	if strings.Contains(rust, "let mut p: Rc<RefCell<Option<u8>>>") || strings.Contains(rust, "let mut p: Arc<GoCell<Option<u8>>>") {
 		t.Fatalf("pointer var assigned from a slice-element tuple result should not keep the default pointer handle:\n%s", rust)
 	}
 }
@@ -4430,7 +4430,7 @@ func Lookup(name string) *Info {
 `)
 
 	if !strings.Contains(rust, "fn lookup(name: Rc<RefCell<Option<String>>>) -> Option<GoSliceElemPtr<Info>>") &&
-		!strings.Contains(rust, "fn lookup(name: Arc<Mutex<Option<String>>>) -> Option<GoSliceElemPtr<Info>>") {
+		!strings.Contains(rust, "fn lookup(name: Arc<GoCell<Option<String>>>) -> Option<GoSliceElemPtr<Info>>") {
 		t.Fatalf("package-global slice element pointer return should expose the slice element pointer representation:\n%s", rust)
 	}
 	if strings.Contains(rust, `unimplemented!("slice element pointer return requires pointer representation support")`) {
@@ -4469,7 +4469,7 @@ func use(p *prog) int {
 `)
 
 	if !strings.Contains(rust, "fn skip(&self, pc: Rc<RefCell<Option<i64>>>) -> Option<GoSliceElemPtr<inst>>") &&
-		!strings.Contains(rust, "fn skip(&self, pc: Arc<Mutex<Option<i64>>>) -> Option<GoSliceElemPtr<inst>>") {
+		!strings.Contains(rust, "fn skip(&self, pc: Arc<GoCell<Option<i64>>>) -> Option<GoSliceElemPtr<inst>>") {
 		t.Fatalf("slice element pointer method should expose the slice element pointer representation:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut i: Option<GoSliceElemPtr<inst>> =") {
@@ -4543,7 +4543,7 @@ func use(p []inst) int {
 
 	if strings.Contains(rust, "dump(i.clone())") ||
 		strings.Contains(rust, "dump(Rc::new(RefCell::new((*i.as_ref().unwrap().borrow()).clone())))") ||
-		strings.Contains(rust, "dump(Arc::new(Mutex::new((*i.as_ref().unwrap().borrow()).clone())))") {
+		strings.Contains(rust, "dump(Arc::new(GoCell::new((*i.as_ref().unwrap().borrow()).clone())))") {
 		t.Fatalf("pointer parameter should not receive a cloned slice element pointee:\n%s", rust)
 	}
 	if !strings.Contains(rust, "fn dump(i: GoPtr<inst>)") ||
@@ -4565,7 +4565,7 @@ func use(chunks [][]int) int {
 `)
 
 	if strings.Contains(rust, "dump(Rc::new(RefCell::new((*GoSliceElemPtr::new") ||
-		strings.Contains(rust, "dump(Arc::new(Mutex::new((*GoSliceElemPtr::new") {
+		strings.Contains(rust, "dump(Arc::new(GoCell::new((*GoSliceElemPtr::new") {
 		t.Fatalf("pointer parameter should not receive a cloned direct slice element pointee:\n%s", rust)
 	}
 	if !strings.Contains(rust, "fn dump(values: GoPtr<Vec<i64>>)") ||
@@ -4695,7 +4695,7 @@ func use(chunks [][]byte) {
 		t.Fatalf("range slice element pointer should not pass a bare Vec where a slice handle is required:\n%s", rust)
 	}
 	if !strings.Contains(rust, "GoSliceElemPtr::new(Rc::new(RefCell::new(Some((*chunk).clone()))), (0) as usize)") &&
-		!strings.Contains(rust, "GoSliceElemPtr::new(Arc::new(Mutex::new(Some((*chunk).clone()))), (0) as usize)") {
+		!strings.Contains(rust, "GoSliceElemPtr::new(Arc::new(GoCell::new(Some((*chunk).clone()))), (0) as usize)") {
 		t.Fatalf("range slice element pointer should wrap the range slice value in a temporary handle:\n%s", rust)
 	}
 }
@@ -5005,7 +5005,7 @@ func use(dst *outer, items []base) {
 		t.Fatalf("promoted method should forward the GoPtr parameter to the embedded method:\n%s", rust)
 	}
 	if strings.Contains(rust, "pub fn merge(&mut self, other: Rc<RefCell<Option<base>>>") ||
-		strings.Contains(rust, "pub fn merge(&mut self, other: Arc<Mutex<Option<base>>>") {
+		strings.Contains(rust, "pub fn merge(&mut self, other: Arc<GoCell<Option<base>>>") {
 		t.Fatalf("promoted method forwarding should not keep the old local pointer wrapper parameter:\n%s", rust)
 	}
 }
@@ -5041,7 +5041,7 @@ func use(o *outer, items []item) *item {
 	}
 	if strings.Contains(rust, "pub fn pick(&self, items: ") &&
 		(strings.Contains(rust, " -> Rc<RefCell<Option<item>>>") ||
-			strings.Contains(rust, " -> Arc<Mutex<Option<item>>>")) {
+			strings.Contains(rust, " -> Arc<GoCell<Option<item>>>")) {
 		t.Fatalf("promoted method forwarding should not keep the old local pointer wrapper return:\n%s", rust)
 	}
 }
@@ -5076,7 +5076,7 @@ func use(items []node) {
 		!strings.Contains(rust, "pub fn sink(p: GoPtr<node>)") {
 		t.Fatalf("callee reached only through a function literal should receive GoPtr:\n%s", rust)
 	}
-	if strings.Contains(rust, "sink(p.clone())") && strings.Contains(rust, "pub fn sink(mut p: Arc<Mutex<Option<node>>>") {
+	if strings.Contains(rust, "sink(p.clone())") && strings.Contains(rust, "pub fn sink(mut p: Arc<GoCell<Option<node>>>") {
 		t.Fatalf("function literal forwarding should not leave the callee expecting the old wrapper type:\n%s", rust)
 	}
 }
@@ -5552,7 +5552,7 @@ func addr(v Value) uintptr {
 		strings.Contains(rust, "Rc::as_ptr(&(*v.borrow().as_ref().unwrap()).typ())") {
 		t.Fatalf("unsafe.Pointer conversion from a GoPtr call result should not call wrapper as_ptr on GoPtr:\n%s", rust)
 	}
-	if !strings.Contains(rust, ".typ().addr()") {
+	if !strings.Contains(rust, ".typ().addr()") && !strings.Contains(rust, ".typ(); __result }.addr()") {
 		t.Fatalf("unsafe.Pointer conversion from a GoPtr call result should use the GoPtr address token:\n%s", rust)
 	}
 }
@@ -6892,7 +6892,7 @@ func use(chunks [][]int) int {
 `)
 
 	if strings.Contains(rust, "dump(Rc::new(RefCell::new((*GoSliceElemPtr::new") ||
-		strings.Contains(rust, "dump(Arc::new(Mutex::new((*GoSliceElemPtr::new") {
+		strings.Contains(rust, "dump(Arc::new(GoCell::new((*GoSliceElemPtr::new") {
 		t.Fatalf("read-only pointer parameter passed through a function literal should not receive a cloned pointee:\n%s", rust)
 	}
 	if !strings.Contains(rust, "pub fn dump(values: GoPtr<Vec<i64>>) -> i64") ||
@@ -6987,14 +6987,14 @@ func runLiteral(addr uintptr) {
 		t.Fatalf("function value parameter and field should use GoPtr ABI:\n%s", rust)
 	}
 	if strings.Contains(rust, "Rc<dyn Fn(Rc<RefCell<Option<node>>>)") ||
-		strings.Contains(rust, "Rc<dyn Fn(Arc<Mutex<Option<node>>>)") {
+		strings.Contains(rust, "Rc<dyn Fn(Arc<GoCell<Option<node>>>)") {
 		t.Fatalf("function value parameter and field should not use old pointer-wrapper ABI:\n%s", rust)
 	}
 	if !strings.Contains(rust, "(__f)(p.clone())") {
 		t.Fatalf("function value calls should pass existing GoPtr handles:\n%s", rust)
 	}
 	if strings.Contains(rust, "Rc::new(move |p: Rc<RefCell<Option<node>>>|") ||
-		strings.Contains(rust, "Arc::new(move |p: Arc<Mutex<Option<node>>>|") {
+		strings.Contains(rust, "Arc::new(move |p: Arc<GoCell<Option<node>>>|") {
 		t.Fatalf("GoPtr-aware function value literal should not use old pointer-wrapper param ABI:\n%s", rust)
 	}
 }
@@ -7032,7 +7032,7 @@ func fatal(gp *g, mp *m, flag bool) bool {
 		t.Fatalf("function value called with a promoted GoPtr parameter should use the GoPtr ABI:\n%s", rust)
 	}
 	if strings.Contains(rust, "Rc<dyn Fn(Rc<RefCell<Option<g>>>) -> bool>") ||
-		strings.Contains(rust, "Rc<dyn Fn(Arc<Mutex<Option<g>>>) -> bool>") {
+		strings.Contains(rust, "Rc<dyn Fn(Arc<GoCell<Option<g>>>) -> bool>") {
 		t.Fatalf("function value called with a promoted GoPtr parameter should not keep the old pointer-wrapper ABI:\n%s", rust)
 	}
 	if !strings.Contains(rust, "(__f)(gp.clone())") {
@@ -7066,7 +7066,7 @@ func use(m *machine, p []inst) *thread {
 
 	if strings.Contains(rust, ".alloc(i.clone())") ||
 		strings.Contains(rust, ".alloc(Rc::new(RefCell::new((*i.as_ref().unwrap().borrow()).clone())))") ||
-		strings.Contains(rust, ".alloc(Arc::new(Mutex::new((*i.as_ref().unwrap().borrow()).clone())))") {
+		strings.Contains(rust, ".alloc(Arc::new(GoCell::new((*i.as_ref().unwrap().borrow()).clone())))") {
 		t.Fatalf("read-only method pointer parameter should not receive the slice element pointer option directly:\n%s", rust)
 	}
 	if !strings.Contains(rust, "pub fn alloc(&self, i: GoPtr<inst>)") ||
@@ -7163,7 +7163,7 @@ func collect(parts []string) []*byte {
 `)
 
 	if strings.Contains(rust, "Vec<Rc<RefCell<Option<u8>>>>") ||
-		strings.Contains(rust, "Vec<Arc<Mutex<Option<u8>>>>") {
+		strings.Contains(rust, "Vec<Arc<GoCell<Option<u8>>>>") {
 		t.Fatalf("pointer slice storing slice element addresses should not use local pointer handles:\n%s", rust)
 	}
 	if !strings.Contains(rust, "Vec<GoPtr<u8>>") {
@@ -7204,11 +7204,11 @@ func record(h *heap, addr uintptr) {
 `)
 
 	if strings.Contains(rust, "pub all: Rc<RefCell<Option<Vec<Rc<RefCell<Option<node") ||
-		strings.Contains(rust, "pub all: Arc<Mutex<Option<Vec<Arc<Mutex<Option<node") {
+		strings.Contains(rust, "pub all: Arc<GoCell<Option<Vec<Arc<GoCell<Option<node") {
 		t.Fatalf("pointer slice field storing GoPtr values should not use ordinary pointer handles:\n%s", rust)
 	}
 	if !strings.Contains(rust, "pub all: Rc<RefCell<Option<Vec<GoPtr<node>>>>") &&
-		!strings.Contains(rust, "pub all: Arc<Mutex<Option<Vec<GoPtr<node>>>>") {
+		!strings.Contains(rust, "pub all: Arc<GoCell<Option<Vec<GoPtr<node>>>>") {
 		t.Fatalf("pointer slice field storing GoPtr values should use GoPtr slots:\n%s", rust)
 	}
 }
@@ -7239,11 +7239,11 @@ func record(h *heap, addr uintptr) {
 `)
 
 	if strings.Contains(rust, "let mut newAll: Rc<RefCell<Option<Vec<Rc<RefCell<Option<node") ||
-		strings.Contains(rust, "let mut newAll: Arc<Mutex<Option<Vec<Arc<Mutex<Option<node") {
+		strings.Contains(rust, "let mut newAll: Arc<GoCell<Option<Vec<Arc<GoCell<Option<node") {
 		t.Fatalf("local pointer slice copied from a GoPtr-slot field should not use ordinary pointer handles:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut newAll: Rc<RefCell<Option<Vec<GoPtr<node>>>>") &&
-		!strings.Contains(rust, "let mut newAll: Arc<Mutex<Option<Vec<GoPtr<node>>>>") {
+		!strings.Contains(rust, "let mut newAll: Arc<GoCell<Option<Vec<GoPtr<node>>>>") {
 		t.Fatalf("local pointer slice copied from a GoPtr-slot field should use GoPtr slots:\n%s", rust)
 	}
 }
@@ -7294,11 +7294,11 @@ func use() {
 `)
 
 	if strings.Contains(rust, "fn consume(items: Rc<RefCell<Option<Vec<Rc<RefCell<Option<u8") ||
-		strings.Contains(rust, "fn consume(items: Arc<Mutex<Option<Vec<Arc<Mutex<Option<u8") {
+		strings.Contains(rust, "fn consume(items: Arc<GoCell<Option<Vec<Arc<GoCell<Option<u8") {
 		t.Fatalf("callee receiving a specialized pointer slice should not keep ordinary pointer-slice params:\n%s", rust)
 	}
 	if !strings.Contains(rust, "fn consume(items: Rc<RefCell<Option<Vec<GoPtr<u8>>>>>") &&
-		!strings.Contains(rust, "fn consume(items: Arc<Mutex<Option<Vec<GoPtr<u8>>>>>") {
+		!strings.Contains(rust, "fn consume(items: Arc<GoCell<Option<Vec<GoPtr<u8>>>>>") {
 		t.Fatalf("callee receiving a specialized pointer slice should use GoPtr slots:\n%s", rust)
 	}
 }

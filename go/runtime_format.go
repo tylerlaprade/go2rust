@@ -322,9 +322,21 @@ func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Ex
 		}
 	} else {
 		NeedGoSprintf()
-		out.WriteString("go_sprintf(&")
-		writeOwnedStringStdlibArg(out, format)
-		out.WriteString(", &[")
+		// The format is read in a statement of its own, so its cell is
+		// not held while an argument calls or receives: before the
+		// arguments when it calls itself, after them when it is a
+		// variable, as Go orders them.
+		formatFirst := expressionCallsOrReceives(format)
+		out.WriteString("{ ")
+		if formatFirst {
+			out.WriteString("let __go_format = ")
+			writeOwnedStringStdlibArg(out, format)
+			out.WriteString("; ")
+		}
+		defer func() {
+			out.WriteString(" }")
+		}()
+		out.WriteString("let __go_format_args = [")
 		for i, arg := range args {
 			if i > 0 {
 				out.WriteString(", ")
@@ -343,7 +355,13 @@ func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Ex
 			}
 			writeVariadicPackedElementValue(out, arg, nil, nil, true)
 		}
-		out.WriteString("]")
+		out.WriteString("]; ")
+		if !formatFirst {
+			out.WriteString("let __go_format = ")
+			writeOwnedStringStdlibArg(out, format)
+			out.WriteString("; ")
+		}
+		out.WriteString("go_sprintf(&__go_format, &__go_format_args")
 	}
 	if wraps {
 		out.WriteString(", true)")
@@ -364,16 +382,16 @@ func generateGoSprintf(out *strings.Builder, spread bool, anyFormatArms map[stri
 	sliceType, guard := "Rc<RefCell<Option<Vec<Box<dyn Any>>>>>", "args.borrow()"
 	if NeedsConcurrentWrapper() {
 		anyValue, anyBox = "(dyn Any + Send + Sync)", "Box<dyn Any + Send + Sync>"
-		sliceType, guard = "Arc<Mutex<Option<Vec<Box<dyn Any + Send + Sync>>>>>", "args.lock().unwrap()"
+		sliceType, guard = "Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>", "args.lock().unwrap()"
 	}
 	bytesHandle, bytesGuard := "Rc<RefCell<Option<Vec<u8>>>>", ".borrow()"
 	if NeedsConcurrentWrapper() {
-		bytesHandle, bytesGuard = "Arc<Mutex<Option<Vec<u8>>>>", ".lock().unwrap()"
+		bytesHandle, bytesGuard = "Arc<GoCell<Option<Vec<u8>>>>", ".lock().unwrap()"
 	}
 	trackWrapperImports()
 	handleOpen, handleClose := "Rc<RefCell<Option<", ">>>"
 	if NeedsConcurrentWrapper() {
-		handleOpen = "Arc<Mutex<Option<"
+		handleOpen = "Arc<GoCell<Option<"
 	}
 	nilAnyImport, nilAnyCheck := "", ""
 	if nilAny {
@@ -469,7 +487,11 @@ mod __go_runtime_format {
     use std::sync::{Arc, Mutex};
 `))
 	if goSliceModeEnabled() {
-		out.WriteString("    #[allow(unused_imports)]\n    use super::{GoSlice, Vec};\n")
+		if goCellsInUse() {
+			out.WriteString("    #[allow(unused_imports)]\n    use super::{GoSlice, Vec, GoCell};\n")
+		} else {
+			out.WriteString("    #[allow(unused_imports)]\n    use super::{GoSlice, Vec};\n")
+		}
 	}
 	out.WriteString(replace.Replace(goSprintfFormatting))
 	out.WriteString(replace.Replace(strings.Replace(goSprintfEntry, "\nfn go_sprintf(", "\npub(super) fn go_sprintf(", 1)))

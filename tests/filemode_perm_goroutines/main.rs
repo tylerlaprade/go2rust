@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -120,25 +120,25 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 }
 
 pub fn check_perm() {
-    let mut withTypeBits = Arc::new(Mutex::new(Some(io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(((io_fs::MODE_DIR as u32 | io_fs::MODE_SETUID as u32) as u32 | io_fs::MODE_PERM as u32) as u32)))))));
+    let mut withTypeBits = Arc::new(GoCell::new(Some(io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(((io_fs::MODE_DIR as u32 | io_fs::MODE_SETUID as u32) as u32 | io_fs::MODE_PERM as u32) as u32)))))));
     println!("{}", format!("{}", {
-        let __tmp_x = (*io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_PERM as u32)))).perm().lock().unwrap().as_ref().unwrap()).clone();
-        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_PERM as u32))));
+        let __tmp_x = (*io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_PERM as u32)))).perm().lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_PERM as u32))));
         __tmp_x == __tmp_y
     }));
     println!("{}", format!("{}", {
-        let __tmp_x = (*io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_DIR as u32)))).perm().lock().unwrap().as_ref().unwrap()).clone();
-        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(0 as u32))));
+        let __tmp_x = (*io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_DIR as u32)))).perm().lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(0 as u32))));
         __tmp_x == __tmp_y
     }));
     println!("{}", format!("{}", {
-        let __tmp_x = (*io_fs::r#mod::FileMode::perm(&(*withTypeBits.lock().unwrap().as_ref().unwrap())).lock().unwrap().as_ref().unwrap()).clone();
-        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_PERM as u32))));
+        let __tmp_x = (*io_fs::r#mod::FileMode::perm(&{ let __recv_value = (*withTypeBits.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }).lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_PERM as u32))));
         __tmp_x == __tmp_y
     }));
     println!("{}", format!("{}", {
-        let __tmp_x = (*io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(io_fs::MODE_TYPE as u32)))).perm().lock().unwrap().as_ref().unwrap()).clone();
-        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(Mutex::new(Some(0 as u32))));
+        let __tmp_x = (*io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(io_fs::MODE_TYPE as u32)))).perm().lock().unwrap().as_ref().unwrap()).clone();
+        let __tmp_y = io_fs::r#mod::FileMode(Arc::new(GoCell::new(Some(0 as u32))));
         __tmp_x == __tmp_y
     }));
 }
@@ -160,7 +160,7 @@ fn main() {
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         check_perm();;
-        done_thread.send(true);;;
+        { let __send_chan = &done_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);

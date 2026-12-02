@@ -1153,7 +1153,7 @@ impl Formatter_ for itemPtr {
 }
 
 pub fn describe(d: Rc<RefCell<Option<Box<dyn Display_>>>>) -> Rc<RefCell<Option<String>>> {
-    (*d.borrow().as_ref().unwrap()).show()
+    { let __recv = (*d.borrow().as_ref().unwrap()).clone(); let __result = __recv.show(); __result }
 }
 
 fn main() {
@@ -1163,9 +1163,9 @@ fn main() {
     let mut d: Rc<RefCell<Option<Box<dyn Display_>>>> = Rc::new(RefCell::new(Some(Box::new(item { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Display_>)));
     println!("{} {}", format!("{}", (*describe(d.clone()).borrow().as_ref().unwrap())), format!("{}", match d.borrow().as_ref() { Some(__iface) => __iface.as_ref().__go_print(false), None => "<nil>".to_string() }));
     let mut g: Rc<RefCell<Option<Box<dyn Debug_>>>> = Rc::new(RefCell::new(Some(Box::new(item { n: Rc::new(RefCell::new(Some(3))), ..Default::default() }) as Box<dyn Debug_>)));
-    println!("{}", format!("{}", (*(*g.borrow().as_ref().unwrap()).dump().borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*{ let __recv = (*g.borrow().as_ref().unwrap()).clone(); let __result = __recv.dump(); __result }.borrow().as_ref().unwrap())));
     let mut f: Rc<RefCell<Option<Box<dyn Formatter_>>>> = Rc::new(RefCell::new(Some(Box::new(item { n: Rc::new(RefCell::new(Some(4))), ..Default::default() }) as Box<dyn Formatter_>)));
-    println!("{} {}", format!("{}", (*(*f.borrow().as_ref().unwrap()).format(Rc::new(RefCell::new(Some(3)))).borrow().as_ref().unwrap())), format!("{}", (*(*f.borrow().as_ref().unwrap()).show().borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*{ let __recv = (*f.borrow().as_ref().unwrap()).clone(); let __result = __recv.format(Rc::new(RefCell::new(Some(3)))); __result }.borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*f.borrow().as_ref().unwrap()).clone(); let __result = __recv.show(); __result }.borrow().as_ref().unwrap())));
     {
         let (mut s, mut ok) = ({
         let val = a.clone();
@@ -1186,7 +1186,7 @@ fn main() {
     }
     let mut items = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Box::new(item { n: Rc::new(RefCell::new(Some(5))), ..Default::default() }) as Box<dyn Display_>))), { let __iface_value = d.borrow().clone(); Rc::new(RefCell::new(__iface_value)) }])));
     { let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for it in __range_values.iter() {
-        println!("{}", format!("{}", (*(*it.borrow().as_ref().unwrap()).show().borrow().as_ref().unwrap())));
+        println!("{}", format!("{}", (*{ let __recv = (*it.borrow().as_ref().unwrap()).clone(); let __result = __recv.show(); __result }.borrow().as_ref().unwrap())));
     } }
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn Any>>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(Box::new(1i64) as Box<dyn Any>)))), ("y".to_string(), Rc::new(RefCell::new(Some(Box::new("two".to_string()) as Box<dyn Any>))))]))));
     println!("{}", format!("{}", format_any_map(&m)));

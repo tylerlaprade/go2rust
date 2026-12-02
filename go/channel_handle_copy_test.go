@@ -31,7 +31,7 @@ func main() {
 		"holder { ch: c.clone()",
 		"vec![c.clone()]",
 		"Some(c.clone())",
-		"cc.send(c.clone())",
+		"let __send_chan = &cc; let __send_value = c.clone(); __send_chan.send(__send_value)",
 		"let __channel = __channel_cell",
 	} {
 		if !strings.Contains(rust, want) {

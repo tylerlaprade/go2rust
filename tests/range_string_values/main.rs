@@ -854,7 +854,7 @@ fn main() {
     for (_, r) in { let __range_string: String = { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }; __range_string }.char_indices() {
         { let __rhs = (*Rc::new(RefCell::new(Some(((((r as i32) % 5))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in { let __range_string = (*(*j.borrow().as_ref().unwrap()).text().borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (_, r) in { let __range_string = (*{ let __recv = j.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.text(); __result }.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         { let __rhs = (*Rc::new(RefCell::new(Some(((((r as i32) % 7))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     for (_, r) in "AB".to_string().char_indices() {
@@ -886,5 +886,5 @@ fn main() {
         { let __rhs = (*Rc::new(RefCell::new(Some(((((r as i32) % 29))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", count(Rc::new(RefCell::new(Some({ let __selector_holder = (*j.borrow().as_ref().unwrap()).data.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))))));
-    println!("{} {}", format!("{}", (*j.borrow().as_ref().unwrap()).count()), format!("{}", { let __recv = pj.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.vowels(); __result }));
+    println!("{} {}", format!("{}", { let __recv = j.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.count(); __result }), format!("{}", { let __recv = pj.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.vowels(); __result }));
 }

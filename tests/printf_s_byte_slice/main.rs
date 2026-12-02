@@ -1619,7 +1619,7 @@ fn main() {
     print!("{}\n", String::from_utf8(std::vec::Vec::from((bs.borrow().as_ref().cloned().unwrap_or_default()))).unwrap());
     print!("{}\n", go_format_hex_bytes(&(bs.borrow().as_ref().cloned().unwrap_or_default()), false));
     print!("{}\n", go_format_hex_bytes(&(bs.borrow().as_ref().cloned().unwrap_or_default()), true));
-    print!("{}", go_sprintf(&"%q\n".to_string(), &[Box::new(bs.clone()) as Box<dyn Any>], false));
+    print!("{}", { let __go_format_args = [Box::new(bs.clone()) as Box<dyn Any>]; let __go_format = "%q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     print!("{:>5}|{:<5}|\n", String::from_utf8(std::vec::Vec::from((bs.borrow().as_ref().cloned().unwrap_or_default()))).unwrap(), String::from_utf8(std::vec::Vec::from((bs.borrow().as_ref().cloned().unwrap_or_default()))).unwrap());
     let mut s = Rc::new(RefCell::new(Some(format!("<{}>", String::from_utf8(std::vec::Vec::from((Rc::new(RefCell::new(Some({ let __seq_holder = bs.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = (1) as usize; let __high = __seq.len(); let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))));
     println!("{}", format!("{}", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v }));

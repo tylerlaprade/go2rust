@@ -9,7 +9,7 @@ use std::any::Any;
 use std::cell::{RefCell};
 use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -17,8 +17,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -154,7 +154,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -244,6 +244,7 @@ impl WaitGroup {
     }
 
     fn wait(&self) {
+        go_cell_check_none_held("a sync.WaitGroup");
         let (lock, cvar) = &*self.count;
         let mut count = lock.lock().unwrap();
         while *count > 0 {
@@ -274,8 +275,8 @@ impl std::fmt::Debug for WaitGroup {
 
 #[derive(Clone, Default)]
 pub struct Logger {
-    pub out: Arc<Mutex<Option<os_File>>>,
-    pub w: Arc<Mutex<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>,
+    pub out: Arc<GoCell<Option<os_File>>>,
+    pub w: Arc<GoCell<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>,
 }
 
 impl Logger {
@@ -298,7 +299,7 @@ impl std::fmt::Display for Logger {
 }
 
 
-pub fn pick(verbose: Arc<Mutex<Option<bool>>>) -> Arc<Mutex<Option<os_File>>> {
+pub fn pick(verbose: Arc<GoCell<Option<bool>>>) -> Arc<GoCell<Option<os_File>>> {
     if { let __v = (*verbose.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         return os::Stdout().clone();
     }
@@ -309,8 +310,8 @@ fn main() {
     go_install_panic_exit();
     ::io::__go_init_all();
 
-    let mut out: Arc<Mutex<Option<os_File>>> = os::Stdout().clone();
-    { let __s = format!("{}\n", format!("{}", "to stdout".to_string())); (*out.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    let mut out: Arc<GoCell<Option<os_File>>> = os::Stdout().clone();
+    { let __s = format!("{}\n", format!("{}", "to stdout".to_string())); (*out.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     println!("{} {} {} {}", format!("{}", {
         let __left = os::Stdout().clone();
         let __right = os::Stdout().clone();
@@ -336,21 +337,21 @@ fn main() {
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right);
         !__eq
     }));
-    let mut l = Arc::new(Mutex::new(Some(Logger {
-        out: pick(Arc::new(Mutex::new(Some(true)))).clone(),
-        w: Arc::new(Mutex::new(Some(Box::new((*os::Stdout().lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn io::r#mod::Writer + Send + Sync>))),
+    let mut l = Arc::new(GoCell::new(Some(Logger {
+        out: pick(Arc::new(GoCell::new(Some(true)))).clone(),
+        w: Arc::new(GoCell::new(Some(Box::new((*os::Stdout().lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn io::r#mod::Writer + Send + Sync>))),
         ..Default::default()
     })));
-    { let __s = format!("logger {}\n", 1); (*(*l.lock().unwrap().as_ref().unwrap()).out.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
-    { let __s = format!("{}\n", format!("{}", "writer".to_string())); (*(*l.lock().unwrap().as_ref().unwrap()).w.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
-    { let __go_print_arg_1 = Arc::new(Mutex::new(Some({
-    let __left = pick(Arc::new(Mutex::new(Some(false))));
+    { let __s = format!("logger {}\n", 1); (*(*l.lock().unwrap().as_ref().unwrap()).out.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    { let __s = format!("{}\n", format!("{}", "writer".to_string())); (*(*l.lock().unwrap().as_ref().unwrap()).w.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    { let __go_print_arg_1 = Arc::new(GoCell::new(Some({
+    let __left = pick(Arc::new(GoCell::new(Some(false))));
     let __right = os::Stderr().clone();
     let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
     let __eq = __both_nil || Arc::ptr_eq(&__left, &__right);
     __eq
-}))); let __go_print_arg_2 = Arc::new(Mutex::new(Some({
-    let __left = pick(Arc::new(Mutex::new(Some(false))));
+}))); let __go_print_arg_2 = Arc::new(GoCell::new(Some({
+    let __left = pick(Arc::new(GoCell::new(Some(false))));
     let __right = out.clone();
     let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
     let __eq = __both_nil || Arc::ptr_eq(&__left, &__right);
@@ -362,7 +363,7 @@ fn main() {
     let __eq = __both_nil || Arc::ptr_eq(&__left, &__right);
     __eq
 }), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_2.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
-    let mut errOut: Arc<Mutex<Option<os_File>>> = Arc::new(Mutex::new(None));
+    let mut errOut: Arc<GoCell<Option<os_File>>> = Arc::new(GoCell::new(None));
     { let new_val = os::Stderr().clone(); errOut = new_val; };
     println!("{} {}", format!("{}", {
         let __left = errOut.clone();
@@ -371,7 +372,7 @@ fn main() {
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right);
         __eq
     }), format!("{}", { let __nil_result = (*errOut.lock().unwrap()).is_some(); __nil_result }));
-    { let __std_stream = (*os::Stdout().lock().unwrap().as_ref().unwrap()).clone(); __std_stream }.write_string(Arc::new(Mutex::new(Some(format!("{}{}", (*{ let __std_stream = (*os::Stdout().lock().unwrap().as_ref().unwrap()).clone(); __std_stream }.name().lock().unwrap().as_ref().unwrap()), "\n".to_string())))));
+    { let __std_stream = (*os::Stdout().lock().unwrap().as_ref().unwrap()).clone(); __std_stream }.write_string(Arc::new(GoCell::new(Some(format!("{}{}", (*{ let __std_stream = (*os::Stdout().lock().unwrap().as_ref().unwrap()).clone(); __std_stream }.name().lock().unwrap().as_ref().unwrap()), "\n".to_string())))));
     {
         let (mut f, mut err) = os::open("/dev/null".to_string());;
         if { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result } {
@@ -379,7 +380,7 @@ fn main() {
             { let __recv = f.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.close(); __result };;
         }
     }
-    let mut files = Arc::new(Mutex::new(Some(vec![{ let __field = os::Stdout().clone(); __field }, { let __field = os::Stderr().clone(); __field }])));
+    let mut files = Arc::new(GoCell::new(Some(vec![{ let __field = os::Stdout().clone(); __field }, { let __field = os::Stderr().clone(); __field }])));
     { let __range_holder = files.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, f) in __range_values.iter().enumerate() {
         { let __go_print_arg_3 = { let __recv = f.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.name(); __result }; let __go_print_value = println!("{} {} {}", format!("{}", i), format!("{}", {
             let __left = f.clone();
@@ -390,20 +391,20 @@ fn main() {
         }), format!("{}", { let __v = (*__go_print_arg_3.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
     } }
     let mut wg = WaitGroup::new();
-    let mut same = Arc::new(Mutex::new(Some(vec![false; (2) as usize])));
-    let mut i = Arc::new(Mutex::new(Some(0i64)));
+    let mut same = Arc::new(GoCell::new(Some(vec![false; (2) as usize])));
+    let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x < __tmp_y } {
         wg.add(1);
-        let out_thread = out.clone(); let same_thread = same.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(Mutex::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))); std::thread::spawn(move || {
+        let out_thread = out.clone(); let same_thread = same.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let mut __closure = move |i: Arc<Mutex<Option<i64>>>| {
+        let mut __closure = move |i: Arc<GoCell<Option<i64>>>| {
             let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
-            let mut mine: Arc<Mutex<Option<os_File>>> = os::Stdout().clone();;
+            let mut mine: Arc<GoCell<Option<os_File>>> = os::Stdout().clone();;
             { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = {
                 let __left = mine.clone();
                 let __right = out_thread.clone();
@@ -411,7 +412,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
                 let __eq = __both_nil || Arc::ptr_eq(&__left, &__right);
                 __eq
             }; (*same_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
-            { let __s = format!("{} {}\n", format!("{}", "worker".to_string()), format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v })); (*mine.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };;
+            { let __s = format!("{} {}\n", format!("{}", "worker".to_string()), format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v })); (*mine.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };;
             while let Some(f) = __defer_stack.pop() {
                 f();
             }

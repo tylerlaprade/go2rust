@@ -54,7 +54,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -129,6 +129,6 @@ fn main() {
     ::time::__go_init_all();
 
     let mut ctx = context::background();
-    println!("{}", format!("{}", { let __nil_result = (*(*ctx.lock().unwrap().as_ref().unwrap()).err().lock().unwrap()).is_none(); __nil_result }));
-    println!("{}", format!("{}", (*ctx.lock().unwrap().as_ref().unwrap()).done().is_nil()));
+    println!("{}", format!("{}", { let __nil_result = (*{ let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.lock().unwrap()).is_none(); __nil_result }));
+    println!("{}", format!("{}", { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.done(); __result }.is_nil()));
 }

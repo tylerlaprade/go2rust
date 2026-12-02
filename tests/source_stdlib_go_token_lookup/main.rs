@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -129,9 +129,9 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut keyword = go_token::lookup(Arc::new(Mutex::new(Some("func".to_string()))));
-    let mut ident = go_token::lookup(Arc::new(Mutex::new(Some("not_keyword".to_string()))));
-    println!("{} {}", format!("{}", (*go_token::r#mod::Token::string(&(*keyword.lock().unwrap().as_ref().unwrap())).lock().unwrap().as_ref().unwrap())), format!("{}", go_token::r#mod::Token::is_keyword(&(*keyword.lock().unwrap().as_ref().unwrap()))));
-    println!("{} {}", format!("{}", (*go_token::r#mod::Token::string(&(*ident.lock().unwrap().as_ref().unwrap())).lock().unwrap().as_ref().unwrap())), format!("{}", go_token::r#mod::Token::is_keyword(&(*ident.lock().unwrap().as_ref().unwrap()))));
-    println!("{} {}", format!("{}", go_token::position::Pos::is_valid(&(go_token::position::Pos(Arc::new(Mutex::new(Some(1 as i64))))))), format!("{}", go_token::position::Pos(Arc::new(Mutex::new(Some(go_token::NO_POS as i64)))).is_valid()));
+    let mut keyword = go_token::lookup(Arc::new(GoCell::new(Some("func".to_string()))));
+    let mut ident = go_token::lookup(Arc::new(GoCell::new(Some("not_keyword".to_string()))));
+    println!("{} {}", format!("{}", (*go_token::r#mod::Token::string(&{ let __recv_value = (*keyword.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }).lock().unwrap().as_ref().unwrap())), format!("{}", go_token::r#mod::Token::is_keyword(&{ let __recv_value = (*keyword.lock().unwrap().as_ref().unwrap()).clone(); __recv_value })));
+    println!("{} {}", format!("{}", (*go_token::r#mod::Token::string(&{ let __recv_value = (*ident.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }).lock().unwrap().as_ref().unwrap())), format!("{}", go_token::r#mod::Token::is_keyword(&{ let __recv_value = (*ident.lock().unwrap().as_ref().unwrap()).clone(); __recv_value })));
+    println!("{} {}", format!("{}", go_token::position::Pos::is_valid(&(go_token::position::Pos(Arc::new(GoCell::new(Some(1 as i64))))))), format!("{}", go_token::position::Pos(Arc::new(GoCell::new(Some(go_token::NO_POS as i64)))).is_valid()));
 }

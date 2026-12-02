@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -119,7 +119,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn check(err: Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+pub fn check(err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
     if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         println!("{}", format!("{}", "bad".to_string()));
     }
@@ -134,7 +134,7 @@ fn main() {
     ::strconv::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let (_, mut err) = strconv::atoi(Arc::new(Mutex::new(Some("x".to_string()))));
-    check({ let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(Mutex::new(__err_copy)) });
+    let (_, mut err) = strconv::atoi(Arc::new(GoCell::new(Some("x".to_string()))));
+    check({ let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) });
     println!("{}", format!("{}", "ok".to_string()));
 }

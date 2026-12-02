@@ -80,7 +80,7 @@ func funcValueRustTypeIndex(rustType string) int {
 // wrappedFuncValueRustType reports whether rustType is a cell holding a func
 // value, such as Rc<RefCell<Option<Rc<dyn Fn(..) -> ..>>>>.
 func wrappedFuncValueRustType(rustType string) bool {
-	for _, wrapper := range []string{"Rc<RefCell<Option<", "Arc<Mutex<Option<"} {
+	for _, wrapper := range []string{"Rc<RefCell<Option<", "Arc<GoCell<Option<"} {
 		if strings.HasPrefix(rustType, wrapper) && isFuncValueRustType(strings.TrimPrefix(rustType, wrapper)) {
 			return true
 		}
@@ -98,7 +98,7 @@ func generateGoFuncValue(out *strings.Builder) {
 	}
 	pointer, cell, read, bound := "std::rc::Rc", "std::rc::Rc<std::cell::RefCell<Option<", ".borrow().clone()", ""
 	if NeedsConcurrentWrapper() {
-		pointer, cell, read, bound = "std::sync::Arc", "std::sync::Arc<std::sync::Mutex<Option<", ".lock().unwrap().clone()", " + Send + Sync"
+		pointer, cell, read, bound = "std::sync::Arc", "std::sync::Arc<GoCell<Option<", ".lock().unwrap().clone()", " + Send + Sync"
 	}
 	code := `
 /// The Go func value a func-typed expression holds, or None for a nil func.

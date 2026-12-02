@@ -929,7 +929,7 @@ impl sampleBox {
 
 pub fn classify(b: Rc<RefCell<Option<sampleBox>>>) -> Rc<RefCell<Option<String>>> {
     {
-    let _ts_subject = (*b.borrow().as_ref().unwrap()).current().clone();
+    let _ts_subject = { let __recv = b.clone(); let __recv_ptr: *const sampleBox = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const sampleBox }; let __result = unsafe { &*__recv_ptr }.current(); __result }.clone();
     let _ts_guard = _ts_subject.borrow();
     let _ts_is_nil = _ts_guard.as_ref().map_or(true, |__v| (**__v).is::<GoNilAny>());
     let _ts_val: Option<&dyn Any> = _ts_guard.as_ref().map(|__v| {

@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -17,7 +17,7 @@ macro_rules! print {
         std::io::Write::flush(&mut std::io::stdout()).ok();
     }};
 }
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -39,9 +39,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -64,12 +64,12 @@ where
 // each pointee prints as text gives it, from a copy (#467). The pointers
 // are copied out first, and the slice's lock released, since String can
 // read the slice again.
-fn format_slice_wrapped_text<T, C>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+fn format_slice_wrapped_text<T, C>(slice: &Arc<GoCell<Option<C>>>, text: fn(&T) -> String) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Clone,
 {
-    let __elems: Option<std::vec::Vec<Arc<Mutex<Option<T>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
+    let __elems: Option<std::vec::Vec<Arc<GoCell<Option<T>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().to_vec()) };
     match __elems {
         Some(s) => format_slice_wrapped_text_values(&s, text),
         None => "[]".to_string(),
@@ -77,20 +77,20 @@ where
 }
 
 // A slice of slices of such pointers, [][]*T, row by row.
-fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Arc<Mutex<Option<C>>>, text: fn(&T) -> String) -> String
+fn format_nested_slice_wrapped_text<T, C, Inner>(slice: &Arc<GoCell<Option<C>>>, text: fn(&T) -> String) -> String
 where
     C: AsRef<[Inner]>,
-    Inner: AsRef<[Arc<Mutex<Option<T>>>]>,
+    Inner: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Clone,
 {
-    let __rows: Option<std::vec::Vec<std::vec::Vec<Arc<Mutex<Option<T>>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
+    let __rows: Option<std::vec::Vec<std::vec::Vec<Arc<GoCell<Option<T>>>>>> = { let guard = slice.lock().unwrap(); guard.as_ref().map(|s| s.as_ref().iter().map(|inner| inner.as_ref().to_vec()).collect::<std::vec::Vec<_>>()) };
     match __rows {
         Some(rows) => format!("[{}]", rows.iter().map(|row| format_slice_wrapped_text_values(row, text)).collect::<std::vec::Vec<_>>().join(" ")),
         None => "[]".to_string(),
     }
 }
 
-fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<Mutex<Option<T>>>], text: fn(&T) -> String) -> String {
+fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<GoCell<Option<T>>>], text: fn(&T) -> String) -> String {
     let formatted: Vec<String> = slice.iter().map(|v| {
         let __pointee = (*v.lock().unwrap()).clone();
         match __pointee.as_ref() {
@@ -101,9 +101,9 @@ fn format_slice_wrapped_text_values<T: Clone>(slice: &[Arc<Mutex<Option<T>>>], t
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped_stringer<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped_stringer<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -114,7 +114,7 @@ where
     }
 }
 
-fn format_slice_wrapped_stringer_values<T>(slice: &[Arc<Mutex<Option<T>>>]) -> String
+fn format_slice_wrapped_stringer_values<T>(slice: &[Arc<GoCell<Option<T>>>]) -> String
 where
     T: Display,
 {
@@ -196,7 +196,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -317,7 +317,7 @@ pub trait Drawable: std::fmt::Display + Any {
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
     fn __go_eq_drawable(&self, other: &(dyn Drawable + Send + Sync)) -> bool;
-    fn draw(&self) -> Arc<Mutex<Option<String>>>;
+    fn draw(&self) -> Arc<GoCell<Option<String>>>;
 }
 
 impl Clone for Box<dyn Drawable + Send + Sync> {
@@ -329,12 +329,12 @@ impl Clone for Box<dyn Drawable + Send + Sync> {
 /// Shape types
 #[derive(Debug, Clone)]
 pub struct Circle {
-    pub radius: Arc<Mutex<Option<f64>>>,
+    pub radius: Arc<GoCell<Option<f64>>>,
 }
 
 impl Circle {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.radius.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.radius.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             radius: __go_clone_0_0,
         }
@@ -344,7 +344,7 @@ impl Circle {
 
 impl Default for Circle {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0.0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0.0)));
         Self {
             radius: __go_default_0_0,
         }
@@ -368,14 +368,14 @@ impl PartialEq for Circle {
 
 #[derive(Debug, Clone)]
 pub struct Rectangle {
-    pub width: Arc<Mutex<Option<f64>>>,
-    pub height: Arc<Mutex<Option<f64>>>,
+    pub width: Arc<GoCell<Option<f64>>>,
+    pub height: Arc<GoCell<Option<f64>>>,
 }
 
 impl Rectangle {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.width.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_0_1 = { let __guard = self.height.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.width.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_0_1 = { let __guard = self.height.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             width: __go_clone_0_0,
             height: __go_clone_0_1,
@@ -386,8 +386,8 @@ impl Rectangle {
 
 impl Default for Rectangle {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(0.0)));
-        let __go_default_0_1 = Arc::new(Mutex::new(Some(0.0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0.0)));
+        let __go_default_0_1 = Arc::new(GoCell::new(Some(0.0)));
         Self {
             width: __go_default_0_0,
             height: __go_default_0_1,
@@ -414,14 +414,14 @@ impl PartialEq for Rectangle {
 
 #[derive(Clone)]
 pub struct Canvas {
-    pub name: Arc<Mutex<Option<String>>>,
-    pub shapes: Arc<Mutex<Option<Vec<Arc<Mutex<Option<Box<dyn Drawable + Send + Sync>>>>>>>>,
+    pub name: Arc<GoCell<Option<String>>>,
+    pub shapes: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn Drawable + Send + Sync>>>>>>>>,
 }
 
 impl Canvas {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.shapes.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.shapes.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             name: __go_clone_0_0,
             shapes: __go_clone_1_0,
@@ -432,8 +432,8 @@ impl Canvas {
 
 impl Default for Canvas {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(None));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(None));
         Self {
             name: __go_default_0_0,
             shapes: __go_default_1_0,
@@ -453,20 +453,20 @@ impl std::fmt::Display for Canvas {
 /// Nested struct definitions
 #[derive(Debug, Clone)]
 pub struct Address {
-    pub street: Arc<Mutex<Option<String>>>,
-    pub city: Arc<Mutex<Option<String>>>,
-    pub state: Arc<Mutex<Option<String>>>,
-    pub zip_code: Arc<Mutex<Option<String>>>,
-    pub country: Arc<Mutex<Option<String>>>,
+    pub street: Arc<GoCell<Option<String>>>,
+    pub city: Arc<GoCell<Option<String>>>,
+    pub state: Arc<GoCell<Option<String>>>,
+    pub zip_code: Arc<GoCell<Option<String>>>,
+    pub country: Arc<GoCell<Option<String>>>,
 }
 
 impl Address {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.street.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.city.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_2_0 = { let __guard = self.state.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_3_0 = { let __guard = self.zip_code.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_4_0 = { let __guard = self.country.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.street.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.city.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_2_0 = { let __guard = self.state.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_3_0 = { let __guard = self.zip_code.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_4_0 = { let __guard = self.country.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             street: __go_clone_0_0,
             city: __go_clone_1_0,
@@ -480,11 +480,11 @@ impl Address {
 
 impl Default for Address {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_2_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_3_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_4_0 = Arc::new(Mutex::new(Some(String::new())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_2_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_3_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_4_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             street: __go_default_0_0,
             city: __go_default_1_0,
@@ -509,14 +509,14 @@ impl std::fmt::Display for Address {
 
 #[derive(Debug, Clone)]
 pub struct Contact {
-    pub email: Arc<Mutex<Option<String>>>,
-    pub phone: Arc<Mutex<Option<String>>>,
+    pub email: Arc<GoCell<Option<String>>>,
+    pub phone: Arc<GoCell<Option<String>>>,
 }
 
 impl Contact {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.email.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.phone.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.email.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.phone.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             email: __go_clone_0_0,
             phone: __go_clone_1_0,
@@ -527,8 +527,8 @@ impl Contact {
 
 impl Default for Contact {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(String::new())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             email: __go_default_0_0,
             phone: __go_default_1_0,
@@ -547,18 +547,18 @@ impl std::fmt::Display for Contact {
 
 #[derive(Debug, Clone)]
 pub struct Person {
-    pub name: Arc<Mutex<Option<String>>>,
-    pub age: Arc<Mutex<Option<i64>>>,
-    pub address: Arc<Mutex<Option<Address>>>,
-    pub contact: Arc<Mutex<Option<Contact>>>,
+    pub name: Arc<GoCell<Option<String>>>,
+    pub age: Arc<GoCell<Option<i64>>>,
+    pub address: Arc<GoCell<Option<Address>>>,
+    pub contact: Arc<GoCell<Option<Contact>>>,
 }
 
 impl Person {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.age.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_2_0 = { let __guard = self.address.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
-        let __go_clone_3_0 = { let __guard = self.contact.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.age.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_2_0 = { let __guard = self.address.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_3_0 = { let __guard = self.contact.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
         Self {
             name: __go_clone_0_0,
             age: __go_clone_1_0,
@@ -571,10 +571,10 @@ impl Person {
 
 impl Default for Person {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(0)));
-        let __go_default_2_0 = Arc::new(Mutex::new(Some(Address::default())));
-        let __go_default_3_0 = Arc::new(Mutex::new(Some(Contact::default())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(0)));
+        let __go_default_2_0 = Arc::new(GoCell::new(Some(Address::default())));
+        let __go_default_3_0 = Arc::new(GoCell::new(Some(Contact::default())));
         Self {
             name: __go_default_0_0,
             age: __go_default_1_0,
@@ -597,18 +597,18 @@ impl std::fmt::Display for Person {
 
 #[derive(Debug, Clone)]
 pub struct Department {
-    pub name: Arc<Mutex<Option<String>>>,
-    pub manager: Arc<Mutex<Option<Person>>>,
-    pub employees: Arc<Mutex<Option<Vec<Person>>>>,
-    pub budget: Arc<Mutex<Option<f64>>>,
+    pub name: Arc<GoCell<Option<String>>>,
+    pub manager: Arc<GoCell<Option<Person>>>,
+    pub employees: Arc<GoCell<Option<Vec<Person>>>>,
+    pub budget: Arc<GoCell<Option<f64>>>,
 }
 
 impl Department {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.manager.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
-        let __go_clone_2_0 = { let __guard = self.employees.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_3_0 = { let __guard = self.budget.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.manager.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_2_0 = { let __guard = self.employees.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_3_0 = { let __guard = self.budget.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             name: __go_clone_0_0,
             manager: __go_clone_1_0,
@@ -621,10 +621,10 @@ impl Department {
 
 impl Default for Department {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(Some(Person::default())));
-        let __go_default_2_0 = Arc::new(Mutex::new(None));
-        let __go_default_3_0 = Arc::new(Mutex::new(Some(0.0)));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(Person::default())));
+        let __go_default_2_0 = Arc::new(GoCell::new(None));
+        let __go_default_3_0 = Arc::new(GoCell::new(Some(0.0)));
         Self {
             name: __go_default_0_0,
             manager: __go_default_1_0,
@@ -647,16 +647,16 @@ impl std::fmt::Display for Department {
 
 #[derive(Debug, Clone)]
 pub struct Company {
-    pub name: Arc<Mutex<Option<String>>>,
-    pub departments: Arc<Mutex<Option<Vec<Department>>>>,
-    pub headquarters: Arc<Mutex<Option<Address>>>,
+    pub name: Arc<GoCell<Option<String>>>,
+    pub departments: Arc<GoCell<Option<Vec<Department>>>>,
+    pub headquarters: Arc<GoCell<Option<Address>>>,
 }
 
 impl Company {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.departments.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
-        let __go_clone_2_0 = { let __guard = self.headquarters.lock().unwrap(); Arc::new(Mutex::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.departments.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_2_0 = { let __guard = self.headquarters.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
         Self {
             name: __go_clone_0_0,
             departments: __go_clone_1_0,
@@ -668,9 +668,9 @@ impl Company {
 
 impl Default for Company {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(Mutex::new(None));
-        let __go_default_2_0 = Arc::new(Mutex::new(Some(Address::default())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(None));
+        let __go_default_2_0 = Arc::new(GoCell::new(Some(Address::default())));
         Self {
             name: __go_default_0_0,
             departments: __go_default_1_0,
@@ -690,13 +690,13 @@ impl std::fmt::Display for Company {
 
 
 impl Circle {
-    pub fn draw(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some(format!("Circle(r={:.1})", (*self.radius.lock().unwrap().as_ref().unwrap())))))
+    pub fn draw(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some(format!("Circle(r={:.1})", (*self.radius.lock().unwrap().as_ref().unwrap())))))
     }
 }
 
 impl Drawable for Circle {
-    fn draw(&self) -> Arc<Mutex<Option<String>>> {
+    fn draw(&self) -> Arc<GoCell<Option<String>>> {
         Circle::draw(self)
     }
     fn __go_clone_box_drawable(&self) -> Box<dyn Drawable + Send + Sync> {
@@ -715,7 +715,7 @@ impl Drawable for Circle {
 }
 
 #[derive(Clone)]
-pub struct CirclePtr(pub Arc<Mutex<Option<Circle>>>);
+pub struct CirclePtr(pub Arc<GoCell<Option<Circle>>>);
 
 impl std::fmt::Display for CirclePtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -725,7 +725,7 @@ impl std::fmt::Display for CirclePtr {
 }
 
 impl Drawable for CirclePtr {
-    fn draw(&self) -> Arc<Mutex<Option<String>>> {
+    fn draw(&self) -> Arc<GoCell<Option<String>>> {
         let __recv_ptr: *const Circle = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Circle };
         let __recv = unsafe { &*__recv_ptr };
         Circle::draw(__recv)
@@ -750,13 +750,13 @@ impl Drawable for CirclePtr {
 }
 
 impl Rectangle {
-    pub fn draw(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some(format!("Rectangle({}x{})", format!("{:.1}", (*self.width.lock().unwrap().as_ref().unwrap())), format!("{:.1}", (*self.height.lock().unwrap().as_ref().unwrap()))))))
+    pub fn draw(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some(format!("Rectangle({}x{})", format!("{:.1}", (*self.width.lock().unwrap().as_ref().unwrap())), format!("{:.1}", (*self.height.lock().unwrap().as_ref().unwrap()))))))
     }
 }
 
 impl Drawable for Rectangle {
-    fn draw(&self) -> Arc<Mutex<Option<String>>> {
+    fn draw(&self) -> Arc<GoCell<Option<String>>> {
         Rectangle::draw(self)
     }
     fn __go_clone_box_drawable(&self) -> Box<dyn Drawable + Send + Sync> {
@@ -775,7 +775,7 @@ impl Drawable for Rectangle {
 }
 
 #[derive(Clone)]
-pub struct RectanglePtr(pub Arc<Mutex<Option<Rectangle>>>);
+pub struct RectanglePtr(pub Arc<GoCell<Option<Rectangle>>>);
 
 impl std::fmt::Display for RectanglePtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -785,7 +785,7 @@ impl std::fmt::Display for RectanglePtr {
 }
 
 impl Drawable for RectanglePtr {
-    fn draw(&self) -> Arc<Mutex<Option<String>>> {
+    fn draw(&self) -> Arc<GoCell<Option<String>>> {
         let __recv_ptr: *const Rectangle = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Rectangle };
         let __recv = unsafe { &*__recv_ptr };
         Rectangle::draw(__recv)
@@ -815,24 +815,24 @@ fn main() {
     ::sort::__go_init_all();
 
     println!("{}", format!("{}", "=== Creating nested structures ===".to_string()));
-    let mut hq = Arc::new(Mutex::new(Some(Address { street: Arc::new(Mutex::new(Some("123 Corporate Blvd".to_string()))), city: Arc::new(Mutex::new(Some("Tech City".to_string()))), state: Arc::new(Mutex::new(Some("CA".to_string()))), zip_code: Arc::new(Mutex::new(Some("90210".to_string()))), country: Arc::new(Mutex::new(Some("USA".to_string()))), ..Default::default() })));
-    let mut managerAddr = Arc::new(Mutex::new(Some(Address { street: Arc::new(Mutex::new(Some("456 Manager St".to_string()))), city: Arc::new(Mutex::new(Some("Suburb".to_string()))), state: Arc::new(Mutex::new(Some("CA".to_string()))), zip_code: Arc::new(Mutex::new(Some("90211".to_string()))), country: Arc::new(Mutex::new(Some("USA".to_string()))), ..Default::default() })));
-    let mut emp1Addr = Arc::new(Mutex::new(Some(Address { street: Arc::new(Mutex::new(Some("789 Employee Ave".to_string()))), city: Arc::new(Mutex::new(Some("Hometown".to_string()))), state: Arc::new(Mutex::new(Some("CA".to_string()))), zip_code: Arc::new(Mutex::new(Some("90212".to_string()))), country: Arc::new(Mutex::new(Some("USA".to_string()))), ..Default::default() })));
-    let mut emp2Addr = Arc::new(Mutex::new(Some(Address { street: Arc::new(Mutex::new(Some("321 Worker Way".to_string()))), city: Arc::new(Mutex::new(Some("Village".to_string()))), state: Arc::new(Mutex::new(Some("CA".to_string()))), zip_code: Arc::new(Mutex::new(Some("90213".to_string()))), country: Arc::new(Mutex::new(Some("USA".to_string()))), ..Default::default() })));
-    let mut managerContact = Arc::new(Mutex::new(Some(Contact { email: Arc::new(Mutex::new(Some("manager@company.com".to_string()))), phone: Arc::new(Mutex::new(Some("555-0001".to_string()))), ..Default::default() })));
-    let mut emp1Contact = Arc::new(Mutex::new(Some(Contact { email: Arc::new(Mutex::new(Some("emp1@company.com".to_string()))), phone: Arc::new(Mutex::new(Some("555-0002".to_string()))), ..Default::default() })));
-    let mut emp2Contact = Arc::new(Mutex::new(Some(Contact { email: Arc::new(Mutex::new(Some("emp2@company.com".to_string()))), phone: Arc::new(Mutex::new(Some("555-0003".to_string()))), ..Default::default() })));
-    let mut manager = Arc::new(Mutex::new(Some(Person { name: Arc::new(Mutex::new(Some("Alice Manager".to_string()))), age: Arc::new(Mutex::new(Some(45))), address: Arc::new(Mutex::new(Some({ let __arg_holder = managerAddr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), contact: Arc::new(Mutex::new(Some({ let __arg_holder = managerContact.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() })));
-    let mut employee1 = Arc::new(Mutex::new(Some(Person { name: Arc::new(Mutex::new(Some("Bob Employee".to_string()))), age: Arc::new(Mutex::new(Some(30))), address: Arc::new(Mutex::new(Some({ let __arg_holder = emp1Addr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), contact: Arc::new(Mutex::new(Some({ let __arg_holder = emp1Contact.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() })));
-    let mut employee2 = Arc::new(Mutex::new(Some(Person { name: Arc::new(Mutex::new(Some("Carol Worker".to_string()))), age: Arc::new(Mutex::new(Some(28))), address: Arc::new(Mutex::new(Some({ let __arg_holder = emp2Addr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), contact: Arc::new(Mutex::new(Some({ let __arg_holder = emp2Contact.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() })));
-    let mut engineering = Arc::new(Mutex::new(Some(Department {
-        name: Arc::new(Mutex::new(Some("Engineering".to_string()))),
-        manager: Arc::new(Mutex::new(Some({ let __arg_holder = manager.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))),
-        employees: Arc::new(Mutex::new(Some(vec![({ let __v = (*employee1.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), ({ let __v = (*employee2.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })]))),
-        budget: Arc::new(Mutex::new(Some(1e+06))),
+    let mut hq = Arc::new(GoCell::new(Some(Address { street: Arc::new(GoCell::new(Some("123 Corporate Blvd".to_string()))), city: Arc::new(GoCell::new(Some("Tech City".to_string()))), state: Arc::new(GoCell::new(Some("CA".to_string()))), zip_code: Arc::new(GoCell::new(Some("90210".to_string()))), country: Arc::new(GoCell::new(Some("USA".to_string()))), ..Default::default() })));
+    let mut managerAddr = Arc::new(GoCell::new(Some(Address { street: Arc::new(GoCell::new(Some("456 Manager St".to_string()))), city: Arc::new(GoCell::new(Some("Suburb".to_string()))), state: Arc::new(GoCell::new(Some("CA".to_string()))), zip_code: Arc::new(GoCell::new(Some("90211".to_string()))), country: Arc::new(GoCell::new(Some("USA".to_string()))), ..Default::default() })));
+    let mut emp1Addr = Arc::new(GoCell::new(Some(Address { street: Arc::new(GoCell::new(Some("789 Employee Ave".to_string()))), city: Arc::new(GoCell::new(Some("Hometown".to_string()))), state: Arc::new(GoCell::new(Some("CA".to_string()))), zip_code: Arc::new(GoCell::new(Some("90212".to_string()))), country: Arc::new(GoCell::new(Some("USA".to_string()))), ..Default::default() })));
+    let mut emp2Addr = Arc::new(GoCell::new(Some(Address { street: Arc::new(GoCell::new(Some("321 Worker Way".to_string()))), city: Arc::new(GoCell::new(Some("Village".to_string()))), state: Arc::new(GoCell::new(Some("CA".to_string()))), zip_code: Arc::new(GoCell::new(Some("90213".to_string()))), country: Arc::new(GoCell::new(Some("USA".to_string()))), ..Default::default() })));
+    let mut managerContact = Arc::new(GoCell::new(Some(Contact { email: Arc::new(GoCell::new(Some("manager@company.com".to_string()))), phone: Arc::new(GoCell::new(Some("555-0001".to_string()))), ..Default::default() })));
+    let mut emp1Contact = Arc::new(GoCell::new(Some(Contact { email: Arc::new(GoCell::new(Some("emp1@company.com".to_string()))), phone: Arc::new(GoCell::new(Some("555-0002".to_string()))), ..Default::default() })));
+    let mut emp2Contact = Arc::new(GoCell::new(Some(Contact { email: Arc::new(GoCell::new(Some("emp2@company.com".to_string()))), phone: Arc::new(GoCell::new(Some("555-0003".to_string()))), ..Default::default() })));
+    let mut manager = Arc::new(GoCell::new(Some(Person { name: Arc::new(GoCell::new(Some("Alice Manager".to_string()))), age: Arc::new(GoCell::new(Some(45))), address: Arc::new(GoCell::new(Some({ let __arg_holder = managerAddr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), contact: Arc::new(GoCell::new(Some({ let __arg_holder = managerContact.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() })));
+    let mut employee1 = Arc::new(GoCell::new(Some(Person { name: Arc::new(GoCell::new(Some("Bob Employee".to_string()))), age: Arc::new(GoCell::new(Some(30))), address: Arc::new(GoCell::new(Some({ let __arg_holder = emp1Addr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), contact: Arc::new(GoCell::new(Some({ let __arg_holder = emp1Contact.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() })));
+    let mut employee2 = Arc::new(GoCell::new(Some(Person { name: Arc::new(GoCell::new(Some("Carol Worker".to_string()))), age: Arc::new(GoCell::new(Some(28))), address: Arc::new(GoCell::new(Some({ let __arg_holder = emp2Addr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), contact: Arc::new(GoCell::new(Some({ let __arg_holder = emp2Contact.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() })));
+    let mut engineering = Arc::new(GoCell::new(Some(Department {
+        name: Arc::new(GoCell::new(Some("Engineering".to_string()))),
+        manager: Arc::new(GoCell::new(Some({ let __arg_holder = manager.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))),
+        employees: Arc::new(GoCell::new(Some(vec![({ let __v = (*employee1.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), ({ let __v = (*employee2.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })]))),
+        budget: Arc::new(GoCell::new(Some(1e+06))),
         ..Default::default()
     })));
-    let mut company = Arc::new(Mutex::new(Some(Company { name: Arc::new(Mutex::new(Some("TechCorp Inc".to_string()))), departments: Arc::new(Mutex::new(Some(vec![({ let __v = (*engineering.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })]))), headquarters: Arc::new(Mutex::new(Some({ let __arg_holder = hq.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() })));
+    let mut company = Arc::new(GoCell::new(Some(Company { name: Arc::new(GoCell::new(Some("TechCorp Inc".to_string()))), departments: Arc::new(GoCell::new(Some(vec![({ let __v = (*engineering.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })]))), headquarters: Arc::new(GoCell::new(Some({ let __arg_holder = hq.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ..Default::default() })));
     println!("{}", format!("{}", "\n=== Accessing nested data ===".to_string()));
     print!("Company: {}\n", (*{ let __field = (*company.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone());
     print!("HQ Address: {}, {}, {} {}\n", format!("{}", (*(*(*company.lock().unwrap().as_ref().unwrap()).headquarters.lock().unwrap().as_ref().unwrap()).street.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*(*company.lock().unwrap().as_ref().unwrap()).headquarters.lock().unwrap().as_ref().unwrap()).city.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*(*company.lock().unwrap().as_ref().unwrap()).headquarters.lock().unwrap().as_ref().unwrap()).state.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*(*company.lock().unwrap().as_ref().unwrap()).headquarters.lock().unwrap().as_ref().unwrap()).zip_code.lock().unwrap().as_ref().unwrap()).clone()));
@@ -852,30 +852,30 @@ fn main() {
         println!();
     } }
     println!("{}", format!("{}", "=== Nested maps ===".to_string()));
-    let mut inventory = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<BTreeMap<String, Arc<Mutex<Option<i64>>>>>>>>::from([("electronics".to_string(), Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("laptops".to_string(), Arc::new(Mutex::new(Some(50i64)))), ("phones".to_string(), Arc::new(Mutex::new(Some(100i64)))), ("tablets".to_string(), Arc::new(Mutex::new(Some(25i64))))]))))), ("furniture".to_string(), Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("chairs".to_string(), Arc::new(Mutex::new(Some(200i64)))), ("desks".to_string(), Arc::new(Mutex::new(Some(75i64)))), ("lamps".to_string(), Arc::new(Mutex::new(Some(150i64))))]))))), ("supplies".to_string(), Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("pens".to_string(), Arc::new(Mutex::new(Some(1000i64)))), ("paper".to_string(), Arc::new(Mutex::new(Some(500i64)))), ("folders".to_string(), Arc::new(Mutex::new(Some(300i64))))])))))]))));
+    let mut inventory = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>::from([("electronics".to_string(), Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("laptops".to_string(), Arc::new(GoCell::new(Some(50i64)))), ("phones".to_string(), Arc::new(GoCell::new(Some(100i64)))), ("tablets".to_string(), Arc::new(GoCell::new(Some(25i64))))]))))), ("furniture".to_string(), Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("chairs".to_string(), Arc::new(GoCell::new(Some(200i64)))), ("desks".to_string(), Arc::new(GoCell::new(Some(75i64)))), ("lamps".to_string(), Arc::new(GoCell::new(Some(150i64))))]))))), ("supplies".to_string(), Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("pens".to_string(), Arc::new(GoCell::new(Some(1000i64)))), ("paper".to_string(), Arc::new(GoCell::new(Some(500i64)))), ("folders".to_string(), Arc::new(GoCell::new(Some(300i64))))])))))]))));
     println!("{}", format!("{}", "Inventory:".to_string()));
-    let mut categories: Arc<Mutex<Option<Vec<String>>>> = Arc::new(Mutex::new(None));
+    let mut categories: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     for (category, _) in { let __range_holder = inventory.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = categories.clone(); let __append_value = category.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *categories.lock().unwrap() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = categories.clone(); let __append_value = category.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *categories.lock().unwrap() = __slice_header; };
     }
     sort::strings(categories.clone());
     { let __range_holder = categories.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for category in __range_values.iter() {
         let mut items = { let __map = { let __map_holder = inventory.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(category)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
         print!("  {}:\n", category);
-        let mut itemNames: Arc<Mutex<Option<Vec<String>>>> = Arc::new(Mutex::new(None));
+        let mut itemNames: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
         for (item, _) in { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = itemNames.clone(); let __append_value = item.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *itemNames.lock().unwrap() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = itemNames.clone(); let __append_value = item.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *itemNames.lock().unwrap() = __slice_header; };
     }
         sort::strings(itemNames.clone());
         { let __range_holder = itemNames.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for item in __range_values.iter() {
-        let mut count = Arc::new(Mutex::new(Some({ let __map = { let __map_holder = items.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(item)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) })));
+        let mut count = Arc::new(GoCell::new(Some({ let __map = { let __map_holder = items.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(item)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) })));
         print!("    {}: {}\n", format!("{}", item), format!("{}", { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     } }
     } }
-    let mut laptopCount = Arc::new(Mutex::new(Some({ let __map = { let __map_holder = { let __map = { let __map_holder = inventory.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"electronics".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"laptops".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) })));
+    let mut laptopCount = Arc::new(GoCell::new(Some({ let __map = { let __map_holder = { let __map = { let __map_holder = inventory.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"electronics".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"laptops".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) })));
     print!("Laptop count: {}\n", { let __v = (*laptopCount.lock().unwrap().as_ref().unwrap()).clone(); __v });
     println!("{}", format!("{}", "\n=== Nested slices ===".to_string()));
-    let mut matrix = Arc::new(Mutex::new(Some(vec![vec![1i64, 2i64, 3i64], vec![4i64, 5i64, 6i64], vec![7i64, 8i64, 9i64]])));
+    let mut matrix = Arc::new(GoCell::new(Some(vec![vec![1i64, 2i64, 3i64], vec![4i64, 5i64, 6i64], vec![7i64, 8i64, 9i64]])));
     println!("{}", format!("{}", "Matrix:".to_string()));
     { let __range_holder = matrix.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, row) in __range_values.iter().enumerate() {
         print!("Row {}: ", i);
@@ -887,9 +887,9 @@ fn main() {
     }
         println!();
     } }
-    let mut centerElement = Arc::new(Mutex::new(Some(({ let __seq = { let __seq_holder = matrix.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() })[(1) as usize].clone())));
+    let mut centerElement = Arc::new(GoCell::new(Some(({ let __seq = { let __seq_holder = matrix.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() })[(1) as usize].clone())));
     print!("Center element: {}\n", { let __v = (*centerElement.lock().unwrap().as_ref().unwrap()).clone(); __v });
-    let mut cube = Arc::new(Mutex::new(Some(vec![vec![vec![1i64, 2i64], vec![3i64, 4i64]], vec![vec![5i64, 6i64], vec![7i64, 8i64]]])));
+    let mut cube = Arc::new(GoCell::new(Some(vec![vec![vec![1i64, 2i64], vec![3i64, 4i64]], vec![vec![5i64, 6i64], vec![7i64, 8i64]]])));
     println!("{}", format!("{}", "\n3D Cube:".to_string()));
     { let __range_holder = cube.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, layer) in __range_values.iter().enumerate() {
         print!("Layer {}:\n", i);
@@ -902,22 +902,22 @@ fn main() {
     }
     } }
     println!("{}", format!("{}", "\n=== Complex nested with interfaces ===".to_string()));
-    let mut canvas = Arc::new(Mutex::new(Some(Canvas { name: Arc::new(Mutex::new(Some("My Drawing".to_string()))), shapes: Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(Circle { radius: Arc::new(Mutex::new(Some(5.0))), ..Default::default() }) as Box<dyn Drawable + Send + Sync>))), Arc::new(Mutex::new(Some(Box::new(Rectangle { width: Arc::new(Mutex::new(Some(10.0))), height: Arc::new(Mutex::new(Some(8.0))), ..Default::default() }) as Box<dyn Drawable + Send + Sync>))), Arc::new(Mutex::new(Some(Box::new(Circle { radius: Arc::new(Mutex::new(Some(3.0))), ..Default::default() }) as Box<dyn Drawable + Send + Sync>)))]))), ..Default::default() })));
+    let mut canvas = Arc::new(GoCell::new(Some(Canvas { name: Arc::new(GoCell::new(Some("My Drawing".to_string()))), shapes: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(Circle { radius: Arc::new(GoCell::new(Some(5.0))), ..Default::default() }) as Box<dyn Drawable + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(Rectangle { width: Arc::new(GoCell::new(Some(10.0))), height: Arc::new(GoCell::new(Some(8.0))), ..Default::default() }) as Box<dyn Drawable + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(Circle { radius: Arc::new(GoCell::new(Some(3.0))), ..Default::default() }) as Box<dyn Drawable + Send + Sync>)))]))), ..Default::default() })));
     print!("Canvas: {}\n", (*{ let __field = (*canvas.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone());
     { let __range_holder = (*canvas.lock().unwrap().as_ref().unwrap()).shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, shape) in __range_values.iter().enumerate() {
-        print!("Shape {}: {}\n", format!("{}", { let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }), format!("{}", (*(*shape.lock().unwrap().as_ref().unwrap()).draw().lock().unwrap().as_ref().unwrap())));
+        print!("Shape {}: {}\n", format!("{}", { let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }), format!("{}", (*{ let __recv = (*shape.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.draw(); __result }.lock().unwrap().as_ref().unwrap())));
     } }
     println!("{}", format!("{}", "\n=== Modifying nested structures ===".to_string()));
     { let new_val = "bob.new@company.com".to_string(); *(*{ let __seq = { let __seq_holder = { let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.contact.lock().unwrap().as_ref().unwrap()).email.lock().unwrap() = Some(new_val); };
     print!("Updated employee email: {}\n", (*(*{ let __seq = { let __seq_holder = { let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.contact.lock().unwrap().as_ref().unwrap()).email.lock().unwrap().as_ref().unwrap()).clone());
-    let mut newEmployee = Arc::new(Mutex::new(Some(Person {
-        name: Arc::new(Mutex::new(Some("Dave Newbie".to_string()))),
-        age: Arc::new(Mutex::new(Some(25))),
-        address: Arc::new(Mutex::new(Some(Address { street: Arc::new(Mutex::new(Some("999 New St".to_string()))), city: Arc::new(Mutex::new(Some("Newtown".to_string()))), state: Arc::new(Mutex::new(Some("CA".to_string()))), zip_code: Arc::new(Mutex::new(Some("90214".to_string()))), country: Arc::new(Mutex::new(Some("USA".to_string()))), ..Default::default() }))),
-        contact: Arc::new(Mutex::new(Some(Contact { email: Arc::new(Mutex::new(Some("dave@company.com".to_string()))), phone: Arc::new(Mutex::new(Some("555-0004".to_string()))), ..Default::default() }))),
+    let mut newEmployee = Arc::new(GoCell::new(Some(Person {
+        name: Arc::new(GoCell::new(Some("Dave Newbie".to_string()))),
+        age: Arc::new(GoCell::new(Some(25))),
+        address: Arc::new(GoCell::new(Some(Address { street: Arc::new(GoCell::new(Some("999 New St".to_string()))), city: Arc::new(GoCell::new(Some("Newtown".to_string()))), state: Arc::new(GoCell::new(Some("CA".to_string()))), zip_code: Arc::new(GoCell::new(Some("90214".to_string()))), country: Arc::new(GoCell::new(Some("USA".to_string()))), ..Default::default() }))),
+        contact: Arc::new(GoCell::new(Some(Contact { email: Arc::new(GoCell::new(Some("dave@company.com".to_string()))), phone: Arc::new(GoCell::new(Some("555-0004".to_string()))), ..Default::default() }))),
         ..Default::default()
     })));
-    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = { let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.clone(); let __append_value = ({ let __v = (*newEmployee.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let mut __appended: Vec<Person> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(Mutex::new(Some(__appended))) })); *{ let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.lock().unwrap() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = { let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.clone(); let __append_value = ({ let __v = (*newEmployee.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let mut __appended: Vec<Person> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(GoCell::new(Some(__appended))) })); *{ let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.lock().unwrap() = __slice_header; };
     print!("Added new employee: {}\n", (*{ let __field = (*newEmployee.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone());
     print!("Total employees now: {}\n", ({ let __len = ({ let __len_target = { let __field = { let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }));
 }

@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -176,14 +176,14 @@ fn main() {
     ::math::__go_init_all();
     ::math_bits::__go_init_all();
 
-    println!("{} {} {}", format!("{}", { let __tmp_x = math::inf(Arc::new(Mutex::new(Some(1)))); let __tmp_y = 1e+308; __tmp_x > __tmp_y }), format!("{}", math::is_inf(Arc::new(Mutex::new(Some(math::inf(Arc::new(Mutex::new(Some(-1))))))), Arc::new(Mutex::new(Some(-1))))), format!("{}", math::is_na_n(Arc::new(Mutex::new(Some(math::na_n()))))));
-    println!("{} {} {} {} {}", { let __text = go_float_string((math::floor(Arc::new(Mutex::new(Some(-2.5))))) as f64, false); __text }, { let __text = go_float_string((math::ceil(Arc::new(Mutex::new(Some(2.1))))) as f64, false); __text }, { let __text = go_float_string((math::trunc(Arc::new(Mutex::new(Some(-2.7))))) as f64, false); __text }, { let __text = go_float_string((math::round(Arc::new(Mutex::new(Some(2.5))))) as f64, false); __text }, { let __text = go_float_string((math::abs(Arc::new(Mutex::new(Some(-3.0))))) as f64, false); __text });
-    println!("{} {} {} {} {} {}", { let __text = go_float_string((math::sqrt(Arc::new(Mutex::new(Some(2.0))))) as f64, false); __text }, { let __text = go_float_string((math::pow(Arc::new(Mutex::new(Some(2.0))), Arc::new(Mutex::new(Some(10.0))))) as f64, false); __text }, { let __text = go_float_string((math::exp(Arc::new(Mutex::new(Some(1.0))))) as f64, false); __text }, { let __text = go_float_string((math::log(Arc::new(Mutex::new(Some(math::E))))) as f64, false); __text }, { let __text = go_float_string((math::log2(Arc::new(Mutex::new(Some(8.0))))) as f64, false); __text }, { let __text = go_float_string((math::log10(Arc::new(Mutex::new(Some(1000.0))))) as f64, false); __text });
-    println!("{} {} {} {}", { let __text = go_float_string((math::max(Arc::new(Mutex::new(Some(3.0))), Arc::new(Mutex::new(Some(7.0))))) as f64, false); __text }, { let __text = go_float_string((math::min(Arc::new(Mutex::new(Some(3.0))), Arc::new(Mutex::new(Some(7.0))))) as f64, false); __text }, { let __text = go_float_string((math::hypot(Arc::new(Mutex::new(Some(3.0))), Arc::new(Mutex::new(Some(4.0))))) as f64, false); __text }, { let __text = go_float_string((math::r#mod(Arc::new(Mutex::new(Some(7.0))), Arc::new(Mutex::new(Some(3.0))))) as f64, false); __text });
-    println!("{} {} {}", format!("{}", math::float64bits(Arc::new(Mutex::new(Some(1.5))))), { let __text = go_float_string((math::float64frombits(Arc::new(Mutex::new(Some(0x3ff8000000000000 as u64))))) as f64, false); __text }, format!("{}", math::signbit(Arc::new(Mutex::new(Some(math::copysign(Arc::new(Mutex::new(Some(0.0))), Arc::new(Mutex::new(Some(-1.0))))))))));
-    println!("{} {} {} {} {}", { let __text = go_float_string((math::sin(Arc::new(Mutex::new(Some(0.0))))) as f64, false); __text }, { let __text = go_float_string((math::cos(Arc::new(Mutex::new(Some(0.0))))) as f64, false); __text }, { let __text = go_float_string(({ let __tmp_x = math::atan2(Arc::new(Mutex::new(Some(1.0))), Arc::new(Mutex::new(Some(1.0)))); let __tmp_y = 4.0; __tmp_x * __tmp_y }) as f64, false); __text }, format!("{}", 9223372036854775807i64), format!("{}", true));
-    let (mut frac, mut exp) = math::frexp(Arc::new(Mutex::new(Some(8.0))));
-    println!("{} {} {} {}", { let __text = go_float_string((frac) as f64, false); __text }, format!("{}", exp), { let __text = go_float_string((math::ldexp(Arc::new(Mutex::new(Some(0.5))), Arc::new(Mutex::new(Some(4))))) as f64, false); __text }, { let __text = go_float_string((math::cbrt(Arc::new(Mutex::new(Some(27.0))))) as f64, false); __text });
-    let (mut i, mut f) = math::modf(Arc::new(Mutex::new(Some(3.75))));
+    println!("{} {} {}", format!("{}", { let __tmp_x = math::inf(Arc::new(GoCell::new(Some(1)))); let __tmp_y = 1e+308; __tmp_x > __tmp_y }), format!("{}", math::is_inf(Arc::new(GoCell::new(Some(math::inf(Arc::new(GoCell::new(Some(-1))))))), Arc::new(GoCell::new(Some(-1))))), format!("{}", math::is_na_n(Arc::new(GoCell::new(Some(math::na_n()))))));
+    println!("{} {} {} {} {}", { let __text = go_float_string((math::floor(Arc::new(GoCell::new(Some(-2.5))))) as f64, false); __text }, { let __text = go_float_string((math::ceil(Arc::new(GoCell::new(Some(2.1))))) as f64, false); __text }, { let __text = go_float_string((math::trunc(Arc::new(GoCell::new(Some(-2.7))))) as f64, false); __text }, { let __text = go_float_string((math::round(Arc::new(GoCell::new(Some(2.5))))) as f64, false); __text }, { let __text = go_float_string((math::abs(Arc::new(GoCell::new(Some(-3.0))))) as f64, false); __text });
+    println!("{} {} {} {} {} {}", { let __text = go_float_string((math::sqrt(Arc::new(GoCell::new(Some(2.0))))) as f64, false); __text }, { let __text = go_float_string((math::pow(Arc::new(GoCell::new(Some(2.0))), Arc::new(GoCell::new(Some(10.0))))) as f64, false); __text }, { let __text = go_float_string((math::exp(Arc::new(GoCell::new(Some(1.0))))) as f64, false); __text }, { let __text = go_float_string((math::log(Arc::new(GoCell::new(Some(math::E))))) as f64, false); __text }, { let __text = go_float_string((math::log2(Arc::new(GoCell::new(Some(8.0))))) as f64, false); __text }, { let __text = go_float_string((math::log10(Arc::new(GoCell::new(Some(1000.0))))) as f64, false); __text });
+    println!("{} {} {} {}", { let __text = go_float_string((math::max(Arc::new(GoCell::new(Some(3.0))), Arc::new(GoCell::new(Some(7.0))))) as f64, false); __text }, { let __text = go_float_string((math::min(Arc::new(GoCell::new(Some(3.0))), Arc::new(GoCell::new(Some(7.0))))) as f64, false); __text }, { let __text = go_float_string((math::hypot(Arc::new(GoCell::new(Some(3.0))), Arc::new(GoCell::new(Some(4.0))))) as f64, false); __text }, { let __text = go_float_string((math::r#mod(Arc::new(GoCell::new(Some(7.0))), Arc::new(GoCell::new(Some(3.0))))) as f64, false); __text });
+    println!("{} {} {}", format!("{}", math::float64bits(Arc::new(GoCell::new(Some(1.5))))), { let __text = go_float_string((math::float64frombits(Arc::new(GoCell::new(Some(0x3ff8000000000000 as u64))))) as f64, false); __text }, format!("{}", math::signbit(Arc::new(GoCell::new(Some(math::copysign(Arc::new(GoCell::new(Some(0.0))), Arc::new(GoCell::new(Some(-1.0))))))))));
+    println!("{} {} {} {} {}", { let __text = go_float_string((math::sin(Arc::new(GoCell::new(Some(0.0))))) as f64, false); __text }, { let __text = go_float_string((math::cos(Arc::new(GoCell::new(Some(0.0))))) as f64, false); __text }, { let __text = go_float_string(({ let __tmp_x = math::atan2(Arc::new(GoCell::new(Some(1.0))), Arc::new(GoCell::new(Some(1.0)))); let __tmp_y = 4.0; __tmp_x * __tmp_y }) as f64, false); __text }, format!("{}", 9223372036854775807i64), format!("{}", true));
+    let (mut frac, mut exp) = math::frexp(Arc::new(GoCell::new(Some(8.0))));
+    println!("{} {} {} {}", { let __text = go_float_string((frac) as f64, false); __text }, format!("{}", exp), { let __text = go_float_string((math::ldexp(Arc::new(GoCell::new(Some(0.5))), Arc::new(GoCell::new(Some(4))))) as f64, false); __text }, { let __text = go_float_string((math::cbrt(Arc::new(GoCell::new(Some(27.0))))) as f64, false); __text });
+    let (mut i, mut f) = math::modf(Arc::new(GoCell::new(Some(3.75))));
     println!("{} {}", { let __text = go_float_string((i) as f64, false); __text }, { let __text = go_float_string((f) as f64, false); __text });
 }

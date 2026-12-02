@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::cell::{RefCell};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 #[allow(unused_macros)]
@@ -22,8 +22,8 @@ thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send + Sync>>> = RefCell::new(None);
 }
 
-fn go_recover() -> Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>> {
-    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(Mutex::new(slot.borrow_mut().take())))
+fn go_recover() -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| Arc::new(GoCell::new(slot.borrow_mut().take())))
 }
 
 fn go_store_panic_payload(payload: Box<dyn Any + Send>) {
@@ -159,7 +159,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -249,6 +249,7 @@ impl WaitGroup {
     }
 
     fn wait(&self) {
+        go_cell_check_none_held("a sync.WaitGroup");
         let (lock, cvar) = &*self.count;
         let mut count = lock.lock().unwrap();
         while *count > 0 {
@@ -311,6 +312,7 @@ impl GoMutex {
 
     fn lock(&self) {
         if self.is_nil { panic!("nil *sync.Mutex"); }
+        go_cell_check_none_held("a sync.Mutex");
         let (state, ready) = &*self.inner;
         let mut locked = state.lock().unwrap();
         while *locked {
@@ -383,8 +385,8 @@ fn main() {
     let mut jobs = GoChannel::<i64>::new_buffered(100 as usize);
     let mut results = GoChannel::<i64>::new_buffered(100 as usize);
     let mut wg = WaitGroup::new();
-    let mut numWorkers = Arc::new(Mutex::new(Some(3i64)));
-    let mut w = Arc::new(Mutex::new(Some(1i64)));
+    let mut numWorkers = Arc::new(GoCell::new(Some(3i64)));
+    let mut w = Arc::new(GoCell::new(Some(1i64)));
     while { let __tmp_x = { let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*numWorkers.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x <= __tmp_y } {
         wg.add(1);
         let jobs_thread = jobs.clone(); let results_thread = results.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
@@ -396,7 +398,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
         for job in jobs_thread.clone() {
-        results_thread.send({ let __tmp_x = job; let __tmp_y = 2; __tmp_x * __tmp_y });
+        { let __send_chan = &results_thread; let __send_value = { let __tmp_x = job; let __tmp_y = 2; __tmp_x * __tmp_y }; __send_chan.send(__send_value); }
     };
         while let Some(f) = __defer_stack.pop() {
             f();
@@ -428,10 +430,10 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     });
         { let mut guard = w.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    let mut numJobs = Arc::new(Mutex::new(Some(9i64)));
-    let mut j = Arc::new(Mutex::new(Some(1i64)));
+    let mut numJobs = Arc::new(GoCell::new(Some(9i64)));
+    let mut j = Arc::new(GoCell::new(Some(1i64)));
     while { let __tmp_x = { let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*numJobs.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x <= __tmp_y } {
-        jobs.send((*j.lock().unwrap().as_ref().unwrap()));
+        { let __send_chan = &jobs; let __send_value = (*j.lock().unwrap().as_ref().unwrap()); __send_chan.send(__send_value); }
         { let mut guard = j.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     jobs.close();
@@ -445,7 +447,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         std::process::exit(2);
     }
     });
-    let (mut workerCount, mut workerTotal) = (Arc::new(Mutex::new(Some(0i64))), Arc::new(Mutex::new(Some(0i64))));
+    let (mut workerCount, mut workerTotal) = (Arc::new(GoCell::new(Some(0i64))), Arc::new(GoCell::new(Some(0i64))));
     for result in results.clone() {
         { let mut guard = workerCount.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         { let __rhs = result; let mut guard = workerTotal.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
@@ -456,9 +458,9 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     let mut done = GoChannel::<bool>::new();
     let buffer_thread = buffer.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let mut items = Arc::new(Mutex::new(Some(vec!["apple".to_string(), "banana".to_string(), "cherry".to_string(), "date".to_string(), "elderberry".to_string()])));;
+        let mut items = Arc::new(GoCell::new(Some(vec!["apple".to_string(), "banana".to_string(), "cherry".to_string(), "date".to_string(), "elderberry".to_string()])));;
         { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for item in __range_values.iter() {
-        buffer_thread.send((*item).clone());
+        { let __send_chan = &buffer_thread; let __send_value = (*item).clone(); __send_chan.send(__send_value); }
     } };
         buffer_thread.close();;;
     })) {
@@ -472,7 +474,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         for item in buffer_thread.clone() {
         print!("Consuming: {}\n", item);
     };
-        done_thread.send(true);;;
+        { let __send_chan = &done_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -485,12 +487,12 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     let mut c1 = fan_out(input.clone());
     let mut c2 = fan_out(input.clone());
     let mut c3 = fan_out(input.clone());
-    let mut output = fan_in(Arc::new(Mutex::new(Some(vec![c1, c2, c3]))));
+    let mut output = fan_in(Arc::new(GoCell::new(Some(vec![c1, c2, c3]))));
     let input_thread = input.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let mut i = Arc::new(Mutex::new(Some(1i64)));
+        let mut i = Arc::new(GoCell::new(Some(1i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 6; __tmp_x <= __tmp_y } {
-        input_thread.send((*i.lock().unwrap().as_ref().unwrap()));
+        { let __send_chan = &input_thread; let __send_value = (*i.lock().unwrap().as_ref().unwrap()); __send_chan.send(__send_value); }
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     };
         input_thread.close();;;
@@ -500,7 +502,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         std::process::exit(2);
     }
     });
-    let (mut fanInCount, mut fanInTotal) = (Arc::new(Mutex::new(Some(0i64))), Arc::new(Mutex::new(Some(0i64))));
+    let (mut fanInCount, mut fanInTotal) = (Arc::new(GoCell::new(Some(0i64))), Arc::new(GoCell::new(Some(0i64))));
     for result in output.clone() {
         { let mut guard = fanInCount.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         { let __rhs = result; let mut guard = fanInTotal.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
@@ -516,9 +518,9 @@ let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
 let numbers_defer_captured = numbers_thread.clone(); __defer_stack.push(Box::new(move || {
         numbers_defer_captured.close();
     }));;
-        let mut i = Arc::new(Mutex::new(Some(1i64)));
+        let mut i = Arc::new(GoCell::new(Some(1i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 5; __tmp_x <= __tmp_y } {
-        numbers_thread.send((*i.lock().unwrap().as_ref().unwrap()));
+        { let __send_chan = &numbers_thread; let __send_value = (*i.lock().unwrap().as_ref().unwrap()); __send_chan.send(__send_value); }
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     };
         while let Some(f) = __defer_stack.pop() {
@@ -559,7 +561,7 @@ let squares_defer_captured = squares_thread.clone(); __defer_stack.push(Box::new
         squares_defer_captured.close();
     }));;
         for n in numbers_thread.clone() {
-        squares_thread.send({ let __tmp_x = n; let __tmp_y = n; __tmp_x * __tmp_y });
+        { let __send_chan = &squares_thread; let __send_value = { let __tmp_x = n; let __tmp_y = n; __tmp_x * __tmp_y }; __send_chan.send(__send_value); }
     };
         while let Some(f) = __defer_stack.pop() {
             f();
@@ -599,7 +601,7 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
         final_defer_captured.close();
     }));;
         for s in squares_thread.clone() {
-        final_thread.send({ let __tmp_x = s; let __tmp_y = 10; __tmp_x + __tmp_y });
+        { let __send_chan = &final_thread; let __send_value = { let __tmp_x = s; let __tmp_y = 10; __tmp_x + __tmp_y }; __send_chan.send(__send_value); }
     };
         while let Some(f) = __defer_stack.pop() {
             f();
@@ -633,10 +635,10 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
         print!("Pipeline result: {}\n", result);
     }
     println!("{}", format!("{}", "\n=== Mutex and Shared State ===".to_string()));
-    let mut counter: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(0)));
+    let mut counter: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut mutex = GoMutex::new();
     let mut wg2 = WaitGroup::new();
-    let mut counter_closure_clone = counter.clone(); let mutex_closure_clone = mutex.clone(); let wg2_closure_clone = wg2.clone(); let mut increment = Arc::new(Mutex::new(Some(Arc::new(move || {
+    let mut counter_closure_clone = counter.clone(); let mutex_closure_clone = mutex.clone(); let wg2_closure_clone = wg2.clone(); let mut increment = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut counter_closure_clone = counter_closure_clone.clone();
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();
@@ -644,7 +646,7 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
         let wg2_defer_captured = wg2_closure_clone.clone(); __defer_stack.push(Box::new(move || {
         wg2_defer_captured.done();
     }));
-        let mut i = Arc::new(Mutex::new(Some(0i64)));
+        let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1000; __tmp_x < __tmp_y } {
         mutex_closure_clone.lock();
         { let mut guard = counter_closure_clone.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -673,10 +675,10 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
             }
         }
     }) as Arc<dyn Fn() -> () + Send + Sync>)));
-    let mut i = Arc::new(Mutex::new(Some(1i64)));
+    let mut i = Arc::new(GoCell::new(Some(1i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x <= __tmp_y } {
         wg2.add(1);
-        let increment_thread = Arc::new(Mutex::new((*increment.lock().unwrap()).clone())); std::thread::spawn(move || {
+        let increment_thread = Arc::new(GoCell::new((*increment.lock().unwrap()).clone())); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         {
             let __f: Arc<dyn Fn() -> () + Send + Sync> = increment_thread.lock().unwrap().as_ref().unwrap().clone();
@@ -701,16 +703,16 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
     let mut ready = GoChannel::<bool>::new();
     let mut release = GoChannel::<bool>::new();
     let mut finished = GoChannel::<bool>::new_buffered((barrierWorkers) as usize);
-    let finished_closure_clone = finished.clone(); let ready_closure_clone = ready.clone(); let release_closure_clone = release.clone(); let wg3_closure_clone = wg3.clone(); let mut worker = Arc::new(Mutex::new(Some(Arc::new(move || {
+    let finished_closure_clone = finished.clone(); let ready_closure_clone = ready.clone(); let release_closure_clone = release.clone(); let wg3_closure_clone = wg3.clone(); let mut worker = Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();
         let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let wg3_defer_captured = wg3_closure_clone.clone(); __defer_stack.push(Box::new(move || {
         wg3_defer_captured.done();
     }));
-        ready_closure_clone.send(true);
+        { let __send_chan = &ready_closure_clone; let __send_value = true; __send_chan.send(__send_value); }
         release_closure_clone.recv().unwrap_or_default();
-        finished_closure_clone.send(true);
+        { let __send_chan = &finished_closure_clone; let __send_value = true; __send_chan.send(__send_value); }
         while let Some(f) = __defer_stack.pop() {
             f();
         }
@@ -733,10 +735,10 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
             }
         }
     }) as Arc<dyn Fn() -> () + Send + Sync>)));
-    let mut i = Arc::new(Mutex::new(Some(0i64)));
+    let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x < __tmp_y } {
         wg3.add(1);
-        let worker_thread = Arc::new(Mutex::new((*worker.lock().unwrap()).clone())); std::thread::spawn(move || {
+        let worker_thread = Arc::new(GoCell::new((*worker.lock().unwrap()).clone())); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         {
             let __f: Arc<dyn Fn() -> () + Send + Sync> = worker_thread.lock().unwrap().as_ref().unwrap().clone();
@@ -752,7 +754,7 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
     });
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    let mut i = Arc::new(Mutex::new(Some(0i64)));
+    let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x < __tmp_y } {
         ready.recv().unwrap_or_default();
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -767,7 +769,7 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
     let allowResult_thread = allowResult.clone(); let result_thread = result.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         allowResult_thread.recv().unwrap_or_default();;
-        result_thread.send("Operation completed".to_string());;;
+        { let __send_chan = &result_thread; let __send_value = "Operation completed".to_string(); __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -776,12 +778,12 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
     });
     {
     let __go_select_channel_0 = result.clone();
-    let __go_select_channel_1 = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::MILLISECOND as i64)))))))).clone();
+    let __go_select_channel_1 = time::after(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::MILLISECOND as i64)))))))).clone();
     loop {
         if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
             let __select_ok = __select_recv.is_some();
             let value = match __select_recv { Some(__v) => __v, None => Default::default() };
-            let mut value = Arc::new(Mutex::new(Some(value)));
+            let mut value = Arc::new(GoCell::new(Some(value)));
             print!("Success: {}\n", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v });
             break;
         }
@@ -795,12 +797,12 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
     allowResult.close();
     {
     let __go_select_channel_0 = result.clone();
-    let __go_select_channel_1 = time::after(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some(time::HOUR as i64)))))))).clone();
+    let __go_select_channel_1 = time::after(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some(time::HOUR as i64)))))))).clone();
     loop {
         if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
             let __select_ok = __select_recv.is_some();
             let value = match __select_recv { Some(__v) => __v, None => Default::default() };
-            let mut value = Arc::new(Mutex::new(Some(value)));
+            let mut value = Arc::new(GoCell::new(Some(value)));
             print!("Success: {}\n", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v });
             break;
         }
@@ -825,7 +827,7 @@ let output_defer_captured = output_thread.clone(); __defer_stack.push(Box::new(m
         output_defer_captured.close();
     }));;
         for n in input_thread.clone() {
-        output_thread.send({ let __tmp_x = n; let __tmp_y = n; __tmp_x * __tmp_y });
+        { let __send_chan = &output_thread; let __send_value = { let __tmp_x = n; let __tmp_y = n; __tmp_x * __tmp_y }; __send_chan.send(__send_value); }
     };
         while let Some(f) = __defer_stack.pop() {
             f();
@@ -858,7 +860,7 @@ let output_defer_captured = output_thread.clone(); __defer_stack.push(Box::new(m
     output.clone()
 }
 
-pub fn fan_in(inputs: Arc<Mutex<Option<Vec<GoChannel<i64>>>>>) -> GoChannel<i64> {
+pub fn fan_in(inputs: Arc<GoCell<Option<Vec<GoChannel<i64>>>>>) -> GoChannel<i64> {
     let mut output = GoChannel::<i64>::new();
     let mut wg = WaitGroup::new();
     { let __range_holder = inputs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for input in __range_values.iter() {
@@ -873,7 +875,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
             for n in ch.clone() {
-        output_thread.send(n);
+        { let __send_chan = &output_thread; let __send_value = n; __send_chan.send(__send_value); }
     };
             while let Some(f) = __defer_stack.pop() {
                 f();

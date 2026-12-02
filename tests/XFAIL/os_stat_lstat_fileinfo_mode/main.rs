@@ -924,11 +924,11 @@ fn main() {
     }
 
     println!("{}", format!("{}", (*(*regular.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()).clone() & os::MODE_PERM != fs_FileMode(0 as u32)));
-    println!("{}", format!("{}", fs_FileMode::is_regular(&(*(*regular.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()))));
+    println!("{}", format!("{}", fs_FileMode::is_regular(&{ let __recv_value = (*(*regular.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()).clone(); __recv_value })));
     println!("{}", format!("{}", (*(*directory.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()).clone() & os::MODE_PERM != fs_FileMode(0 as u32)));
-    println!("{}", format!("{}", fs_FileMode::is_dir(&(*(*directory.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()))));
-    println!("{}", format!("{}", (*fs_FileMode::r#type(&(*(*link.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap())).borrow().as_ref().unwrap()).clone() == os::MODE_SYMLINK));
-    println!("{}", format!("{}", fs_FileMode::is_regular(&(*(*followed.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()))));
-    println!("{}", format!("{}", (*fs_FileMode::r#type(&(*(*followed.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap())).borrow().as_ref().unwrap()).clone() == fs_FileMode(0 as u32)));
+    println!("{}", format!("{}", fs_FileMode::is_dir(&{ let __recv_value = (*(*directory.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()).clone(); __recv_value })));
+    println!("{}", format!("{}", (*fs_FileMode::r#type(&{ let __recv_value = (*(*link.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()).clone(); __recv_value }).borrow().as_ref().unwrap()).clone() == os::MODE_SYMLINK));
+    println!("{}", format!("{}", fs_FileMode::is_regular(&{ let __recv_value = (*(*followed.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()).clone(); __recv_value })));
+    println!("{}", format!("{}", (*fs_FileMode::r#type(&{ let __recv_value = (*(*followed.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()).clone(); __recv_value }).borrow().as_ref().unwrap()).clone() == fs_FileMode(0 as u32)));
     println!("{}", format!("{}", (*(*regular.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()).clone() & os::MODE_PERM == (*(*followed.borrow().as_ref().unwrap()).mode().borrow().as_ref().unwrap()).clone() & os::MODE_PERM));
 }

@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -118,12 +118,12 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn clean(name: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
-    strings::to_upper(strings::trim_prefix(strings::to_lower(Arc::new(Mutex::new(Some({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))), Arc::new(Mutex::new(Some("r#".to_string())))))
+pub fn clean(name: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    strings::to_upper(strings::trim_prefix(strings::to_lower(Arc::new(GoCell::new(Some({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))), Arc::new(GoCell::new(Some("r#".to_string())))))
 }
 
-pub fn clean_suffix(name: Arc<Mutex<Option<String>>>) -> Arc<Mutex<Option<String>>> {
-    strings::to_lower(strings::trim_suffix(Arc::new(Mutex::new(Some({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(Mutex::new(Some(".RS".to_string())))))
+pub fn clean_suffix(name: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    strings::to_lower(strings::trim_suffix(Arc::new(GoCell::new(Some({ let __arg_holder = name.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(".RS".to_string())))))
 }
 
 fn main() {
@@ -136,6 +136,6 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    println!("{}", format!("{}", (*clean(Arc::new(Mutex::new(Some("R#Go2Rust".to_string())))).lock().unwrap().as_ref().unwrap())));
-    println!("{}", format!("{}", (*clean_suffix(Arc::new(Mutex::new(Some("Go2Rust.RS".to_string())))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*clean(Arc::new(GoCell::new(Some("R#Go2Rust".to_string())))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*clean_suffix(Arc::new(GoCell::new(Some("Go2Rust.RS".to_string())))).lock().unwrap().as_ref().unwrap())));
 }

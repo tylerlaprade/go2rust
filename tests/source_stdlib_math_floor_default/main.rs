@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -123,7 +123,7 @@ fn main() {
     ::math::__go_init_all();
     ::math_bits::__go_init_all();
 
-    if { let __tmp_x = math::floor(Arc::new(Mutex::new(Some(2.6)))); let __tmp_y = 2.0; __tmp_x != __tmp_y } {
+    if { let __tmp_x = math::floor(Arc::new(GoCell::new(Some(2.6)))); let __tmp_y = 2.0; __tmp_x != __tmp_y } {
         std::panic::panic_any(Box::new("math.Floor mismatch".to_string()) as Box<dyn Any + Send + Sync>);
     }
     {

@@ -765,5 +765,5 @@ fn main() {
     go_install_panic_exit();
     let mut buf: Rc<RefCell<Option<[u8; 128]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 128, _>(|_| 0))));
     let mut sink = Rc::new(RefCell::new(Some(sink {  })));
-    println!("{}", format!("{}", (*sink.borrow().as_ref().unwrap()).count(Rc::new(RefCell::new(Some({ let __array_cell = buf.clone(); GoSlice::from_array_rc_cell(&__array_cell, 0, (0) as usize, 128) }))))));
+    println!("{}", format!("{}", { let __recv = sink.clone(); let __recv_ptr: *const sink = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const sink }; let __result = unsafe { &*__recv_ptr }.count(Rc::new(RefCell::new(Some({ let __array_cell = buf.clone(); GoSlice::from_array_rc_cell(&__array_cell, 0, (0) as usize, 128) })))); __result }));
 }

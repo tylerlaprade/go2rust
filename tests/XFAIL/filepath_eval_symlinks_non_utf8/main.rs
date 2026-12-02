@@ -8,9 +8,9 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -32,9 +32,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -98,7 +98,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -225,10 +225,10 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut link = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfe as u8, ('L' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
-    let mut target = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfa as u8, ('T' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
+    let mut link = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfe as u8, ('L' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
+    let mut target = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfa as u8, ('T' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
     let (mut info, mut lstatErr) = os::lstat({ let __arg_holder = link.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() });
-    let mut isLink = Arc::new(Mutex::new(Some({
+    let mut isLink = Arc::new(GoCell::new(Some({
         let __go_cond_0 = { let __nil_result = (*lstatErr.lock().unwrap()).is_none(); __nil_result };
         if __go_cond_0 {
             let __go_cond_1 = {
@@ -241,8 +241,8 @@ fn main() {
             false
         }
     })));
-    let (mut resolved, mut evalErr) = path_filepath::eval_symlinks(Arc::new(Mutex::new(Some({ let __arg_holder = link.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+    let (mut resolved, mut evalErr) = path_filepath::eval_symlinks(Arc::new(GoCell::new(Some({ let __arg_holder = link.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
     println!("{} {} {}", format!("{}", { let __nil_result = (*lstatErr.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*isLink.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*evalErr.lock().unwrap()).is_none(); __nil_result }));
     println!("{}", format!("{}", { let __tmp_x = ({ let __v = (*resolved.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = ({ let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x == __tmp_y }));
-    println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some(({ let __v = (*resolved.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))))));
+    println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some(({ let __v = (*resolved.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))))));
 }

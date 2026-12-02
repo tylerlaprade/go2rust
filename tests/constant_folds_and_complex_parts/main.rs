@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use num::Complex;
 use std::any::Any;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -17,7 +17,7 @@ macro_rules! print {
         std::io::Write::flush(&mut std::io::stdout()).ok();
     }};
 }
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -39,9 +39,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -105,7 +105,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -241,16 +241,16 @@ fn main() {
     ::math::__go_init_all();
     ::math_bits::__go_init_all();
 
-    println!("{} {} {} {}", format!("{}", (*Arc::new(Mutex::new(Some(9223372036854775807i64))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(4294967295i64))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(BIG as i64))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(Mutex::new(Some(255 as u8))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {} {}", format!("{}", (*Arc::new(GoCell::new(Some(9223372036854775807i64))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(4294967295i64))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(BIG as i64))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(255 as u8))).lock().unwrap().as_ref().unwrap())));
     println!("{} {} {} {} {}", format!("{}", false), format!("{}", true), format!("{}", (-1i32)), format!("{}", (-1i64)), format!("{}", (8u16)));
-    let mut x = Arc::new(Mutex::new(Some(4294967296i64)));
+    let mut x = Arc::new(GoCell::new(Some(4294967296i64)));
     println!("{} {}", format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 4294967296; __tmp_x == __tmp_y }));
-    let mut c = Arc::new(Mutex::new(Some(num::Complex::new(1.5 as f64, -(2) as f64))));
+    let mut c = Arc::new(GoCell::new(Some(num::Complex::new(1.5 as f64, -(2) as f64))));
     println!("{} {}", { let __text = go_float_string(({ let __part = (*c.lock().unwrap().as_ref().unwrap()).re; __part }) as f64, false); __text }, { let __text = go_float_string(({ let __part = (*c.lock().unwrap().as_ref().unwrap()).im; __part }) as f64, false); __text });
     print!("{} {} {}\n", format!("{}", { let __part = (*c.lock().unwrap().as_ref().unwrap()).re; __part }), format!("{:.2}", { let __part = (*c.lock().unwrap().as_ref().unwrap()).im; __part }), format!("{}", { let _ = { let __part = (*c.lock().unwrap().as_ref().unwrap()).re; __part }; "float64" }));
-    let mut sum = Arc::new(Mutex::new(Some({ let __tmp_x = { let __part = (*c.lock().unwrap().as_ref().unwrap()).re; __part }; let __tmp_y = { let __part = (*c.lock().unwrap().as_ref().unwrap()).im; __part }; __tmp_x + __tmp_y })));
-    let mut parts = Arc::new(Mutex::new(Some(vec![{ let __part = (*c.lock().unwrap().as_ref().unwrap()).re; __part }, { let __part = (*c.lock().unwrap().as_ref().unwrap()).im; __part }])));
-    println!("{} {} {}", { let __text = go_float_string(({ let __v = (*sum.lock().unwrap().as_ref().unwrap()).clone(); __v }) as f64, false); __text }, format!("{}", format_slice(&parts)), { let __text = go_float_string((math::abs(Arc::new(Mutex::new(Some({ let __part = (*c.lock().unwrap().as_ref().unwrap()).im; __part }))))) as f64, false); __text });
-    let mut c64: Arc<Mutex<Option<num::Complex<f32>>>> = Arc::new(Mutex::new(Some(num::Complex::new(3 as f32, 4 as f32))));
-    println!("{} {} {}", { let __text = go_float_string(({ let __part = (*c64.lock().unwrap().as_ref().unwrap()).re; __part }) as f64, true); __text }, { let __text = go_float_string(({ let __part = (*c64.lock().unwrap().as_ref().unwrap()).im; __part }) as f64, true); __text }, { let __text = go_float_string((math::hypot(Arc::new(Mutex::new(Some({ let __arg_value = { let __part = (*c64.lock().unwrap().as_ref().unwrap()).re; __part } as f64; __arg_value }))), Arc::new(Mutex::new(Some({ let __arg_value = { let __part = (*c64.lock().unwrap().as_ref().unwrap()).im; __part } as f64; __arg_value }))))) as f64, false); __text });
+    let mut sum = Arc::new(GoCell::new(Some({ let __tmp_x = { let __part = (*c.lock().unwrap().as_ref().unwrap()).re; __part }; let __tmp_y = { let __part = (*c.lock().unwrap().as_ref().unwrap()).im; __part }; __tmp_x + __tmp_y })));
+    let mut parts = Arc::new(GoCell::new(Some(vec![{ let __part = (*c.lock().unwrap().as_ref().unwrap()).re; __part }, { let __part = (*c.lock().unwrap().as_ref().unwrap()).im; __part }])));
+    println!("{} {} {}", { let __text = go_float_string(({ let __v = (*sum.lock().unwrap().as_ref().unwrap()).clone(); __v }) as f64, false); __text }, format!("{}", format_slice(&parts)), { let __text = go_float_string((math::abs(Arc::new(GoCell::new(Some({ let __part = (*c.lock().unwrap().as_ref().unwrap()).im; __part }))))) as f64, false); __text });
+    let mut c64: Arc<GoCell<Option<num::Complex<f32>>>> = Arc::new(GoCell::new(Some(num::Complex::new(3 as f32, 4 as f32))));
+    println!("{} {} {}", { let __text = go_float_string(({ let __part = (*c64.lock().unwrap().as_ref().unwrap()).re; __part }) as f64, true); __text }, { let __text = go_float_string(({ let __part = (*c64.lock().unwrap().as_ref().unwrap()).im; __part }) as f64, true); __text }, { let __text = go_float_string((math::hypot(Arc::new(GoCell::new(Some({ let __arg_value = { let __part = (*c64.lock().unwrap().as_ref().unwrap()).re; __part } as f64; __arg_value }))), Arc::new(GoCell::new(Some({ let __arg_value = { let __part = (*c64.lock().unwrap().as_ref().unwrap()).im; __part } as f64; __arg_value }))))) as f64, false); __text });
 }

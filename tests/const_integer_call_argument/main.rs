@@ -778,5 +778,5 @@ pub fn take_uint64(x: Rc<RefCell<Option<u64>>>) -> u64 {
 fn main() {
     go_install_panic_exit();
     let mut w: Rc<RefCell<Option<writer>>> = Rc::new(RefCell::new(Some(Default::default())));
-    println!("{} {} {}", format!("{}", take_int64(Rc::new(RefCell::new(Some(DELTA_NEW_FILE as i64))))), format!("{}", (*w.borrow().as_ref().unwrap()).int64(Rc::new(RefCell::new(Some(DELTA_NEW_FILE as i64))))), format!("{}", take_uint64(Rc::new(RefCell::new(Some(BUNDLE_VERSION as u64))))));
+    println!("{} {} {}", format!("{}", take_int64(Rc::new(RefCell::new(Some(DELTA_NEW_FILE as i64))))), format!("{}", { let __recv = w.clone(); let __recv_ptr: *const writer = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const writer }; let __result = unsafe { &*__recv_ptr }.int64(Rc::new(RefCell::new(Some(DELTA_NEW_FILE as i64)))); __result }), format!("{}", take_uint64(Rc::new(RefCell::new(Some(BUNDLE_VERSION as u64))))));
 }

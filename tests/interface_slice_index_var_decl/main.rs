@@ -849,5 +849,5 @@ fn main() {
 
         // short var decl from indexed wrapped interface slice element.
     let mut lastSpec = { let __iface_value = (*specs.borrow().as_ref().unwrap())[((({ let __len = (*specs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64)) as usize].clone().borrow().clone(); Rc::new(RefCell::new(__iface_value)) };
-    println!("{}", format!("{}", (*(*lastSpec.borrow().as_ref().unwrap()).name().borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*{ let __recv = (*lastSpec.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())));
 }

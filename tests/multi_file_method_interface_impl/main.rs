@@ -18,7 +18,7 @@ use std::rc::{Rc};
 pub fn run(s: Rc<RefCell<Option<Box<dyn Stepper>>>>) -> i64 {
     { let __recv = s.clone(); let __recv_ptr: *mut Box<dyn Stepper> = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Box<dyn Stepper> }; let __result = unsafe { &mut *__recv_ptr }.step(); __result };
     { let __recv = s.clone(); let __recv_ptr: *mut Box<dyn Stepper> = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Box<dyn Stepper> }; let __result = unsafe { &mut *__recv_ptr }.step(); __result };
-    (*s.borrow().as_ref().unwrap()).value()
+    { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.value(); __result }
 }
 
 fn main() {

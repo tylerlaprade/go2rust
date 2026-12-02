@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -144,8 +144,8 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let (mut pkg, mut err) = (*go_build::Default.lock().unwrap().as_ref().unwrap()).import(Arc::new(Mutex::new(Some("fmt".to_string()))), Arc::new(Mutex::new(Some("".to_string()))), Arc::new(Mutex::new(Some(go_build::r#mod::ImportMode(Arc::new(Mutex::new(Some(go_build::FIND_ONLY as u64))))))));
+    let (mut pkg, mut err) = (*go_build::Default.lock().unwrap().as_ref().unwrap()).import(Arc::new(GoCell::new(Some("fmt".to_string()))), Arc::new(GoCell::new(Some("".to_string()))), Arc::new(GoCell::new(Some(go_build::r#mod::ImportMode(Arc::new(GoCell::new(Some(go_build::FIND_ONLY as u64))))))));
     println!("{} {} {} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*{ let __field = (*pkg.lock().unwrap().as_ref().unwrap()).goroot.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*pkg.lock().unwrap().as_ref().unwrap()).import_path.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __tmp_x = { let __selector_holder = (*pkg.lock().unwrap().as_ref().unwrap()).dir.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; let __tmp_y = "".to_string(); __tmp_x != __tmp_y }));
     println!("{}", format!("{}", { let __tmp_x = { let __selector_holder = (*go_build::Default.lock().unwrap().as_ref().unwrap()).g_o_r_o_o_t.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; let __tmp_y = "".to_string(); __tmp_x != __tmp_y }));
-    println!("{} {}", format!("{}", go_build::is_local_import(Arc::new(Mutex::new(Some("./pkg".to_string()))))), format!("{}", go_build::is_local_import(Arc::new(Mutex::new(Some("fmt".to_string()))))));
+    println!("{} {}", format!("{}", go_build::is_local_import(Arc::new(GoCell::new(Some("./pkg".to_string()))))), format!("{}", go_build::is_local_import(Arc::new(GoCell::new(Some("fmt".to_string()))))));
 }

@@ -1022,8 +1022,8 @@ fn main() {
     go_install_panic_exit();
     let mut d: Rc<RefCell<Option<Box<dyn Debug__>>>> = Rc::new(RefCell::new(Some(Box::new(v {  }) as Box<dyn Debug__>)));
     let mut e: Rc<RefCell<Option<Box<dyn Debug_>>>> = { let __inner: Option<Box<dyn Debug_>> = (*d.borrow()).clone().map(|__v| -> Box<dyn Debug_> { __v }); Rc::new(RefCell::new(__inner)) };
-    println!("{} {} {}", format!("{}", (*(*d.borrow().as_ref().unwrap()).a().borrow().as_ref().unwrap())), format!("{}", (*(*d.borrow().as_ref().unwrap()).b().borrow().as_ref().unwrap())), format!("{}", (*(*e.borrow().as_ref().unwrap()).a().borrow().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", (*{ let __recv = (*d.borrow().as_ref().unwrap()).clone(); let __result = __recv.a(); __result }.borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*d.borrow().as_ref().unwrap()).clone(); let __result = __recv.b(); __result }.borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*e.borrow().as_ref().unwrap()).clone(); let __result = __recv.a(); __result }.borrow().as_ref().unwrap())));
     let mut s: Rc<RefCell<Option<Box<dyn Display__>>>> = Rc::new(RefCell::new(Some(Box::new(v {  }) as Box<dyn Display__>)));
     let mut s2: Rc<RefCell<Option<Box<dyn Display_>>>> = Rc::new(RefCell::new(Some(Box::new(v {  }) as Box<dyn Display_>)));
-    println!("{} {}", format!("{}", (*(*s.borrow().as_ref().unwrap()).show().borrow().as_ref().unwrap())), format!("{}", (*(*s2.borrow().as_ref().unwrap()).show2().borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*{ let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.show(); __result }.borrow().as_ref().unwrap())), format!("{}", (*{ let __recv = (*s2.borrow().as_ref().unwrap()).clone(); let __result = __recv.show2(); __result }.borrow().as_ref().unwrap())));
 }

@@ -871,5 +871,5 @@ fn main() {
     print!("c.Z = {}\n", (*(*c.borrow().as_ref().unwrap()).z.borrow().as_ref().unwrap()));
 
         // Method accessing promoted field
-    (*c.borrow().as_ref().unwrap()).show_x();
+    { let __recv = c.clone(); let __recv_ptr: *const C = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const C }; let __result = unsafe { &*__recv_ptr }.show_x(); __result };
 }

@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -142,7 +142,7 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let mut fset = go_token::new_file_set();
-    let (mut file, mut err) = go_parser::parse_file(fset.clone(), Arc::new(Mutex::new(Some("input.go".to_string()))), Arc::new(Mutex::new(Some(Box::new("package main\n\nimport (\n\t\"fmt\"\n\talias \"strings\"\n\t_ \"os\"\n)\n".to_string()) as Box<dyn Any + Send + Sync>))), Arc::new(Mutex::new(Some(go_parser::interface::Mode(Arc::new(Mutex::new(Some(go_parser::IMPORTS_ONLY as u64))))))));
+    let (mut file, mut err) = go_parser::parse_file(fset.clone(), Arc::new(GoCell::new(Some("input.go".to_string()))), Arc::new(GoCell::new(Some(Box::new("package main\n\nimport (\n\t\"fmt\"\n\talias \"strings\"\n\t_ \"os\"\n)\n".to_string()) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(Some(go_parser::interface::Mode(Arc::new(GoCell::new(Some(go_parser::IMPORTS_ONLY as u64))))))));
     println!("{} {} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*(*{ let __base = (*file.lock().unwrap().as_ref().unwrap()).name.clone(); __base }.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", ({ let __len = ({ let __len_target = { let __field = (*file.lock().unwrap().as_ref().unwrap()).imports.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })));
     println!("{}", format!("{}", (*(*{ let __base = (*{ let __seq = { let __seq_holder = (*file.lock().unwrap().as_ref().unwrap()).imports.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().as_ref().unwrap()).path.clone(); __base }.lock().unwrap().as_ref().unwrap()).value.lock().unwrap().as_ref().unwrap()).clone()));
     println!("{} {}", format!("{}", (*(*{ let __base = (*{ let __seq = { let __seq_holder = (*file.lock().unwrap().as_ref().unwrap()).imports.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.lock().unwrap().as_ref().unwrap()).name.clone(); __base }.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*{ let __base = (*{ let __seq = { let __seq_holder = (*file.lock().unwrap().as_ref().unwrap()).imports.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.lock().unwrap().as_ref().unwrap()).path.clone(); __base }.lock().unwrap().as_ref().unwrap()).value.lock().unwrap().as_ref().unwrap()).clone()));

@@ -1533,7 +1533,7 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 
 	// Write lib.rs
 	libRsPath := filepath.Join(outputDir, "lib.rs")
-	if err := os.WriteFile(libRsPath, []byte(libRs.String()), 0644); err != nil {
+	if err := os.WriteFile(libRsPath, []byte(cellSpellingForMode(libRs.String())), 0644); err != nil {
 		return fmt.Errorf("failed to write lib.rs: %v", err)
 	}
 
@@ -1548,7 +1548,7 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 		}
 		rustCode := prefixExternalPackageModuleImports(module.rustCode, module.name, modules, helpers, siblingImports, siblingItemImports != nil)
 		rustCode = compactHomogeneousVecLiterals(rustCode, goSliceModeEnabled())
-		if err := os.WriteFile(module.path, []byte(rustCode), 0644); err != nil {
+		if err := os.WriteFile(module.path, []byte(cellSpellingForMode(rustCode)), 0644); err != nil {
 			return fmt.Errorf("failed to write module %s: %v", module.name, err)
 		}
 	}
@@ -1556,7 +1556,7 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 	if helpersNeeded {
 		helperPath := filepath.Join(outputDir, packageHelperIncludeFile)
 		helperCode := pkgState.Helpers.GenerateHelperModuleOmittingSharedStdlibHelpers()
-		if err := os.WriteFile(helperPath, []byte(helperCode), 0644); err != nil {
+		if err := os.WriteFile(helperPath, []byte(cellSpellingForMode(helperCode)), 0644); err != nil {
 			return fmt.Errorf("failed to write package helper module: %v", err)
 		}
 	}

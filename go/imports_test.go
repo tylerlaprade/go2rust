@@ -136,8 +136,9 @@ func TestGoPtrKeyHelperModuleImportsWrapperTypes(t *testing.T) {
 	cd.hasChannels = true
 	SetConcurrencyDetector(cd)
 	helper = (&HelperTracker{needsGoPtrKey: true}).GenerateHelperModule()
-	if !strings.Contains(helper, "use std::sync::{Arc, Mutex};") {
-		t.Fatalf("concurrent GoLocalPtrKey helper should import Arc and Mutex:\n%s", helper)
+	// The cells are GoCells, which the helper module defines.
+	if !strings.Contains(helper, "use std::sync::{Arc};") || !strings.Contains(helper, "pub struct GoCell<T>") {
+		t.Fatalf("concurrent GoLocalPtrKey helper should import Arc and define GoCell:\n%s", helper)
 	}
 }
 
@@ -203,6 +204,9 @@ func TestGoPtrHelperCloneDoesNotRequireCloneablePointee(t *testing.T) {
 }
 
 func TestWrapperMutexImportAliasesWhenLocalTypeUsesMutex(t *testing.T) {
+	// The std Mutex cells of GO2RUST_GOCELL=0: a GoCell has no name to
+	// collide with (TestProgramMutexTypeLeavesGoCellCells).
+	t.Setenv("GO2RUST_GOCELL", "0")
 	rust := transpileTypedConcurrentRegression(t, `package main
 
 type Mutex struct {
@@ -220,7 +224,7 @@ func forceConcurrent() {
 	if !strings.Contains(rust, "pub struct Mutex") {
 		t.Fatalf("local Mutex type should keep its Rust type name:\n%s", rust)
 	}
-	if strings.Contains(rust, "Arc<Mutex<Option<") || strings.Contains(rust, "Arc::new(Mutex::new") {
+	if strings.Contains(rust, "Arc<GoCell<Option<") || strings.Contains(rust, "Arc::new(GoCell::new") {
 		t.Fatalf("wrapper output should use the aliased StdMutex name:\n%s", rust)
 	}
 	if !strings.Contains(rust, "state: Arc<StdMutex<Option<i64>>>") {
@@ -233,6 +237,9 @@ func forceConcurrent() {
 }
 
 func TestAtomicLoadPointerUsesAliasedWrapperMutexWhenLocalTypeUsesMutex(t *testing.T) {
+	// The std Mutex cells of GO2RUST_GOCELL=0: a GoCell has no name to
+	// collide with (TestProgramMutexTypeLeavesGoCellCells).
+	t.Setenv("GO2RUST_GOCELL", "0")
 	rust := transpileTypedConcurrentRegression(t, `package main
 
 import (
@@ -258,7 +265,7 @@ func forceConcurrent() {
 	if !strings.Contains(rust, "use std::sync::{Arc, Mutex as StdMutex};") {
 		t.Fatalf("wrapper mutex import should be aliased around local Mutex type:\n%s", rust)
 	}
-	if strings.Contains(rust, "Arc::new(Mutex::new((*__guard).clone()))") {
+	if strings.Contains(rust, "Arc::new(GoCell::new((*__guard).clone()))") {
 		t.Fatalf("atomic.LoadPointer should use the aliased StdMutex wrapper constructor:\n%s", rust)
 	}
 	if !strings.Contains(rust, "Arc::new(StdMutex::new((*__guard).clone()))") {
@@ -267,6 +274,9 @@ func forceConcurrent() {
 }
 
 func TestWrapperMutexImportAliasesWhenSiblingModuleExportsMutex(t *testing.T) {
+	// The std Mutex cells of GO2RUST_GOCELL=0: a GoCell has no name to
+	// collide with (TestProgramMutexTypeLeavesGoCellCells).
+	t.Setenv("GO2RUST_GOCELL", "0")
 	fset := token.NewFileSet()
 	mutexFile, err := parser.ParseFile(fset, "mutex.go", `package internal_sync
 
@@ -320,10 +330,35 @@ func forceConcurrent() {
 	if !strings.Contains(rust, "use std::sync::{Arc, Mutex as StdMutex};") {
 		t.Fatalf("wrapper mutex import should be aliased around sibling Mutex type:\n%s", rust)
 	}
-	if strings.Contains(rust, "Arc<Mutex<Option<Mutex>>") || strings.Contains(rust, "Arc::new(Mutex::new") {
+	if strings.Contains(rust, "Arc<GoCell<Option<Mutex>>") || strings.Contains(rust, "Arc::new(GoCell::new") {
 		t.Fatalf("wrapper output should use StdMutex when sibling module exports Mutex:\n%s", rust)
 	}
 	if !strings.Contains(rust, "pub mu: Arc<StdMutex<Option<Mutex>>>") {
 		t.Fatalf("same-package Mutex field should keep inner Mutex and use StdMutex wrapper:\n%s", rust)
+	}
+}
+
+// A program's own Mutex type and the GoCell its variables are held in don't
+// collide: the cells name no std Mutex.
+func TestProgramMutexTypeLeavesGoCellCells(t *testing.T) {
+	rust := transpileTypedConcurrentRegression(t, `package main
+
+type Mutex struct {
+	state int
+}
+
+func forceConcurrent() {
+	go func() {}()
+}
+`)
+
+	if strings.Contains(rust, "use std::sync::{Arc, Mutex") {
+		t.Fatalf("no std Mutex should be imported:\n%s", rust)
+	}
+	if !strings.Contains(rust, "pub struct Mutex") {
+		t.Fatalf("local Mutex type should keep its Rust type name:\n%s", rust)
+	}
+	if !strings.Contains(rust, "state: Arc<GoCell<Option<i64>>>") {
+		t.Fatalf("struct field should be held in a GoCell:\n%s", rust)
 	}
 }

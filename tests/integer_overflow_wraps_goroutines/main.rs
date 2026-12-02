@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -119,11 +119,11 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn fnv32(s: Arc<Mutex<Option<String>>>) -> u32 {
-    let mut h = Arc::new(Mutex::new(Some(2166136261 as u32)));
-    let mut i = Arc::new(Mutex::new(Some(0i64)));
+pub fn fnv32(s: Arc<GoCell<Option<String>>>) -> u32 {
+    let mut h = Arc::new(GoCell::new(Some(2166136261 as u32)));
+    let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*s.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); __tmp_x < __tmp_y } {
-        { let __rhs = (*Arc::new(Mutex::new(Some({ let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize] } as u32))).lock().unwrap().as_ref().unwrap()); let mut guard = h.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() ^ __rhs); };
+        { let __rhs = (*Arc::new(GoCell::new(Some({ let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize] } as u32))).lock().unwrap().as_ref().unwrap()); let mut guard = h.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() ^ __rhs); };
         { let __rhs = 16777619 as u32; let mut guard = h.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
@@ -138,7 +138,7 @@ fn main() {
     let mut started = GoChannel::<bool>::new();
     let started_thread = started.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        started_thread.send(true);;;
+        { let __send_chan = &started_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -146,17 +146,17 @@ fn main() {
     }
     });
     started.recv().unwrap_or_default();
-    let mut x: Arc<Mutex<Option<i32>>> = Arc::new(Mutex::new(Some(math::MAX_INT32 as i32)));
+    let mut x: Arc<GoCell<Option<i32>>> = Arc::new(GoCell::new(Some(math::MAX_INT32 as i32)));
     { let mut guard = x.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-    let mut y: Arc<Mutex<Option<i8>>> = Arc::new(Mutex::new(Some(-128 as i8)));
+    let mut y: Arc<GoCell<Option<i8>>> = Arc::new(GoCell::new(Some(-128 as i8)));
     { let mut guard = y.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() - 1); }
-    let mut u: Arc<Mutex<Option<u8>>> = Arc::new(Mutex::new(Some(250)));
+    let mut u: Arc<GoCell<Option<u8>>> = Arc::new(GoCell::new(Some(250)));
     { let __rhs = 10 as u8; let mut guard = u.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    let mut z: Arc<Mutex<Option<i64>>> = Arc::new(Mutex::new(Some(math::MAX_INT64 as i64)));
+    let mut z: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(math::MAX_INT64 as i64)));
     { let __rhs = 2 as i64; let mut guard = z.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
     println!("{} {} {} {}", format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*y.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*u.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*z.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    println!("{} {}", format!("{}", fnv32(Arc::new(Mutex::new(Some("hello".to_string()))))), format!("{}", fnv32(Arc::new(Mutex::new(Some("go2rust".to_string()))))));
-    let mut w: Arc<Mutex<Option<u16>>> = Arc::new(Mutex::new(Some(0)));
+    println!("{} {}", format!("{}", fnv32(Arc::new(GoCell::new(Some("hello".to_string()))))), format!("{}", fnv32(Arc::new(GoCell::new(Some("go2rust".to_string()))))));
+    let mut w: Arc<GoCell<Option<u16>>> = Arc::new(GoCell::new(Some(0)));
     { let __rhs = 1 as u16; let mut guard = w.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() - __rhs); };
     println!("{}", format!("{}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }

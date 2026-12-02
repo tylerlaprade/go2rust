@@ -37,7 +37,7 @@ func main() {
 	if strings.Contains(rust, `ch.send("old".to_string())`) {
 		t.Errorf("a string sent on chan any should be boxed:\n%s", rust)
 	}
-	if strings.Contains(rust, "Some(Rc::new(RefCell::new(ch.recv()") || strings.Contains(rust, "Some(Arc::new(Mutex::new(ch.recv()") {
+	if strings.Contains(rust, "Some(Rc::new(RefCell::new(ch.recv()") || strings.Contains(rust, "Some(Arc::new(GoCell::new(ch.recv()") {
 		t.Errorf("a received handle stored in a map should not be wrapped twice:\n%s", rust)
 	}
 }

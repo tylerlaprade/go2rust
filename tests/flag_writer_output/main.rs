@@ -8,7 +8,7 @@ use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -64,7 +64,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -129,12 +129,12 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 #[derive(Debug, Clone)]
 pub struct sink {
-    pub text: Arc<Mutex<Option<String>>>,
+    pub text: Arc<GoCell<Option<String>>>,
 }
 
 impl sink {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.text.lock().unwrap(); Arc::new(Mutex::new((*__guard).clone())) };
+        let __go_clone_0_0 = { let __guard = self.text.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             text: __go_clone_0_0,
         }
@@ -144,7 +144,7 @@ impl sink {
 
 impl Default for sink {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(Mutex::new(Some(String::new())));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             text: __go_default_0_0,
         }
@@ -160,17 +160,17 @@ impl std::fmt::Display for sink {
 
 
 impl sink {
-    pub fn write(&mut self, p: Arc<Mutex<Option<Vec<u8>>>>) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
-        { let __target = self.text.clone(); let __rhs = ({ let __s = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((p.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    pub fn write(&mut self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
+        { let __target = self.text.clone(); let __rhs = ({ let __s = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((p.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         (
             ({ let __len = (*p.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64,
-            Arc::new(Mutex::new(None))
+            Arc::new(GoCell::new(None))
         )
     }
 }
 
 #[derive(Clone)]
-pub struct sinkPtr(pub Arc<Mutex<Option<sink>>>);
+pub struct sinkPtr(pub Arc<GoCell<Option<sink>>>);
 
 impl std::fmt::Display for sinkPtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -180,7 +180,7 @@ impl std::fmt::Display for sinkPtr {
 }
 
 impl io::r#mod::Writer for sinkPtr {
-    fn write(&mut self, p: Arc<Mutex<Option<Vec<u8>>>>) -> (i64, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    fn write(&mut self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let __recv_ptr: *mut sink = { let mut __recv_guard = self.0.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sink };
         let __recv = unsafe { &mut *__recv_ptr };
         sink::write(__recv, p)
@@ -221,12 +221,12 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut set = flag::new_flag_set(Arc::new(Mutex::new(Some("probe".to_string()))), Arc::new(Mutex::new(Some(flag::r#mod::ErrorHandling(Arc::new(Mutex::new(Some(flag::CONTINUE_ON_ERROR as i64))))))));
-    let mut out = Arc::new(Mutex::new(Some(sink { text: Arc::new(Mutex::new(Some(String::new()))) })));
-    { let __recv = set.clone(); let __recv_ptr: *mut flag::r#mod::FlagSet = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut flag::r#mod::FlagSet }; let __result = unsafe { &mut *__recv_ptr }.set_output(Arc::new(Mutex::new(Some(Box::new(sinkPtr(out.clone())) as Box<dyn io::r#mod::Writer + Send + Sync>)))); __result };
+    let mut set = flag::new_flag_set(Arc::new(GoCell::new(Some("probe".to_string()))), Arc::new(GoCell::new(Some(flag::r#mod::ErrorHandling(Arc::new(GoCell::new(Some(flag::CONTINUE_ON_ERROR as i64))))))));
+    let mut out = Arc::new(GoCell::new(Some(sink { text: Arc::new(GoCell::new(Some(String::new()))) })));
+    { let __recv = set.clone(); let __recv_ptr: *mut flag::r#mod::FlagSet = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut flag::r#mod::FlagSet }; let __result = unsafe { &mut *__recv_ptr }.set_output(Arc::new(GoCell::new(Some(Box::new(sinkPtr(out.clone())) as Box<dyn io::r#mod::Writer + Send + Sync>)))); __result };
     { let new_val = Arc::new(move || {
     }) as Arc<dyn Fn() -> () + Send + Sync>; *(*set.lock().unwrap().as_ref().unwrap()).usage.lock().unwrap() = Some(new_val); };
-    let mut err = { let __recv = set.clone(); let __recv_ptr: *mut flag::r#mod::FlagSet = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut flag::r#mod::FlagSet }; let __result = unsafe { &mut *__recv_ptr }.parse(Arc::new(Mutex::new(Some(vec!["-missing".to_string()])))); __result };
+    let mut err = { let __recv = set.clone(); let __recv_ptr: *mut flag::r#mod::FlagSet = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut flag::r#mod::FlagSet }; let __result = unsafe { &mut *__recv_ptr }.parse(Arc::new(GoCell::new(Some(vec!["-missing".to_string()])))); __result };
     println!("{}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result }));
     print!("{}", format!("{}", (*{ let __field = (*out.lock().unwrap().as_ref().unwrap()).text.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));
 }

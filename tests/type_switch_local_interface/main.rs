@@ -956,13 +956,13 @@ pub fn describe(n: Rc<RefCell<Option<Box<dyn namer>>>>) -> Rc<RefCell<Option<Str
     });
     if _ts_val.and_then(|__v| __v.downcast_ref::<alpha>()).is_some() {
         let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<alpha>()).unwrap().__go_value_clone())));
-        return (*v.borrow().as_ref().unwrap()).extra();;
+        return { let __recv = v.clone(); let __recv_ptr: *const alpha = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const alpha }; let __result = unsafe { &*__recv_ptr }.extra(); __result };;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<beta>()).is_some() {
         let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<beta>()).unwrap().__go_value_clone())));
-        return (*v.borrow().as_ref().unwrap()).name();;
+        return { let __recv = v.clone(); let __recv_ptr: *const beta = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const beta }; let __result = unsafe { &*__recv_ptr }.name(); __result };;
     }
     }
-    (*n.borrow().as_ref().unwrap()).name()
+    { let __recv = (*n.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }
 }
 
 pub fn pick_alpha() -> Rc<RefCell<Option<alpha>>> {

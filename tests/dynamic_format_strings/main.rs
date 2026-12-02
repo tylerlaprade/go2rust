@@ -1554,6 +1554,6 @@ fn main() {
     let mut messageFormat = Rc::new(RefCell::new(Some("dynamic message".to_string())));
     let mut errorFormat = Rc::new(RefCell::new(Some("dynamic error".to_string())));
 
-    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", go_sprintf(&(*messageFormat.borrow().as_ref().unwrap()).clone(), &[], false))))).borrow().as_ref().unwrap())));
-    println!("{}", format!("{}", { let __text = match Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("{}", go_sprintf(&(*errorFormat.borrow().as_ref().unwrap()).clone(), &[], true))))))).borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", { let __go_format_args = []; let __go_format = (*messageFormat.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })))).borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", { let __text = match Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("{}", { let __go_format_args = []; let __go_format = (*errorFormat.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, true) })))))).borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 }

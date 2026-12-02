@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -129,12 +129,12 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut raw = Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![('A' as u8), 0xff as u8, ('B' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
+    let mut raw = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![('A' as u8), 0xff as u8, ('B' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
     let (mut out, mut err) = {
         let __recv = exec::command("sh".to_string(), ("-c".to_string(), "printf '%s' \"$1\" | od -An -tu1".to_string(), "go2rust".to_string(), raw.clone()));
         let __result = (*__recv.lock().unwrap().as_mut().unwrap()).output();
         __result
     };
-    let mut out = { let __slice_header = GoSliceHeader::go_slice_header(&out); Arc::new(Mutex::new(__slice_header)) };
-    println!("{} {}", format!("{}", (*strings::join(strings::fields(Arc::new(Mutex::new(Some({ let __arg_value = String::from_utf8(std::vec::Vec::from((out.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap(); __arg_value })))), Arc::new(Mutex::new(Some(",".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
+    let mut out = { let __slice_header = GoSliceHeader::go_slice_header(&out); Arc::new(GoCell::new(__slice_header)) };
+    println!("{} {}", format!("{}", (*strings::join(strings::fields(Arc::new(GoCell::new(Some({ let __arg_value = String::from_utf8(std::vec::Vec::from((out.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap(); __arg_value })))), Arc::new(GoCell::new(Some(",".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }));
 }

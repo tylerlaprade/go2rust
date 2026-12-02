@@ -9,10 +9,10 @@ use std::any::Any;
 use std::cmp::Ord;
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
-fn format_map<K: Display + Ord + Clone, V>(map: &Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<V>>>>>>>) -> String
+fn format_map<K: Display + Ord + Clone, V>(map: &Arc<GoCell<Option<BTreeMap<K, Arc<GoCell<Option<V>>>>>>>) -> String
 where
     V: Display + Clone,
 {
@@ -21,13 +21,13 @@ where
 
 // format_map_nil prints a value the map holds no value for as __nil_text:
 // [] for a nil slice, as Go prints one.
-fn format_map_nil<K: Display + Ord + Clone, V>(map: &Arc<Mutex<Option<BTreeMap<K, Arc<Mutex<Option<V>>>>>>>, __nil_text: &str) -> String
+fn format_map_nil<K: Display + Ord + Clone, V>(map: &Arc<GoCell<Option<BTreeMap<K, Arc<GoCell<Option<V>>>>>>>, __nil_text: &str) -> String
 where
     V: Display + Clone,
 {
     // The entries are copied out first, in key order, so a value's String
     // method that reads this map does not wait on the lock printing holds.
-    let items: Option<Vec<(K, Arc<Mutex<Option<V>>>)>> = { let guard = map.lock().unwrap(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) };
+    let items: Option<Vec<(K, Arc<GoCell<Option<V>>>)>> = { let guard = map.lock().unwrap(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) };
     if let Some(items) = items {
         let formatted: Vec<String> = items
             .iter()
@@ -48,7 +48,7 @@ where
         "map[]".to_string()
     }
 }
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -70,9 +70,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -136,7 +136,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -252,17 +252,17 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 }
 
 #[derive(Debug, Clone)]
-pub struct corners(pub Arc<Mutex<Option<[i64; 2]>>>);
+pub struct corners(pub Arc<GoCell<Option<[i64; 2]>>>);
 
 impl Default for corners {
     fn default() -> Self {
-        corners(Arc::new(Mutex::new(Some(std::array::from_fn(|_| 0)))))
+        corners(Arc::new(GoCell::new(Some(std::array::from_fn(|_| 0)))))
     }
 }
 
 impl corners {
     pub fn __go_value_clone(&self) -> Self {
-        corners(Arc::new(Mutex::new(self.0.lock().unwrap().as_ref().map(|__go_array| __go_array.clone()))))
+        corners(Arc::new(GoCell::new(self.0.lock().unwrap().as_ref().map(|__go_array| __go_array.clone()))))
     }
 }
 
@@ -281,8 +281,8 @@ impl Display for corners {
 }
 
 
-pub fn origin() -> Arc<Mutex<Option<corners>>> {
-    Arc::new(Mutex::new(Some(corners(Arc::new(Mutex::new(Some([0i64, 0i64])))))))
+pub fn origin() -> Arc<GoCell<Option<corners>>> {
+    Arc::new(GoCell::new(Some(corners(Arc::new(GoCell::new(Some([0i64, 0i64])))))))
 }
 
 fn main() {
@@ -292,7 +292,7 @@ fn main() {
     let mut done = GoChannel::<String>::new_buffered(1 as usize);
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        done_thread.send("started".to_string());;;
+        { let __send_chan = &done_thread; let __send_value = "started".to_string(); __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -300,35 +300,35 @@ fn main() {
     }
     });
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
-    let mut g = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Grid(Arc::new(Mutex::new(Some([[1i64, 2i64], [3i64, 4i64]])))))));
-    let mut z: Arc<Mutex<Option<example_com_deparraylitg_dep::r#mod::Grid>>> = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Grid(Arc::new(Mutex::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 2, _>(|_| 0)))))))));
-    let mut r = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Row(Arc::new(Mutex::new(Some([1i64, 2i64, 3i64])))))));
+    let mut g = Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Grid(Arc::new(GoCell::new(Some([[1i64, 2i64], [3i64, 4i64]])))))));
+    let mut z: Arc<GoCell<Option<example_com_deparraylitg_dep::r#mod::Grid>>> = Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Grid(Arc::new(GoCell::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 2, _>(|_| 0)))))))));
+    let mut r = Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Row(Arc::new(GoCell::new(Some([1i64, 2i64, 3i64])))))));
     println!("{} {} {} {} {}", format!("{}", { let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*z.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", ({ let __seq_holder = { let __named_array = (*g.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() })[(0) as usize].clone()), format!("{}", 3usize));
     { let __seq = { let __named_array = (*g.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __outer_idx = (0) as usize; let __idx = (1) as usize; let __rhs = 9; (*__seq.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
-    let mut h = { let __owned = g.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(Mutex::new(Some(__owned))) };
+    let mut h = { let __owned = g.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(GoCell::new(Some(__owned))) };
     { let __seq = { let __named_array = (*h.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __outer_idx = (1) as usize; let __idx = (1) as usize; let __rhs = 7; (*__seq.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
-    println!("{} {} {} {}", format!("{}", { let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __tmp_x = ({ let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = ({ let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); __tmp_x == __tmp_y }), format!("{}", { let __tmp_x = ({ let __v = (*z.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = example_com_deparraylitg_dep::r#mod::Grid(Arc::new(Mutex::new(Some([std::array::from_fn::<_, 2, _>(|_| 0), std::array::from_fn::<_, 2, _>(|_| 0)])))); __tmp_x == __tmp_y }));
-    println!("{} {} {} {}", format!("{}", example_com_deparraylitg_dep::sum(Arc::new(Mutex::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))))), format!("{}", example_com_deparraylitg_dep::sum(Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Row(Arc::new(Mutex::new(Some([4i64, 5i64, 6i64]))))))))), format!("{}", (*example_com_deparraylitg_dep::identity().lock().unwrap().as_ref().unwrap())), format!("{}", {
+    println!("{} {} {} {}", format!("{}", { let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __tmp_x = ({ let __v = (*g.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = ({ let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); __tmp_x == __tmp_y }), format!("{}", { let __tmp_x = ({ let __v = (*z.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = example_com_deparraylitg_dep::r#mod::Grid(Arc::new(GoCell::new(Some([std::array::from_fn::<_, 2, _>(|_| 0), std::array::from_fn::<_, 2, _>(|_| 0)])))); __tmp_x == __tmp_y }));
+    println!("{} {} {} {}", format!("{}", example_com_deparraylitg_dep::sum(Arc::new(GoCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))))), format!("{}", example_com_deparraylitg_dep::sum(Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Row(Arc::new(GoCell::new(Some([4i64, 5i64, 6i64]))))))))), format!("{}", (*example_com_deparraylitg_dep::identity().lock().unwrap().as_ref().unwrap())), format!("{}", {
         let __recv = example_com_deparraylitg_dep::identity();
         let __result = (*__recv.lock().unwrap().as_ref().unwrap()).trace();
         __result
     }));
     { let __recv = r.clone(); let __recv_ptr: *mut example_com_deparraylitg_dep::r#mod::Row = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut example_com_deparraylitg_dep::r#mod::Row }; let __result = unsafe { &mut *__recv_ptr }.bump(); __result };
     println!("{}", format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    let mut p = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Path(Arc::new(Mutex::new(Some([example_com_deparraylitg_dep::r#mod::Point { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(2))), ..Default::default() }, example_com_deparraylitg_dep::r#mod::Point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }])))))));
-    let mut q = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Path(Arc::new(Mutex::new(Some([example_com_deparraylitg_dep::r#mod::Point { x: Arc::new(Mutex::new(Some(5))), y: Arc::new(Mutex::new(Some(6))), ..Default::default() }, Default::default()])))))));
-    println!("{} {} {} {}", format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*q.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", (*{ let __seq_holder = { let __named_array = (*p.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.y.lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_deparraylitg_dep::show(Arc::new(Mutex::new(Some({ let __arg_holder = q.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))).lock().unwrap().as_ref().unwrap())));
-    let mut two = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Pair(Arc::new(Mutex::new(Some([example_com_deparraylitg_dep::r#mod::Row(Arc::new(Mutex::new(Some([1i64, 2i64, 3i64])))), example_com_deparraylitg_dep::r#mod::Row(Arc::new(Mutex::new(Some([4i64, 5i64, 6i64]))))])))))));
+    let mut p = Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Path(Arc::new(GoCell::new(Some([example_com_deparraylitg_dep::r#mod::Point { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(2))), ..Default::default() }, example_com_deparraylitg_dep::r#mod::Point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }])))))));
+    let mut q = Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Path(Arc::new(GoCell::new(Some([example_com_deparraylitg_dep::r#mod::Point { x: Arc::new(GoCell::new(Some(5))), y: Arc::new(GoCell::new(Some(6))), ..Default::default() }, Default::default()])))))));
+    println!("{} {} {} {}", format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*q.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", (*{ let __seq_holder = { let __named_array = (*p.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.y.lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_deparraylitg_dep::show(Arc::new(GoCell::new(Some({ let __arg_holder = q.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))).lock().unwrap().as_ref().unwrap())));
+    let mut two = Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Pair(Arc::new(GoCell::new(Some([example_com_deparraylitg_dep::r#mod::Row(Arc::new(GoCell::new(Some([1i64, 2i64, 3i64])))), example_com_deparraylitg_dep::r#mod::Row(Arc::new(GoCell::new(Some([4i64, 5i64, 6i64]))))])))))));
     println!("{} {}", format!("{}", { let __v = (*two.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __seq_holder = { let __named_array = { let __seq_holder = { let __named_array = (*two.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }; __named_array.0.clone() }; let __seq_index = (2) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
-    let mut ls = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Labels(Arc::new(Mutex::new(Some([example_com_deparraylitg_dep::r#mod::Label { s: Arc::new(Mutex::new(Some("a".to_string()))), ..Default::default() }, example_com_deparraylitg_dep::r#mod::Label { s: Arc::new(Mutex::new(Some("b".to_string()))), ..Default::default() }])))))));
+    let mut ls = Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Labels(Arc::new(GoCell::new(Some([example_com_deparraylitg_dep::r#mod::Label { s: Arc::new(GoCell::new(Some("a".to_string()))), ..Default::default() }, example_com_deparraylitg_dep::r#mod::Label { s: Arc::new(GoCell::new(Some("b".to_string()))), ..Default::default() }])))))));
     println!("{} {}", format!("{}", { let __v = (*ls.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __seq_holder = { let __named_array = (*ls.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
     { let __range_holder = { let __named_array = (*g.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().expect("array value"); std::mem::drop(__range_guard); for (i, row) in __range_values.iter().copied().enumerate() {
         println!("{} {}", format!("{}", i), format!("{}", format_slice_values(&row)));
     } }
-    let mut rows = Arc::new(Mutex::new(Some(vec![example_com_deparraylitg_dep::r#mod::Row(Arc::new(Mutex::new(Some([7i64, 8i64, 9i64])))), ({ let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })])));
-    let mut m = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<example_com_deparraylitg_dep::r#mod::Row>>>>::from([("k".to_string(), Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Row(Arc::new(Mutex::new(Some([1i64, 1i64, 1i64]))))))))]))));
+    let mut rows = Arc::new(GoCell::new(Some(vec![example_com_deparraylitg_dep::r#mod::Row(Arc::new(GoCell::new(Some([7i64, 8i64, 9i64])))), ({ let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })])));
+    let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<example_com_deparraylitg_dep::r#mod::Row>>>>::from([("k".to_string(), Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Row(Arc::new(GoCell::new(Some([1i64, 1i64, 1i64]))))))))]))));
     println!("{} {}", format!("{}", format_slice(&rows)), format!("{}", format_map(&m)));
-    let mut ptr = Arc::new(Mutex::new(Some(example_com_deparraylitg_dep::r#mod::Row(Arc::new(Mutex::new(Some([2i64, 2i64, 2i64])))))));
+    let mut ptr = Arc::new(GoCell::new(Some(example_com_deparraylitg_dep::r#mod::Row(Arc::new(GoCell::new(Some([2i64, 2i64, 2i64])))))));
     { let __recv = ptr.clone(); let __recv_ptr: *mut example_com_deparraylitg_dep::r#mod::Row = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut example_com_deparraylitg_dep::r#mod::Row }; let __result = unsafe { &mut *__recv_ptr }.bump(); __result };
     println!("{} {}", format!("{}", { let __v = (*ptr.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __seq_holder = { let __named_array = (*ptr.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
     println!("{} {}", format!("{}", (*origin().lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_deparraylitg_dep::identity().lock().unwrap().as_ref().unwrap())));

@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -119,7 +119,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn channel(label: Arc<Mutex<Option<String>>>, ch: GoChannel<i64>) -> GoChannel<i64> {
+pub fn channel(label: Arc<GoCell<Option<String>>>, ch: GoChannel<i64>) -> GoChannel<i64> {
     println!("{}", format!("{}", { let __v = (*label.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     ch.clone()
 }
@@ -140,18 +140,18 @@ fn main() {
     ::time::__go_init_all();
 
     let mut ready = GoChannel::<i64>::new_buffered(1 as usize);
-    ready.send(4);
+    { let __send_chan = &ready; let __send_value = 4; __send_chan.send(__send_value); }
     let mut full = GoChannel::<i64>::new_buffered(1 as usize);
-    full.send(1);
+    { let __send_chan = &full; let __send_value = 1; __send_chan.send(__send_value); }
     {
-    let __go_select_channel_0 = channel(Arc::new(Mutex::new(Some("receive".to_string()))), ready.clone()).clone();
-    let __go_select_channel_1 = channel(Arc::new(Mutex::new(Some("send".to_string()))), full.clone()).clone();
+    let __go_select_channel_0 = channel(Arc::new(GoCell::new(Some("receive".to_string()))), ready.clone()).clone();
+    let __go_select_channel_1 = channel(Arc::new(GoCell::new(Some("send".to_string()))), full.clone()).clone();
     let mut __go_select_value_1 = Some(value());
     loop {
         if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
             let __select_ok = __select_recv.is_some();
             let n = match __select_recv { Some(__v) => __v, None => Default::default() };
-            let mut n = Arc::new(Mutex::new(Some(n)));
+            let mut n = Arc::new(GoCell::new(Some(n)));
             println!("{}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }));
             break;
         }
@@ -163,7 +163,7 @@ fn main() {
     }
     }
     {
-    let __go_select_channel_0 = channel(Arc::new(Mutex::new(Some("full".to_string()))), full.clone()).clone();
+    let __go_select_channel_0 = channel(Arc::new(GoCell::new(Some("full".to_string()))), full.clone()).clone();
     let mut __go_select_value_0 = Some(value());
     loop {
         if __go_select_channel_0.try_send_select(&mut __go_select_value_0) {
@@ -176,7 +176,7 @@ fn main() {
     }
     let mut target = GoChannel::<i64>::new_buffered(1 as usize);
     {
-    let __go_select_channel_0 = channel(Arc::new(Mutex::new(Some("target".to_string()))), target.clone()).clone();
+    let __go_select_channel_0 = channel(Arc::new(GoCell::new(Some("target".to_string()))), target.clone()).clone();
     let mut __go_select_value_0 = Some(value());
     loop {
         if __go_select_channel_0.try_send_select(&mut __go_select_value_0) {
@@ -187,10 +187,10 @@ fn main() {
     }
     }
     let mut stringsCh = GoChannel::<String>::new_buffered(1 as usize);
-    stringsCh.send("old".to_string());
+    { let __send_chan = &stringsCh; let __send_value = "old".to_string(); __send_chan.send(__send_value); }
     let stringsCh_thread = stringsCh.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        time::sleep(Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((3 as i64 * time::MILLISECOND) as i64))))))));;
+        time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((3 as i64 * time::MILLISECOND) as i64))))))));;
         stringsCh_thread.recv().unwrap_or_default();;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };

@@ -1,0 +1,11 @@
+[package]
+name = "method_call_arguments_change_receiver"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "method_call_arguments_change_receiver"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

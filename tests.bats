@@ -3708,6 +3708,14 @@ run_xfail_test() {
     run_test "tests/method_call_args_read_receiver_goroutines"
 }
 
+@test "method_call_arguments_change_receiver" {
+    run_test "tests/method_call_arguments_change_receiver"
+}
+
+@test "method_call_arguments_change_receiver_goroutines" {
+    run_test "tests/method_call_arguments_change_receiver_goroutines"
+}
+
 @test "method_call_struct_field_pointer" {
     run_test "tests/method_call_struct_field_pointer"
 }
@@ -5026,6 +5034,10 @@ run_xfail_test() {
 
 @test "promoted_interface_nested_comparison" {
     run_test "tests/promoted_interface_nested_comparison"
+}
+
+@test "promoted_method_waits_with_embedded_free" {
+    run_test "tests/promoted_method_waits_with_embedded_free"
 }
 
 @test "promoted_pointer_index_field_assign" {

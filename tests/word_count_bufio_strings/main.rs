@@ -9,7 +9,7 @@ use std::any::Any;
 use std::collections::BTreeMap;
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 #[allow(unused_macros)]
 macro_rules! print {
@@ -18,7 +18,7 @@ macro_rules! print {
         std::io::Write::flush(&mut std::io::stdout()).ok();
     }};
 }
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -40,9 +40,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -145,7 +145,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -316,7 +316,7 @@ mod __go_runtime_format {
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
     #[allow(unused_imports)]
-    use super::{GoSlice, Vec};
+    use super::{GoSlice, Vec, GoCell};
 
 // A verb with its flags, as fmt reads it from a format.
 #[derive(Default, Clone, Copy)]
@@ -727,7 +727,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     if let Some(v) = value.downcast_ref::<&str>() {
         return go_format_string(&basic, string_verb, v);
     }
-    if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<u8>>>>>() {
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<u8>>>>>() {
         let guard = v.lock().unwrap();
         let bytes: &[u8] = guard.as_deref().unwrap_or(&[]);
         if let Some(text) = go_format_bytes(spec, verb, bytes) {
@@ -748,7 +748,7 @@ fn go_format_argument(spec: &GoFormatSpec, verb: char, value: &(dyn Any + Send +
     let plain_v = verb == 'v' && spec.width.is_none() && spec.precision.is_none() && !spec.plus && !spec.sharp && !spec.space;
     macro_rules! basic_slice {
         ($($t:ty),*) => {
-            $(if let Some(v) = value.downcast_ref::<Arc<Mutex<Option<Vec<$t>>>>>() {
+            $(if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<$t>>>>>() {
                 if !plain_v && !sharp_v {
                     let guard = v.lock().unwrap();
                     let items: Vec<String> = guard.as_ref().map(|values| values.iter().map(|item| {
@@ -850,7 +850,7 @@ fn go_format_is_basic(value: &(dyn Any + Send + Sync)) -> bool {
     macro_rules! is_one_of {
         ($($t:ty),*) => { false $(|| value.is::<$t>())* };
     }
-    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<Mutex<Option<Vec<u8>>>>)
+    is_one_of!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, bool, String, &str, Arc<GoCell<Option<Vec<u8>>>>)
 }
 
 // A nil interface value: the nil literal, or a nil interface value boxed as
@@ -996,20 +996,20 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut text = Arc::new(Mutex::new(Some("the quick brown fox jumps over the lazy dog the end".to_string())));
-    let mut counts = Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([]))));
-    let mut sc = bufio::new_scanner(Arc::new(Mutex::new(Some({ let __arg_value = Box::new(strings::reader::ReaderPtr(strings::new_reader(Arc::new(Mutex::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).clone())) as Box<dyn io::r#mod::Reader + Send + Sync>; __arg_value }))));
+    let mut text = Arc::new(GoCell::new(Some("the quick brown fox jumps over the lazy dog the end".to_string())));
+    let mut counts = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([]))));
+    let mut sc = bufio::new_scanner(Arc::new(GoCell::new(Some({ let __arg_value = Box::new(strings::reader::ReaderPtr(strings::new_reader(Arc::new(GoCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).clone())) as Box<dyn io::r#mod::Reader + Send + Sync>; __arg_value }))));
     { let __recv = sc.clone(); let __recv_ptr: *mut bufio::scan::Scanner = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bufio::scan::Scanner }; let __result = unsafe { &mut *__recv_ptr }.split(
-        Arc::new(Mutex::new(Some(Arc::new(move |__arg0: Arc<Mutex<Option<Vec<u8>>>>, __arg1: Arc<Mutex<Option<bool>>>| -> (i64, Arc<Mutex<Option<Vec<u8>>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) { bufio::scan_words(__arg0, __arg1) }) as Arc<dyn Fn(Arc<Mutex<Option<Vec<u8>>>>, Arc<Mutex<Option<bool>>>) -> (i64, Arc<Mutex<Option<Vec<u8>>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) + Send + Sync>))),
+        Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<Vec<u8>>>>, __arg1: Arc<GoCell<Option<bool>>>| -> (i64, Arc<GoCell<Option<Vec<u8>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) { bufio::scan_words(__arg0, __arg1) }) as Arc<dyn Fn(Arc<GoCell<Option<Vec<u8>>>>, Arc<GoCell<Option<bool>>>) -> (i64, Arc<GoCell<Option<Vec<u8>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) + Send + Sync>))),
     ); __result };
     while { let __recv = sc.clone(); let __recv_ptr: *mut bufio::scan::Scanner = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bufio::scan::Scanner }; let __result = unsafe { &mut *__recv_ptr }.scan(); __result } {
-        { let __map_holder = counts.clone(); let __key = { let __map_key_holder = { let __recv = sc.clone(); let __recv_ptr: *const bufio::scan::Scanner = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bufio::scan::Scanner }; let __result = unsafe { &*__recv_ptr }.text(); __result }.clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(Mutex::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+        { let __map_holder = counts.clone(); let __key = { let __map_key_holder = { let __recv = sc.clone(); let __recv_ptr: *const bufio::scan::Scanner = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bufio::scan::Scanner }; let __result = unsafe { &*__recv_ptr }.text(); __result }.clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(GoCell::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
     }
-    let mut words = Arc::new(Mutex::new(Some({ let mut v: Vec<String> = (0..(({ let __len = (*counts.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize).map(|_| "".to_string()).collect(); v.truncate((0) as usize); v })));
+    let mut words = Arc::new(GoCell::new(Some({ let mut v: Vec<String> = (0..(({ let __len = (*counts.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize).map(|_| "".to_string()).collect(); v.truncate((0) as usize); v })));
     for (w, _) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = words.clone(); let __append_value = w.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *words.lock().unwrap() = __slice_header; };
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = words.clone(); let __append_value = w.clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *words.lock().unwrap() = __slice_header; };
     }
-    let counts_closure_clone = counts.clone(); let words_closure_clone = words.clone(); { let __sort_target = words_closure_clone.clone(); let __sort_less = Arc::new(Mutex::new(Some({ let words_closure_clone_closure_clone = words_closure_clone.clone(); Arc::new(move |i: Arc<Mutex<Option<i64>>>, j: Arc<Mutex<Option<i64>>>| -> bool {
+    let counts_closure_clone = counts.clone(); let words_closure_clone = words.clone(); { let __sort_target = words_closure_clone.clone(); let __sort_less = Arc::new(GoCell::new(Some({ let words_closure_clone_closure_clone = words_closure_clone.clone(); Arc::new(move |i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>| -> bool {
         if {
             let __tmp_x = { let __map = { let __map_holder = counts_closure_clone.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let __seq = { let __seq_holder = words_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) };
             let __tmp_y = { let __map = { let __map_holder = counts_closure_clone.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let __seq = { let __seq_holder = words_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) };
@@ -1026,8 +1026,8 @@ fn main() {
             let __tmp_y = { let __seq = { let __seq_holder = words_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() };
             __tmp_x < __tmp_y
         };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<i64>>>, Arc<Mutex<Option<i64>>>) -> bool + Send + Sync> }))); let __sort_len = { let __sort_guard = __sort_target.lock().unwrap(); __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; for __sort_i in 1..__sort_len { let mut __sort_j = __sort_i; while __sort_j > 0 { let __should_swap = { let mut __less_guard = __sort_less.lock().unwrap(); let __less = __less_guard.as_mut().expect("sort.Slice less function is nil"); __less(Arc::new(Mutex::new(Some(__sort_j as i64))), Arc::new(Mutex::new(Some((__sort_j - 1) as i64)))) }; if !__should_swap { break; } { let mut __sort_guard = __sort_target.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_j, __sort_j - 1); } } __sort_j -= 1; } } };
-    let mut b: Arc<Mutex<Option<strings::builder::Builder>>> = Arc::new(Mutex::new(Some(Default::default())));
+    }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>, Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> }))); let __sort_len = { let __sort_guard = __sort_target.lock().unwrap(); __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; for __sort_i in 1..__sort_len { let mut __sort_j = __sort_i; while __sort_j > 0 { let __should_swap = { let mut __less_guard = __sort_less.lock().unwrap(); let __less = __less_guard.as_mut().expect("sort.Slice less function is nil"); __less(Arc::new(GoCell::new(Some(__sort_j as i64))), Arc::new(GoCell::new(Some((__sort_j - 1) as i64)))) }; if !__should_swap { break; } { let mut __sort_guard = __sort_target.lock().unwrap(); if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_j, __sort_j - 1); } } __sort_j -= 1; } } };
+    let mut b: Arc<GoCell<Option<strings::builder::Builder>>> = Arc::new(GoCell::new(Some(Default::default())));
     for w in &{
         let __seq_holder = words.clone();
         let __seq_guard = __seq_holder.lock().unwrap();
@@ -1039,33 +1039,33 @@ fn main() {
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
     } {
-        (*b.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(Mutex::new(Some(format!("{}={} ", format!("{}", w), format!("{}", { let __map = { let __map_holder = counts.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(w)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }))))));
+        (*b.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(GoCell::new(Some(format!("{}={} ", format!("{}", w), format!("{}", { let __map = { let __map_holder = counts.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(w)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }))))));
     }
-    println!("{}", format!("{}", (*strings::trim_space((*b.lock().unwrap().as_ref().unwrap()).string()).lock().unwrap().as_ref().unwrap())));
-    let mut lines = bufio::new_scanner(Arc::new(Mutex::new(Some(Box::new(strings::reader::ReaderPtr(strings::new_reader(Arc::new(Mutex::new(Some("first line\nsecond line\n\nfourth".to_string())))).clone())) as Box<dyn io::r#mod::Reader + Send + Sync>))));
-    let mut n = Arc::new(Mutex::new(Some(0i64)));
+    println!("{}", format!("{}", (*strings::trim_space({ let __recv = b.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result }).lock().unwrap().as_ref().unwrap())));
+    let mut lines = bufio::new_scanner(Arc::new(GoCell::new(Some(Box::new(strings::reader::ReaderPtr(strings::new_reader(Arc::new(GoCell::new(Some("first line\nsecond line\n\nfourth".to_string())))).clone())) as Box<dyn io::r#mod::Reader + Send + Sync>))));
+    let mut n = Arc::new(GoCell::new(Some(0i64)));
     while { let __recv = lines.clone(); let __recv_ptr: *mut bufio::scan::Scanner = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bufio::scan::Scanner }; let __result = unsafe { &mut *__recv_ptr }.scan(); __result } {
         { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        print!("{}", go_sprintf(&"%d: %q\n".to_string(), &[{ let __go_format_arg = Box::new({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __v = { let __recv = lines.clone(); let __recv_ptr: *const bufio::scan::Scanner = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bufio::scan::Scanner }; let __result = unsafe { &*__recv_ptr }.text(); __result }; let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }], false));
+        print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __v = { let __recv = lines.clone(); let __recv_ptr: *const bufio::scan::Scanner = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bufio::scan::Scanner }; let __result = unsafe { &*__recv_ptr }.text(); __result }; let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%d: %q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     }
-    println!("{} {} {} {}", format!("{}", format_slice(&strings::fields(Arc::new(Mutex::new(Some(" a  b c ".to_string())))))), format!("{}", (*strings::repeat(Arc::new(Mutex::new(Some("ab".to_string()))), Arc::new(Mutex::new(Some(3)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::to_upper(Arc::new(Mutex::new(Some("go".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::to_lower(Arc::new(Mutex::new(Some("X".to_string())))).lock().unwrap().as_ref().unwrap())));
-    println!("{} {} {}", format!("{}", format_slice(&strings::split(Arc::new(Mutex::new(Some("a,b,c".to_string()))), Arc::new(Mutex::new(Some(",".to_string())))))), format!("{}", (*strings::join(Arc::new(Mutex::new(Some(vec!["x".to_string(), "y".to_string()]))), Arc::new(Mutex::new(Some("-".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", strings::contains(Arc::new(Mutex::new(Some("hello".to_string()))), Arc::new(Mutex::new(Some("ell".to_string()))))));
-    println!("{} {} {}", format!("{}", strings::index(Arc::new(Mutex::new(Some("chicken".to_string()))), Arc::new(Mutex::new(Some("ken".to_string()))))), format!("{}", strings::last_index(Arc::new(Mutex::new(Some("go gopher".to_string()))), Arc::new(Mutex::new(Some("go".to_string()))))), format!("{}", strings::count(Arc::new(Mutex::new(Some("cheese".to_string()))), Arc::new(Mutex::new(Some("e".to_string()))))));
-    println!("{} {} {}", format!("{}", strings::has_prefix(Arc::new(Mutex::new(Some("golang".to_string()))), Arc::new(Mutex::new(Some("go".to_string()))))), format!("{}", (*strings::trim_left(Arc::new(Mutex::new(Some("xxhixx".to_string()))), Arc::new(Mutex::new(Some("x".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::map(Arc::new(Mutex::new(Some(Arc::new(move |r: Arc<Mutex<Option<i32>>>| -> i32 {
+    println!("{} {} {} {}", format!("{}", format_slice(&strings::fields(Arc::new(GoCell::new(Some(" a  b c ".to_string())))))), format!("{}", (*strings::repeat(Arc::new(GoCell::new(Some("ab".to_string()))), Arc::new(GoCell::new(Some(3)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::to_upper(Arc::new(GoCell::new(Some("go".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::to_lower(Arc::new(GoCell::new(Some("X".to_string())))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", format_slice(&strings::split(Arc::new(GoCell::new(Some("a,b,c".to_string()))), Arc::new(GoCell::new(Some(",".to_string())))))), format!("{}", (*strings::join(Arc::new(GoCell::new(Some(vec!["x".to_string(), "y".to_string()]))), Arc::new(GoCell::new(Some("-".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", strings::contains(Arc::new(GoCell::new(Some("hello".to_string()))), Arc::new(GoCell::new(Some("ell".to_string()))))));
+    println!("{} {} {}", format!("{}", strings::index(Arc::new(GoCell::new(Some("chicken".to_string()))), Arc::new(GoCell::new(Some("ken".to_string()))))), format!("{}", strings::last_index(Arc::new(GoCell::new(Some("go gopher".to_string()))), Arc::new(GoCell::new(Some("go".to_string()))))), format!("{}", strings::count(Arc::new(GoCell::new(Some("cheese".to_string()))), Arc::new(GoCell::new(Some("e".to_string()))))));
+    println!("{} {} {}", format!("{}", strings::has_prefix(Arc::new(GoCell::new(Some("golang".to_string()))), Arc::new(GoCell::new(Some("go".to_string()))))), format!("{}", (*strings::trim_left(Arc::new(GoCell::new(Some("xxhixx".to_string()))), Arc::new(GoCell::new(Some("x".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::map(Arc::new(GoCell::new(Some(Arc::new(move |r: Arc<GoCell<Option<i32>>>| -> i32 {
         return { let __tmp_x = { let __v = (*r.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1 as i32; __tmp_x + __tmp_y };
-    }) as Arc<dyn Fn(Arc<Mutex<Option<i32>>>) -> i32 + Send + Sync>))), Arc::new(Mutex::new(Some("abc".to_string())))).lock().unwrap().as_ref().unwrap())));
-    let mut r = strings::new_replacer(Arc::new(Mutex::new(Some(vec!["a".to_string(), "1".to_string(), "b".to_string(), "2".to_string(), "<".to_string(), "&lt;".to_string()]))));
-    println!("{}", format!("{}", (*{ let __recv = r.clone(); let __recv_ptr: *mut strings::replace::Replacer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::replace::Replacer }; let __result = unsafe { &mut *__recv_ptr }.replace(Arc::new(Mutex::new(Some("abc <tag>".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
-    let (mut before, mut after, mut found) = strings::cut(Arc::new(Mutex::new(Some("key=value".to_string()))), Arc::new(Mutex::new(Some("=".to_string()))));
-    println!("{} {} {} {} {}", format!("{}", strings::equal_fold(Arc::new(Mutex::new(Some("Go".to_string()))), Arc::new(Mutex::new(Some("GO".to_string()))))), format!("{}", format_slice(&strings::split_n(Arc::new(Mutex::new(Some("a,b,c,d".to_string()))), Arc::new(Mutex::new(Some(",".to_string()))), Arc::new(Mutex::new(Some(2)))))), format!("{}", { let __v = (*before.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*after.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", found));
-    let mut buf: Arc<Mutex<Option<bytes::buffer::Buffer>>> = Arc::new(Mutex::new(Some(Default::default())));
-    { let __recv = buf.clone(); let __recv_ptr: *mut bytes::buffer::Buffer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bytes::buffer::Buffer }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(Mutex::new(Some("hello ".to_string())))); __result };
-    { let __recv = buf.clone(); let __recv_ptr: *mut bytes::buffer::Buffer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bytes::buffer::Buffer }; let __result = unsafe { &mut *__recv_ptr }.write(Arc::new(Mutex::new(Some(("bytes".to_string()).as_bytes().to_go_slice())))); __result };
-    { let __s = format!(" {}", 42); (*buf.clone().lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
-    println!("{} {} {}", format!("{}", (*(*buf.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())), format!("{}", (*buf.lock().unwrap().as_ref().unwrap()).len()), format!("{}", bytes::contains((*buf.lock().unwrap().as_ref().unwrap()).bytes(), Arc::new(Mutex::new(Some(("byte".to_string()).as_bytes().to_go_slice()))))));
-    println!("{} {}", format!("{}", format_slice(&bytes::to_upper(Arc::new(Mutex::new(Some(("abc".to_string()).as_bytes().to_go_slice())))))), format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((bytes::trim_space(Arc::new(Mutex::new(Some(("  x  ".to_string()).as_bytes().to_go_slice())))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
-    let mut w = bufio::new_writer(Arc::new(Mutex::new(Some(Box::new(bytes::buffer::BufferPtr(buf.clone().clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))));
-    { let __s = format!("{}", format!("{}", " buffered".to_string())); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    }) as Arc<dyn Fn(Arc<GoCell<Option<i32>>>) -> i32 + Send + Sync>))), Arc::new(GoCell::new(Some("abc".to_string())))).lock().unwrap().as_ref().unwrap())));
+    let mut r = strings::new_replacer(Arc::new(GoCell::new(Some(vec!["a".to_string(), "1".to_string(), "b".to_string(), "2".to_string(), "<".to_string(), "&lt;".to_string()]))));
+    println!("{}", format!("{}", (*{ let __recv = r.clone(); let __recv_ptr: *mut strings::replace::Replacer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::replace::Replacer }; let __result = unsafe { &mut *__recv_ptr }.replace(Arc::new(GoCell::new(Some("abc <tag>".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
+    let (mut before, mut after, mut found) = strings::cut(Arc::new(GoCell::new(Some("key=value".to_string()))), Arc::new(GoCell::new(Some("=".to_string()))));
+    println!("{} {} {} {} {}", format!("{}", strings::equal_fold(Arc::new(GoCell::new(Some("Go".to_string()))), Arc::new(GoCell::new(Some("GO".to_string()))))), format!("{}", format_slice(&strings::split_n(Arc::new(GoCell::new(Some("a,b,c,d".to_string()))), Arc::new(GoCell::new(Some(",".to_string()))), Arc::new(GoCell::new(Some(2)))))), format!("{}", { let __v = (*before.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*after.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", found));
+    let mut buf: Arc<GoCell<Option<bytes::buffer::Buffer>>> = Arc::new(GoCell::new(Some(Default::default())));
+    { let __recv = buf.clone(); let __recv_ptr: *mut bytes::buffer::Buffer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bytes::buffer::Buffer }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("hello ".to_string())))); __result };
+    { let __method_args = (Arc::new(GoCell::new(Some(("bytes".to_string()).as_bytes().to_go_slice()))),); { let __recv = buf.clone(); let __recv_ptr: *mut bytes::buffer::Buffer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bytes::buffer::Buffer }; let __result = unsafe { &mut *__recv_ptr }.write(__method_args.0); __result } };
+    { let __s = format!(" {}", 42); (*buf.clone().lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    println!("{} {} {}", format!("{}", (*{ let __recv = buf.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = buf.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.len(); __result }), format!("{}", bytes::contains({ let __recv = buf.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.bytes(); __result }, Arc::new(GoCell::new(Some(("byte".to_string()).as_bytes().to_go_slice()))))));
+    println!("{} {}", format!("{}", format_slice(&bytes::to_upper(Arc::new(GoCell::new(Some(("abc".to_string()).as_bytes().to_go_slice())))))), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((bytes::trim_space(Arc::new(GoCell::new(Some(("  x  ".to_string()).as_bytes().to_go_slice())))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    let mut w = bufio::new_writer(Arc::new(GoCell::new(Some(Box::new(bytes::buffer::BufferPtr(buf.clone().clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))));
+    { let __s = format!("{}", format!("{}", " buffered".to_string())); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     { let __recv = w.clone(); let __recv_ptr: *mut bufio::r#mod::Writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bufio::r#mod::Writer }; let __result = unsafe { &mut *__recv_ptr }.flush(); __result };
-    println!("{}", format!("{}", (*(*buf.lock().unwrap().as_ref().unwrap()).string().lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*{ let __recv = buf.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())));
 }

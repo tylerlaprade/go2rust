@@ -986,7 +986,7 @@ fn main() {
     if _ts_val.and_then(|__v| __v.downcast_ref::<node>()).is_some() {
         let T = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<node>()).unwrap().__go_value_clone())));
         std::mem::drop(_ts_guard);
-        return (*T.borrow().as_ref().unwrap()).value();;
+        return { let __recv = T.clone(); let __recv_ptr: *const node = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const node }; let __result = unsafe { &*__recv_ptr }.value(); __result };;
     } else {
         let T = _ts_subject.clone();
         std::mem::drop(_ts_guard);

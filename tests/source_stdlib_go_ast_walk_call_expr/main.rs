@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -134,9 +134,9 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut call = Arc::new(Mutex::new(Some(go_ast::r#mod::CallExpr { fun: Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("f".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), args: Arc::new(Mutex::new(Some(vec![Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(Mutex::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))]))), ..Default::default() })));
-    let mut names: Arc<Mutex<Option<Vec<String>>>> = Arc::new(Mutex::new(None));
-    let mut names_closure_clone = names.clone(); go_ast::inspect(Arc::new(Mutex::new(Some(Box::new(go_ast::r#mod::CallExprPtr(call.clone())) as Box<dyn go_ast::r#mod::Node + Send + Sync>))), Arc::new(Mutex::new(Some(Arc::new(move |node: Arc<Mutex<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>>| -> bool {
+    let mut call = Arc::new(GoCell::new(Some(go_ast::r#mod::CallExpr { fun: Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("f".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))), args: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)))]))), ..Default::default() })));
+    let mut names: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
+    let mut names_closure_clone = names.clone(); go_ast::inspect(Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::CallExprPtr(call.clone())) as Box<dyn go_ast::r#mod::Node + Send + Sync>))), Arc::new(GoCell::new(Some(Arc::new(move |node: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>>| -> bool {
         let mut names_closure_clone = names_closure_clone.clone();
         {
         let (mut ident, mut ok) = ({
@@ -146,18 +146,18 @@ fn main() {
             if let Some(typed_val) = <dyn go_ast::r#mod::Node + Send + Sync>::__go_as_any(any_val.as_ref()).downcast_ref::<go_ast::r#mod::IdentPtr>() {
                 (typed_val.0.clone(), true)
             } else {
-                (Arc::new(Mutex::new(None::<go_ast::r#mod::Ident>)), false)
+                (Arc::new(GoCell::new(None::<go_ast::r#mod::Ident>)), false)
             }
         } else {
-            (Arc::new(Mutex::new(None::<go_ast::r#mod::Ident>)), false)
+            (Arc::new(GoCell::new(None::<go_ast::r#mod::Ident>)), false)
         }
     });;
         if ok {
-            { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = names_closure_clone.clone(); let __append_value = { let __selector_holder = (*ident.lock().unwrap().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(Mutex::new(Some(__appended))) })); *names_closure_clone.lock().unwrap() = __slice_header; };;
+            { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = names_closure_clone.clone(); let __append_value = { let __selector_holder = (*ident.lock().unwrap().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *names_closure_clone.lock().unwrap() = __slice_header; };;
         }
     }
         true
-    }) as Arc<dyn Fn(Arc<Mutex<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>>) -> bool + Send + Sync>))));
+    }) as Arc<dyn Fn(Arc<GoCell<Option<Box<dyn go_ast::r#mod::Node + Send + Sync>>>>) -> bool + Send + Sync>))));
     println!("{} {} {}", format!("{}", ({ let __len = (*names.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __seq = { let __seq_holder = names.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", { let __seq = { let __seq_holder = names.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
-    println!("{}", format!("{}", (*(*go_ast::new_ident(Arc::new(Mutex::new(Some("z".to_string())))).lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()));
+    println!("{}", format!("{}", (*(*go_ast::new_ident(Arc::new(GoCell::new(Some("z".to_string())))).lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()));
 }

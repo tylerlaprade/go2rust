@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::fmt::{Display, Formatter};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 
@@ -57,7 +57,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -141,25 +141,25 @@ fn main() {
     }
     });
     ready.recv().unwrap_or_default();
-    println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", format!("{}", json::valid(Arc::new(Mutex::new(Some({ let __arg_value = ({
+    println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", format!("{}", json::valid(Arc::new(GoCell::new(Some({ let __arg_value = ({
         let mut __s = String::new();
-        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(Mutex::new(Some("[".to_string()))), Arc::new(Mutex::new(Some(10000)))).lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(GoCell::new(Some("[".to_string()))), Arc::new(GoCell::new(Some(10000)))).lock().unwrap().as_ref().unwrap())));
         __s.push_str(&format!("{}", "0".to_string()));
-        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(Mutex::new(Some("]".to_string()))), Arc::new(Mutex::new(Some(10000)))).lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(GoCell::new(Some("]".to_string()))), Arc::new(GoCell::new(Some(10000)))).lock().unwrap().as_ref().unwrap())));
         __s
-    }).as_bytes().to_go_slice(); __arg_value }))))), format!("{}", json::valid(Arc::new(Mutex::new(Some({ let __arg_value = ({
+    }).as_bytes().to_go_slice(); __arg_value }))))), format!("{}", json::valid(Arc::new(GoCell::new(Some({ let __arg_value = ({
         let mut __s = String::new();
-        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(Mutex::new(Some("[".to_string()))), Arc::new(Mutex::new(Some(10001)))).lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(GoCell::new(Some("[".to_string()))), Arc::new(GoCell::new(Some(10001)))).lock().unwrap().as_ref().unwrap())));
         __s.push_str(&format!("{}", "0".to_string()));
-        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(Mutex::new(Some("]".to_string()))), Arc::new(Mutex::new(Some(10001)))).lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(GoCell::new(Some("]".to_string()))), Arc::new(GoCell::new(Some(10001)))).lock().unwrap().as_ref().unwrap())));
         __s
-    }).as_bytes().to_go_slice(); __arg_value }))))), format!("{}", json::valid(Arc::new(Mutex::new(Some({ let __arg_value = ({
+    }).as_bytes().to_go_slice(); __arg_value }))))), format!("{}", json::valid(Arc::new(GoCell::new(Some({ let __arg_value = ({
         let mut __s = String::new();
         __s.push_str(&format!("{}", "\"".to_string()));
-        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(Mutex::new(Some("[".to_string()))), Arc::new(Mutex::new(Some(10001)))).lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", (*strings::repeat(Arc::new(GoCell::new(Some("[".to_string()))), Arc::new(GoCell::new(Some(10001)))).lock().unwrap().as_ref().unwrap())));
         __s.push_str(&format!("{}", "\"".to_string()));
         __s
-    }).as_bytes().to_go_slice(); __arg_value }))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(("{\"x\":[true,null,\"a\\\\b\"]}".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some((" \n [1,2,3] \t".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(("\"escaped\\u263a\"".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(("-1.2e+3".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(("1e999".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(("\"\\ud800\"".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(vec![('"' as u8), 0xff as u8, ('"' as u8)]))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(("{\"x\":".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(("true false".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(("01".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(Vec::<u8>::new()))))), format!("{}", json::valid(Arc::new(Mutex::new(Some(vec![0xff as u8]))))));
+    }).as_bytes().to_go_slice(); __arg_value }))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(("{\"x\":[true,null,\"a\\\\b\"]}".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some((" \n [1,2,3] \t".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(("\"escaped\\u263a\"".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(("-1.2e+3".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(("1e999".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(("\"\\ud800\"".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(vec![('"' as u8), 0xff as u8, ('"' as u8)]))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(("{\"x\":".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(("true false".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(("01".to_string()).as_bytes().to_go_slice()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(Vec::<u8>::new()))))), format!("{}", json::valid(Arc::new(GoCell::new(Some(vec![0xff as u8]))))));
 }
 
 #[derive(Debug, Clone, Default)]

@@ -841,8 +841,7 @@ fn main() {
     ({
         let __f_holder = { let val = x.clone(); let guard = val.borrow(); match guard.as_ref() { Some(any_val) => any_val.downcast_ref::<Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>>().expect("type assertion failed").clone(), None => panic!("type assertion on nil interface") } };
         (|| {
-            let mut __f_guard = __f_holder.borrow_mut();
-            let __f: &mut Rc<dyn Fn() -> ()> = __f_guard.as_mut().expect("call of nil function");
+            let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().expect("call of nil function").clone();
             let __f_result = (*__f)();
             __f_result
         })()

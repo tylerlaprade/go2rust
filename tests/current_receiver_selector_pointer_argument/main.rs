@@ -805,5 +805,5 @@ fn main() {
     go_install_panic_exit();
     let mut p = Rc::new(RefCell::new(Some(pkg { name: Rc::new(RefCell::new(Some("alpha".to_string()))), ..Default::default() })));
     let mut r = Rc::new(RefCell::new(Some(reader { current: p.clone(), ..Default::default() })));
-    (*r.borrow().as_ref().unwrap()).run();
+    { let __recv = r.clone(); let __recv_ptr: *const reader = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const reader }; let __result = unsafe { &*__recv_ptr }.run(); __result };
 }

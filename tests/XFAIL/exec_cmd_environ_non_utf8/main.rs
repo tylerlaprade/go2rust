@@ -7,7 +7,7 @@ macro_rules! vec {
 use std::any::Any;
 use std::error::Error as StdError;
 use std::fmt::{Display};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
 /// every slice made from it shares. Every name below that a binding uses
@@ -243,7 +243,7 @@ impl<T: 'static> GoSlice<T> {
     }
 
     /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
-    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<GoCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
         let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
             Some(__array) => __array.as_mut_ptr(),
             None => panic!("runtime error: invalid memory address or nil pointer dereference"),
@@ -475,7 +475,7 @@ impl<T> GoSliceHeader<T> for std::rc::Rc<std::cell::RefCell<Option<GoSlice<T>>>>
     }
 }
 
-impl<T> GoSliceHeader<T> for std::sync::Arc<std::sync::Mutex<Option<GoSlice<T>>>> {
+impl<T> GoSliceHeader<T> for std::sync::Arc<GoCell<Option<GoSlice<T>>>> {
     fn go_slice_header(&self) -> Option<GoSlice<T>> {
         self.lock().unwrap().clone()
     }
@@ -680,7 +680,131 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
-fn format_slice<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+/// The cell a Go variable, field or pointee is held in: std's Mutex, except
+/// that a lock is never poisoned, and that a goroutine that locks a cell it
+/// already holds, or waits on Go's synchronization while it holds one,
+/// panics with the reason instead of waiting forever.
+pub struct GoCell<T> {
+    inner: std::sync::Mutex<T>,
+}
+
+/// A held GoCell. Dropping it releases the cell.
+pub struct GoCellGuard<'a, T> {
+    guard: std::sync::MutexGuard<'a, T>,
+    addr: usize,
+}
+
+thread_local! {
+    static GO_CELLS_HELD: std::cell::RefCell<std::vec::Vec<usize>> = const { std::cell::RefCell::new(std::vec::Vec::new()) };
+}
+
+impl<T> GoCell<T> {
+    pub const fn new(value: T) -> Self {
+        GoCell { inner: std::sync::Mutex::new(value) }
+    }
+
+    fn go_addr(&self) -> usize {
+        self as *const Self as *const () as usize
+    }
+
+    pub fn lock(&self) -> std::sync::LockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        GO_CELLS_HELD.with(|__held| {
+            if __held.borrow().contains(&__addr) {
+                panic!("go2rust: a goroutine locked a variable's cell it already holds, which would wait forever; this is a translator bug (docs/core_model.md){}", go_cell_trace());
+            }
+        });
+        let __guard = self.inner.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner());
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn try_lock(&self) -> std::sync::TryLockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        if GO_CELLS_HELD.with(|__held| __held.borrow().contains(&__addr)) {
+            return Err(std::sync::TryLockError::WouldBlock);
+        }
+        let __guard = match self.inner.try_lock() {
+            Ok(__guard) => __guard,
+            Err(std::sync::TryLockError::Poisoned(__poisoned)) => __poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(std::sync::TryLockError::WouldBlock),
+        };
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn into_inner(self) -> std::sync::LockResult<T> {
+        Ok(self.inner.into_inner().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+
+    pub fn get_mut(&mut self) -> std::sync::LockResult<&mut T> {
+        Ok(self.inner.get_mut().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+}
+
+impl<T: Default> Default for GoCell<T> {
+    fn default() -> Self {
+        GoCell::new(T::default())
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for GoCell<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.inner, f)
+    }
+}
+
+impl<'a, T> std::ops::Deref for GoCellGuard<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.guard
+    }
+}
+
+impl<'a, T> std::ops::DerefMut for GoCellGuard<'a, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.guard
+    }
+}
+
+impl<'a, T> Drop for GoCellGuard<'a, T> {
+    fn drop(&mut self) {
+        let __addr = self.addr;
+        GO_CELLS_HELD.with(|__held| {
+            let mut __cells = __held.borrow_mut();
+            if let Some(__i) = __cells.iter().rposition(|__held_addr| *__held_addr == __addr) {
+                __cells.remove(__i);
+            }
+        });
+    }
+}
+
+impl<'a, T: std::fmt::Debug> std::fmt::Debug for GoCellGuard<'a, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&*self.guard, f)
+    }
+}
+
+/// With GO2RUST_CELL_TRACE set, a cell report carries the stack, to find
+/// the generated code that held the cell.
+fn go_cell_trace() -> String {
+    if std::env::var_os("GO2RUST_CELL_TRACE").is_some() {
+        format!("\n{}", std::backtrace::Backtrace::force_capture())
+    } else {
+        String::new()
+    }
+}
+
+/// Called where a goroutine is about to wait on Go's synchronization. A
+/// cell it held would stay locked for as long as it waits, and the goroutine
+/// it waits for may need that cell first.
+pub fn go_cell_check_none_held(__waiting_on: &str) {
+    let __held = GO_CELLS_HELD.with(|__held| __held.borrow().len());
+    if __held > 0 {
+        panic!("go2rust: a goroutine waits on {} while it holds a variable's cell, which can wait forever; this is a translator bug (docs/core_model.md){}", __waiting_on, go_cell_trace());
+    }
+}
+fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
     T: Display,
@@ -702,9 +826,9 @@ where
     format!("[{}]", formatted.join(" "))
 }
 
-fn format_slice_wrapped<T, C>(slice: &Arc<Mutex<Option<C>>>) -> String
+fn format_slice_wrapped<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
-    C: AsRef<[Arc<Mutex<Option<T>>>]>,
+    C: AsRef<[Arc<GoCell<Option<T>>>]>,
     T: Display,
 {
     let guard = slice.lock().unwrap();
@@ -768,7 +892,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -885,9 +1009,9 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 
 #[derive(Debug, Clone, Default)]
 pub struct exec_Cmd {
-    pub args: Arc<Mutex<Option<Vec<String>>>>,
-    pub dir: Arc<Mutex<Option<String>>>,
-    pub env: Arc<Mutex<Option<Vec<String>>>>,
+    pub args: Arc<GoCell<Option<Vec<String>>>>,
+    pub dir: Arc<GoCell<Option<String>>>,
+    pub env: Arc<GoCell<Option<Vec<String>>>>,
 }
 
 impl std::fmt::Display for exec_Cmd {
@@ -901,16 +1025,16 @@ impl exec_Cmd {
 	        None
 	    }
 
-	    pub fn environ(&self) -> Arc<Mutex<Option<Vec<String>>>> {
+	    pub fn environ(&self) -> Arc<GoCell<Option<Vec<String>>>> {
         let mut env: Vec<String> = std::env::vars().map(|(__k, __v)| format!("{}={}", __k, __v)).collect();
         if let Some(cmd_env) = self.env.lock().unwrap().as_ref() {
             env.extend(cmd_env.iter().cloned());
         }
-        Arc::new(Mutex::new(Some::<Vec<String>>(Vec::from(env))))
+        Arc::new(GoCell::new(Some::<Vec<String>>(Vec::from(env))))
     }
 
-    fn __go_error(message: String) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-	        Arc::new(Mutex::new(Some::<Arc<dyn StdError + Send + Sync>>(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(message)))))
+    fn __go_error(message: String) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+	        Arc::new(GoCell::new(Some::<Arc<dyn StdError + Send + Sync>>(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(message)))))
 	    }
 
     /// Go's ExitError text: "exit status 3", not Rust's "exit status: 3".
@@ -946,30 +1070,30 @@ impl exec_Cmd {
     fn __go_write_output(&self, output: &std::process::Output) {
     }
 
-    pub fn output(&self) -> (Arc<Mutex<Option<Vec<u8>>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn output(&self) -> (Arc<GoCell<Option<Vec<u8>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         match self.__go_run_output() {
             Ok(output) => {
                 let err = if output.status.success() {
-                    Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))
+                    Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>))
                 } else {
                     Self::__go_error(Self::__go_exit_message(&output.status))
                 };
-                (Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(output.stdout)))), err)
+                (Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(output.stdout)))), err)
             }
-            Err(err) => (Arc::new(Mutex::new(Some::<Vec<u8>>(Vec::from(Vec::new())))), Self::__go_error(err.to_string())),
+            Err(err) => (Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(Vec::new())))), Self::__go_error(err.to_string())),
         }
     }
 
-    pub fn run(&self) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn run(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         self.start()
     }
 
-    pub fn start(&self) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn start(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         match self.__go_run_output() {
             Ok(output) => {
                 self.__go_write_output(&output);
                 if output.status.success() {
-                    Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))
+                    Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>))
                 } else {
                     Self::__go_error(Self::__go_exit_message(&output.status))
                 }
@@ -978,8 +1102,8 @@ impl exec_Cmd {
         }
     }
 
-    pub fn wait(&self) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
-        Arc::new(Mutex::new(None::<Arc<dyn StdError + Send + Sync>>))
+    pub fn wait(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
+        Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>))
     }
 }
 
@@ -1009,7 +1133,7 @@ pub mod exec {
         }
     }
 
-    impl GoStringArg for Arc<Mutex<Option<String>>> {
+    impl GoStringArg for Arc<GoCell<Option<String>>> {
         fn into_go_string(self) -> String {
             self.lock().unwrap().as_ref().cloned().unwrap_or_default()
         }
@@ -1025,7 +1149,7 @@ pub mod exec {
         }
     }
 
-    impl GoExecCommandArgs for Arc<Mutex<Option<Vec<String>>>> {
+    impl GoExecCommandArgs for Arc<GoCell<Option<Vec<String>>>> {
         fn into_exec_args(self) -> Vec<String> {
             self.lock().unwrap().as_ref().cloned().unwrap_or_default()
         }
@@ -1067,10 +1191,10 @@ pub mod exec {
         }
     }
 
-    pub fn command<T0: GoStringArg, T1: GoExecCommandArgs>(_arg0: T0, _arg1: T1) -> Arc<Mutex<Option<exec_Cmd>>> {
+    pub fn command<T0: GoStringArg, T1: GoExecCommandArgs>(_arg0: T0, _arg1: T1) -> Arc<GoCell<Option<exec_Cmd>>> {
         let mut args = vec![_arg0.into_go_string()];
         args.extend(_arg1.into_exec_args());
-        Arc::new(Mutex::new(Some::<exec_Cmd>(exec_Cmd { args: Arc::new(Mutex::new(Some::<Vec<String>>(Vec::from(args)))), ..Default::default() })))
+        Arc::new(GoCell::new(Some::<exec_Cmd>(exec_Cmd { args: Arc::new(GoCell::new(Some::<Vec<String>>(Vec::from(args)))), ..Default::default() })))
     }
 }
 
@@ -1101,60 +1225,60 @@ pub mod os {
         }
     }
 
-    impl GoStringArg for Arc<Mutex<Option<String>>> {
+    impl GoStringArg for Arc<GoCell<Option<String>>> {
         fn into_go_string(self) -> String {
             self.lock().unwrap().as_ref().cloned().unwrap_or_default()
         }
     }
 
-    type GoError = Arc<Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>;
+    type GoError = Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>;
 
     fn no_error() -> GoError {
-        Arc::new(Mutex::new(None))
+        Arc::new(GoCell::new(None))
     }
 
     fn io_error(err: std::io::Error) -> GoError {
-        Arc::new(Mutex::new(Some(std::sync::Arc::new(err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))
+        Arc::new(GoCell::new(Some(std::sync::Arc::new(err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))
     }
 
-    pub fn getwd() -> (Arc<Mutex<Option<String>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn getwd() -> (Arc<GoCell<Option<String>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         match std::env::current_dir() {
-            Ok(path) => (Arc::new(Mutex::new(Some::<String>(path.to_string_lossy().into_owned()))), no_error()),
-            Err(err) => (Arc::new(Mutex::new(Some::<String>(String::new()))), io_error(err)),
+            Ok(path) => (Arc::new(GoCell::new(Some::<String>(path.to_string_lossy().into_owned()))), no_error()),
+            Err(err) => (Arc::new(GoCell::new(Some::<String>(String::new()))), io_error(err)),
         }
     }
 }
 
 
-pub fn dump(env: Arc<Mutex<Option<Vec<String>>>>) {
+pub fn dump(env: Arc<GoCell<Option<Vec<String>>>>) {
     println!("{}", format!("{}", ({ let __len = (*env.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     { let __range_holder = env.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for entry in __range_values.iter() {
-        println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((entry).as_bytes().to_go_slice()))))));
+        println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((entry).as_bytes().to_go_slice()))))));
     } }
 }
 
 fn main() {
     go_install_panic_exit();
     let mut cmd = exec::command("ignored".to_string(), ());
-    let mut foundRaw = Arc::new(Mutex::new(Some(false)));
+    let mut foundRaw = Arc::new(GoCell::new(Some(false)));
     { let __range_holder = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.environ(); __result }.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for entry in __range_values.iter() {
-        let mut prefix = Arc::new(Mutex::new(Some("GO2RUST_CMD_LIST=".to_string())));
-        if { let __tmp_x = (entry.len() as i64); let __tmp_y = (({ let __len = (*prefix.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); __tmp_x >= __tmp_y } && { let __tmp_x = (*Arc::new(Mutex::new(Some({ let __s = &(entry); let __high = (({ let __len = (*prefix.lock().unwrap().as_ref().unwrap()).len(); __len })) as usize; __s[..__high].to_string() }))).lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = ({ let __v = (*prefix.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x == __tmp_y } {
-        println!("{}", format!("{}", format_slice(&Arc::new(Mutex::new(Some((entry).as_bytes().to_go_slice()))))));
+        let mut prefix = Arc::new(GoCell::new(Some("GO2RUST_CMD_LIST=".to_string())));
+        if { let __tmp_x = (entry.len() as i64); let __tmp_y = (({ let __len = (*prefix.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); __tmp_x >= __tmp_y } && { let __tmp_x = (*Arc::new(GoCell::new(Some({ let __s = &(entry); let __high = (({ let __len = (*prefix.lock().unwrap().as_ref().unwrap()).len(); __len })) as usize; __s[..__high].to_string() }))).lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = ({ let __v = (*prefix.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x == __tmp_y } {
+        println!("{}", format!("{}", format_slice(&Arc::new(GoCell::new(Some((entry).as_bytes().to_go_slice()))))));
         { let new_val = true; *foundRaw.lock().unwrap() = Some(new_val); };
     }
     } }
     println!("{}", format!("{}", { let __v = (*foundRaw.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
-    let mut rawKey = Arc::new(Mutex::new(Some(format!("{}{}", "R".to_string(), (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0xfb as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
-    let mut nul = Arc::new(Mutex::new(Some({
+    let mut rawKey = Arc::new(GoCell::new(Some(format!("{}{}", "R".to_string(), (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0xfb as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())))));
+    let mut nul = Arc::new(GoCell::new(Some({
         let mut __s = String::new();
         __s.push_str(&format!("{}", "N".to_string()));
-        __s.push_str(&format!("{}", (*Arc::new(Mutex::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(Mutex::new(Some(vec![0 as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![0 as u8]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
         __s.push_str(&format!("{}", "X=bad".to_string()));
         __s
     })));
-    { let new_val = Arc::new(Mutex::new(Some(vec![
+    { let new_val = Arc::new(GoCell::new(Some(vec![
         format!("{}{}", { let __v = (*rawKey.lock().unwrap().as_ref().unwrap()).clone(); __v }, "=old".to_string()),
         "BROKEN".to_string(),
         "A=old".to_string(),
@@ -1168,13 +1292,13 @@ fn main() {
     ]))); (*cmd.lock().unwrap().as_mut().unwrap()).env = new_val; };
     dump({ let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.environ(); __result });
 
-    { let new_val = Arc::new(Mutex::new(Some(Vec::<String>::new()))); (*cmd.lock().unwrap().as_mut().unwrap()).env = new_val; };
+    { let new_val = Arc::new(GoCell::new(Some(Vec::<String>::new()))); (*cmd.lock().unwrap().as_mut().unwrap()).env = new_val; };
     println!("{}", format!("{}", ({ let __len = (*{ let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.environ(); __result }.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 
     *(*cmd.lock().unwrap().as_ref().unwrap()).env.lock().unwrap() = None;
     { let new_val = ".".to_string(); *(*cmd.lock().unwrap().as_ref().unwrap()).dir.lock().unwrap() = Some(new_val); };
     let (mut wd, _) = os::getwd();
-    let mut foundPWD = Arc::new(Mutex::new(Some(false)));
+    let mut foundPWD = Arc::new(GoCell::new(Some(false)));
     { let __range_holder = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.environ(); __result }.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for entry in __range_values.iter() {
         if { let __tmp_x = (*entry).clone(); let __tmp_y = format!("{}{}", "PWD=".to_string(), { let __v = (*wd.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x == __tmp_y } {
         { let new_val = true; *foundPWD.lock().unwrap() = Some(new_val); };

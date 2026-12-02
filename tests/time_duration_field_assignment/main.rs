@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -55,7 +55,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -128,11 +128,11 @@ fn main() {
     ::math_bits::__go_init_all();
     ::time::__go_init_all();
 
-    let mut delay = Arc::new(Mutex::new(Some(time::r#mod::Duration_(Arc::new(Mutex::new(Some((0 as i64 * time::NANOSECOND) as i64)))))));
-    { let new_val = time::r#mod::Duration_(Arc::new(Mutex::new(Some((30 as i64 * time::SECOND) as i64)))); *delay.lock().unwrap() = Some(new_val); };
+    let mut delay = Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((0 as i64 * time::NANOSECOND) as i64)))))));
+    { let new_val = time::r#mod::Duration_(Arc::new(GoCell::new(Some((30 as i64 * time::SECOND) as i64)))); *delay.lock().unwrap() = Some(new_val); };
     println!("{}", format!("{}", {
         let __tmp_x = ({ let __v = (*delay.lock().unwrap().as_ref().unwrap()).clone(); __v });
-        let __tmp_y = time::r#mod::Duration_(Arc::new(Mutex::new(Some((30 as i64 * time::SECOND) as i64))));
+        let __tmp_y = time::r#mod::Duration_(Arc::new(GoCell::new(Some((30 as i64 * time::SECOND) as i64))));
         __tmp_x == __tmp_y
     }));
 }

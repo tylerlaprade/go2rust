@@ -3699,18 +3699,18 @@ func writeLocalInterfaceMapKeyType(out *strings.Builder, ifaceName, traitSnake s
 		out.WriteString("\n\n#[derive(Clone)]\n")
 		out.WriteString("pub struct ")
 		out.WriteString(keyType)
-		out.WriteString("(pub Arc<Mutex<Option<")
+		out.WriteString("(pub Arc<GoCell<Option<")
 		out.WriteString(traitObject)
 		out.WriteString(">>>);\n\n")
 		out.WriteString("impl ")
 		out.WriteString(keyType)
 		out.WriteString(" {\n")
-		out.WriteString("    pub fn new(value: Arc<Mutex<Option<")
+		out.WriteString("    pub fn new(value: Arc<GoCell<Option<")
 		out.WriteString(traitObject)
 		out.WriteString(">>>) -> Self { ")
 		out.WriteString(keyType)
 		out.WriteString("(value) }\n")
-		out.WriteString("    pub fn value(&self) -> Arc<Mutex<Option<")
+		out.WriteString("    pub fn value(&self) -> Arc<GoCell<Option<")
 		out.WriteString(traitObject)
 		out.WriteString(">>> { self.0.clone() }\n")
 		out.WriteString("    fn addr(&self) -> usize { Arc::as_ptr(&self.0) as usize }\n")
@@ -4676,7 +4676,7 @@ func writeAssignedInterfaceParamShadows(out *strings.Builder, fn *ast.FuncDecl, 
 			out.WriteString(GoTypeToRust(field.Type))
 			out.WriteString(" = ")
 			if NeedsConcurrentWrapper() {
-				out.WriteString("Arc::new(Mutex::new(")
+				out.WriteString("Arc::new(GoCell::new(")
 				out.WriteString(RustLocalIdent(name.Name))
 				out.WriteString(".lock().unwrap().as_ref().map(|__v| ")
 			} else {
@@ -5373,7 +5373,7 @@ func TranspileFunction(out *strings.Builder, fn *ast.FuncDecl, fileSet *token.Fi
 						if NeedsConcurrentWrapper() {
 							TrackImport("Arc")
 							TrackImport("Mutex")
-							out.WriteString("Arc::new(Mutex::new(None))")
+							out.WriteString("Arc::new(GoCell::new(None))")
 						} else {
 							TrackImport("Rc")
 							TrackImport("RefCell")
@@ -6180,9 +6180,9 @@ func writeInternalABITypeOfIntrinsicBody(out *strings.Builder, fn *ast.FuncDecl,
 	anySliceType := "Vec<" + anyBoxType + ">"
 	anySliceHandleType := "Rc<RefCell<Option<" + anySliceType + ">>>"
 	if NeedsConcurrentWrapper() {
-		sliceHandleType = "Arc<Mutex<Option<Vec<u8>>>>"
-		anyHandleType = "Arc<Mutex<Option<" + anyBoxType + ">>>"
-		anySliceHandleType = "Arc<Mutex<Option<" + anySliceType + ">>>"
+		sliceHandleType = "Arc<GoCell<Option<Vec<u8>>>>"
+		anyHandleType = "Arc<GoCell<Option<" + anyBoxType + ">>>"
+		anySliceHandleType = "Arc<GoCell<Option<" + anySliceType + ">>>"
 	}
 
 	out.WriteString(indent)
@@ -10038,7 +10038,7 @@ func writeNamedReturnDeclarations(out *strings.Builder, fnType *ast.FuncType) {
 				if NeedsConcurrentWrapper() {
 					TrackImport("Arc")
 					TrackImport("Mutex")
-					out.WriteString("Arc::new(Mutex::new(None))")
+					out.WriteString("Arc::new(GoCell::new(None))")
 				} else {
 					TrackImport("Rc")
 					TrackImport("RefCell")

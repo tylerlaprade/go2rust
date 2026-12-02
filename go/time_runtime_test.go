@@ -51,7 +51,7 @@ func TestTimeRuntimeTimerHooksUseTheTimerThread(t *testing.T) {
 
 	body := timeRuntimeHookBody(t, "func newTimer(when, period int64, f func(any, uintptr, int64), arg any, cp unsafe.Pointer) *Timer")
 	for _, want := range []string{
-		"init_timer: Arc::new(Mutex::new(Some(true)))",
+		"init_timer: Arc::new(GoCell::new(Some(true)))",
 		"go_time_timer_start(&__owner, __when, __period,",
 		"downcast_ref::<GoChannel<Time>>()",
 	} {

@@ -6,7 +6,7 @@ macro_rules! vec {
 }
 use std::any::Any;
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 use std::thread;
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
@@ -243,7 +243,7 @@ impl<T: 'static> GoSlice<T> {
     }
 
     /// Go's a[lo:hi:max] of an array a held in a goroutine-safe cell.
-    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<std::sync::Mutex<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
+    pub fn from_array_arc_cell<const N: usize>(__cell: &std::sync::Arc<GoCell<Option<[T; N]>>>, __lo: usize, __hi: usize, __max: usize) -> Self {
         let __ptr = match __cell.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner()).as_mut() {
             Some(__array) => __array.as_mut_ptr(),
             None => panic!("runtime error: invalid memory address or nil pointer dereference"),
@@ -475,7 +475,7 @@ impl<T> GoSliceHeader<T> for std::rc::Rc<std::cell::RefCell<Option<GoSlice<T>>>>
     }
 }
 
-impl<T> GoSliceHeader<T> for std::sync::Arc<std::sync::Mutex<Option<GoSlice<T>>>> {
+impl<T> GoSliceHeader<T> for std::sync::Arc<GoCell<Option<GoSlice<T>>>> {
     fn go_slice_header(&self) -> Option<GoSlice<T>> {
         self.lock().unwrap().clone()
     }
@@ -680,6 +680,130 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
+/// The cell a Go variable, field or pointee is held in: std's Mutex, except
+/// that a lock is never poisoned, and that a goroutine that locks a cell it
+/// already holds, or waits on Go's synchronization while it holds one,
+/// panics with the reason instead of waiting forever.
+pub struct GoCell<T> {
+    inner: std::sync::Mutex<T>,
+}
+
+/// A held GoCell. Dropping it releases the cell.
+pub struct GoCellGuard<'a, T> {
+    guard: std::sync::MutexGuard<'a, T>,
+    addr: usize,
+}
+
+thread_local! {
+    static GO_CELLS_HELD: std::cell::RefCell<std::vec::Vec<usize>> = const { std::cell::RefCell::new(std::vec::Vec::new()) };
+}
+
+impl<T> GoCell<T> {
+    pub const fn new(value: T) -> Self {
+        GoCell { inner: std::sync::Mutex::new(value) }
+    }
+
+    fn go_addr(&self) -> usize {
+        self as *const Self as *const () as usize
+    }
+
+    pub fn lock(&self) -> std::sync::LockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        GO_CELLS_HELD.with(|__held| {
+            if __held.borrow().contains(&__addr) {
+                panic!("go2rust: a goroutine locked a variable's cell it already holds, which would wait forever; this is a translator bug (docs/core_model.md){}", go_cell_trace());
+            }
+        });
+        let __guard = self.inner.lock().unwrap_or_else(|__poisoned| __poisoned.into_inner());
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn try_lock(&self) -> std::sync::TryLockResult<GoCellGuard<'_, T>> {
+        let __addr = self.go_addr();
+        if GO_CELLS_HELD.with(|__held| __held.borrow().contains(&__addr)) {
+            return Err(std::sync::TryLockError::WouldBlock);
+        }
+        let __guard = match self.inner.try_lock() {
+            Ok(__guard) => __guard,
+            Err(std::sync::TryLockError::Poisoned(__poisoned)) => __poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(std::sync::TryLockError::WouldBlock),
+        };
+        GO_CELLS_HELD.with(|__held| __held.borrow_mut().push(__addr));
+        Ok(GoCellGuard { guard: __guard, addr: __addr })
+    }
+
+    pub fn into_inner(self) -> std::sync::LockResult<T> {
+        Ok(self.inner.into_inner().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+
+    pub fn get_mut(&mut self) -> std::sync::LockResult<&mut T> {
+        Ok(self.inner.get_mut().unwrap_or_else(|__poisoned| __poisoned.into_inner()))
+    }
+}
+
+impl<T: Default> Default for GoCell<T> {
+    fn default() -> Self {
+        GoCell::new(T::default())
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for GoCell<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.inner, f)
+    }
+}
+
+impl<'a, T> std::ops::Deref for GoCellGuard<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.guard
+    }
+}
+
+impl<'a, T> std::ops::DerefMut for GoCellGuard<'a, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.guard
+    }
+}
+
+impl<'a, T> Drop for GoCellGuard<'a, T> {
+    fn drop(&mut self) {
+        let __addr = self.addr;
+        GO_CELLS_HELD.with(|__held| {
+            let mut __cells = __held.borrow_mut();
+            if let Some(__i) = __cells.iter().rposition(|__held_addr| *__held_addr == __addr) {
+                __cells.remove(__i);
+            }
+        });
+    }
+}
+
+impl<'a, T: std::fmt::Debug> std::fmt::Debug for GoCellGuard<'a, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&*self.guard, f)
+    }
+}
+
+/// With GO2RUST_CELL_TRACE set, a cell report carries the stack, to find
+/// the generated code that held the cell.
+fn go_cell_trace() -> String {
+    if std::env::var_os("GO2RUST_CELL_TRACE").is_some() {
+        format!("\n{}", std::backtrace::Backtrace::force_capture())
+    } else {
+        String::new()
+    }
+}
+
+/// Called where a goroutine is about to wait on Go's synchronization. A
+/// cell it held would stay locked for as long as it waits, and the goroutine
+/// it waits for may need that cell first.
+pub fn go_cell_check_none_held(__waiting_on: &str) {
+    let __held = GO_CELLS_HELD.with(|__held| __held.borrow().len());
+    if __held > 0 {
+        panic!("go2rust: a goroutine waits on {} while it holds a variable's cell, which can wait forever; this is a translator bug (docs/core_model.md){}", __waiting_on, go_cell_trace());
+    }
+}
 
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
@@ -727,7 +851,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -889,6 +1013,7 @@ impl<T> GoChannel<T> {
     }
 
     fn send(&self, val: T) {
+        go_cell_check_none_held("a channel send");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -969,6 +1094,7 @@ impl<T> GoChannel<T> {
     }
 
     fn recv(&self) -> Option<T> {
+        go_cell_check_none_held("a channel receive");
         if self.is_nil() {
             Self::block_forever();
         }
@@ -1135,8 +1261,8 @@ impl fs_FileInfo {
     pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
         None
     }
-    pub fn name(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::new(Mutex::new(Some::<String>(self.name.clone())))
+    pub fn name(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some::<String>(self.name.clone())))
     }
     pub fn size(&self) -> i64 {
         self.size
@@ -1216,7 +1342,7 @@ pub mod os {
         }
     }
 
-    impl GoStringArg for Arc<Mutex<Option<String>>> {
+    impl GoStringArg for Arc<GoCell<Option<String>>> {
         fn into_go_string(self) -> String {
             self.lock().unwrap().as_ref().cloned().unwrap_or_default()
         }
@@ -1250,29 +1376,29 @@ pub mod os {
         }
     }
 
-    impl GoBytesArg for Arc<Mutex<Option<Vec<u8>>>> {
+    impl GoBytesArg for Arc<GoCell<Option<Vec<u8>>>> {
         fn into_go_bytes(self) -> Vec<u8> {
             self.lock().unwrap().as_ref().cloned().unwrap_or_default()
         }
     }
 
-    impl GoBytesArg for Arc<Mutex<Option<String>>> {
+    impl GoBytesArg for Arc<GoCell<Option<String>>> {
         fn into_go_bytes(self) -> Vec<u8> {
             self.lock().unwrap().as_ref().map(|value| value.as_bytes().to_go_slice()).unwrap_or_default()
         }
     }
 
-    type GoError = Arc<Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>;
+    type GoError = Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>;
 
     fn no_error() -> GoError {
-        Arc::new(Mutex::new(None))
+        Arc::new(GoCell::new(None))
     }
 
     fn io_error(err: std::io::Error) -> GoError {
-        Arc::new(Mutex::new(Some(std::sync::Arc::new(err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))
+        Arc::new(GoCell::new(Some(std::sync::Arc::new(err) as std::sync::Arc<dyn std::error::Error + Send + Sync>)))
     }
 
-    pub fn mkdir_all<T0: GoStringArg, T1>(_arg0: T0, _arg1: T1) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn mkdir_all<T0: GoStringArg, T1>(_arg0: T0, _arg1: T1) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let path = _arg0.into_go_string();
         match std::fs::create_dir_all(&path) {
             Ok(()) => no_error(),
@@ -1280,22 +1406,22 @@ pub mod os {
         }
     }
 
-    pub fn remove_all<T0>(_arg0: T0) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn remove_all<T0>(_arg0: T0) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         panic!("remove_all bridge: generic stub function body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
     }
 
-    pub fn stat<T0: GoStringArg>(_arg0: T0) -> (Arc<Mutex<Option<fs_FileInfo>>>, Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    pub fn stat<T0: GoStringArg>(_arg0: T0) -> (Arc<GoCell<Option<fs_FileInfo>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let path = _arg0.into_go_string();
         match std::fs::metadata(&path) {
             Ok(metadata) => {
                 let name = Path::new(&path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
-                (Arc::new(Mutex::new(Some::<fs_FileInfo>(fs_FileInfo { name, is_dir: metadata.is_dir(), size: metadata.len() as i64, mod_time: metadata.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| (d.as_secs() as i64, d.subsec_nanos() as i64)).unwrap_or((0, 0)) }))), no_error())
+                (Arc::new(GoCell::new(Some::<fs_FileInfo>(fs_FileInfo { name, is_dir: metadata.is_dir(), size: metadata.len() as i64, mod_time: metadata.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| (d.as_secs() as i64, d.subsec_nanos() as i64)).unwrap_or((0, 0)) }))), no_error())
             }
-            Err(err) => (Arc::new(Mutex::new(Some::<fs_FileInfo>(fs_FileInfo::default()))), io_error(err)),
+            Err(err) => (Arc::new(GoCell::new(Some::<fs_FileInfo>(fs_FileInfo::default()))), io_error(err)),
         }
     }
 
-    pub fn write_file<T0: GoStringArg, T1: GoBytesArg, T2>(_arg0: T0, _arg1: T1, _arg2: T2) -> Arc<Mutex<Option<Arc<dyn StdError + Send + Sync>>>> {
+    pub fn write_file<T0: GoStringArg, T1: GoBytesArg, T2>(_arg0: T0, _arg1: T1, _arg2: T2) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let path = _arg0.into_go_string();
         let data = _arg1.into_go_bytes();
         match std::fs::write(&path, data) {
@@ -1316,7 +1442,7 @@ pub fn exercise_remove_all() {
     let _ = os::remove_all("go2rust-remove-all-file-goroutine".to_string());
 
     let mut mkdirErr = os::mkdir_all("go2rust-remove-all-tree-goroutine/nested".to_string(), fs_FileMode(0o700 as u32));
-    let mut writeTreeErr = os::write_file("go2rust-remove-all-tree-goroutine/nested/payload".to_string(), Arc::new(Mutex::new(Some(("tree".to_string()).as_bytes().to_go_slice()))), fs_FileMode(0o600 as u32));
+    let mut writeTreeErr = os::write_file("go2rust-remove-all-tree-goroutine/nested/payload".to_string(), Arc::new(GoCell::new(Some(("tree".to_string()).as_bytes().to_go_slice()))), fs_FileMode(0o600 as u32));
     let mut dotErr = os::remove_all("go2rust-remove-all-tree-goroutine/.".to_string());
     let (_, mut dotStatErr) = os::stat("go2rust-remove-all-tree-goroutine/nested/payload".to_string());
     println!("{} {}", format!("{}", { let __nil_result = (*dotErr.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __nil_result = (*dotStatErr.lock().unwrap()).is_none(); __nil_result }));
@@ -1324,7 +1450,7 @@ pub fn exercise_remove_all() {
     let (_, mut treeStatErr) = os::stat("go2rust-remove-all-tree-goroutine".to_string());
     println!("{} {} {} {}", format!("{}", { let __nil_result = (*mkdirErr.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*writeTreeErr.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*removeTreeErr.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*treeStatErr.lock().unwrap()).is_some(); __nil_result }));
 
-    let mut writeFileErr = os::write_file("go2rust-remove-all-file-goroutine".to_string(), Arc::new(Mutex::new(Some(("file".to_string()).as_bytes().to_go_slice()))), fs_FileMode(0o600 as u32));
+    let mut writeFileErr = os::write_file("go2rust-remove-all-file-goroutine".to_string(), Arc::new(GoCell::new(Some(("file".to_string()).as_bytes().to_go_slice()))), fs_FileMode(0o600 as u32));
     let mut removeFileErr = os::remove_all("go2rust-remove-all-file-goroutine".to_string());
     let (_, mut fileStatErr) = os::stat("go2rust-remove-all-file-goroutine".to_string());
     println!("{} {} {}", format!("{}", { let __nil_result = (*writeFileErr.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*removeFileErr.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*fileStatErr.lock().unwrap()).is_some(); __nil_result }));
@@ -1340,7 +1466,7 @@ fn main() {
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         exercise_remove_all();;
-        done_thread.send(true);;;
+        { let __send_chan = &done_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);

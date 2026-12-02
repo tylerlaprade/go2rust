@@ -1741,8 +1741,7 @@ let mut shared = { let __slice_header = GoSliceHeader::go_slice_header(&shared);
     println!("{} {}", format!("{}", "call defined func:".to_string()), format!("{}", ({
         let __f_holder = { let val = boxedScale.clone(); let guard = val.borrow(); match guard.as_ref() { Some(any_val) => any_val.downcast_ref::<Scale>().expect("type assertion failed").clone(), None => panic!("type assertion on nil interface") } };
         (|__f_arg0| {
-            let mut __f_guard = __f_holder.borrow_mut();
-            let __f: &mut Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __f_guard.as_mut().expect("call of nil function");
+            let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __f_holder.borrow().as_ref().expect("call of nil function").clone();
             let __f_result = (*__f)(__f_arg0);
             __f_result
         })(Rc::new(RefCell::new(Some(4))))
@@ -1756,8 +1755,7 @@ let mut shared = { let __slice_header = GoSliceHeader::go_slice_header(&shared);
     ({
         let __f_holder = { let val = counter.clone(); let guard = val.borrow(); match guard.as_ref() { Some(any_val) => any_val.downcast_ref::<Rc<RefCell<Option<Rc<dyn Fn() -> i64>>>>>().expect("type assertion failed").clone(), None => panic!("type assertion on nil interface") } };
         (|| {
-            let mut __f_guard = __f_holder.borrow_mut();
-            let __f: &mut Rc<dyn Fn() -> i64> = __f_guard.as_mut().expect("call of nil function");
+            let __f: Rc<dyn Fn() -> i64> = __f_holder.borrow().as_ref().expect("call of nil function").clone();
             let __f_result = (*__f)();
             __f_result
         })()
@@ -1765,8 +1763,7 @@ let mut shared = { let __slice_header = GoSliceHeader::go_slice_header(&shared);
     println!("{} {} {}", format!("{}", "call func:".to_string()), format!("{}", ({
         let __f_holder = { let val = counter.clone(); let guard = val.borrow(); match guard.as_ref() { Some(any_val) => any_val.downcast_ref::<Rc<RefCell<Option<Rc<dyn Fn() -> i64>>>>>().expect("type assertion failed").clone(), None => panic!("type assertion on nil interface") } };
         (|| {
-            let mut __f_guard = __f_holder.borrow_mut();
-            let __f: &mut Rc<dyn Fn() -> i64> = __f_guard.as_mut().expect("call of nil function");
+            let __f: Rc<dyn Fn() -> i64> = __f_holder.borrow().as_ref().expect("call of nil function").clone();
             let __f_result = (*__f)();
             __f_result
         })()
@@ -1781,15 +1778,13 @@ let mut shared = { let __slice_header = GoSliceHeader::go_slice_header(&shared);
     println!("{} {}", format!("{}", "nested call:".to_string()), format!("{}", ({
         let __f_holder = { let val = step.clone(); let guard = val.borrow(); match guard.as_ref() { Some(any_val) => any_val.downcast_ref::<Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>>>>>().expect("type assertion failed").clone(), None => panic!("type assertion on nil interface") } };
         (|__f_arg0| {
-            let mut __f_guard = __f_holder.borrow_mut();
-            let __f: &mut Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __f_guard.as_mut().expect("call of nil function");
+            let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __f_holder.borrow().as_ref().expect("call of nil function").clone();
             let __f_result = (*__f)(__f_arg0);
             __f_result
         })(Rc::new(RefCell::new(Some({ let __arg_value = ({
         let __f_holder = { let val = step.clone(); let guard = val.borrow(); match guard.as_ref() { Some(any_val) => any_val.downcast_ref::<Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>>>>>().expect("type assertion failed").clone(), None => panic!("type assertion on nil interface") } };
         (|__f_arg0| {
-            let mut __f_guard = __f_holder.borrow_mut();
-            let __f: &mut Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __f_guard.as_mut().expect("call of nil function");
+            let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __f_holder.borrow().as_ref().expect("call of nil function").clone();
             let __f_result = (*__f)(__f_arg0);
             __f_result
         })(Rc::new(RefCell::new(Some(1))))

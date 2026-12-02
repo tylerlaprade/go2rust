@@ -7,7 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use std::any::Any;
 use std::error::Error as StdError;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc};
 
 
 fn go_install_panic_exit() {
@@ -56,7 +56,7 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
     if let Some(__inner) = __payload.downcast_ref::<Box<dyn Any>>() {
         return go_panic_value_text(&**__inner);
     }
-    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
+    if let Some(__err) = __payload.downcast_ref::<std::sync::Arc<GoCell<Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>>>>() {
         return __err.lock().unwrap().as_ref().map(|__err| __err.to_string()).unwrap_or_else(|| String::from("nil"));
     }
     macro_rules! go_panic_display_text {
@@ -132,14 +132,14 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let (mut entries, mut err) = os::read_dir("data".to_string());
-    let mut entries = { let __slice_header = GoSliceHeader::go_slice_header(&entries); Arc::new(Mutex::new(__slice_header)) };
+    let mut entries = { let __slice_header = GoSliceHeader::go_slice_header(&entries); Arc::new(GoCell::new(__slice_header)) };
     if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         println!("{}", format!("{}", "read error".to_string()));
         return;
     }
     { let __range_holder = entries.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for entry in __range_values.iter() {
-        let mut joined = path_filepath::join(Arc::new(Mutex::new(Some(vec!["data".to_string(), { let __arg_value = (*entry.name().lock().unwrap().as_ref().unwrap()).clone(); __arg_value }]))));
-        println!("{} {} {} {}", format!("{}", "entry".to_string()), format!("{}", { let __v = (*joined.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*path_filepath::base(Arc::new(Mutex::new(Some({ let __arg_holder = joined.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap())), format!("{}", entry.is_dir()));
+        let mut joined = path_filepath::join(Arc::new(GoCell::new(Some(vec!["data".to_string(), { let __arg_value = (*entry.name().lock().unwrap().as_ref().unwrap()).clone(); __arg_value }]))));
+        println!("{} {} {} {}", format!("{}", "entry".to_string()), format!("{}", { let __v = (*joined.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*path_filepath::base(Arc::new(GoCell::new(Some({ let __arg_holder = joined.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap())), format!("{}", entry.is_dir()));
     } }
     let (mut info, __tmp_1) = os::stat("data/nested".to_string()); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
     if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {

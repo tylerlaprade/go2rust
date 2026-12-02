@@ -54,10 +54,10 @@ func TestPackageGlobalMapIsTheMapHandle(t *testing.T) {
 func TestConcurrentPackageGlobalMapIsTheMapHandle(t *testing.T) {
 	rust := transpileTypedConcurrentRegression(t, packageGlobalMapSource)
 	for _, want := range []string{
-		"static registry_1: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Arc<Mutex<Option<i64>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);",
+		"static registry_1: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Arc<GoCell<Option<i64>>>>>> = std::sync::LazyLock::new(GoGlobalMapSync::new);",
 		"fn lock(&self) -> std::sync::LockResult<GoGlobalMapGuard<T>> {",
 		"let mut r = registry_1.clone();",
-		"{ let new_val = Arc::new(Mutex::new(None)); registry_1.set(new_val); }",
+		"{ let new_val = Arc::new(GoCell::new(None)); registry_1.set(new_val); }",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)
