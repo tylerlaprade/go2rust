@@ -1196,6 +1196,10 @@ run_xfail_test() {
     run_test "tests/comment_preservation"
 }
 
+@test "complex_constant_literals" {
+    run_test "tests/complex_constant_literals"
+}
+
 @test "complex_constants_and_parts" {
     run_test "tests/complex_constants_and_parts"
 }
@@ -1208,8 +1212,20 @@ run_xfail_test() {
     run_test "tests/complex_numbers_and_math_cmplx"
 }
 
+@test "complex_print_formatting" {
+    run_test "tests/complex_print_formatting"
+}
+
+@test "complex_print_formatting_goroutines" {
+    run_test "tests/complex_print_formatting_goroutines"
+}
+
 @test "compound_assign_len_int" {
     run_test "tests/compound_assign_len_int"
+}
+
+@test "compound_assign_scope_reuse" {
+    run_test "tests/compound_assign_scope_reuse"
 }
 
 @test "compound_assign_through_element_pointers" {
@@ -2272,6 +2288,14 @@ run_xfail_test() {
     run_test "tests/generic_byte_sequence_package_goroutines"
 }
 
+@test "generic_byte_sequence_slice" {
+    run_test "tests/generic_byte_sequence_slice"
+}
+
+@test "generic_byte_sequence_slice_alias" {
+    run_test "tests/generic_byte_sequence_slice_alias"
+}
+
 @test "generic_cache_and_grouping" {
     run_test "tests/generic_cache_and_grouping"
 }
@@ -2906,6 +2930,10 @@ run_xfail_test() {
 
 @test "local_large_fixed_array_zero" {
     run_test "tests/local_large_fixed_array_zero"
+}
+
+@test "local_named_basic_conversions" {
+    run_test "tests/local_named_basic_conversions"
 }
 
 @test "local_scalar_types_in_var_initializers_dependency" {
@@ -4600,6 +4628,10 @@ run_xfail_test() {
     run_test "tests/promoted_interface_methods"
 }
 
+@test "promoted_interface_nested_comparison" {
+    run_test "tests/promoted_interface_nested_comparison"
+}
+
 @test "promoted_method_waits_with_embedded_free" {
     run_test "tests/promoted_method_waits_with_embedded_free"
 }
@@ -5312,6 +5344,14 @@ run_xfail_test() {
     run_test "tests/slice_parallel_swap"
 }
 
+@test "slice_pointer_panic_recover" {
+    run_test "tests/slice_pointer_panic_recover"
+}
+
+@test "slice_pointer_reentrant_access" {
+    run_test "tests/slice_pointer_reentrant_access"
+}
+
 @test "slice_pointer_variable_literal" {
     run_test "tests/slice_pointer_variable_literal"
 }
@@ -5508,6 +5548,10 @@ run_xfail_test() {
     run_test "tests/source_stdlib_io_fs_filemode"
 }
 
+@test "source_stdlib_math_floor_default" {
+    run_test "tests/source_stdlib_math_floor_default"
+}
+
 @test "source_stdlib_parser_decl_cross_package" {
     run_test "tests/source_stdlib_parser_decl_cross_package"
 }
@@ -5534,6 +5578,10 @@ run_xfail_test() {
 
 @test "source_stdlib_sync_map_load" {
     run_test "tests/source_stdlib_sync_map_load"
+}
+
+@test "source_stdlib_utf8_rune_count" {
+    run_test "tests/source_stdlib_utf8_rune_count"
 }
 
 @test "star_pointer_incdec" {
@@ -6184,12 +6232,24 @@ run_xfail_test() {
     run_test "tests/typeblock_ptr_to_any_struct"
 }
 
+@test "typed_function_variables" {
+    run_test "tests/typed_function_variables"
+}
+
+@test "typed_function_variables_goroutines" {
+    run_test "tests/typed_function_variables_goroutines"
+}
+
 @test "typed_pointer_var_shares_pointee" {
     run_test "tests/typed_pointer_var_shares_pointee"
 }
 
 @test "typed_pointer_var_shares_pointee_goroutines" {
     run_test "tests/typed_pointer_var_shares_pointee_goroutines"
+}
+
+@test "typed_rune_array_elements" {
+    run_test "tests/typed_rune_array_elements"
 }
 
 @test "typed_var_call_initializer" {
@@ -6416,8 +6476,56 @@ run_xfail_test() {
     run_test "tests/wrapped_call_argument"
 }
 
+@test "XFAIL: exec_cmd_env_process" {
+    run_xfail_test "tests/XFAIL/exec_cmd_env_process"
+}
+
+@test "XFAIL: exec_cmd_env_process_goroutines" {
+    run_xfail_test "tests/XFAIL/exec_cmd_env_process_goroutines"
+}
+
+@test "XFAIL: exec_cmd_environ_non_utf8" {
+    run_xfail_test "tests/XFAIL/exec_cmd_environ_non_utf8"
+}
+
+@test "XFAIL: exec_cmd_environ_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/exec_cmd_environ_non_utf8_goroutines"
+}
+
+@test "XFAIL: exec_command_context_cancel" {
+    run_xfail_test "tests/XFAIL/exec_command_context_cancel"
+}
+
+@test "XFAIL: exec_command_context_cancel_goroutines" {
+    run_xfail_test "tests/XFAIL/exec_command_context_cancel_goroutines"
+}
+
+@test "XFAIL: exec_command_non_utf8_argv" {
+    run_xfail_test "tests/XFAIL/exec_command_non_utf8_argv"
+}
+
+@test "XFAIL: exec_command_non_utf8_argv_goroutines" {
+    run_xfail_test "tests/XFAIL/exec_command_non_utf8_argv_goroutines"
+}
+
+@test "XFAIL: exec_command_non_utf8_dir" {
+    run_xfail_test "tests/XFAIL/exec_command_non_utf8_dir"
+}
+
+@test "XFAIL: exec_command_non_utf8_dir_goroutines" {
+    run_xfail_test "tests/XFAIL/exec_command_non_utf8_dir_goroutines"
+}
+
 @test "XFAIL: file_operations" {
     run_xfail_test "tests/XFAIL/file_operations"
+}
+
+@test "XFAIL: filepath_eval_symlinks_non_utf8" {
+    run_xfail_test "tests/XFAIL/filepath_eval_symlinks_non_utf8"
+}
+
+@test "XFAIL: filepath_eval_symlinks_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/filepath_eval_symlinks_non_utf8_goroutines"
 }
 
 @test "XFAIL: fmt_scan_defined_type" {
@@ -6426,6 +6534,390 @@ run_xfail_test() {
 
 @test "XFAIL: http_client" {
     run_xfail_test "tests/XFAIL/http_client"
+}
+
+@test "XFAIL: invalid_utf8_copy_string" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_copy_string"
+}
+
+@test "XFAIL: invalid_utf8_copy_string_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_copy_string_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_fmt_hex" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_hex"
+}
+
+@test "XFAIL: invalid_utf8_fmt_hex_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_hex_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_fmt_mixed_bool" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_mixed_bool"
+}
+
+@test "XFAIL: invalid_utf8_fmt_mixed_bool_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_mixed_bool_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_fmt_mixed_integer_verbs" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_mixed_integer_verbs"
+}
+
+@test "XFAIL: invalid_utf8_fmt_mixed_integer_verbs_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_mixed_integer_verbs_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_fmt_sprint" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_sprint"
+}
+
+@test "XFAIL: invalid_utf8_fmt_sprint_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_sprint_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_fmt_writer" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_writer"
+}
+
+@test "XFAIL: invalid_utf8_fmt_writer_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_fmt_writer_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_sort_strings" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_sort_strings"
+}
+
+@test "XFAIL: invalid_utf8_sort_strings_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_sort_strings_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strconv_quote" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strconv_quote"
+}
+
+@test "XFAIL: invalid_utf8_strconv_quote_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strconv_quote_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_string_bytes" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_string_bytes"
+}
+
+@test "XFAIL: invalid_utf8_string_bytes_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_string_bytes_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_string_ordering" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_string_ordering"
+}
+
+@test "XFAIL: invalid_utf8_string_ordering_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_string_ordering_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_string_range" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_string_range"
+}
+
+@test "XFAIL: invalid_utf8_string_range_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_string_range_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_case" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_case"
+}
+
+@test "XFAIL: invalid_utf8_strings_case_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_case_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_equal_fold" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_equal_fold"
+}
+
+@test "XFAIL: invalid_utf8_strings_equal_fold_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_equal_fold_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_join" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_join"
+}
+
+@test "XFAIL: invalid_utf8_strings_join_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_join_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_repeat" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_repeat"
+}
+
+@test "XFAIL: invalid_utf8_strings_repeat_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_repeat_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_replace" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_replace"
+}
+
+@test "XFAIL: invalid_utf8_strings_replace_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_replace_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_runes" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_runes"
+}
+
+@test "XFAIL: invalid_utf8_strings_runes_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_runes_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_search" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_search"
+}
+
+@test "XFAIL: invalid_utf8_strings_search_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_search_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_split" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_split"
+}
+
+@test "XFAIL: invalid_utf8_strings_split_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_split_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_substrings" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_substrings"
+}
+
+@test "XFAIL: invalid_utf8_strings_substrings_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_substrings_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_trim_cutset" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_trim_cutset"
+}
+
+@test "XFAIL: invalid_utf8_strings_trim_cutset_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_trim_cutset_goroutines"
+}
+
+@test "XFAIL: invalid_utf8_strings_trim_space" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_trim_space"
+}
+
+@test "XFAIL: invalid_utf8_strings_trim_space_goroutines" {
+    run_xfail_test "tests/XFAIL/invalid_utf8_strings_trim_space_goroutines"
+}
+
+@test "XFAIL: os_args_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_args_non_utf8"
+}
+
+@test "XFAIL: os_args_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_args_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_chdir_paths" {
+    run_xfail_test "tests/XFAIL/os_chdir_paths"
+}
+
+@test "XFAIL: os_chdir_paths_goroutines" {
+    run_xfail_test "tests/XFAIL/os_chdir_paths_goroutines"
+}
+
+@test "XFAIL: os_clearenv" {
+    run_xfail_test "tests/XFAIL/os_clearenv"
+}
+
+@test "XFAIL: os_clearenv_goroutines" {
+    run_xfail_test "tests/XFAIL/os_clearenv_goroutines"
+}
+
+@test "XFAIL: os_create_remove_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_create_remove_non_utf8"
+}
+
+@test "XFAIL: os_create_remove_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_create_remove_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_environ_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_environ_non_utf8"
+}
+
+@test "XFAIL: os_environ_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_environ_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_file_path_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_file_path_non_utf8"
+}
+
+@test "XFAIL: os_file_path_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_file_path_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_getenv_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_getenv_non_utf8"
+}
+
+@test "XFAIL: os_getenv_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_getenv_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_getpid" {
+    run_xfail_test "tests/XFAIL/os_getpid"
+}
+
+@test "XFAIL: os_getpid_goroutines" {
+    run_xfail_test "tests/XFAIL/os_getpid_goroutines"
+}
+
+@test "XFAIL: os_getwd_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_getwd_non_utf8"
+}
+
+@test "XFAIL: os_getwd_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_getwd_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_link_paths" {
+    run_xfail_test "tests/XFAIL/os_link_paths"
+}
+
+@test "XFAIL: os_link_paths_goroutines" {
+    run_xfail_test "tests/XFAIL/os_link_paths_goroutines"
+}
+
+@test "XFAIL: os_lookup_env_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_lookup_env_non_utf8"
+}
+
+@test "XFAIL: os_lookup_env_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_lookup_env_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_mkdir_paths" {
+    run_xfail_test "tests/XFAIL/os_mkdir_paths"
+}
+
+@test "XFAIL: os_mkdir_paths_goroutines" {
+    run_xfail_test "tests/XFAIL/os_mkdir_paths_goroutines"
+}
+
+@test "XFAIL: os_mkdirall_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_mkdirall_non_utf8"
+}
+
+@test "XFAIL: os_mkdirall_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_mkdirall_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_open_readdir_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_open_readdir_non_utf8"
+}
+
+@test "XFAIL: os_open_readdir_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_open_readdir_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_readdir_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_readdir_non_utf8"
+}
+
+@test "XFAIL: os_readdir_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_readdir_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_remove_all" {
+    run_xfail_test "tests/XFAIL/os_remove_all"
+}
+
+@test "XFAIL: os_remove_all_goroutines" {
+    run_xfail_test "tests/XFAIL/os_remove_all_goroutines"
+}
+
+@test "XFAIL: os_rename_paths" {
+    run_xfail_test "tests/XFAIL/os_rename_paths"
+}
+
+@test "XFAIL: os_rename_paths_goroutines" {
+    run_xfail_test "tests/XFAIL/os_rename_paths_goroutines"
+}
+
+@test "XFAIL: os_setenv_unsetenv" {
+    run_xfail_test "tests/XFAIL/os_setenv_unsetenv"
+}
+
+@test "XFAIL: os_setenv_unsetenv_goroutines" {
+    run_xfail_test "tests/XFAIL/os_setenv_unsetenv_goroutines"
+}
+
+@test "XFAIL: os_stat_lstat_non_utf8" {
+    run_xfail_test "tests/XFAIL/os_stat_lstat_non_utf8"
+}
+
+@test "XFAIL: os_stat_lstat_non_utf8_goroutines" {
+    run_xfail_test "tests/XFAIL/os_stat_lstat_non_utf8_goroutines"
+}
+
+@test "XFAIL: os_symlink_paths" {
+    run_xfail_test "tests/XFAIL/os_symlink_paths"
+}
+
+@test "XFAIL: os_symlink_paths_goroutines" {
+    run_xfail_test "tests/XFAIL/os_symlink_paths_goroutines"
+}
+
+@test "XFAIL: os_tempdir" {
+    run_xfail_test "tests/XFAIL/os_tempdir"
+}
+
+@test "XFAIL: os_tempdir_goroutines" {
+    run_xfail_test "tests/XFAIL/os_tempdir_goroutines"
+}
+
+@test "XFAIL: os_truncate_paths" {
+    run_xfail_test "tests/XFAIL/os_truncate_paths"
+}
+
+@test "XFAIL: os_truncate_paths_goroutines" {
+    run_xfail_test "tests/XFAIL/os_truncate_paths_goroutines"
+}
+
+@test "XFAIL: os_user_cache_dir" {
+    run_xfail_test "tests/XFAIL/os_user_cache_dir"
+}
+
+@test "XFAIL: os_user_cache_dir_goroutines" {
+    run_xfail_test "tests/XFAIL/os_user_cache_dir_goroutines"
+}
+
+@test "XFAIL: os_user_config_dir" {
+    run_xfail_test "tests/XFAIL/os_user_config_dir"
+}
+
+@test "XFAIL: os_user_config_dir_goroutines" {
+    run_xfail_test "tests/XFAIL/os_user_config_dir_goroutines"
+}
+
+@test "XFAIL: os_user_home_dir" {
+    run_xfail_test "tests/XFAIL/os_user_home_dir"
+}
+
+@test "XFAIL: os_user_home_dir_goroutines" {
+    run_xfail_test "tests/XFAIL/os_user_home_dir_goroutines"
+}
+
+@test "XFAIL: reserved_prefix_string_literal" {
+    run_xfail_test "tests/XFAIL/reserved_prefix_string_literal"
+}
+
+@test "XFAIL: reserved_prefix_string_literal_goroutines" {
+    run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
 }
 
 @test "XFAIL: source_stdlib_exec_look_path" {
@@ -6442,6 +6934,10 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_os_open_path_error" {
     run_xfail_test "tests/XFAIL/source_stdlib_os_open_path_error"
+}
+
+@test "XFAIL: source_stdlib_utf8_invalid_string" {
+    run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
 }
 
 @test "XFAIL: unsafe_pointer_ops" {
