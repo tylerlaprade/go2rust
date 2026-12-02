@@ -1460,6 +1460,10 @@ run_xfail_test() {
     run_test "tests/closure_assigned_through_captured_pointer"
 }
 
+@test "closure_captures_block_local" {
+    run_test "tests/closure_captures_block_local"
+}
+
 @test "closure_map_assignment_capture" {
     run_test "tests/closure_map_assignment_capture"
 }

@@ -86,6 +86,9 @@ func (sp *StatementPreprocessor) PreprocessStatement(stmt ast.Stmt, fnType *ast.
 	for varName := range capturedVarsDeclaredBySameVarDecl(stmt, closures) {
 		delete(allCaptured, varName)
 	}
+	for varName := range capturedVarsDeclaredInsideBlocks(stmt, closures) {
+		delete(allCaptured, varName)
+	}
 
 	// Generate clone names for all captured variables
 	for varName := range allCaptured {
@@ -146,6 +149,56 @@ func capturedVarsDeclaredBySameVarDecl(stmt ast.Stmt, closures []*ast.FuncLit) m
 			}
 			if obj, ok := typeInfo.info.Uses[ident].(*types.Var); ok && declared[obj] {
 				result[ident.Name] = true
+			}
+			return true
+		})
+	}
+	return result
+}
+
+// capturedVarsDeclaredInsideBlocks gives the captured variables that are
+// declared inside a block of stmt, as x in { x := 4; f := func() int {
+// return x } }. Such a variable does not exist before stmt, and the
+// statement in the block that holds the closure clones it.
+func capturedVarsDeclaredInsideBlocks(stmt ast.Stmt, closures []*ast.FuncLit) map[string]bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || stmt == nil {
+		return nil
+	}
+	declared := make(map[types.Object]bool)
+	ast.Inspect(stmt, func(n ast.Node) bool {
+		switch b := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.BlockStmt:
+			ast.Inspect(b, func(inner ast.Node) bool {
+				if _, ok := inner.(*ast.FuncLit); ok {
+					return false
+				}
+				if ident, ok := inner.(*ast.Ident); ok {
+					if obj, ok := typeInfo.info.Defs[ident].(*types.Var); ok {
+						declared[obj] = true
+					}
+				}
+				return true
+			})
+			return false
+		}
+		return true
+	})
+	if len(declared) == 0 {
+		return nil
+	}
+	result := make(map[string]bool)
+	for _, closure := range closures {
+		if closure == nil || closure.Body == nil {
+			continue
+		}
+		ast.Inspect(closure.Body, func(n ast.Node) bool {
+			if ident, ok := n.(*ast.Ident); ok {
+				if obj, ok := typeInfo.info.Uses[ident].(*types.Var); ok && declared[obj] {
+					result[ident.Name] = true
+				}
 			}
 			return true
 		})
