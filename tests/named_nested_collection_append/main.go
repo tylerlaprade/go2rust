@@ -17,6 +17,8 @@ func ints() []int { return []int{7} }
 
 type named []int
 
+type line []int
+
 type holder struct{ row []int }
 
 func main() {
@@ -70,6 +72,13 @@ func main() {
 	var t3 table
 	t3 = append(t3, table{}...)
 	fmt.Println(t2, len(t2), t2[2] == nil, t3 == nil)
+	// An append to a row of a defined row type is a new defined row.
+	var lines [1]line
+	var all []line
+	all = append(all, append(lines[0], 3))
+	var boxed any = append(lines[0], 4)
+	got, isLine := boxed.(line)
+	fmt.Println(all, got, isLine)
 
 	t := table{{1}, nil}
 	t[1] = append(t[1], 2, 3)

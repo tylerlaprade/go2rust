@@ -904,6 +904,16 @@ impl Display for named {
 
 
 #[derive(Debug, Clone, Default)]
+pub struct line(pub Rc<RefCell<Option<Vec<i64>>>>);
+
+impl Display for line {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_slice(&self.0))
+    }
+}
+
+
+#[derive(Debug, Clone, Default)]
 pub struct holder {
     pub row: Rc<RefCell<Option<Vec<i64>>>>,
 }
@@ -989,6 +999,26 @@ fn main() {
     let mut t3: Rc<RefCell<Option<table_>>> = Rc::new(RefCell::new(Some(Default::default())));
     { let new_val = { let __base = { let __named_slice = (*t3.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __base_guard = __base.borrow(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); let __src = { let __named_slice = table_(Rc::new(RefCell::new(Some(Vec::<Vec<i64>>::new())))); __named_slice.0.clone() }; let __src_guard = __src.borrow(); if let Some(__src_values) = __src_guard.as_ref() { __values.extend(__src_values.iter().cloned()); }; Rc::new(RefCell::new(Some(table_(if __base_nil && __values.is_empty() { Rc::new(RefCell::new(None)) } else { Rc::new(RefCell::new(Some(__values))) })))) }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *t3.borrow_mut() = __moved_val; };
     println!("{} {} {} {}", format!("{}", format_nested_slice(&{ let __named_slice = (*t2.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = (*t2.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __nil_element = { let __seq_holder = { let __named_slice = (*t2.borrow().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (2) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }; __nil_element.is_nil() }), format!("{}", { let __slice_holder = { let __named_slice = t3.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); (*__slice_guard).is_none() }));
+
+        // An append to a row of a defined row type is a new defined row.
+    let mut lines: Rc<RefCell<Option<[line; 1]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Default::default()))));
+    let mut all: Rc<RefCell<Option<Vec<line>>>> = Rc::new(RefCell::new(None));
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = all.clone(); let __append_value = (*{ let __base = { let __named_slice = (*lines.borrow().as_ref().unwrap())[(0) as usize].clone(); __named_slice.0.clone() }; let __base_guard = __base.borrow(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(3); Rc::new(RefCell::new(Some(line(if __base_nil && __values.is_empty() { Rc::new(RefCell::new(None)) } else { Rc::new(RefCell::new(Some(__values))) })))) }.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<line> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *all.borrow_mut() = __slice_header; };
+    let mut boxed: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __v = { let __base = { let __named_slice = (*lines.borrow().as_ref().unwrap())[(0) as usize].clone(); __named_slice.0.clone() }; let __base_guard = __base.borrow(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push(4); Rc::new(RefCell::new(Some(line(if __base_nil && __values.is_empty() { Rc::new(RefCell::new(None)) } else { Rc::new(RefCell::new(Some(__values))) })))) }; let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)));
+    let (mut got, mut isLine) = ({
+        let val = boxed.clone();
+        let guard = val.borrow();
+        if let Some(ref any_val) = *guard {
+            if let Some(typed_val) = any_val.downcast_ref::<line>() {
+                (Rc::new(RefCell::new(Some(typed_val.clone()))), true)
+            } else {
+                (Rc::new(RefCell::new(Some(Default::default()))), false)
+            }
+        } else {
+            (Rc::new(RefCell::new(Some(Default::default()))), false)
+        }
+    });
+    println!("{} {} {}", format!("{}", format_slice(&all)), format!("{}", format_slice(&{ let __named_slice = (*got.borrow().as_ref().unwrap()).0.clone(); __named_slice })), format!("{}", isLine));
 
     let mut t = Rc::new(RefCell::new(Some(table_(Rc::new(RefCell::new(Some(vec![vec![1i64], Vec::nil()])))))));
     { let __idx = (1) as usize; let __rhs = { let __append_idx = (1) as usize; let __append_values = vec![2, 3]; let mut __appended = (*{ let __named_slice = (*t.borrow().as_ref().unwrap()).0.clone(); __named_slice }.borrow().as_ref().unwrap())[__append_idx].clone(); __appended.extend(__append_values); __appended }; (*{ let __named_slice = (*t.borrow().as_ref().unwrap()).0.clone(); __named_slice }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };

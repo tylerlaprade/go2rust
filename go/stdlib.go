@@ -6853,6 +6853,13 @@ func appendCallReturnsBareIndexedSlice(call *ast.CallExpr) bool {
 	if !isBuiltinAppendCall(call) || len(call.Args) == 0 {
 		return false
 	}
+	// An append to a defined slice type, element or not, makes a new
+	// value of the type in its own cell (transpileNamedSliceAppend).
+	if len(call.Args) >= 2 {
+		if _, _, named := namedSliceTypeForExpr(call.Args[0]); named {
+			return false
+		}
+	}
 	indexExpr, ok := call.Args[0].(*ast.IndexExpr)
 	if !ok {
 		return false
