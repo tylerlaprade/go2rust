@@ -27438,16 +27438,19 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 						}
 						out.WriteString(" }.")
 						closeReceiverBlock = true
-					} else if traitName, ok := receiverInterfaceTraitName(ident); ok {
+					} else if _, ok := receiverInterfaceTraitName(ident); ok {
 						// An interface value is copied out of its cell, as Go
 						// copies one, so the method runs with the cell free
 						// (docs/core_model.md).
+						// The copy goes through the Clone impl every interface's
+						// Box has: the trait's own clone method can share its
+						// name with an embedded trait's, as heap.Interface's does
+						// with sort.Interface's, and naming the trait would need
+						// it imported into this file.
 						out.WriteString("{ let __recv = (*")
 						out.WriteString(receiverName)
 						WriteBorrowMethod(out, false)
-						out.WriteString(".as_ref().unwrap()).__go_clone_box_")
-						out.WriteString(traitMethodSuffix(traitName))
-						out.WriteString("(); let __result = __recv.")
+						out.WriteString(".as_ref().unwrap()).clone(); let __result = __recv.")
 						closeReceiverBlock = true
 					} else {
 						if methodCallFuncLitArgCapturesReceiver(call, ident.Name) {
