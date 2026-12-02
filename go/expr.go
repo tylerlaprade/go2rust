@@ -10218,6 +10218,13 @@ func sliceLiteralNeedsExplicitElemType(elemType types.Type) bool {
 // elemType in an array or slice: a nil map's handle for an unnamed map type
 // (#318), and the type's zero value otherwise.
 func collectionElementZeroValue(elemType types.Type) string {
+	// An interface{} element holds a Box<dyn Any>, whose nil is GoNilAny,
+	// as make([]any, n) fills its slice with.
+	if elemType != nil && isEmptyInterfaceType(elemType) {
+		var nilAny strings.Builder
+		writeNilAnyBox(&nilAny)
+		return nilAny.String()
+	}
 	if isUnnamedMapType(elemType) {
 		var none strings.Builder
 		writeTypedWrappedNone(&none, goTypesTypeToRust(elemType))

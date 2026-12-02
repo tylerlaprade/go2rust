@@ -1526,7 +1526,7 @@ func zeroValueForGoType(expr ast.Expr) string {
 		if t.Len != nil {
 			if typeInfo := GetTypeInfo(); typeInfo != nil {
 				if array, ok := types.Unalias(typeInfo.GetType(t)).(*types.Array); ok {
-					if isUnnamedMapType(array.Elem()) {
+					if isUnnamedMapType(array.Elem()) || isEmptyInterfaceType(array.Elem()) {
 						return arrayZeroValueFromFn(array.Len(), collectionElementZeroValue(array.Elem()))
 					}
 					return arrayZeroValueFromFn(array.Len(), zeroValueForGoType(t.Elt))

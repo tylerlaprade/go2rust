@@ -1260,6 +1260,9 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 					return
 				}
 			}
+			if writeAnyArrayPrintArg(out, arg, argType, typeInfo.GetArrayOrSliceElemType(arg)) {
+				return
+			}
 			if writeSliceOfMapsPrintArg(out, arg, typeInfo.GetArrayOrSliceElemType(arg)) {
 				return
 			}
@@ -10385,4 +10388,26 @@ func instantiatesGenericFunc(typeInfo *TypeInfo, expr ast.Expr) bool {
 	}
 	_, isFunc := typeInfo.info.Uses[name].(*types.Func)
 	return isFunc
+}
+
+// writeAnyArrayPrintArg writes an array of interface{} as fmt prints it:
+// each element as format_any prints a value, nil as <nil>.
+func writeAnyArrayPrintArg(out *strings.Builder, arg ast.Expr, argType types.Type, elemType types.Type) bool {
+	if _, isArray := types.Unalias(argType).(*types.Array); !isArray || elemType == nil || !isEmptyInterfaceType(elemType) {
+		return false
+	}
+	NeedFormatAnySlice()
+	TrackImport("Any")
+	if isExpressionResultBare(arg) {
+		out.WriteString("{ let __array = ")
+		TranspileExpression(out, arg)
+		out.WriteString("; format!(\"[{}]\", __array.iter().map(|__v| format_any(__v.as_ref())).collect::<std::vec::Vec<_>>().join(\" \")) }")
+		return true
+	}
+	out.WriteString("{ let __array_holder = ")
+	TranspileExpressionContext(out, arg, LValue)
+	out.WriteString(".clone(); let __array_guard = __array_holder")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; let __text = format!(\"[{}]\", __array_guard.as_ref().unwrap().iter().map(|__v| format_any(__v.as_ref())).collect::<std::vec::Vec<_>>().join(\" \")); __text }")
+	return true
 }

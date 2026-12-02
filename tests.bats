@@ -804,6 +804,14 @@ run_xfail_test() {
     run_test "tests/any_alias_slice_literal_goroutines"
 }
 
+@test "any_array_zero_values" {
+    run_test "tests/any_array_zero_values"
+}
+
+@test "any_array_zero_values_goroutines" {
+    run_test "tests/any_array_zero_values_goroutines"
+}
+
 @test "any_boxed_reference_types" {
     run_test "tests/any_boxed_reference_types"
 }
