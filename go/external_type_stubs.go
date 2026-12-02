@@ -5194,12 +5194,14 @@ func writeRuntimeGOMAXPROCSStub(out *strings.Builder, fn externalPackageStubFunc
 // its permanent implementation; without them the calls panicked. A
 // goroutine is a thread, so Gosched yields the thread; memory is freed when
 // its last handle goes, so GC has nothing to do; KeepAlive only takes its
-// argument.
+// argument. Go does not promise that a finalizer ever runs, and this runtime
+// has no collector to run one, so SetFinalizer records nothing.
 var runtimeStubBodies = map[string]string{
-	"gosched":    "std::thread::yield_now();",
-	"g_c":        "",
-	"keep_alive": "",
-	"num_c_p_u":  "std::thread::available_parallelism().map(|n| n.get() as i64).unwrap_or(1).max(1)",
+	"gosched":       "std::thread::yield_now();",
+	"g_c":           "",
+	"keep_alive":    "",
+	"set_finalizer": "",
+	"num_c_p_u":     "std::thread::available_parallelism().map(|n| n.get() as i64).unwrap_or(1).max(1)",
 }
 
 // PERMANENT: not scaffold — runtime is in the native tier; see runtimeStubBodies.

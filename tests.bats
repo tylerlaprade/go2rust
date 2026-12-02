@@ -5560,6 +5560,10 @@ run_xfail_test() {
     run_test "tests/runtime_scheduler_calls"
 }
 
+@test "runtime_set_finalizer" {
+    run_test "tests/runtime_set_finalizer"
+}
+
 @test "rust_keyword_identifiers" {
     run_test "tests/rust_keyword_identifiers"
 }
