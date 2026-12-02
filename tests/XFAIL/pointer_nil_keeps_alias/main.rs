@@ -993,9 +993,9 @@ impl Node {
         if let Some(mut n) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
         let mut count = Rc::new(RefCell::new(Some(0i64)));
         {
-            let __tmp_0 = (None);
+            let __tmp_0 = Rc::new(RefCell::new(None));
             let __tmp_1 = 5;
-            *n.borrow_mut() = Some(__tmp_0);
+            n = __tmp_0.clone();
             *count.borrow_mut() = Some(__tmp_1);
         };
         return ({ let __nil_result = (*n.borrow()).is_none(); __nil_result }, (*count.borrow().as_ref().unwrap()));
@@ -1035,17 +1035,17 @@ fn main() {
     let mut parallel = a.clone();
     let mut count = Rc::new(RefCell::new(Some(0i64)));
     {
-        let __tmp_0 = (None);
+        let __tmp_0 = Rc::new(RefCell::new(None));
         let __tmp_1 = 2;
-        *parallel.borrow_mut() = Some(__tmp_0);
+        parallel = __tmp_0.clone();
         *count.borrow_mut() = Some(__tmp_1);
     };
     println!("{} {} {}", format!("{}", { let __nil_result = (*a.borrow()).is_some(); __nil_result }), format!("{}", { let __nil_result = (*parallel.borrow()).is_none(); __nil_result }), format!("{}", { let __v = (*count.borrow().as_ref().unwrap()).clone(); __v }));
 
     {
-        let __tmp_0 = None;
+        let __tmp_0 = Rc::new(RefCell::new(None));
         let __tmp_1 = 3;
-        *(*second.borrow().as_ref().unwrap()).next.borrow_mut() = __tmp_0;
+        (*second.borrow_mut().as_mut().unwrap()).next = __tmp_0.clone();
         *count.borrow_mut() = Some(__tmp_1);
     };
     println!("{} {} {}", format!("{}", { let __nil_result = (*shared.borrow()).is_some(); __nil_result }), format!("{}", { let __nil_target = (*second.borrow().as_ref().unwrap()).next.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", { let __v = (*count.borrow().as_ref().unwrap()).clone(); __v }));
@@ -1088,9 +1088,9 @@ fn main() {
         { let new_val = __slot_v2.clone(); (*__cell_parallelAddressed_4_closure_clone_closure_clone.borrow_mut().as_mut().unwrap()).v = new_val; };
     }) as Rc<dyn Fn(Rc<RefCell<Option<Node>>>) -> ()> }))), ..Default::default() })));
     {
-        let __tmp_0 = (None);
+        let __tmp_0 = Rc::new(RefCell::new(None));
         let __tmp_1 = 4;
-        *(*__cell_parallelAddressed_4.borrow().as_ref().unwrap()).v.borrow_mut() = Some(__tmp_0);
+        (*__cell_parallelAddressed_4.borrow_mut().as_mut().unwrap()).v = __tmp_0.clone();
         *count.borrow_mut() = Some(__tmp_1);
     };
     println!("{} {}", format!("{}", { let __nil_result = (*{ let __f_holder = (*parallelAddress.borrow().as_ref().unwrap()).get.clone(); let __f: Rc<dyn Fn() -> Rc<RefCell<Option<Node>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() }.borrow()).is_none(); __nil_result }), format!("{}", { let __v = (*count.borrow().as_ref().unwrap()).clone(); __v }));
@@ -1107,9 +1107,9 @@ fn main() {
     let mut array = Rc::new(RefCell::new(Some([Node { next: Rc::new(RefCell::new(Some(Node { value: Rc::new(RefCell::new(Some(11))), ..Default::default() }))).clone(), ..Default::default() }])));
     let mut arrayAlias = (*array.borrow().as_ref().unwrap())[(0) as usize].clone().next.clone();
     {
-        let __tmp_0 = (None);
+        let __tmp_0 = Rc::new(RefCell::new(None));
         let __tmp_1 = 6;
-        *(*array.borrow().as_ref().unwrap())[(0) as usize].clone().next.borrow_mut() = Some(__tmp_0);
+        (*array.borrow().as_ref().unwrap())[(0) as usize].clone().next = __tmp_0.clone();
         *count.borrow_mut() = Some(__tmp_1);
     };
     println!("{} {} {}", format!("{}", { let __nil_target = (*array.borrow().as_ref().unwrap())[(0) as usize].clone().next.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", (*(*arrayAlias.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())), format!("{}", { let __v = (*count.borrow().as_ref().unwrap()).clone(); __v }));
@@ -1124,9 +1124,9 @@ fn main() {
     let mut held = (*sequence.borrow().as_ref().unwrap())[((*index.borrow().as_ref().unwrap())) as usize].clone().next.clone();
     {
         let __tmp_0 = 1;
-        let __tmp_1 = None;
+        let __tmp_1 = Rc::new(RefCell::new(None));
         *index.borrow_mut() = Some(__tmp_0);
-        *(*sequence.borrow().as_ref().unwrap())[((*index.borrow().as_ref().unwrap())) as usize].clone().next.borrow_mut() = __tmp_1;
+        (*sequence.borrow().as_ref().unwrap())[((*index.borrow().as_ref().unwrap())) as usize].clone().next = __tmp_1.clone();
     };
     println!("{} {} {} {}", format!("{}", { let __v = (*index.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_target = (*sequence.borrow().as_ref().unwrap())[(0) as usize].clone().next.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", { let __nil_target = (*sequence.borrow().as_ref().unwrap())[(1) as usize].clone().next.clone(); let __nil_result = (*__nil_target.borrow()).is_some(); __nil_result }), format!("{}", (*(*held.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())));
 
@@ -1140,9 +1140,9 @@ fn main() {
     let mut row = Rc::new(RefCell::new(Some(0i64)));
     {
         let __tmp_0 = 1;
-        let __tmp_1 = None;
+        let __tmp_1 = Rc::new(RefCell::new(None));
         *row.borrow_mut() = Some(__tmp_0);
-        *(*matrix.borrow().as_ref().unwrap())[((*row.borrow().as_ref().unwrap())) as usize].clone()[(0) as usize].clone().next.borrow_mut() = __tmp_1;
+        (*matrix.borrow().as_ref().unwrap())[((*row.borrow().as_ref().unwrap())) as usize].clone()[(0) as usize].clone().next = __tmp_1.clone();
     };
     println!("{} {} {} {}", format!("{}", { let __v = (*row.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_target = (*matrix.borrow().as_ref().unwrap())[(0) as usize].clone()[(0) as usize].clone().next.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", { let __nil_target = (*matrix.borrow().as_ref().unwrap())[(1) as usize].clone()[(0) as usize].clone().next.clone(); let __nil_result = (*__nil_target.borrow()).is_some(); __nil_result }), format!("{}", (*(*matrixAlias.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())));
 }
@@ -1150,9 +1150,9 @@ fn main() {
 pub fn __go_nil_recv_node_clear_receiver(mut n: Rc<RefCell<Option<Node>>>) -> (bool, i64) {
     let mut count = Rc::new(RefCell::new(Some(0i64)));
     {
-        let __tmp_0 = (None);
+        let __tmp_0 = Rc::new(RefCell::new(None));
         let __tmp_1 = 5;
-        *n.borrow_mut() = Some(__tmp_0);
+        n = __tmp_0.clone();
         *count.borrow_mut() = Some(__tmp_1);
     };
     return ({ let __nil_result = (*n.borrow()).is_none(); __nil_result }, (*count.borrow().as_ref().unwrap()));

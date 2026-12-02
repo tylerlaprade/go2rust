@@ -4804,6 +4804,14 @@ run_xfail_test() {
     run_test "tests/parallel_assignment_lhs_evaluation_order_goroutines"
 }
 
+@test "parallel_assignment_pointer_targets" {
+    run_test "tests/parallel_assignment_pointer_targets"
+}
+
+@test "parallel_assignment_pointer_targets_goroutines" {
+    run_test "tests/parallel_assignment_pointer_targets_goroutines"
+}
+
 @test "parallel_decl_from_wrapped_fields" {
     run_test "tests/parallel_decl_from_wrapped_fields"
 }

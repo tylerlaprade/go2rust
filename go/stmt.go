@@ -9328,6 +9328,30 @@ func writePointerShortDeclRhsValue(out *strings.Builder, rhs ast.Expr) {
 	out.WriteString(".clone()")
 }
 
+// parallelTempIsNamedSequenceValue reports whether rhs is a literal or a
+// slice of a defined slice or map type, such as Ints{1} or ns[:1]: its
+// temporary is the defined type's value, which holds its own handle.
+func parallelTempIsNamedSequenceValue(rhs ast.Expr) bool {
+	switch unwrapParens(rhs).(type) {
+	case *ast.CompositeLit, *ast.SliceExpr:
+	default:
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(rhs)
+	if typ == nil {
+		return false
+	}
+	if _, _, ok := namedSliceTypeFromType(typ); ok {
+		return true
+	}
+	_, _, ok := namedMapTypeFromType(typ)
+	return ok
+}
+
 func tempHoldsWrappedValue(rhs ast.Expr) bool {
 	// A channel variable is the bare channel, and its temporary a copy of
 	// the handle.
@@ -9335,6 +9359,9 @@ func tempHoldsWrappedValue(rhs ast.Expr) bool {
 		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsChannel(ident) {
 			return false
 		}
+	}
+	if parallelTempIsNamedSequenceValue(rhs) {
+		return false
 	}
 	if isAssignmentSelfWrappingExpression(rhs) {
 		return true
@@ -11416,6 +11443,11 @@ func writeParallelAssignmentTarget(out *strings.Builder, lhs ast.Expr, tmpName s
 	if writeParallelMapHandleAssignmentTarget(out, lhs, tmpName, rhs) {
 		return
 	}
+	if parallelPointerHandleTargetTakesNil(lhs, rhs) {
+		out.WriteString(" ")
+		writePointerHandleAssignmentTempTarget(out, lhs, tmpName)
+		return
+	}
 	if writeParallelNilAssignmentTarget(out, lhs, tmpName, rhs) {
 		return
 	}
@@ -11551,6 +11583,118 @@ func freshParallelAssignmentTempName(base string) string {
 	return name
 }
 
+// parallelPointerRootTarget is a target such as p.f or *p in a parallel
+// assignment whose pointer p is itself assigned by an earlier target of the
+// same statement. Go evaluates the pointer before any value is stored, so
+// the store goes through the pointer p held then.
+type parallelPointerRootTarget struct {
+	rustName string
+	holdName string
+}
+
+func prepareParallelPointerRootTargets(out *strings.Builder, lhs []ast.Expr, indent string) []parallelPointerRootTarget {
+	targets := make([]parallelPointerRootTarget, len(lhs))
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return targets
+	}
+	for i, target := range lhs {
+		root, ok := parallelPointerIndirectionRoot(target)
+		if !ok {
+			continue
+		}
+		obj := typeInfo.GetObject(root)
+		if obj == nil {
+			continue
+		}
+		assignedEarlier := false
+		for _, earlier := range lhs[:i] {
+			if ident, ok := unwrapParens(earlier).(*ast.Ident); ok && typeInfo.GetObject(ident) == obj {
+				assignedEarlier = true
+				break
+			}
+		}
+		if !assignedEarlier {
+			continue
+		}
+		name := freshParallelAssignmentTempName(fmt.Sprintf("__go_lhs_pointer_%d", i))
+		targets[i] = parallelPointerRootTarget{rustName: rustIdentForUseWithCapture(root), holdName: name}
+		out.WriteString(indent)
+		out.WriteString("let ")
+		out.WriteString(name)
+		out.WriteString(" = ")
+		out.WriteString(targets[i].rustName)
+		out.WriteString(".clone();\n")
+	}
+	return targets
+}
+
+// parallelPointerIndirectionRoot returns p for a target p.f, p.f.g or *p
+// whose first step goes through the local pointer variable p, held as a
+// plain handle the target's code names directly.
+func parallelPointerIndirectionRoot(target ast.Expr) (*ast.Ident, bool) {
+	expr := unwrapParens(target)
+	steps := 0
+	for {
+		switch e := expr.(type) {
+		case *ast.SelectorExpr:
+			expr = unwrapParens(e.X)
+			steps++
+			continue
+		case *ast.StarExpr:
+			expr = unwrapParens(e.X)
+			steps++
+			continue
+		}
+		break
+	}
+	root, ok := expr.(*ast.Ident)
+	if !ok || steps == 0 || root.Name == "_" {
+		return nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsPointer(root) {
+		return nil, false
+	}
+	if _, isVar := typeInfo.GetObject(root).(*types.Var); !isVar {
+		return nil, false
+	}
+	if isPackageGlobalIdent(root) || isCurrentReceiverIdent(root) {
+		return nil, false
+	}
+	if isSliceElemPtrVar(root.Name) || isArrayElemPtrVar(root.Name) {
+		return nil, false
+	}
+	// The variable must hold the pointer handle itself, as p = q rebinds it,
+	// rather than a cell around it.
+	var assigned strings.Builder
+	writePointerHandleAssignmentTarget(&assigned, root)
+	if assigned.String() != rustIdentForUseWithCapture(root) {
+		return nil, false
+	}
+	return root, true
+}
+
+// writeParallelAssignmentTargetThroughHeldRoot stores through the pointer
+// held before the statement's first store, shadowing its variable for that
+// one store.
+func writeParallelAssignmentTargetThroughHeldRoot(out *strings.Builder, held parallelPointerRootTarget, lhs ast.Expr, tmpName string, rhs ast.Expr, indent string) {
+	var line strings.Builder
+	writeParallelAssignmentTargetLine(&line, lhs, tmpName, rhs, "")
+	text := strings.TrimSpace(line.String())
+	if text == "" {
+		return
+	}
+	out.WriteString(indent)
+	out.WriteString("{ let ")
+	out.WriteString(held.rustName)
+	out.WriteString(" = ")
+	out.WriteString(held.holdName)
+	out.WriteString("; ")
+	out.WriteString(text)
+	out.WriteString(" }\n")
+}
+
 // parallelMapAssignmentTarget is a map element m[k] on the left of a
 // parallel assignment. Go evaluates the map operand and the key before any
 // value is stored, and stores by inserting, as m[k] = v does.
@@ -11629,7 +11773,7 @@ func writeParallelMapAssignmentTargetLine(out *strings.Builder, target parallelM
 	out.WriteString(");\n")
 }
 
-func prepareParallelIndexedAssignmentTarget(out *strings.Builder, lhs ast.Expr, position int, indent string) (parallelIndexedAssignmentTarget, bool) {
+func prepareParallelIndexedAssignmentTarget(out *strings.Builder, lhs ast.Expr, earlierLhs []ast.Expr, position int, indent string) (parallelIndexedAssignmentTarget, bool) {
 	indexExpr, ok := unwrapParens(lhs).(*ast.IndexExpr)
 	if !ok {
 		return parallelIndexedAssignmentTarget{}, false
@@ -11675,14 +11819,33 @@ func prepareParallelIndexedAssignmentTarget(out *strings.Builder, lhs ast.Expr, 
 		out.WriteString("let ")
 		out.WriteString(target.sequenceName)
 		out.WriteString(" = ")
-		if subj := unwrapParens(indexExpr.X); isNamedSliceExpression(subj) {
-			writeNamedSliceInnerHandleClone(out, subj)
-		} else if subj := unwrapParens(indexExpr.X); isNamedArrayExpression(subj) {
-			writeNamedArrayInnerHandleClone(out, subj)
+		if parallelSliceTargetReassignedEarlier(indexExpr.X, earlierLhs) {
+			// s, s[i] = t, v stores v in the slice s held before the
+			// statement, whose cell s = t then refills.
+			out.WriteString("{ let __held_cell = ")
+			if subj := unwrapParens(indexExpr.X); isNamedSliceExpression(subj) {
+				writeNamedSliceInnerHandleClone(out, subj)
+			} else {
+				TranspileExpressionContext(out, indexExpr.X, LValue)
+				out.WriteString(".clone()")
+			}
+			out.WriteString("; let __held_slice = (*__held_cell")
+			WriteBorrowMethod(out, false)
+			out.WriteString(").clone(); ")
+			WriteWrapperOptionPrefix(out)
+			out.WriteString("__held_slice")
+			WriteWrapperOptionSuffix(out)
+			out.WriteString(" };\n")
 		} else {
-			TranspileExpressionContext(out, indexExpr.X, LValue)
+			if subj := unwrapParens(indexExpr.X); isNamedSliceExpression(subj) {
+				writeNamedSliceInnerHandleClone(out, subj)
+			} else if subj := unwrapParens(indexExpr.X); isNamedArrayExpression(subj) {
+				writeNamedArrayInnerHandleClone(out, subj)
+			} else {
+				TranspileExpressionContext(out, indexExpr.X, LValue)
+			}
+			out.WriteString(".clone();\n")
 		}
-		out.WriteString(".clone();\n")
 	}
 	out.WriteString(indent)
 	out.WriteString("let ")
@@ -11691,6 +11854,37 @@ func prepareParallelIndexedAssignmentTarget(out *strings.Builder, lhs ast.Expr, 
 	writeExpressionAsUsize(out, indexExpr.Index)
 	out.WriteString(";\n")
 	return target, true
+}
+
+// parallelSliceTargetReassignedEarlier reports whether the slice variable
+// sequence, indexed by a target of a parallel assignment, is itself assigned
+// by an earlier target of the statement.
+func parallelSliceTargetReassignedEarlier(sequence ast.Expr, earlierLhs []ast.Expr) bool {
+	ident, ok := unwrapParens(sequence).(*ast.Ident)
+	if !ok || ident.Name == "_" {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	sequenceType := typeInfo.GetType(ident)
+	if sequenceType == nil {
+		return false
+	}
+	if _, ok := types.Unalias(sequenceType).Underlying().(*types.Slice); !ok {
+		return false
+	}
+	obj := typeInfo.GetObject(ident)
+	if obj == nil {
+		return false
+	}
+	for _, earlier := range earlierLhs {
+		if earlierIdent, ok := unwrapParens(earlier).(*ast.Ident); ok && typeInfo.GetObject(earlierIdent) == obj {
+			return true
+		}
+	}
+	return false
 }
 
 // prepareParallelNestedIndexedAssignmentTarget evaluates the target
@@ -11994,11 +12188,65 @@ func writeParallelAssignmentTempValueForTarget(out *strings.Builder, lhs ast.Exp
 		out.WriteString("GoPtr::nil()")
 		return
 	}
-	if parallelMapHandleTargetTakesNil(lhs, rhs) {
+	if parallelMapHandleTargetTakesNil(lhs, rhs) || parallelPointerHandleTargetTakesNil(lhs, rhs) {
 		WriteWrappedNone(out)
 		return
 	}
 	writeParallelAssignmentTempValue(out, rhs)
+}
+
+// parallelPointerHandleTargetTakesNil reports whether lhs = nil in a parallel
+// assignment rebinds a pointer handle, as lhs = q does there
+// (writeParallelPointerHandleAssignmentTarget). Its temp is then a fresh nil
+// pointer: storing nil inside the handle lhs holds would clear the value
+// that other pointers to it still read.
+func parallelPointerHandleTargetTakesNil(lhs ast.Expr, rhs ast.Expr) bool {
+	ident, ok := unwrapParens(rhs).(*ast.Ident)
+	if !ok || ident.Name != "nil" {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || !typeInfo.IsPointer(lhs) {
+		return false
+	}
+	switch target := unwrapParens(lhs).(type) {
+	case *ast.Ident:
+		if target.Name == "_" || isSliceElemPtrVar(target.Name) || isArrayElemPtrVar(target.Name) {
+			return false
+		}
+		if isCurrentReceiverIdent(target) && currentReceiverRustAlias != "" {
+			return false
+		}
+		if _, ok := packageGlobalPointerIdent(target); ok {
+			return false
+		}
+		if _, ok := parallelNilGoPtrIdentAssignmentTarget(lhs, rhs); ok {
+			return false
+		}
+	case *ast.SelectorExpr:
+		// A field: pkg.V, a variable of another package, keeps its cell.
+		if selection, ok := typeInfo.info.Selections[target]; !ok || selection.Kind() != types.FieldVal {
+			return false
+		}
+		if _, ok := parallelNilGoPtrFieldAssignmentTarget(lhs, rhs); ok {
+			return false
+		}
+	case *ast.IndexExpr:
+		// A slice or array element holds the handle as a local does; a map
+		// element is stored by insert (prepareParallelMapAssignmentTarget).
+		sequenceType := typeInfo.GetType(target.X)
+		if sequenceType == nil {
+			return false
+		}
+		switch types.Unalias(sequenceType).Underlying().(type) {
+		case *types.Slice, *types.Array:
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 // parallelMapHandleTargetTakesNil reports whether lhs = nil in a parallel
@@ -16222,10 +16470,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					for i, lhs := range s.Lhs {
 						if target, ok := prepareParallelMapAssignmentTarget(out, lhs, s.Rhs[i], i, indent+"    "); ok {
 							preparedMapTargets[i] = target
-						} else if target, ok := prepareParallelIndexedAssignmentTarget(out, lhs, i, indent+"    "); ok {
+						} else if target, ok := prepareParallelIndexedAssignmentTarget(out, lhs, s.Lhs[:i], i, indent+"    "); ok {
 							preparedIndexTargets[i] = target
 						}
 					}
+					heldPointerRoots := prepareParallelPointerRootTargets(out, s.Lhs, indent+"    ")
 					// First, capture all RHS values into temporaries
 					for i, rhs := range s.Rhs {
 						out.WriteString(indent)
@@ -16254,6 +16503,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							out.WriteString(indent + "    ")
 							writeChannelAssignmentTarget(out, lhs)
 							out.WriteString(fmt.Sprintf(" = __tmp_%d;\n", i))
+						} else if heldPointerRoots[i].holdName != "" {
+							writeParallelAssignmentTargetThroughHeldRoot(out, heldPointerRoots[i], lhs, fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						} else {
 							writeParallelAssignmentTargetLine(out, lhs, fmt.Sprintf("__tmp_%d", i), s.Rhs[i], indent+"    ")
 						}

@@ -2784,9 +2784,9 @@ pub fn slot_nil_compare_key() {
         let mut __slot_v113: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(None));
         let mut __slot_v115: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
         {
-            let __tmp_0 = None;
+            let __tmp_0 = Arc::new(GoCell::new(None));
             let __tmp_1 = 7;
-            *__slot_v113.lock().unwrap() = __tmp_0;
+            __slot_v113 = __tmp_0.clone();
             *__slot_v115.lock().unwrap() = Some(__tmp_1);
         };
         let mut __slot_s114 = { let __owned = p.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(GoCell::new(Some(__owned))) };

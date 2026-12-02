@@ -1465,9 +1465,9 @@ impl Node {
         if let Some(mut n) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
         let mut count = Arc::new(GoCell::new(Some(0i64)));
         {
-            let __tmp_0 = (None);
+            let __tmp_0 = Arc::new(GoCell::new(None));
             let __tmp_1 = 5;
-            *n.lock().unwrap() = Some(__tmp_0);
+            n = __tmp_0.clone();
             *count.lock().unwrap() = Some(__tmp_1);
         };
         return (
@@ -1528,17 +1528,17 @@ fn main() {
     let mut parallel = a.clone();
     let mut count = Arc::new(GoCell::new(Some(0i64)));
     {
-        let __tmp_0 = (None);
+        let __tmp_0 = Arc::new(GoCell::new(None));
         let __tmp_1 = 2;
-        *parallel.lock().unwrap() = Some(__tmp_0);
+        parallel = __tmp_0.clone();
         *count.lock().unwrap() = Some(__tmp_1);
     };
     println!("{} {} {}", format!("{}", { let __nil_result = (*a.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __nil_result = (*parallel.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     {
-        let __tmp_0 = None;
+        let __tmp_0 = Arc::new(GoCell::new(None));
         let __tmp_1 = 3;
-        *(*second.lock().unwrap().as_ref().unwrap()).next.lock().unwrap() = __tmp_0;
+        (*second.lock().unwrap().as_mut().unwrap()).next = __tmp_0.clone();
         *count.lock().unwrap() = Some(__tmp_1);
     };
     println!("{} {} {}", format!("{}", { let __nil_result = (*shared.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __nil_target = (*second.lock().unwrap().as_ref().unwrap()).next.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v }));
@@ -1599,9 +1599,9 @@ fn main() {
         ..Default::default()
     })));
     {
-        let __tmp_0 = (None);
+        let __tmp_0 = Arc::new(GoCell::new(None));
         let __tmp_1 = 4;
-        *(*__cell_parallelAddressed_4.lock().unwrap().as_ref().unwrap()).v.lock().unwrap() = Some(__tmp_0);
+        (*__cell_parallelAddressed_4.lock().unwrap().as_mut().unwrap()).v = __tmp_0.clone();
         *count.lock().unwrap() = Some(__tmp_1);
     };
     println!("{} {}", format!("{}", { let __nil_result = (*{ let __f_holder = (*parallelAddress.lock().unwrap().as_ref().unwrap()).get.clone(); let __f: Arc<dyn Fn() -> Arc<GoCell<Option<Node>>> + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v }));
@@ -1624,9 +1624,9 @@ fn main() {
     }])));
     let mut arrayAlias = { let __seq = { let __seq_holder = array.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.next.clone();
     {
-        let __tmp_0 = (None);
+        let __tmp_0 = Arc::new(GoCell::new(None));
         let __tmp_1 = 6;
-        *{ let __seq = { let __seq_holder = array.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.next.lock().unwrap() = Some(__tmp_0);
+        { let __seq = { let __seq_holder = array.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.next = __tmp_0.clone();
         *count.lock().unwrap() = Some(__tmp_1);
     };
     println!("{} {} {}", format!("{}", { let __nil_target = { let __seq = { let __seq_holder = array.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.next.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*{ let __field = (*arrayAlias.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v }));
@@ -1650,9 +1650,9 @@ fn main() {
     let mut held = { let __seq = { let __seq_holder = sequence.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*index.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }.next.clone();
     {
         let __tmp_0 = 1;
-        let __tmp_1 = None;
+        let __tmp_1 = Arc::new(GoCell::new(None));
         *index.lock().unwrap() = Some(__tmp_0);
-        *{ let __seq = { let __seq_holder = sequence.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*index.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }.next.lock().unwrap() = __tmp_1;
+        { let __seq = { let __seq_holder = sequence.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*index.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }.next = __tmp_1.clone();
     };
     println!("{} {} {} {}", format!("{}", { let __v = (*index.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_target = { let __seq = { let __seq_holder = sequence.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.next.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_target = { let __seq = { let __seq_holder = sequence.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.next.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_some(); __nil_result }), format!("{}", (*{ let __field = (*held.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 
@@ -1675,9 +1675,9 @@ fn main() {
     let mut row = Arc::new(GoCell::new(Some(0i64)));
     {
         let __tmp_0 = 1;
-        let __tmp_1 = None;
+        let __tmp_1 = Arc::new(GoCell::new(None));
         *row.lock().unwrap() = Some(__tmp_0);
-        *({ let __seq = { let __seq_holder = matrix.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*row.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })[(0) as usize].clone().next.lock().unwrap() = __tmp_1;
+        ({ let __seq = { let __seq_holder = matrix.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*row.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })[(0) as usize].clone().next = __tmp_1.clone();
     };
     println!("{} {} {} {}", format!("{}", { let __v = (*row.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_target = ({ let __seq = { let __seq_holder = matrix.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })[(0) as usize].clone().next.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_target = ({ let __seq = { let __seq_holder = matrix.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() })[(0) as usize].clone().next.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_some(); __nil_result }), format!("{}", (*{ let __field = (*matrixAlias.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 }
@@ -1685,9 +1685,9 @@ fn main() {
 pub fn __go_nil_recv_node_clear_receiver(mut n: Arc<GoCell<Option<Node>>>) -> (bool, i64) {
     let mut count = Arc::new(GoCell::new(Some(0i64)));
     {
-        let __tmp_0 = (None);
+        let __tmp_0 = Arc::new(GoCell::new(None));
         let __tmp_1 = 5;
-        *n.lock().unwrap() = Some(__tmp_0);
+        n = __tmp_0.clone();
         *count.lock().unwrap() = Some(__tmp_1);
     };
     return (
