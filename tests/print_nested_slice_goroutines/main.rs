@@ -1267,7 +1267,7 @@ fn main() {
     });
     done.recv().unwrap_or_default();
 
-    let mut grid = Arc::new(Mutex::new(Some(vec![vec![1i64, 2i64], vec![3i64, 4i64], Vec::new()])));
+    let mut grid = Arc::new(Mutex::new(Some(vec![vec![1i64, 2i64], vec![3i64, 4i64], Vec::nil()])));
     println!("{}", format!("{}", format_nested_slice(&grid)));
     println!("{}", format!("{}", format_nested_slice(&Arc::new(Mutex::new(Some(vec![vec!["a".to_string(), "b".to_string()], vec!["c".to_string()]]))))));
 

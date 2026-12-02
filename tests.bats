@@ -3612,6 +3612,14 @@ run_xfail_test() {
     run_test "tests/named_map_receiver_assign"
 }
 
+@test "named_nested_collection_append" {
+    run_test "tests/named_nested_collection_append"
+}
+
+@test "named_nested_collection_append_goroutines" {
+    run_test "tests/named_nested_collection_append_goroutines"
+}
+
 @test "named_nested_slice_prints" {
     run_test "tests/named_nested_slice_prints"
 }
