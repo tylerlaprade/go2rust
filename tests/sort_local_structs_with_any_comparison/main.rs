@@ -1051,7 +1051,7 @@ fn main() {
 
 pub fn __slices__sort_func__slice_pair__pair(x: Rc<RefCell<Option<Vec<pair>>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {
     let mut n = Rc::new(RefCell::new(Some(({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
-    __slices_pdqsort_cmp_func__pair(x.clone(), Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_value = math_bits::len(Rc::new(RefCell::new(Some({ let __arg_value = (*n.borrow().as_ref().unwrap()) as u64; __arg_value })))); __arg_value }))), Rc::new(RefCell::new({ let __func_value = (*cmp.borrow()).clone(); __func_value })));
+    { let __call_arg3 = Rc::new(RefCell::new(Some({ let __arg_value = math_bits::len(Rc::new(RefCell::new(Some({ let __arg_value = (*n.borrow().as_ref().unwrap()) as u64; __arg_value })))); __arg_value }))); __slices_pdqsort_cmp_func__pair(x.clone(), Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), __call_arg3, Rc::new(RefCell::new({ let __func_value = (*cmp.borrow()).clone(); __func_value }))) };
 }
 
 pub fn __slices__sort_stable_func__slice_pair__pair(x: Rc<RefCell<Option<Vec<pair>>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<pair>>>, Rc<RefCell<Option<pair>>>) -> i64>>>>) {

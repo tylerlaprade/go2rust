@@ -1030,7 +1030,7 @@ fn main() {
     let mut s = Rc::new(RefCell::new(Some(vec![1i64, 2i64])));
     let mut x = Rc::new(RefCell::new(Some({ let __go_rhs_2 = Rc::new(RefCell::new(Some(bump(s.clone())))); let __go_binary_value = (*s.borrow().as_ref().unwrap())[(0) as usize].clone() + (*__go_rhs_2.borrow().as_ref().unwrap()); __go_binary_value })));
     println!("{} {} {}", format!("{}", "slice element:".to_string()), format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));
-    fill(s.clone(), Rc::new(RefCell::new(Some({ let __go_rhs_3 = Rc::new(RefCell::new(Some(bump(s.clone())))); let __go_binary_value = (*s.borrow().as_ref().unwrap())[(0) as usize].clone() + (*__go_rhs_3.borrow().as_ref().unwrap()); __go_binary_value }))));
+    { let __call_arg1 = Rc::new(RefCell::new(Some({ let __go_rhs_3 = Rc::new(RefCell::new(Some(bump(s.clone())))); let __go_binary_value = (*s.borrow().as_ref().unwrap())[(0) as usize].clone() + (*__go_rhs_3.borrow().as_ref().unwrap()); __go_binary_value }))); fill(s.clone(), __call_arg1) };
     println!("{} {}", format!("{}", "in an argument:".to_string()), format!("{}", format_slice(&s)));
     let mut y = Rc::new(RefCell::new(Some({ let __go_rhs_4 = Rc::new(RefCell::new(Some(bump(s.clone())))); let __go_binary_value = (*s.borrow().as_ref().unwrap())[(0) as usize].clone() * 10 + (*__go_rhs_4.borrow().as_ref().unwrap()); __go_binary_value } - (*s.borrow().as_ref().unwrap())[(0) as usize].clone())));
     println!("{} {} {}", format!("{}", "several operands:".to_string()), format!("{}", { let __v = (*y.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));

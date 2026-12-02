@@ -1519,14 +1519,14 @@ fn main() {
         __tmp_x + __tmp_y
     }; __go_binary_value })));
     println!("{} {} {}", format!("{}", "slice element:".to_string()), format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", format_slice(&s)));
-    fill(
-        s.clone(),
-        Arc::new(GoCell::new(Some({ let __go_rhs_3 = Arc::new(GoCell::new(Some(bump(s.clone())))); let __go_binary_value = {
-            let __tmp_x = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() };
-            let __tmp_y = { let __v = (*__go_rhs_3.lock().unwrap().as_ref().unwrap()).clone(); __v };
-            __tmp_x + __tmp_y
-        }; __go_binary_value })))
-    );
+    { let __call_arg1 = Arc::new(GoCell::new(Some({ let __go_rhs_3 = Arc::new(GoCell::new(Some(bump(s.clone())))); let __go_binary_value = {
+        let __tmp_x = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() };
+        let __tmp_y = { let __v = (*__go_rhs_3.lock().unwrap().as_ref().unwrap()).clone(); __v };
+        __tmp_x + __tmp_y
+    }; __go_binary_value }))); fill(
+    s.clone(),
+    __call_arg1
+) };
     println!("{} {}", format!("{}", "in an argument:".to_string()), format!("{}", format_slice(&s)));
     let mut y = Arc::new(GoCell::new(Some({
         let __tmp_x = { let __go_rhs_4 = Arc::new(GoCell::new(Some(bump(s.clone())))); let __go_binary_value = {

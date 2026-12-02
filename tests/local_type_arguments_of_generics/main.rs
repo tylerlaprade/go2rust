@@ -1380,13 +1380,13 @@ pub fn __slices__contains__slice_string__string(s: Arc<GoCell<Option<Vec<String>
 
 pub fn __slices__sort_func__slice_segment__segment(x: Arc<GoCell<Option<Vec<segment>>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<segment>>>, Arc<GoCell<Option<segment>>>) -> i64 + Send + Sync>>>>) {
     let mut n = Arc::new(GoCell::new(Some(({ let __len = (*x.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
-    __slices_pdqsort_cmp_func__segment(
-        x.clone(),
-        Arc::new(GoCell::new(Some(0))),
-        Arc::new(GoCell::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
-        Arc::new(GoCell::new(Some({ let __arg_value = math_bits::len(Arc::new(GoCell::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value }))),
-        Arc::new(GoCell::new({ let __func_value = (*cmp.lock().unwrap()).clone(); __func_value }))
-    );
+    { let __call_arg3 = Arc::new(GoCell::new(Some({ let __arg_value = math_bits::len(Arc::new(GoCell::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value }))); __slices_pdqsort_cmp_func__segment(
+    x.clone(),
+    Arc::new(GoCell::new(Some(0))),
+    Arc::new(GoCell::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
+    __call_arg3,
+    Arc::new(GoCell::new({ let __func_value = (*cmp.lock().unwrap()).clone(); __func_value }))
+) };
 }
 
 pub fn __slices__binary_search_func__slice_segment__segment__string(x: Arc<GoCell<Option<Vec<segment>>>>, target: Arc<GoCell<Option<String>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<segment>>>, Arc<GoCell<Option<String>>>) -> i64 + Send + Sync>>>>) -> (i64, bool) {
@@ -1464,12 +1464,12 @@ pub fn __slices__max_func__slice_segment__segment(x: Arc<GoCell<Option<Vec<segme
 
 pub fn __slices__sort__slice_string__string(x: Arc<GoCell<Option<Vec<String>>>>) {
     let mut n = Arc::new(GoCell::new(Some(({ let __len = (*x.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
-    __slices_pdqsort_ordered__string(
-        x.clone(),
-        Arc::new(GoCell::new(Some(0))),
-        Arc::new(GoCell::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
-        Arc::new(GoCell::new(Some({ let __arg_value = math_bits::len(Arc::new(GoCell::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value })))
-    );
+    { let __call_arg3 = Arc::new(GoCell::new(Some({ let __arg_value = math_bits::len(Arc::new(GoCell::new(Some({ let __arg_value = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }) as u64; __arg_value })))); __arg_value }))); __slices_pdqsort_ordered__string(
+    x.clone(),
+    Arc::new(GoCell::new(Some(0))),
+    Arc::new(GoCell::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
+    __call_arg3
+) };
 }
 
 pub fn __slices_stable_cmp_func__person(data: Arc<GoCell<Option<Vec<person>>>>, n: Arc<GoCell<Option<i64>>>, cmp: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<person>>>, Arc<GoCell<Option<person>>>) -> i64 + Send + Sync>>>>) {

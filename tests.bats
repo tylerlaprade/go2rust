@@ -964,6 +964,10 @@ run_xfail_test() {
     run_test "tests/call_argument_len_of_written_slice"
 }
 
+@test "call_arguments_in_go_order" {
+    run_test "tests/call_arguments_in_go_order"
+}
+
 @test "call_arguments_read_what_the_callee_writes" {
     run_test "tests/call_arguments_read_what_the_callee_writes"
 }
