@@ -1297,7 +1297,7 @@ fn main() {
     }))); let __sent_guard = __sent.lock().unwrap(); __sent_guard.as_ref().cloned().unwrap_or_default() });
     cm.send(Arc::new(Mutex::new(Some(BTreeMap::<String, Arc<Mutex<Option<i64>>>>::from([("a".to_string(), Arc::new(Mutex::new(Some(1i64))))])))));
     cp.send(point { x: Arc::new(Mutex::new(Some(1))), y: Arc::new(Mutex::new(Some(2))), ..Default::default() });
-    cq.send(Arc::new(Mutex::new(Some(point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }))));
+    cq.send({ let __sent = Arc::new(Mutex::new(Some(point { x: Arc::new(Mutex::new(Some(3))), y: Arc::new(Mutex::new(Some(4))), ..Default::default() }))).clone(); __sent });
     println!("{} {} {} {}", format!("{}", format_slice_values(&cs.recv().unwrap_or_default())), format!("{}", format_map(&cm.recv().unwrap_or_default())), format!("{}", cp.recv().unwrap_or_default()), format!("{}", { let __text = match { let __pointee = (*cq.recv().unwrap_or_default().lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", cs.recv().unwrap_or_default().len()));
     cs.send(s.lock().unwrap().as_ref().unwrap().clone());

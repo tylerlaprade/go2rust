@@ -110,10 +110,24 @@ bats tests.bats --filter "hello_world"
 
 ### A program that does not exit 0
 
-A program that ends with a panic nothing recovers exits with status 2, and `go run` reports that as a failure. Name the status in the fixture's `.go2rust.toml`:
+A program that ends with a panic nothing recovers exits with status 2. Name the status in the fixture's `.go2rust.toml`:
 
 ```toml
 exit_status = "2"
 ```
 
-The harness then builds the Go program and runs it directly, and requires both programs to end with that status. The output is compared up to Go's goroutine trace: the first `goroutine N [...]` line and everything after it, and a `[signal ...]` line, are left out, because the translation cannot reproduce the trace. `expected_output.txt` holds the output without them.
+The harness requires both programs to end with that status. The output is compared up to Go's goroutine trace: the first `goroutine N [...]` line and everything after it, and a `[signal ...]` line, are left out, because the translation cannot reproduce the trace. `expected_output.txt` holds the output without them.
+
+### Bytes that are not valid UTF-8
+
+Go strings hold any bytes, so a program can read an environment variable, an argument or a file name that is not valid UTF-8. Fixtures for those boundaries hand both programs the same raw bytes through `.go2rust.toml`, written as hex:
+
+```toml
+raw_env_hex = "GO2RUST_BAD=fa41"   # one environment variable
+raw_argv_hex = "fa41"              # one command-line argument
+raw_cwd_hex = "fa41"               # run in a private directory named cwd-<bytes>
+raw_cwd_entry_hex = "fa54"         # an empty file of that name in that directory
+raw_cwd_symlink_hex = "fe4c=fa54"  # a symlink in that directory, link=target
+```
+
+NUL is rejected everywhere, and `/` in a name. Passing and XFAIL fixtures run the same way: the helpers that set up the process live in `tests.bats`, and `tests/support/run_fixture.sh` and `tests/support/run_xfail_fixture.sh` both use them.

@@ -842,7 +842,7 @@ impl Display for Stack {
 
 impl Stack {
     pub fn push(&mut self, n: Rc<RefCell<Option<i64>>>) {
-        { let new_val = { let __base = self.0.clone(); let __base_guard = __base.borrow(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push((*n.borrow().as_ref().unwrap()).clone()); Rc::new(RefCell::new(Some(Stack(Rc::new(RefCell::new(Some(__values))))))) }; *self = new_val.borrow_mut().take().unwrap_or_default(); };
+        { let new_val = { let __base = self.0.clone(); let __base_guard = __base.borrow(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); __values.push((*n.borrow().as_ref().unwrap()).clone()); Rc::new(RefCell::new(Some(Stack(if __base_nil && __values.is_empty() { Rc::new(RefCell::new(None)) } else { Rc::new(RefCell::new(Some(__values))) })))) }; *self = new_val.borrow_mut().take().unwrap_or_default(); };
     }
 
     pub fn pop(&mut self) -> i64 {

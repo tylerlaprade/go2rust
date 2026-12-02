@@ -390,9 +390,9 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if shared := currentProgramAnyCases; shared != nil {
 		anyCloneTypes, anyFormatArms, anyTypeNames = shared.casesFor(ht)
 	}
-	if ht.needsGoAnyKey && len(ht.anyChanTypes) > 0 {
-		// A map[any] key copies the channel it holds, its handle, as Go
-		// copies a channel value.
+	if (ht.needsGoAnyKey || ht.needsAnyHandleCopy || ht.needsAnyClone) && len(ht.anyChanTypes) > 0 {
+		// Copying an interface held by a map key or value copies the
+		// channel handle, so both names address the same channel.
 		withChans := make(map[string]bool, len(anyCloneTypes)+len(ht.anyChanTypes))
 		for rustType := range anyCloneTypes {
 			withChans[rustType] = true

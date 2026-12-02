@@ -96,6 +96,10 @@ func assignPackageConstantNames(files []*ast.File) map[string]string {
 		}
 	}
 
+	return constantNameOverrides(byRustName)
+}
+
+func constantNameOverrides(byRustName map[string][]packageConstantName) map[string]string {
 	overrides := make(map[string]string)
 	for rustName, constants := range byRustName {
 		if len(constants) <= 1 {
@@ -1868,6 +1872,39 @@ func writeConstExpressionOperandAsRustInteger(out *strings.Builder, expr ast.Exp
 	out.WriteString(")")
 }
 
+// sourceReexportedIntegerConst resolves a constant such as os.ModeDir to
+// io/fs.ModeDir when the declaring package of its type is source-transpiled.
+// Both Go constants must have the same type and value.
+func sourceReexportedIntegerConst(obj *types.Const) (crate, name string, ok bool) {
+	if obj == nil || obj.Pkg() == nil || obj.Val() == nil || obj.Val().Kind() != constant.Int || !isStubBackedStdlibPackagePath(obj.Pkg().Path()) {
+		return "", "", false
+	}
+	named, ok := types.Unalias(obj.Type()).(*types.Named)
+	if !ok || named.Obj().Pkg() == nil {
+		return "", "", false
+	}
+	pkg := named.Obj().Pkg()
+	if !isSourceMappedPackagePath(pkg.Path()) {
+		return "", "", false
+	}
+	src, ok := pkg.Scope().Lookup(obj.Name()).(*types.Const)
+	if !ok || src.Val() == nil || !types.Identical(src.Type(), obj.Type()) || !constant.Compare(src.Val(), token.EQL, obj.Val()) {
+		return "", "", false
+	}
+	base := rustConstNameBase(src.Name())
+	var collisions []packageConstantName
+	for _, name := range pkg.Scope().Names() {
+		c, ok := pkg.Scope().Lookup(name).(*types.Const)
+		if ok && rustConstNameBase(name) == base {
+			collisions = append(collisions, packageConstantName{goName: name, rustName: base, pos: c.Pos(), exported: c.Exported()})
+		}
+	}
+	if override := constantNameOverrides(map[string][]packageConstantName{base: collisions})[src.Name()]; override != "" {
+		base = override
+	}
+	return GetTranspileContext().PackageMapping[pkg.Path()], base, true
+}
+
 func stdlibStubSelectorConstHasNamedType(value ast.Expr, named *types.Named) bool {
 	sel, ok := value.(*ast.SelectorExpr)
 	if !ok || named == nil {
@@ -1879,6 +1916,9 @@ func stdlibStubSelectorConstHasNamedType(value ast.Expr, named *types.Named) boo
 	}
 	constObj, ok := typeInfo.GetObject(sel.Sel).(*types.Const)
 	if !ok {
+		return false
+	}
+	if _, _, ok := sourceReexportedIntegerConst(constObj); ok {
 		return false
 	}
 	pkgPath := ""

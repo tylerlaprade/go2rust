@@ -206,6 +206,23 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 		}
 	}
 
+	var checkedTypes *TypeInfo
+	// An os.FileMode value may need its declaring package even when the
+	// program's only imports are bridged packages.
+	if !needsPackageLoader && pg.externalMode == ModeTranspile && !skipExternalHandling &&
+		(filesImportPath(astFiles, "os") || filesImportPath(astFiles, "io/fs")) {
+		ti, err := NewTypeInfo(astFiles, fileSet)
+		if err != nil {
+			// Retry with the project loader and its build flags and overlays.
+			fmt.Fprintf(os.Stderr, "Loading dependencies after initial type check: %v\n", err)
+			needsPackageLoader = true
+		} else {
+			checkedTypes = ti
+			usesMode, compatible := sourceFileModeUses(ti.info)
+			needsPackageLoader = usesMode && compatible
+		}
+	}
+
 	// Use PackageLoader for projects with external dependencies
 	if needsPackageLoader && pg.externalMode == ModeTranspile && !skipExternalHandling {
 		fmt.Fprintf(os.Stderr, "Loading packages with dependencies...\n")
@@ -304,6 +321,7 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 	} else {
 		// Generic declarations are written once per instantiation.
 		if mono, ok := monomorphizeGenerics(astFiles, fileSet); ok {
+			checkedTypes = nil // Type information belongs to the original AST.
 			for i, file := range astFiles {
 				for path, byPath := range astFilesByPath {
 					if byPath == file {
@@ -314,7 +332,11 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 			astFiles = mono
 		}
 		// Regular type checking for projects without external dependencies
-		typeInfo, err := NewTypeInfo(astFiles, fileSet)
+		typeInfo := checkedTypes
+		var err error
+		if typeInfo == nil {
+			typeInfo, err = NewTypeInfo(astFiles, fileSet)
+		}
 		if typeInfo != nil {
 			renameReservedPrefixBindings(typeInfo.info, astFiles)
 		}
