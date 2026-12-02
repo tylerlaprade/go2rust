@@ -1008,6 +1008,7 @@ fn main() {
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<K, Rc<RefCell<Option<i64>>>>::from([(K { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }, Rc::new(RefCell::new(Some(7i64))))]))));
     for (__range_key, v) in { let __range_holder = m.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let k = __range_key.__go_value_clone();
+        let v = Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone())));
         { let new_val = 9; *k.x.borrow_mut() = Some(new_val); };
         let _ = &v;
     }
@@ -1051,6 +1052,7 @@ fn main() {
         // A value named like the generated key temporary.
     for (__range_key, u__range_key) in { let __range_holder = m.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let key = __range_key.__go_value_clone();
+        let u__range_key = Rc::new(RefCell::new(Some(u__range_key.borrow().as_ref().unwrap().clone())));
         { let new_val = 1; *key.x.borrow_mut() = Some(new_val); };
         println!("{} {}", format!("{}", key), format!("{}", (*u__range_key.borrow_mut().as_mut().unwrap())));
     }
