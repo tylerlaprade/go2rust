@@ -1171,54 +1171,54 @@ fn main() {
         { let new_val = 7; *(*r_closure_clone.lock().unwrap().as_ref().unwrap()).n.lock().unwrap() = Some(new_val); };
         2
     }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
-    println!("{}", format!("{}", { let __f = Arc::new(move |__arg0: Arc<Mutex<Option<R>>>, __arg1: Arc<Mutex<Option<i64>>>| -> i64 { { let __recv = __arg0.clone(); let __result = (*__recv.lock().unwrap().as_ref().unwrap()).times(__arg1); __result } }) as Arc<dyn Fn(Arc<Mutex<Option<R>>>, Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>; (__f)(
-        r.clone(),
-        Arc::new(Mutex::new(Some({
-            let __f: Arc<dyn Fn() -> i64 + Send + Sync> = change.lock().unwrap().as_ref().unwrap().clone();
-            (__f)(
+    println!("{}", format!("{}", { let __call_arg1 = Arc::new(Mutex::new(Some({
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = change.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
 
-            )
-        })))
-    ) }));
+        )
+    }))); { let __f = Arc::new(move |__arg0: Arc<Mutex<Option<R>>>, __arg1: Arc<Mutex<Option<i64>>>| -> i64 { { let __recv = __arg0.clone(); let __result = (*__recv.lock().unwrap().as_ref().unwrap()).times(__arg1); __result } }) as Arc<dyn Fn(Arc<Mutex<Option<R>>>, Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>; (__f)(
+    Arc::new(Mutex::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))),
+    __call_arg1
+) } }));
     { let new_val = R { n: Arc::new(Mutex::new(Some(3))), ..Default::default() }; *r.lock().unwrap() = Some(new_val); };
     let mut r_closure_clone = r.clone(); let mut replace = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
         let mut r_closure_clone = r_closure_clone.clone();
         { let new_val = R { n: Arc::new(Mutex::new(Some(5))), ..Default::default() }; *r_closure_clone.lock().unwrap() = Some(new_val); };
         3
     }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
-    println!("{}", format!("{}", { let __f = Arc::new(move |__arg0: Arc<Mutex<Option<R>>>, __arg1: Arc<Mutex<Option<i64>>>| -> i64 { { let __recv = __arg0.clone(); let __result = (*__recv.lock().unwrap().as_ref().unwrap()).times(__arg1); __result } }) as Arc<dyn Fn(Arc<Mutex<Option<R>>>, Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>; (__f)(
-        r.clone(),
-        Arc::new(Mutex::new(Some({
-            let __f: Arc<dyn Fn() -> i64 + Send + Sync> = replace.lock().unwrap().as_ref().unwrap().clone();
-            (__f)(
+    println!("{}", format!("{}", { let __call_arg1 = Arc::new(Mutex::new(Some({
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = replace.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
 
-            )
-        })))
-    ) }));
+        )
+    }))); { let __f = Arc::new(move |__arg0: Arc<Mutex<Option<R>>>, __arg1: Arc<Mutex<Option<i64>>>| -> i64 { { let __recv = __arg0.clone(); let __result = (*__recv.lock().unwrap().as_ref().unwrap()).times(__arg1); __result } }) as Arc<dyn Fn(Arc<Mutex<Option<R>>>, Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>; (__f)(
+    Arc::new(Mutex::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))),
+    __call_arg1
+) } }));
     let r_closure_clone = r.clone(); let mut bump = Arc::new(Mutex::new(Some(Arc::new(move || -> i64 {
         { let __target = (*r_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); let __rhs = 10; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         1
     }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
-    println!("{} {}", format!("{}", { let __f = Arc::new(move |
-        __arg0: Arc<Mutex<Option<R>>>,
-        __arg1: Arc<Mutex<Option<i64>>>
-    | -> i64 {
-        {
-            let __recv = __arg0.clone();
-            let __recv_ptr: *mut R = {
-                let mut __recv_guard = __recv.lock().unwrap();
-                __recv_guard.as_mut().unwrap() as *mut R
-            };
-            let __result = unsafe { &mut *__recv_ptr }.add(__arg1);
-            __result
-        }
-    }) as Arc<dyn Fn(Arc<Mutex<Option<R>>>, Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>; (__f)(
-        r.clone(),
-        Arc::new(Mutex::new(Some({
-            let __f: Arc<dyn Fn() -> i64 + Send + Sync> = bump.lock().unwrap().as_ref().unwrap().clone();
-            (__f)(
+    println!("{} {}", format!("{}", { let __call_arg1 = Arc::new(Mutex::new(Some({
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = bump.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
 
-            )
-        })))
-    ) }), format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())));
+        )
+    }))); { let __f = Arc::new(move |
+    __arg0: Arc<Mutex<Option<R>>>,
+    __arg1: Arc<Mutex<Option<i64>>>
+| -> i64 {
+    {
+        let __recv = __arg0.clone();
+        let __recv_ptr: *mut R = {
+            let mut __recv_guard = __recv.lock().unwrap();
+            __recv_guard.as_mut().unwrap() as *mut R
+        };
+        let __result = unsafe { &mut *__recv_ptr }.add(__arg1);
+        __result
+    }
+}) as Arc<dyn Fn(Arc<Mutex<Option<R>>>, Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync>; (__f)(
+    r.clone(),
+    __call_arg1
+) } }), format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 }

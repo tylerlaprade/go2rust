@@ -1210,7 +1210,7 @@ fn main() {
     println!("{}", format!("{}", {
         let __f: Arc<dyn Fn(Arc<Mutex<Option<R>>>, Arc<Mutex<Option<i64>>>) -> i64 + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
-            r.clone(),
+            Arc::new(Mutex::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))),
             Arc::new(Mutex::new(Some(10)))
         )
     }));
