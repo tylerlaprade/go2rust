@@ -6,6 +6,10 @@ g 3 4
 []int [7 8] 9
 [] 10
 map[] 11
+[] 12
+[1 a] 13
 Values true 10
+[]any 0 12
+[]any 2 13
 *int true 4
 *R 5 6

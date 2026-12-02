@@ -28772,10 +28772,14 @@ func writeExpandedMultiResultArgSlot(out *strings.Builder, inner *ast.CallExpr, 
 			out.WriteString(".clone()")
 		} else if callResultIsBareScalar(inner, index) {
 			writeExpandedMultiResultScalarValue(out, inner, index)
-		} else if isDefinedCollectionType(result) {
-			// A nil defined slice or map is its type's empty value, which
-			// the box holds as a typed nil. The read is a statement of its
-			// own, so its guard drops before the slot does.
+		} else if isDefinedCollectionType(result) || isAnySliceType(result) {
+			// A nil defined slice or map, or a nil []any, is its type's
+			// empty value, which the box holds as a typed nil. The read is
+			// a statement of its own, so its guard drops before the slot.
+			if isAnySliceType(result) {
+				NeedAnyClone()
+				RegisterAnySliceOfAnyPayload()
+			}
 			out.WriteString("{ let __value = (*" + slotName)
 			WriteBorrowMethod(out, false)
 			out.WriteString(").clone().unwrap_or_default(); __value }")
@@ -30782,4 +30786,11 @@ func isDefinedCollectionType(typ types.Type) bool {
 	default:
 		return false
 	}
+}
+
+// isAnySliceType reports whether typ is []any, which an interface holds as
+// the slice itself, not as its handle (anyBoxedConcreteValueKeepsHandle).
+func isAnySliceType(typ types.Type) bool {
+	slice, ok := types.Unalias(typ).(*types.Slice)
+	return ok && isEmptyInterfaceType(slice.Elem())
 }

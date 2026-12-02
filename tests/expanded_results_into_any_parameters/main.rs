@@ -774,6 +774,12 @@ fn format_any(value: &dyn Any) -> String {
     format_any_at(value, false)
 }
 
+// Prints a value held inside the one being printed: a struct's interface
+// field, an element of a []interface{}.
+fn format_any_nested(value: &dyn Any) -> String {
+    format_any_at(value, true)
+}
+
 fn format_any_at(value: &dyn Any, nested: bool) -> String {
     if let Some(v) = value.downcast_ref::<i32>() {
         v.to_string()
@@ -817,6 +823,8 @@ fn format_any_at(value: &dyn Any, nested: bool) -> String {
         if v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Rc::as_ptr(v)) }
     } else if let Some(v) = value.downcast_ref::<Values>() {
         format!("{}", v)
+    } else if let Some(v) = value.downcast_ref::<Vec<Box<dyn Any>>>() {
+        format!("[{}]", v.iter().map(|__e| format_any_nested(__e.as_ref())).collect::<Vec<_>>().join(" "))
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -826,6 +834,37 @@ fn format_any_at(value: &dyn Any, nested: bool) -> String {
 /// []any element: it copies, prints and compares as nil.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct GoNilAny;
+
+fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
+    if let Some(v) = value.downcast_ref::<i32>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<i64>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<i8>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<i16>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<u32>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<u64>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<u8>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<u16>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<usize>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<isize>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<f64>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<f32>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<&'static str>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<bool>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<Counts>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<R>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<i64>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<Values>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<Vec<Box<dyn Any>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    None
+}
+
+fn go_any_clone(value: &dyn Any) -> Box<dyn Any> {
+    go_any_try_clone(value).unwrap_or_else(|| panic!("go_any_clone: unsupported dynamic type; add typed lowering instead of cloning Box<dyn Any>"))
+}
 
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
@@ -1011,6 +1050,14 @@ pub fn nil_counts() -> (Rc<RefCell<Option<Counts>>>, i64) {
     (Rc::new(RefCell::new(None)), 11)
 }
 
+pub fn nil_anys() -> (Rc<RefCell<Option<Vec<Box<dyn Any>>>>>, i64) {
+    (Rc::new(RefCell::new(None)), 12)
+}
+
+pub fn anys() -> (Rc<RefCell<Option<Vec<Box<dyn Any>>>>>, i64) {
+    (Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("a".to_string()) as Box<dyn Any>]))), 13)
+}
+
 pub fn show(a: Rc<RefCell<Option<Box<dyn Any>>>>, b: Rc<RefCell<Option<i64>>>) {
     println!("{} {}", format!("{}", match a.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }));
 }
@@ -1045,6 +1092,11 @@ pub fn describe(a: Rc<RefCell<Option<Box<dyn Any>>>>, b: Rc<RefCell<Option<i64>>
         let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Values>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
         println!("{} {} {}", format!("{}", "Values".to_string()), format!("{}", { let __slice_holder = { let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); (*__slice_guard).is_none() }), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }));;
+    } else if _ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).is_some() {
+        let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).unwrap().clone())));
+        std::mem::drop(_ts_guard);
+        let mut v = { let __slice_header = GoSliceHeader::go_slice_header(&v); Rc::new(RefCell::new(__slice_header)) };
+        println!("{} {} {}", format!("{}", "[]any".to_string()), format!("{}", ({ let __len = (*v.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }));;
     } else {
         let v = _ts_subject.clone();
         std::mem::drop(_ts_guard);
@@ -1072,7 +1124,11 @@ fn main() {
     { let (__multi_arg_0, __multi_arg_1) = slice(); describe(Rc::new(RefCell::new(Some(Box::new(__multi_arg_0.clone()) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
     { let (__multi_arg_0, __multi_arg_1) = nil_values(); show(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
     { let (__multi_arg_0, __multi_arg_1) = nil_counts(); show(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
+    { let (__multi_arg_0, __multi_arg_1) = nil_anys(); show(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
+    { let (__multi_arg_0, __multi_arg_1) = anys(); show(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
     { let (__multi_arg_0, __multi_arg_1) = nil_values(); describe(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
+    { let (__multi_arg_0, __multi_arg_1) = nil_anys(); describe(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
+    { let (__multi_arg_0, __multi_arg_1) = anys(); describe(Rc::new(RefCell::new(Some(Box::new({ let __value = (*__multi_arg_0.borrow()).clone().unwrap_or_default(); __value }) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__multi_arg_1)))) };
     let mut d = Rc::new(RefCell::new(Some(Rc::new(move |__arg0: Rc<RefCell<Option<Box<dyn Any>>>>, __arg1: Rc<RefCell<Option<i64>>>| { describe(__arg0, __arg1) }) as Rc<dyn Fn(Rc<RefCell<Option<Box<dyn Any>>>>, Rc<RefCell<Option<i64>>>) -> ()>)));
     let (mut __go_mv_3_0, mut __go_mv_3_1) = nil_pointer();
     { let __f: Rc<dyn Fn(Rc<RefCell<Option<Box<dyn Any>>>>, Rc<RefCell<Option<i64>>>) -> ()> = d.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(Box::new(__go_mv_3_0.clone()) as Box<dyn Any>))), Rc::new(RefCell::new(Some(__go_mv_3_1)))) };
