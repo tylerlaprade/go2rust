@@ -37,6 +37,10 @@ tests/
 3. Generated `.rs` files are tracked in Git as examples
 4. Runs both versions and compares outputs - they must match exactly
 
+### Generated Rust on a machine other than CI's
+
+Go's standard library differs from platform to platform, through build tags and constants such as `os.O_APPEND`, so the translation does too. The tracked `.rs` and `Cargo.toml` files are the translation for CI's platform, linux/amd64 (`GO2RUST_SNAPSHOT_GOOS` and `GO2RUST_SNAPSHOT_GOARCH` in `tests.bats`). On any other machine, such as a Mac, the harness translates each fixture twice: once for linux/amd64 into the fixture's directory, which refreshes the tracked files exactly as CI would, and once for the machine itself into the fixture's temp folder, with `go2rust --output-dir`, and that second translation is the one built and run. A run on a Mac leaves the tree clean unless the translator's output changed.
+
 ## XFAIL Auto-Promotion
 
 XFAIL tests automatically promote to working tests when they start passing:

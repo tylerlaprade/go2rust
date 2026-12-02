@@ -428,6 +428,10 @@ run_go_fixture() {
     fi
 }
 
+# The platform the committed Rust under tests/ is translated for: CI's.
+export GO2RUST_SNAPSHOT_GOOS=linux
+export GO2RUST_SNAPSHOT_GOARCH=amd64
+
 run_transpile_and_compare() {
     local test_dir="$1"
     local go_output="$2"
@@ -447,9 +451,22 @@ run_transpile_and_compare() {
     if [[ -n "$source_stdlib_packages" ]]; then
         transpile_args+=("--source-stdlib-packages=$source_stdlib_packages")
     fi
+    # The committed Rust is the translation for CI's platform, since Go's
+    # stdlib, and so the translation, differs from platform to platform.
+    # Elsewhere the fixture is also translated for this machine, into temp
+    # space, and that translation is the one built and run.
+    local host_os host_arch
+    host_os=$(go env GOHOSTOS)
+    host_arch=$(go env GOHOSTARCH)
+    local -a snapshot_env=()
+    local rust_dir="$test_dir"
+    if [[ "$host_os/$host_arch" != "$GO2RUST_SNAPSHOT_GOOS/$GO2RUST_SNAPSHOT_GOARCH" ]]; then
+        snapshot_env=(GOOS="$GO2RUST_SNAPSHOT_GOOS" GOARCH="$GO2RUST_SNAPSHOT_GOARCH")
+        rust_dir=$(mktemp -d "${GO2RUST_TEST_TMP:-${TMPDIR:-/tmp}}/go2rust-host-rust.XXXXXX")
+    fi
     local transpile_output
     note_fixture_phase "transpiling"
-    if ! transpile_output=$("$transpiler" "${transpile_args[@]}" "$test_dir" 2>&1); then
+    if ! transpile_output=$(env "${snapshot_env[@]}" "$transpiler" "${transpile_args[@]}" "$test_dir" 2>&1); then
         echo "Transpilation failed:"
         indent_lines "$transpile_output"
         return 1
@@ -477,6 +494,15 @@ run_transpile_and_compare() {
 
     if [[ "${GO2RUST_TEST_TRANSPILE_ONLY:-0}" = "1" ]]; then
         return 0
+    fi
+
+    if [[ "$rust_dir" != "$test_dir" ]]; then
+        note_fixture_phase "transpiling for $host_os/$host_arch"
+        if ! transpile_output=$("$transpiler" "${transpile_args[@]}" --output-dir "$rust_dir" "$test_dir" 2>&1); then
+            echo "Transpilation for $host_os/$host_arch failed:"
+            indent_lines "$transpile_output"
+            return 1
+        fi
     fi
 
     # Run Rust version with faster compilation settings
@@ -510,7 +536,7 @@ run_transpile_and_compare() {
     local cargo_build_exit_code
     note_fixture_phase "cargo build"
     : > "$cargo_output_file"
-    if (cd "$test_dir" && CARGO_TARGET_DIR="$cargo_target_dir" RUSTFLAGS="-A warnings -C opt-level=0 -C debuginfo=0" cargo "${cargo_offline_args[@]}" build >"$cargo_output_file" 2>&1); then
+    if (cd "$rust_dir" && CARGO_TARGET_DIR="$cargo_target_dir" RUSTFLAGS="-A warnings -C opt-level=0 -C debuginfo=0" cargo "${cargo_offline_args[@]}" build >"$cargo_output_file" 2>&1); then
         cargo_build_exit_code=0
     else
         cargo_build_exit_code=$?
@@ -521,7 +547,7 @@ run_transpile_and_compare() {
     if [[ "$cargo_build_exit_code" -ne 0 && ${#cargo_offline_args[@]} -gt 0 ]] && grep -q -- "--offline" "$cargo_output_file"; then
         cargo_offline_args=()
         : > "$cargo_output_file"
-        if (cd "$test_dir" && CARGO_TARGET_DIR="$cargo_target_dir" RUSTFLAGS="-A warnings -C opt-level=0 -C debuginfo=0" cargo build >"$cargo_output_file" 2>&1); then
+        if (cd "$rust_dir" && CARGO_TARGET_DIR="$cargo_target_dir" RUSTFLAGS="-A warnings -C opt-level=0 -C debuginfo=0" cargo build >"$cargo_output_file" 2>&1); then
             cargo_build_exit_code=0
         else
             cargo_build_exit_code=$?
@@ -550,7 +576,7 @@ run_transpile_and_compare() {
     # The program runs in the process prepare_fixture_process set up, which
     # can have its own working directory, so Cargo gets absolute paths.
     local manifest_path
-    manifest_path="$(cd "$test_dir" && pwd)/Cargo.toml"
+    manifest_path="$(cd "$rust_dir" && pwd)/Cargo.toml"
     cargo_target_dir=$(cd "$cargo_target_dir" && pwd)
     local -a program_args=()
     if [[ -n "${GO2RUST_TEST_RAW_ARG+x}" ]]; then
