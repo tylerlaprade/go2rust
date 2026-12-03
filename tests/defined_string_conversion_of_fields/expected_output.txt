@@ -1,0 +1,3 @@
+x var p o op s0 m
+x p var x
+[x p] map[o:1]

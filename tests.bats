@@ -2088,6 +2088,14 @@ run_xfail_test() {
     run_test "tests/defined_over_defined_collections"
 }
 
+@test "defined_string_conversion_of_fields" {
+    run_test "tests/defined_string_conversion_of_fields"
+}
+
+@test "defined_string_conversion_of_fields_goroutines" {
+    run_test "tests/defined_string_conversion_of_fields_goroutines"
+}
+
 @test "defined_type_method_call_releases_cell" {
     run_test "tests/defined_type_method_call_releases_cell"
 }
@@ -5606,6 +5614,10 @@ run_xfail_test() {
 
 @test "raw_string_literals" {
     run_test "tests/raw_string_literals"
+}
+
+@test "realistic_expression_calculator" {
+    run_test "tests/realistic_expression_calculator"
 }
 
 @test "realistic_generics_errors_and_shapes" {

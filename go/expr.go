@@ -23154,6 +23154,13 @@ func writeStringTypeDefinitionInnerValue(out *strings.Builder, arg ast.Expr) boo
 				TranspileExpression(out, arg)
 				return true
 			}
+			if _, isSelector := arg.(*ast.SelectorExpr); isSelector && typeInfo != nil && typeInfo.ReturnsWrappedValue(arg) {
+				// A field: in a value context it translates to the field's
+				// value from a variable but to its cell from a bare
+				// receiver's self.f, so the cell is read the one way.
+				writeClonedWrappedExpression(out, arg, "__selector_holder", "__selector_guard")
+				return true
+			}
 			if typeInfo != nil && typeInfo.ReturnsWrappedValue(arg) {
 				out.WriteString("(*")
 				TranspileExpression(out, arg)

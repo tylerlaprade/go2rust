@@ -1,0 +1,10 @@
+1: 1 + 2 * 3 = 7 [*main.BinOp]
+2: x = 2 ^ 3 ^ 2 = 512 [main.Assign]
+4: y = (x - 12) / 4 = 125 [main.Assign]
+5: eval 125/0: division by zero (div)
+6: no variable z
+7: -pi * 2 = -6.28318 [*main.BinOp]
+8: parse error: unexpected '$' at 2
+9: parse error: expected )
+10: 2 ^ 10 - 24 = 1000 [*main.BinOp]
+3 512 125
