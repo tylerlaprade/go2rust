@@ -1,0 +1,8 @@
+calls before return: 2
+left in channel: 1
+received at defer: 7
+next [10 20]
+items then: 1 a
+deferred 1 2 20 20 2
+deferred 0 1 10 10 1
+go 1 10 before

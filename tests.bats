@@ -1116,8 +1116,16 @@ run_xfail_test() {
     run_test "tests/array_pointer_deref_slice_goroutines"
 }
 
+@test "array_slice_function_result_goroutines" {
+    run_test "tests/array_slice_function_result_goroutines"
+}
+
 @test "array_slice_shares_backing" {
     run_test "tests/array_slice_shares_backing"
+}
+
+@test "array_slice_shares_backing_goroutines" {
+    run_test "tests/array_slice_shares_backing_goroutines"
 }
 
 @test "array_slice_shares_elements" {
@@ -1910,6 +1918,14 @@ run_xfail_test() {
 
 @test "declared_slice_elem_pointer" {
     run_test "tests/declared_slice_elem_pointer"
+}
+
+@test "defer_arguments_evaluated_at_statement" {
+    run_test "tests/defer_arguments_evaluated_at_statement"
+}
+
+@test "defer_arguments_evaluated_at_statement_goroutines" {
+    run_test "tests/defer_arguments_evaluated_at_statement_goroutines"
 }
 
 @test "defer_closure_captures_receiver" {
@@ -7402,14 +7418,6 @@ run_xfail_test() {
 
 @test "XFAIL: array_slice_function_result" {
     run_xfail_test "tests/XFAIL/array_slice_function_result"
-}
-
-@test "XFAIL: array_slice_function_result_goroutines" {
-    run_xfail_test "tests/XFAIL/array_slice_function_result_goroutines"
-}
-
-@test "XFAIL: array_slice_shares_backing_goroutines" {
-    run_xfail_test "tests/XFAIL/array_slice_shares_backing_goroutines"
 }
 
 @test "XFAIL: cross_file_error_equality" {

@@ -1695,13 +1695,14 @@ fn main() {
         wg.add(1);
         let mut start = GoChannel::<bool>::new_buffered(1 as usize);
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = starts.clone(); let __append_value = start.clone(); let mut __appended: Vec<GoChannel<bool>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *starts.lock().unwrap() = __slice_header; };
-        let batch_thread = Arc::new(GoCell::new((*batch.lock().unwrap()).clone())); let start_thread = start.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
+        let mut __go_call_arg_1 = Arc::new(GoCell::new(Some(({ let __len = (*batch.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
+    let __go_call_arg_1_thread = Arc::new(GoCell::new(Some((*__go_call_arg_1.lock().unwrap().as_ref().unwrap()).clone()))); let batch_thread = Arc::new(GoCell::new((*batch.lock().unwrap()).clone())); let start_thread = start.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         flush(
             wg_thread.clone(),
             start_thread.clone(),
             batch_thread.clone(),
-            Arc::new(GoCell::new(Some({ let __arg_value = ({ let __len = (*batch_thread.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value })))
+            Arc::new(GoCell::new(Some({ let __arg_holder = __go_call_arg_1_thread.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
         );
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
@@ -1716,13 +1717,14 @@ fn main() {
     wg.add(1);
     let mut last = GoChannel::<bool>::new_buffered(1 as usize);
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = starts.clone(); let __append_value = last.clone(); let mut __appended: Vec<GoChannel<bool>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *starts.lock().unwrap() = __slice_header; };
-    let batch_thread = Arc::new(GoCell::new((*batch.lock().unwrap()).clone())); let last_thread = last.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
+    let mut __go_call_arg_2 = Arc::new(GoCell::new(Some(({ let __len = (*batch.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
+    let __go_call_arg_2_thread = Arc::new(GoCell::new(Some((*__go_call_arg_2.lock().unwrap().as_ref().unwrap()).clone()))); let batch_thread = Arc::new(GoCell::new((*batch.lock().unwrap()).clone())); let last_thread = last.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         flush(
             wg_thread.clone(),
             last_thread.clone(),
             batch_thread.clone(),
-            Arc::new(GoCell::new(Some({ let __arg_value = ({ let __len = (*batch_thread.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value })))
+            Arc::new(GoCell::new(Some({ let __arg_holder = __go_call_arg_2_thread.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
         );
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };

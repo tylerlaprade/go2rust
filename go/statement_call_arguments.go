@@ -1,0 +1,103 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strings"
+)
+
+// statementCallArgumentCount numbers the temporaries
+// hoistStatementCallArguments declares, so each has a name of its own.
+var statementCallArgumentCount int
+
+// hoistStatementCallArguments evaluates the arguments of the call a defer
+// or go statement makes, as Go does at the statement: each argument that
+// could read a different value later, a field, an element or a call, is
+// declared as a variable of its type before the statement, as
+// `__go_call_arg_N := arg` declares it, and the call that the deferred
+// closure or the goroutine makes reads that variable. It returns the call
+// with those arguments replaced, or call itself when no argument needs it.
+func hoistStatementCallArguments(out *strings.Builder, call *ast.CallExpr, fnType *ast.FuncType, fileSet *token.FileSet) *ast.CallExpr {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || call == nil {
+		return call
+	}
+	if _, isFuncLit := unwrapParens(call.Fun).(*ast.FuncLit); isFuncLit {
+		// defer func(x T) { ... }(y) captures its arguments already.
+		return call
+	}
+	if typeInfo.IsTypeConversion(call) {
+		return call
+	}
+	if len(call.Args) == 1 {
+		// f(g()) with g returning several values passes them all.
+		if _, isTuple := typeInfo.GetType(call.Args[0]).(*types.Tuple); isTuple {
+			return call
+		}
+	}
+	var hoisted *ast.CallExpr
+	for i, arg := range call.Args {
+		argType := typeInfo.GetType(arg)
+		if !statementCallArgumentNeedsHoisting(arg, argType) {
+			continue
+		}
+		statementCallArgumentCount++
+		name := fmt.Sprintf("__go_call_arg_%d", statementCallArgumentCount)
+		obj := types.NewVar(arg.Pos(), typeInfo.pkg, name, argType)
+		def := &ast.Ident{NamePos: arg.Pos(), Name: name}
+		use := &ast.Ident{NamePos: arg.Pos(), Name: name}
+		typeInfo.info.Defs[def] = obj
+		typeInfo.info.Uses[use] = obj
+		TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: arg.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{arg}}, fnType, fileSet)
+		out.WriteString("\n    ")
+		if hoisted == nil {
+			copied := *call
+			copied.Args = append([]ast.Expr(nil), call.Args...)
+			hoisted = &copied
+			if tv, ok := typeInfo.info.Types[call]; ok {
+				typeInfo.info.Types[hoisted] = tv
+			}
+		}
+		hoisted.Args[i] = use
+	}
+	if hoisted == nil {
+		return call
+	}
+	return hoisted
+}
+
+// statementCallArgumentNeedsHoisting reports whether arg, an argument of a
+// deferred or go call, can read a different value when the call runs than
+// at the statement. A constant can't, and a variable is copied at the
+// statement already; a function literal, a function value or a channel
+// names what it would name then, and nil is nil.
+func statementCallArgumentNeedsHoisting(arg ast.Expr, argType types.Type) bool {
+	if argType == nil || isConstantExpression(arg) {
+		return false
+	}
+	if _, isTuple := argType.(*types.Tuple); isTuple {
+		return false
+	}
+	if basic, ok := types.Unalias(argType).(*types.Basic); ok && basic.Info()&types.IsUntyped != 0 {
+		return false
+	}
+	switch types.Unalias(argType).Underlying().(type) {
+	case *types.Signature, *types.Chan:
+		// A func value or a channel names the same function or channel
+		// when the call runs, unless the place it came from is assigned
+		// meanwhile; a channel variable is held bare, which a declared
+		// temporary isn't.
+		return false
+	}
+	switch e := unwrapParens(arg).(type) {
+	case *ast.Ident, *ast.FuncLit, *ast.BasicLit:
+		return false
+	case *ast.UnaryExpr:
+		// &x points at x whenever it is taken; &T{...} is a new value
+		// either way.
+		return e.Op != token.AND
+	}
+	return true
+}

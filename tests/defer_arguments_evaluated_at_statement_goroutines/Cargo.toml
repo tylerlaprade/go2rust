@@ -1,0 +1,11 @@
+[package]
+name = "defer_arguments_evaluated_at_statement_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defer_arguments_evaluated_at_statement_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -20247,6 +20247,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			break
 		}
 
+		// Go evaluates the call's arguments at the defer statement.
+		s = &ast.DeferStmt{Defer: s.Defer, Call: hoistStatementCallArguments(out, s.Call, fnType, fileSet)}
+
 		// Check if the defer contains a closure that captures variables
 		captured := findCapturedInCall(s.Call)
 
@@ -20399,6 +20402,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 	case *ast.GoStmt:
 		// Track that we need thread import
 		TrackImport("thread")
+		// Go evaluates the call's arguments at the go statement.
+		s = &ast.GoStmt{Go: s.Go, Call: hoistStatementCallArguments(out, s.Call, fnType, fileSet)}
 
 		// Check if the go statement contains a closure that captures variables
 		captured := findCapturedInCall(s.Call)

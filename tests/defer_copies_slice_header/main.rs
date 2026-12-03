@@ -1018,8 +1018,9 @@ pub fn run() {
         println!("{} {}", format!("{}", "invoked".to_string()), format!("{}", ({ let __len = (*xs_defer_captured.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     }) as Rc<dyn Fn() -> ()>))));
     }));
-        let xs_defer_captured = Rc::new(RefCell::new((*xs.borrow()).clone())); __defer_stack.push(Box::new(move || {
-        report(xs_defer_captured.clone(), Rc::new(RefCell::new(Some({ let __arg_value = ({ let __len = (*xs_defer_captured.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value }))));
+        let mut __go_call_arg_1 = Rc::new(RefCell::new(Some(({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)));
+    let __go_call_arg_1_defer_captured = Rc::new(RefCell::new((*__go_call_arg_1.borrow()).clone())); let xs_defer_captured = Rc::new(RefCell::new((*xs.borrow()).clone())); __defer_stack.push(Box::new(move || {
+        report(xs_defer_captured.clone(), Rc::new(RefCell::new(Some({ let __arg_holder = __go_call_arg_1_defer_captured.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))));
     }));
         { let __idx = (0) as usize; let __rhs = 10; (*xs.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = xs.clone(); let __append_value = 3; let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *xs.borrow_mut() = __slice_header; };
