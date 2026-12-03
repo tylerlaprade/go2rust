@@ -91,8 +91,7 @@ func (cd *ConcurrencyDetector) AnalyzeFile(file *ast.File) {
 			if node.Tok == token.VAR || node.Tok == token.CONST {
 				for _, spec := range node.Specs {
 					if valueSpec, ok := spec.(*ast.ValueSpec); ok {
-						if chanType, ok := valueSpec.Type.(*ast.ChanType); ok {
-							_ = chanType // Avoid unused variable
+						if valueSpec.Type != nil && isChannelTypeExpr(valueSpec.Type) {
 							cd.hasChannels = true
 						}
 					}
@@ -109,7 +108,7 @@ func (cd *ConcurrencyDetector) checkFunctionCall(call *ast.CallExpr) {
 	// Handle make(chan ...) specially
 	if ident, ok := call.Fun.(*ast.Ident); ok && ident.Name == "make" {
 		if len(call.Args) > 0 {
-			if _, ok := call.Args[0].(*ast.ChanType); ok {
+			if isChannelTypeExpr(call.Args[0]) {
 				cd.hasChannels = true
 				return
 			}

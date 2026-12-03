@@ -1311,8 +1311,7 @@ impl std::fmt::Display for Bag {
 }
 
 
-#[derive(Debug, Clone, Default)]
-pub struct Signal(pub GoChannel<i64>);
+pub type Signal = GoChannel<i64>;
 
 
 #[derive(Clone)]

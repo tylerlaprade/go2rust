@@ -158,7 +158,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		isFunction := isFunctionSignatureTypeExpr(field.Type)
 		funcSlice := arrayFieldContainsFunction(field.Type)
 		anySlice := sliceFieldContainsEmptyInterface(field.Type)
-		_, isChannel := field.Type.(*ast.ChanType)
+		isChannel := isChannelTypeExpr(field.Type)
 		hasTrait := typeHasTraitField(field.Type)
 		mapOpaque := mapFieldNeedsOpaqueDisplay(field.Type)
 		sliceOfMaps, mapNilText := false, ""
@@ -1561,6 +1561,15 @@ func writeStructComparableFieldEq(out *strings.Builder, structName string, field
 		writeStructComparablePointerFieldEq(out, field, typ)
 		return
 	}
+	if isBareChannelType(typ) {
+		// A channel field is the bare channel; two are equal when they are
+		// the same channel.
+		out.WriteString("self.")
+		out.WriteString(field.name)
+		out.WriteString(" == other.")
+		out.WriteString(field.name)
+		return
+	}
 	// Each side is read under its own lock, one after the other. Two values
 	// can share a field's cell (an interface value and its copy share the
 	// fields of the struct they hold), and holding both locks at once would
@@ -1635,6 +1644,22 @@ func writeStructComparableFieldOrd(out *strings.Builder, structName string, fiel
 		} else {
 			writeStructComparablePointerFieldOrd(out, field)
 		}
+		out.WriteString("        }\n")
+		return
+	}
+	if isBareChannelType(typ) {
+		// Channels order by the address of their shared state, nil first.
+		key := func(side string) string {
+			return "(!" + side + "." + field.name + ".is_nil(), if " + side + "." + field.name + ".is_nil() { 0 } else { std::sync::Arc::as_ptr(&" + side + "." + field.name + ".shared) as *const () as usize })"
+		}
+		out.WriteString("            match ")
+		out.WriteString(key("self"))
+		out.WriteString(".cmp(&")
+		out.WriteString(key("other"))
+		out.WriteString(") {\n")
+		out.WriteString("                std::cmp::Ordering::Equal => {}\n")
+		out.WriteString("                __ord => return __ord,\n")
+		out.WriteString("            }\n")
 		out.WriteString("        }\n")
 		return
 	}
@@ -5373,7 +5398,7 @@ func TranspileFunction(out *strings.Builder, fn *ast.FuncDecl, fileSet *token.Fi
 							varInfo.RustType = rustType
 							vt.Register(name.Name, varInfo)
 						}
-					} else if _, ok := field.Type.(*ast.ChanType); ok {
+					} else if isChannelTypeExpr(field.Type) {
 						// Channel parameters are bare (GoChannel<T>)
 						vt.Register(name.Name, &VarInfo{
 							WrapLevel: WrapNone,
@@ -7381,6 +7406,16 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			registerTypeDefinitionForTypeExpr(typeSpec.Name.Name, t)
 			emitStructTypeDeclBody(out, typeSpec, structAST)
 			return
+		} else if chanType, ok := t.(*ast.ChanType); ok && typeSpecIsBareDefinedChannel(typeSpec) {
+			// type Results chan int with no methods: a Results value is the
+			// channel itself, as a chan int one is, so the type is the
+			// channel's under another name.
+			out.WriteString("pub type ")
+			out.WriteString(rustTypeName)
+			out.WriteString(" = ")
+			out.WriteString(GoTypeToRust(chanType))
+			out.WriteString(";\n")
+			RegisterTypeAlias(typeSpec.Name.Name)
 		} else {
 			// Type definition: type A B
 			// Create a newtype wrapper in Rust
@@ -11597,7 +11632,7 @@ func transpileMethodImplWithVisibility(out *strings.Builder, fn *ast.FuncDecl, a
 							varInfo.RustType = rustType
 							vt.Register(name.Name, varInfo)
 						}
-					} else if _, ok := field.Type.(*ast.ChanType); ok {
+					} else if isChannelTypeExpr(field.Type) {
 						// Channel parameters are bare (GoChannel<T>)
 						vt.Register(name.Name, &VarInfo{
 							WrapLevel: WrapNone,
@@ -12011,4 +12046,21 @@ func interfaceTraitIsStructuralAdapterRoot(root string) bool {
 		}
 	}
 	return false
+}
+
+// typeSpecIsBareDefinedChannel reports whether typeSpec declares a defined
+// channel type with no methods (isBareDefinedChannelType).
+func typeSpecIsBareDefinedChannel(typeSpec *ast.TypeSpec) bool {
+	if typeSpec == nil || typeSpec.TypeParams != nil || typeSpec.Assign.IsValid() {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return false
+	}
+	return isBareDefinedChannelType(obj.Type())
 }

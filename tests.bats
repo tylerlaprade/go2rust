@@ -2044,6 +2044,10 @@ run_xfail_test() {
     run_test "tests/defined_byte_slice_conversions_goroutines"
 }
 
+@test "defined_channel_types" {
+    run_test "tests/defined_channel_types"
+}
+
 @test "defined_collection_display" {
     run_test "tests/defined_collection_display"
 }

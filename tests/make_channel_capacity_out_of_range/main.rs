@@ -299,8 +299,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     std::any::type_name_of_val(val)
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct T(pub GoChannel<i64>);
+pub type T = GoChannel<i64>;
 
 
 pub fn should_panic(str: Arc<GoCell<Option<String>>>, f: Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>) {

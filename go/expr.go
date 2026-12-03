@@ -13098,8 +13098,7 @@ func isChannelFieldExpr(expr ast.Expr) bool {
 	if expr == nil {
 		return false
 	}
-	_, ok := expr.(*ast.ChanType)
-	return ok
+	return isChannelTypeExpr(expr)
 }
 
 func isChannelFieldType(typ types.Type) bool {
@@ -20294,7 +20293,7 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 					if varInfo, ok := interfaceParamVarInfo(field.Type); ok {
 						varInfo.RustType = rustType
 						vt.Register(name.Name, varInfo)
-					} else if _, ok := field.Type.(*ast.ChanType); ok {
+					} else if isChannelTypeExpr(field.Type) {
 						vt.Register(name.Name, &VarInfo{
 							WrapLevel: WrapNone,
 							RustType:  rustType,
@@ -20898,6 +20897,9 @@ func writeFunctionPointerDerefCallTarget(out *strings.Builder, star *ast.StarExp
 func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) != 1 {
 		// Not a type conversion
+		return
+	}
+	if writeBareChannelConversion(out, call) {
 		return
 	}
 
@@ -25667,7 +25669,7 @@ func writeChannelTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExp
 	if typeInfo == nil || e.Type == nil {
 		return false
 	}
-	if _, ok := types.Unalias(typeInfo.GetType(e.Type)).(*types.Chan); !ok {
+	if !isBareChannelType(typeInfo.GetType(e.Type)) {
 		return false
 	}
 	if !isEmptyInterfaceType(typeInfo.GetType(e.X)) {
@@ -28738,8 +28740,8 @@ func singleMultiResultCallArgumentForVariadicParams(call *ast.CallExpr, params *
 			continue
 		}
 		// Both channel directions use the same Rust handle.
-		_, resultIsChannel := types.Unalias(result).(*types.Chan)
-		_, expectedIsChannel := types.Unalias(expected).(*types.Chan)
+		resultIsChannel := isBareChannelType(result)
+		expectedIsChannel := isBareChannelType(expected)
 		if !resultIsChannel || !expectedIsChannel {
 			return nil, nil, false
 		}
@@ -29389,7 +29391,7 @@ func writeFunctionSignatureCallArgument(out *strings.Builder, arg ast.Expr, expe
 			return
 		}
 	}
-	if _, ok := types.Unalias(expected).(*types.Chan); ok {
+	if isBareChannelType(expected) {
 		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsChannel(arg) {
 			// A channel parameter takes the bare channel
 			// (goTypesParamTypeToRust), as a call by name passes it.
@@ -29433,7 +29435,7 @@ func writeFunctionSignatureCallArgument(out *strings.Builder, arg ast.Expr, expe
 // bare channel: a function declared with it does (goTypesParamTypeToRust).
 // A channel variable is passed by the callers as a clone of itself.
 func writeBareChannelCallArgument(out *strings.Builder, arg ast.Expr, expected types.Type) bool {
-	if _, ok := types.Unalias(expected).(*types.Chan); !ok {
+	if !isBareChannelType(expected) {
 		return false
 	}
 	switch a := unwrapParens(arg).(type) {
@@ -31010,4 +31012,38 @@ func keyedSequenceLiteralOperationsOutOfOrder(lit *ast.CompositeLit) []ast.Expr 
 		return nil
 	}
 	return operations
+}
+
+// writeBareChannelConversion writes C(ch), chan int(c) and the like between
+// channel types whose values are the bare channel (isChannelTypeExpr): the
+// result is the same channel.
+func writeBareChannelConversion(out *strings.Builder, call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || len(call.Args) != 1 {
+		return false
+	}
+	target := typeInfo.GetType(call)
+	if target == nil {
+		return false
+	}
+	if !isBareChannelType(target) {
+		return false
+	}
+	arg := call.Args[0]
+	if ident, ok := unwrapParens(arg).(*ast.Ident); ok && ident.Name == "nil" {
+		writeChannelNilDefault(out, goTypesTypeToRust(target))
+		return true
+	}
+	source := typeInfo.GetType(arg)
+	if source == nil {
+		return false
+	}
+	if !isBareChannelType(source) {
+		return false
+	}
+	writeChannelExpression(out, arg)
+	if _, isCall := unwrapParens(arg).(*ast.CallExpr); !isCall {
+		out.WriteString(".clone()")
+	}
+	return true
 }

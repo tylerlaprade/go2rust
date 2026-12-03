@@ -1029,6 +1029,9 @@ func GoTypeToRust(expr ast.Expr) string {
 	// Nor is an alias of one from another package, producer.Stream for
 	// type Stream = <-chan int, which a local alias's IsTypeAlias covers.
 	if typ, ok := typeInfoTypeForTypeExpr(expr); ok {
+		if isBareDefinedChannelType(typ) {
+			return baseType
+		}
 		if _, isAlias := typ.(*types.Alias); isAlias {
 			if _, isChan := types.Unalias(typ).(*types.Chan); isChan {
 				return baseType
@@ -2355,13 +2358,53 @@ func goTypesParamTypeToRust(t types.Type) string {
 	if _, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
 		return goTypesTypeToRust(t)
 	}
-	if _, ok := types.Unalias(t).(*types.Chan); ok {
+	if isBareChannelType(t) {
 		// A channel parameter is the bare channel, as a function or method
 		// declared with it takes it, so a func value, an interface method's
 		// forwarder and the declaration agree.
 		return goTypesTypeToRust(t)
 	}
 	return goTypesTypeToRustWrapped(t)
+}
+
+// isChannelTypeExpr reports whether expr names a type whose values are the
+// bare channel: chan T, or a defined channel type with no methods.
+func isChannelTypeExpr(expr ast.Expr) bool {
+	expr = unwrapParens(expr)
+	if _, ok := expr.(*ast.ChanType); ok {
+		return true
+	}
+	typ, ok := typeInfoTypeForTypeExpr(expr)
+	return ok && isBareDefinedChannelType(typ)
+}
+
+// isBareChannelType reports whether a value of t is the bare channel:
+// chan T, or a defined channel type with no methods.
+func isBareChannelType(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	if _, ok := types.Unalias(t).(*types.Chan); ok {
+		return true
+	}
+	return isBareDefinedChannelType(t)
+}
+
+// isBareDefinedChannelType reports whether t is a defined channel type with
+// no methods, type Results chan int. Its Rust type is an alias of the
+// channel's, so a value of it is the bare channel, as one of chan int is,
+// and converts to and from it as Go assigns it.
+func isBareDefinedChannelType(t types.Type) bool {
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok || named.TypeParams().Len() > 0 || named.TypeArgs().Len() > 0 {
+		return false
+	}
+	if _, isChan := named.Underlying().(*types.Chan); !isChan {
+		return false
+	}
+	// A defined channel type with methods stays a newtype: its methods, a
+	// String among them, need a type of their own to be implemented on.
+	return named.NumMethods() == 0
 }
 
 func goTypesFunctionParamTypeToRust(t types.Type) string {

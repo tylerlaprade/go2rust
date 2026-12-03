@@ -3049,6 +3049,11 @@ func registerTypeExprCollectionInfo(name string, typeExpr ast.Expr) {
 	case *ast.ChanType:
 		localCollectionKinds[name] = "channel"
 		localRangeElemRustTypes[name] = goCollectionElemTypeToRust(typ.Value)
+	case *ast.Ident, *ast.SelectorExpr:
+		if t, ok := typeInfoTypeForTypeExpr(typ); ok && isBareDefinedChannelType(t) {
+			localCollectionKinds[name] = "channel"
+			localRangeElemRustTypes[name] = goTypesTypeToRust(types.Unalias(t).Underlying().(*types.Chan).Elem())
+		}
 	case *ast.Ellipsis:
 		localCollectionKinds[name] = "slice"
 		localRangeElemRustTypes[name] = goCollectionElemTypeToRust(typ.Elt)
@@ -3543,7 +3548,7 @@ func pushFuncLitParamVarScope(funcLit *ast.FuncLit) func() {
 			if varInfo, ok := interfaceParamVarInfo(field.Type); ok {
 				varInfo.RustType = rustType
 				vt.Register(name.Name, varInfo)
-			} else if _, ok := field.Type.(*ast.ChanType); ok {
+			} else if isChannelTypeExpr(field.Type) {
 				vt.Register(name.Name, &VarInfo{
 					WrapLevel: WrapNone,
 					RustType:  rustType,
@@ -3677,7 +3682,7 @@ func writeChannelTypeAssertionReturnValue(out *strings.Builder, result ast.Expr)
 	if typeInfo == nil {
 		return false
 	}
-	if _, ok := types.Unalias(typeInfo.GetType(assert.Type)).(*types.Chan); !ok {
+	if !isBareChannelType(typeInfo.GetType(assert.Type)) {
 		return false
 	}
 	TranspileExpression(out, result)
@@ -5441,12 +5446,12 @@ func writeChannelCopyFromIdent(out *strings.Builder, ident *ast.Ident, destinati
 // into a channel of type to that differs only in its direction, as
 // var r <-chan int = ch does: both are the same GoChannel.
 func isChannelDirectionConversion(to, from types.Type) bool {
-	toChan, ok := types.Unalias(to).(*types.Chan)
-	if !ok {
+	if !isBareChannelType(to) || !isBareChannelType(from) {
 		return false
 	}
-	fromChan, ok := types.Unalias(from).(*types.Chan)
-	return ok && types.Identical(toChan.Elem(), fromChan.Elem())
+	toChan := types.Unalias(to).Underlying().(*types.Chan)
+	fromChan := types.Unalias(from).Underlying().(*types.Chan)
+	return types.Identical(toChan.Elem(), fromChan.Elem())
 }
 
 // localCollectionIdentNeedsClone reports whether ident is a local slice or
@@ -20824,6 +20829,12 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// variable shares it with every other holder.
 							out.WriteString("_ts_val.and_then(|__v| __v.downcast_ref::<")
 							out.WriteString(handleType)
+							out.WriteString(">()).unwrap().clone()")
+						} else if isChannelTypeExpr(caseClause.List[0]) {
+							// A channel variable is the bare channel, the
+							// same one the interface value holds.
+							out.WriteString("_ts_val.and_then(|__v| __v.downcast_ref::<")
+							out.WriteString(rustType)
 							out.WriteString(">()).unwrap().clone()")
 						} else {
 							// The case variable is a copy of the value the
