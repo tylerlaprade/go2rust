@@ -5560,6 +5560,10 @@ run_xfail_test() {
     run_test "tests/range_over_any_slice_values_goroutines"
 }
 
+@test "range_over_error_channels" {
+    run_test "tests/range_over_error_channels"
+}
+
 @test "range_over_func" {
     run_test "tests/range_over_func"
 }
@@ -5754,6 +5758,10 @@ run_xfail_test() {
 
 @test "realistic_options_and_decorators" {
     run_test "tests/realistic_options_and_decorators"
+}
+
+@test "realistic_pipeline_cache_and_workers" {
+    run_test "tests/realistic_pipeline_cache_and_workers"
 }
 
 @test "realistic_shapes_store_and_words" {

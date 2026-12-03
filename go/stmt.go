@@ -15108,6 +15108,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		} else if ident, ok := s.Value.(*ast.Ident); ok && ident.Name == "nil" && channelElemIsGoError(s.Chan) {
 			// A channel holds its errors bare: nil is the error None.
 			out.WriteString("None")
+		} else if channelElemIsGoError(s.Chan) && typeInfo != nil && isConcreteGoErrorValue(typeInfo.GetType(s.Value)) && writeGoErrorOptionValue(out, s.Value) {
+			// A value of a type with an Error method, &CodeError{} say, is
+			// sent as the error it converts to.
 		} else if writeInterfaceChannelSendValue(out, s.Chan, s.Value) {
 		} else if writeFuncChannelSendValue(out, s.Chan, s.Value) {
 		} else if writeMapHandleChannelSendValue(out, s.Chan, s.Value) {
@@ -18716,9 +18719,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 		// Channel range: for val := range ch
 		if isChannel {
-			// A value received from a channel of an interface gets a handle
-			// of its own, like any other interface variable.
-			isInterfaceChannel := channelElementFillsNewHandle(s.X)
+			// A value received from a channel of an interface or of error
+			// gets a handle of its own, like any other variable of its type.
+			isInterfaceChannel := channelElementFillsNewHandle(s.X) || channelElementIsGoError(s.X)
 			// A map received from a channel of maps is its handle, which
 			// the loop variable is, as any map variable is (#346).
 			isMapHandleChannel := channelElemIsMapHandle(s.X)

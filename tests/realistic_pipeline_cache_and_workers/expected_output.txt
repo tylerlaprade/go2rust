@@ -1,0 +1,7 @@
+[v0 v1 v4 v9 v16 v0 v1 v4 v9 v16 v0 v1 v4 v9 v16 v0 v1 v4 v9 v16]
+20 5 true
+[3 5 7 9] [(too big) stage on 10: too big]
+ticks 3
+400 600
+max concurrent <= 2: true 0
+default taken
