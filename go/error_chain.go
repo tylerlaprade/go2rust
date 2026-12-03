@@ -47,6 +47,11 @@ func writeErrorChainUnwrapArmsForPackage(arms *strings.Builder, pkg *types.Packa
 		if !ok || typeName.IsAlias() || (!current && !typeName.Exported()) {
 			continue
 		}
+		// A type the translated package doesn't write, as DCE leaves out
+		// strconv's NumError when nothing makes one, has no arm.
+		if sourceMappedDeclIsPruned(typeName) {
+			continue
+		}
 		named, ok := typeName.Type().(*types.Named)
 		if !ok || named.TypeParams().Len() > 0 {
 			continue

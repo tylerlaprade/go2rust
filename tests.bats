@@ -5592,6 +5592,10 @@ run_xfail_test() {
     run_test "tests/raw_string_literals"
 }
 
+@test "realistic_shapes_store_and_words" {
+    run_test "tests/realistic_shapes_store_and_words"
+}
+
 @test "rebox_asserted_slice" {
     run_test "tests/rebox_asserted_slice"
 }
