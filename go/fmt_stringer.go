@@ -232,6 +232,9 @@ func isFmtStringerType(typ types.Type) bool {
 // fmtStringerCandidates are the program's types an interface value can hold
 // that have a String method: a value of one matches case fmt.Stringer.
 func fmtStringerCandidates(iface *types.Interface, subjectType types.Type) []localInterfaceAssertionCandidate {
+	if localInterfaceAssertionSourceTrait(subjectType) != "" {
+		return fmtStringerTraitSourceCandidates(iface, subjectType)
+	}
 	var out []localInterfaceAssertionCandidate
 	for _, candidate := range localInterfaceAssertionCandidates(iface, subjectType) {
 		// A type of a package translated from source has its own Rust
@@ -261,11 +264,55 @@ func fmtStringerCandidates(iface *types.Interface, subjectType types.Type) []loc
 	return out
 }
 
+// fmtStringerTraitSourceCandidates are the candidates for a value of a
+// program interface: its trait object holds a *T as the pointer newtype
+// that implements the trait, so a *T candidate keeps that type.
+func fmtStringerTraitSourceCandidates(iface *types.Interface, subjectType types.Type) []localInterfaceAssertionCandidate {
+	var out []localInterfaceAssertionCandidate
+	seen := map[string]bool{}
+	add := func(candidate localInterfaceAssertionCandidate) {
+		if candidate.rustType == "" || seen[candidate.rustType] {
+			return
+		}
+		seen[candidate.rustType] = true
+		out = append(out, candidate)
+	}
+	for _, candidate := range localInterfaceAssertionCandidates(iface, subjectType) {
+		if candidate.external && !fmtStringerCandidateIsTranslated(candidate.typ) {
+			continue
+		}
+		add(candidate)
+		// A value receiver's String is in *T's method set too, so a *T
+		// the interface holds is a Stringer as well.
+		if named, ok := types.Unalias(candidate.typ).(*types.Named); ok {
+			ptr := types.NewPointer(named)
+			if sourceAllowsInterfaceAssertionCandidate(ptr, subjectType) {
+				add(localInterfaceAssertionCandidate{
+					rustType: localInterfaceAssertionCandidateRustType(named, ptr, subjectType),
+					external: candidate.external,
+					typ:      ptr,
+				})
+			}
+		}
+	}
+	return out
+}
+
+// fmtStringerCandidateHandle is the cell of a *T candidate's typed_val: a
+// program interface holds it in a pointer newtype.
+func fmtStringerCandidateHandle(subjectType types.Type) string {
+	if localInterfaceAssertionSourceTrait(subjectType) != "" {
+		return "typed_val.0.clone()"
+	}
+	return "typed_val.clone()"
+}
+
 func writeTypeSwitchFmtStringerCaseCondition(out *strings.Builder, typeInfo *TypeInfo, typeExpr ast.Expr, subjectType types.Type) bool {
 	iface, ok := fmtStringerCaseInterface(typeInfo, typeExpr)
 	if !ok {
 		return false
 	}
+	RegisterExternalTypeStubForTypeExpr(typeExpr, fmtStringerStubName)
 	out.WriteString("_ts_val.and_then(|__v| __v.downcast_ref::<" + fmtStringerStubName + ">()).is_some()")
 	for _, candidate := range fmtStringerCandidates(iface, subjectType) {
 		out.WriteString(" || _ts_val.and_then(|__v| __v.downcast_ref::<")
@@ -280,6 +327,7 @@ func writeTypeSwitchFmtStringerCaseBinding(out *strings.Builder, typeInfo *TypeI
 	if !ok {
 		return false
 	}
+	RegisterExternalTypeStubForTypeExpr(typeExpr, fmtStringerStubName)
 	out.WriteString("        let ")
 	if mutable {
 		out.WriteString("mut ")
@@ -308,7 +356,7 @@ func writeFmtStringerFromAny(out *strings.Builder, anyVal string, iface *types.I
 		WriteWrapperPrefix(out)
 		out.WriteString(fmtStringerStubName)
 		if _, isPointer := types.Unalias(candidate.typ).(*types.Pointer); isPointer {
-			out.WriteString("::" + fmtStringerCellConstructor(candidate.typ, "typed_val.clone()"))
+			out.WriteString("::" + fmtStringerCellConstructor(candidate.typ, fmtStringerCandidateHandle(subjectType)))
 		} else {
 			out.WriteString("::__go_from_display(typed_val.clone())")
 		}
@@ -321,7 +369,8 @@ func writeFmtStringerFromAny(out *strings.Builder, anyVal string, iface *types.I
 }
 
 // fmtStringerAssertionTarget reports whether e is x.(fmt.Stringer) on an
-// empty interface x, with fmt.Stringer's method set and x's type.
+// empty interface x or one of the program's interfaces, with
+// fmt.Stringer's method set and x's type.
 func fmtStringerAssertionTarget(e *ast.TypeAssertExpr) (*types.Interface, types.Type, bool) {
 	typeInfo := GetTypeInfo()
 	if e == nil || e.Type == nil || typeInfo == nil {
@@ -332,7 +381,7 @@ func fmtStringerAssertionTarget(e *ast.TypeAssertExpr) (*types.Interface, types.
 		return nil, nil, false
 	}
 	sourceType := typeInfo.GetType(e.X)
-	if sourceType == nil || !isEmptyInterfaceType(sourceType) {
+	if sourceType == nil || !isEmptyInterfaceType(sourceType) && localInterfaceAssertionSourceTrait(sourceType) == "" {
 		return nil, nil, false
 	}
 	return iface, sourceType, true
@@ -344,16 +393,19 @@ func fmtStringerAssertionTarget(e *ast.TypeAssertExpr) (*types.Interface, types.
 // arm's result from the fmt_Stringer expression it is given; miss writes
 // the last arm.
 func writeFmtStringerDowncastChain(out *strings.Builder, iface *types.Interface, sourceType types.Type, hit func(stringer string), miss func()) {
-	out.WriteString("if let Some(typed_val) = any_val.downcast_ref::<" + fmtStringerStubName + ">() { ")
+	sourceTrait := localInterfaceAssertionSourceTrait(sourceType)
+	out.WriteString("if let Some(typed_val) = ")
+	writeLocalInterfaceAssertionDowncast(out, sourceTrait, fmtStringerStubName)
+	out.WriteString(" { ")
 	hit("typed_val.clone()")
 	out.WriteString(" }")
 	for _, candidate := range fmtStringerCandidates(iface, sourceType) {
-		out.WriteString(" else if let Some(typed_val) = any_val.downcast_ref::<")
-		out.WriteString(candidate.rustType)
-		out.WriteString(">() { ")
+		out.WriteString(" else if let Some(typed_val) = ")
+		writeLocalInterfaceAssertionDowncast(out, sourceTrait, candidate.rustType)
+		out.WriteString(" { ")
 		constructor := "::__go_from_display(typed_val.clone())"
 		if _, isPointer := types.Unalias(candidate.typ).(*types.Pointer); isPointer {
-			constructor = "::" + fmtStringerCellConstructor(candidate.typ, "typed_val.clone()")
+			constructor = "::" + fmtStringerCellConstructor(candidate.typ, fmtStringerCandidateHandle(sourceType))
 		}
 		hit(fmtStringerStubName + constructor)
 		out.WriteString(" }")
@@ -364,6 +416,9 @@ func writeFmtStringerDowncastChain(out *strings.Builder, iface *types.Interface,
 }
 
 func writeFmtStringerAssertionOpen(out *strings.Builder, e *ast.TypeAssertExpr) {
+	// The assertion names fmt_Stringer though the program may name
+	// fmt.Stringer nowhere else.
+	RegisterExternalTypeStubForTypeExpr(e.Type, fmtStringerStubName)
 	out.WriteString("({\n")
 	out.WriteString("        let val = ")
 	writeTypeAssertionInputClone(out, e.X)
@@ -402,6 +457,7 @@ func writeFmtStringerAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExp
 // recovers can still use the interface value.
 func writeFmtStringerAssertionValue(out *strings.Builder, e *ast.TypeAssertExpr, iface *types.Interface, sourceType types.Type) {
 	NeedGoTypeName()
+	RegisterExternalTypeStubForTypeExpr(e.Type, fmtStringerStubName)
 	out.WriteString("({\n")
 	out.WriteString("        let val = ")
 	writeTypeAssertionInputClone(out, e.X)
@@ -415,8 +471,19 @@ func writeFmtStringerAssertionValue(out *strings.Builder, e *ast.TypeAssertExpr,
 		out.WriteString("Ok(" + stringer + ")")
 	}, func() {
 		out.WriteString("Err(format!(\"interface conversion: {} is not fmt.Stringer: missing method String\", ")
-		out.WriteString(goTypeNameHelperRustName)
-		out.WriteString("(&**any_val)))")
+		if sourceTrait := localInterfaceAssertionSourceTrait(sourceType); sourceTrait != "" {
+			// The value's type is one of the program's, which
+			// __go_type_name only knows when the program boxes it in an
+			// interface{}.
+			names, _, _ := localInterfaceDynamicTypeNames(sourceType)
+			var asAny strings.Builder
+			writeTraitObjectBoxAsAny(&asAny, sourceTrait)
+			writeDynamicTypeNameChain(out, names, asAny.String())
+			out.WriteString("))")
+		} else {
+			out.WriteString(goTypeNameHelperRustName)
+			out.WriteString("(&**any_val)))")
+		}
 	})
 	out.WriteString("\n        } else {\n            Err(\"interface conversion: interface is nil, not fmt.Stringer\".to_string())\n        }\n        };\n")
 	out.WriteString("        match __stringer { Ok(__s) => __s, Err(__message) => panic!(\"{}\", __message) }\n    })")

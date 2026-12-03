@@ -24484,18 +24484,24 @@ func writeTraitObjectAssertionSourceRef(out *strings.Builder, expr ast.Expr) {
 }
 
 func writeTraitObjectBoxDowncast(out *strings.Builder, sourceTrait string, rustType string) {
+	writeTraitObjectBoxAsAny(out, sourceTrait)
+	out.WriteString(".downcast_ref::<")
+	out.WriteString(rustType)
+	out.WriteString(">()")
+}
+
+// writeTraitObjectBoxAsAny writes any_val, the &Box<dyn Trait> an
+// interface value of sourceTrait holds, as a &dyn Any.
+func writeTraitObjectBoxAsAny(out *strings.Builder, sourceTrait string) {
 	if qualifying := goAsAnyQualifyingTraitByName(sourceTrait); qualifying != "" {
 		out.WriteString(goAsAnyCall(qualifying, "", "any_val.as_ref()"))
-		out.WriteString(".downcast_ref::<")
 	} else if sourceTrait != "" {
 		out.WriteString("<")
 		out.WriteString(rustLocalInterfaceDynType(sourceTrait))
-		out.WriteString(">::__go_as_any(any_val.as_ref()).downcast_ref::<")
+		out.WriteString(">::__go_as_any(any_val.as_ref())")
 	} else {
-		out.WriteString("any_val.__go_as_any().downcast_ref::<")
+		out.WriteString("any_val.__go_as_any()")
 	}
-	out.WriteString(rustType)
-	out.WriteString(">()")
 }
 
 func writeLocalInterfaceAssertionDowncast(out *strings.Builder, sourceTrait string, rustType string) {

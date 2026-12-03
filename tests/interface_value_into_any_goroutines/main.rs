@@ -1907,13 +1907,17 @@ pub fn describe(x: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCel
         let t = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<p>>>>()).unwrap().clone();
         std::mem::drop(_ts_guard);
         return Arc::new(GoCell::new(Some(format!("{}{}", format!("{}", "*p ".to_string()), format!("{}", (*{ let __field = (*t.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap()))))));;
-    } else if _ts_val.and_then(|__v| __v.downcast_ref::<pPtr>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<v>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<p>>>>()).is_some() {
+    } else if _ts_val.and_then(|__v| __v.downcast_ref::<pPtr>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<v>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<vPtr>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<p>>>>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<v>>>>()).is_some() {
         let t: Arc<GoCell<Option<Box<dyn I + Send + Sync>>>> = if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<pPtr>()) {
             Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn I + Send + Sync>)))
         } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<v>()) {
             Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn I + Send + Sync>)))
+        } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<vPtr>()) {
+            Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn I + Send + Sync>)))
         } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<p>>>>()) {
             Arc::new(GoCell::new(Some(Box::new(pPtr(typed_val.clone())) as Box<dyn I + Send + Sync>)))
+        } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<v>>>>()) {
+            Arc::new(GoCell::new(Some(Box::new(vPtr(typed_val.clone())) as Box<dyn I + Send + Sync>)))
         } else {
             panic!("type switch interface case condition matched no concrete implementor")
         };
@@ -1938,8 +1942,12 @@ pub fn as_i(x: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Op
                 (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn I + Send + Sync>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<v>() {
                 (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn I + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<vPtr>() {
+                (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn I + Send + Sync>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<p>>>>() {
                 (Arc::new(GoCell::new(Some(Box::new(pPtr(typed_val.clone())) as Box<dyn I + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<v>>>>() {
+                (Arc::new(GoCell::new(Some(Box::new(vPtr(typed_val.clone())) as Box<dyn I + Send + Sync>))), true)
             } else {
                 (Arc::new(GoCell::new(None::<Box<dyn I + Send + Sync>>)), false)
             }

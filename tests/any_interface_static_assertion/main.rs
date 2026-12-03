@@ -850,6 +850,10 @@ pub fn asserted_name(p: Rc<RefCell<Option<person>>>) -> Rc<RefCell<Option<String
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<person>() {
                 (Rc::new(RefCell::new(Some(Box::new(typed_val.clone()) as Box<dyn AnonymousInterface1>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<personPtr>() {
+                (Rc::new(RefCell::new(Some(Box::new(typed_val.clone()) as Box<dyn AnonymousInterface1>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<person>>>>() {
+                (Rc::new(RefCell::new(Some(Box::new(personPtr(typed_val.clone())) as Box<dyn AnonymousInterface1>))), true)
             } else {
                 (Rc::new(RefCell::new(None::<Box<dyn AnonymousInterface1>>)), false)
             }

@@ -1442,8 +1442,16 @@ fn main() {
                 (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn AnonymousInterface1 + Send + Sync>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<TPtr>() {
                 (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn AnonymousInterface1 + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<IPtr>() {
+                (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn AnonymousInterface1 + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<SPtr>() {
+                (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn AnonymousInterface1 + Send + Sync>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<T>>>>() {
                 (Arc::new(GoCell::new(Some(Box::new(TPtr(typed_val.clone())) as Box<dyn AnonymousInterface1 + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<I>>>>() {
+                (Arc::new(GoCell::new(Some(Box::new(IPtr(typed_val.clone())) as Box<dyn AnonymousInterface1 + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<S>>>>() {
+                (Arc::new(GoCell::new(Some(Box::new(SPtr(typed_val.clone())) as Box<dyn AnonymousInterface1 + Send + Sync>))), true)
             } else {
                 (Arc::new(GoCell::new(None::<Box<dyn AnonymousInterface1 + Send + Sync>>)), false)
             }

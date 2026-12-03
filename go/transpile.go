@@ -2404,7 +2404,7 @@ func localInterfaceAssertionTarget(e *ast.TypeAssertExpr) (string, *types.Interf
 	if !ok || ifaceType.NumMethods() == 0 {
 		return "", nil, nil, nil, false
 	}
-	candidates := withAnyPointerHandleCandidates(localInterfaceAssertionCandidates(ifaceType, sourceType), sourceType)
+	candidates := withAnyPointerHandleCandidates(withPointerFormCandidates(localInterfaceAssertionCandidates(ifaceType, sourceType), targetType, ifaceType, sourceType), sourceType)
 	return ifaceName, ifaceType, sourceType, candidates, true
 }
 
@@ -2412,6 +2412,58 @@ func localInterfaceAssertionTarget(e *ast.TypeAssertExpr) (string, *types.Interf
 // a candidate for the handle of each pointer whose wrapper implements the
 // interface: an interface{} holds a pointer as its handle, as &T and a
 // pointer taken out of one of the program's interfaces are boxed (#523).
+// withPointerFormCandidates adds *T beside each of the package's types T
+// among candidates for target, one of the package's interfaces.
+// localInterfaceAssertionCandidates names one form per type, but an
+// interface value holds a *T as a payload of its own, the pointer wrapper
+// (in an interface{}, the pointer's handle), and *T's method set has T's
+// methods: a *T stored in an interface asserts to target too.
+func withPointerFormCandidates(candidates []localInterfaceAssertionCandidate, target types.Type, iface *types.Interface, sourceType types.Type) []localInterfaceAssertionCandidate {
+	if iface == nil || sourceType == nil || isGoErrorType(sourceType) {
+		return candidates
+	}
+	if _, ok := localNamedInterfaceTypeNameFromTypes(target); !ok {
+		return candidates
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return candidates
+	}
+	seen := make(map[string]bool, len(candidates))
+	for _, candidate := range candidates {
+		seen[candidate.rustType] = true
+	}
+	extended := candidates
+	for _, candidate := range candidates {
+		named, ok := types.Unalias(candidate.typ).(*types.Named)
+		if !ok || candidate.external || named.Obj() == nil || named.Obj().Pkg() != typeInfo.pkg {
+			continue
+		}
+		if named.TypeParams().Len() > 0 || named.TypeArgs().Len() > 0 {
+			continue
+		}
+		switch named.Underlying().(type) {
+		case *types.Signature, *types.Interface:
+			// A defined func type gets no pointer wrapper.
+			continue
+		}
+		ptr := types.NewPointer(named)
+		if !types.Implements(ptr, iface) || !sourceAllowsInterfaceAssertionCandidate(ptr, sourceType) {
+			continue
+		}
+		rustType := localInterfaceAssertionCandidateRustType(named, ptr, sourceType)
+		if rustType == "" || rustType == candidate.rustType || seen[rustType] {
+			continue
+		}
+		seen[rustType] = true
+		extended = append(extended, localInterfaceAssertionCandidate{
+			rustType: rustType,
+			typ:      ptr,
+		})
+	}
+	return extended
+}
+
 func withAnyPointerHandleCandidates(candidates []localInterfaceAssertionCandidate, sourceType types.Type) []localInterfaceAssertionCandidate {
 	if sourceType == nil || !isEmptyInterfaceType(sourceType) {
 		return candidates

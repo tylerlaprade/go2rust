@@ -3228,6 +3228,14 @@ run_xfail_test() {
     run_test "tests/interface_type_name_embedded_and_func"
 }
 
+@test "interface_value_asserts_to_stringer" {
+    run_test "tests/interface_value_asserts_to_stringer"
+}
+
+@test "interface_value_asserts_to_stringer_goroutines" {
+    run_test "tests/interface_value_asserts_to_stringer_goroutines"
+}
+
 @test "interface_value_into_any" {
     run_test "tests/interface_value_into_any"
 }
@@ -4976,6 +4984,14 @@ run_xfail_test() {
     run_test "tests/pointer_field_prints_through_its_method_goroutines"
 }
 
+@test "pointer_in_interface_asserts_to_interface" {
+    run_test "tests/pointer_in_interface_asserts_to_interface"
+}
+
+@test "pointer_in_interface_asserts_to_interface_goroutines" {
+    run_test "tests/pointer_in_interface_asserts_to_interface_goroutines"
+}
+
 @test "pointer_method_reads_receiver_again" {
     run_test "tests/pointer_method_reads_receiver_again"
 }
@@ -5590,6 +5606,10 @@ run_xfail_test() {
 
 @test "raw_string_literals" {
     run_test "tests/raw_string_literals"
+}
+
+@test "realistic_generics_errors_and_shapes" {
+    run_test "tests/realistic_generics_errors_and_shapes"
 }
 
 @test "realistic_shapes_store_and_words" {

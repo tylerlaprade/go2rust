@@ -680,37 +680,35 @@ func writeRangeRunePrintArg(out *strings.Builder, arg ast.Expr) bool {
 // program's interfaces, an ident held in a cell, as the type of the value it
 // holds: the trait object's __go_as_any, matched against every type of the
 // package that implements the interface.
-func writeLocalInterfaceTypeNameFormatArg(out *strings.Builder, arg ast.Expr) bool {
-	ident, ok := unwrapParens(arg).(*ast.Ident)
-	if !ok {
-		return false
-	}
+// localInterfaceDynamicTypeName is a Rust type a value of one of the
+// program's interfaces can hold, with its Go name.
+type localInterfaceDynamicTypeName struct{ rust, goName string }
+
+// localInterfaceDynamicTypeNames are the types a value of typ, an
+// interface of the package being translated, can hold, and the interface's
+// trait name.
+func localInterfaceDynamicTypeNames(typ types.Type) ([]localInterfaceDynamicTypeName, string, bool) {
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil {
-		return false
-	}
-	typ := typeInfo.GetType(ident)
-	if typ == nil {
-		return false
+	if typeInfo == nil || typ == nil {
+		return nil, "", false
 	}
 	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(typ); !ok {
-		return false
+		return nil, "", false
 	}
 	iface, ok := typ.Underlying().(*types.Interface)
 	if !ok || iface.NumMethods() == 0 {
-		return false
+		return nil, "", false
 	}
 	// Only an interface of the package being translated: its implementors
 	// and their pointer wrappers are in this crate, under these names.
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || typeInfo.pkg == nil || named.Obj().Pkg() != typeInfo.pkg {
-		return false
+		return nil, "", false
 	}
 	// The names are matched here rather than through __go_type_name, whose
 	// parameter is a Send + Sync Any in some programs with goroutines while
 	// __go_as_any returns a plain one.
-	type namedRustType struct{ rust, goName string }
-	var names []namedRustType
+	var names []localInterfaceDynamicTypeName
 	ifaceName, _ := transpiledNamedInterfaceTypeNameFromTypes(typ)
 	scope := named.Obj().Pkg().Scope()
 	for _, name := range scope.Names() {
@@ -731,7 +729,7 @@ func writeLocalInterfaceTypeNameFormatArg(out *strings.Builder, arg ast.Expr) bo
 			rustType, rustOK := anyCloneRustType(tn.Type())
 			goName, goOK := goDynamicTypeName(tn.Type())
 			if rustOK && goOK {
-				names = append(names, namedRustType{rustType, goName})
+				names = append(names, localInterfaceDynamicTypeName{rustType, goName})
 			}
 		}
 		if _, isFunc := tn.Type().Underlying().(*types.Signature); isFunc {
@@ -742,15 +740,15 @@ func writeLocalInterfaceTypeNameFormatArg(out *strings.Builder, arg ast.Expr) bo
 			// A *T in one of the program's interfaces is boxed in the
 			// pointer wrapper, not as the handle.
 			if goName, ok := goDynamicTypeName(ptr); ok {
-				names = append(names, namedRustType{pointerLocalInterfaceWrapperNameForUse(tn.Name(), ifaceName), goName})
+				names = append(names, localInterfaceDynamicTypeName{pointerLocalInterfaceWrapperNameForUse(tn.Name(), ifaceName), goName})
 			}
 		}
 	}
-	slices.SortFunc(names, func(a, b namedRustType) int { return strings.Compare(a.rust, b.rust) })
+	slices.SortFunc(names, func(a, b localInterfaceDynamicTypeName) int { return strings.Compare(a.rust, b.rust) })
 	// Two Go types can share a Rust type, as defined func types do; a Rust
 	// type that stands for more than one Go name is left to the fallback
 	// rather than named wrongly.
-	names = slices.DeleteFunc(names, func(n namedRustType) bool {
+	names = slices.DeleteFunc(names, func(n localInterfaceDynamicTypeName) bool {
 		count := 0
 		for _, other := range names {
 			if other.rust == n.rust {
@@ -759,22 +757,48 @@ func writeLocalInterfaceTypeNameFormatArg(out *strings.Builder, arg ast.Expr) bo
 		}
 		return count > 1
 	})
+	return names, ifaceName, true
+}
+
+// writeDynamicTypeNameChain writes the Go name of the type of the &dyn Any
+// anyExpr, one of names or else its Rust name.
+func writeDynamicTypeNameChain(out *strings.Builder, names []localInterfaceDynamicTypeName, anyExpr string) {
+	out.WriteString("{ let __any = ")
+	out.WriteString(anyExpr)
+	out.WriteString("; ")
+	for _, n := range names {
+		out.WriteString("if __any.is::<")
+		out.WriteString(n.rust)
+		out.WriteString(">() { ")
+		out.WriteString(strconv.Quote(n.goName))
+		out.WriteString(" } else ")
+	}
+	out.WriteString("{ std::any::type_name_of_val(__any) } }")
+}
+
+func writeLocalInterfaceTypeNameFormatArg(out *strings.Builder, arg ast.Expr) bool {
+	ident, ok := unwrapParens(arg).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(ident)
+	if typ == nil {
+		return false
+	}
+	names, ifaceName, ok := localInterfaceDynamicTypeNames(typ)
+	if !ok {
+		return false
+	}
 	// An interface that embeds two others inherits __go_as_any from both,
 	// so the call names one of them.
 	qualifyingTrait := goAsAnyQualifyingTraitByName(ifaceName)
 	var chain strings.Builder
-	chain.WriteString("{ let __any = ")
 	writeChain := func(value, ref string) {
-		chain.WriteString(goAsAnyCall(qualifyingTrait, value, ref))
-		chain.WriteString("; ")
-		for _, n := range names {
-			chain.WriteString("if __any.is::<")
-			chain.WriteString(n.rust)
-			chain.WriteString(">() { ")
-			chain.WriteString(strconv.Quote(n.goName))
-			chain.WriteString(" } else ")
-		}
-		chain.WriteString("{ std::any::type_name_of_val(__any) } }")
+		writeDynamicTypeNameChain(&chain, names, goAsAnyCall(qualifyingTrait, value, ref))
 	}
 	if isVarBare(ident.Name) && !rangeVarHoldsWrappedCell(ident) {
 		writeChain(RustIdentForUse(ident), RustIdentForUse(ident))

@@ -751,6 +751,8 @@ fn main() {
                 (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn speaker + Send + Sync>))), true)
             } else if let Some(typed_val) = <dyn namer + Send + Sync>::__go_as_any(any_val.as_ref()).downcast_ref::<dog>() {
                 (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn speaker + Send + Sync>))), true)
+            } else if let Some(typed_val) = <dyn namer + Send + Sync>::__go_as_any(any_val.as_ref()).downcast_ref::<dogPtr>() {
+                (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn speaker + Send + Sync>))), true)
             } else {
                 (Arc::new(GoCell::new(None::<Box<dyn speaker + Send + Sync>>)), false)
             }

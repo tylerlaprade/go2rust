@@ -1,0 +1,4 @@
+namer: rect 4
+any namer: rect 4
+rect 9 rect 9
+switch namer rect 9

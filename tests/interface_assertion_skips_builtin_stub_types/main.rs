@@ -641,13 +641,21 @@ pub fn describe(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCel
         }
         __any
     });
-    if _ts_val.and_then(|__v| __v.downcast_ref::<Point>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Temp>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<strings::builder::Builder>()).is_some() {
+    if _ts_val.and_then(|__v| __v.downcast_ref::<Point>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Temp>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<strings::builder::Builder>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<PointPtr>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<TempPtr>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<Point>>>>()).is_some() || _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<Temp>>>>()).is_some() {
         let x: Arc<GoCell<Option<Box<dyn Stringer + Send + Sync>>>> = if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Point>()) {
             Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Stringer + Send + Sync>)))
         } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Temp>()) {
             Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Stringer + Send + Sync>)))
         } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<strings::builder::Builder>()) {
             Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Stringer + Send + Sync>)))
+        } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<PointPtr>()) {
+            Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Stringer + Send + Sync>)))
+        } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<TempPtr>()) {
+            Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Stringer + Send + Sync>)))
+        } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<Point>>>>()) {
+            Arc::new(GoCell::new(Some(Box::new(PointPtr(typed_val.clone())) as Box<dyn Stringer + Send + Sync>)))
+        } else if let Some(typed_val) = _ts_val.and_then(|__v| __v.downcast_ref::<Arc<GoCell<Option<Temp>>>>()) {
+            Arc::new(GoCell::new(Some(Box::new(TempPtr(typed_val.clone())) as Box<dyn Stringer + Send + Sync>)))
         } else {
             panic!("type switch interface case condition matched no concrete implementor")
         };
@@ -700,6 +708,14 @@ fn main() {
                 (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Stringer + Send + Sync>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<strings::builder::Builder>() {
                 (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Stringer + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<PointPtr>() {
+                (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Stringer + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<TempPtr>() {
+                (Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Stringer + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Point>>>>() {
+                (Arc::new(GoCell::new(Some(Box::new(PointPtr(typed_val.clone())) as Box<dyn Stringer + Send + Sync>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<Temp>>>>() {
+                (Arc::new(GoCell::new(Some(Box::new(TempPtr(typed_val.clone())) as Box<dyn Stringer + Send + Sync>))), true)
             } else {
                 (Arc::new(GoCell::new(None::<Box<dyn Stringer + Send + Sync>>)), false)
             }

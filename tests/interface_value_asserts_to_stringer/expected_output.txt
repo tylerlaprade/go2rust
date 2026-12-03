@@ -1,0 +1,16 @@
+namer: rect
+stringer: Rect(2x3) Rect(2x3)
+stringer Rect(2x3)
+Rect(2x3)
+not a stringer: 3
+plain main.Circle
+panic: interface conversion: main.Circle is not fmt.Stringer: missing method String
+namer: rect
+stringer: Rect(4x5) Rect(4x5)
+stringer Rect(4x5)
+Rect(4x5)
+stringer: Square(2) Square(2)
+stringer Square(2)
+Square(2)
+Square(7)
+Square(8)

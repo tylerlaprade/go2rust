@@ -852,6 +852,10 @@ pub fn probe(v: Rc<RefCell<Option<Box<dyn Any>>>>) {
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<r#box>() {
                 (Rc::new(RefCell::new(Some(Box::new(typed_val.clone()) as Box<dyn hasValue>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<boxPtr>() {
+                (Rc::new(RefCell::new(Some(Box::new(typed_val.clone()) as Box<dyn hasValue>))), true)
+            } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<r#box>>>>() {
+                (Rc::new(RefCell::new(Some(Box::new(boxPtr(typed_val.clone())) as Box<dyn hasValue>))), true)
             } else {
                 (Rc::new(RefCell::new(None::<Box<dyn hasValue>>)), false)
             }

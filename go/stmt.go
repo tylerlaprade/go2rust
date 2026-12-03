@@ -4019,7 +4019,7 @@ func writeTypeSwitchLocalInterfaceCaseCondition(out *strings.Builder, typeInfo *
 			return true
 		}
 	}
-	candidates := withAnyPointerHandleCandidates(localInterfaceAssertionCandidates(iface, subjectType), subjectType)
+	candidates := withAnyPointerHandleCandidates(withPointerFormCandidates(localInterfaceAssertionCandidates(iface, subjectType), typeInfo.GetType(typeExpr), iface, subjectType), subjectType)
 	if len(candidates) == 0 {
 		out.WriteString("false")
 		return true
@@ -4081,7 +4081,7 @@ func writeTypeSwitchInterfaceCaseBinding(out *strings.Builder, typeInfo *TypeInf
 	if !ok {
 		return false
 	}
-	candidates := localInterfaceAssertionCandidates(iface, subjectType)
+	candidates := withPointerFormCandidates(localInterfaceAssertionCandidates(iface, subjectType), typeInfo.GetType(typeExpr), iface, subjectType)
 	out.WriteString("        let ")
 	if mutable {
 		out.WriteString("mut ")
