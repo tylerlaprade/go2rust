@@ -1,0 +1,5 @@
+[word:a short-tag:#ab word:#long bang:hey! word:hey! word:x]
+1406
+1049
+[short-tag:#a bang:b! word:b!] 103 9
+20

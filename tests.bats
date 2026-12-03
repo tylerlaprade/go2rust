@@ -1788,6 +1788,14 @@ run_xfail_test() {
     run_test "tests/context_usage"
 }
 
+@test "continue_inside_switch_loops" {
+    run_test "tests/continue_inside_switch_loops"
+}
+
+@test "continue_inside_switch_loops_goroutines" {
+    run_test "tests/continue_inside_switch_loops_goroutines"
+}
+
 @test "converted_shift_counts" {
     run_test "tests/converted_shift_counts"
 }

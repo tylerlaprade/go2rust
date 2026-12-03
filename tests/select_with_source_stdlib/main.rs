@@ -149,7 +149,7 @@ fn main() {
     }
     });
     let mut got: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
-    loop {
+    '__go_loop_1: loop {
         {
     let __go_select_channel_0 = words.clone();
     let __go_select_channel_1 = done.clone();
@@ -160,7 +160,7 @@ fn main() {
             let w = match __select_recv { Some(__v) => __v, None => Default::default() };
             let mut w = Arc::new(GoCell::new(Some(w)));
             { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = got.clone(); let __append_value = (*strings::to_upper(Arc::new(GoCell::new(Some({ let __arg_holder = w.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *got.lock().unwrap() = __slice_header; };
-            continue;
+            continue '__go_loop_1;
             break;
         }
         if let Some(_) = __go_select_channel_1.try_recv_select() {

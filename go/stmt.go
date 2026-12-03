@@ -4525,6 +4525,75 @@ func currentForPost() ast.Stmt {
 	return forPostStack[len(forPostStack)-1]
 }
 
+// nextSyntheticLoopLabel returns a label for a loop the source leaves
+// unlabeled, which no goto lowering names.
+func nextSyntheticLoopLabel() string {
+	for {
+		gotoLoopLabelCount++
+		label := fmt.Sprintf("__go_loop_%d", gotoLoopLabelCount)
+		if !gotoSyntheticNames[label] {
+			return label
+		}
+	}
+}
+
+// loopBodyContinuesThroughRustBlock reports whether the loop body stmts has
+// a bare continue of the loop inside a switch, a type switch or a select
+// the translation makes a Rust loop or labeled block of: a select, a
+// labeled switch, or a switch with a break that isn't its case's last
+// statement. A bare Rust continue there would name that loop, or not
+// compile in the block, so the continue names the Go loop's label.
+func loopBodyContinuesThroughRustBlock(stmts []ast.Stmt) bool {
+	var walk func(stmt ast.Stmt, inBlock bool) bool
+	walkList := func(list []ast.Stmt, inBlock bool) bool {
+		for _, stmt := range list {
+			if walk(stmt, inBlock) {
+				return true
+			}
+		}
+		return false
+	}
+	walk = func(stmt ast.Stmt, inBlock bool) bool {
+		switch s := stmt.(type) {
+		case *ast.BranchStmt:
+			return inBlock && s.Tok == token.CONTINUE && s.Label == nil
+		case *ast.BlockStmt:
+			return walkList(s.List, inBlock)
+		case *ast.IfStmt:
+			return walk(s.Body, inBlock) || (s.Else != nil && walk(s.Else, inBlock))
+		case *ast.LabeledStmt:
+			switch s.Stmt.(type) {
+			case *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+				return walk(s.Stmt, true)
+			}
+			return walk(s.Stmt, inBlock)
+		case *ast.SwitchStmt:
+			block := inBlock || switchNeedsSyntheticBreakTarget(s.Body)
+			for _, clause := range s.Body.List {
+				if cc, ok := clause.(*ast.CaseClause); ok && walkList(cc.Body, block) {
+					return true
+				}
+			}
+		case *ast.TypeSwitchStmt:
+			block := inBlock || switchNeedsSyntheticBreakTarget(s.Body)
+			for _, clause := range s.Body.List {
+				if cc, ok := clause.(*ast.CaseClause); ok && walkList(cc.Body, block) {
+					return true
+				}
+			}
+		case *ast.SelectStmt:
+			for _, clause := range s.Body.List {
+				if cc, ok := clause.(*ast.CommClause); ok && walkList(cc.Body, true) {
+					return true
+				}
+			}
+		}
+		// A loop's own bare continue names that loop.
+		return false
+	}
+	return walkList(stmts, false)
+}
+
 func nextSwitchBreakLabel() string {
 	switchBreakLabelCounter++
 	return fmt.Sprintf("__go_switch_%d", switchBreakLabelCounter)
@@ -18364,15 +18433,12 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		// A body lowered with goto blocks names the loop in its break and
 		// continue statements.
 		gotoBody := stmtListHasPlannedGoto(s.Body.List)
+		// So does a body with a continue in a switch or a select that is a
+		// Rust loop or block, where a bare continue names that instead.
+		continuesThroughBlock := !gotoBody && loopBodyContinuesThroughRustBlock(s.Body.List)
 		bodyLoopLabel := currentLoopLabel
-		if gotoBody && bodyLoopLabel == "" {
-			for {
-				gotoLoopLabelCount++
-				bodyLoopLabel = fmt.Sprintf("__go_loop_%d", gotoLoopLabelCount)
-				if !gotoSyntheticNames[bodyLoopLabel] {
-					break
-				}
-			}
+		if (gotoBody || continuesThroughBlock) && bodyLoopLabel == "" {
+			bodyLoopLabel = nextSyntheticLoopLabel()
 			out.WriteString("'" + bodyLoopLabel + ": ")
 		}
 		if s.Cond != nil {
@@ -18390,6 +18456,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		restoreLoopBreakTarget := pushBreakTarget(breakTarget)
 
 		currentLoopDepth++
+		popContinueTarget := func() {}
+		if continuesThroughBlock {
+			popContinueTarget = pushContinueTarget(bodyLoopLabel)
+		}
 		var prevStmt ast.Stmt
 		var forBodyLastPos token.Pos = s.Body.Lbrace
 		var captureShadowRestores []func()
@@ -18432,6 +18502,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			TranspileStatementSimple(out, s.Post, fnType, fileSet)
 			out.WriteString("\n")
 		}
+		popContinueTarget()
 		currentLoopDepth--
 		restoreLoopBreakTarget()
 		popForPost()
@@ -18623,10 +18694,22 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 		}
 
-		// Emit loop label if set by LabeledStmt
-		if pendingLoopLabel != "" {
-			out.WriteString("'" + pendingLoopLabel + ": ")
+		// Emit loop label if set by LabeledStmt, or if a bare continue in
+		// the body has to name the loop.
+		rangeContinuesThroughBlock := loopBodyContinuesThroughRustBlock(s.Body.List)
+		rangeLoopLabel := pendingLoopLabel
+		if rangeContinuesThroughBlock && rangeLoopLabel == "" {
+			rangeLoopLabel = nextSyntheticLoopLabel()
+		}
+		if rangeLoopLabel != "" {
+			out.WriteString("'" + rangeLoopLabel + ": ")
 			pendingLoopLabel = ""
+		}
+		pushRangeContinueTarget := func() func() {
+			if rangeContinuesThroughBlock {
+				return pushContinueTarget(rangeLoopLabel)
+			}
+			return func() {}
 		}
 		// Handle for range loops
 		out.WriteString("for ")
@@ -18681,6 +18764,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			restoreLoopBreakTarget := pushBreakTarget("")
 
 			currentLoopDepth++
+			popContinueTarget := pushRangeContinueTarget()
 			var rangeBodyLastPos token.Pos = s.Body.Lbrace
 			var captureShadowRestores []func()
 			for i, stmt := range s.Body.List {
@@ -18691,6 +18775,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				trackCaptureShadows(&captureShadowRestores, stmt)
 			}
 			restoreCaptureShadows(captureShadowRestores)
+			popContinueTarget()
 			currentLoopDepth--
 
 			out.WriteString("    }")
@@ -19490,6 +19575,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		restoreLoopBreakTarget := pushBreakTarget("")
 
 		currentLoopDepth++
+		popContinueTarget := pushRangeContinueTarget()
 		var rangeBodyLastPos token.Pos = s.Body.Lbrace
 		var captureShadowRestores []func()
 		// The variables the range declares shadow a captured variable of
@@ -19509,6 +19595,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			trackCaptureShadows(&captureShadowRestores, stmt)
 		}
 		restoreCaptureShadows(captureShadowRestores)
+		popContinueTarget()
 		currentLoopDepth--
 
 		out.WriteString("    }")
