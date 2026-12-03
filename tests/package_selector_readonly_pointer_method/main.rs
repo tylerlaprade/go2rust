@@ -105,7 +105,7 @@ fn main() {
     ::example_com_package_selector_readonly_pointer_method_helper::__go_init_all();
 
     __go_init_all();
-    println!("{}", format!("{}", { let __recv_holder = (*local.borrow().as_ref().unwrap()).clone(); let __recv_value = (*__recv_holder.borrow().as_ref().unwrap()).clone(); let __result = __recv_value.total(); __result }));
+    println!("{}", format!("{}", { let __recv = (*local.borrow().as_ref().unwrap()).clone(); let __recv_ptr: *const example_com_package_selector_readonly_pointer_method_helper::r#mod::Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const example_com_package_selector_readonly_pointer_method_helper::r#mod::Counter }; let __result = unsafe { &*__recv_ptr }.total(); __result }));
 }
 
 pub(crate) fn __go_init_all() {

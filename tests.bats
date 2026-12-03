@@ -2932,6 +2932,14 @@ run_xfail_test() {
     run_test "tests/global_pointer_argument_lock_lifetime"
 }
 
+@test "global_pointer_method_reaches_global" {
+    run_test "tests/global_pointer_method_reaches_global"
+}
+
+@test "global_pointer_method_reaches_global_goroutines" {
+    run_test "tests/global_pointer_method_reaches_global_goroutines"
+}
+
 @test "go_names_drop" {
     run_test "tests/go_names_drop"
 }

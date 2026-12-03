@@ -812,7 +812,7 @@ impl Counter {
 fn main() {
     go_install_panic_exit();
     __go_init_all();
-    println!("{}", format!("{}", { let __recv_holder = (*shared_1.borrow().as_ref().unwrap()).clone(); let __recv_value = (*__recv_holder.borrow().as_ref().unwrap()).clone(); let __result = __recv_value.value(); __result }));
+    println!("{}", format!("{}", { let __recv = (*shared_1.borrow().as_ref().unwrap()).clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.value(); __result }));
 }
 
 pub(crate) fn __go_init_all() {

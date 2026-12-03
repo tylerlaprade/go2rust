@@ -16221,6 +16221,19 @@ func writePackageGlobalIdentMethodReceiver(out *strings.Builder, receiver *ast.I
 		return false, false
 	}
 	needsMut := methodCallNeedsMutableReceiver(method)
+	if receiverStructCallReleasesCell(method) {
+		// The pointee's cell is released before the method runs, as a
+		// local pointer's is, so the method can reach the struct again
+		// through the global: flag's Parse calls Usage, which prints
+		// CommandLine's defaults (docs/core_model.md).
+		var handle strings.Builder
+		handle.WriteString("(*")
+		handle.WriteString(rustPackageGlobalName(receiver.Name))
+		WriteBorrowMethod(&handle, false)
+		handle.WriteString(".as_ref().unwrap())")
+		writeReleasedReceiverPrefix(out, handle.String(), methodReceiverPointeeRustType(receiver), needsMut)
+		return true, true
+	}
 	out.WriteString("{ let __recv_holder = (*")
 	out.WriteString(rustPackageGlobalName(receiver.Name))
 	WriteBorrowMethod(out, false)

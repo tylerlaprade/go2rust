@@ -1,0 +1,3 @@
+report: cur=1
+local hook local=1
+1 1
