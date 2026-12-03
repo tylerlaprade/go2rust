@@ -72,7 +72,7 @@ func TestCleanupScriptStaleSweepRespectsOwnerPidMarkers(t *testing.T) {
 		`pid_is_active()`,
 		`active_pid_from_file()`,
 		`maybe_remove_temp_dir()`,
-		`active_pid=$(active_pid_from_file "$dir/$pid_name")`,
+		`active_pid=$(set -e; active_pid_from_file "$dir/$pid_name")`,
 		`if [[ -n "$active_pid" ]]; then`,
 		`while IFS= read -r dir; do`,
 		`maybe_remove_temp_dir "$dir"`,
