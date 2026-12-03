@@ -1620,6 +1620,14 @@ run_xfail_test() {
     run_test "tests/compound_assign_through_element_pointers_goroutines"
 }
 
+@test "compound_assign_through_package_pointer" {
+    run_test "tests/compound_assign_through_package_pointer"
+}
+
+@test "compound_assign_through_package_pointer_goroutines" {
+    run_test "tests/compound_assign_through_package_pointer_goroutines"
+}
+
 @test "compound_assign_wrapped_call" {
     run_test "tests/compound_assign_wrapped_call"
 }

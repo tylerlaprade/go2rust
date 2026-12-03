@@ -10601,8 +10601,14 @@ func stagedMutationTargetPointer(expr ast.Expr) (*ast.StarExpr, bool) {
 	if !ok {
 		return nil, false
 	}
-	switch ast.Unparen(star.X).(type) {
+	switch x := ast.Unparen(star.X).(type) {
 	case *ast.SelectorExpr, *ast.IndexExpr:
+	case *ast.Ident:
+		// A package variable's slot holds the pointer, as a field does:
+		// *g += 1 reads the pointer out of it.
+		if _, isGlobal := packageGlobalPointerIdent(x); !isGlobal && !binaryOperandHasCall(star.X, true) {
+			return nil, false
+		}
 	default:
 		if !binaryOperandHasCall(star.X, true) {
 			return nil, false
