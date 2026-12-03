@@ -273,11 +273,11 @@ print_size_row() {
     [[ -e "$path" ]] || return 0
 
     local size_kib
-    size_kib=$(path_size_kib "$path")
+    size_kib=$(set -e; path_size_kib "$path")
     [[ -n "$size_kib" ]] || return 0
 
     local size_label
-    size_label=$(format_kib "$size_kib")
+    size_label=$(set -e; format_kib "$size_kib")
     printf "%8s  %s\n" "$size_label" "$label"
 }
 
@@ -313,7 +313,7 @@ print_size_rows_from_paths() {
 
     while IFS=$'\t' read -r size_kib path; do
         local size_label
-        size_label=$(format_kib "$size_kib")
+        size_label=$(set -e; format_kib "$size_kib")
         printf "%8s  %s\n" "$size_label" "$path"
     done <<< "$rows"
 }
@@ -331,7 +331,7 @@ print_top_code_paths() {
     rows=$(
         while IFS= read -r path; do
             local size_kib
-            size_kib=$(path_size_kib "$path")
+            size_kib=$(set -e; path_size_kib "$path")
             [[ -n "$size_kib" ]] || continue
             printf '%s\t%s\n' "$size_kib" "$path"
         done < <(find "$code_root" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null || true) |
@@ -344,7 +344,7 @@ print_top_code_paths() {
     rows=$(
         while IFS= read -r path; do
             local size_kib
-            size_kib=$(path_size_kib "$path")
+            size_kib=$(set -e; path_size_kib "$path")
             [[ -n "$size_kib" ]] || continue
             printf '%s\t%s\n' "$size_kib" "$path"
         done < <(find "$code_root" -mindepth 2 -maxdepth 4 -type d \( \
@@ -372,7 +372,7 @@ print_top_temp_paths() {
 
             while IFS= read -r path; do
                 local size_kib
-                size_kib=$(path_size_kib "$path")
+                size_kib=$(set -e; path_size_kib "$path")
                 [[ -n "$size_kib" ]] || continue
                 printf '%s\t%s\n' "$size_kib" "$path"
             done < <(find "$root" -mindepth 1 -maxdepth 1 \( -type d -o -type f \) -print 2>/dev/null || true)
@@ -387,10 +387,10 @@ remove_path() {
     local size=""
     if [[ "$show_sizes" = true ]]; then
         local size_kib
-        size_kib=$(path_size_kib "$path")
+        size_kib=$(set -e; path_size_kib "$path")
         if [[ -n "$size_kib" ]]; then
             total_kib=$((total_kib + size_kib))
-            size=" ($(format_kib "$size_kib"))"
+            size=" ($(set -e; format_kib "$size_kib"))"
         fi
     fi
     candidate_count=$((candidate_count + 1))
@@ -448,18 +448,18 @@ print_pressure_report() {
         [[ "$page_size" =~ ^[0-9]+$ ]] || page_size=4096
 
         local free_pages speculative_pages compressed_pages compressor_pages pageouts swapouts
-        free_pages=$(vm_stat_pages_for_label "$vm_stat_snapshot" "Pages free")
-        speculative_pages=$(vm_stat_pages_for_label "$vm_stat_snapshot" "Pages speculative")
-        compressed_pages=$(vm_stat_pages_for_label "$vm_stat_snapshot" "Pages stored in compressor")
-        compressor_pages=$(vm_stat_pages_for_label "$vm_stat_snapshot" "Pages occupied by compressor")
-        pageouts=$(vm_stat_pages_for_label "$vm_stat_snapshot" "Pageouts")
-        swapouts=$(vm_stat_pages_for_label "$vm_stat_snapshot" "Swapouts")
+        free_pages=$(set -e; vm_stat_pages_for_label "$vm_stat_snapshot" "Pages free")
+        speculative_pages=$(set -e; vm_stat_pages_for_label "$vm_stat_snapshot" "Pages speculative")
+        compressed_pages=$(set -e; vm_stat_pages_for_label "$vm_stat_snapshot" "Pages stored in compressor")
+        compressor_pages=$(set -e; vm_stat_pages_for_label "$vm_stat_snapshot" "Pages occupied by compressor")
+        pageouts=$(set -e; vm_stat_pages_for_label "$vm_stat_snapshot" "Pageouts")
+        swapouts=$(set -e; vm_stat_pages_for_label "$vm_stat_snapshot" "Swapouts")
 
         local free_size speculative_size compressed_size compressor_size
-        free_size=$(format_pages_kib "$free_pages" "$page_size")
-        speculative_size=$(format_pages_kib "$speculative_pages" "$page_size")
-        compressed_size=$(format_pages_kib "$compressed_pages" "$page_size")
-        compressor_size=$(format_pages_kib "$compressor_pages" "$page_size")
+        free_size=$(set -e; format_pages_kib "$free_pages" "$page_size")
+        speculative_size=$(set -e; format_pages_kib "$speculative_pages" "$page_size")
+        compressed_size=$(set -e; format_pages_kib "$compressed_pages" "$page_size")
+        compressor_size=$(set -e; format_pages_kib "$compressor_pages" "$page_size")
         echo "Free: $free_size"
         echo "Speculative: $speculative_size"
         echo "Compressed: $compressed_size stored / $compressor_size occupied"
@@ -470,14 +470,14 @@ print_pressure_report() {
     fi
 
     local process_cpu_snapshot
-    process_cpu_snapshot=$(process_snapshot_by_cpu)
+    process_cpu_snapshot=$(set -e; process_snapshot_by_cpu)
 
     local process_mem_snapshot
-    process_mem_snapshot=$(process_snapshot_by_memory)
+    process_mem_snapshot=$(set -e; process_snapshot_by_memory)
 
     local process_error_suffix=""
     if [[ -z "$process_cpu_snapshot" ]] || [[ -z "$process_mem_snapshot" ]]; then
-        process_error_suffix=$(process_listing_error_suffix)
+        process_error_suffix=$(set -e; process_listing_error_suffix)
     fi
 
     echo
@@ -662,16 +662,16 @@ report_active_path() {
     local size=""
     if [[ "$show_sizes" = true ]]; then
         local size_kib
-        size_kib=$(path_size_kib "$path")
+        size_kib=$(set -e; path_size_kib "$path")
         if [[ -n "$size_kib" ]]; then
             active_kib=$((active_kib + size_kib))
-            size=" ($(format_kib "$size_kib"))"
+            size=" ($(set -e; format_kib "$size_kib"))"
         fi
     fi
     active_count=$((active_count + 1))
 
     local command
-    command=$(pid_command "$pid")
+    command=$(set -e; pid_command "$pid")
     if [[ -n "$command" ]]; then
         echo "active: $path$size (pid $pid via $pid_name: $command)"
     else
@@ -684,7 +684,7 @@ maybe_remove_temp_dir() {
 
     for pid_name in self_transpile_check.pid go2rust-test.pid go2rust-vet.pid pid; do
         local active_pid
-        active_pid=$(active_pid_from_file "$dir/$pid_name")
+        active_pid=$(set -e; active_pid_from_file "$dir/$pid_name")
         if [[ -n "$active_pid" ]]; then
             if [[ "$show_active" = true ]]; then
                 report_active_path "$dir" "$pid_name" "$active_pid"
@@ -801,10 +801,10 @@ for root in "${tmp_roots[@]}"; do
 done
 
 if [[ "$summary" = true ]]; then
-    total_size=$(format_kib "$total_kib")
+    total_size=$(set -e; format_kib "$total_kib")
     echo "Total reclaimable: $total_size across $candidate_count path(s)"
     if [[ "$show_active" = true ]]; then
-        active_size=$(format_kib "$active_kib")
+        active_size=$(set -e; format_kib "$active_kib")
         echo "Active skipped: $active_size across $active_count path(s)"
     fi
 elif [[ "$candidate_count" -eq 0 ]]; then

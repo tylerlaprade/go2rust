@@ -55,11 +55,11 @@ if [[ "$cmd" = "avail" ]]; then avail_mb; exit 0; fi
 terminate_tree() { local pid="$1" c; while IFS= read -r c; do [[ -n "$c" ]] && terminate_tree "$c"; done < <(ps -o pid= -P "$pid" 2>/dev/null||true); kill -TERM "$pid" 2>/dev/null||true; }
 guarded() {
   local label="$1"; shift
-  local a; a=$(avail_mb)
+  local a; a=$(set -e; avail_mb)
   if [[ "$a" -lt "$FLOOR_MB" ]]; then echo "lane: REFUSING $label — avail ${a}MB < floor ${FLOOR_MB}MB" >&2; return 137; fi
   "$@" & local cpid=$!
   ( while kill -0 "$cpid" 2>/dev/null; do
-      local av; av=$(avail_mb)
+      local av; av=$(set -e; avail_mb)
       if [[ "$av" -lt "$FLOOR_MB" ]]; then echo "lane: KILLING $label — avail ${av}MB < floor ${FLOOR_MB}MB" >&2; terminate_tree "$cpid"; sleep 2; kill -KILL "$cpid" 2>/dev/null||true; break; fi
       sleep 3
     done ) & local wpid=$!
@@ -101,7 +101,7 @@ cargo_check_json() {
 }
 
 run() {
-  local available_mb; available_mb=$(avail_mb)
+  local available_mb; available_mb=$(set -e; avail_mb)
   echo "lane: avail=${available_mb}MB floor=${FLOOR_MB}MB  work=$WORK target=$LANE_DIR/cargo-target" >&2
   export GOCACHE="$LANE_DIR/go-build-cache"
   export CARGO_HOME="$LANE_DIR/cargo-home"

@@ -180,7 +180,7 @@ fi
 
 [[ "$min_mb" -eq 0 ]] && exit 0
 
-available_bytes=$(detect_available_memory_bytes)
+available_bytes=$(set -e; detect_available_memory_bytes)
 if [[ ! "$available_bytes" =~ ^[0-9]+$ ]]; then
     exit 0
 fi

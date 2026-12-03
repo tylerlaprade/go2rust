@@ -179,7 +179,7 @@ trap 'cleanup_child; exit 143' TERM
 
 monitor_pressure() {
     while kill -0 "$child_pid" 2>/dev/null; do
-        available_bytes=$(available_memory_bytes)
+        available_bytes=$(set -e; available_memory_bytes)
         if [[ "$available_bytes" =~ ^[0-9]+$ ]] && [[ "$available_bytes" -lt "$min_bytes" ]]; then
             available_mb=$((available_bytes / 1024 / 1024))
             echo "Error: available memory is ${available_mb} MiB, below ${min_desc}=${min_mb} MiB." >&2

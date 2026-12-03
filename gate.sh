@@ -28,8 +28,8 @@ done
 echo "$$" > "$GLOCK/pid"
 trap 'rm -rf "$GLOCK"' EXIT
 # wait for memory headroom before starting the heavy command
-available_mb=$(avail_mb)
-while [[ "$available_mb" -lt "$FLOOR_MB" ]]; do echo "gate: avail ${available_mb}MB < ${FLOOR_MB}MB, waiting..." >&2; sleep 5; available_mb=$(avail_mb); done
+available_mb=$(set -e; avail_mb)
+while [[ "$available_mb" -lt "$FLOOR_MB" ]]; do echo "gate: avail ${available_mb}MB < ${FLOOR_MB}MB, waiting..." >&2; sleep 5; available_mb=$(set -e; avail_mb); done
 echo "gate: running [$*] avail=${available_mb}MB" >&2
 export GOCACHE="${GOCACHE:-$LANE_DIR/go-build-cache}" GOFLAGS="${GOFLAGS:--tags=purego}"
 "$@"
