@@ -69,7 +69,9 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // over math; its stub's Abs and Sqrt panicked. context is Go's contexts over
 // time's timers and the native sync and sync/atomic: a canceled parent
 // cancels its children, and Err gives context.Canceled and
-// context.DeadlineExceeded themselves, which errors.Is matches.
+// context.DeadlineExceeded themselves, which errors.Is matches. flag is Go's
+// parser of the command line; its stub had no bodies, so flag.Bool
+// panicked.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                   true,
 	"container/list":        true,
@@ -98,6 +100,7 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"regexp":                true,
 	"regexp/syntax":         true,
 	"context":               true,
+	"flag":                  true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory
