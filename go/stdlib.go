@@ -1416,7 +1416,10 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 				out.WriteString(printValueOrNilStart + "{ let __pointee = ")
 				if ident, isIdent := arg.(*ast.Ident); !isIdent || !writeElemPtrPointeeOption(out, ident) {
 					out.WriteString("(*")
-					if isIdent {
+					if globalIdent, ok := packageGlobalPointerIdent(arg); ok {
+						// A package-level pointer's cell holds the pointer.
+						writePackageGlobalPointerHandleClone(out, globalIdent)
+					} else if isIdent {
 						out.WriteString(RustIdentForUse(ident))
 					} else if sel, ok := arg.(*ast.SelectorExpr); ok {
 						writeSelectorHandleClone(out, sel)

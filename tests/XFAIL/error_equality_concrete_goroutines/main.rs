@@ -514,7 +514,7 @@ impl StdError for pointerError {}
 
 
 pub fn return_busy() -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
-    Arc::new(GoCell::new(Some(Arc::new((*ErrBusy.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)))
+    Arc::new(GoCell::new(Some(Arc::new((*(*ErrBusy.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)))
 }
 
 pub fn same_by_switch(err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>, target: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) -> bool {
@@ -553,7 +553,7 @@ fn main() {
     { let new_val = 2; *(*pointer.lock().unwrap().as_ref().unwrap()).n.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", (*Arc::new(GoCell::new(Some(format!("{}", first.lock().unwrap().as_ref().unwrap())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(format!("{}", second.lock().unwrap().as_ref().unwrap())))).lock().unwrap().as_ref().unwrap())));
 
-    println!("{}", format!("{}", { let __left = return_busy().clone(); let __right = (Arc::new(GoCell::new(Some(Arc::new((*ErrBusy.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)))).clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }));
+    println!("{}", format!("{}", { let __left = return_busy().clone(); let __right = (Arc::new(GoCell::new(Some(Arc::new((*(*ErrBusy.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)))).clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }));
     println!("{} {}", format!("{}", same_by_switch({ let __err_source = left.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, { let __err_source = equal.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) })), format!("{}", same_by_switch({ let __err_source = first.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, { let __err_source = second.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) })));
 
     let mut pairLeft: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(GoCell::new(Some(Arc::new(pairError { a: Arc::new(GoCell::new(Some(1))), b: Arc::new(GoCell::new(Some(2))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>)));

@@ -428,7 +428,7 @@ pub fn error_operand(err: Rc<RefCell<Option<Rc<dyn StdError>>>>) -> Rc<RefCell<O
 }
 
 pub fn return_busy() -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
-    Rc::new(RefCell::new(Some(Rc::new((*ErrBusy.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>)))
+    Rc::new(RefCell::new(Some(Rc::new((*(*ErrBusy.borrow().as_ref().unwrap()).clone().borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>)))
 }
 
 pub fn same_by_switch(err: Rc<RefCell<Option<Rc<dyn StdError>>>>, target: Rc<RefCell<Option<Rc<dyn StdError>>>>) -> bool {
@@ -455,7 +455,7 @@ fn main() {
     { let new_val = 2; *(*pointer.borrow().as_ref().unwrap()).n.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", first.borrow().as_ref().unwrap())))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", second.borrow().as_ref().unwrap())))).borrow().as_ref().unwrap())));
 
-    println!("{}", format!("{}", { let __left = return_busy().clone(); let __right = (Rc::new(RefCell::new(Some(Rc::new((*ErrBusy.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>)))).clone(); let __same_handle = Rc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.borrow(); let __right_guard = __right.borrow(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }));
+    println!("{}", format!("{}", { let __left = return_busy().clone(); let __right = (Rc::new(RefCell::new(Some(Rc::new((*(*ErrBusy.borrow().as_ref().unwrap()).clone().borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>)))).clone(); let __same_handle = Rc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.borrow(); let __right_guard = __right.borrow(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }));
     println!("{} {}", format!("{}", same_by_switch({ let __err_source = left.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }, { let __err_source = equal.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) })), format!("{}", same_by_switch({ let __err_source = first.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }, { let __err_source = second.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) })));
 
     let mut literal: Rc<RefCell<Option<Rc<dyn StdError>>>> = Rc::new(RefCell::new(Some(Rc::new(pointerError { n: Rc::new(RefCell::new(Some(3))), ..Default::default() }) as Rc<dyn StdError>)));

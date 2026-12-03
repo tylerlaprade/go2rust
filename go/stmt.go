@@ -9619,7 +9619,13 @@ func writeConcreteErrorValue(out *strings.Builder, expr ast.Expr) {
 					pointerBoxedErrorTypes[named.Obj()] = true
 				}
 				out.WriteString("(*")
-				TranspileExpressionContext(out, expr, LValue)
+				if globalIdent, ok := packageGlobalPointerIdent(unwrapParens(expr)); ok {
+					// A package-level pointer's cell holds the pointer: its
+					// handle is what the pointee is read through.
+					writePackageGlobalPointerHandleClone(out, globalIdent)
+				} else {
+					TranspileExpressionContext(out, expr, LValue)
+				}
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap()).clone()")
 				return

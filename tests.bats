@@ -4804,6 +4804,14 @@ run_xfail_test() {
     run_test "tests/package_nil_slice_print_goroutine"
 }
 
+@test "package_pointer_print_and_errors" {
+    run_test "tests/package_pointer_print_and_errors"
+}
+
+@test "package_pointer_print_and_errors_goroutines" {
+    run_test "tests/package_pointer_print_and_errors_goroutines"
+}
+
 @test "package_pointers_in_interfaces" {
     run_test "tests/package_pointers_in_interfaces"
 }
