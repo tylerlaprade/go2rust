@@ -1246,6 +1246,12 @@ impl Handlers {
 }
 
 
+impl Display for Handlers {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", { let __map_guard = self.0.borrow(); match __map_guard.as_ref() { Some(__m) => format!("map[{}]", __m.iter().map(|(__k, __v)| format!("{}:0x{:x}", go_display_value(__k), __v as *const _ as *const () as usize)).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } })
+    }
+}
+
 
 #[derive(Debug, Clone)]
 pub struct Box__int {

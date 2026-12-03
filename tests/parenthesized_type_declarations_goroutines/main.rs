@@ -1942,6 +1942,12 @@ pub type Errors = Arc<GoCell<Option<[Arc<GoCell<Option<Arc<dyn StdError + Send +
 #[derive(Debug, Clone, Default)]
 pub struct byKey(pub Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>);
 
+impl Display for byKey {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", { let __unprintable: String = unimplemented!("{}", "printing a map of type map[string]*int"); __unprintable })
+    }
+}
+
 
 #[derive(Clone)]
 pub struct holder {

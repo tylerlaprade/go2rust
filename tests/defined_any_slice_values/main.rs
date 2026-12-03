@@ -1013,6 +1013,12 @@ impl Display for list_ {
 #[derive(Clone, Default)]
 pub struct bag(pub Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<Box<dyn Any>>>>>>>>);
 
+impl Display for bag {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_any_map(&self.0))
+    }
+}
+
 
 #[derive(Debug, Clone)]
 pub struct item {

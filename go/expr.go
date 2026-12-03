@@ -3329,9 +3329,10 @@ func writeNamedMapInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 			return true
 		}
 	}
-	if isNamedMapConversion(inner) || isNamedCollectionAssertion(inner) {
+	_, isLiteral := inner.(*ast.CompositeLit)
+	if isNamedMapConversion(inner) || isNamedCollectionAssertion(inner) || isLiteral {
 		// counts(m) is the newtype around m's handle, written as it is,
-		// and so is v.(counts).
+		// and so are v.(counts) and counts{"a": 1}.
 		out.WriteString("{ let __named_map = ")
 		TranspileExpression(out, inner)
 		out.WriteString("; __named_map.0.clone() }")

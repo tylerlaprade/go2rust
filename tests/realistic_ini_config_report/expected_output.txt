@@ -1,0 +1,18 @@
+SECTION   KEY           KIND    VALUE
+Default   Name          string  "demo app"
+Server    Debug         bool    true
+Server    Host          string  "localhost"
+Server    Port          int     8080
+Server    Tags          list    [web api v2]
+Server    Timeout Secs  int     30
+Database  Dsn           string  "postgres://x"
+Database  Max Conns     int     -12
+warning: line 9: missing '=' in "bad line here"
+warning: line 13: bad key "we!rd"
+warning: line 16: unterminated section
+server.port          true  8080 0
+server.tags          true  [web api v2] 3
+database.max_conns   true  -12 0
+nope.x               false "" 0
+server               false "" 0
+Kind(7) list

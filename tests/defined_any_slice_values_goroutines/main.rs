@@ -1513,6 +1513,12 @@ impl Display for list_ {
 #[derive(Clone, Default)]
 pub struct bag(pub Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>>>>);
 
+impl Display for bag {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", format_any_map(&self.0))
+    }
+}
+
 
 #[derive(Debug, Clone)]
 pub struct item {

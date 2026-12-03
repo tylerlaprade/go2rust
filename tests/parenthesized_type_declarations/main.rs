@@ -1442,6 +1442,12 @@ pub type Errors = Rc<RefCell<Option<[Rc<RefCell<Option<Rc<dyn StdError>>>>; 1]>>
 #[derive(Debug, Clone, Default)]
 pub struct byKey(pub Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>);
 
+impl Display for byKey {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "{}", { let __unprintable: String = unimplemented!("{}", "printing a map of type map[string]*int"); __unprintable })
+    }
+}
+
 
 #[derive(Clone)]
 pub struct holder {

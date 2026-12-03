@@ -1462,5 +1462,5 @@ fn main() {
     let mut defined = Arc::new(GoCell::new(Some(vec![Counts(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("b".to_string(), Arc::new(GoCell::new(Some(2i64)))), ("a".to_string(), Arc::new(GoCell::new(Some(1i64))))]))))), Counts(Arc::new(GoCell::new(None)))])));
     println!("{}", format!("{}", format_slice(&defined)));
     let mut byCounts = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Counts>>>>::from([("y".to_string(), Arc::new(GoCell::new(Some(Counts(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("z".to_string(), Arc::new(GoCell::new(Some(9i64))))])))))))))]))));
-    println!("{}", format!("{}", format_map(&byCounts)));
+    println!("{}", format!("{}", format_map_nil(&byCounts, "map[]")));
 }

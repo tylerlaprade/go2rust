@@ -117,3 +117,61 @@ func main() {
 		t.Fatalf("Inventory should print through format_map:\n%s", rust)
 	}
 }
+
+// Every defined map type gets a Display, as a struct holding one prints
+// each field through its Display: a map of structs with a String method,
+// of defined maps or slices, with struct keys, of struct{} values, and of
+// functions, which print as addresses, as fmt prints them.
+func TestEveryDefinedMapGetsADisplay(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Value struct{ n int }
+
+func (v Value) String() string { return fmt.Sprint(v.n) }
+
+type Key struct{ x, y int }
+type Tags []string
+
+type Section map[string]Value
+type Sections map[string]Section
+type Index map[string]Tags
+type ByKey map[Key]int
+type Sets map[string]struct{}
+type Funcs map[string]func() int
+type Handlers map[string][]func()
+
+type Holder struct {
+	S Sections
+	I Index
+	B ByKey
+	E Sets
+	F Funcs
+	H Handlers
+	N map[string]Section
+}
+
+func main() {
+	h := Holder{S: Sections{"a": {"b": {1}}}}
+	fmt.Println(len(h.S))
+}
+`)
+	for _, want := range []string{
+		"impl Display for Section {\n    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n        write!(f, \"{}\", format_map(&self.0))",
+		"impl Display for Sections {\n    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n        write!(f, \"{}\", format_map_nil(&self.0, \"map[]\"))",
+		"impl Display for Index {\n    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n        write!(f, \"{}\", format_map_nil(&self.0, \"[]\"))",
+		"impl Display for ByKey {\n    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n        write!(f, \"{}\", format_map(&self.0))",
+		"impl Display for Sets {\n    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n        write!(f, \"{}\", format_map(&self.0))",
+		"impl Display for Funcs {",
+		`format!("{}:0x{:x}", go_display_value(__k), __v as *const _ as *const () as usize)`,
+		"impl Display for Handlers {",
+		`unimplemented!("{}", "printing a map of type map[string][]func()")`,
+		// A field of a map of them prints a nil one as map[] too.
+		`format_map_nil(&self.n, "map[]")`,
+	} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("missing %q:\n%s", want, rust)
+		}
+	}
+}

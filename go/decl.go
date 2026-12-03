@@ -7629,6 +7629,21 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(")\n")
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
+			} else if mapType, ok := typeDefinitionDeclaredMap(typeSpec); ok {
+				// Any other map type has a Display too: a struct holding
+				// one prints each field through its Display.
+				TrackImport("Display")
+				TrackImport("Formatter")
+
+				out.WriteString("\nimpl Display for ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" {\n")
+				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
+				out.WriteString("        write!(f, \"{}\", ")
+				writeOpaqueMapDisplay(out, mapType)
+				out.WriteString(")\n")
+				out.WriteString("    }\n")
+				out.WriteString("}\n")
 			} else if typeDefinitionScalarUnderlyingDisplayable(typeSpec) {
 				// Track necessary imports
 				TrackImport("Display")
@@ -8051,11 +8066,20 @@ func typeDefinitionMapUnderlyingDisplayable(typeSpec *ast.TypeSpec) bool {
 // of the program, as fmt does for the map itself: map[k:[1 2]], with a nil
 // slice as [], or map[k:{1 2}]. The map's handle is the newtype's field.
 func typeDefinitionCompositeMapDisplay(typeSpec *ast.TypeSpec) (func(*strings.Builder), bool) {
+	mapType, ok := typeDefinitionDeclaredMap(typeSpec)
+	if !ok {
+		return nil, false
+	}
+	return compositeMapDisplay(mapType)
+}
+
+// typeDefinitionDeclaredMap returns the map type typeSpec declares, for a
+// declaration of a map type, whose newtype stores the map's handle. "type
+// Other Lists" stores a Lists, whose own Display it prints through.
+func typeDefinitionDeclaredMap(typeSpec *ast.TypeSpec) (*types.Map, bool) {
 	if typeSpec == nil || typeSpec.Name == nil || typeSpec.TypeParams != nil {
 		return nil, false
 	}
-	// "type Other Lists" stores a Lists, whose own Display it prints
-	// through; only a declaration of a map type stores the map's handle.
 	if _, named := typeDefinitionUnderlyingNamedType(typeSpec); named {
 		return nil, false
 	}
@@ -8072,15 +8096,40 @@ func typeDefinitionCompositeMapDisplay(typeSpec *ast.TypeSpec) (func(*strings.Bu
 		return nil, false
 	}
 	mapType, ok := types.Unalias(named.Underlying()).(*types.Map)
-	if !ok {
-		return nil, false
+	return mapType, ok
+}
+
+// writeOpaqueMapDisplay writes what a map of type mapType prints when its
+// values have no Display that prints them as fmt does. fmt prints a
+// function or a channel as its address, which each entry's address stands
+// in for; any other value panics loudly, as the map can't be printed yet.
+func writeOpaqueMapDisplay(out *strings.Builder, mapType *types.Map) {
+	addressed := false
+	switch types.Unalias(mapType.Elem()).Underlying().(type) {
+	case *types.Signature, *types.Chan:
+		addressed = true
 	}
-	return compositeMapDisplay(mapType)
+	if !addressed || (!mapKeyTypeDisplayable(mapType.Key()) && !anyFormatTypeIsLocalStruct(mapType.Key())) {
+		out.WriteString("{ let __unprintable: String = unimplemented!(\"{}\", ")
+		out.WriteString(strconv.Quote("printing a map of type " + mapType.String()))
+		out.WriteString("); __unprintable }")
+		return
+	}
+	NeedGoDisplayValue()
+	out.WriteString("{ let __map_guard = self.0")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; match __map_guard.as_ref() { Some(__m) => format!(\"map[{}]\", __m.iter().map(|(__k, __v)| format!(\"{}:0x{:x}\", go_display_value(__k), __v as *const _ as *const () as usize)).collect::<Vec<_>>().join(\" \")), None => \"map[]\".to_string() } }")
 }
 
 func compositeMapDisplay(mapType *types.Map) (func(*strings.Builder), bool) {
-	if !mapKeyTypeDisplayable(mapType.Key()) || typeHasGoStringMethod(mapType.Elem()) {
+	if !mapKeyTypeDisplayable(mapType.Key()) && !anyFormatTypeIsLocalStruct(mapType.Key()) {
 		return nil, false
+	}
+	if typeHasGoStringMethod(mapType.Elem()) || !mapKeyTypeDisplayable(mapType.Key()) {
+		// A value with a String method, or a struct key, prints through
+		// its own Display, which calls String, as writeMapDisplayForType
+		// prints the map anywhere else.
+		return mapDisplayThroughElementDisplays(mapType)
 	}
 	if formatter, ok := mapArrayValueFormatter(mapType); ok {
 		return func(out *strings.Builder) {
@@ -8114,7 +8163,63 @@ func compositeMapDisplay(mapType *types.Map) (func(*strings.Builder), bool) {
 			out.WriteString("format_map(&self.0)")
 		}, true
 	}
-	return nil, false
+	return mapDisplayThroughElementDisplays(mapType)
+}
+
+// mapDisplayInProgress holds the map types whose Display
+// mapDisplayThroughElementDisplays is deciding, so a map type whose values
+// are of its own type, type tree map[string]tree, is taken to have one.
+var mapDisplayInProgress = map[*types.Map]bool{}
+
+// mapDisplayThroughElementDisplays returns the writer of the Display of a
+// defined map type that writeMapDisplayForType prints as fmt does: with a
+// form of its own, or with format_map when its keys and values have a
+// Display that prints them as fmt does. Its values can be structs, with a
+// String method or not, or defined maps, slices or arrays of the program
+// that have such a Display.
+func mapDisplayThroughElementDisplays(mapType *types.Map) (func(*strings.Builder), bool) {
+	if typeContainsTypeParam(mapType) {
+		return nil, false
+	}
+	if mapDisplayInProgress[mapType] {
+		return nil, true
+	}
+	mapDisplayInProgress[mapType] = true
+	defer delete(mapDisplayInProgress, mapType)
+	keyDisplays := mapKeyTypeDisplayable(mapType.Key()) || anyFormatTypeIsLocalStruct(mapType.Key())
+	if !keyDisplays || (!mapDisplayHasOwnForm(mapType) && !mapValueHasDisplay(mapType.Elem())) {
+		return nil, false
+	}
+	return func(out *strings.Builder) {
+		writeMapDisplayForType(out, mapType, func() { out.WriteString("self.0") })
+	}, true
+}
+
+// mapValueHasDisplay reports whether a map value of type typ, held in its
+// cell, has a Display that prints it as fmt prints a map value.
+func mapValueHasDisplay(typ types.Type) bool {
+	if mapValueTypeDisplayable(typ) || anyFormatElemImplementsDisplay(typ) {
+		return true
+	}
+	// A struct type written out, struct{ ... }, gets the Display any
+	// struct of the program does.
+	if _, ok := types.Unalias(typ).(*types.Struct); ok {
+		return true
+	}
+	// A map of pointers to the program's structs holds each pointer's
+	// handle, the struct's cell, as compositeMapDisplay prints it.
+	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok && pointerElementHasGeneratedStructDisplay(ptr.Elem()) {
+		return true
+	}
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil {
+		return false
+	}
+	switch types.Unalias(named.Underlying()).(type) {
+	case *types.Map, *types.Slice, *types.Array:
+		return namedCollectionHasGeneratedDisplay(named)
+	}
+	return false
 }
 
 // namedCollectionHasGeneratedDisplay reports whether the newtype of named, a

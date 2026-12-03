@@ -2100,6 +2100,14 @@ run_xfail_test() {
     run_test "tests/defined_map_missing_entry_goroutines"
 }
 
+@test "defined_maps_print_everywhere" {
+    run_test "tests/defined_maps_print_everywhere"
+}
+
+@test "defined_maps_print_everywhere_goroutines" {
+    run_test "tests/defined_maps_print_everywhere_goroutines"
+}
+
 @test "defined_over_defined_collections" {
     run_test "tests/defined_over_defined_collections"
 }
@@ -5730,6 +5738,10 @@ run_xfail_test() {
 
 @test "realistic_generics_iterators_and_sets" {
     run_test "tests/realistic_generics_iterators_and_sets"
+}
+
+@test "realistic_ini_config_report" {
+    run_test "tests/realistic_ini_config_report"
 }
 
 @test "realistic_lru_errors_and_states" {

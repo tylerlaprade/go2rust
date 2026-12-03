@@ -1077,6 +1077,15 @@ func writeMapDisplayForType(out *strings.Builder, mapType types.Type, writeHandl
 		out.WriteString(", \"[]\")")
 		return
 	}
+	if m, ok := types.Unalias(mapType).Underlying().(*types.Map); ok {
+		if _, valuesAreMaps := types.Unalias(m.Elem()).Underlying().(*types.Map); valuesAreMaps {
+			// A nil map value of a defined map type prints as map[].
+			out.WriteString("format_map_nil(&")
+			writeHandle()
+			out.WriteString(", \"map[]\")")
+			return
+		}
+	}
 	out.WriteString("format_map(&")
 	writeHandle()
 	out.WriteString(")")
@@ -1126,6 +1135,12 @@ func mapDisplayHasOwnForm(mapType types.Type) bool {
 	if m, ok := types.Unalias(mapType).Underlying().(*types.Map); ok {
 		if slice, ok := types.Unalias(m.Elem()).Underlying().(*types.Slice); ok {
 			return anyFormatElemImplementsDisplay(slice.Elem())
+		}
+		// A map of a defined map type prints a nil value as map[].
+		if named, ok := types.Unalias(m.Elem()).(*types.Named); ok {
+			if _, ok := named.Underlying().(*types.Map); ok {
+				return namedCollectionHasGeneratedDisplay(named)
+			}
 		}
 	}
 	return false
