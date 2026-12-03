@@ -7384,6 +7384,7 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 			out.WriteString(" = ")
 			out.WriteString(functionTypeSpecRustType(typeSpec, t.(*ast.FuncType)))
 			out.WriteString(";\n")
+			writeRecursiveFuncResultStruct(out, typeSpec, rustTypeName)
 
 			// Track as a type alias so GoTypeToRust won't double-wrap
 			RegisterTypeAlias(typeSpec.Name.Name)
@@ -12063,4 +12064,34 @@ func typeSpecIsBareDefinedChannel(typeSpec *ast.TypeSpec) bool {
 		return false
 	}
 	return isBareDefinedChannelType(obj.Type())
+}
+
+// writeRecursiveFuncResultStruct writes the struct a function returns for a
+// function type that returns itself, type stateFn func(*lexer) stateFn
+// (recursiveFuncResultRustType): the alias can't name itself, the struct
+// can.
+func writeRecursiveFuncResultStruct(out *strings.Builder, typeSpec *ast.TypeSpec, rustTypeName string) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return
+	}
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return
+	}
+	if _, ok := recursiveFuncResult(obj.Type()); !ok {
+		return
+	}
+	ret := rustTypeName + "Ret"
+	out.WriteString("\n#[derive(Clone)]\npub struct ")
+	out.WriteString(ret)
+	out.WriteString("(pub ")
+	out.WriteString(rustTypeName)
+	out.WriteString(");\n\nimpl Default for ")
+	out.WriteString(ret)
+	out.WriteString(" {\n    fn default() -> Self {\n        ")
+	out.WriteString(ret)
+	out.WriteString("(")
+	WriteWrappedNone(out)
+	out.WriteString(")\n    }\n}\n")
 }

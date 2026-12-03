@@ -15247,6 +15247,24 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 			}
 
+			// A function returning a function type that returns itself
+			// returns that value in its Ret struct
+			// (recursiveFuncResultRustType).
+			recursiveOut := out
+			var recursiveValue *strings.Builder
+			recursiveRet := ""
+			recursivePrefix := ""
+			if len(s.Results) == 1 && !needsTuple {
+				if resultType := returnResultTypeExpr(fnType, 0); resultType != nil && GetTypeInfo() != nil {
+					if ret, ok := recursiveFuncResultRustType(GetTypeInfo().GetType(resultType)); ok {
+						recursiveRet = ret
+						recursivePrefix = currentLineText(out)
+						recursiveValue = &strings.Builder{}
+						recursiveValue.WriteString(recursivePrefix)
+						out = recursiveValue
+					}
+				}
+			}
 			for i, result := range s.Results {
 				if multilineReturnTuple {
 					if i > 0 {
@@ -15746,6 +15764,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 			}
 
+			if recursiveValue != nil {
+				out = recursiveOut
+				out.WriteString(recursiveRet)
+				out.WriteString("(")
+				out.WriteString(strings.TrimPrefix(recursiveValue.String(), recursivePrefix))
+				out.WriteString(")")
+			}
 			if needsTuple {
 				if multilineReturnTuple {
 					out.WriteString("\n")

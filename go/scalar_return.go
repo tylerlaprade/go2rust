@@ -147,6 +147,9 @@ func typeIsRegisteredBareStructAlias(t types.Type) bool {
 // variable may still be a wrapper slot, but callers receive the scalar value.
 func GoReturnTypeToRust(expr ast.Expr) string {
 	if t, ok := resultTypeExprType(expr); ok {
+		if rustType, ok := recursiveFuncResultRustType(t); ok {
+			return rustType
+		}
 		if rustType, ok := goTypesNamedFunctionTypeToRust(t); ok {
 			return rustType
 		}

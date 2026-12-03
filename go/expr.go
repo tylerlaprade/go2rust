@@ -16353,6 +16353,14 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		}
 		writeIdentExpression(out, e, ctx, varName)
 	case *ast.CallExpr:
+		if callReturnsRecursiveFuncResult(e) {
+			// The call returns the result's Ret struct
+			// (recursiveFuncResultRustType); the value is its field.
+			out.WriteString("(")
+			TranspileCall(out, e)
+			out.WriteString(").0")
+			break
+		}
 		TranspileCall(out, e)
 
 	case *ast.SelectorExpr:
@@ -31046,4 +31054,21 @@ func writeBareChannelConversion(out *strings.Builder, call *ast.CallExpr) bool {
 		out.WriteString(".clone()")
 	}
 	return true
+}
+
+// callReturnsRecursiveFuncResult reports whether call calls a function
+// whose one result is a function type that returns itself.
+func callReturnsRecursiveFuncResult(call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	if typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	if tv, ok := typeInfo.info.Types[unwrapParens(call.Fun)]; ok && tv.IsBuiltin() {
+		return false
+	}
+	_, ok := recursiveFuncResult(typeInfo.GetType(call))
+	return ok
 }

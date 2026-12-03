@@ -6256,6 +6256,14 @@ run_xfail_test() {
     run_test "tests/star_pointer_incdec"
 }
 
+@test "state_function_types" {
+    run_test "tests/state_function_types"
+}
+
+@test "state_function_types_goroutines" {
+    run_test "tests/state_function_types_goroutines"
+}
+
 @test "state_machine_closure_table" {
     run_test "tests/state_machine_closure_table"
 }

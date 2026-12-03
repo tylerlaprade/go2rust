@@ -2140,6 +2140,9 @@ func goTypesConstTypeToRust(t types.Type) string {
 }
 
 func goTypesReturnTypeToRust(t types.Type) string {
+	if rustType, ok := recursiveFuncResultRustType(t); ok {
+		return rustType
+	}
 	if rustType, ok := goTypeParamSliceConstraintToRust(t); ok {
 		return goTypesWrappedRustType(rustType)
 	}
@@ -2594,4 +2597,39 @@ func bareSliceZeroValue() string {
 		return "Vec::nil()"
 	}
 	return "vec![]"
+}
+
+// recursiveFuncResultRustType returns the result type a function returning
+// t has in Rust when t is a function type that returns itself, the state
+// function idiom: type stateFn func(*lexer) stateFn. A type alias can't
+// name itself, so such a function returns stateFnRet, a struct around a
+// stateFn value; a return wraps its value in it and a call takes the value
+// out (recursiveFuncResult).
+func recursiveFuncResultRustType(t types.Type) (string, bool) {
+	named, ok := recursiveFuncResult(t)
+	if !ok {
+		return "", false
+	}
+	return goTypesNamedTypeToRust(named) + "Ret", true
+}
+
+// recursiveFuncResult reports whether t is a defined function type whose
+// one result is t itself.
+func recursiveFuncResult(t types.Type) (*types.Named, bool) {
+	if t == nil {
+		return nil, false
+	}
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok || named.TypeArgs().Len() > 0 {
+		return nil, false
+	}
+	sig, ok := named.Underlying().(*types.Signature)
+	if !ok {
+		return nil, false
+	}
+	results := sig.Results()
+	if results.Len() != 1 || !types.Identical(results.At(0).Type(), named) {
+		return nil, false
+	}
+	return named, true
 }

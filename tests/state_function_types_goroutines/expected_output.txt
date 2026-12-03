@@ -1,0 +1,4 @@
+text:hello |action:name|text: and |action:age|text:!
+true true
+[3 2 1 0]
+true [action:a]
