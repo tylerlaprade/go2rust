@@ -671,6 +671,21 @@ func TestJsonDecoderMoreMatchesBareBoolSignature(t *testing.T) {
 	}
 }
 
+// The decoder's error field is a GoCell, so the constructor that reads
+// the input makes a GoCell too: a Mutex there kept every program that made
+// a json.Decoder from building.
+func TestJsonDecoderInputErrorIsACell(t *testing.T) {
+	var out strings.Builder
+	writeJsonDecoderStub(&out)
+	got := out.String()
+	if !strings.Contains(got, "error: std::sync::Arc<GoCell<Option<String>>>,") {
+		t.Fatalf("json.Decoder shim should hold its error in a GoCell:\n%s", got)
+	}
+	if strings.Contains(got, "std::sync::Mutex::new(error)") || !strings.Contains(got, "error: std::sync::Arc::new(GoCell::new(error)),") {
+		t.Fatalf("json.Decoder shim should make its error's GoCell from the input:\n%s", got)
+	}
+}
+
 func TestSourceMappedStdlibCompositeLiteralDoesNotRegisterStubFields(t *testing.T) {
 	prevContext := currentContext
 	ctx := &TranspileContext{

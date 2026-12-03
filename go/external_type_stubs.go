@@ -1844,7 +1844,7 @@ impl json_Decoder {
         Self {
             values: std::sync::Arc::new(std::sync::Mutex::new(values)),
             index: std::sync::Arc::new(std::sync::Mutex::new(0)),
-            error: std::sync::Arc::new(std::sync::Mutex::new(error)),
+            error: std::sync::Arc::new(GoCell::new(error)),
         }
     }
 
