@@ -20937,6 +20937,103 @@ func writeFunctionPointerDerefCallTarget(out *strings.Builder, star *ast.StarExp
 	return true
 }
 
+// structTypeConversionTarget reports whether call is T(x) for a struct
+// type T of the package being written and a struct value x, with T's struct
+// and x's type. A generic struct, or one with a blank field, whose Rust
+// field is named by its position in the declaration, is left to the other
+// writers.
+func structTypeConversionTarget(call *ast.CallExpr) (*types.Named, *types.Struct, types.Type, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || call == nil || len(call.Args) != 1 || !typeInfo.IsTypeConversion(call) {
+		return nil, nil, nil, false
+	}
+	target, ok := types.Unalias(typeInfo.GetType(call)).(*types.Named)
+	if !ok || target.Obj() == nil || target.Obj().Pkg() != typeInfo.pkg || target.TypeParams().Len() > 0 || target.TypeArgs().Len() > 0 {
+		return nil, nil, nil, false
+	}
+	targetStruct, ok := target.Underlying().(*types.Struct)
+	if !ok {
+		return nil, nil, nil, false
+	}
+	for i := 0; i < targetStruct.NumFields(); i++ {
+		if targetStruct.Field(i).Name() == "_" {
+			return nil, nil, nil, false
+		}
+	}
+	source := typeInfo.GetType(call.Args[0])
+	if source == nil {
+		return nil, nil, nil, false
+	}
+	if _, ok := source.Underlying().(*types.Struct); !ok {
+		return nil, nil, nil, false
+	}
+	return target, targetStruct, source, true
+}
+
+// writeStructTypeConversion writes T(x) for a struct type T, as Point(v)
+// for a Vec v with the same fields, or Fahrenheit(c) for type Fahrenheit
+// Celsius: Go's copy of x's fields in a T, held in a cell of its own as a
+// struct variable is. A conversion to x's own type is that copy.
+func writeStructTypeConversion(out *strings.Builder, call *ast.CallExpr) bool {
+	target, targetStruct, source, ok := structTypeConversionTarget(call)
+	if !ok {
+		return false
+	}
+	arg := call.Args[0]
+	WriteWrapperPrefix(out)
+	if types.Identical(types.Unalias(source), target) {
+		writeStructValueCopy(out, arg)
+		WriteWrapperSuffix(out)
+		return true
+	}
+	// The source's copy has fields of its own, which the T takes over:
+	// the two structs' fields have the same names and types.
+	out.WriteString("{ let __go_converted = ")
+	writeStructValueCopy(out, arg)
+	out.WriteString("; ")
+	out.WriteString(goTypesNamedTypeToRust(target))
+	out.WriteString(" { ")
+	for i := 0; i < targetStruct.NumFields(); i++ {
+		field := ToSnakeCase(targetStruct.Field(i).Name())
+		out.WriteString(field)
+		out.WriteString(": __go_converted.")
+		out.WriteString(field)
+		out.WriteString(", ")
+	}
+	out.WriteString("..Default::default() } }")
+	WriteWrapperSuffix(out)
+	return true
+}
+
+// writeStructValueCopy writes Go's copy of the struct value expr, bare: a
+// variable's, an element's, a field's, or the value a call returns.
+func writeStructValueCopy(out *strings.Builder, expr ast.Expr) {
+	if writeValueOfVariableAsGoCopy(out, expr) || writeGoValueCopyOfElement(out, expr) {
+		return
+	}
+	copyCall, known := goValueCopyCallForExpr(expr)
+	if !known {
+		out.WriteString(goValueCopyNeedsTypeInfo)
+		return
+	}
+	typeInfo := GetTypeInfo()
+	if _, isSelector := unwrapParens(expr).(*ast.SelectorExpr); isSelector && !isExpressionResultBare(expr) {
+		writeClonedWrappedExpression(out, expr, "__go_converted_holder", "__go_converted_guard")
+		return
+	}
+	if typeInfo != nil && typeInfo.ReturnsWrappedValue(expr) {
+		out.WriteString("{ let __go_converted_cell = ")
+		TranspileExpression(out, expr)
+		out.WriteString("; let __go_converted_value = (*__go_converted_cell")
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap())")
+		out.WriteString(copyCall)
+		out.WriteString("; __go_converted_value }")
+		return
+	}
+	writeExpressionWithGoCopy(out, expr, copyCall)
+}
+
 // TranspileTypeConversion handles type conversions like int(x), float64(y), etc.
 func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) != 1 {
@@ -20952,6 +21049,9 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 	}
 
 	if writeNamedPointerNilConversion(out, call) {
+		return
+	}
+	if writeStructTypeConversion(out, call) {
 		return
 	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
@@ -22712,6 +22812,9 @@ func writeNamedTypeDefinitionAccess(out *strings.Builder, expr ast.Expr) {
 func typeConversionEmitsWrappedValue(call *ast.CallExpr) bool {
 	if typeConversionTargetIsTypeParam(call) {
 		return false
+	}
+	if _, _, _, ok := structTypeConversionTarget(call); ok {
+		return true
 	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil && call != nil && typeInfo.IsTypeConversion(call) {
 		if basic, ok := types.Unalias(typeInfo.GetType(call.Fun)).(*types.Basic); ok && basic.Info()&(types.IsBoolean|types.IsNumeric|types.IsString) != 0 {

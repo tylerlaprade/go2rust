@@ -6736,6 +6736,14 @@ run_xfail_test() {
     run_test "tests/struct_tags_reflection"
 }
 
+@test "struct_type_conversions" {
+    run_test "tests/struct_type_conversions"
+}
+
+@test "struct_type_conversions_goroutines" {
+    run_test "tests/struct_type_conversions_goroutines"
+}
+
 @test "struct_value_copy" {
     run_test "tests/struct_value_copy"
 }
