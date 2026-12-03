@@ -11,6 +11,7 @@ Basic program transpilation
 Variables, basic types, maps, nil, interface{}, type assertions, control flow
 
 - ✅ Raw string literals - backtick strings emit valid escaped Rust strings (regex_basic promoted, 2026-05-06)
+- ✅ Parallel declarations of collection literals - `a, b := []int{1}, [2]int{}` and `m, n := map[string]int{}, 0` give each variable the literal's collection, as a declaration of one does, and `[2]P{}` is an array of zero structs (parallel_define_collection_literals added, 2026-12-03)
 - ✅ Package-qualified local zero values - uninitialized local declarations such as `var idx model.Index` use go/types zero values inside the wrapper instead of leaving Rust bindings uninitialized (package_selector_zero_values added, 2026-05-10)
 
 ### ✅ Phase 3: Pointers and Mutation

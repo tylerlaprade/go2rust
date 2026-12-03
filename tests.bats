@@ -4996,6 +4996,14 @@ run_xfail_test() {
     run_test "tests/parallel_decl_from_wrapped_fields"
 }
 
+@test "parallel_define_collection_literals" {
+    run_test "tests/parallel_define_collection_literals"
+}
+
+@test "parallel_define_collection_literals_goroutines" {
+    run_test "tests/parallel_define_collection_literals_goroutines"
+}
+
 @test "parallel_define_evaluates_in_turn" {
     run_test "tests/parallel_define_evaluates_in_turn"
 }

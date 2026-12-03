@@ -1499,7 +1499,7 @@ fn main() {
     { let new_val = 6; *(*p.lock().unwrap().as_ref().unwrap()).x.lock().unwrap() = Some(new_val); };
     println!("{} {} {}", format!("{}", "assigned to a field".to_string()), format!("{}", { let __v = (*l.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
 
-    let mut arr = Arc::new(GoCell::new(Some([Default::default(), Default::default()])));
+    let mut arr = Arc::new(GoCell::new(Some([<Point as Default>::default(), <Point as Default>::default()])));
     { let __idx = (0) as usize; let __rhs = { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }; (*arr.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     { let new_val = 7; *(*p.lock().unwrap().as_ref().unwrap()).x.lock().unwrap() = Some(new_val); };
     println!("{} {} {}", format!("{}", "stored in an array".to_string()), format!("{}", { let __seq = { let __seq_holder = arr.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));

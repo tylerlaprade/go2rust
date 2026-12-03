@@ -10269,6 +10269,17 @@ func sliceLiteralNeedsExplicitElemType(elemType types.Type) bool {
 	return elemType != nil && isStdlibNamedInterfaceValueType(types.Unalias(elemType))
 }
 
+// structElementZeroNeedsType reports whether the zero element of type
+// elemType in an array literal is a struct's Default::default(), which
+// names no type: an array literal of zero values only, [2]P{}, has nothing
+// else to tell Rust what its elements are.
+func structElementZeroNeedsType(elemType types.Type) bool {
+	if _, ok := types.Unalias(elemType).Underlying().(*types.Struct); !ok {
+		return false
+	}
+	return collectionElementZeroValue(elemType) == "Default::default()"
+}
+
 // collectionElementZeroValue writes the zero value of an element of type
 // elemType in an array or slice: a nil map's handle for an unnamed map type
 // (#318), and the type's zero value otherwise.
@@ -18400,6 +18411,12 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					}
 				}
 			}
+			allElementsZero := true
+			for _, elt := range values {
+				if elt != nil {
+					allElementsZero = false
+				}
+			}
 			for i, elt := range values {
 				// The separator goes before each element after the first, so
 				// an element written by an early `continue` below gets one too.
@@ -18413,7 +18430,13 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					out.WriteString(", ")
 				}
 				if elt == nil {
-					if elemType != nil {
+					if elemType != nil && allElementsZero && structElementZeroNeedsType(elemType) {
+						// [2]P{} names P: nothing else in the literal
+						// says what its elements are.
+						out.WriteString("<")
+						out.WriteString(goTypesCollectionElemTypeToRust(elemType))
+						out.WriteString(" as Default>::default()")
+					} else if elemType != nil {
 						out.WriteString(collectionElementZeroValue(elemType))
 					} else {
 						out.WriteString(zeroValueForGoType(arrayType.Elt))

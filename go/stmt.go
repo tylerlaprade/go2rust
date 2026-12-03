@@ -2029,6 +2029,20 @@ func writeMultiRhsShortDeclInitializer(out *strings.Builder, lhs ast.Expr, rhs a
 		// Typed named integer constants need the named newtype, not the raw const.
 		return
 	}
+	if lit, ok := unwrapParens(rhs).(*ast.CompositeLit); ok {
+		// a, b := []int{1}, [2]int{}: a literal of an unnamed map, slice or
+		// array type is already its variable's handle, as a := []int{1}
+		// gives.
+		needsWrapper, known := compositeLiteralNeedsLocalValueWrapper(lit)
+		if !known {
+			out.WriteString(`unimplemented!("type info required for a composite literal in a parallel short declaration")`)
+			return
+		}
+		if !needsWrapper {
+			TranspileExpression(out, rhs)
+			return
+		}
+	}
 	WriteWrapperPrefix(out)
 	if !writeOwnedExpressionValue(out, rhs) {
 		TranspileExpression(out, rhs)

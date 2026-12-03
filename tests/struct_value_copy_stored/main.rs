@@ -981,7 +981,7 @@ fn main() {
     { let new_val = 6; *(*p.borrow().as_ref().unwrap()).x.borrow_mut() = Some(new_val); };
     println!("{} {} {}", format!("{}", "assigned to a field".to_string()), format!("{}", (*l.borrow().as_ref().unwrap())), format!("{}", (*p.borrow().as_ref().unwrap())));
 
-    let mut arr = Rc::new(RefCell::new(Some([Default::default(), Default::default()])));
+    let mut arr = Rc::new(RefCell::new(Some([<Point as Default>::default(), <Point as Default>::default()])));
     { let __idx = (0) as usize; let __rhs = (*p.borrow().as_ref().unwrap()).__go_value_clone(); (*arr.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     { let new_val = 7; *(*p.borrow().as_ref().unwrap()).x.borrow_mut() = Some(new_val); };
     println!("{} {} {}", format!("{}", "stored in an array".to_string()), format!("{}", (*arr.borrow().as_ref().unwrap())[(0) as usize].clone()), format!("{}", (*p.borrow().as_ref().unwrap())));
