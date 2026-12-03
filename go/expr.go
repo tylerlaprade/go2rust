@@ -1692,6 +1692,11 @@ func methodReceiverExpressionNeedsUnwrap(expr ast.Expr) bool {
 		if typeInfo != nil && typeInfo.IsTypeConversion(e) && !typeConversionEmitsWrappedValue(e) {
 			return false
 		}
+		// A defined function type's methods are implemented for the cell
+		// the call returns, as f.Then(g).Twice(x) calls Twice.
+		if typeInfo != nil && !typeInfo.IsTypeConversion(e) && isDefinedFunctionType(typeInfo.GetType(e)) {
+			return false
+		}
 		return true
 	case *ast.IndexExpr:
 		if typeInfo == nil {
@@ -16216,6 +16221,21 @@ func writePackageGlobalIdentMethodReceiver(out *strings.Builder, receiver *ast.I
 	typ := typeInfo.GetType(receiver)
 	if typ == nil {
 		return false, false
+	}
+	if isDefinedFunctionType(typ) {
+		// A defined function type's methods are implemented for a cell
+		// of the function, and the variable is a package global, not one:
+		// the method gets a copy of the function in a cell of its own, as
+		// a value receiver does (#613).
+		out.WriteString("{ let __recv = ")
+		out.WriteString(GetOuterWrapperType())
+		out.WriteString("::new(")
+		out.WriteString(GetInnerWrapperType())
+		out.WriteString("::new((*")
+		out.WriteString(rustPackageGlobalName(receiver.Name))
+		WriteBorrowMethod(out, false)
+		out.WriteString(").clone())); let __result = __recv.")
+		return true, true
 	}
 	if _, ok := types.Unalias(typ).Underlying().(*types.Pointer); !ok {
 		return false, false

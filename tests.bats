@@ -2780,6 +2780,14 @@ run_xfail_test() {
     run_test "tests/function_type_assertion_call"
 }
 
+@test "function_type_methods_chained" {
+    run_test "tests/function_type_methods_chained"
+}
+
+@test "function_type_methods_chained_goroutines" {
+    run_test "tests/function_type_methods_chained_goroutines"
+}
+
 @test "function_type_pointer_return" {
     run_test "tests/function_type_pointer_return"
 }
@@ -4650,6 +4658,10 @@ run_xfail_test() {
 
 @test "package_function_type_conversion" {
     run_test "tests/package_function_type_conversion"
+}
+
+@test "package_function_value_method_call" {
+    run_test "tests/package_function_value_method_call"
 }
 
 @test "package_generic_scalar_results" {
@@ -7794,10 +7806,6 @@ run_xfail_test() {
 
 @test "XFAIL: os_user_home_dir_goroutines" {
     run_xfail_test "tests/XFAIL/os_user_home_dir_goroutines"
-}
-
-@test "XFAIL: package_function_value_method_call" {
-    run_xfail_test "tests/XFAIL/package_function_value_method_call"
 }
 
 @test "XFAIL: panic_any_cross_package" {

@@ -1,0 +1,11 @@
+[package]
+name = "function_type_methods_chained"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "function_type_methods_chained"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

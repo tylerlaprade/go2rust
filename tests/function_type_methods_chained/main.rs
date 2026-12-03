@@ -680,6 +680,31 @@ impl std::io::Write for GoSlice<u8> {
 }
 
 
+/// The Go func value a func-typed expression holds, or None for a nil func.
+/// A copy of a func value is a clone of the same closure.
+trait GoFuncValue {
+    type Func: ?Sized;
+    fn go_func_value(&self) -> Option<std::rc::Rc<Self::Func>>;
+}
+
+macro_rules! impl_go_func_value {
+    ($(($($arg:ident),*)),* $(,)?) => { $(
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::rc::Rc<dyn Fn($($arg),*) -> R> {
+            type Func = dyn Fn($($arg),*) -> R;
+            fn go_func_value(&self) -> Option<std::rc::Rc<Self::Func>> { Some(self.clone()) }
+        }
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for Option<std::rc::Rc<dyn Fn($($arg),*) -> R>> {
+            type Func = dyn Fn($($arg),*) -> R;
+            fn go_func_value(&self) -> Option<std::rc::Rc<Self::Func>> { self.clone() }
+        }
+        impl<R: 'static, $($arg: 'static),*> GoFuncValue for std::rc::Rc<std::cell::RefCell<Option<std::rc::Rc<dyn Fn($($arg),*) -> R>>>> {
+            type Func = dyn Fn($($arg),*) -> R;
+            fn go_func_value(&self) -> Option<std::rc::Rc<Self::Func>> { self.borrow().clone() }
+        }
+    )* };
+}
+impl_go_func_value!((), (A0), (A0, A1), (A0, A1, A2), (A0, A1, A2, A3), (A0, A1, A2, A3, A4), (A0, A1, A2, A3, A4, A5), (A0, A1, A2, A3, A4, A5, A6), (A0, A1, A2, A3, A4, A5, A6, A7), (A0, A1, A2, A3, A4, A5, A6, A7, A8), (A0, A1, A2, A3, A4, A5, A6, A7, A8, A9), (A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10), (A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11));
+
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
     // later call keeps the hook that go_silence_panic_hook wrapped around it.
@@ -736,7 +761,10 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub type F = Rc<RefCell<Option<Rc<dyn Fn() -> i64>>>>;
+/// Methods of a defined function type called on package-level variables
+/// and on the function a method returns, and on a variable reassigned
+/// later (#613).
+pub type F = Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>>>>;
 
 
 pub(crate) struct GoGlobal<T> {
@@ -764,31 +792,49 @@ impl<T> GoGlobal<T> {
     }
 }
 
-pub(crate) static g_1: GoGlobal<Rc<dyn Fn() -> i64>> = GoGlobal::new();
+pub(crate) static inc: GoGlobal<Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>> = GoGlobal::new();
+
+pub(crate) static dbl: GoGlobal<Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>> = GoGlobal::new();
 
 
 fn __go_init_globals() {
-    *g_1.borrow_mut() = Some(Rc::new(move || -> i64 {
-        3
-    }) as Rc<dyn Fn() -> i64>);
+    *inc.borrow_mut() = Some(Rc::new(move |x: Rc<RefCell<Option<i64>>>| -> i64 {
+        (*x.borrow().as_ref().unwrap()) + 1
+    }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>);
+    *dbl.borrow_mut() = Some(Rc::new(move |x: Rc<RefCell<Option<i64>>>| -> i64 {
+        (*x.borrow().as_ref().unwrap()) * 2
+    }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>);
 }
 
 
 pub trait FMethods {
-    fn twice(&self) -> i64;
+    fn twice(&self, x: Rc<RefCell<Option<i64>>>) -> i64;
+    fn then(&self, g: F) -> F;
 }
 
 impl FMethods for F {
-    fn twice(&self) -> i64 {
+    fn twice(&self, x: Rc<RefCell<Option<i64>>>) -> i64 {
         let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
-        ({ let __f: Rc<dyn Fn() -> i64> = __self.borrow().as_ref().unwrap().clone(); (__f)() } + { let __f: Rc<dyn Fn() -> i64> = __self.borrow().as_ref().unwrap().clone(); (__f)() })
+        { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __self.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __self.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) }; __arg_value })))) }
+    }
+
+    fn then(&self, g: F) -> F {
+        let mut __self = { let __func_value = self.borrow().clone(); Rc::new(RefCell::new(__func_value)) };
+        let mut f_closure_clone = __self.clone(); let g_closure_clone = g.clone(); return Rc::new(RefCell::new(Some(Rc::new(move |x: Rc<RefCell<Option<i64>>>| -> i64 {
+        let mut f_closure_clone = f_closure_clone.clone();
+        { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = g_closure_clone.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = f_closure_clone.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_holder = x.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) }; __arg_value })))) }
+    }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>)));
     }
 }
 
 fn main() {
     go_install_panic_exit();
     __go_init_all();
-    println!("{}", format!("{}", g_1.twice()));
+    println!("{} {} {}", format!("{}", { let __recv = Rc::new(RefCell::new((*inc.borrow()).clone())); let __result = __recv.twice(Rc::new(RefCell::new(Some(5)))); __result }), format!("{}", { let __f_holder = { let __recv = Rc::new(RefCell::new((*inc.borrow()).clone())); let __result = __recv.then(Rc::new(RefCell::new(Some({ let __global_func = GoFuncValue::go_func_value(&(*dbl.borrow())); Rc::new(move |__arg0: Rc<RefCell<Option<i64>>>| -> i64 { (__global_func.as_ref().expect("runtime error: invalid memory address or nil pointer dereference"))(__arg0) }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> })))); __result }; let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(3)))) }), format!("{}", { let __recv = Rc::new(RefCell::new((*dbl.borrow()).clone())); let __result = __recv.then(Rc::new(RefCell::new(Some({ let __global_func = GoFuncValue::go_func_value(&(*inc.borrow())); Rc::new(move |__arg0: Rc<RefCell<Option<i64>>>| -> i64 { (__global_func.as_ref().expect("runtime error: invalid memory address or nil pointer dereference"))(__arg0) }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> })))); __result }.twice(Rc::new(RefCell::new(Some(1))))));
+    { let new_val = Rc::new(move |x: Rc<RefCell<Option<i64>>>| -> i64 {
+        (*x.borrow().as_ref().unwrap()) + 10
+    }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>; *inc.borrow_mut() = Some(new_val); };
+    println!("{}", format!("{}", { let __recv = Rc::new(RefCell::new((*inc.borrow()).clone())); let __result = __recv.twice(Rc::new(RefCell::new(Some(5)))); __result }));
 }
 
 pub(crate) fn __go_init_all() {
