@@ -496,7 +496,7 @@ impl Animal for DogPtr {
 
 impl Loud {
     pub fn sound(&self) -> Arc<GoCell<Option<String>>> {
-        return Arc::new(GoCell::new(Some(format!("{}{}", (*strings::to_upper((*self.animal.lock().unwrap().as_ref().unwrap()).sound()).lock().unwrap().as_ref().unwrap()), "!".to_string()))));
+        return Arc::new(GoCell::new(Some(format!("{}{}", (*strings::to_upper({ let mut __recv = (*self.animal.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.sound(); __result }).lock().unwrap().as_ref().unwrap()), "!".to_string()))));
     }
 
     pub fn name(&self) -> Arc<GoCell<Option<String>>> {
@@ -661,7 +661,7 @@ impl Store for mapStorePtr {
 impl logged {
     pub fn put(&mut self, k: Arc<GoCell<Option<String>>>, v: Arc<GoCell<Option<String>>>) {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = self.log.clone(); let __append_value = format!("{}{}", "put ".to_string(), { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *self.log.lock().unwrap() = __slice_header; };
-        (*self.store.lock().unwrap().as_mut().unwrap()).put(Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+        { let mut __recv = (*self.store.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.put(Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
     }
 
     pub fn get(&self, _arg0: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<String>>>, bool) {

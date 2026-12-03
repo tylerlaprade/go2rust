@@ -2351,11 +2351,11 @@ impl Node for VarPtr {
 
 impl BinOp {
     pub fn eval(&self, env: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<f64>>>>>>>) -> (f64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
-        let (mut l, mut err) = (*self.l.lock().unwrap().as_ref().unwrap()).eval(env.clone());
+        let (mut l, mut err) = { let mut __recv = (*self.l.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.eval(env.clone()); __result };
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         return (0.0, { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) });
     }
-        let (mut r, __tmp_1) = (*self.r.lock().unwrap().as_ref().unwrap()).eval(env.clone()); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
+        let (mut r, __tmp_1) = { let mut __recv = (*self.r.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.eval(env.clone()); __result }; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         return (0.0, { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) });
     }
@@ -2459,7 +2459,7 @@ impl Node for BinOpPtr {
 
 impl Assign {
     pub fn eval(&self, env: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<f64>>>>>>>) -> (f64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
-        let (mut v, mut err) = (*self.val.lock().unwrap().as_ref().unwrap()).eval(env.clone());
+        let (mut v, mut err) = { let mut __recv = (*self.val.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.eval(env.clone()); __result };
         if { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result } {
         { let __map_key = { let __selector_holder = self.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; let __map_value = Arc::new(GoCell::new(Some(v))); (*env.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }

@@ -168,7 +168,7 @@ impl printer {
         { let __range_holder = data.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, b) in __range_values.iter().copied().enumerate() {
         if { let __tmp_x = b; let __tmp_y = ('\n' as u8) as u8; __tmp_x == __tmp_y } {
         {
-            let (__tmp_0, __tmp_1) = (*self.output.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some({
+            let (__tmp_0, __tmp_1) = { let mut __recv = (*self.output.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.write(Arc::new(GoCell::new(Some({
                 let __seq_holder = data.clone();
                 let __seq_guard = __seq_holder.lock().unwrap();
                 let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -178,7 +178,7 @@ impl printer {
                 let __high = ({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }) as usize;
                 let __max = __source_cap;
                 __seq.reslice3_zeroed(__low, __high, __max)
-            }))));
+            })))); __result };
             *m.lock().unwrap() = Some(__tmp_0);
             let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;
         };
@@ -196,7 +196,7 @@ impl printer {
     } }
         if { let __tmp_x = (({ let __len = (*data.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); __tmp_x > __tmp_y } {
         {
-            let (__tmp_0, __tmp_1) = (*self.output.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some({
+            let (__tmp_0, __tmp_1) = { let mut __recv = (*self.output.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.write(Arc::new(GoCell::new(Some({
                 let __seq_holder = data.clone();
                 let __seq_guard = __seq_holder.lock().unwrap();
                 let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -206,7 +206,7 @@ impl printer {
                 let __high = __seq.len();
                 let __max = __source_cap;
                 __seq.reslice3_zeroed(__low, __high, __max)
-            }))));
+            })))); __result };
             *m.lock().unwrap() = Some(__tmp_0);
             let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;
         };

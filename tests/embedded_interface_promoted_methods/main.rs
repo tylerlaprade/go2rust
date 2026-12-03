@@ -1317,7 +1317,7 @@ impl Store for memStorePtr {
 impl logStore {
     pub fn set(&mut self, k: Rc<RefCell<Option<String>>>, v: Rc<RefCell<Option<String>>>) {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = self.log.clone(); let __append_value = format!("{}{}", "set ".to_string(), (*k.borrow().as_ref().unwrap())); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *self.log.borrow_mut() = __slice_header; };
-        (*self.store.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+        { let mut __recv = (*self.store.borrow().as_ref().unwrap()).clone(); let __result = __recv.set(Rc::new(RefCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
     }
 
     pub fn get(&self, _arg0: Rc<RefCell<Option<String>>>) -> (Rc<RefCell<Option<String>>>, bool) {
@@ -1406,7 +1406,7 @@ impl Store for logStorePtr {
 impl countStore {
     pub fn get(&mut self, k: Rc<RefCell<Option<String>>>) -> (Rc<RefCell<Option<String>>>, bool) {
         { let __target = self.gets.clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        (*self.store.borrow_mut().as_mut().unwrap()).get(Rc::new(RefCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))))
+        { let mut __recv = (*self.store.borrow().as_ref().unwrap()).clone(); let __result = __recv.get(Rc::new(RefCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }
     }
 
     pub fn len(&self) -> i64 {

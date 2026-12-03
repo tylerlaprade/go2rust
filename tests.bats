@@ -3156,6 +3156,14 @@ run_xfail_test() {
     run_test "tests/interface_embeds_fmt_stringer"
 }
 
+@test "interface_field_method_reentry" {
+    run_test "tests/interface_field_method_reentry"
+}
+
+@test "interface_field_method_reentry_goroutines" {
+    run_test "tests/interface_field_method_reentry_goroutines"
+}
+
 @test "interface_field_selector_assign" {
     run_test "tests/interface_field_selector_assign"
 }

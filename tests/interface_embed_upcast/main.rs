@@ -956,7 +956,7 @@ impl Node for IdentPtr {
 
 impl ExprStmt {
     pub fn pos(&self) -> i64 {
-        (*self.x.borrow().as_ref().unwrap()).pos()
+        { let mut __recv = (*self.x.borrow().as_ref().unwrap()).clone(); let __result = __recv.pos(); __result }
     }
 
     pub fn stmt_node(&self) {

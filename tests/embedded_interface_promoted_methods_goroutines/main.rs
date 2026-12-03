@@ -1791,7 +1791,7 @@ impl Store for memStorePtr {
 impl logStore {
     pub fn set(&mut self, k: Arc<GoCell<Option<String>>>, v: Arc<GoCell<Option<String>>>) {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = self.log.clone(); let __append_value = format!("{}{}", "set ".to_string(), { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *self.log.lock().unwrap() = __slice_header; };
-        (*self.store.lock().unwrap().as_mut().unwrap()).set(Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+        { let mut __recv = (*self.store.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.set(Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
     }
 
     pub fn get(&self, _arg0: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<String>>>, bool) {
@@ -1880,7 +1880,7 @@ impl Store for logStorePtr {
 impl countStore {
     pub fn get(&mut self, k: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<String>>>, bool) {
         { let __target = self.gets.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        (*self.store.lock().unwrap().as_mut().unwrap()).get(Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))))
+        { let mut __recv = (*self.store.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.get(Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }
     }
 
     pub fn len(&self) -> i64 {

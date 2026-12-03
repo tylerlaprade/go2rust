@@ -275,7 +275,7 @@ fn main() {
     }
     }
         let resp_defer_captured = resp.clone(); __defer_stack.push(Box::new(move || {
-        (*(*resp_defer_captured.lock().unwrap().as_ref().unwrap()).body.lock().unwrap().as_ref().unwrap()).close();
+        { let mut __recv = (*(*resp_defer_captured.lock().unwrap().as_ref().unwrap()).body.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.close(); __result };
     }));
         let (mut body, _) = io::read_all({ let __inner: Option<Box<dyn io::r#mod::Reader + Send + Sync>> = (*(*resp.lock().unwrap().as_ref().unwrap()).body.lock().unwrap()).clone().map(|__v| -> Box<dyn io::r#mod::Reader + Send + Sync> { Box::new(__v) as Box<dyn io::r#mod::Reader + Send + Sync> }); Arc::new(GoCell::new(__inner)) });
         let mut body = { let __slice_header = GoSliceHeader::go_slice_header(&body); Arc::new(GoCell::new(__slice_header)) };

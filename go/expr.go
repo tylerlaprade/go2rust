@@ -27852,6 +27852,22 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				if typeInfo2 != nil {
 					fieldNeedsMut = methodCallNeedsMutableReceiver(sel)
 				}
+				if typeInfo2 != nil {
+					if _, ok := transpiledNamedInterfaceTypeNameFromTypes(typeInfo2.GetType(fieldSel)); ok {
+						// An interface value is copied out of the field's
+						// cell, as Go copies one, so the method runs with
+						// the cell free: a handler the field holds can reach
+						// the field again (docs/core_model.md).
+						out.WriteString("{ let mut __recv = (*")
+						TranspileExpressionContext(out, fieldSel, LValue)
+						WriteBorrowMethod(out, false)
+						out.WriteString(".as_ref().unwrap()).clone(); let __result = __recv.")
+						closeReceiverBlock = true
+						writeMethodCallSelectorAndArguments(out, sel, call, false)
+						out.WriteString(receiverBlockSuffix)
+						return
+					}
+				}
 				if receiverStructCallReleasesCell(sel) {
 					// The field's cell is released before the method runs,
 					// as a variable's is (docs/core_model.md).
