@@ -5736,6 +5736,10 @@ run_xfail_test() {
     run_test "tests/realistic_flags_scan_and_math"
 }
 
+@test "realistic_generic_tree_and_groups" {
+    run_test "tests/realistic_generic_tree_and_groups"
+}
+
 @test "realistic_generics_errors_and_shapes" {
     run_test "tests/realistic_generics_errors_and_shapes"
 }

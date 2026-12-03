@@ -6509,7 +6509,9 @@ func builtinFloatMinMax(op, left, right string) string {
 
 func writeBuiltinMinMaxArg(out *strings.Builder, arg ast.Expr, basic *types.Basic) {
 	if basic.Kind() == types.String || basic.Kind() == types.UntypedString {
-		writeStringSequenceValue(out, arg)
+		// A range value bound by reference is a String the result can't
+		// move out of.
+		writeStringSequenceOwnedValue(out, arg)
 		return
 	}
 	out.WriteString("(")

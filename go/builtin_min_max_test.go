@@ -104,3 +104,23 @@ func main() {
 		t.Fatalf("%%T of a call with a concrete result type should evaluate the call and name its type:\n%s", rust)
 	}
 }
+
+// max of strings takes a range value bound by reference as a String of its
+// own, which the result can hold.
+func TestBuiltinMaxOfAStringRangeValueClonesIt(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	m := "a"
+	for _, r := range []string{"c", "b"} {
+		m = max(m, r)
+	}
+	fmt.Println(m)
+}
+`)
+	if !strings.Contains(rust, "std::cmp::max((*m.borrow().as_ref().unwrap()).clone(), r.clone())") {
+		t.Fatalf("the range value should be cloned:\n%s", rust)
+	}
+}

@@ -1,0 +1,11 @@
+[apple=4 banana=5 fig=8 kiwi=4] 5
+cold true false
+164 82
+furniture [desk lamp]
+office [pen clip]
+desk 3
+[{clip office 1} {desk furniture 120} {lamp furniture 40} {pen office 3}]
+42 -1 nope
+!ogempty stack
+9 b 1.5
+[2 5 8] 2 true false
