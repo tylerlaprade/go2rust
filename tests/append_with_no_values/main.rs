@@ -921,5 +921,5 @@ fn main() {
     println!("{} {}", format!("{}", { let __slice_field = (*h.borrow().as_ref().unwrap()).items.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*h.borrow().as_ref().unwrap()).items.borrow().as_ref().unwrap()).clone())) } }), format!("{}", format_slice(&w)));
 
     let mut none: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(None));
-    println!("{}", format!("{}", { let __nil_result = (*{ let __slice_header = GoSliceHeader::go_slice_header(&none); Rc::new(RefCell::new(__slice_header)) }.borrow()).is_none(); __nil_result }));
+    println!("{}", format!("{}", { let __nil_result = (*{ let __slice_header = GoSliceHeader::go_slice_header(&none); Rc::new(RefCell::new(__slice_header)) }.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
 }

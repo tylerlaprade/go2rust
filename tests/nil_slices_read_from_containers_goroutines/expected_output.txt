@@ -1,0 +1,7 @@
+true false true 0
+[7] false
+true
+true false
+true
+true 0
+false true

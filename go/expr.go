@@ -7640,6 +7640,21 @@ func writeWrappedHandleNilComparison(out *strings.Builder, expr ast.Expr, op tok
 			return
 		}
 	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil && goSliceModeEnabled() {
+		if _, isSlice := types.Unalias(typeInfo.GetType(expr)).(*types.Slice); isSlice {
+			// A slice variable is nil when its cell holds no slice, or holds
+			// a nil one, as an element of a [][]T or a received slice is.
+			out.WriteString("{ let __nil_result = ")
+			if op != token.EQL {
+				out.WriteString("!")
+			}
+			out.WriteString("(*")
+			TranspileExpressionContext(out, expr, LValue)
+			WriteBorrowMethod(out, false)
+			out.WriteString(").as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }")
+			return
+		}
+	}
 	out.WriteString("{ let __nil_result = (*")
 	TranspileExpressionContext(out, expr, LValue)
 	WriteBorrowMethod(out, false)
@@ -12135,6 +12150,11 @@ func writeAnySliceCloneValueBox(out *strings.Builder, expr ast.Expr) bool {
 
 func writeAnySliceCloneValue(out *strings.Builder, expr ast.Expr) {
 	if ident, ok := expr.(*ast.Ident); ok && ident.Name == "nil" {
+		if goSliceModeEnabled() {
+			// A nil []any boxed in an interface is still nil.
+			out.WriteString("Vec::nil()")
+			return
+		}
 		out.WriteString("Vec::new()")
 		return
 	}
@@ -12158,7 +12178,8 @@ func writeAnySliceCloneValue(out *strings.Builder, expr ast.Expr) {
 	if goSliceModeEnabled() {
 		// The interface holds a copy of the slice's header, which shares
 		// its elements, as in Go.
-		out.WriteString("; __slice_guard.as_ref().cloned().unwrap_or_default() }")
+		// A variable whose cell holds no slice is the nil slice.
+		out.WriteString("; __slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }")
 		return
 	}
 	out.WriteString("; __slice_guard.as_ref().map(|__v| __v.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>()).unwrap_or_default() }")
@@ -25787,6 +25808,8 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 	defaultValue := ""
 	targetIsError := false
 	targetIsPointer := false
+	// A []T that is not there is the nil slice: the cell with nothing in it.
+	targetIsNilSlice := assertionTargetIsUnnamedSlice(e)
 	targetIsInterface := typeAssertionTargetIsInterface(e)
 	if ident, ok := e.Type.(*ast.Ident); ok {
 		switch ident.Name {
@@ -25906,21 +25929,21 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString(")\n")
 			out.WriteString("                } else {\n")
 			out.WriteString("                    (")
-			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 			out.WriteString(", ")
 			out.WriteString("false")
 			out.WriteString(")\n")
 			out.WriteString("                }\n")
 			out.WriteString("            } else {\n")
 			out.WriteString("                (")
-			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 			out.WriteString(", ")
 			out.WriteString("false")
 			out.WriteString(")\n")
 			out.WriteString("            }\n")
 			out.WriteString("        } else {\n")
 			out.WriteString("            (")
-			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 			out.WriteString(", ")
 			out.WriteString("false")
 			out.WriteString(")\n")
@@ -25946,12 +25969,12 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString("                (typed_val.clone(), true)\n")
 			out.WriteString("            } else {\n")
 			out.WriteString("                (")
-			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 			out.WriteString(", false)\n")
 			out.WriteString("            }\n")
 			out.WriteString("        } else {\n")
 			out.WriteString("            (")
-			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 			out.WriteString(", false)\n")
 			out.WriteString("        }\n")
 			out.WriteString("    })")
@@ -25973,14 +25996,14 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 		out.WriteString(")\n")
 		out.WriteString("            } else {\n")
 		out.WriteString("                (")
-		writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+		writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 		out.WriteString(", ")
 		out.WriteString("false")
 		out.WriteString(")\n")
 		out.WriteString("            }\n")
 		out.WriteString("        } else {\n")
 		out.WriteString("            (")
-		writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+		writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 		out.WriteString(", ")
 		out.WriteString("false")
 		out.WriteString(")\n")
@@ -26005,7 +26028,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString("            (typed_val.clone(), true)\n")
 			out.WriteString("        } else {\n")
 			out.WriteString("            (")
-			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+			writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 			out.WriteString(", false)\n")
 			out.WriteString("        }\n")
 			out.WriteString("    })")
@@ -26027,7 +26050,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 		out.WriteString(")\n")
 		out.WriteString("        } else {\n")
 		out.WriteString("            (")
-		writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+		writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 		out.WriteString(", ")
 		out.WriteString("false")
 		out.WriteString(")\n")
@@ -26103,26 +26126,36 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 	out.WriteString(rustType)
 	out.WriteString(">() {\n")
 	out.WriteString("                (")
-	WriteWrapperPrefix(out)
-	if targetIsError {
-		out.WriteString(rustErrorFromText("typed_val.clone()"))
-	} else {
+	if !targetIsError && assertionTargetIsUnnamedSlice(e) {
+		// A nil slice comes out of the interface as the variable's nil,
+		// the cell with no slice in it.
+		WriteWrapperOptionPrefix(out)
+		out.WriteString("if typed_val.is_nil() { None } else { Some(")
 		out.WriteString(assertedValueCopy())
+		out.WriteString(") }")
+		WriteWrapperOptionSuffix(out)
+	} else {
+		WriteWrapperPrefix(out)
+		if targetIsError {
+			out.WriteString(rustErrorFromText("typed_val.clone()"))
+		} else {
+			out.WriteString(assertedValueCopy())
+		}
+		WriteWrapperSuffix(out)
 	}
-	WriteWrapperSuffix(out)
 	out.WriteString(", ")
 	out.WriteString("true")
 	out.WriteString(")\n")
 	out.WriteString("            } else {\n")
 	out.WriteString("                (")
-	writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+	writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 	out.WriteString(", ")
 	out.WriteString("false")
 	out.WriteString(")\n")
 	out.WriteString("            }\n")
 	out.WriteString("        } else {\n")
 	out.WriteString("            (")
-	writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer, targetIsInterface)
+	writeTypeAssertionFailureWrappedValue(out, rustType, defaultValue, targetIsPointer || targetIsNilSlice, targetIsInterface)
 	out.WriteString(", ")
 	out.WriteString("false")
 	out.WriteString(")\n")
@@ -31070,5 +31103,16 @@ func callReturnsRecursiveFuncResult(call *ast.CallExpr) bool {
 		return false
 	}
 	_, ok := recursiveFuncResult(typeInfo.GetType(call))
+	return ok
+}
+
+// assertionTargetIsUnnamedSlice reports whether e asserts to a []T, held as
+// a GoSlice that knows whether it is nil.
+func assertionTargetIsUnnamedSlice(e *ast.TypeAssertExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || e.Type == nil || !goSliceModeEnabled() {
+		return false
+	}
+	_, ok := types.Unalias(typeInfo.GetType(e.Type)).(*types.Slice)
 	return ok
 }

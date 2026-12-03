@@ -149,7 +149,7 @@ func main() {
 		`format!("{}:{}", format_slice_values(&__key[..]), __value_text)`,
 		"let entries = { let guard = map.borrow(); guard.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<std::vec::Vec<_>>()) };",
 		"let copied = { let v_guard = v.borrow(); v_guard.as_ref().map(|val| go_any_try_clone(val.as_ref())) };",
-		"__slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any>",
+		"__slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }) as Box<dyn Any>",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)

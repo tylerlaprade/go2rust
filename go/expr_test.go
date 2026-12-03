@@ -3873,7 +3873,7 @@ func call(values []any) int {
 	}
 	// The boxed slice is a copy of the slice's header, which shares its
 	// elements, as in Go: GoSlice's Clone needs no Clone of the elements.
-	if !strings.Contains(rust, "__slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any") {
+	if !strings.Contains(rust, "__slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }) as Box<dyn Any") {
 		t.Fatalf("[]any passed as one variadic any argument should box a copy of the slice's header:\n%s", rust)
 	}
 }

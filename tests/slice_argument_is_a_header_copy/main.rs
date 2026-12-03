@@ -889,7 +889,7 @@ fn main() {
         { let __f: Rc<dyn Fn() -> ()> = reset_closure_clone.borrow().as_ref().unwrap().clone(); (__f)() };
         return ({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64;
     }) as Rc<dyn Fn(Rc<RefCell<Option<Vec<i64>>>>) -> i64>)));
-    println!("{} {}", format!("{}", { let __f: Rc<dyn Fn(Rc<RefCell<Option<Vec<i64>>>>) -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)(s.clone()) }), format!("{}", { let __nil_result = (*s.borrow()).is_none(); __nil_result }));
+    println!("{} {}", format!("{}", { let __f: Rc<dyn Fn(Rc<RefCell<Option<Vec<i64>>>>) -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)(s.clone()) }), format!("{}", { let __nil_result = (*s.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
 
     let mut t = Rc::new(RefCell::new(Some(vec![3i64, 4i64])));
     let mut t_closure_clone = t.clone(); let mut g = Rc::new(RefCell::new(Some(Rc::new(move |x: Rc<RefCell<Option<Vec<i64>>>>| -> i64 {
@@ -910,7 +910,7 @@ fn main() {
     println!("{} {}", format!("{}", { let __f: Rc<dyn Fn(Rc<RefCell<Option<Vec<i64>>>>) -> i64> = h.borrow().as_ref().unwrap().clone(); (__f)(u.clone()) }), format!("{}", format_slice(&u)));
 
     let mut kept = Rc::new(RefCell::new(Some((*items_1.borrow().as_ref().unwrap()).clone())));
-    println!("{} {} {}", format!("{}", reset_and_len(items_1.clone())), format!("{}", { let __nil_result = (*items_1.borrow()).is_none(); __nil_result }), format!("{}", format_slice(&kept)));
+    println!("{} {} {}", format!("{}", reset_and_len(items_1.clone())), format!("{}", { let __nil_result = (*items_1.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", format_slice(&kept)));
 }
 
 pub(crate) fn __go_init_all() {

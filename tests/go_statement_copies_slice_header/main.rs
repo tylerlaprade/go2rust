@@ -1755,7 +1755,7 @@ fn main() {
     { let __slice_header = None; *shared.lock().unwrap() = __slice_header; };
     { let __send_chan = &start; let __send_value = true; __send_chan.send(__send_value); }
     done.recv().unwrap_or_default();
-    println!("{} {}", format!("{}", format_slice(&view)), format!("{}", { let __nil_result = (*shared.lock().unwrap()).is_none(); __nil_result }));
+    println!("{} {}", format!("{}", format_slice(&view)), format!("{}", { let __nil_result = (*shared.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
 
         // A goroutine literal's slice argument is copied too, and a callback
         // whose parameter has the slice's name doesn't use the slice.
@@ -1798,13 +1798,13 @@ fn main() {
     { let __slice_header = None; *xs.lock().unwrap() = __slice_header; };
     { let __send_chan = &start; let __send_value = true; __send_chan.send(__send_value); }
     done.recv().unwrap_or_default();
-    println!("{} {}", format!("{}", { let __nil_result = (*lit.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*xs.lock().unwrap()).is_none(); __nil_result }));
+    println!("{} {}", format!("{}", { let __nil_result = (*lit.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", { let __nil_result = (*xs.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
 
     let mut a = Arc::new(GoCell::new(Some(vec![1i64, 2i64])));
     let mut b = keep(a.clone());
     let mut b = { let __slice_header = GoSliceHeader::go_slice_header(&b); Arc::new(GoCell::new(__slice_header)) };
     { let __slice_header = None; *a.lock().unwrap() = __slice_header; };
-    println!("{} {}", format!("{}", format_slice(&b)), format!("{}", { let __nil_result = (*a.lock().unwrap()).is_none(); __nil_result }));
+    println!("{} {}", format!("{}", format_slice(&b)), format!("{}", { let __nil_result = (*a.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
     let mut words = Arc::new(GoCell::new(Some(vec!["x".to_string()])));
     let mut saved = Arc::new(GoCell::new(words.lock().unwrap().clone()));
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = Arc::new(GoCell::new(Some({

@@ -952,16 +952,16 @@ fn main() {
 
     let mut names: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     sort::strings(names.clone());
-    println!("{} {} {} {}", format!("{}", "strings".to_string()), format!("{}", ({ let __len = (*names.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*names.lock().unwrap()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)), format!("{}", { let __nil_result = (*names.lock().unwrap()).is_none(); __nil_result }));
+    println!("{} {} {} {}", format!("{}", "strings".to_string()), format!("{}", ({ let __len = (*names.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*names.lock().unwrap()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)), format!("{}", { let __nil_result = (*names.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
     let mut nums: Arc<GoCell<Option<Vec<i64>>>> = Arc::new(GoCell::new(None));
     sort::ints(nums.clone());
-    println!("{} {} {} {}", format!("{}", "ints".to_string()), format!("{}", ({ let __len = (*nums.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*nums.lock().unwrap()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)), format!("{}", { let __nil_result = (*nums.lock().unwrap()).is_none(); __nil_result }));
+    println!("{} {} {} {}", format!("{}", "ints".to_string()), format!("{}", ({ let __len = (*nums.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*nums.lock().unwrap()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)), format!("{}", { let __nil_result = (*nums.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
     let mut ordered: Arc<GoCell<Option<Vec<i64>>>> = Arc::new(GoCell::new(None));
     __slices__sort__slice_int__int(ordered.clone());
-    println!("{} {} {} {}", format!("{}", "slices".to_string()), format!("{}", ({ let __len = (*ordered.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*ordered.lock().unwrap()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)), format!("{}", { let __nil_result = (*ordered.lock().unwrap()).is_none(); __nil_result }));
+    println!("{} {} {} {}", format!("{}", "slices".to_string()), format!("{}", ({ let __len = (*ordered.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*ordered.lock().unwrap()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)), format!("{}", { let __nil_result = (*ordered.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
     let mut words: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     __slices__sort_func__slice_string__string(words.clone(), Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<String>>>, __arg1: Arc<GoCell<Option<String>>>| -> i64 { compare_strings(__arg0, __arg1) }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>, Arc<GoCell<Option<String>>>) -> i64 + Send + Sync>))));
-    println!("{} {} {} {}", format!("{}", "sortfunc".to_string()), format!("{}", ({ let __len = (*words.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*words.lock().unwrap()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)), format!("{}", { let __nil_result = (*words.lock().unwrap()).is_none(); __nil_result }));
+    println!("{} {} {} {}", format!("{}", "sortfunc".to_string()), format!("{}", ({ let __len = (*words.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*words.lock().unwrap()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)), format!("{}", { let __nil_result = (*words.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
 }
 
 pub fn __slices__sort__slice_int__int(x: Arc<GoCell<Option<Vec<i64>>>>) {

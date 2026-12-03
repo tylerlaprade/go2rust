@@ -846,7 +846,7 @@ pub fn mixed() -> (Rc<RefCell<Option<String>>>, i64, i64) {
 
 pub fn no_extras(first: Rc<RefCell<Option<i64>>>, second: Rc<RefCell<Option<i64>>>, rest: Rc<RefCell<Option<Vec<i64>>>>) -> bool {
     let mut rest = Rc::new(RefCell::new((*rest.borrow()).clone()));
-    return (*first.borrow().as_ref().unwrap()) + (*second.borrow().as_ref().unwrap()) == 5 && { let __nil_result = (*rest.borrow()).is_none(); __nil_result };
+    return (*first.borrow().as_ref().unwrap()) + (*second.borrow().as_ref().unwrap()) == 5 && { let __nil_result = (*rest.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result };
 }
 
 pub fn words() -> (Rc<RefCell<Option<String>>>, Rc<RefCell<Option<String>>>) {

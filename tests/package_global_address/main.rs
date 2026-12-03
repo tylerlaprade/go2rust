@@ -1051,7 +1051,7 @@ fn main() {
     println!("{} {}", format!("{}", { let __v = (*copied.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }));
 
     let mut kept = Rc::new(RefCell::new(Some((*items_1.borrow().as_ref().unwrap()).clone())));
-    println!("{} {} {}", format!("{}", reset_and_len(items_1.clone())), format!("{}", { let __nil_result = (*items_1.borrow()).is_none(); __nil_result }), format!("{}", format_slice(&kept)));
+    println!("{} {} {}", format!("{}", reset_and_len(items_1.clone())), format!("{}", { let __nil_result = (*items_1.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", format_slice(&kept)));
 }
 
 #[derive(Debug, Clone, Default)]

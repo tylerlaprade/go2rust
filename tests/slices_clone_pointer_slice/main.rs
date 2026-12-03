@@ -779,7 +779,7 @@ fn main() {
 
 pub fn __slices__clone__slice_ptr_pkg__ptr_pkg(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<pkg>>>>>>>) -> Rc<RefCell<Option<Vec<Rc<RefCell<Option<pkg>>>>>>> {
     let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
-    if { let __nil_result = (*s.borrow()).is_none(); __nil_result } {
+    if { let __nil_result = (*s.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result } {
         return Rc::new(RefCell::new(None));
     }
     return { let __append_target = Rc::new(RefCell::new(Some(Vec::<Rc<RefCell<Option<pkg>>>>::new()))).clone(); let __append_values: Vec<_> = { let __slice_holder = s.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().cloned().collect(); let mut __appended: Vec<Rc<RefCell<Option<pkg>>>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.borrow()).is_none(); Rc::new(RefCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) };

@@ -901,7 +901,7 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 
 fn main() {
     go_install_panic_exit();
-    let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("a".to_string()) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any>)));
+    let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("a".to_string()) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }) as Box<dyn Any>)));
     let mut ys = Rc::new(RefCell::new(Some(vec![Box::new({ let __slice_value = ({
         let val = x.clone();
         let guard = val.borrow();
@@ -917,15 +917,15 @@ fn main() {
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = any_val.downcast_ref::<Vec<Box<dyn Any>>>() {
-                (Rc::new(RefCell::new(Some(typed_val.clone()))), true)
+                (Rc::new(RefCell::new(if typed_val.is_nil() { None } else { Some(typed_val.clone()) })), true)
             } else {
-                (Rc::new(RefCell::new(Some(Default::default()))), false)
+                (Rc::new(RefCell::new(None::<Vec<Box<dyn Any>>>)), false)
             }
         } else {
-            (Rc::new(RefCell::new(Some(Default::default()))), false)
+            (Rc::new(RefCell::new(None::<Vec<Box<dyn Any>>>)), false)
         }
     });
     let mut z = { let __slice_header = GoSliceHeader::go_slice_header(&z); Rc::new(RefCell::new(__slice_header)) };
-    let mut w: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = z.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any>)));
+    let mut w: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = z.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }) as Box<dyn Any>)));
     println!("{} {}", format!("{}", match w.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", ok));
 }

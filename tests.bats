@@ -4352,6 +4352,14 @@ run_xfail_test() {
     run_test "tests/nil_any_elements_goroutines"
 }
 
+@test "nil_any_slice_in_interface" {
+    run_test "tests/nil_any_slice_in_interface"
+}
+
+@test "nil_any_slice_in_interface_goroutines" {
+    run_test "tests/nil_any_slice_in_interface_goroutines"
+}
+
 @test "nil_basic" {
     run_test "tests/nil_basic"
 }
@@ -4442,6 +4450,14 @@ run_xfail_test() {
 
 @test "nil_slice_fields_goroutines" {
     run_test "tests/nil_slice_fields_goroutines"
+}
+
+@test "nil_slices_read_from_containers" {
+    run_test "tests/nil_slices_read_from_containers"
+}
+
+@test "nil_slices_read_from_containers_goroutines" {
+    run_test "tests/nil_slices_read_from_containers_goroutines"
 }
 
 @test "non_blocking_channels" {

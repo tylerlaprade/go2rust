@@ -1044,10 +1044,10 @@ fn main() {
     print_bytes({ let __named_slice = generic.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice });
     let mut nilValues: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     sort::strings(nilValues.clone());
-    println!("{} {}", format!("{}", { let __nil_result = (*nilValues.lock().unwrap()).is_none(); __nil_result }), format!("{}", ({ let __len = (*nilValues.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {}", format!("{}", { let __nil_result = (*nilValues.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", ({ let __len = (*nilValues.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut empty = Arc::new(GoCell::new(Some(Vec::<String>::new())));
     sort::strings(empty.clone());
-    println!("{} {}", format!("{}", { let __nil_result = (*empty.lock().unwrap()).is_none(); __nil_result }), format!("{}", ({ let __len = (*empty.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {}", format!("{}", { let __nil_result = (*empty.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", ({ let __len = (*empty.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }
 
 pub fn __slices__sort__names__string(x: Arc<GoCell<Option<names>>>) {

@@ -1,0 +1,8 @@
+true true 0
+true false 0
+true false 2
+true true 0
+false true 0
+true true 0
+[]any true 0 []any false 1 []int true 0 []int false 1 other
+false

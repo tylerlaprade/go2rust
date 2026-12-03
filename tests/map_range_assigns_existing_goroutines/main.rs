@@ -1577,11 +1577,11 @@ fn main() {
         { let new_val = __range_k.clone(); *k.lock().unwrap() = Some(new_val); };
         { let __slice_header = GoSliceHeader::go_slice_header(&__range_sl); *sl.lock().unwrap() = __slice_header; };
     }
-    println!("{} {} {}", format!("{}", { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*sl.lock().unwrap()).is_none(); __nil_result }), format!("{}", ({ let __len = (*sl.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {} {}", format!("{}", { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*sl.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", ({ let __len = (*sl.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut field: Arc<GoCell<Option<AnonymousStruct1>>> = Arc::new(GoCell::new(Some(Default::default())));
     { let __slice_header = GoSliceHeader::go_slice_header(&(Arc::new(GoCell::new(Some(vec![1i64]))))); *sl.lock().unwrap() = __slice_header; };
     { let __slice_header = GoSliceHeader::go_slice_header(&((*field.lock().unwrap().as_ref().unwrap()).xs)); *sl.lock().unwrap() = __slice_header; };
-    println!("{}", format!("{}", { let __nil_result = (*sl.lock().unwrap()).is_none(); __nil_result }));
+    println!("{}", format!("{}", { let __nil_result = (*sl.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
 
         // A defined slice type's values range into a []int and into a
         // variable of the type, a nil one too.

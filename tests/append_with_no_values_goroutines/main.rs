@@ -1433,5 +1433,5 @@ fn main() {
     println!("{} {}", format!("{}", { let __slice_field = (*h.lock().unwrap().as_ref().unwrap()).items.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*h.lock().unwrap().as_ref().unwrap()).items.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", format_slice(&w)));
 
     let mut none: Arc<GoCell<Option<Vec<i64>>>> = Arc::new(GoCell::new(None));
-    println!("{}", format!("{}", { let __nil_result = (*{ let __slice_header = GoSliceHeader::go_slice_header(&none); Arc::new(GoCell::new(__slice_header)) }.lock().unwrap()).is_none(); __nil_result }));
+    println!("{}", format!("{}", { let __nil_result = (*{ let __slice_header = GoSliceHeader::go_slice_header(&none); Arc::new(GoCell::new(__slice_header)) }.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
 }

@@ -1093,7 +1093,7 @@ pub fn describe(a: Rc<RefCell<Option<Box<dyn Any>>>>, b: Rc<RefCell<Option<i64>>
         std::mem::drop(_ts_guard);
         println!("{} {} {}", format!("{}", "Values".to_string()), format!("{}", { let __slice_holder = { let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); (*__slice_guard).is_none() }), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).is_some() {
-        let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).unwrap().clone())));
+        let v = Rc::new(RefCell::new({ let __case_slice = _ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).unwrap().clone(); if __case_slice.is_nil() { None } else { Some(__case_slice) } }));
         std::mem::drop(_ts_guard);
         let mut v = { let __slice_header = GoSliceHeader::go_slice_header(&v); Rc::new(RefCell::new(__slice_header)) };
         println!("{} {} {}", format!("{}", "[]any".to_string()), format!("{}", ({ let __len = (*v.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }));;

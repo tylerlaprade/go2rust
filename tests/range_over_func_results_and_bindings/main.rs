@@ -1377,7 +1377,7 @@ fn main() {
     let (mut b, mut m2) = (Arc::new(GoCell::new(Some(1i64))), Arc::new(GoCell::new(None::<BTreeMap<String, Arc<GoCell<Option<i64>>>>>)));
     let mut s1: Arc<GoCell<Option<Vec<i64>>>> = Arc::new(GoCell::new(None));
     let (mut c, mut s2) = (Arc::new(GoCell::new(Some(2i64))), { let __tuple_value = Arc::new(GoCell::new(s1.lock().unwrap().clone())); __tuple_value });
-    println!("{} {} {} {}", format!("{}", { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*m2.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*s2.lock().unwrap()).is_none(); __nil_result }));
+    println!("{} {} {} {}", format!("{}", { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*m2.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*s2.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
 }
 
 #[derive(Debug, Clone, Default)]

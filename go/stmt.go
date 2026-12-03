@@ -20867,6 +20867,16 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// its own (type_assertion_copy.go).
 							if caseType := typeInfo.GetType(caseClause.List[0]); caseType == nil {
 								out.WriteString(goValueCopyNeedsTypeInfo)
+							} else if _, isSlice := types.Unalias(caseType).(*types.Slice); isSlice && goSliceModeEnabled() {
+								// A nil slice is the variable's nil, the
+								// cell with no slice in it.
+								WriteWrapperOptionPrefix(out)
+								out.WriteString("{ let __case_slice = _ts_val.and_then(|__v| __v.downcast_ref::<")
+								out.WriteString(rustType)
+								out.WriteString(">()).unwrap()")
+								out.WriteString(goValueCopyCallForType(caseType))
+								out.WriteString("; if __case_slice.is_nil() { None } else { Some(__case_slice) } }")
+								WriteWrapperOptionSuffix(out)
 							} else {
 								WriteWrapperPrefix(out)
 								out.WriteString("_ts_val.and_then(|__v| __v.downcast_ref::<")

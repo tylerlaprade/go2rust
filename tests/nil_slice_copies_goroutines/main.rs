@@ -1217,9 +1217,9 @@ fn main() {
     let mut t = Arc::new(GoCell::new(s.lock().unwrap().clone()));
     let mut u: Arc<GoCell<Option<Vec<i64>>>> = Arc::new(GoCell::new(s.lock().unwrap().clone()));
     let mut w = Arc::new(GoCell::new(s.lock().unwrap().clone()));
-    println!("{} {} {} {}", format!("{}", { let __nil_result = (*t.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*u.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*w.lock().unwrap()).is_none(); __nil_result }), format!("{}", ({ let __len = (*t.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {} {} {}", format!("{}", { let __nil_result = (*t.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", { let __nil_result = (*u.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", { let __nil_result = (*w.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", ({ let __len = (*t.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = t.clone(); let __append_value = 1; let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *t.lock().unwrap() = __slice_header; };
-    println!("{} {} {}", format!("{}", { let __nil_result = (*s.lock().unwrap()).is_none(); __nil_result }), format!("{}", format_slice(&t)), format!("{}", ({ let __len = (*s.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {} {}", format!("{}", { let __nil_result = (*s.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", format_slice(&t)), format!("{}", ({ let __len = (*s.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut a = Arc::new(GoCell::new(Some(vec![1i64, 2i64, 3i64])));
     let mut b = Arc::new(GoCell::new(a.lock().unwrap().clone()));
     { let __idx = (0) as usize; let __rhs = 9; (*b.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
@@ -1228,7 +1228,7 @@ fn main() {
     let mut q = Arc::new(GoCell::new(Some(Q { items: Default::default() })));
     let mut items = (*q.lock().unwrap().as_ref().unwrap()).items.clone();
     let mut items = { let __slice_header = GoSliceHeader::go_slice_header(&items); Arc::new(GoCell::new(__slice_header)) };
-    println!("{}", format!("{}", { let __nil_result = (*items.lock().unwrap()).is_none(); __nil_result }));
+    println!("{}", format!("{}", { let __nil_result = (*items.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
     let s_closure_clone = s.clone(); let mut f = Arc::new(GoCell::new(Some(Arc::new(move || -> Arc<GoCell<Option<Vec<i64>>>> {
         let mut c = Arc::new(GoCell::new(s_closure_clone.lock().unwrap().clone()));
         return c.clone();
@@ -1238,7 +1238,7 @@ fn main() {
         (__f)(
 
         )
-    }.lock().unwrap()).is_none(); __nil_result }));
+    }.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
     let mut wg = WaitGroup::new();
     let mut none: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     let mut got = Arc::new(GoCell::new(Some(vec![false; (2) as usize])));
@@ -1255,7 +1255,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
             let mut mine = Arc::new(GoCell::new(none_thread.lock().unwrap().clone()));;
-            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __nil_result = (*mine.lock().unwrap()).is_none(); __nil_result }; (*got_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
+            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __nil_result = (*mine.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }; (*got_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
             while let Some(f) = __defer_stack.pop() {
                 f();
             }

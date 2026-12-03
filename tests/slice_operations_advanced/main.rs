@@ -866,5 +866,5 @@ fn main() {
         // Nil slice vs empty slice
     let mut s4: Rc<RefCell<Option<Vec<i64>>>> = Rc::new(RefCell::new(None));
     let mut s5 = Rc::new(RefCell::new(Some(Vec::<i64>::new())));
-    print!("s4==nil: {}, s5==nil: {}\n", { let __nil_result = (*s4.borrow()).is_none(); __nil_result }, { let __nil_result = (*s5.borrow()).is_none(); __nil_result });
+    print!("s4==nil: {}, s5==nil: {}\n", { let __nil_result = (*s4.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }, { let __nil_result = (*s5.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result });
 }

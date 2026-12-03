@@ -241,14 +241,14 @@ impl T {
 
 pub fn f(xs: Arc<GoCell<Option<Vec<i64>>>>) -> bool {
     let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
-    return { let __nil_result = (*xs.lock().unwrap()).is_none(); __nil_result };
+    return { let __nil_result = (*xs.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result };
 }
 
 pub fn g(prefix: Arc<GoCell<Option<String>>>, ms: Arc<GoCell<Option<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>>>>) -> (i64, bool) {
     let mut ms = Arc::new(GoCell::new((*ms.lock().unwrap()).clone()));
     return (
         ({ let __len = (*ms.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64,
-        { let __nil_result = (*ms.lock().unwrap()).is_none(); __nil_result }
+        { let __nil_result = (*ms.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }
     );
 }
 
@@ -295,7 +295,7 @@ fn main() {
     println!("{} {} {} {}", format!("{}", f(Arc::new(GoCell::new(None)))), format!("{}", f(Arc::new(GoCell::new(Some(vec![1]))))), format!("{}", sum(Arc::new(GoCell::new(None)))), format!("{}", sum(Arc::new(GoCell::new(Some(vec![1, 2]))))));
     let (mut __go_mv_1_0, mut __go_mv_1_1) = g(Arc::new(GoCell::new(Some("p".to_string()))), Arc::new(GoCell::new(None)));
     println!("{} {}", format!("{}", __go_mv_1_0), format!("{}", __go_mv_1_1));
-    println!("{} {} {} {}", format!("{}", format_slice(&grow(Arc::new(GoCell::new(None))))), format!("{}", ({ let __len = (*grow(Arc::new(GoCell::new(None))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __nil_result = (*pass(Arc::new(GoCell::new(None))).lock().unwrap()).is_none(); __nil_result }), format!("{}", format_slice(&pass(Arc::new(GoCell::new(Some(vec![3])))))));
+    println!("{} {} {} {}", format!("{}", format_slice(&grow(Arc::new(GoCell::new(None))))), format!("{}", ({ let __len = (*grow(Arc::new(GoCell::new(None))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __nil_result = (*pass(Arc::new(GoCell::new(None))).lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", format_slice(&pass(Arc::new(GoCell::new(Some(vec![3])))))));
     println!("{} {}", format!("{}", {
         let __recv = T {  };
         let __result = __recv.m(Arc::new(GoCell::new(Some(vec![]))));

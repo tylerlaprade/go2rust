@@ -1495,7 +1495,7 @@ fn main() {
     done.recv().unwrap_or_default();
 
     let mut kept = Arc::new(GoCell::new(Some((*items_1.lock().unwrap().as_ref().unwrap()).clone())));
-    println!("{} {} {}", format!("{}", reset_and_len(items_1.clone())), format!("{}", { let __nil_result = (*items_1.lock().unwrap()).is_none(); __nil_result }), format!("{}", format_slice(&kept)));
+    println!("{} {} {}", format!("{}", reset_and_len(items_1.clone())), format!("{}", { let __nil_result = (*items_1.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", format_slice(&kept)));
     println!("{} {}", format!("{}", bump_grid(Arc::new(GoCell::new(Some({ let __arg_holder = grid.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))))), format!("{}", format_slice(&grid.clone())));
     println!("{} {}", format!("{}", (*move_point(Arc::new(GoCell::new(Some({ let __arg_holder = origin.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*origin.lock().unwrap().as_ref().unwrap())));
     println!("{} {}", format!("{}", bump_count(Arc::new(GoCell::new(Some({ let __arg_holder = count_1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))))), format!("{}", { let __v = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __v }));

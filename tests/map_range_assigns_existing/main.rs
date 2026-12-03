@@ -1077,11 +1077,11 @@ fn main() {
         { let new_val = __range_k.clone(); *k.borrow_mut() = Some(new_val); };
         { let __slice_header = GoSliceHeader::go_slice_header(&__range_sl); *sl.borrow_mut() = __slice_header; };
     }
-    println!("{} {} {}", format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*sl.borrow()).is_none(); __nil_result }), format!("{}", ({ let __len = (*sl.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {} {}", format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __nil_result = (*sl.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", ({ let __len = (*sl.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut field: Rc<RefCell<Option<AnonymousStruct1>>> = Rc::new(RefCell::new(Some(Default::default())));
     { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some(vec![1i64]))))); *sl.borrow_mut() = __slice_header; };
     { let __slice_header = GoSliceHeader::go_slice_header(&((*field.borrow().as_ref().unwrap()).xs)); *sl.borrow_mut() = __slice_header; };
-    println!("{}", format!("{}", { let __nil_result = (*sl.borrow()).is_none(); __nil_result }));
+    println!("{}", format!("{}", { let __nil_result = (*sl.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
 
         // A defined slice type's values range into a []int and into a
         // variable of the type, a nil one too.

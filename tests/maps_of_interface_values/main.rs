@@ -1253,7 +1253,7 @@ pub fn describe(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<Strin
         let mut x = { let __slice_header = GoSliceHeader::go_slice_header(&x); Rc::new(RefCell::new(__slice_header)) };
         return Rc::new(RefCell::new(Some(format!("ints {}", format_slice(&x)))));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).is_some() {
-        let x = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).unwrap().clone())));
+        let x = Rc::new(RefCell::new({ let __case_slice = _ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).unwrap().clone(); if __case_slice.is_nil() { None } else { Some(__case_slice) } }));
         std::mem::drop(_ts_guard);
         let mut x = { let __slice_header = GoSliceHeader::go_slice_header(&x); Rc::new(RefCell::new(__slice_header)) };
         return Rc::new(RefCell::new(Some(format!("anys {}", ({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })))));;
@@ -1280,7 +1280,7 @@ pub fn describe(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<Strin
 
 fn main() {
     go_install_panic_exit();
-    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn Any>>>>>::from([("b".to_string(), Rc::new(RefCell::new(Some(Box::new(Rc::new(RefCell::new(Some(vec![1i64, 2i64]))).clone()) as Box<dyn Any>)))), ("a".to_string(), Rc::new(RefCell::new(Some(Box::new(true) as Box<dyn Any>)))), ("c".to_string(), Rc::new(RefCell::new(Some(Box::new(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("k".to_string(), Rc::new(RefCell::new(Some(1i64))))])))).clone()) as Box<dyn Any>)))), ("d".to_string(), Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }) as Box<dyn Any>)))), ("e".to_string(), Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new("x".to_string()) as Box<dyn Any>, Box::new(2i64) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any>)))), ("f".to_string(), Rc::new(RefCell::new(None)))]))));
+    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn Any>>>>>::from([("b".to_string(), Rc::new(RefCell::new(Some(Box::new(Rc::new(RefCell::new(Some(vec![1i64, 2i64]))).clone()) as Box<dyn Any>)))), ("a".to_string(), Rc::new(RefCell::new(Some(Box::new(true) as Box<dyn Any>)))), ("c".to_string(), Rc::new(RefCell::new(Some(Box::new(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("k".to_string(), Rc::new(RefCell::new(Some(1i64))))])))).clone()) as Box<dyn Any>)))), ("d".to_string(), Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }) as Box<dyn Any>)))), ("e".to_string(), Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new("x".to_string()) as Box<dyn Any>, Box::new(2i64) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }) as Box<dyn Any>)))), ("f".to_string(), Rc::new(RefCell::new(None)))]))));
     println!("{} {}", go_format_plus(false, || format!("{}", format_any_map(&m))), format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     { let __map_key = "g".to_string(); let __map_value = Rc::new(RefCell::new(Some(Box::new(2.5) as Box<dyn Any>))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __map_key = "h".to_string(); let __map_value = Rc::new(RefCell::new(Some(Box::new("text".to_string()) as Box<dyn Any>))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
@@ -1316,7 +1316,7 @@ let mut xs = { let __slice_header = GoSliceHeader::go_slice_header(&xs); Rc::new
     }
     print!("{}\n{} {}\n", go_format_plus(false, || format_any_map(&m)), ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }), match ({ let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"e".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" });
 
-    let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("two".to_string()) as Box<dyn Any>, Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new(3i64) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any>)));
+    let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("two".to_string()) as Box<dyn Any>, Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new(3i64) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }) as Box<dyn Any>)));
     let mut y = go_any_handle_copy(&x);
     println!("{} {}", go_format_plus(false, || format!("{}", match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })), go_format_plus(false, || format!("{}", match y.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })));
 
@@ -1330,7 +1330,7 @@ let mut xs = { let __slice_header = GoSliceHeader::go_slice_header(&xs); Rc::new
 
         // A copy of an interface holding a []any, and a []any held in a []any,
         // share the slice's elements.
-    let mut a: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("x".to_string()) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any>)));
+    let mut a: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __slice_holder = Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("x".to_string()) as Box<dyn Any>]))).clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }) as Box<dyn Any>)));
     let mut b = go_any_handle_copy(&a);
     let mut bs = Rc::new(RefCell::new(Some(({
         let val = b.clone();
@@ -1344,7 +1344,7 @@ let mut xs = { let __slice_header = GoSliceHeader::go_slice_header(&xs); Rc::new
     let mut bs = { let __slice_header = GoSliceHeader::go_slice_header(&bs); Rc::new(RefCell::new(__slice_header)) };
     { let __idx = (0) as usize; let __rhs = Box::new(2i64) as Box<dyn Any>; (*bs.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     let mut inner = Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>])));
-    let mut outer = Rc::new(RefCell::new(Some(vec![Box::new({ let __slice_holder = inner.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_default() }) as Box<dyn Any>])));
+    let mut outer = Rc::new(RefCell::new(Some(vec![Box::new({ let __slice_holder = inner.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().cloned().unwrap_or_else(Vec::nil) }) as Box<dyn Any>])));
     { let __idx = (0) as usize; let __rhs = Box::new(3i64) as Box<dyn Any>; (*inner.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {} {}", go_format_plus(false, || format!("{}", match a.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })), go_format_plus(false, || format!("{}", match b.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })), go_format_plus(false, || format!("{}", format_any_slice(&outer))));
 
