@@ -4236,6 +4236,7 @@ func transpileFmtErrorf(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 {
 		// First arg is the format string
 		literalFormat := false
+		literalFormatText := ""
 		if literal, ok := expandedFormat(call, 0); ok {
 			// Convert Go format verbs to Rust
 			format, skips, chars, typeNames, unicodes, pointers, hexes, strs := convertFormatStringWithSkips(literal)
@@ -4248,7 +4249,7 @@ func transpileFmtErrorf(out *strings.Builder, call *ast.CallExpr) {
 			pointerIndices = pointers
 			hexFormats = hexes
 			stringIndices = strs
-			out.WriteString(format)
+			literalFormatText = format
 			literalFormat = true
 		} else {
 			out.WriteString("\"{}\", ")
@@ -4257,6 +4258,7 @@ func transpileFmtErrorf(out *strings.Builder, call *ast.CallExpr) {
 
 		// Rest of the arguments
 		if literalFormat {
+			var args []string
 			for i := 1; i < len(call.Args); i++ {
 				shouldSkip := false
 				for _, skipIdx := range skipIndices {
@@ -4268,18 +4270,33 @@ func transpileFmtErrorf(out *strings.Builder, call *ast.CallExpr) {
 				if shouldSkip {
 					continue
 				}
-				out.WriteString(", ")
+				var arg strings.Builder
 				var nilWrapped strings.Builder
 				if wrapArgs[i-1] && writeGoErrorOptionValue(&nilWrapped, call.Args[i]) {
 					// %w of a nil error prints as Go prints it.
-					out.WriteString("match ")
-					out.WriteString(nilWrapped.String())
-					out.WriteString(" { Some(__wrapped) => format!(\"{}\", __wrapped), None => \"%!w(<nil>)\".to_string() }")
-					continue
+					arg.WriteString("match ")
+					arg.WriteString(nilWrapped.String())
+					arg.WriteString(" { Some(__wrapped) => format!(\"{}\", __wrapped), None => \"%!w(<nil>)\".to_string() }")
+				} else {
+					withPrintArgPlusVVerb(plusVArgs[i-1], argVerbs[i-1], func() {
+						transpileFormatArg(&arg, call.Args[i], i-1, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
+					})
 				}
-				withPrintArgPlusVVerb(plusVArgs[i-1], argVerbs[i-1], func() {
-					transpileFormatArg(out, call.Args[i], i-1, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
-				})
+				args = append(args, arg.String())
+			}
+			if NeedsConcurrentWrapper() {
+				// Each argument in a format! of its own, as Sprintf's
+				// are: two that lock one value, as m.cols and o.cols do
+				// when m and o are one struct, would wait on each other
+				// in a single macro (formatArgsEachInOwnFormat).
+				if outer, each, ok := formatArgsEachInOwnFormat(literalFormatText, args); ok {
+					literalFormatText, args = outer, each
+				}
+			}
+			out.WriteString(literalFormatText)
+			for _, arg := range args {
+				out.WriteString(", ")
+				out.WriteString(arg)
 			}
 		}
 	}

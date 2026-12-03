@@ -1665,10 +1665,10 @@ fn main() {
     }
         { let __range_holder = data.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, val) in __range_values.iter().copied().enumerate() {
         if { let __tmp_x = val; let __tmp_y = 0; __tmp_x < __tmp_y } {
-        return Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("negative value at index {}: {}", i, val))))));
+        return Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("negative value at index {}: {}", format!("{}", i), format!("{}", val)))))));
     }
         if { let __tmp_x = val; let __tmp_y = 100; __tmp_x > __tmp_y } {
-        return Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("value too large at index {}: {}", i, val))))));
+        return Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("value too large at index {}: {}", format!("{}", i), format!("{}", val)))))));
     }
     } }
         return Arc::new(GoCell::new(None));

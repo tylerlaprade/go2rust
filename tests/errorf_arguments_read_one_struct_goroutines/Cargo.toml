@@ -1,0 +1,11 @@
+[package]
+name = "errorf_arguments_read_one_struct_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "errorf_arguments_read_one_struct_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

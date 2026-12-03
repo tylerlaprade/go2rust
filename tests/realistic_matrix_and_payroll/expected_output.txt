@@ -1,0 +1,12 @@
+ 20.00  14.00
+ 56.00  41.00
+err: shape mismatch: 2x3 * 2x3
+eng  cat   150
+eng  ann   120
+eng  eve   110
+ops  dan    95
+ops  bob    90
+eng avg 126.7
+ops avg 92.5
+3 true cat
+{cat eng 165} {bob ops 99}

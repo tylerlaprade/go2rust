@@ -2379,7 +2379,7 @@ impl BinOp {
             if { let __tmp_x = r; let __tmp_y = 0.0; __tmp_x == __tmp_y } {
         return (
             0.0,
-            Arc::new(GoCell::new(Some(go_error_wrap(format!("eval {}/{}: {}", l, r, match { let __err_handle = { let __err_source = ErrDivZero.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = { let __err_source = ErrDivZero.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))))
+            Arc::new(GoCell::new(Some(go_error_wrap(format!("eval {}/{}: {}", format!("{}", l), format!("{}", r), format!("{}", match { let __err_handle = { let __err_source = ErrDivZero.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() })), vec![{ let __err_handle = { let __err_source = ErrDivZero.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))))
         );
     }
             return (

@@ -2376,6 +2376,14 @@ run_xfail_test() {
     run_test "tests/error_values_compared_by_value_goroutines"
 }
 
+@test "errorf_arguments_read_one_struct" {
+    run_test "tests/errorf_arguments_read_one_struct"
+}
+
+@test "errorf_arguments_read_one_struct_goroutines" {
+    run_test "tests/errorf_arguments_read_one_struct_goroutines"
+}
+
 @test "errors_custom" {
     run_test "tests/errors_custom"
 }
@@ -5718,6 +5726,10 @@ run_xfail_test() {
 
 @test "realistic_lru_errors_and_states" {
     run_test "tests/realistic_lru_errors_and_states"
+}
+
+@test "realistic_matrix_and_payroll" {
+    run_test "tests/realistic_matrix_and_payroll"
 }
 
 @test "realistic_options_and_decorators" {
