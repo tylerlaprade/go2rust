@@ -52,12 +52,20 @@ func collectNilPointerReceiverMethodHelpers(file *ast.File, typeInfo *TypeInfo, 
 		for _, method := range methodList {
 			fn := methodFuncForDecl(method, typeInfo)
 			key := methodOverrideKey(fn)
-			if key != "" && methodIsWrittenForNilReceiver(method, typeInfo) {
-				helpers[key] = nilPointerReceiverMethodHelperName(fn)
-				nilAwareMethodHelpers[key] = true
-				if fn.Pkg() != nil {
-					nilAwareMethodHelperHomes[key] = nilAwareMethodHelperHome{pkgPath: fn.Pkg().Path(), helperName: helpers[key]}
-				}
+			if key == "" {
+				continue
+			}
+			if !methodIsWrittenForNilReceiver(method, typeInfo) {
+				// A method of the same name translated before, from another
+				// program in this process, says nothing about this one.
+				delete(nilAwareMethodHelpers, key)
+				delete(nilAwareMethodHelperHomes, key)
+				continue
+			}
+			helpers[key] = nilPointerReceiverMethodHelperName(fn)
+			nilAwareMethodHelpers[key] = true
+			if fn.Pkg() != nil {
+				nilAwareMethodHelperHomes[key] = nilAwareMethodHelperHome{pkgPath: fn.Pkg().Path(), helperName: helpers[key]}
 			}
 		}
 	}
@@ -102,12 +110,19 @@ func otherFileNilAwareMethodHelpers(typeInfo *TypeInfo) map[string]string {
 		return helpers
 	}
 	for decl, moduleName := range ctx.Package.MethodDeclModuleNames {
-		if moduleName == "" || moduleName == ctx.CurrentModuleName || !methodIsWrittenForNilReceiver(decl, typeInfo) {
+		if moduleName == "" || moduleName == ctx.CurrentModuleName {
 			continue
 		}
 		fn := methodFuncForDecl(decl, typeInfo)
 		key := methodOverrideKey(fn)
 		if key == "" {
+			continue
+		}
+		if !methodIsWrittenForNilReceiver(decl, typeInfo) {
+			// As in collectNilPointerReceiverMethodHelpers: nothing about a
+			// method of this name from an earlier program carries over.
+			delete(nilAwareMethodHelpers, key)
+			delete(nilAwareMethodHelperHomes, key)
 			continue
 		}
 		if helpers == nil {
