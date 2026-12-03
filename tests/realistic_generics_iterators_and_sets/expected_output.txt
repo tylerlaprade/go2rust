@@ -1,0 +1,16 @@
+3 true false [a b c]
+0 1 1 2 3 5 8 13 21 34 
+[{x 1} {y 2}] {First:y Second:2}
+rust
+[a b c] 3
+0
+true false true
+g
+add=13 mul=42 
+3628800
+init once
+100
+empty
+2024-02-29 13:04:05 Thu 2024-03-02T01:04:05Z Thursday 60
+[{a true} {b false}] {Name:b Ok:false}
+2 true 3

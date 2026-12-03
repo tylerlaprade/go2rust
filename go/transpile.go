@@ -1402,6 +1402,10 @@ func markMapKeyStructTypeOnce(result map[string]bool, typ types.Type, typeInfo *
 	if typ == nil {
 		return
 	}
+	// A defined array key, map[Grid]string, is its newtype, which needs
+	// the equality and order a key does, as a defined array field of a key
+	// does (#344).
+	markMapKeyDefinedArrayTypes(result, typ, typeInfo)
 	// An array key, map[[2]K]string, orders by its elements, so a struct
 	// element needs the Ord a key does (#363).
 	typ = keyFieldElementType(typ)

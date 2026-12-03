@@ -14574,8 +14574,10 @@ func writeMapKeyForExpectedType(out *strings.Builder, key ast.Expr, keyType type
 	if writeStringValueForExpectedBasicType(out, key, keyType) {
 		return true
 	}
-	// An array literal key, m[[2]int{1, 2}], is the array, not a handle.
-	if writeBareFixedArrayCompositeLiteral(out, key, keyType) {
+	// A defined array's literal key, m[Grid{{1, 2}, {3, 4}}], is its
+	// newtype, and an array literal key, m[[2]int{1, 2}], is the array,
+	// not a handle.
+	if writeDefinedArrayCompositeLiteral(out, key, keyType) || writeBareFixedArrayCompositeLiteral(out, key, keyType) {
 		return true
 	}
 	if writeLenCapCallArgumentForExpectedType(out, key, keyType) {

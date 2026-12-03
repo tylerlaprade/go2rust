@@ -2004,6 +2004,14 @@ run_xfail_test() {
     run_test "tests/defined_array_key_fields_goroutines"
 }
 
+@test "defined_array_map_keys" {
+    run_test "tests/defined_array_map_keys"
+}
+
+@test "defined_array_map_keys_goroutines" {
+    run_test "tests/defined_array_map_keys_goroutines"
+}
+
 @test "defined_array_of_defined_arrays" {
     run_test "tests/defined_array_of_defined_arrays"
 }
@@ -5630,6 +5638,10 @@ run_xfail_test() {
 
 @test "realistic_generics_errors_and_shapes" {
     run_test "tests/realistic_generics_errors_and_shapes"
+}
+
+@test "realistic_generics_iterators_and_sets" {
+    run_test "tests/realistic_generics_iterators_and_sets"
 }
 
 @test "realistic_shapes_store_and_words" {
