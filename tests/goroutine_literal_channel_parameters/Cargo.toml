@@ -1,0 +1,11 @@
+[package]
+name = "goroutine_literal_channel_parameters"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "goroutine_literal_channel_parameters"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

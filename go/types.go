@@ -2355,6 +2355,12 @@ func goTypesParamTypeToRust(t types.Type) string {
 	if _, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
 		return goTypesTypeToRust(t)
 	}
+	if _, ok := types.Unalias(t).(*types.Chan); ok {
+		// A channel parameter is the bare channel, as a function or method
+		// declared with it takes it, so a func value, an interface method's
+		// forwarder and the declaration agree.
+		return goTypesTypeToRust(t)
+	}
 	return goTypesTypeToRustWrapped(t)
 }
 

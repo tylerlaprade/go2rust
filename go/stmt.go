@@ -20349,6 +20349,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString("; let __go_arg_value = __go_arg_cell")
 					WriteBorrowMethod(out, true)
 					out.WriteString(".take().unwrap(); __go_arg_value }")
+				} else if goFuncLitArgIsChannel(arg) {
+					// A channel parameter is the bare channel, as a call
+					// by name passes it.
+					TranspileExpression(out, arg)
+					out.WriteString(".clone()")
 				} else if !writeSliceArgumentHeaderCopy(out, arg) {
 					writeFunctionSignatureCallArgument(out, arg, funcLiteralParamType(funcLit, i))
 				}
@@ -21278,6 +21283,22 @@ func writeChannelAssignmentTarget(out *strings.Builder, lhs ast.Expr) {
 		return
 	}
 	TranspileExpressionContext(out, lhs, LValue)
+}
+
+// goFuncLitArgIsChannel reports whether arg, an argument of go func(...){}(...),
+// is a channel other than a range variable, whose copy
+// writeFunctionSignatureCallArgument takes.
+func goFuncLitArgIsChannel(arg ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsChannel(arg) {
+		return false
+	}
+	if ident, ok := arg.(*ast.Ident); ok {
+		if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && !identShadowsRangeVar(ident) {
+			return false
+		}
+	}
+	return true
 }
 
 func writeChannelAssignmentValue(out *strings.Builder, rhs ast.Expr) {

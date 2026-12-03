@@ -28219,6 +28219,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			}
 
 			if expectedArgType != nil {
+				if writeBareChannelCallArgument(out, arg, expectedArgType) {
+					continue
+				}
 				if writeAlreadyWrappedStdlibInterfaceCallArgument(out, arg, expectedArgType) {
 					continue
 				}
@@ -29333,6 +29336,9 @@ func writeFunctionSignatureCallArgument(out *strings.Builder, arg ast.Expr, expe
 	if writeGoErrorCallArgument(out, arg, expected) {
 		return
 	}
+	if writeBareChannelCallArgument(out, arg, expected) {
+		return
+	}
 	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(expected); ok {
 		if writeLocalInterfaceReferenceCallArgument(out, arg, expected) {
 			return
@@ -29380,6 +29386,15 @@ func writeFunctionSignatureCallArgument(out *strings.Builder, arg ast.Expr, expe
 			return
 		}
 	}
+	if _, ok := types.Unalias(expected).(*types.Chan); ok {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsChannel(arg) {
+			// A channel parameter takes the bare channel
+			// (goTypesParamTypeToRust), as a call by name passes it.
+			TranspileExpression(out, arg)
+			out.WriteString(".clone()")
+			return
+		}
+	}
 	// A map, slice or array literal is its own cell, as in the argument
 	// loop of a call by name; a struct literal is wrapped below.
 	if lit, ok := arg.(*ast.CompositeLit); ok {
@@ -29408,6 +29423,32 @@ func writeFunctionSignatureCallArgument(out *strings.Builder, arg ast.Expr, expe
 	}
 	writeCallArgumentValueScoped(out, value.String())
 	WriteWrapperSuffix(out)
+}
+
+// writeBareChannelCallArgument writes nil, make(chan T) or a call's channel
+// result passed to a parameter of an unnamed channel type, which takes the
+// bare channel: a function declared with it does (goTypesParamTypeToRust).
+// A channel variable is passed by the callers as a clone of itself.
+func writeBareChannelCallArgument(out *strings.Builder, arg ast.Expr, expected types.Type) bool {
+	if _, ok := types.Unalias(expected).(*types.Chan); !ok {
+		return false
+	}
+	switch a := unwrapParens(arg).(type) {
+	case *ast.Ident:
+		if a.Name != "nil" {
+			return false
+		}
+		writeChannelNilDefault(out, goTypesTypeToRust(expected))
+		return true
+	case *ast.CallExpr:
+		typeInfo := GetTypeInfo()
+		if typeInfo == nil || !typeInfo.IsChannel(a) {
+			return false
+		}
+		TranspileExpression(out, a)
+		return true
+	}
+	return false
 }
 
 // writeCallArgumentValueScoped writes an argument's value so that a cell it
