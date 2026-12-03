@@ -889,6 +889,18 @@ func NeedFormatPlusFlag() {
 	})
 }
 
+// NeedFormatHiddenFlag marks that the program sets or reads go_format_hidden,
+// the flag a struct's Display sets while it prints a field fmt can't call
+// methods through (#388). Like the %+v flag it is one for every crate.
+func NeedFormatHiddenFlag() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsFormatHiddenFlag = true
+	}
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsFormatHiddenFlag = true
+	})
+}
+
 // NeedFormatAnyNested marks that a value held inside another one is printed,
 // which goes through format_any_nested.
 func NeedFormatAnyNested() {

@@ -1573,7 +1573,15 @@ impl Default for Token {
 
 impl std::fmt::Display for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        if !go_format_hidden_active() {
+            return {
+                write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+            };
+        }
+        let __go_fmt_0 = format!("{}", (*self.kind.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", (*self.text.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_2 = format!("{}", (*self.pos.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
     }
 }
 
@@ -2018,7 +2026,7 @@ impl Default for Parser {
 
 impl std::fmt::Display for Parser {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_fmt_0 = format!("{}", format_slice(&self.toks));
+        let __go_fmt_0 = go_format_hidden(|| format!("{}", format_slice(&self.toks)));
         let __go_fmt_1 = format!("{}", (*self.i.lock().unwrap().as_ref().unwrap()));
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }

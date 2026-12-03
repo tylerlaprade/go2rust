@@ -790,6 +790,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatHiddenRestore(bool);
+
+impl Drop for GoFormatHiddenRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_HIDDEN.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print as fmt prints a value it reached through an unexported
+/// field: with no String or Error method called on anything it holds.
+#[allow(dead_code)]
+fn go_format_hidden<R>(__print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatHiddenRestore(GO_FORMAT_HIDDEN.with(|__flag| __flag.replace(true)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_hidden_active() -> bool {
+    GO_FORMAT_HIDDEN.with(|__flag| __flag.get())
+}
+
 fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
@@ -1678,7 +1704,7 @@ impl Default for Board {
 
 impl std::fmt::Display for Board {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_fmt_0 = format!("{}", (*self.cells.borrow().as_ref().unwrap()));
+        let __go_fmt_0 = go_format_hidden(|| format!("{}", (*self.cells.borrow().as_ref().unwrap())));
         let __go_fmt_1 = format!("{}", { let __hidden_handle = (*self.tags.borrow().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.borrow(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden_value = __hidden_item.clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) });
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }

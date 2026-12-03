@@ -61,32 +61,54 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 	TrackImport("Formatter")
 	rustStructName := RustTypeNameForUse(structName)
 
-	// If this type implements the error interface, Display should delegate to error()
-	if IsErrorImplType(structName) {
+	callsError := IsErrorImplType(structName)
+	callsString := !callsError && !namedTypeStringIsPointerOnly(structName) && namedTypeHasGoStringMethod(structName)
+	if (callsError || callsString) && typeDisplayKnowsHidden(structName) {
+		// Reached through an unexported field, the struct prints its fields,
+		// as fmt calls no method there (#388); anywhere else it prints
+		// through its method, as below.
+		NeedFormatHiddenFlag()
 		writeRustTraitImplHeader(out, generics, "std::fmt::Display", rustStructName)
 		out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
-		out.WriteString("        write!(f, \"{}\", (*self.error()")
-		WriteBorrowMethod(out, false)
-		out.WriteString(".as_ref().unwrap()))\n")
-		out.WriteString("    }\n")
-		out.WriteString("}\n")
-		return
-	}
+		out.WriteString("        if !go_format_hidden_active() {\n")
+		out.WriteString("            return {\n")
+		if callsError {
+			out.WriteString("                write!(f, \"{}\", (*self.error()")
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap()))\n")
+		} else {
+			writeStringerDisplayBody(out, structName, "                ")
+		}
+		out.WriteString("            };\n")
+		out.WriteString("        }\n")
+	} else {
+		// If this type implements the error interface, Display should delegate to error()
+		if callsError {
+			writeRustTraitImplHeader(out, generics, "std::fmt::Display", rustStructName)
+			out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
+			out.WriteString("        write!(f, \"{}\", (*self.error()")
+			WriteBorrowMethod(out, false)
+			out.WriteString(".as_ref().unwrap()))\n")
+			out.WriteString("    }\n")
+			out.WriteString("}\n")
+			return
+		}
 
-	if namedTypeStringIsPointerOnly(structName) {
-		// Only *T prints through String: T prints its fields (#467).
-		writeGoPointerTextMethod(out, generics, rustStructName, structName)
-	} else if namedTypeHasGoStringMethod(structName) {
+		if namedTypeStringIsPointerOnly(structName) {
+			// Only *T prints through String: T prints its fields (#467).
+			writeGoPointerTextMethod(out, generics, rustStructName, structName)
+		} else if namedTypeHasGoStringMethod(structName) {
+			writeRustTraitImplHeader(out, generics, "std::fmt::Display", rustStructName)
+			out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
+			writeStringerDisplayBody(out, structName, "        ")
+			out.WriteString("    }\n")
+			out.WriteString("}\n")
+			return
+		}
+
 		writeRustTraitImplHeader(out, generics, "std::fmt::Display", rustStructName)
 		out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
-		writeStringerDisplayBody(out, structName, "        ")
-		out.WriteString("    }\n")
-		out.WriteString("}\n")
-		return
 	}
-
-	writeRustTraitImplHeader(out, generics, "std::fmt::Display", rustStructName)
-	out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
 
 	// Collect all fields (including embedded)
 	type fieldEntry struct {
@@ -144,6 +166,10 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		methodsHidden bool
 		hiddenShape   int
 		hiddenKind    int
+		// printsHidden is set for any other unexported field that holds a
+		// value of a type whose Display calls a method: it prints with
+		// go_format_hidden's flag set (#388).
+		printsHidden bool
 	}
 	var fields []fieldEntry
 	for fieldIndex, field := range structType.Fields.List {
@@ -202,6 +228,10 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				_, goPtrSliceField := sliceElemPtrSliceFieldInfoForStructField(nil, structType, structName, name.Name)
 				_, goPtrArrayField := goPtrArrayFieldInfoForStructField(nil, structType, structName, name.Name)
 				hiddenShape, hiddenKind, methodsHidden := structDisplayFieldHidesMethods(name, field.Type)
+				printsHidden := false
+				if typeInfo := GetTypeInfo(); !methodsHidden && typeInfo != nil {
+					printsHidden = structFieldPrintsHidden(name.IsExported(), typeInfo.GetType(field.Type))
+				}
 				// fmt calls no method on an unexported field: it can't
 				// reach the value, so a pointer there prints its address.
 				pointerText := ""
@@ -228,6 +258,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 					methodsHidden:             methodsHidden,
 					hiddenShape:               hiddenShape,
 					hiddenKind:                hiddenKind,
+					printsHidden:              printsHidden,
 					name:                      rustStructFieldName(name, fieldIndex, nameIndex),
 					goName:                    name.Name,
 					isEmbedded:                false,
@@ -266,7 +297,12 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			_, goPtrField := sliceElemPtrFieldInfoForStructField(nil, structType, structName, typeName)
 			_, goPtrSliceField := sliceElemPtrSliceFieldInfoForStructField(nil, structType, structName, typeName)
 			_, goPtrArrayField := goPtrArrayFieldInfoForStructField(nil, structType, structName, typeName)
+			embeddedPrintsHidden := false
+			if typeInfo := GetTypeInfo(); typeInfo != nil {
+				embeddedPrintsHidden = structFieldPrintsHidden(ast.IsExported(typeName), typeInfo.GetType(field.Type))
+			}
 			fields = append(fields, fieldEntry{
+				printsHidden:              embeddedPrintsHidden,
 				name:                      ToSnakeCase(typeName),
 				goName:                    typeName,
 				isEmbedded:                true,
@@ -455,9 +491,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 	if plusV {
 		out.WriteString("        let __go_plus = f.alternate();\n")
 	}
-	for i, f := range fields {
-		out.WriteString("        let __go_fmt_")
-		out.WriteString(fmt.Sprintf("%d", i))
+	writeFieldFormat := func(f fieldEntry) {
 		if f.floatKind != 0 && plainField(f) {
 			NeedGoFloatString()
 			out.WriteString(" = go_float_string((")
@@ -467,7 +501,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			} else {
 				out.WriteString(") as f64, false);\n")
 			}
-			continue
+			return
 		}
 		if plusV && plainField(f) {
 			out.WriteString(" = if __go_plus { format!(\"{:#}\", ")
@@ -475,7 +509,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString(") } else { format!(\"{}\", ")
 			writeDisplayFieldValue(f)
 			out.WriteString(") };\n")
-			continue
+			return
 		}
 		if plusV {
 			// A struct held in the field, in an interface or in a map or a
@@ -490,10 +524,30 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString(" = go_format_plus(__go_plus, || format!(\"{}\", ")
 			writeDisplayFieldValue(f)
 			out.WriteString("));\n")
-			continue
+			return
 		}
 		out.WriteString(" = format!(\"{}\", ")
 		writeDisplayFieldValue(f)
+		out.WriteString(");\n")
+	}
+	for i, f := range fields {
+		out.WriteString("        let __go_fmt_")
+		out.WriteString(fmt.Sprintf("%d", i))
+		if !f.printsHidden {
+			writeFieldFormat(f)
+			continue
+		}
+		// The field's text is written aside, then printed with the flag
+		// set; writeDisplayFieldValue writes to out.
+		target := out
+		var fieldText strings.Builder
+		out = &fieldText
+		writeFieldFormat(f)
+		out = target
+		NeedFormatHiddenFlag()
+		text := strings.TrimSuffix(strings.TrimPrefix(fieldText.String(), " = "), ";\n")
+		out.WriteString(" = go_format_hidden(|| ")
+		out.WriteString(text)
 		out.WriteString(");\n")
 	}
 
@@ -7486,6 +7540,7 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(rustTypeName)
 				out.WriteString(" {\n")
 				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
+				writeHiddenScalarDisplayPrefix(out, typeSpec)
 				writeStringerDisplayBody(out, typeSpec.Name.Name, "        ")
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
@@ -7497,6 +7552,7 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString(rustTypeName)
 				out.WriteString(" {\n")
 				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
+				writeHiddenScalarDisplayPrefix(out, typeSpec)
 				out.WriteString("        write!(f, \"{}\", (*self.error()")
 				WriteBorrowMethod(out, false)
 				out.WriteString(".as_ref().unwrap()))\n")
@@ -8036,6 +8092,54 @@ func pointerElementHasGeneratedStructDisplay(elem types.Type) bool {
 	}
 	_, ok = types.Unalias(named.Underlying()).(*types.Struct)
 	return ok
+}
+
+// writeHiddenScalarDisplayPrefix writes, at the head of the Display of a
+// type defined as a number, a string or a bool that calls its String or
+// Error method, the print of its plain value while go_format_hidden's flag
+// is set: fmt calls no method on a value it reached through an unexported
+// field, at any depth (#388).
+func writeHiddenScalarDisplayPrefix(out *strings.Builder, typeSpec *ast.TypeSpec) {
+	if typeSpec == nil || typeSpec.Name == nil || !typeDisplayKnowsHidden(typeSpec.Name.Name) {
+		return
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return
+	}
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return
+	}
+	basic, ok := types.Unalias(obj.Type().Underlying()).(*types.Basic)
+	if !ok || basic.Info()&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) == 0 {
+		return
+	}
+	if _, named := typeDefinitionUnderlyingNamedType(typeSpec); named {
+		// type B A holds an A, which prints itself.
+		return
+	}
+	NeedFormatHiddenFlag()
+	var value strings.Builder
+	value.WriteString("self.0")
+	WriteBorrowMethod(&value, false)
+	value.WriteString(".as_ref().unwrap()")
+	out.WriteString("        if go_format_hidden_active() {\n")
+	out.WriteString("            return write!(f, \"{}\", ")
+	if basic.Info()&types.IsFloat != 0 {
+		NeedGoFloatString()
+		out.WriteString("go_float_string(*" + value.String() + " as f64, ")
+		if basic.Kind() == types.Float32 {
+			out.WriteString("true))")
+		} else {
+			out.WriteString("false))")
+		}
+	} else {
+		out.WriteString(value.String())
+		out.WriteString(")")
+	}
+	out.WriteString(";\n")
+	out.WriteString("        }\n")
 }
 
 func typeDefinitionMapUnderlyingDisplayable(typeSpec *ast.TypeSpec) bool {

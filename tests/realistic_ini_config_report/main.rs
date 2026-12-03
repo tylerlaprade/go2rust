@@ -1084,6 +1084,9 @@ impl Default for Kind {
 
 impl Display for Kind {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        if go_format_hidden_active() {
+            return write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap());
+        }
         write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
     }
 }
@@ -1507,7 +1510,17 @@ impl Default for Value {
 
 impl std::fmt::Display for Value {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+        if !go_format_hidden_active() {
+            return {
+                write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
+            };
+        }
+        let __go_fmt_0 = format!("{}", (*self.kind.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", (*self.s.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_2 = format!("{}", (*self.i.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_3 = format!("{}", (*self.b.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_4 = format!("{}", format_slice(&self.l));
+        write!(f, "{{{} {} {} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4)
     }
 }
 
@@ -1545,7 +1558,7 @@ impl Config {
 impl std::fmt::Display for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", format_slice(&self.order));
-        let __go_fmt_1 = format!("{}", format_map_nil(&self.sections, "map[]"));
+        let __go_fmt_1 = go_format_hidden(|| format!("{}", format_map_nil(&self.sections, "map[]")));
         let __go_fmt_2 = format!("{}", format_slice(&self.warnings));
         write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
     }

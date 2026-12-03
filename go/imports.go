@@ -160,7 +160,14 @@ type HelperTracker struct {
 	// formatPlusFlagShared says the shared stub crate defines that flag
 	// for this crate, whose format_any still reads it.
 	formatPlusFlagShared bool
-	needsAnyEq           bool
+	// needsFormatHiddenFlag asks for go_format_hidden, the flag a struct's
+	// Display sets while it prints a field fmt can't call methods through
+	// (#388). Like the %+v flag it is one for every crate.
+	needsFormatHiddenFlag bool
+	// formatHiddenFlagShared says the shared stub crate defines that flag
+	// for this crate.
+	formatHiddenFlagShared bool
+	needsAnyEq             bool
 	// needsGoAnyKey asks for GoAnyKey, the key of a map[any]V (#440).
 	needsGoAnyKey              bool
 	needsAnyClone              bool
@@ -304,6 +311,10 @@ func (ht *HelperTracker) withoutSharedStdlibHelpers() *HelperTracker {
 		helperCopy.needsFormatPlusFlag = false
 		helperCopy.formatPlusFlagShared = true
 	}
+	if helperCopy.needsFormatHiddenFlag {
+		helperCopy.needsFormatHiddenFlag = false
+		helperCopy.formatHiddenFlagShared = true
+	}
 	helperCopy.needsEmbeddedOwnerRegistry = false
 	// One store of receiver hints serves every crate: a call in one crate
 	// hands the handle to a method of another.
@@ -363,6 +374,9 @@ func (ht *HelperTracker) sharedStdlibHelpersOnly() *HelperTracker {
 	}
 	if ht.needsFormatPlusFlag {
 		helperCopy.needsFormatPlusFlag = true
+	}
+	if ht.needsFormatHiddenFlag {
+		helperCopy.needsFormatHiddenFlag = true
 	}
 	if ht.needsEmbeddedOwnerRegistry {
 		helperCopy.needsEmbeddedOwnerRegistry = true
@@ -569,6 +583,9 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if ht.needsFormatPlusFlag {
 		generateFormatPlusFlag(&result)
 	}
+	if ht.needsFormatHiddenFlag {
+		generateFormatHiddenFlag(&result)
+	}
 
 	if ht.needsEmbeddedOwnerRegistry {
 		generateEmbeddedOwnerRegistry(&result)
@@ -747,6 +764,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoAnyTypeMetadata ||
 		ht.needsGoAnyRuntimeOps ||
 		ht.needsFormatPlusFlag ||
+		ht.needsFormatHiddenFlag ||
 		ht.needsAnyPointerFormatter ||
 		ht.needsEmbeddedOwnerRegistry ||
 		ht.needsGoByteSequence ||
@@ -952,6 +970,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsFormatPlusFlag || ht.formatPlusFlagShared {
 		add("go_format_plus", "go_format_plus_active")
+	}
+	if ht.needsFormatHiddenFlag || ht.formatHiddenFlagShared {
+		add("go_format_hidden", "go_format_hidden_active")
 	}
 	if ht.needsGoAnyRuntimeOps {
 		add("go_register_any_runtime_type", "go_format_registered_any", "go_clone_registered_any", "go_registered_any_type_name", "go_registered_any_is_error", "go_registered_any_error", "go_registered_any_eq")
@@ -1558,6 +1579,45 @@ impl Drop for GoFormatPlusRestore {
 #[allow(dead_code)]
 %[1]sfn go_format_plus_active() -> bool {
     GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+`, visibility)
+}
+
+// generateFormatHiddenFlag writes go_format_hidden, which runs a print with
+// the flag set that says fmt reached the value through an unexported field
+// and calls no String or Error method on it or on anything inside it
+// (#388), and go_format_hidden_active, which reads the flag. A guard puts
+// the flag back even when the print panics and a recover goes on.
+func generateFormatHiddenFlag(out *strings.Builder) {
+	visibility := ""
+	if generatingPublicHelpers {
+		visibility = "pub "
+	}
+	fmt.Fprintf(out, `
+thread_local! {
+    static GO_FORMAT_HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatHiddenRestore(bool);
+
+impl Drop for GoFormatHiddenRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_HIDDEN.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print as fmt prints a value it reached through an unexported
+/// field: with no String or Error method called on anything it holds.
+#[allow(dead_code)]
+%[1]sfn go_format_hidden<R>(__print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatHiddenRestore(GO_FORMAT_HIDDEN.with(|__flag| __flag.replace(true)));
+    __print()
+}
+
+#[allow(dead_code)]
+%[1]sfn go_format_hidden_active() -> bool {
+    GO_FORMAT_HIDDEN.with(|__flag| __flag.get())
 }
 `, visibility)
 }

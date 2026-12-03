@@ -838,6 +838,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatHiddenRestore(bool);
+
+impl Drop for GoFormatHiddenRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_HIDDEN.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print as fmt prints a value it reached through an unexported
+/// field: with no String or Error method called on anything it holds.
+#[allow(dead_code)]
+fn go_format_hidden<R>(__print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatHiddenRestore(GO_FORMAT_HIDDEN.with(|__flag| __flag.replace(true)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_hidden_active() -> bool {
+    GO_FORMAT_HIDDEN.with(|__flag| __flag.get())
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -931,7 +957,16 @@ impl Default for Counter {
 
 impl std::fmt::Display for Counter {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
+        if !go_format_hidden_active() {
+            return {
+                write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
+            };
+        }
+        let __go_fmt_0 = format!("{}", (*self.n.borrow().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", format_map(&self.tags));
+        let __go_fmt_2 = format!("{}", { let __guard = self.last.borrow(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        let __go_fmt_3 = format!("{}", format_slice(&self.seen));
+        write!(f, "{{{} {} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3)
     }
 }
 
@@ -967,8 +1002,8 @@ impl Default for Board {
 
 impl std::fmt::Display for Board {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_fmt_0 = format!("{}", format_slice(&self.rows));
-        let __go_fmt_1 = format!("{}", format_slice(&self.cells));
+        let __go_fmt_0 = go_format_hidden(|| format!("{}", format_slice(&self.rows)));
+        let __go_fmt_1 = go_format_hidden(|| format!("{}", format_slice(&self.cells)));
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }

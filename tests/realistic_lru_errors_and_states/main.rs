@@ -1453,6 +1453,9 @@ impl Default for State {
 
 impl Display for State {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        if go_format_hidden_active() {
+            return write!(f, "{}", self.0.lock().unwrap().as_ref().unwrap());
+        }
         write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
     }
 }

@@ -7208,6 +7208,14 @@ run_xfail_test() {
     run_test "tests/unexported_field_string_methods_goroutines"
 }
 
+@test "unexported_fields_print_without_methods" {
+    run_test "tests/unexported_fields_print_without_methods"
+}
+
+@test "unexported_fields_print_without_methods_goroutines" {
+    run_test "tests/unexported_fields_print_without_methods_goroutines"
+}
+
 @test "unicode_classification" {
     run_test "tests/unicode_classification"
 }

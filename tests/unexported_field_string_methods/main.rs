@@ -811,6 +811,32 @@ fn go_format_plus_active() -> bool {
     GO_FORMAT_PLUS.with(|__flag| __flag.get())
 }
 
+thread_local! {
+    static GO_FORMAT_HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatHiddenRestore(bool);
+
+impl Drop for GoFormatHiddenRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_HIDDEN.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print as fmt prints a value it reached through an unexported
+/// field: with no String or Error method called on anything it holds.
+#[allow(dead_code)]
+fn go_format_hidden<R>(__print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatHiddenRestore(GO_FORMAT_HIDDEN.with(|__flag| __flag.replace(true)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_hidden_active() -> bool {
+    GO_FORMAT_HIDDEN.with(|__flag| __flag.get())
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -881,6 +907,9 @@ impl Default for level {
 
 impl Display for level {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        if go_format_hidden_active() {
+            return write!(f, "{}", self.0.borrow().as_ref().unwrap());
+        }
         write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
     }
 }
@@ -1276,6 +1305,9 @@ impl Default for name_ {
 
 impl Display for name_ {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        if go_format_hidden_active() {
+            return write!(f, "{}", self.0.borrow().as_ref().unwrap());
+        }
         write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
     }
 }
@@ -1359,6 +1391,9 @@ impl Default for ratio {
 
 impl Display for ratio {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        if go_format_hidden_active() {
+            return write!(f, "{}", go_float_string(*self.0.borrow().as_ref().unwrap() as f64, false));
+        }
         write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
     }
 }
@@ -1513,6 +1548,9 @@ impl Default for toggle {
 
 impl Display for toggle {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        if go_format_hidden_active() {
+            return write!(f, "{}", self.0.borrow().as_ref().unwrap());
+        }
         write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
     }
 }
@@ -1560,6 +1598,9 @@ impl Default for code_ {
 
 impl Display for code_ {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        if go_format_hidden_active() {
+            return write!(f, "{}", self.0.borrow().as_ref().unwrap());
+        }
         write!(f, "{}", (*self.error().borrow().as_ref().unwrap()))
     }
 }
