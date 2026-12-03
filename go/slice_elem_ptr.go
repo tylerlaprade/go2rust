@@ -7595,6 +7595,26 @@ func writeArrayElemPtrBorrow(out *strings.Builder, ident *ast.Ident, mutable boo
 	}
 }
 
+// writeElemPtrPointeeOption writes a copy of the Option<T> an array or
+// slice element pointer variable points at, or None when the variable is a
+// nil pointer, and reports whether ident is such a variable.
+func writeElemPtrPointeeOption(out *strings.Builder, ident *ast.Ident) bool {
+	info, ok := arrayElemPtrVarInfo(ident.Name)
+	if !ok {
+		info, ok = sliceElemPtrVarInfo(ident.Name)
+	}
+	if !ok {
+		return false
+	}
+	name := rustIdentForUseWithCapture(ident)
+	if info.WrapLevel == WrapOption {
+		out.WriteString("match " + name + ".as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }")
+		return true
+	}
+	out.WriteString("(*" + name + ".borrow()).clone()")
+	return true
+}
+
 func writeSliceElemPtrFieldHandle(out *strings.Builder, ident *ast.Ident, fieldInfo FieldAccessInfo) {
 	out.WriteString("(*")
 	writeSliceElemPtrBorrow(out, ident, false)

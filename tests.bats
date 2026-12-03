@@ -2176,6 +2176,14 @@ run_xfail_test() {
     run_test "tests/elem_ptr_call_args_goroutines"
 }
 
+@test "element_pointers_print" {
+    run_test "tests/element_pointers_print"
+}
+
+@test "element_pointers_print_goroutines" {
+    run_test "tests/element_pointers_print_goroutines"
+}
+
 @test "elided_nested_composites" {
     run_test "tests/elided_nested_composites"
 }
@@ -5626,6 +5634,10 @@ run_xfail_test() {
 
 @test "realistic_shapes_store_and_words" {
     run_test "tests/realistic_shapes_store_and_words"
+}
+
+@test "realistic_values_trees_and_embedding" {
+    run_test "tests/realistic_values_trees_and_embedding"
 }
 
 @test "rebox_asserted_slice" {

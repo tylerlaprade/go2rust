@@ -1413,22 +1413,26 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 				// The struct prints from a copy taken with the cell's
 				// lock released, since its String or Error, or a field's,
 				// can read it again through another pointer (#539).
-				out.WriteString(printValueOrNilStart + "{ let __pointee = (*")
-				if ident, ok := arg.(*ast.Ident); ok {
-					out.WriteString(RustIdentForUse(ident))
-				} else if sel, ok := arg.(*ast.SelectorExpr); ok {
-					writeSelectorHandleClone(out, sel)
-				} else {
-					TranspileExpression(out, arg)
+				out.WriteString(printValueOrNilStart + "{ let __pointee = ")
+				if ident, isIdent := arg.(*ast.Ident); !isIdent || !writeElemPtrPointeeOption(out, ident) {
+					out.WriteString("(*")
+					if isIdent {
+						out.WriteString(RustIdentForUse(ident))
+					} else if sel, ok := arg.(*ast.SelectorExpr); ok {
+						writeSelectorHandleClone(out, sel)
+					} else {
+						TranspileExpression(out, arg)
+					}
+					WriteBorrowMethod(out, false)
+					out.WriteString(").clone()")
 				}
-				WriteBorrowMethod(out, false)
 				text := "format!(\"" + pointerPrintFormat(ptr) + "\", __value)"
 				if typeStringIsPointerOnly(ptr.Elem()) && !isConcreteGoErrorValue(ptr) {
 					// T's Display prints its value; *T prints through
 					// String (#467).
 					text = "__value.__go_pointer_text()"
 				}
-				out.WriteString(").clone(); __pointee } { Some(__value) => " + text + ", None => \"<nil>\".to_string() }; __text }")
+				out.WriteString("; __pointee } { Some(__value) => " + text + ", None => \"<nil>\".to_string() }; __text }")
 				return
 			}
 		}
