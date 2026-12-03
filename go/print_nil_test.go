@@ -45,8 +45,8 @@ func TestPrintingAPointerFollowsItsMethodSet(t *testing.T) {
 	}{
 		"no method":               {"", `format!("&{}", __value)`},
 		"value receiver String":   {"func (p Point) String() string { return \"p\" }", `format!("{}", __value)`},
-		"pointer receiver String": {"func (p *Point) String() string { return \"p\" }", "__value.__go_pointer_text()"},
-		"pointer receiver Error":  {"func (p *Point) Error() string { return \"p\" }", `format!("{}", __value)`},
+		"pointer receiver String": {"func (p *Point) String() string { return fmt.Sprint(p.X) }", "__value.__go_pointer_text()"},
+		"pointer receiver Error":  {"func (p *Point) Error() string { return fmt.Sprint(p.X) }", `format!("{}", __value)`},
 		"unrelated method":        {"func (p *Point) Name() string { return \"p\" }", `format!("&{}", __value)`},
 		"String with a parameter": {"func (p *Point) String(prefix string) string { return prefix }", `format!("&{}", __value)`},
 	} {
@@ -69,6 +69,34 @@ func main() {
 				t.Fatalf("missing %q in:\n%s", want, rust)
 			}
 		})
+	}
+}
+
+// A String written for a nil receiver, as one that compares its receiver
+// with nil is, prints a nil pointer too: fmt calls it, so the print goes
+// through the method's nil-receiver helper with the pointer.
+func TestPrintingAPointerCallsANilAwareString(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+type Point struct{ X int }
+
+func (p *Point) String() string {
+	if p == nil {
+		return "none"
+	}
+	return "p"
+}
+
+func main() {
+	p := &Point{1}
+	fmt.Println(p)
+}
+`)
+	want := `{ let __pointer = p.clone(); let v = &__pointer; (*__go_nil_recv_point_string(v.clone()).borrow().as_ref().unwrap()).clone() }`
+	if !strings.Contains(rust, want) {
+		t.Fatalf("missing %q in:\n%s", want, rust)
 	}
 }
 

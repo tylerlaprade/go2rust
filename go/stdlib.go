@@ -1410,6 +1410,17 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 					out.WriteString("format!(\"{:p}\", self)")
 					return
 				}
+				if method := scalarPointerTextMethod(ptr); method != nil && nilAwarePrintMethod(method, arg) {
+					// A String or Error written for a nil receiver prints
+					// a nil pointer too, as fmt calls it: through its
+					// nil-receiver helper, with the pointer.
+					out.WriteString("{ let __pointer = ")
+					writePointerHandleExpression(out, arg)
+					out.WriteString("; let v = &__pointer; ")
+					writeScalarPointerTextMethodCall(out, method)
+					out.WriteString(" }")
+					return
+				}
 				// The struct prints from a copy taken with the cell's
 				// lock released, since its String or Error, or a field's,
 				// can read it again through another pointer (#539).
@@ -1579,6 +1590,25 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 // named collection whose method set has String or Error, given to fmt
 // itself, through the method, as format_any prints it from an interface
 // (#540, #467).
+// nilAwarePrintMethod reports whether fmt's text method of the pointer
+// arg, a pointer to a struct of this package, is written for a nil
+// receiver and has a helper that takes the pointer's cell. An array or
+// slice element pointer has no cell of its own to pass.
+func nilAwarePrintMethod(method *types.Func, arg ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || method.Pkg() != typeInfo.pkg {
+		return false
+	}
+	if !methodHasPointerReceiver(method) || !nilAwareMethodHelpers[methodOverrideKey(method)] {
+		return false
+	}
+	if ident, ok := unwrapParens(arg).(*ast.Ident); ok && (isArrayElemPtrVar(ident.Name) || isSliceElemPtrVar(ident.Name) || isGoPtrVar(ident.Name)) {
+		return false
+	}
+	_, isIdent := unwrapParens(arg).(*ast.Ident)
+	return isIdent
+}
+
 func writeScalarPointerTextPrintArg(out *strings.Builder, arg ast.Expr, argType types.Type) bool {
 	ptr, ok := types.Unalias(argType).(*types.Pointer)
 	if !ok {

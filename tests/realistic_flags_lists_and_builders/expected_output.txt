@@ -1,0 +1,10 @@
+r-x --- rwx r-- rwx
+r-x 5 00000101 -w-
+map[a:r-x b:rw-]
+[1->2->3->4->5]
+[5->4->3->2->1] 4
+true
+SELECT * FROM users WHERE age > 18 AND active ORDER BY name LIMIT 10
+SELECT * FROM logs
+empty comment number string word 
+3 <nil> 12 + 30

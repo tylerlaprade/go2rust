@@ -849,7 +849,17 @@ fn main() {
     let mut b = Rc::new(RefCell::new(Some(node { v: Rc::new(RefCell::new(Some(2))), next: c.clone(), ..Default::default() })));
     let mut a = Rc::new(RefCell::new(Some(node { v: Rc::new(RefCell::new(Some(1))), next: b.clone(), ..Default::default() })));
     {
-            let __go_print_arg_0 = format!("{}", { let __recv = a.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.walk(); __result });
+            let __go_print_arg_0 = format!("{}", __go_nil_recv_node_walk(a.clone()));
             eprintln!("{}", __go_print_arg_0)
         };
+}
+
+pub fn __go_nil_recv_node_walk(x: Rc<RefCell<Option<node>>>) -> i64 {
+    let mut y = x.clone();
+    let mut sum = Rc::new(RefCell::new(Some(0i64)));
+    while { let __nil_result = (*y.borrow()).is_some(); __nil_result } {
+        { let __rhs = (*(*y.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap()); let mut guard = sum.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        { let new_val = (*y.borrow().as_ref().unwrap()).next.clone(); y = new_val; };
+    }
+    return (*sum.borrow().as_ref().unwrap());
 }

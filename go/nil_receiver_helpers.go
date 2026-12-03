@@ -218,9 +218,44 @@ func methodComparesReceiverWithNil(method *ast.FuncDecl, typeInfo *TypeInfo) boo
 	if receiverObj == nil {
 		return false
 	}
+	// A local the receiver is copied into, as cur in for cur := n; cur !=
+	// nil; cur = cur.Next, holds the same pointer: comparing it with nil
+	// tests the receiver too.
+	aliases := map[types.Object]bool{receiverObj: true}
+	for changed := true; changed; {
+		changed = false
+		ast.Inspect(method.Body, func(node ast.Node) bool {
+			if _, ok := node.(*ast.FuncLit); ok {
+				return false
+			}
+			assign, ok := node.(*ast.AssignStmt)
+			if !ok || len(assign.Lhs) != len(assign.Rhs) {
+				return true
+			}
+			for i, rhs := range assign.Rhs {
+				ident, ok := unwrapParens(rhs).(*ast.Ident)
+				if !ok || !aliases[typeInfo.info.Uses[ident]] {
+					continue
+				}
+				lhs, ok := assign.Lhs[i].(*ast.Ident)
+				if !ok {
+					continue
+				}
+				obj := typeInfo.info.Defs[lhs]
+				if obj == nil {
+					obj = typeInfo.info.Uses[lhs]
+				}
+				if local, ok := obj.(*types.Var); ok && !aliases[local] && local.Parent() != nil && local.Parent() != local.Pkg().Scope() {
+					aliases[local] = true
+					changed = true
+				}
+			}
+			return true
+		})
+	}
 	isReceiver := func(expr ast.Expr) bool {
 		ident, ok := unwrapParens(expr).(*ast.Ident)
-		return ok && typeInfo.info.Uses[ident] == receiverObj
+		return ok && aliases[typeInfo.info.Uses[ident]]
 	}
 	isNil := func(expr ast.Expr) bool {
 		ident, ok := unwrapParens(expr).(*ast.Ident)

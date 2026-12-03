@@ -4500,6 +4500,14 @@ run_xfail_test() {
     run_test "tests/nil_receiver_unsafe_pointer_result"
 }
 
+@test "nil_receiver_walked_through_copy" {
+    run_test "tests/nil_receiver_walked_through_copy"
+}
+
+@test "nil_receiver_walked_through_copy_goroutines" {
+    run_test "tests/nil_receiver_walked_through_copy_goroutines"
+}
+
 @test "nil_slice_copies" {
     run_test "tests/nil_slice_copies"
 }
@@ -5682,6 +5690,10 @@ run_xfail_test() {
 
 @test "realistic_expression_calculator" {
     run_test "tests/realistic_expression_calculator"
+}
+
+@test "realistic_flags_lists_and_builders" {
+    run_test "tests/realistic_flags_lists_and_builders"
 }
 
 @test "realistic_flags_scan_and_math" {
