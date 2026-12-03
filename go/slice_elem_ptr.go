@@ -130,11 +130,35 @@ func setSliceElemPtrCandidatesForFunc(fn *ast.FuncDecl) func() {
 }
 
 func setFuncLitGoPtrParamInfosForFunc(fn *ast.FuncDecl) func() {
-	old := currentFuncLitGoPtrParamInfos
+	old, oldObjects := currentFuncLitGoPtrParamInfos, currentFuncLitsByObject
 	currentFuncLitGoPtrParamInfos = collectFuncLitGoPtrParamInfosForFunc(fn)
-	return func() {
-		currentFuncLitGoPtrParamInfos = old
+	currentFuncLitsByObject = nil
+	if typeInfo := GetTypeInfo(); typeInfo != nil && fn != nil && fn.Body != nil && currentFuncLitGoPtrParamInfos != nil {
+		currentFuncLitsByObject = sourceLocalFuncLitsByObject(typeInfo.info, fn.Body)
 	}
+	return func() {
+		currentFuncLitGoPtrParamInfos, currentFuncLitsByObject = old, oldObjects
+	}
+}
+
+// currentFuncLitsByObject maps the locals of the function being written to
+// the function literals assigned to them, so a call through the local finds
+// the GoPtr parameters the literal was written with.
+var currentFuncLitsByObject map[types.Object]*ast.FuncLit
+
+// localFuncLitGoPtrParamInfoForCall reports the GoPtr parameter paramIndex
+// of the function literal a call reaches directly or through a local it
+// was assigned to: update := func(p *T) {...}; update(&s[i]).
+func localFuncLitGoPtrParamInfoForCall(call *ast.CallExpr, paramIndex int) (goPtrResultInfo, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || currentFuncLitGoPtrParamInfos == nil {
+		return goPtrResultInfo{}, false
+	}
+	funcLit := callFuncLitForGoPtrParamInfo(typeInfo.info, currentFuncLitsByObject, call)
+	if funcLit == nil {
+		return goPtrResultInfo{}, false
+	}
+	return funcLitGoPtrParamInfo(funcLit, paramIndex)
 }
 
 func sliceElemPtrCandidateForDecl(name *ast.Ident) (string, bool) {
@@ -2973,6 +2997,9 @@ func goPtrParamInfoForCall(call *ast.CallExpr, paramIndex int) (string, bool) {
 	typeInfo := GetTypeInfo()
 	fn, ok := callFunctionObjectFromTypeInfo(typeInfo, call)
 	if !ok {
+		if info, ok := localFuncLitGoPtrParamInfoForCall(call, paramIndex); ok {
+			return goPtrResultElemRustType(info), true
+		}
 		return "", false
 	}
 	return goPtrParamInfoForFunc(fn, paramIndex)
@@ -2982,7 +3009,7 @@ func goPtrParamResultInfoForCall(call *ast.CallExpr, paramIndex int) (goPtrResul
 	typeInfo := GetTypeInfo()
 	fn, ok := callFunctionObjectFromTypeInfo(typeInfo, call)
 	if !ok {
-		return goPtrResultInfo{}, false
+		return localFuncLitGoPtrParamInfoForCall(call, paramIndex)
 	}
 	return goPtrParamResultInfoForFunc(fn, paramIndex)
 }

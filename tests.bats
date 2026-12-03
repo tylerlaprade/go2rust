@@ -3488,6 +3488,14 @@ run_xfail_test() {
     run_test "tests/local_defined_scalar_types_modules"
 }
 
+@test "local_function_literal_element_pointers" {
+    run_test "tests/local_function_literal_element_pointers"
+}
+
+@test "local_function_literal_element_pointers_goroutines" {
+    run_test "tests/local_function_literal_element_pointers_goroutines"
+}
+
 @test "local_interface_concrete_return" {
     run_test "tests/local_interface_concrete_return"
 }
