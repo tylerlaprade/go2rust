@@ -1,0 +1,13 @@
+[a d] [b=2 c=3] 10 true
+lookup "zz": not found: zz true false
+true zz
+true 1
+both: timeout and not found: x true true
+true <nil>
+error: bad event finish in idle
+error: bad event start in done
+done [idle->running running->idle idle->running running->done]
+        name|  qty|  price|
+       apple|    3|   1.25|
+  watermelon|   12|   10.5|
+exiting

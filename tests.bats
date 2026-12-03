@@ -5652,6 +5652,10 @@ run_xfail_test() {
     run_test "tests/raw_string_literals"
 }
 
+@test "realistic_context_pipeline" {
+    run_test "tests/realistic_context_pipeline"
+}
+
 @test "realistic_expression_calculator" {
     run_test "tests/realistic_expression_calculator"
 }
@@ -5666,6 +5670,10 @@ run_xfail_test() {
 
 @test "realistic_generics_iterators_and_sets" {
     run_test "tests/realistic_generics_iterators_and_sets"
+}
+
+@test "realistic_lru_errors_and_states" {
+    run_test "tests/realistic_lru_errors_and_states"
 }
 
 @test "realistic_shapes_store_and_words" {

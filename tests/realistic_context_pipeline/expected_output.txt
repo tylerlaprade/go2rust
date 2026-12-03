@@ -1,0 +1,12 @@
+0 ALPHA
+1 error: worker 0: task "bad1": bad input
+2 GAMMA
+3 DELTA
+4 error: worker 0: task "bad2": bad input
+5 EPS
+bad: 2
+map[x:50 y:50]
+timed out: context deadline exceeded true
+context canceled
+ticks 3
+once 0
