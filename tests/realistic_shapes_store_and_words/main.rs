@@ -1971,15 +1971,13 @@ impl Store {
 impl Named {
     pub fn area(&self) -> f64 {
         let embedded = self.shape.clone();
-        let guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_ref().unwrap();
+        let mut embedded_ref = { let __iface = (*embedded.lock().unwrap()).clone(); __iface.expect("runtime error: invalid memory address or nil pointer dereference") };
         embedded_ref.area()
     }
 
     pub fn perimeter(&self) -> f64 {
         let embedded = self.shape.clone();
-        let guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_ref().unwrap();
+        let mut embedded_ref = { let __iface = (*embedded.lock().unwrap()).clone(); __iface.expect("runtime error: invalid memory address or nil pointer dereference") };
         embedded_ref.perimeter()
     }
 }

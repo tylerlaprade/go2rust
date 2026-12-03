@@ -501,8 +501,7 @@ impl Loud {
 
     pub fn name(&self) -> Arc<GoCell<Option<String>>> {
         let embedded = self.animal.clone();
-        let guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_ref().unwrap();
+        let mut embedded_ref = { let __iface = (*embedded.lock().unwrap()).clone(); __iface.expect("runtime error: invalid memory address or nil pointer dereference") };
         embedded_ref.name()
     }
 }
@@ -667,15 +666,13 @@ impl logged {
 
     pub fn get(&self, _arg0: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<String>>>, bool) {
         let embedded = self.store.clone();
-        let guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_ref().unwrap();
+        let mut embedded_ref = { let __iface = (*embedded.lock().unwrap()).clone(); __iface.expect("runtime error: invalid memory address or nil pointer dereference") };
         embedded_ref.get(_arg0)
     }
 
     pub fn keys(&self) -> Arc<GoCell<Option<Vec<String>>>> {
         let embedded = self.store.clone();
-        let guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_ref().unwrap();
+        let mut embedded_ref = { let __iface = (*embedded.lock().unwrap()).clone(); __iface.expect("runtime error: invalid memory address or nil pointer dereference") };
         embedded_ref.keys()
     }
 }

@@ -2208,6 +2208,14 @@ run_xfail_test() {
     run_test "tests/embedded_external_method_promotion"
 }
 
+@test "embedded_interface_promoted_methods" {
+    run_test "tests/embedded_interface_promoted_methods"
+}
+
+@test "embedded_interface_promoted_methods_goroutines" {
+    run_test "tests/embedded_interface_promoted_methods_goroutines"
+}
+
 @test "embedded_method_promotion" {
     run_test "tests/embedded_method_promotion"
 }
@@ -5674,6 +5682,10 @@ run_xfail_test() {
 
 @test "realistic_lru_errors_and_states" {
     run_test "tests/realistic_lru_errors_and_states"
+}
+
+@test "realistic_options_and_decorators" {
+    run_test "tests/realistic_options_and_decorators"
 }
 
 @test "realistic_shapes_store_and_words" {

@@ -3564,7 +3564,14 @@ func generateExternalPromotedMethod(out *strings.Builder, method externalPromote
 			out.WriteString("    }\n")
 			return
 		}
-		if method.MutableReceiver {
+		if method.InterfaceField {
+			// The interface value is copied out, so the lock is let go
+			// before the method runs, and the copy can be borrowed mutably
+			// for a trait method that takes &mut self (docs/core_model.md).
+			out.WriteString("        let mut embedded_ref = { let __iface = (*embedded")
+			WriteBorrowMethod(out, false)
+			out.WriteString(").clone(); __iface.expect(\"runtime error: invalid memory address or nil pointer dereference\") };\n")
+		} else if method.MutableReceiver {
 			out.WriteString("        let mut guard = embedded")
 			WriteBorrowMethod(out, true)
 			out.WriteString(";\n")

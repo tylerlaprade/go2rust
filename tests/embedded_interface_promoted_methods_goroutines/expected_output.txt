@@ -1,0 +1,5 @@
+1 true false 2 2 2 [set a set b]
+3 3 3
+3
+recovered: read only: x
+recovered: true

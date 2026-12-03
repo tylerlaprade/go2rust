@@ -38,6 +38,10 @@ type externalPromotedMethod struct {
 	MutableReceiver    bool
 	RawEmbeddedField   bool
 	GoPtrEmbeddedField bool
+	// InterfaceField marks a method of an interface of the package that
+	// the struct embeds: its value is copied out of the field's cell, as Go
+	// copies an interface value, and the method runs with the cell free.
+	InterfaceField bool
 	// RWMutexAccessor marks __go_rw_mutex, which gives a clone of the
 	// embedded sync.RWMutex, the same lock, with no guard held.
 	RWMutexAccessor bool
@@ -530,6 +534,8 @@ func collectExternalPromotedMethods(ownerTypeName string, structDef *StructDef, 
 			}
 			existingRustNames[rustMethodName] = true
 			embeddedFieldName := getEmbeddedFieldName(field.Type)
+			_, embedsInterface := named.Underlying().(*types.Interface)
+			_, embedsPointer := field.Type.(*ast.StarExpr)
 			promoted = append(promoted, externalPromotedMethod{
 				EmbeddedFieldName:  ToSnakeCase(embeddedFieldName),
 				MethodName:         methodName,
@@ -540,6 +546,7 @@ func collectExternalPromotedMethods(ownerTypeName string, structDef *StructDef, 
 				MutableReceiver:    !stubBacked && signatureHasPointerReceiver(sig),
 				RawEmbeddedField:   promotedExternalFieldUsesRawStorage(field.Type),
 				GoPtrEmbeddedField: generatedGoPtrFieldForStructNameField(ownerTypeName, embeddedFieldName),
+				InterfaceField:     local && embedsInterface && !embedsPointer,
 			})
 		}
 	}
