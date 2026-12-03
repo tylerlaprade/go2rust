@@ -20125,6 +20125,31 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			} else if currentReceiver != "" && varName == currentReceiver {
 				source = currentReceiverRustName()
 			}
+			if kind := deferredMethodReceiverCopy(s.Call, varName); kind != deferReceiverShared && !assignedCaptured[varName] && !(currentReceiver != "" && varName == currentReceiver) && !isVarBare(varName) {
+				// defer x.M() evaluates x when the defer statement runs: the
+				// deferred call uses that value, whatever x is assigned later.
+				if kind == deferReceiverStruct {
+					out.WriteString("{ let __defer_receiver = (*")
+					out.WriteString(source)
+					WriteBorrowMethod(out, false)
+					out.WriteString(").as_ref().map(|__value| __value.__go_value_clone()); ")
+					WriteWrapperOptionPrefix(out)
+					out.WriteString("__defer_receiver")
+					WriteWrapperOptionSuffix(out)
+					out.WriteString(" }; ")
+				} else {
+					writeCapturedValueCopy(out, source)
+					out.WriteString("; ")
+				}
+				if kind == deferReceiverInterface {
+					// x.M of a nil interface panics there.
+					out.WriteString("if ")
+					out.WriteString(cloneName)
+					WriteBorrowMethod(out, false)
+					out.WriteString(".is_none() { panic!(\"runtime error: invalid memory address or nil pointer dereference\"); } ")
+				}
+				continue
+			}
 			if !assignedCaptured[varName] && !(currentReceiver != "" && varName == currentReceiver) && deferCapturedNameCopiesValue(s.Call, varName) {
 				// The value the variable has when the defer statement runs.
 				if isVarBare(varName) {
@@ -21416,6 +21441,79 @@ func writeCapturedValueCopy(out *strings.Builder, source string) {
 	out.WriteString("Rc::new(RefCell::new((*")
 	out.WriteString(source)
 	out.WriteString(".borrow()).clone()))")
+}
+
+type deferReceiverCopyKind int
+
+const (
+	deferReceiverShared deferReceiverCopyKind = iota
+	deferReceiverInterface
+	deferReceiverStruct
+	deferReceiverValue
+)
+
+// deferredMethodReceiverCopy reports how defer name.M(...) takes the
+// receiver name when the defer statement runs: an interface value, or the
+// value of a struct or a basic type a value method gets, is copied then. A
+// pointer, and a variable a pointer method gets the address of, stay shared.
+func deferredMethodReceiverCopy(call *ast.CallExpr, name string) deferReceiverCopyKind {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return deferReceiverShared
+	}
+	ident, ok := unwrapParens(sel.X).(*ast.Ident)
+	if !ok || ident.Name != name {
+		return deferReceiverShared
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return deferReceiverShared
+	}
+	if _, isVar := typeInfo.info.Uses[ident].(*types.Var); !isVar {
+		return deferReceiverShared
+	}
+	selection, ok := typeInfo.info.Selections[sel]
+	if !ok || selection.Kind() != types.MethodVal {
+		return deferReceiverShared
+	}
+	recvType := typeInfo.GetType(ident)
+	if recvType == nil {
+		return deferReceiverShared
+	}
+	if types.IsInterface(recvType) {
+		if isEmptyInterfaceType(recvType) || isGoErrorType(recvType) {
+			return deferReceiverShared
+		}
+		if _, ok := transpiledNamedInterfaceTypeNameFromTypes(recvType); !ok {
+			return deferReceiverShared
+		}
+		return deferReceiverInterface
+	}
+	method, ok := selection.Obj().(*types.Func)
+	if !ok {
+		return deferReceiverShared
+	}
+	sig, ok := method.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil {
+		return deferReceiverShared
+	}
+	if _, pointerMethod := types.Unalias(sig.Recv().Type()).(*types.Pointer); pointerMethod {
+		return deferReceiverShared
+	}
+	if len(selection.Index()) != 1 {
+		// A method promoted from an embedded field.
+		return deferReceiverShared
+	}
+	switch types.Unalias(recvType).Underlying().(type) {
+	case *types.Struct:
+		if _, named := types.Unalias(recvType).(*types.Named); !named {
+			return deferReceiverShared
+		}
+		return deferReceiverStruct
+	case *types.Basic:
+		return deferReceiverValue
+	}
+	return deferReceiverShared
 }
 
 func deferCapturedNameCopiesValue(call *ast.CallExpr, name string) bool {

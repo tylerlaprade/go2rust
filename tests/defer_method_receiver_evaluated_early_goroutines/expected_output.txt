@@ -1,0 +1,8 @@
+end of swap {second} v2 30 true
+close ptr y1
+celsius 20
+close v1
+close ptr d.
+close ptr a?
+close first!
+recovered: runtime error: invalid memory address or nil pointer dereference
