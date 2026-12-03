@@ -3036,6 +3036,10 @@ run_xfail_test() {
     run_test "tests/goroutines_simple"
 }
 
+@test "goto_inside_range_loops" {
+    run_test "tests/goto_inside_range_loops"
+}
+
 @test "goto_interleaved_labels" {
     run_test "tests/goto_interleaved_labels"
 }
@@ -5758,6 +5762,10 @@ run_xfail_test() {
 
 @test "realistic_ini_config_report" {
     run_test "tests/realistic_ini_config_report"
+}
+
+@test "realistic_life_flags_and_numbers" {
+    run_test "tests/realistic_life_flags_and_numbers"
 }
 
 @test "realistic_lru_errors_and_states" {

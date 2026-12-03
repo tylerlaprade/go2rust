@@ -18711,9 +18711,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 		}
 
-		// Emit loop label if set by LabeledStmt, or if a bare continue in
-		// the body has to name the loop.
-		rangeContinuesThroughBlock := loopBodyContinuesThroughRustBlock(s.Body.List)
+		// Emit loop label if set by LabeledStmt, or if the body is lowered
+		// with goto blocks or has a bare continue in a Rust loop or block:
+		// its break and continue statements then name the loop.
+		rangeGotoBody := stmtListHasPlannedGoto(s.Body.List)
+		rangeContinuesThroughBlock := rangeGotoBody || loopBodyContinuesThroughRustBlock(s.Body.List)
 		rangeLoopLabel := pendingLoopLabel
 		if rangeContinuesThroughBlock && rangeLoopLabel == "" {
 			rangeLoopLabel = nextSyntheticLoopLabel()
@@ -18727,6 +18729,25 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				return pushContinueTarget(rangeLoopLabel)
 			}
 			return func() {}
+		}
+		rangeBreakTarget := ""
+		if rangeGotoBody {
+			rangeBreakTarget = rangeLoopLabel
+		}
+		// writeRangeBody writes the loop's body statements, through the goto
+		// lowering when the body has a goto it plans.
+		writeRangeBody := func(lastPos *token.Pos, captureShadowRestores *[]func()) {
+			if rangeGotoBody {
+				TranspileGotoStatementList(out, s.Body.List, fnType, fileSet, comments, lastPos, "        ")
+				return
+			}
+			for i, stmt := range s.Body.List {
+				out.WriteString("        ")
+				TranspileStatement(out, stmt, fnType, fileSet, comments, lastPos, "        ")
+				writeStatementSeparatorBeforeFollowingStatement(out, stmt, i < len(s.Body.List)-1)
+				out.WriteString("\n")
+				trackCaptureShadows(captureShadowRestores, stmt)
+			}
 		}
 		// Handle for range loops
 		out.WriteString("for ")
@@ -18778,19 +18799,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				writeErrorHandleFromOptionValue(out, "__iface_value")
 				out.WriteString(";\n")
 			}
-			restoreLoopBreakTarget := pushBreakTarget("")
+			restoreLoopBreakTarget := pushBreakTarget(rangeBreakTarget)
 
 			currentLoopDepth++
 			popContinueTarget := pushRangeContinueTarget()
 			var rangeBodyLastPos token.Pos = s.Body.Lbrace
 			var captureShadowRestores []func()
-			for i, stmt := range s.Body.List {
-				out.WriteString("        ")
-				TranspileStatement(out, stmt, fnType, fileSet, comments, &rangeBodyLastPos, "        ")
-				writeStatementSeparatorBeforeFollowingStatement(out, stmt, i < len(s.Body.List)-1)
-				out.WriteString("\n")
-				trackCaptureShadows(&captureShadowRestores, stmt)
-			}
+			writeRangeBody(&rangeBodyLastPos, &captureShadowRestores)
 			restoreCaptureShadows(captureShadowRestores)
 			popContinueTarget()
 			currentLoopDepth--
@@ -19589,7 +19604,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		if isMap && valueBindingTemp == "" {
 			writeMapRangeValueIterationCopy(out, mapValueGoType, s.Value)
 		}
-		restoreLoopBreakTarget := pushBreakTarget("")
+		restoreLoopBreakTarget := pushBreakTarget(rangeBreakTarget)
 
 		currentLoopDepth++
 		popContinueTarget := pushRangeContinueTarget()
@@ -19604,13 +19619,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 			}
 		}
-		for i, stmt := range s.Body.List {
-			out.WriteString("        ")
-			TranspileStatement(out, stmt, fnType, fileSet, comments, &rangeBodyLastPos, "        ")
-			writeStatementSeparatorBeforeFollowingStatement(out, stmt, i < len(s.Body.List)-1)
-			out.WriteString("\n")
-			trackCaptureShadows(&captureShadowRestores, stmt)
-		}
+		writeRangeBody(&rangeBodyLastPos, &captureShadowRestores)
 		restoreCaptureShadows(captureShadowRestores)
 		popContinueTarget()
 		currentLoopDepth--
@@ -20017,8 +20026,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(label)
 					out.WriteString(";")
 				} else {
-					out.WriteString("// TODO: unsupported goto ")
-					out.WriteString(label)
+					// A goto the lowering hasn't planned, into a block it
+					// doesn't lower, fails loudly rather than falling through.
+					out.WriteString("unimplemented!(\"goto ")
+					out.WriteString(s.Label.Name)
+					out.WriteString(" out of a block the translation doesn't lower\")")
 				}
 			} else {
 				out.WriteString("// TODO: malformed goto")
