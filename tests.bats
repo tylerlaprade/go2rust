@@ -3324,6 +3324,10 @@ run_xfail_test() {
     run_test "tests/keyed_array_literal"
 }
 
+@test "keyed_literal_elements_in_source_order" {
+    run_test "tests/keyed_literal_elements_in_source_order"
+}
+
 @test "labeled_statements" {
     run_test "tests/labeled_statements"
 }

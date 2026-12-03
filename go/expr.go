@@ -16238,6 +16238,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 	}
 	if lit, ok := expr.(*ast.CompositeLit); ok {
 		markCompositeLiteralIntConstants(lit)
+		if ctx != AddressOf && writeKeyedSequenceLiteralInSourceOrder(out, lit, ctx) {
+			return
+		}
 	}
 	switch e := expr.(type) {
 	case *ast.BasicLit:
@@ -30911,4 +30914,100 @@ func isDefinedCollectionType(typ types.Type) bool {
 func isAnySliceType(typ types.Type) bool {
 	slice, ok := types.Unalias(typ).(*types.Slice)
 	return ok && isEmptyInterfaceType(slice.Elem())
+}
+
+// keyedLiteralsInSourceOrder holds the literals
+// writeKeyedSequenceLiteralInSourceOrder is writing, whose calls are bound
+// already.
+var keyedLiteralsInSourceOrder = map[*ast.CompositeLit]bool{}
+
+// writeKeyedSequenceLiteralInSourceOrder writes an array or slice literal
+// whose keys put elements with calls out of source order, such as
+// [2]int{1: f(4), 0: f(3)}. Go evaluates the elements in source order, so
+// f(4) runs before f(3); the elements are written in index order, so the
+// calls are bound first, in source order, and the literal reads the
+// bindings.
+func writeKeyedSequenceLiteralInSourceOrder(out *strings.Builder, lit *ast.CompositeLit, ctx ExprContext) bool {
+	if keyedLiteralsInSourceOrder[lit] {
+		return false
+	}
+	operations := keyedSequenceLiteralOperationsOutOfOrder(lit)
+	if len(operations) == 0 {
+		return false
+	}
+	keyedLiteralsInSourceOrder[lit] = true
+	defer delete(keyedLiteralsInSourceOrder, lit)
+	out.WriteString("{ ")
+	for i, operation := range operations {
+		name := "__go_element_call_" + strconv.Itoa(i)
+		out.WriteString("let ")
+		out.WriteString(name)
+		out.WriteString(" = ")
+		TranspileExpression(out, operation)
+		out.WriteString("; ")
+		stagedOperandBindings[operation] = name
+	}
+	defer func() {
+		for _, operation := range operations {
+			delete(stagedOperandBindings, operation)
+		}
+	}()
+	out.WriteString("let __go_literal = ")
+	TranspileExpressionContext(out, lit, ctx)
+	out.WriteString("; __go_literal }")
+	return true
+}
+
+// keyedSequenceLiteralOperationsOutOfOrder returns the calls and receives
+// of an array or slice literal's elements in source order, when two
+// elements that have them are written in an order other than their
+// indexes.
+func keyedSequenceLiteralOperationsOutOfOrder(lit *ast.CompositeLit) []ast.Expr {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil
+	}
+	litType := typeInfo.GetType(lit)
+	if litType == nil {
+		return nil
+	}
+	switch types.Unalias(litType).Underlying().(type) {
+	case *types.Array, *types.Slice:
+	default:
+		return nil
+	}
+	var operations []ast.Expr
+	next := int64(0)
+	last := int64(-1)
+	outOfOrder := false
+	for _, elt := range lit.Elts {
+		value := elt
+		index := next
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			value = kv.Value
+			tv, ok := typeInfo.info.Types[kv.Key]
+			if !ok || tv.Value == nil {
+				return nil
+			}
+			key, exact := constant.Int64Val(constant.ToInt(tv.Value))
+			if !exact {
+				return nil
+			}
+			index = key
+		}
+		next = index + 1
+		elementOperations := effectfulOperations(value)
+		if len(elementOperations) == 0 {
+			continue
+		}
+		if index < last {
+			outOfOrder = true
+		}
+		last = index
+		operations = append(operations, elementOperations...)
+	}
+	if !outOfOrder {
+		return nil
+	}
+	return operations
 }

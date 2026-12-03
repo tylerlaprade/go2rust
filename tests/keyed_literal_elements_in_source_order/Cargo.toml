@@ -1,0 +1,11 @@
+[package]
+name = "keyed_literal_elements_in_source_order"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "keyed_literal_elements_in_source_order"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
