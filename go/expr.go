@@ -1933,7 +1933,9 @@ func writeRegularMethodCallArgument(out *strings.Builder, sel *ast.SelectorExpr,
 	if writeBareRangeSliceArgument(out, arg, expectedArgType) {
 		return
 	}
-	if typeInfo != nil && typeInfo.IsChannel(arg) {
+	// A channel parameter takes the channel; an interface parameter takes
+	// it boxed, below.
+	if typeInfo != nil && typeInfo.IsChannel(arg) && (expectedArgType == nil || !types.IsInterface(expectedArgType)) {
 		TranspileExpression(out, arg)
 		out.WriteString(".clone()")
 		return
@@ -11832,6 +11834,12 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 	// []any{current, current} does.
 	if ident, ok := packageGlobalPointerIdent(unwrapParens(expr)); ok {
 		writePackageGlobalPointerHandleClone(out, ident)
+		return true
+	}
+	// A package-level channel's cell holds the channel, which the box
+	// holds, as the type assertions expect.
+	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && isPackageGlobalIdent(ident) && typeInfo.IsChannel(ident) {
+		writeChannelExpression(out, ident)
 		return true
 	}
 	TranspileExpressionContext(out, expr, LValue)

@@ -1,0 +1,4 @@
+chan string with cap 2 chan int signal other
+hello
+true true false
+true true false false

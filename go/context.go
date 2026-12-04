@@ -1538,6 +1538,11 @@ func RegisterAnyEqType(typ types.Type) {
 	}
 	if rustType, ok := anyCloneRustType(typ); ok {
 		registerAnyEqType(helpers, rustType, typ)
+		return
+	}
+	// The box holds the channel itself.
+	if _, ok := types.Unalias(typ).Underlying().(*types.Chan); ok && !typeMentionsTypeParam(typ) {
+		registerAnyEqType(helpers, goTypesTypeToRust(typ), typ)
 	}
 }
 
@@ -1571,6 +1576,11 @@ func anyPayloadEqKind(typ types.Type) string {
 			return "pointer-address"
 		}
 		return "pointer"
+	}
+	if _, ok := typ.Underlying().(*types.Chan); ok {
+		// Two channels are equal when they are one channel, which is
+		// GoChannel's PartialEq.
+		return "value"
 	}
 	if _, ok := anyBoxedHandleRustType(typ); ok {
 		return ""

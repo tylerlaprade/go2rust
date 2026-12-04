@@ -1496,6 +1496,10 @@ run_xfail_test() {
     run_test "tests/channels_basic"
 }
 
+@test "channels_held_in_interfaces" {
+    run_test "tests/channels_held_in_interfaces"
+}
+
 @test "channels_of_named_types" {
     run_test "tests/channels_of_named_types"
 }
