@@ -1,0 +1,11 @@
+[package]
+name = "go_value_method_copies_its_receiver"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "go_value_method_copies_its_receiver"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

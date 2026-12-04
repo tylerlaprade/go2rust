@@ -3057,7 +3057,7 @@ fn main() {
         let mut q = Arc::new(GoCell::new(Some(Counter { n: Arc::new(GoCell::new(Some(7))), ..Default::default() })));
         wg.add(1);
         let mut __go_call_arg_8 = Arc::new(GoCell::new(Some({ let __v = (*q.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
-    let __go_call_arg_8_thread = Arc::new(GoCell::new(Some((*__go_call_arg_8.lock().unwrap().as_ref().unwrap()).clone()))); let start_thread = start.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
+    let __go_call_arg_8_thread = { let __defer_receiver = (*__go_call_arg_8.lock().unwrap()).as_ref().map(|__value| __value.__go_value_clone()); Arc::new(GoCell::new(__defer_receiver)) }; let start_thread = start.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         { let __recv = __go_call_arg_8_thread.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.report(wg_thread.clone(), start_thread.clone(), Arc::new(GoCell::new(Some("go pointer:".to_string())))); __result };
     })) {
@@ -3073,7 +3073,7 @@ fn main() {
         let mut counters = Arc::new(GoCell::new(Some(vec![Counter { n: Arc::new(GoCell::new(Some(70))), ..Default::default() }])));
         wg.add(1);
         let mut __go_call_arg_9 = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = counters.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.__go_value_clone())));
-    let __go_call_arg_9_thread = Arc::new(GoCell::new(Some((*__go_call_arg_9.lock().unwrap().as_ref().unwrap()).clone()))); let start_thread = start.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
+    let __go_call_arg_9_thread = { let __defer_receiver = (*__go_call_arg_9.lock().unwrap()).as_ref().map(|__value| __value.__go_value_clone()); Arc::new(GoCell::new(__defer_receiver)) }; let start_thread = start.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         { let __recv = __go_call_arg_9_thread.clone(); let __recv_ptr: *const Counter = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Counter }; let __result = unsafe { &*__recv_ptr }.report(wg_thread.clone(), start_thread.clone(), Arc::new(GoCell::new(Some("go element:".to_string())))); __result };
     })) {

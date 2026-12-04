@@ -1947,7 +1947,7 @@ fn main() {
         let mut ws = Arc::new(GoCell::new(Some(vec![Waiter { done: done.clone(), ..Default::default() }])));
         let mut j = Arc::new(GoCell::new(Some(0i64)));
         let mut __go_call_arg_5 = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = ws.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }.__go_value_clone())));
-    let __go_call_arg_5_thread = Arc::new(GoCell::new(Some((*__go_call_arg_5.lock().unwrap().as_ref().unwrap()).clone()))); std::thread::spawn(move || {
+    let __go_call_arg_5_thread = { let __defer_receiver = (*__go_call_arg_5.lock().unwrap()).as_ref().map(|__value| __value.__go_value_clone()); Arc::new(GoCell::new(__defer_receiver)) }; std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         { let __recv = __go_call_arg_5_thread.clone(); let __recv_ptr: *const Waiter = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Waiter }; let __result = unsafe { &*__recv_ptr }.wait(Arc::new(GoCell::new(Some("go element".to_string())))); __result };
     })) {

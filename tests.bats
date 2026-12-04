@@ -3036,6 +3036,10 @@ run_xfail_test() {
     run_test "tests/go_statement_copies_slice_header"
 }
 
+@test "go_value_method_copies_its_receiver" {
+    run_test "tests/go_value_method_copies_its_receiver"
+}
+
 @test "goroutine_capture_rust_keyword" {
     run_test "tests/goroutine_capture_rust_keyword"
 }

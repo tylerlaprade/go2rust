@@ -20320,26 +20320,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			if kind := deferredMethodReceiverCopy(s.Call, varName); kind != deferReceiverShared && !assignedCaptured[varName] && !(currentReceiver != "" && varName == currentReceiver) && !isVarBare(varName) {
 				// defer x.M() evaluates x when the defer statement runs: the
 				// deferred call uses that value, whatever x is assigned later.
-				if kind == deferReceiverStruct {
-					out.WriteString("{ let __defer_receiver = (*")
-					out.WriteString(source)
-					WriteBorrowMethod(out, false)
-					out.WriteString(").as_ref().map(|__value| __value.__go_value_clone()); ")
-					WriteWrapperOptionPrefix(out)
-					out.WriteString("__defer_receiver")
-					WriteWrapperOptionSuffix(out)
-					out.WriteString(" }; ")
-				} else {
-					writeCapturedValueCopy(out, source)
-					out.WriteString("; ")
-				}
-				if kind == deferReceiverInterface {
-					// x.M of a nil interface panics there.
-					out.WriteString("if ")
-					out.WriteString(cloneName)
-					WriteBorrowMethod(out, false)
-					out.WriteString(".is_none() { panic!(\"runtime error: invalid memory address or nil pointer dereference\"); } ")
-				}
+				writeStatementReceiverCopy(out, source, cloneName, kind)
 				continue
 			}
 			if !assignedCaptured[varName] && !(currentReceiver != "" && varName == currentReceiver) && deferCapturedNameCopiesValue(s.Call, varName) {
@@ -20504,6 +20485,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			if currentReceiver != "" && varName == currentReceiver {
 				out.WriteString(currentReceiverRustName())
 				out.WriteString(".clone(); ")
+			} else if kind := deferredMethodReceiverCopy(s.Call, varName); kind != deferReceiverShared && !assignedCaptured[varName] && !isVarBare(varName) {
+				// go x.M() evaluates x when the go statement runs, as defer
+				// x.M() does: a value method's goroutine has its own copy.
+				writeStatementReceiverCopy(out, source, varName+"_thread", kind)
 			} else if !assignedCaptured[varName] && !isVarBare(varName) && deferredFuncValueName(s.Call, varName) {
 				// "go f(x)" calls the func value f holds when the go
 				// statement runs.
@@ -21670,6 +21655,32 @@ func writeCapturedValueCopy(out *strings.Builder, source string) {
 	out.WriteString("Rc::new(RefCell::new((*")
 	out.WriteString(source)
 	out.WriteString(".borrow()).clone()))")
+}
+
+// writeStatementReceiverCopy finishes `let <cloneName> = ` with the copy of
+// the receiver source that defer x.M() or go x.M() takes when the statement
+// runs, of the kind deferredMethodReceiverCopy gives. A struct is copied
+// with its fields' cells, and x.M of a nil interface panics there.
+func writeStatementReceiverCopy(out *strings.Builder, source, cloneName string, kind deferReceiverCopyKind) {
+	if kind == deferReceiverStruct {
+		out.WriteString("{ let __defer_receiver = (*")
+		out.WriteString(source)
+		WriteBorrowMethod(out, false)
+		out.WriteString(").as_ref().map(|__value| __value.__go_value_clone()); ")
+		WriteWrapperOptionPrefix(out)
+		out.WriteString("__defer_receiver")
+		WriteWrapperOptionSuffix(out)
+		out.WriteString(" }; ")
+	} else {
+		writeCapturedValueCopy(out, source)
+		out.WriteString("; ")
+	}
+	if kind == deferReceiverInterface {
+		out.WriteString("if ")
+		out.WriteString(cloneName)
+		WriteBorrowMethod(out, false)
+		out.WriteString(".is_none() { panic!(\"runtime error: invalid memory address or nil pointer dereference\"); } ")
+	}
 }
 
 type deferReceiverCopyKind int
