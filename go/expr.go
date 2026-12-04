@@ -12471,7 +12471,7 @@ func writeWrappedStructFieldValue(out *strings.Builder, value ast.Expr, fieldExp
 }
 
 func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value ast.Expr, fieldExpr ast.Expr, fieldType types.Type, fieldOwnerPkgPath string) {
-	if isUnnamedSliceType(fieldType) && writeGoSliceFreshCellFromVariable(out, value) {
+	if isUnnamedSliceType(fieldType) && (writeGoSliceFreshCellFromVariable(out, value) || writeGoSliceFreshCellFromMapEntry(out, value)) {
 		return
 	}
 	// Row{M: s[0]} for a []map: the field shares the element's map, whose

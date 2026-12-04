@@ -6972,6 +6972,10 @@ run_xfail_test() {
     run_test "tests/struct_field_conversion_interface_box"
 }
 
+@test "struct_fields_from_map_entries_of_slices" {
+    run_test "tests/struct_fields_from_map_entries_of_slices"
+}
+
 @test "struct_function_slice_field" {
     run_test "tests/struct_function_slice_field"
 }

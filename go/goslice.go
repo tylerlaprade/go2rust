@@ -1001,6 +1001,26 @@ func writeGoSliceFreshCellFromVariable(out *strings.Builder, expr ast.Expr) bool
 	return true
 }
 
+// writeGoSliceFreshCellFromMapEntry writes a new cell holding a copy of the
+// header of m[k], m a map of an unnamed slice type, and reports whether expr
+// is one. The map keeps each entry in a cell, which the lookup gives, a nil
+// slice's for a missing key; a struct field takes a header of its own.
+func writeGoSliceFreshCellFromMapEntry(out *strings.Builder, expr ast.Expr) bool {
+	index, ok := unwrapParens(expr).(*ast.IndexExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || !goSliceModeEnabled() || typeInfo == nil || !typeInfo.IsMap(index.X) || !isUnnamedSliceType(typeInfo.GetType(index)) || !mapIndexExpressionKeepsHandle(index) {
+		return false
+	}
+	out.WriteString("{ let __slice_header = GoSliceHeader::go_slice_header(&(")
+	TranspileExpression(out, index)
+	out.WriteString(")); ")
+	out.WriteString(GetOuterWrapperType())
+	out.WriteString("::new(")
+	out.WriteString(GetInnerWrapperType())
+	out.WriteString("::new(__slice_header)) }")
+	return true
+}
+
 // writeGoSliceDefineShadows follows `xs := v` with a new cell for xs when v
 // may be a cell that belongs to something else: the result of a call, which
 // can be a struct field's cell, or a field read. Assignments to xs write
