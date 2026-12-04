@@ -8168,6 +8168,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/panic_any_dynamic_payload_goroutines"
 }
 
+@test "XFAIL: panic_recovered_inside_deferred_call" {
+    run_xfail_test "tests/XFAIL/panic_recovered_inside_deferred_call"
+}
+
 @test "XFAIL: pointer_nil_keeps_alias" {
     run_xfail_test "tests/XFAIL/pointer_nil_keeps_alias"
 }
