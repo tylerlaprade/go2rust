@@ -10816,6 +10816,10 @@ func writeNamedReturnNilZeroValueFromTypeInfo(out *strings.Builder, typeExpr ast
 	case *types.Interface, *types.Pointer, *types.Signature, *types.Slice:
 		WriteWrappedNone(out)
 		return true
+	case *types.Chan:
+		// A channel variable is the bare channel, a nil one to start.
+		writeChannelNilDefault(out, GoTypeToRust(typeExpr))
+		return true
 	default:
 		return false
 	}

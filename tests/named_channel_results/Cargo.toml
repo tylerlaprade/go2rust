@@ -1,0 +1,11 @@
+[package]
+name = "named_channel_results"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "named_channel_results"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
