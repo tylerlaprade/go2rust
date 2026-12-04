@@ -14155,6 +14155,17 @@ func transpileChannelValue(out *strings.Builder, expr ast.Expr) {
 			out.WriteString(RustIdentForUse(ident))
 			return
 		}
+		// ch <- msg for a package-level constant: the constant's value, a
+		// String for a string constant.
+		if typeInfo != nil {
+			if c, isConst := typeInfo.GetObject(ident).(*types.Const); isConst && c.Parent() == c.Pkg().Scope() {
+				TranspileExpression(out, ident)
+				if basic, ok := types.Unalias(c.Type()).(*types.Basic); ok && basic.Info()&types.IsString != 0 {
+					out.WriteString(".to_string()")
+				}
+				return
+			}
+		}
 		rustName := rustIdentForUseWithCapture(ident)
 		// Check if it's a range loop variable, constant, or bare variable
 		if rangeKind, isRange := rangeLoopVars[ident.Name]; isRange {

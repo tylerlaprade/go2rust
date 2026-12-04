@@ -1472,6 +1472,10 @@ run_xfail_test() {
     run_test "tests/channel_send_shadowed_identifiers"
 }
 
+@test "channel_sends_of_package_constants" {
+    run_test "tests/channel_sends_of_package_constants"
+}
+
 @test "channel_slice_and_map_values" {
     run_test "tests/channel_slice_and_map_values"
 }

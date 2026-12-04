@@ -1,0 +1,11 @@
+[package]
+name = "channel_sends_of_package_constants"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "channel_sends_of_package_constants"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
