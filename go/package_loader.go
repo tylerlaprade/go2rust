@@ -86,7 +86,10 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // its stub's Dump panicked. encoding/base64 is Go's encodings over
 // encoding/binary's byte orders, whose stub's PutUint32 panicked; binary's
 // reflection-driven Read and Write reach reflect's stubs. path is Go's
-// slash-separated path functions.
+// slash-separated path functions. hash/crc32 is Go's tables, with the
+// generic path in place of the SSE4.2 and CLMUL assembly
+// (stdlibNoAsmOverlays), and hash/adler32 is Go's Adler-32; their stubs'
+// Checksum and New panicked.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                   true,
 	"container/list":        true,
@@ -120,6 +123,8 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"encoding/csv":          true,
 	"hash":                  true,
 	"hash/fnv":              true,
+	"hash/crc32":            true,
+	"hash/adler32":          true,
 	"internal/byteorder":    true,
 	"unicode/utf16":         true,
 	"encoding/hex":          true,

@@ -376,6 +376,21 @@ func rangeExprIsArrayValue(rangeExpr ast.Expr) bool {
 	return isArray
 }
 
+// rangeExprIsArrayPointer reports whether rangeExpr is a pointer to an
+// array, which a range goes over without copying the array.
+func rangeExprIsArrayPointer(rangeExpr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || rangeExpr == nil {
+		return false
+	}
+	ptr, ok := types.Unalias(typeInfo.GetType(rangeExpr)).(*types.Pointer)
+	if !ok {
+		return false
+	}
+	_, isArray := types.Unalias(ptr.Elem()).Underlying().(*types.Array)
+	return isArray
+}
+
 // goCopiedPlaceExpr reports whether expr reads an existing value in a way
 // whose ordinary lowering ends in Clone: an element of a slice or an array
 // ("s[i]") or the target of a pointer ("*p"). For a struct that Clone is a

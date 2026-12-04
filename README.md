@@ -610,6 +610,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Translated from source: `csv.NewReader` with quoted, multiline and commented records, `Comma`, `FieldPos`, `*csv.ParseError`; `csv.NewWriter` quoting | ✅ |
 | **`hash/fnv` package** | |
 | └ Translated from source: `fnv.New32a`, `New64a`, `New128a` and the rest as `hash.Hash32` / `hash.Hash64` | ✅ |
+| **`hash/crc32` and `hash/adler32` packages** | |
+| └ Translated from source: `crc32.ChecksumIEEE`, `Checksum` with `MakeTable(crc32.Castagnoli)`, `NewIEEE`, `adler32.Checksum` and `New` | ✅ |
 | **`unicode/utf16` package** | |
 | └ Translated from source: `utf16.Encode`, `Decode`, `EncodeRune`, `AppendRune` | ✅ |
 | **`encoding/hex` package** | |

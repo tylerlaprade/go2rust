@@ -6169,6 +6169,12 @@ func nestedArrayElemPtrAddressInfoForIndex(indexExpr *ast.IndexExpr) (arrayElemP
 
 func writeArrayElemPtrSequenceHandle(out *strings.Builder, indexExpr *ast.IndexExpr) {
 	typeInfo := GetTypeInfo()
+	// A defined array type's newtype holds the cell of its array, which
+	// the element pointer points into: &t[0] for t a slicing8Table, an
+	// [8]Table, or a pointer to one.
+	if writeNamedArrayInnerHandleClone(out, indexExpr.X) {
+		return
+	}
 	if pointerArray, ok := pointerToArrayDerefOperand(indexExpr.X, typeInfo); ok {
 		TranspileExpressionContext(out, pointerArray, LValue)
 		out.WriteString(".clone()")

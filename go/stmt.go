@@ -2242,10 +2242,42 @@ func writeGoPtrPointedArrayElementAssignment(out *strings.Builder, indexExpr *as
 	out.WriteString("{ let new_val = ")
 	writeArraySliceElementAssignmentValue(out, rhs, indexedSequenceElementAssignmentType(typeInfo, indexExpr))
 	out.WriteString("; ")
+	if writeGoPtrNamedArrayElementStore(out, ident, indexExpr.Index, func() { out.WriteString("new_val") }) {
+		out.WriteString(" }")
+		return true
+	}
 	out.WriteString(rustIdentForUseWithCapture(ident))
 	out.WriteString(".with_mut(|__seq| { __seq[")
 	writeExpressionAsUsize(out, indexExpr.Index)
 	out.WriteString("] = new_val; }); }")
+	return true
+}
+
+// writeGoPtrNamedArrayElementStore writes t[i] = value for t a pointer to a
+// defined array type, type Table [256]uint32. The GoPtr points to the
+// Table newtype, whose own cell holds the array, so the store goes through
+// that cell as writeGoPtrPointedNamedArrayIndexValue reads through it.
+func writeGoPtrNamedArrayElementStore(out *strings.Builder, ident *ast.Ident, index ast.Expr, writeValue func()) bool {
+	if ident == nil || !isGoPtrVar(ident.Name) {
+		return false
+	}
+	named, _, ok := namedArrayTypeForExpr(ident)
+	if !ok || namedArrayNestedInnerDepth(named) != 0 {
+		return false
+	}
+	elemRustType, ok := goPtrVarElemRustType(ident.Name)
+	if !ok || strings.HasPrefix(elemRustType, "[") {
+		return false
+	}
+	out.WriteString("let __seq_holder = { let __named_array = ")
+	out.WriteString(rustIdentForUseWithCapture(ident))
+	out.WriteString(".borrow(); __named_array.as_ref().unwrap().0.clone() }; let __idx = ")
+	writeExpressionAsUsize(out, index)
+	out.WriteString("; (*__seq_holder")
+	WriteBorrowMethod(out, true)
+	out.WriteString(".as_mut().unwrap())[__idx] = ")
+	writeValue()
+	out.WriteString(";")
 	return true
 }
 
@@ -4509,7 +4541,18 @@ func writeCurrentReceiverDerefAssignment(out *strings.Builder, star *ast.StarExp
 	// *s = offset32, a constant for a defined integer receiver, is a new
 	// value of the receiver's type, as hash/fnv's Reset gives (#643).
 	if !currentReceiverScalarTypeDefinition() || typeInfo == nil || !writeConstExpressionForExpectedNamedInteger(out, rhs, typeInfo.GetType(star)) {
-		TranspileExpression(out, rhs)
+		_, isCall := unwrapParens(rhs).(*ast.CallExpr)
+		if currentReceiverScalarTypeDefinition() && isCall && !isExpressionResultBare(rhs) {
+			// *d = update(*d, p): the call's result comes in a cell of
+			// its own, which gives up its value.
+			out.WriteString("{ let __call_result = ")
+			TranspileExpression(out, rhs)
+			out.WriteString("; let __value = __call_result")
+			WriteBorrowMethod(out, true)
+			out.WriteString(".take().expect(\"call result\"); __value }")
+		} else {
+			TranspileExpression(out, rhs)
+		}
 		if currentReceiverScalarTypeDefinition() {
 			// *s = h, h a variable of the receiver's type: the value is
 			// read out of h's cell, which keeps it, so it is copied.
@@ -8730,6 +8773,11 @@ func writeGoPtrPointedArrayAssignmentFromTemp(out *strings.Builder, indexExpr *a
 		return false
 	}
 	out.WriteString(" ")
+	if writeGoPtrNamedArrayElementStore(out, ident, indexExpr.Index, func() {
+		writeIndexedSequenceTempAssignmentValue(out, indexExpr, tmpName, tmpWrapped, rhs, elemKeepsHandle)
+	}) {
+		return true
+	}
 	out.WriteString(rustIdentForUseWithCapture(ident))
 	out.WriteString(".with_mut(|__seq| { __seq[")
 	writeExpressionAsUsize(out, indexExpr.Index)
@@ -9350,6 +9398,13 @@ func writeRangeValuesMaterialization(out *strings.Builder, rangeExpr ast.Expr, m
 		// An array's cell always holds it. Rust has no Default for arrays
 		// longer than 32 elements, such as a [256]byte table.
 		out.WriteString("; let __range_values = __range_guard.as_ref().cloned().expect(\"array value\"); std::mem::drop(__range_guard); ")
+		return
+	}
+	if rangeExprIsArrayPointer(rangeExpr) {
+		// A nil pointer to an array ranges over the array's length, as
+		// Go does for its indexes; the zero array is built element by
+		// element, as Default is not there past 32 elements.
+		out.WriteString("; let __range_values = __range_guard.as_ref().cloned().unwrap_or_else(|| std::array::from_fn(|_| Default::default())); std::mem::drop(__range_guard); ")
 		return
 	}
 	out.WriteString("; let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); ")

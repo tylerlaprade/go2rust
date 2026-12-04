@@ -1,0 +1,11 @@
+[package]
+name = "defined_array_pointer_elements"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defined_array_pointer_elements"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

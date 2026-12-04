@@ -44,6 +44,14 @@ var stdlibNoAsmOverlays = map[string]map[string]string{
 		"index_amd64.go":      "",
 		"index_arm64.go":      "",
 	},
+	// hash/crc32 picks SSE4.2 or CLMUL assembly from CPU features on amd64
+	// and arm64; crc32_otherarch.go is the file the other architectures
+	// build, which says no assembly is available, so the tables of
+	// crc32_generic.go compute every checksum.
+	"hash/crc32": {
+		"crc32_amd64.go": "crc32_otherarch.go",
+		"crc32_arm64.go": "crc32_otherarch.go",
+	},
 }
 
 // stdlibOverlayTransforms rewrite a file the host architecture builds

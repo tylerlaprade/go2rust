@@ -1426,7 +1426,7 @@ pub fn make_arr() -> Arc<GoCell<Option<[i64; 4]>>> {
 
 pub fn sum(p: Arc<GoCell<Option<[i64; 4]>>>) -> i64 {
     let mut t = Arc::new(GoCell::new(Some(0i64)));
-    { let __range_holder = p.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for v in __range_values.iter().copied() {
+    { let __range_holder = p.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_else(|| std::array::from_fn(|_| Default::default())); std::mem::drop(__range_guard); for v in __range_values.iter().copied() {
         { let __rhs = v; let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
     return { let __v = (*t.lock().unwrap().as_ref().unwrap()).clone(); __v };
