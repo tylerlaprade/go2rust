@@ -9874,6 +9874,24 @@ func writeConcreteErrorVarInitializer(out *strings.Builder, typeExpr ast.Expr, v
 	return writeGoErrorHandleValue(out, value)
 }
 
+// writeErrorVarInitializerFromVariable writes the initializer of "var x
+// error = err", err an error read from a variable, a field or an element:
+// a handle of x's own that holds the same error, as x := err gets. The
+// initializer moved the error out of err's handle, which didn't build, and
+// unwrapped a nil err (#640).
+func writeErrorVarInitializerFromVariable(out *strings.Builder, typeExpr ast.Expr, value ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !isGoErrorType(typeInfo.GetType(typeExpr)) || !isGoErrorType(typeInfo.GetType(value)) {
+		return false
+	}
+	switch unwrapParens(value).(type) {
+	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
+	default:
+		return false
+	}
+	return writeGoErrorHandleValue(out, value)
+}
+
 func writeConcreteErrorBox(out *strings.Builder, expr ast.Expr) {
 	TrackImport("Error")
 	out.WriteString(rustErrorFromValueStart())
@@ -18172,6 +18190,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									// var b Bytes = []byte("abc"): the slice goes into the defined type.
 								} else if valueSpec.Type != nil && writeConcreteErrorVarInitializer(out, valueSpec.Type, valueSpec.Values[i]) {
 									// A struct or pointer that implements error, stored in an error variable.
+								} else if valueSpec.Type != nil && writeErrorVarInitializerFromVariable(out, valueSpec.Type, valueSpec.Values[i]) {
+									// var x error = err: a handle of x's own.
 								} else if valueSpec.Type != nil && writeTranspiledInterfaceInitializerValue(out, valueSpec.Values[i], expectedTypeFromParamExpr(valueSpec.Type)) {
 									// Values assigned into a transpiled named interface variable may need re-boxing.
 								} else if valueSpec.Type != nil && writeConcreteToTranspiledInterfaceValue(out, valueSpec.Values[i], expectedTypeFromParamExpr(valueSpec.Type)) {

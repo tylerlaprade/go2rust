@@ -21400,6 +21400,12 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 		return
 	}
 
+	// error(err) and error(E{...}) are the error the argument is, or is
+	// boxed as, in a handle of its own: the conversion's value is a handle
+	// (typeConversionEmitsWrappedValue), as an error argument's is (#640).
+	if typeInfo := GetTypeInfo(); typeInfo != nil && isGoErrorType(typeInfo.GetType(call)) && writeGoErrorCallArgument(out, call.Args[0], typeInfo.GetType(call)) {
+		return
+	}
 	// A local or imported alias denotes the same basic type as its target.
 	if basic, ok := types.Unalias(GetTypeInfo().GetType(call.Fun)).(*types.Basic); ok {
 		targetType = basic.Name()

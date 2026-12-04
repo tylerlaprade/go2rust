@@ -1,0 +1,8 @@
+1 open config: read: file does not exist
+2 read: file does not exist
+3 file does not exist
+closed true true
+error: user not found error: dial timed out error: <empty> not found ok
+true true
+as: user
+closed ok

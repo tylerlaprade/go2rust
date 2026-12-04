@@ -2348,6 +2348,14 @@ run_xfail_test() {
     run_test "tests/error_channel_values_goroutines"
 }
 
+@test "error_conversions_and_error_vars" {
+    run_test "tests/error_conversions_and_error_vars"
+}
+
+@test "error_conversions_and_error_vars_goroutines" {
+    run_test "tests/error_conversions_and_error_vars_goroutines"
+}
+
 @test "error_copy_and_identity" {
     run_test "tests/error_copy_and_identity"
 }
