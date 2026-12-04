@@ -1508,6 +1508,10 @@ run_xfail_test() {
     run_test "tests/channels_simple"
 }
 
+@test "channels_stored_in_slices_and_arrays" {
+    run_test "tests/channels_stored_in_slices_and_arrays"
+}
+
 @test "closure_append_pointer_capture" {
     run_test "tests/closure_append_pointer_capture"
 }

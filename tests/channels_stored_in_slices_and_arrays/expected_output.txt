@@ -1,0 +1,12 @@
+worker 0: 36
+worker 0: 9
+worker 1: 1
+worker 1: 16
+worker 2: 25
+worker 2: 4
+5 7 2
+x
+y
+true
+4 true
+5

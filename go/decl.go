@@ -121,6 +121,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		isError     bool
 		isFunction  bool
 		funcSlice   bool
+		chanSlice   bool
 		anySlice    bool
 		hasTrait    bool
 		mapOpaque   bool
@@ -183,6 +184,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		isError := structDisplayFieldIsError(field.Type)
 		isFunction := isFunctionSignatureTypeExpr(field.Type)
 		funcSlice := arrayFieldContainsFunction(field.Type)
+		chanSlice := arrayFieldContainsChannel(field.Type)
 		anySlice := sliceFieldContainsEmptyInterface(field.Type)
 		isChannel := isChannelTypeExpr(field.Type)
 		hasTrait := typeHasTraitField(field.Type)
@@ -268,6 +270,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 					isError:                   isError,
 					isFunction:                isFunction,
 					funcSlice:                 funcSlice,
+					chanSlice:                 chanSlice,
 					anySlice:                  anySlice,
 					hasTrait:                  hasTrait,
 					mapOpaque:                 mapOpaque,
@@ -311,6 +314,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				isInterface:               isInterface,
 				isFunction:                isFunction,
 				funcSlice:                 funcSlice,
+				chanSlice:                 chanSlice,
 				anySlice:                  anySlice,
 				hasTrait:                  hasTrait,
 				mapOpaque:                 mapOpaque,
@@ -358,6 +362,12 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString(".as_ref() { Some(__v) => format!(\"{}\", __v), None => \"<nil>\".to_string() }")
 		} else if f.isFunction {
 			out.WriteString("\"<func>\"")
+		} else if f.chanSlice {
+			// A channel prints as its address, as Go prints one.
+			out.WriteString("{ let __guard = self.")
+			out.WriteString(f.name)
+			WriteBorrowMethod(out, false)
+			out.WriteString("; match __guard.as_ref() { Some(__v) => format!(\"[{}]\", __v.iter().map(|__c| format!(\"{:p}\", __c as *const _)).collect::<Vec<_>>().join(\" \")), None => \"[]\".to_string() } }")
 		} else if f.funcSlice {
 			out.WriteString("{ let __guard = self.")
 			out.WriteString(f.name)
@@ -483,7 +493,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 	// and a struct value in a field passes it on.
 	plusV := packageFormatsWithPlusV() && len(fields) > 0
 	plainField := func(f fieldEntry) bool {
-		return !f.isInterface && !f.isError && !f.isFunction && !f.funcSlice && !f.isMap && !f.zeroLenArray &&
+		return !f.isInterface && !f.isError && !f.isFunction && !f.funcSlice && !f.chanSlice && !f.isMap && !f.zeroLenArray &&
 			!f.nestedSliceWrapped && !f.nestedPointerSlice && !f.nestedPointerSliceWrapped && !f.nestedSlice &&
 			!f.goPtr && !f.goPtrSlice && !f.goPtrArray && !f.ptrToPtrSlice && !f.ptrToSlice && !f.ptrSlice &&
 			!f.anySlice && !f.interfaceSlice && !f.isPointer && !f.isSlice && !f.methodsHidden
@@ -916,6 +926,13 @@ func sequenceType(typ types.Type) (goSequenceType, bool) {
 	default:
 		return nil, false
 	}
+}
+
+// arrayFieldContainsChannel reports whether expr is a slice or an array
+// of channels, which have no Display.
+func arrayFieldContainsChannel(expr ast.Expr) bool {
+	arrayType, ok := expr.(*ast.ArrayType)
+	return ok && isChannelTypeExpr(arrayType.Elt)
 }
 
 func arrayFieldContainsFunction(expr ast.Expr) bool {

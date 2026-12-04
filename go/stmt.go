@@ -1363,6 +1363,13 @@ func writeArraySliceElementAssignmentValue(out *strings.Builder, rhs ast.Expr, e
 	if writeMapHandleElementValue(out, rhs, expected) {
 		return
 	}
+	if expected != nil {
+		if _, isChan := types.Unalias(expected).Underlying().(*types.Chan); isChan {
+			// An element of a []chan T holds the channel bare.
+			writeChannelAssignmentValue(out, rhs)
+			return
+		}
+	}
 	if ident, ok := rhs.(*ast.Ident); ok && ident.Name == "nil" && arraySliceElementExpectedStoresBareCollection(expected) {
 		out.WriteString(zeroValueForTypesType(expected))
 		return
@@ -21483,7 +21490,16 @@ func isChannelAssignment(s *ast.AssignStmt) bool {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	return typeInfo != nil && typeInfo.IsChannel(s.Lhs[0])
+	if typeInfo == nil || !typeInfo.IsChannel(s.Lhs[0]) {
+		return false
+	}
+	if index, ok := unwrapParens(s.Lhs[0]).(*ast.IndexExpr); ok && !typeInfo.IsMap(index.X) {
+		// chs[i] = make(chan int) stores into an element, as any element
+		// assignment does; written as a channel variable's assignment, the
+		// element's read was the target.
+		return false
+	}
+	return true
 }
 
 // writeGoPtrFieldChannelAssignment writes p.C = c for a channel field of the
