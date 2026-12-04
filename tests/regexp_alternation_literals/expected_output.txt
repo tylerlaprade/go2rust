@@ -1,0 +1,9 @@
+ab|cd              [ab cd ab]
+x|y+               [x yy]
+a+|b               [a b aa b a b]
+cat|dog|bird       [cat dog bird]
+(GET|POST) (/\S*)  [GET /users POST /orders]
+level => warn
+msg => disk almost full
+free => 3%
+true

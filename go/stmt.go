@@ -8512,7 +8512,27 @@ func writeMoveWrappedInnerAssignmentFromTemp(out *strings.Builder, lhs ast.Expr,
 	if writeCurrentReceiverDerefAssignmentFromTemp(out, lhs, tmpName) {
 		return
 	}
+	// A result can be a field's own cell, as `return re.Rune, flags`
+	// gives: taking the value out of it would empty the field. A map takes
+	// the handle, as a single assignment of one does, and a slice a copy of
+	// the header.
+	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsMap(lhs) && writeParallelMapHandleAssignmentTarget(out, lhs, tmpName, lhs) {
+		return
+	}
 	movedName := "__moved_" + strings.TrimLeft(tmpName, "_")
+	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsSlice(lhs) && !isNamedSliceExpression(lhs) {
+		out.WriteString(" let ")
+		out.WriteString(movedName)
+		out.WriteString(" = (*")
+		out.WriteString(tmpName)
+		WriteBorrowMethod(out, false)
+		out.WriteString(").clone(); *")
+		writeTempAssignmentTargetRef(out, lhs)
+		out.WriteString(" = ")
+		out.WriteString(movedName)
+		out.WriteString(";")
+		return
+	}
 	out.WriteString(" let ")
 	out.WriteString(movedName)
 	out.WriteString(" = { let mut __guard = ")

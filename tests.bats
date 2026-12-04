@@ -6240,6 +6240,10 @@ run_xfail_test() {
     run_test "tests/regex_basic"
 }
 
+@test "regexp_alternation_literals" {
+    run_test "tests/regexp_alternation_literals"
+}
+
 @test "regexp_from_source" {
     run_test "tests/regexp_from_source"
 }
@@ -7418,6 +7422,14 @@ run_xfail_test() {
 
 @test "timers_basic" {
     run_test "tests/timers_basic"
+}
+
+@test "tuple_results_from_fields" {
+    run_test "tests/tuple_results_from_fields"
+}
+
+@test "tuple_results_from_fields_goroutines" {
+    run_test "tests/tuple_results_from_fields_goroutines"
 }
 
 @test "tuple_return_reassignment" {
