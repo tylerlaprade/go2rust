@@ -8633,6 +8633,8 @@ func writeIndexedSequenceAssignmentFromTemp(out *strings.Builder, indexExpr *ast
 	writeSequenceHandle := func() {
 		if subj := unwrapParens(indexExpr.X); isNamedSliceExpression(subj) {
 			writeNamedSliceInnerHandleClone(out, subj)
+		} else if row, ok := bareSliceRangeValue(indexExpr.X); ok {
+			writeBareSliceWriteCell(out, row)
 		} else {
 			TranspileExpressionContext(out, indexExpr.X, LValue)
 		}
@@ -11397,6 +11399,32 @@ func writeIndexedSequenceElementPlace(out *strings.Builder, seq ast.Expr, idx fu
 	out.WriteString(";")
 }
 
+// bareSliceRangeValue reports whether expr is the value variable of a range
+// over a slice of slices, row in "for _, row := range grid", which is a
+// reference to the element's header rather than a cell.
+func bareSliceRangeValue(expr ast.Expr) (*ast.Ident, bool) {
+	ident, ok := unwrapParens(expr).(*ast.Ident)
+	if !ok || !goSliceModeEnabled() {
+		return nil, false
+	}
+	varType, isRange := rangeLoopVars[ident.Name]
+	if !isRange || identShadowsRangeVar(ident) || isWrappedRangeVarType(varType) {
+		return nil, false
+	}
+	typeInfo := GetTypeInfo()
+	return ident, typeInfo != nil && isUnnamedSliceType(typeInfo.GetType(ident))
+}
+
+// writeBareSliceWriteCell writes a cell holding a copy of row's header, for
+// a write to row[i]: the copy shares row's elements, so the write reaches
+// them, as Go's write through row does.
+func writeBareSliceWriteCell(out *strings.Builder, ident *ast.Ident) {
+	out.WriteString(GetInnerWrapperType())
+	out.WriteString("::new(Some(")
+	out.WriteString(rustIdentForUseWithCapture(ident))
+	out.WriteString(".clone()))")
+}
+
 func writeIndexedSequenceMutationGuard(out *strings.Builder, expr ast.Expr) {
 	if subj := unwrapParens(expr); isNamedArrayExpression(subj) {
 		out.WriteString("let __seq_holder = ")
@@ -11418,6 +11446,13 @@ func writeIndexedSequenceMutationGuard(out *strings.Builder, expr ast.Expr) {
 		out.WriteString("let __seq_holder = ")
 		TranspileExpressionContext(out, expr, LValue)
 		out.WriteString(".clone(); let mut __seq_guard = __seq_holder")
+		WriteBorrowMethod(out, true)
+		return
+	}
+	if row, ok := bareSliceRangeValue(expr); ok {
+		out.WriteString("let __seq_holder = ")
+		writeBareSliceWriteCell(out, row)
+		out.WriteString("; let mut __seq_guard = __seq_holder")
 		WriteBorrowMethod(out, true)
 		return
 	}
@@ -17038,6 +17073,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 											writeNamedSliceInnerHandleClone(out, subj)
 										} else if subj := unwrapParens(indexExpr.X); isNamedArrayExpression(subj) {
 											writeNamedArrayInnerHandleClone(out, subj)
+										} else if row, ok := bareSliceRangeValue(indexExpr.X); ok {
+											writeBareSliceWriteCell(out, row)
 										} else {
 											TranspileExpressionContext(out, indexExpr.X, LValue)
 										}

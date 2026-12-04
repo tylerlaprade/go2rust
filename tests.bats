@@ -5812,6 +5812,14 @@ run_xfail_test() {
     run_test "tests/range_return_struct_value"
 }
 
+@test "range_rows_write_through_to_the_grid" {
+    run_test "tests/range_rows_write_through_to_the_grid"
+}
+
+@test "range_rows_write_through_to_the_grid_goroutines" {
+    run_test "tests/range_rows_write_through_to_the_grid_goroutines"
+}
+
 @test "range_rune_arithmetic" {
     run_test "tests/range_rune_arithmetic"
 }
