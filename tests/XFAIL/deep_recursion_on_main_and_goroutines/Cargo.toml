@@ -1,0 +1,11 @@
+[package]
+name = "deep_recursion_on_main_and_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "deep_recursion_on_main_and_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

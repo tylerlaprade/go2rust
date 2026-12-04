@@ -7644,6 +7644,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/cross_file_nil_receiver_helper_qualification"
 }
 
+@test "XFAIL: deep_recursion_on_main_and_goroutines" {
+    run_xfail_test "tests/XFAIL/deep_recursion_on_main_and_goroutines"
+}
+
 @test "XFAIL: dereferenced_pointer_receiver_arg_order" {
     run_xfail_test "tests/XFAIL/dereferenced_pointer_receiver_arg_order"
 }
