@@ -7384,6 +7384,10 @@ run_xfail_test() {
     run_test "tests/unnamed_struct_map_key_omitted_fields"
 }
 
+@test "unreachable_code_after_terminating_switch" {
+    run_test "tests/unreachable_code_after_terminating_switch"
+}
+
 @test "unsafe_float_bits" {
     run_test "tests/unsafe_float_bits"
 }

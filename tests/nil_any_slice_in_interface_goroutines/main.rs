@@ -1497,7 +1497,7 @@ pub fn kind(a: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Op
         return Arc::new(GoCell::new(Some("other".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 /// The same program with a goroutine, so every value is behind a lock.

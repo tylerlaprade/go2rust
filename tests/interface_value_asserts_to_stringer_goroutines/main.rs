@@ -2723,7 +2723,7 @@ pub fn describe(s: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>>) -> Arc<GoC
         return Arc::new(GoCell::new(Some(format!("plain {}", { let __type_name = match v.lock().unwrap().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<Circle>() { "main.Circle" } else if __any.is::<CirclePtr>() { "*main.Circle" } else if __any.is::<Rect>() { "main.Rect" } else if __any.is::<RectPtr>() { "*main.Rect" } else if __any.is::<SquarePtr>() { "*main.Square" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn must_string(s: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>>) -> Arc<GoCell<Option<String>>> {

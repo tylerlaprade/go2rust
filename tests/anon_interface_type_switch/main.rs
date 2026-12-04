@@ -867,7 +867,7 @@ pub fn describe(err: Rc<RefCell<Option<Rc<dyn StdError>>>>) -> Rc<RefCell<Option
         return Rc::new(RefCell::new(Some("plain".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

@@ -962,7 +962,7 @@ pub fn classify(mut obj: Rc<RefCell<Option<Box<dyn Object>>>>) -> Rc<RefCell<Opt
         std::panic::panic_any(format!("unreachable"));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn assert_type_name(obj: Rc<RefCell<Option<Box<dyn Object>>>>) -> Rc<RefCell<Option<String>>> {

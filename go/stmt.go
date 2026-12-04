@@ -20255,7 +20255,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		restoreSelectBreakTarget()
 		out.WriteString("    }")
 		if selectStmtTerminates(s) {
-			out.WriteString("\n    unreachable!()")
+			// A statement, so Go's unreachable code after the select, as
+			// panic("unreachable"), still parses.
+			out.WriteString("\n    unreachable!();")
 		}
 		out.WriteString("\n    }")
 
@@ -21094,7 +21096,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		}
 		out.WriteString("\n    }")
 		if typeSwitchStmtTerminates(s) {
-			out.WriteString("\n    unreachable!()")
+			// A statement, so Go's unreachable code after the switch, as
+			// panic("not reached"), still parses.
+			out.WriteString("\n    unreachable!();")
 		}
 		if needsBreakTarget {
 			out.WriteString(";\n    break;\n}")

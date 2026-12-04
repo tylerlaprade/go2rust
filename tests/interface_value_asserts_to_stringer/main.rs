@@ -2240,7 +2240,7 @@ pub fn describe(s: Rc<RefCell<Option<Box<dyn Shape>>>>) -> Rc<RefCell<Option<Str
         return Rc::new(RefCell::new(Some(format!("plain {}", { let __type_name = match v.borrow().as_ref() { Some(__iface) => { let __any = __iface.__go_as_any(); if __any.is::<Circle>() { "main.Circle" } else if __any.is::<CirclePtr>() { "*main.Circle" } else if __any.is::<Rect>() { "main.Rect" } else if __any.is::<RectPtr>() { "*main.Rect" } else if __any.is::<SquarePtr>() { "*main.Square" } else { std::any::type_name_of_val(__any) } }, None => "<nil>" }; __type_name }))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn must_string(s: Rc<RefCell<Option<Box<dyn Shape>>>>) -> Rc<RefCell<Option<String>>> {

@@ -1765,7 +1765,7 @@ pub fn describe(a: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCel
         return Arc::new(GoCell::new(Some("other".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

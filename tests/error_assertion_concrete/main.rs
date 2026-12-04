@@ -961,7 +961,7 @@ pub fn error_text(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> (bool, Rc<RefCell<Opt
         return (false, Rc::new(RefCell::new(Some("".to_string()))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn replace_then_error_text(v: Rc<RefCell<Option<Box<dyn Any>>>>, p: Rc<RefCell<Option<pointerError>>>) -> Rc<RefCell<Option<String>>> {
@@ -987,7 +987,7 @@ pub fn replace_then_error_text(v: Rc<RefCell<Option<Box<dyn Any>>>>, p: Rc<RefCe
         return Rc::new(RefCell::new(Some("not error".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn is_error(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> bool {
@@ -1010,7 +1010,7 @@ pub fn is_error(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> bool {
         return false;;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

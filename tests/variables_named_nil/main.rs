@@ -888,7 +888,7 @@ pub fn kind(x: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>>
         return Rc::new(RefCell::new(Some(format!("{}", { let mut __print_text = String::new(); let __print_part_0 = format!("{}", format!("{}", "other ".to_string())); let __print_is_string_0 = true; __print_text.push_str(&__print_part_0); let __print_part_1 = format!("{}", format!("{}", match __go_shadowed_nil_.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })); let __print_is_string_1 = { let __print_holder = __go_shadowed_nil_.clone(); let __print_guard = __print_holder.borrow(); __print_guard.as_ref().map_or(false, |__value| __value.is::<String>()) }; if !__print_is_string_0 && !__print_is_string_1 { __print_text.push(' '); } __print_text.push_str(&__print_part_1); __print_text }))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 /// pair has a variable named as go2rust would name nil.

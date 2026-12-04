@@ -1338,7 +1338,7 @@ pub fn switch_named(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<G
         return Arc::new(GoCell::new(Some("default".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn switch_anonymous(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Option<String>>> {
@@ -1363,7 +1363,7 @@ pub fn switch_anonymous(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> A
         return Arc::new(GoCell::new(Some("default".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

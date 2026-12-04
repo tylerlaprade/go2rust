@@ -1,0 +1,2 @@
+int 3 string s other -1 0 A C
+7

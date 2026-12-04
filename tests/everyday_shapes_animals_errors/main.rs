@@ -1564,7 +1564,7 @@ pub fn classify(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCel
         return Arc::new(GoCell::new(Some(format!("other {}", { let __type_name = match x.lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn grade(n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {

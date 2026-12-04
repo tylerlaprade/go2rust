@@ -160,7 +160,7 @@ pub fn stmt_kind(stmts: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn go_ast::
         return Arc::new(GoCell::new(Some("other".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
     } }
     Arc::new(GoCell::new(Some("none".to_string())))
 }

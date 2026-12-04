@@ -822,7 +822,7 @@ pub fn is_string(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> bool {
         return false;;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn classify(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>> {

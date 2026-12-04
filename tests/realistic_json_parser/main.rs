@@ -1707,7 +1707,7 @@ pub fn render(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, indent: Arc<Go
         return Arc::new(GoCell::new(Some(format!("<{}>", { let __type_name = match x.lock().unwrap().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }; __type_name }))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn sum(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> f64 {

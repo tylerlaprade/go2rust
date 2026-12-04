@@ -1468,7 +1468,7 @@ pub fn error_text(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> (bool, 
         return (false, Arc::new(GoCell::new(Some("".to_string()))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn replace_then_error_text(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, p: Arc<GoCell<Option<pointerError>>>) -> Arc<GoCell<Option<String>>> {
@@ -1494,7 +1494,7 @@ pub fn replace_then_error_text(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>
         return Arc::new(GoCell::new(Some("not error".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn is_error(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> bool {
@@ -1517,7 +1517,7 @@ pub fn is_error(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> bool {
         return false;;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn run() {

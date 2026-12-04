@@ -1558,7 +1558,7 @@ pub fn describe__int(v: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>>
         return Arc::new(GoCell::new(Some(format!("other {}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn describe__string(v: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
@@ -1587,7 +1587,7 @@ pub fn describe__string(v: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Str
         return Arc::new(GoCell::new(Some(format!("other {}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn describe__float64(v: Arc<GoCell<Option<f64>>>) -> Arc<GoCell<Option<String>>> {
@@ -1616,7 +1616,7 @@ pub fn describe__float64(v: Arc<GoCell<Option<f64>>>) -> Arc<GoCell<Option<Strin
         return Arc::new(GoCell::new(Some(format!("other {}", { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

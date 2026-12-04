@@ -320,6 +320,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Error slices allocated with `make` in inferred local declarations | ✅ |
 | └ Structs embedding the predeclared `error` interface | ✅ |
 | └ Type switches, including nil, selector pointer, and stdlib named-slice cases | ✅ |
+| └ Unreachable code after a switch, type switch or select whose every case returns | ✅ |
 | **`map` - Map types** | |
 | └ Map types | ✅ |
 | └ Map literals | ✅ |

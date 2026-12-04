@@ -1797,7 +1797,7 @@ pub fn kind(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>>
         return Rc::new(RefCell::new(Some("other".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

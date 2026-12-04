@@ -1410,7 +1410,7 @@ pub fn select_receive(ch: GoChannel<Option<Arc<dyn StdError + Send + Sync>>>) ->
         }
         return Arc::new(GoCell::new(None));
     }
-    unreachable!()
+    unreachable!();
     }
 }
 

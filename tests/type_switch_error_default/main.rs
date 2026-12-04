@@ -1279,7 +1279,7 @@ pub fn classify(mut err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) -
         return Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap()))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

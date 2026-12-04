@@ -1154,7 +1154,7 @@ pub fn switch_named(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<S
         return Rc::new(RefCell::new(Some("default".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn switch_anonymous(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>> {
@@ -1179,7 +1179,7 @@ pub fn switch_anonymous(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Opti
         return Rc::new(RefCell::new(Some("default".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

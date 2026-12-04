@@ -1275,7 +1275,7 @@ pub fn describe(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<Strin
         return Rc::new(RefCell::new(Some(format!("{} {}", match x.borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }, go_format_plus(false, || match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })))));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

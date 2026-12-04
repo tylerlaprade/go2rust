@@ -262,6 +262,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Static `any(x).(interface{...})` assertions - when TypeInfo proves the converted concrete value implements the asserted interface, emit the source handle and `ok=true` instead of an unknown downcast target (any_interface_static_assertion promoted, 2026-05-07)
 - ✅ Structs embedding io.Writer - `type Logger struct { io.Writer; prefix string }` is an io.Writer: `fmt.Fprintf(l, ...)` and `l.Write(p)` call Write on a copy of the embedded writer, as for an embedded interface of the program; the forwarder borrowed the writer through its field's guard and didn't build for a trait method that takes &mut self (embedded_io_writer_forwards_write added)
 - ✅ Interface assertions on range variables - `if nm, ok := x.(Named); ok` for x ranging over a `[]Describer` gives nm a cell of its own, and its methods are called as any interface variable's are; the result took the loop variable's bare form and `nm.Name()` didn't build (interface_assertion_from_range_variable added)
+- ✅ Unreachable code after a terminating switch - `panic("unreachable")` after a type switch or a select whose every case returns builds: the `unreachable!()` the switch ends with is a statement, so code after it still parses (unreachable_code_after_terminating_switch added)
 - ✅ Blank identifier - fully working with return values, range loops, type assertions, declarations (2026-03-26)
 - ✅ Mixed output (fmt.Fprintln/Fprintf to os.Stderr → eprintln!/eprint!)
 

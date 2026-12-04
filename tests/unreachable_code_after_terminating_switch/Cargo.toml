@@ -1,0 +1,11 @@
+[package]
+name = "unreachable_code_after_terminating_switch"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "unreachable_code_after_terminating_switch"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

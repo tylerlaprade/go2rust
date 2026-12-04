@@ -2160,7 +2160,7 @@ pub fn kind(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Op
         return Arc::new(GoCell::new(Some("other".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

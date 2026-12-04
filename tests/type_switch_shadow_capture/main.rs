@@ -993,7 +993,7 @@ fn main() {
         return 0;;
     }
     }
-    unreachable!()
+    unreachable!();
     }) as Rc<dyn Fn() -> i64>)));
     println!("{}", format!("{}", { let __f: Rc<dyn Fn() -> i64> = visit.borrow().as_ref().unwrap().clone(); (__f)() }));
 }

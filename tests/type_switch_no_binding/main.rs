@@ -764,7 +764,7 @@ pub fn classify(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<Strin
         return Rc::new(RefCell::new(Some("other".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 pub fn nested(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>> {
@@ -800,13 +800,13 @@ pub fn nested(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>
         return Rc::new(RefCell::new(Some("nested-other".to_string())));;
     }
     }
-    unreachable!();
+    unreachable!();;
     } else {
         std::mem::drop(_ts_guard);
         return Rc::new(RefCell::new(Some("other".to_string())));;
     }
     }
-    unreachable!()
+    unreachable!();
 }
 
 fn main() {

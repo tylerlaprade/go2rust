@@ -768,7 +768,7 @@ pub fn classify(value: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<S
         return Rc::new(RefCell::new(Some("other".to_string())));;
     }
     }
-    unreachable!();
+    unreachable!();;
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     Rc::new(RefCell::new(Some("none".to_string())))
