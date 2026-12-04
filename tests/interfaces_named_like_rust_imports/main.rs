@@ -967,7 +967,7 @@ impl Display_ for Box<dyn Formatter_> {
         (**self).__go_as_any()
     }
     fn __go_eq_display(&self, other: &dyn Display_) -> bool {
-        (**self).__go_eq_display(other)
+        Display_::__go_eq_display(&(**self), other)
     }
     fn show(&self) -> Rc<RefCell<Option<String>>> {
         (**self).show()

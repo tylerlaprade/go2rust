@@ -798,7 +798,7 @@ impl Display_ for Box<dyn Both> {
         Display_::__go_as_any(&**self)
     }
     fn __go_eq_display(&self, other: &dyn Display_) -> bool {
-        (**self).__go_eq_display(other)
+        Display_::__go_eq_display(&(**self), other)
     }
     fn show(&self) -> Rc<RefCell<Option<String>>> {
         (**self).show()
@@ -813,7 +813,7 @@ impl Viewer for Box<dyn Both> {
         Display_::__go_as_any(&**self)
     }
     fn __go_eq_viewer(&self, other: &dyn Viewer) -> bool {
-        (**self).__go_eq_viewer(other)
+        Viewer::__go_eq_viewer(&(**self), other)
     }
     fn view(&self) -> Rc<RefCell<Option<String>>> {
         (**self).view()

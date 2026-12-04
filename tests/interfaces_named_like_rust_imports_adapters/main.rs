@@ -1079,7 +1079,7 @@ impl Inner for Box<dyn Wrapped> {
         (**self).__go_as_any()
     }
     fn __go_eq_inner(&self, other: &dyn Inner) -> bool {
-        (**self).__go_eq_inner(other)
+        Inner::__go_eq_inner(&(**self), other)
     }
     fn less(&self, other: Rc<RefCell<Option<Box<dyn Inner>>>>) -> bool {
         (**self).less(other)

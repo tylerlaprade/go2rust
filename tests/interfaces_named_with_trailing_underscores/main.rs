@@ -771,7 +771,7 @@ impl Debug_ for Box<dyn Debug__> {
         (**self).__go_as_any()
     }
     fn __go_eq_debug_(&self, other: &dyn Debug_) -> bool {
-        (**self).__go_eq_debug_(other)
+        Debug_::__go_eq_debug_(&(**self), other)
     }
     fn a(&self) -> Rc<RefCell<Option<String>>> {
         (**self).a()

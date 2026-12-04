@@ -813,7 +813,7 @@ impl A for Box<dyn Both> {
         A::__go_as_any(&**self)
     }
     fn __go_eq_a(&self, other: &dyn A) -> bool {
-        (**self).__go_eq_a(other)
+        A::__go_eq_a(&(**self), other)
     }
     fn p_a(&self) -> i64 {
         (**self).p_a()
@@ -828,7 +828,7 @@ impl B for Box<dyn Both> {
         A::__go_as_any(&**self)
     }
     fn __go_eq_b(&self, other: &dyn B) -> bool {
-        (**self).__go_eq_b(other)
+        B::__go_eq_b(&(**self), other)
     }
     fn p_b(&self) -> i64 {
         (**self).p_b()

@@ -771,7 +771,7 @@ impl Node for Box<dyn Expr> {
         (**self).__go_as_any()
     }
     fn __go_eq_node(&self, other: &dyn Node) -> bool {
-        (**self).__go_eq_node(other)
+        Node::__go_eq_node(&(**self), other)
     }
     fn pos(&self) -> i64 {
         (**self).pos()
@@ -798,7 +798,7 @@ impl Node for Box<dyn Stmt> {
         (**self).__go_as_any()
     }
     fn __go_eq_node(&self, other: &dyn Node) -> bool {
-        (**self).__go_eq_node(other)
+        Node::__go_eq_node(&(**self), other)
     }
     fn pos(&self) -> i64 {
         (**self).pos()

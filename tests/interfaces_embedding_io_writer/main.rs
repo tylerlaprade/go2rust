@@ -233,7 +233,7 @@ impl io::r#mod::Writer for Box<dyn LevelWriter + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_writer(&self, other: &(dyn io::r#mod::Writer + Send + Sync)) -> bool {
-        (**self).__go_eq_writer(other)
+        io::r#mod::Writer::__go_eq_writer(&(**self), other)
     }
     fn write(&mut self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         (**self).write(p)
@@ -257,7 +257,7 @@ impl LevelWriter for Box<dyn Sink + Send + Sync> {
         Box::new((*self).clone()) as Box<dyn LevelWriter + Send + Sync>
     }
     fn __go_eq_level_writer(&self, other: &(dyn LevelWriter + Send + Sync)) -> bool {
-        (**self).__go_eq_level_writer(other)
+        LevelWriter::__go_eq_level_writer(&(**self), other)
     }
     fn level(&self) -> i64 {
         (**self).level()
@@ -272,7 +272,7 @@ impl io::r#mod::Writer for Box<dyn Sink + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_writer(&self, other: &(dyn io::r#mod::Writer + Send + Sync)) -> bool {
-        (**self).__go_eq_writer(other)
+        io::r#mod::Writer::__go_eq_writer(&(**self), other)
     }
     fn write(&mut self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         (**self).write(p)
@@ -754,7 +754,7 @@ impl sort::r#mod::Interface for Box<dyn Named + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_interface(&self, other: &(dyn sort::r#mod::Interface + Send + Sync)) -> bool {
-        (**self).__go_eq_interface(other)
+        sort::r#mod::Interface::__go_eq_interface(&(**self), other)
     }
     fn len(&self) -> i64 {
         (**self).len()
@@ -794,7 +794,7 @@ impl Named for Box<dyn Roster + Send + Sync> {
         Box::new((*self).clone()) as Box<dyn Named + Send + Sync>
     }
     fn __go_eq_named(&self, other: &(dyn Named + Send + Sync)) -> bool {
-        (**self).__go_eq_named(other)
+        Named::__go_eq_named(&(**self), other)
     }
     fn name(&self, i: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {
         (**self).name(i)
@@ -809,7 +809,7 @@ impl sort::r#mod::Interface for Box<dyn Roster + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_interface(&self, other: &(dyn sort::r#mod::Interface + Send + Sync)) -> bool {
-        (**self).__go_eq_interface(other)
+        sort::r#mod::Interface::__go_eq_interface(&(**self), other)
     }
     fn len(&self) -> i64 {
         (**self).len()

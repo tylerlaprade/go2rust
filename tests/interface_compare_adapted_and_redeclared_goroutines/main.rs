@@ -1503,7 +1503,7 @@ impl Inner for Box<dyn Outer + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_inner(&self, other: &(dyn Inner + Send + Sync)) -> bool {
-        (**self).__go_eq_inner(other)
+        Inner::__go_eq_inner(&(**self), other)
     }
     fn m(&self) -> i64 {
         (**self).m()
@@ -1721,7 +1721,7 @@ impl A for Box<dyn Joined + Send + Sync> {
         A::__go_as_any(&**self)
     }
     fn __go_eq_a(&self, other: &(dyn A + Send + Sync)) -> bool {
-        (**self).__go_eq_a(other)
+        A::__go_eq_a(&(**self), other)
     }
     fn fa(&self) -> i64 {
         (**self).fa()
@@ -1736,7 +1736,7 @@ impl B for Box<dyn Joined + Send + Sync> {
         A::__go_as_any(&**self)
     }
     fn __go_eq_b(&self, other: &(dyn B + Send + Sync)) -> bool {
-        (**self).__go_eq_b(other)
+        B::__go_eq_b(&(**self), other)
     }
     fn fb(&self) -> i64 {
         (**self).fb()

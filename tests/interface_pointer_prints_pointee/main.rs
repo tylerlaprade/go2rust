@@ -174,7 +174,7 @@ impl Named for Box<dyn Item + Send + Sync> {
         Named::__go_as_any(&**self)
     }
     fn __go_eq_named(&self, other: &(dyn Named + Send + Sync)) -> bool {
-        (**self).__go_eq_named(other)
+        Named::__go_eq_named(&(**self), other)
     }
     fn name(&self) -> Arc<GoCell<Option<String>>> {
         (**self).name()
@@ -189,7 +189,7 @@ impl Sized for Box<dyn Item + Send + Sync> {
         Named::__go_as_any(&**self)
     }
     fn __go_eq_sized(&self, other: &(dyn Sized + Send + Sync)) -> bool {
-        (**self).__go_eq_sized(other)
+        Sized::__go_eq_sized(&(**self), other)
     }
     fn size(&self) -> i64 {
         (**self).size()

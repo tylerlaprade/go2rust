@@ -721,7 +721,7 @@ impl Ord_ for Box<dyn Wrapped + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_ord(&self, other: &(dyn Ord_ + Send + Sync)) -> bool {
-        (**self).__go_eq_ord(other)
+        Ord_::__go_eq_ord(&(**self), other)
     }
     fn less(&self, other: Arc<GoCell<Option<Box<dyn Ord_ + Send + Sync>>>>) -> bool {
         (**self).less(other)

@@ -771,7 +771,7 @@ impl Named for Box<dyn Describer> {
         (**self).__go_as_any()
     }
     fn __go_eq_named(&self, other: &dyn Named) -> bool {
-        (**self).__go_eq_named(other)
+        Named::__go_eq_named(&(**self), other)
     }
     fn name(&self) -> Rc<RefCell<Option<String>>> {
         (**self).name()

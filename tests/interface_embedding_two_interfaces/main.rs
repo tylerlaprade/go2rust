@@ -221,7 +221,7 @@ impl Shape for Box<dyn NamedShape + Send + Sync> {
         Shape::__go_as_any(&**self)
     }
     fn __go_eq_shape(&self, other: &(dyn Shape + Send + Sync)) -> bool {
-        (**self).__go_eq_shape(other)
+        Shape::__go_eq_shape(&(**self), other)
     }
     fn area(&self) -> f64 {
         (**self).area()
@@ -236,7 +236,7 @@ impl Named for Box<dyn NamedShape + Send + Sync> {
         Shape::__go_as_any(&**self)
     }
     fn __go_eq_named(&self, other: &(dyn Named + Send + Sync)) -> bool {
-        (**self).__go_eq_named(other)
+        Named::__go_eq_named(&(**self), other)
     }
     fn name(&self) -> Arc<GoCell<Option<String>>> {
         (**self).name()

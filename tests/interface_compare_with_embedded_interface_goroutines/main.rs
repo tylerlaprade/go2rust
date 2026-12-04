@@ -1278,7 +1278,7 @@ impl Inner for Box<dyn Outer + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_inner(&self, other: &(dyn Inner + Send + Sync)) -> bool {
-        (**self).__go_eq_inner(other)
+        Inner::__go_eq_inner(&(**self), other)
     }
     fn a(&self) -> Arc<GoCell<Option<String>>> {
         (**self).a()
@@ -1303,7 +1303,7 @@ impl Outer for Box<dyn Deep + Send + Sync> {
         Box::new((*self).clone()) as Box<dyn Outer + Send + Sync>
     }
     fn __go_eq_outer(&self, other: &(dyn Outer + Send + Sync)) -> bool {
-        (**self).__go_eq_outer(other)
+        Outer::__go_eq_outer(&(**self), other)
     }
     fn b(&self) -> Arc<GoCell<Option<String>>> {
         (**self).b()
@@ -1318,7 +1318,7 @@ impl Inner for Box<dyn Deep + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_inner(&self, other: &(dyn Inner + Send + Sync)) -> bool {
-        (**self).__go_eq_inner(other)
+        Inner::__go_eq_inner(&(**self), other)
     }
     fn a(&self) -> Arc<GoCell<Option<String>>> {
         (**self).a()

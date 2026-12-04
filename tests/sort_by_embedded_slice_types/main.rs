@@ -351,7 +351,7 @@ impl sort::r#mod::Interface for Box<dyn Named + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_interface(&self, other: &(dyn sort::r#mod::Interface + Send + Sync)) -> bool {
-        (**self).__go_eq_interface(other)
+        sort::r#mod::Interface::__go_eq_interface(&(**self), other)
     }
     fn len(&self) -> i64 {
         (**self).len()
@@ -381,7 +381,7 @@ impl Named for Box<dyn Roster + Send + Sync> {
         Box::new((*self).clone()) as Box<dyn Named + Send + Sync>
     }
     fn __go_eq_named(&self, other: &(dyn Named + Send + Sync)) -> bool {
-        (**self).__go_eq_named(other)
+        Named::__go_eq_named(&(**self), other)
     }
     fn name_at(&self, i: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {
         (**self).name_at(i)
@@ -396,7 +396,7 @@ impl sort::r#mod::Interface for Box<dyn Roster + Send + Sync> {
         (**self).__go_as_any()
     }
     fn __go_eq_interface(&self, other: &(dyn sort::r#mod::Interface + Send + Sync)) -> bool {
-        (**self).__go_eq_interface(other)
+        sort::r#mod::Interface::__go_eq_interface(&(**self), other)
     }
     fn len(&self) -> i64 {
         (**self).len()

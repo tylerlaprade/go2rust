@@ -835,7 +835,7 @@ impl hasName for Box<dyn hasNameAndString> {
         (**self).__go_as_any()
     }
     fn __go_eq_has_name(&self, other: &dyn hasName) -> bool {
-        (**self).__go_eq_has_name(other)
+        hasName::__go_eq_has_name(&(**self), other)
     }
     fn name(&self) -> Rc<RefCell<Option<String>>> {
         (**self).name()
