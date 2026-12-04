@@ -10099,7 +10099,7 @@ func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, el
 		// A value that keeps its handle when boxed keeps it
 		// here too, the same as everywhere else it is stored
 		// in an interface.
-		elementKeepsAnyHandle = writeIntegerConstForAnyBox(out, elt) || writeAnyHandleBoxInnerValue(out, elt) || writeDefinedCollectionOwnedValue(out, elt)
+		elementKeepsAnyHandle = writeIntegerConstForAnyBox(out, elt) || writeAnyHandleBoxInnerValue(out, elt) || writeDefinedCollectionOwnedValue(out, elt) || writeNamedIntegerArithmeticPrintValue(out, elt)
 	}
 	// If the element is already a wrapped variable, unwrap it first.
 	if elementKeepsAnyHandle {
@@ -10713,6 +10713,10 @@ func writeOwnedNamedTypeDefinitionValue(out *strings.Builder, expr ast.Expr) {
 			out.WriteString(".as_ref().unwrap()).clone()")
 			return
 		}
+	}
+	// any(current + 1) for a Level: a new Level, as a print operand is.
+	if writeNamedIntegerArithmeticPrintValue(out, expr) {
+		return
 	}
 	TranspileExpression(out, expr)
 	out.WriteString(".clone()")

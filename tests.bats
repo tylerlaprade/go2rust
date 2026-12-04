@@ -2136,6 +2136,10 @@ run_xfail_test() {
     run_test "tests/defined_float_increments_goroutines"
 }
 
+@test "defined_integer_arithmetic_in_interfaces" {
+    run_test "tests/defined_integer_arithmetic_in_interfaces"
+}
+
 @test "defined_map_conversion_lookups" {
     run_test "tests/defined_map_conversion_lookups"
 }
