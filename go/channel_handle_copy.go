@@ -65,8 +65,45 @@ func mapIndexHoldsChannelCell(index *ast.IndexExpr) bool {
 	if !ok || mapType == nil {
 		return false
 	}
-	_, isChan := types.Unalias(mapType.Elem()).Underlying().(*types.Chan)
+	return mapValueHoldsChannelCell(mapType.Elem())
+}
+
+// mapValueHoldsChannelCell reports whether a map keeps a value of
+// valueType, a channel, in a cell of its own (goTypesMapValueToRust). A
+// channel variable is the bare handle, so what the map holds has to be
+// read out of the cell.
+func mapValueHoldsChannelCell(valueType types.Type) bool {
+	if valueType == nil {
+		return false
+	}
+	_, isChan := types.Unalias(valueType).Underlying().(*types.Chan)
 	return isChan
+}
+
+// writeMapRangeChannelValue starts the body of "for k, c := range m" over a
+// map of channels: the iterator binds the entry's cell, and c is the
+// channel in it, as a channel variable is (#637).
+func writeMapRangeChannelValue(out *strings.Builder, valueType types.Type, value ast.Expr, body *ast.BlockStmt) bool {
+	ident, ok := value.(*ast.Ident)
+	if !ok || ident.Name == "_" || !mapValueHoldsChannelCell(valueType) {
+		return false
+	}
+	name := RustLocalIdent(ident.Name)
+	out.WriteString("        let ")
+	if rangeLoopIdentAssigned(body, ident.Name) {
+		out.WriteString("mut ")
+	}
+	out.WriteString(name)
+	out.WriteString(" = { let __channel = ")
+	out.WriteString(name)
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().cloned().unwrap_or_default(); __channel };\n")
+	channelType := goTypesTypeToRust(valueType)
+	registerRangeLoopVar(ident.Name, channelType, nil)
+	if vt := GetVarTable(); vt != nil {
+		vt.Register(ident.Name, &VarInfo{WrapLevel: WrapNone, RustType: channelType, Source: SourceRangeVal})
+	}
+	return true
 }
 
 // isBlankIdentExpr reports whether expr is the blank identifier.

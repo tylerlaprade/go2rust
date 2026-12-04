@@ -308,6 +308,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ nil on the left of a comparison - `nil == cache` and `nil != err` are written as `cache == nil` and `err != nil` are, for package-level and local slices, maps, pointers, funcs, channels and interfaces, as Go's bigalg test compares them (nil_on_the_left_of_comparisons added)
 - ✅ Package-level maps start nil - `var registry map[string]Handler` is a nil map until it is assigned one: `registry == nil` is true, reads, `len`, `range` and `delete` see an empty map, and a write panics with Go's `assignment to entry in nil map`, with goroutines too (package_maps_start_nil added)
 - ✅ Renamed sync imports - `import s "sync"` is sync: `s.Mutex`, `s.RWMutex`, `s.WaitGroup` and `s.Once` are the bare helpers `sync`'s are, decided from the import's path, and a local `var mu *sync.Mutex` is a bare `GoMutex` that `Lock` and `Unlock` use as it is (renamed_sync_import and sync_mutex_pointer_local added, #398)
+- ✅ Channels from collections as arguments - `for _, c := range cs { go output(c) }`, `drain(cs[i])`, `drain(arr[1])`, `take(<-cc)`, `take(m["k"])` and a package-level channel pass the channel to a `chan` parameter, of a function, a method or a func value, and a `...chan T` parameter takes copies; `for k, c := range m` over a map of channels binds the channel, so `<-c`, `c <- v` and `take(c)` build (channel_arguments_from_collections added, #637)
 
 ### 📋 Phase 8: Package System
 

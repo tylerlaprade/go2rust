@@ -1384,6 +1384,10 @@ run_xfail_test() {
     run_test "tests/chan_any_values"
 }
 
+@test "channel_arguments_from_collections" {
+    run_test "tests/channel_arguments_from_collections"
+}
+
 @test "channel_buffering" {
     run_test "tests/channel_buffering"
 }

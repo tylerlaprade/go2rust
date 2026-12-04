@@ -1261,5 +1261,5 @@ fn main() {
     let mut first = GoChannel::<i64>::new_buffered(1 as usize);
     { let __send_chan = &first; let __send_value = 7; __send_chan.send(__send_value); }
     first.close();
-    print_first(Arc::new(GoCell::new(Some(vec![first]))));
+    print_first(Arc::new(GoCell::new(Some(vec![first.clone()]))));
 }

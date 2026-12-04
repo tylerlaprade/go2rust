@@ -2108,6 +2108,21 @@ func writeVariadicPackedElementValue(out *strings.Builder, arg ast.Expr, elemTyp
 	if writePointerHandleCallArgument(out, arg, elemType) {
 		return
 	}
+	// A ...chan T parameter is a slice of bare channels. A channel
+	// variable is copied into it, and a range variable is the element it
+	// refers to: merge(c, out).
+	if isBareChannelType(elemType) {
+		if writeBareChannelCallArgument(out, arg, elemType) {
+			return
+		}
+		if ident, ok := unwrapParens(arg).(*ast.Ident); ok {
+			if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsChannel(ident) {
+				writeChannelExpression(out, ident)
+				out.WriteString(".clone()")
+				return
+			}
+		}
+	}
 	if call, ok := arg.(*ast.CallExpr); ok {
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !callReturnsBareChannelValue(call) && !callOfTranslatedFuncReturnsChannel(call) && (!typeInfo.IsTypeConversion(call) || typeConversionEmitsWrappedValue(call)) {
@@ -29817,10 +29832,54 @@ func writeBareChannelCallArgument(out *strings.Builder, arg ast.Expr, expected t
 	}
 	switch a := unwrapParens(arg).(type) {
 	case *ast.Ident:
-		if a.Name != "nil" {
+		if a.Name == "nil" {
+			writeChannelNilDefault(out, goTypesTypeToRust(expected))
+			return true
+		}
+		// A package channel is read out of its global's cell.
+		if isPackageGlobalIdent(a) {
+			if typeInfo := GetTypeInfo(); typeInfo == nil || !typeInfo.IsChannel(a) {
+				return false
+			}
+			writeChannelExpression(out, a)
+			return true
+		}
+		// A range variable over a slice or an array of channels holds
+		// the bare channel, as the parameter does: for _, c := range cs
+		// { go drain(c) }.
+		if _, isRangeVar := rangeLoopVars[a.Name]; !isRangeVar || identShadowsRangeVar(a) {
 			return false
 		}
-		writeChannelNilDefault(out, goTypesTypeToRust(expected))
+		if typeInfo := GetTypeInfo(); typeInfo == nil || !typeInfo.IsChannel(a) {
+			return false
+		}
+		return writeOwnedRangeValue(out, a)
+	case *ast.IndexExpr:
+		// So is an element of a slice or an array of channels: drain(cs[i]).
+		// A map keeps its channel in a cell, which writeChannelExpression
+		// reads.
+		typeInfo := GetTypeInfo()
+		if typeInfo == nil || !typeInfo.IsChannel(a) {
+			return false
+		}
+		if mapIndexHoldsChannelCell(a) {
+			writeChannelExpression(out, a)
+			return true
+		}
+		switch types.Unalias(typeInfo.GetType(a.X)).Underlying().(type) {
+		case *types.Slice, *types.Array:
+		default:
+			return false
+		}
+		TranspileExpression(out, a)
+		return true
+	case *ast.UnaryExpr:
+		// And a channel received from a channel of channels: drain(<-cc).
+		typeInfo := GetTypeInfo()
+		if a.Op != token.ARROW || typeInfo == nil || !typeInfo.IsChannel(a) {
+			return false
+		}
+		TranspileExpression(out, a)
 		return true
 	case *ast.CallExpr:
 		typeInfo := GetTypeInfo()

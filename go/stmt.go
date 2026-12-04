@@ -19433,6 +19433,16 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				rangePrelude += copyValue.String()
 				registerRangeLoopVar(valueBindingTemp, goTypesTypeToRust(mapValueGoType), mapValueGoType)
 			}
+			if isMap && valueBindingTemp != "" && mapValueHoldsChannelCell(mapValueGoType) {
+				// for k, c = range m over a map of channels: c takes the
+				// channel in the entry's cell (#637).
+				var channelValue strings.Builder
+				channelValue.WriteString("        let " + valueBindingTemp + " = { let __channel = " + valueBindingTemp)
+				WriteBorrowMethod(&channelValue, false)
+				channelValue.WriteString(".as_ref().cloned().unwrap_or_default(); __channel };\n")
+				rangePrelude += channelValue.String()
+				registerRangeLoopVar(valueBindingTemp, goTypesTypeToRust(mapValueGoType), mapValueGoType)
+			}
 			appendRangeAssignmentPrelude(s.Key, keyBindingTemp)
 			appendRangeAssignmentPrelude(s.Value, valueBindingTemp)
 		}
@@ -19820,7 +19830,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		if rangeValueBoundByReference {
 			writeRangeValueIterationCopy(out, s.X, s.Value, s.Body)
 		}
-		if isMap && valueBindingTemp == "" {
+		if isMap && valueBindingTemp == "" && !writeMapRangeChannelValue(out, mapValueGoType, s.Value, s.Body) {
 			writeMapRangeValueIterationCopy(out, mapValueGoType, s.Value)
 		}
 		restoreLoopBreakTarget := pushBreakTarget(rangeBreakTarget)
