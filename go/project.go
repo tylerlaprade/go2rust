@@ -444,6 +444,11 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 	packageState := NewPackageState()
 	packageState.MapKeyStructTypes = packageAnalysis.mapKeyStructTypes
 	packageState.ComparableStructTypes = packageAnalysis.comparableStructTypes
+	if packageLoader != nil && packageLoader.stdlibInspectsProgramAny && pg.typeInfo != nil && pg.typeInfo.pkg != nil {
+		// A library package compares the program's interface{} values,
+		// which can hold any comparable struct main declares.
+		markBoxableComparableStructs(packageState.ComparableStructTypes, pg.typeInfo.pkg)
+	}
 	packageState.PointerComparablePointeeTypes = packageAnalysis.pointerComparablePointees
 	packageState.JsonDecodeSupportNeeded = packageNeedsJsonDecodeSupport(astFiles, pg.typeInfo)
 	pg.usePackageHelpers = len(astFiles) > 1

@@ -148,6 +148,15 @@ impl std::fmt::Display for checkerInputs {
         write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
     }
 }
+impl PartialEq for checkerInputs {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left_some = self.fset.lock().unwrap().is_some(); let __right_some = other.fset.lock().unwrap().is_some(); (!__left_some && !__right_some) || (__left_some && __right_some && Arc::ptr_eq(&self.fset, &other.fset)) }
+                && { let __left_some = self.pkg.lock().unwrap().is_some(); let __right_some = other.pkg.lock().unwrap().is_some(); (!__left_some && !__right_some) || (__left_some && __right_some && Arc::ptr_eq(&self.pkg, &other.pkg)) }
+                && { let __left_some = self.info.lock().unwrap().is_some(); let __right_some = other.info.lock().unwrap().is_some(); (!__left_some && !__right_some) || (__left_some && __right_some && Arc::ptr_eq(&self.info, &other.info)) }
+        )
+    }
+}
 
 
 fn main() {

@@ -135,6 +135,11 @@ impl std::fmt::Display for localType {
         write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
     }
 }
+impl PartialEq for localType {
+    fn eq(&self, other: &Self) -> bool {
+        true
+    }
+}
 
 
 impl localType {
@@ -162,7 +167,7 @@ impl go_types::r#type::Type for localType {
     }
     fn __go_eq_type_(&self, other: &(dyn go_types::r#type::Type + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<localType>() {
-            false
+            self == __other
         } else {
             false
         }

@@ -41,6 +41,11 @@ type PackageLoader struct {
 	pointerComparableByPackage  map[string]map[string]bool
 	concurrencyDetector         *ConcurrencyDetector
 	fileSet                     *token.FileSet
+
+	// stdlibInspectsProgramAny says a standard-library package translated
+	// from source compares or names the program's interface{} values
+	// (packageInspectsProgramAnyValues).
+	stdlibInspectsProgramAny bool
 }
 
 const sharedStdlibStubCrateName = "go2rust_stdlib_stubs"
@@ -963,6 +968,14 @@ func (pl *PackageLoader) TranspileAll() error {
 	// the shared crate are written.
 	beginProgramAnyCases()
 	currentProgramAnyCases.runtimeOps = false
+	pl.stdlibInspectsProgramAny = false
+	for pkgPath, pkg := range pl.allPackages {
+		if isStdlibPackage(pkgPath) && pl.packageMapping[pkgPath] != "" && packageInspectsProgramAnyValues(pkg) {
+			pl.stdlibInspectsProgramAny = true
+			currentProgramAnyCases.runtimeOps = true
+			break
+		}
+	}
 	for pkgPath, pkg := range pl.allPackages {
 		if pkgPath != pl.mainPkg.PkgPath && pkg != nil && !isStdlibPackage(pkgPath) {
 			currentProgramAnyCases.runtimeOps = true
@@ -1151,6 +1164,20 @@ func (pl *PackageLoader) collectComparableStructTypesByPackage() map[string]map[
 		if comparesInterfaces {
 			// The package compares interface values: each comparable struct
 			// it declares can be what they hold (#423).
+			if result[pkgPath] == nil {
+				result[pkgPath] = make(map[string]bool)
+			}
+			markBoxableComparableStructs(result[pkgPath], pkg.Types)
+		}
+	}
+	if pl.stdlibInspectsProgramAny {
+		// Each comparable struct of the program can be what the library
+		// compares.
+		for _, pkgPath := range pl.orderedAllPackagePaths() {
+			pkg := pl.allPackages[pkgPath]
+			if pkg == nil || pkg.Types == nil || isStdlibPackage(pkgPath) {
+				continue
+			}
 			if result[pkgPath] == nil {
 				result[pkgPath] = make(map[string]bool)
 			}

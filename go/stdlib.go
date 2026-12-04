@@ -17,7 +17,8 @@ func GetStdlibHandler(call *ast.CallExpr) StdlibHandler {
 	// Handle selector expressions like fmt.Println
 	if key, ok := stdlibCallKey(call.Fun); ok {
 		if handler, exists := stdlibMappings[key]; exists &&
-			(!stdlibCallUsesSourceMappedPackage(call.Fun) || sourceMappedStdlibCallUsesHandler(key)) {
+			(!stdlibCallUsesSourceMappedPackage(call.Fun) || sourceMappedStdlibCallUsesHandler(key)) &&
+			(stdlibHandlerGuards[key] == nil || stdlibHandlerGuards[key](call)) {
 			return handler
 		}
 	}
@@ -84,6 +85,11 @@ func stdlibCallKey(expr ast.Expr) (string, bool) {
 }
 
 var stdlibMappings map[string]StdlibHandler
+
+// stdlibHandlerGuards hold, for a handler that lowers only some calls of its
+// function, the test of a call it lowers. Another call is translated as if
+// the function had no handler.
+var stdlibHandlerGuards = map[string]func(*ast.CallExpr) bool{}
 var builtinMappings map[string]StdlibHandler
 
 func init() {

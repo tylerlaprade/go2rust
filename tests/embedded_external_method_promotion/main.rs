@@ -49,6 +49,8 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
+    } else if let Some(__go_text) = go_format_registered_any(value) {
+        __go_text
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -166,7 +168,7 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-fn __go_type_name(val: &dyn Any) -> &'static str {
+fn __go_type_name(val: &(dyn Any + Send + Sync)) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
     if val.is::<char>() { return "int32" }
@@ -185,6 +187,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Vec<f64>>() { return "[]float64" }
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
+    if let Some(__go_name) = go_registered_any_type_name(val) { return __go_name }
     std::any::type_name_of_val(val)
 }
 

@@ -1,0 +1,9 @@
+/health request=none user={ false}/false lang=<nil>
+/admin request=req-42 user={ada true}/true lang=en-GB
+true en-GB
+north south <nil>
+true
+/child request=req-42 user={ada true}/true lang=en-GB
+context canceled req-42
+context.Background.WithValue(main.requestIDKey, req-7)
+context.TODO.WithValue(main.headerKey, int)

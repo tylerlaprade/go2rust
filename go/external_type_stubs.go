@@ -3525,6 +3525,9 @@ func writeExternalTypeStubDowncastMethod(out *strings.Builder) {
 // completeness only — calling them at runtime is a bug to be fixed by
 // source-transpiling the Go package that defines the method.
 func writeExternalTypeStubMethod(out *strings.Builder, typeName string, methodName string, method externalTypeStubMethod) {
+	if typeName == "reflectlite_Type" && writeReflectliteTypeMethodStub(out, methodName, method) {
+		return
+	}
 	out.WriteString("    pub fn ")
 	out.WriteString(methodName)
 	if method.ParamCount > 0 {
@@ -5109,6 +5112,11 @@ func writeExternalPackageStubFunction(out *strings.Builder, pkgName string, func
 	}
 	if fn.ImportPath == "sync" && writeSyncOnceFuncStub(out, funcName) {
 		return
+	}
+	if fn.ImportPath == "internal/reflectlite" && funcName == "type_of" {
+		// Calls with an interface variable go to type_of_dyn; the generic
+		// stub below stays for any other.
+		writeReflectliteTypeOfDynStub(out)
 	}
 	if funcName == "command" && len(fn.ReturnTypes) == 1 {
 		writeExecCommandStub(out, fn, false)

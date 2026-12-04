@@ -143,6 +143,14 @@ impl std::fmt::Display for holder {
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
+impl PartialEq for holder {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.out.lock().unwrap().clone() }; let __right = { other.out.lock().unwrap().clone() }; match (__left.as_ref(), __right.as_ref()) { (Some(__left), Some(__right)) => __left.as_ref().__go_eq_writer(__right.as_ref()), (None, None) => true, _ => false } }
+                && { let __left = { self.err.lock().unwrap().clone() }; let __right = { other.err.lock().unwrap().clone() }; match (__left.as_ref(), __right.as_ref()) { (Some(__left), Some(__right)) => __left.as_ref().__go_eq_writer(__right.as_ref()), (None, None) => true, _ => false } }
+        )
+    }
+}
 
 
 fn main() {

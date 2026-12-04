@@ -155,6 +155,14 @@ impl std::fmt::Display for entry {
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
+impl PartialEq for entry {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.typ.lock().unwrap().clone() }; let __right = { other.typ.lock().unwrap().clone() }; match (__left.as_ref(), __right.as_ref()) { (Some(__left), Some(__right)) => __left.as_ref().__go_eq_type_(__right.as_ref()), (None, None) => true, _ => false } }
+                && { let __left = { self.name.lock().unwrap().as_ref().cloned() }; let __right = { other.name.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
 
 
 pub fn make_entry() -> Arc<GoCell<Option<entry>>> {

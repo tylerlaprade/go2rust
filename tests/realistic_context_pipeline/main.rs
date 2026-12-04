@@ -86,6 +86,8 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         match (*v.lock().unwrap()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
+    } else if let Some(__go_text) = go_format_registered_any(value) {
+        __go_text
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -162,7 +164,7 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    None
+    go_clone_registered_any(value)
 }
 
 fn go_any_clone(value: &(dyn Any + Send + Sync)) -> Box<dyn Any + Send + Sync> {
@@ -608,7 +610,7 @@ impl Default for GoOnce {
     }
 }
 
-fn __go_type_name(val: &dyn Any) -> &'static str {
+fn __go_type_name(val: &(dyn Any + Send + Sync)) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
     if val.is::<char>() { return "int32" }
@@ -628,6 +630,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
     if val.is::<GoNilAny>() { return "<nil>" }
+    if let Some(__go_name) = go_registered_any_type_name(val) { return __go_name }
     std::any::type_name_of_val(val)
 }
 
@@ -2172,6 +2175,14 @@ impl std::fmt::Display for Task {
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
+impl PartialEq for Task {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.i_d.lock().unwrap().as_ref().cloned() }; let __right = { other.i_d.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left = { self.name.lock().unwrap().as_ref().cloned() }; let __right = { other.name.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
 
 
 #[derive(Clone)]
@@ -2214,6 +2225,15 @@ impl std::fmt::Display for Result_ {
         let __go_fmt_1 = format!("{}", (*self.out.lock().unwrap().as_ref().unwrap()));
         let __go_fmt_2 = format!("{}", match self.err.lock().unwrap().as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() });
         write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
+    }
+}
+impl PartialEq for Result_ {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.task_i_d.lock().unwrap().as_ref().cloned() }; let __right = { other.task_i_d.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left = { self.out.lock().unwrap().as_ref().cloned() }; let __right = { other.out.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left = { self.err.lock().unwrap().as_ref().cloned() }; let __right = { other.err.lock().unwrap().as_ref().cloned() }; match (__left.as_ref(), __right.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }
+        )
     }
 }
 

@@ -1824,6 +1824,10 @@ run_xfail_test() {
     run_test "tests/context_usage"
 }
 
+@test "context_with_value_keys" {
+    run_test "tests/context_with_value_keys"
+}
+
 @test "continue_inside_switch_loops" {
     run_test "tests/continue_inside_switch_loops"
 }

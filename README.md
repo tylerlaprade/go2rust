@@ -660,6 +660,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`context` package** | |
 | └ `context.Background`, `context.WithTimeout`, `context.WithCancelCause`, `Context.Done`, `Context.Err`, cancel funcs | ✅ |
 | └ `context.Context` formatting through generated helper `Display`/`Debug` traits | ✅ |
+| └ `context.WithValue` / `Context.Value` with keys of the program's own types, and printing a value context | ✅ |
 | **`os` package** | |
 | └ `os.Args` read access | ✅ |
 | └ `os.Create` / `os.Remove` plus file `WriteString` / `Close` | ✅ |

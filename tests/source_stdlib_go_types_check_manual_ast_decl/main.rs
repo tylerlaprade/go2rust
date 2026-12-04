@@ -47,6 +47,8 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         match (*v.lock().unwrap()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
+    } else if let Some(__go_text) = go_format_registered_any(value) {
+        __go_text
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }

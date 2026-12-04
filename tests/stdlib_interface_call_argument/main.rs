@@ -135,6 +135,11 @@ impl std::fmt::Display for Walker {
         write!(f, "{{}}")
     }
 }
+impl PartialEq for Walker {
+    fn eq(&self, other: &Self) -> bool {
+        true
+    }
+}
 
 
 impl Walker {

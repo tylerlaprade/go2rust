@@ -140,6 +140,13 @@ impl std::fmt::Display for printer {
         write!(f, "{{{}}}", __go_fmt_0)
     }
 }
+impl PartialEq for printer {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.output.lock().unwrap().clone() }; let __right = { other.output.lock().unwrap().clone() }; match (__left.as_ref(), __right.as_ref()) { (Some(__left), Some(__right)) => __left.as_ref().__go_eq_writer(__right.as_ref()), (None, None) => true, _ => false } }
+        )
+    }
+}
 
 
 impl printer {
