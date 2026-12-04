@@ -409,6 +409,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Struct definitions | ✅ |
 | └ Struct literals | ✅ |
 | └ Comparable struct literals in equality expressions | ✅ |
+| └ Structs with an `error` field in `==` and as map keys | ✅ |
 | └ Fields whose names differ only in case (`n` and `N`), except `main` and `init` beside `Main` and `Init` (#387) | ✅ |
 | └ Channel fields in struct literals | ✅ |
 | └ Selector-qualified struct literals (`pkg.Type{}`) | ✅ |

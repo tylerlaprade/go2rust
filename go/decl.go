@@ -1691,6 +1691,21 @@ func writeStructComparableFieldEq(out *strings.Builder, structName string, field
 			return
 		}
 	}
+	if isGoErrorType(typ) {
+		// Two errors are equal when they are the same error, or equal
+		// values of an error type whose value is the error, as == compares
+		// them (writeGoErrorHandleEquality).
+		out.WriteString("{ let __left = { self.")
+		out.WriteString(field.name)
+		out.WriteString(borrow)
+		out.WriteString(".as_ref().cloned() }; let __right = { other.")
+		out.WriteString(field.name)
+		out.WriteString(borrow)
+		out.WriteString(".as_ref().cloned() }; match (__left.as_ref(), __right.as_ref()) { (Some(__l), Some(__r)) => ")
+		writeStructErrorFieldsSameError(out)
+		out.WriteString(", (None, None) => true, _ => false } }")
+		return
+	}
 	out.WriteString("{ let __left = { self.")
 	out.WriteString(field.name)
 	out.WriteString(borrow)
@@ -1698,6 +1713,16 @@ func writeStructComparableFieldEq(out *strings.Builder, structName string, field
 	out.WriteString(field.name)
 	out.WriteString(borrow)
 	out.WriteString(".as_ref().cloned() }; __left == __right }")
+}
+
+// writeStructErrorFieldsSameError writes whether the errors __l and __r of
+// two struct fields are one error for ==.
+func writeStructErrorFieldsSameError(out *strings.Builder) {
+	out.WriteString("std::ptr::addr_eq(&**__l, &**__r)")
+	if errorValueEqualityArms() != "" {
+		NeedGoErrorValueEq()
+		out.WriteString(" || go_error_value_eq(__l, __r)")
+	}
 }
 
 func writeStructComparableFieldOrd(out *strings.Builder, structName string, field structComparableField) {
@@ -1779,6 +1804,22 @@ func writeStructComparableFieldOrd(out *strings.Builder, structName string, fiel
 	out.WriteString("            let __right = { other.")
 	out.WriteString(field.name)
 	out.WriteString(structComparableBorrow() + ".as_ref().cloned() };\n")
+	if isGoErrorType(typ) {
+		// One error orders as equal to itself; two different errors order
+		// by their text, then by where they are, nil first.
+		out.WriteString("            let __ord = match (__left.as_ref(), __right.as_ref()) {\n")
+		out.WriteString("                (Some(__l), Some(__r)) => if ")
+		writeStructErrorFieldsSameError(out)
+		out.WriteString(" { std::cmp::Ordering::Equal } else { (__l.to_string(), std::ptr::addr_of!(**__l) as *const () as usize).cmp(&(__r.to_string(), std::ptr::addr_of!(**__r) as *const () as usize)) },\n")
+		out.WriteString("                (__l, __r) => __l.is_some().cmp(&__r.is_some()),\n")
+		out.WriteString("            };\n")
+		out.WriteString("            match __ord {\n")
+		out.WriteString("                std::cmp::Ordering::Equal => {}\n")
+		out.WriteString("                __ord => return __ord,\n")
+		out.WriteString("            }\n")
+		out.WriteString("        }\n")
+		return
+	}
 	if basic, ok := types.Unalias(typ).(*types.Basic); ok && basic.Info()&types.IsFloat != 0 {
 		// A float has no total order. Go keys a map by ==, so -0 and +0
 		// are one key: the zeros are made one before total_cmp orders the

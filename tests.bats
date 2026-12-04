@@ -7140,6 +7140,14 @@ run_xfail_test() {
     run_test "tests/struct_embedding"
 }
 
+@test "struct_error_field_equality" {
+    run_test "tests/struct_error_field_equality"
+}
+
+@test "struct_error_field_equality_goroutines" {
+    run_test "tests/struct_error_field_equality_goroutines"
+}
+
 @test "struct_field_conversion_interface_box" {
     run_test "tests/struct_field_conversion_interface_box"
 }
