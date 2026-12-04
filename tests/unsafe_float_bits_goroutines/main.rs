@@ -1327,7 +1327,7 @@ fn main() {
     });
     started.recv().unwrap_or_default();
     let mut b = float64bits(Arc::new(GoCell::new(Some(1.5))));
-    print!("{} {} {}\n", format!("{}", format!("{:x}", b)), format!("{}", float64frombits(Arc::new(GoCell::new(Some(b))))), format!("{}", format!("{:x}", float32bits(Arc::new(GoCell::new(Some(-2.0)))))));
+    print!("{} {} {}\n", format!("{}", format!("{:x}", b)), format!("{}", { let __text = go_float_string((float64frombits(Arc::new(GoCell::new(Some(b))))) as f64, false); __text }), format!("{}", format!("{:x}", float32bits(Arc::new(GoCell::new(Some(-2.0)))))));
     let mut u = Arc::new(GoCell::new(Some(((1 as u64) << (63 as u64)) as u64)));
     println!("{} {} {}", format!("{}", signed_of(u.clone())), { let __text = go_float_string((abs(Arc::new(GoCell::new(Some(-0.25))))) as f64, false); __text }, { let __text = go_float_string((abs(Arc::new(GoCell::new(Some(3.0))))) as f64, false); __text });
 }

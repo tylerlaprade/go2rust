@@ -2639,6 +2639,19 @@ func transpileFormatArgValue(out *strings.Builder, arg ast.Expr, argIndex int, c
 		out.WriteString("{ let __arg_value = ")
 		transpilePrintArg(out, arg)
 		out.WriteString("; __arg_value }")
+	} else if single, isFloat := printArgIsBasicFloat(arg); isFloat && printArgVerb == 'v' {
+		// %v of a float is Go's %g with the shortest digits: 1e+06, not
+		// Rust's 1000000 (#366).
+		NeedGoFloatString()
+		out.WriteString("{ let __text = go_float_string((")
+		transpilePrintArg(out, arg)
+		out.WriteString(") as f64, ")
+		if single {
+			out.WriteString("true")
+		} else {
+			out.WriteString("false")
+		}
+		out.WriteString("); __text }")
 	} else {
 		transpilePrintArg(out, arg)
 	}

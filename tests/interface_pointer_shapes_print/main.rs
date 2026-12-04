@@ -957,7 +957,7 @@ impl Square {
     }
 
     pub fn string(&self) -> Rc<RefCell<Option<String>>> {
-        Rc::new(RefCell::new(Some(format!("Square({})", (*self.side.borrow().as_ref().unwrap())))))
+        Rc::new(RefCell::new(Some(format!("Square({})", { let __text = go_float_string(((*self.side.borrow().as_ref().unwrap())) as f64, false); __text }))))
     }
 }
 
@@ -1081,7 +1081,7 @@ impl Circle {
     }
 
     pub fn string(&self) -> Rc<RefCell<Option<String>>> {
-        Rc::new(RefCell::new(Some(format!("Circle({})", (*self.r.borrow().as_ref().unwrap())))))
+        Rc::new(RefCell::new(Some(format!("Circle({})", { let __text = go_float_string(((*self.r.borrow().as_ref().unwrap())) as f64, false); __text }))))
     }
 }
 

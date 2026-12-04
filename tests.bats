@@ -5676,6 +5676,10 @@ run_xfail_test() {
     run_test "tests/printf_s_byte_slice"
 }
 
+@test "printf_v_of_floats" {
+    run_test "tests/printf_v_of_floats"
+}
+
 @test "printf_verbs_and_literal_method_values" {
     run_test "tests/printf_verbs_and_literal_method_values"
 }
