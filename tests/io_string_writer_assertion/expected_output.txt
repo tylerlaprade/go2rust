@@ -1,0 +1,6 @@
+[fast] buffer
+[fast] builder
+[fast] counter
+[slow] plain
+direct
+[fast] stdout

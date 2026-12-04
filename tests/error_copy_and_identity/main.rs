@@ -1071,50 +1071,6 @@ fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     false
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct errors_errorString;
-
-impl std::fmt::Display for errors_errorString {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "<errors_errorString>")
-    }
-}
-
-impl std::error::Error for errors_errorString {}
-
-
-impl errors_errorString {
-    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
-        None
-    }
-    pub fn error(&self) -> Rc<RefCell<Option<String>>> {
-        panic!("errors_errorString.error bridge: generic stub method body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
-    }
-}
-
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct errors_joinError;
-
-impl std::fmt::Display for errors_joinError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "<errors_joinError>")
-    }
-}
-
-impl std::error::Error for errors_joinError {}
-
-
-impl errors_joinError {
-    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
-        None
-    }
-    pub fn error(&self) -> Rc<RefCell<Option<String>>> {
-        panic!("errors_joinError.error bridge: generic stub method body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
-    }
-}
-
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct Missing {
     pub name: Rc<RefCell<Option<String>>>,

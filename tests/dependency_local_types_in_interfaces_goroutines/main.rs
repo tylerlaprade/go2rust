@@ -1117,10 +1117,6 @@ fn main() {
                 (Arc::new(GoCell::new(Some(Arc::new(typed_val.clone()) as Arc<dyn StdError + Send + Sync>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<example_com_deplocalanygo_dep::r#mod::codeErr>() {
                 (Arc::new(GoCell::new(Some(Arc::new(typed_val.clone()) as Arc<dyn StdError + Send + Sync>))), true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<fmt_wrapError>>>>() {
-                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<fmt_wrapErrors>>>>() {
-                (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<E>>>>() {
                 (Arc::new(GoCell::new(Some(Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<example_com_deplocalanygo_dep::r#mod::codeErr>>>>() {

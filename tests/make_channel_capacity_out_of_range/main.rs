@@ -259,32 +259,6 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-struct GoPointerError<T> {
-    handle: Arc<GoCell<Option<T>>>,
-}
-
-impl<T> GoPointerError<T> {
-    fn new(handle: Arc<GoCell<Option<T>>>) -> Self { Self { handle } }
-}
-
-impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let guard = self.handle.lock().unwrap();
-        match guard.as_ref() {
-            Some(value) => write!(f, "{}", value),
-            None => Ok(()),
-        }
-    }
-}
-
-impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Display::fmt(self, f)
-    }
-}
-
-impl<T: std::fmt::Display + Send + Sync + 'static> std::error::Error for GoPointerError<T> {}
-
 fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
@@ -326,7 +300,7 @@ pub fn should_panic(str: Arc<GoCell<Option<String>>>, f: Arc<GoCell<Option<Arc<d
         let val = err.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
-            { if let Some(__err_handle) = any_val.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() { (*__err_handle.lock().unwrap()).clone().expect("type assertion failed") } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<fmt_wrapError>>>>() { Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync> } else if let Some(typed_val) = any_val.downcast_ref::<Arc<GoCell<Option<fmt_wrapErrors>>>>() { Arc::new(GoPointerError::new(typed_val.clone())) as Arc<dyn StdError + Send + Sync> } else { panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "error") } }
+            { if let Some(__err_handle) = any_val.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() { (*__err_handle.lock().unwrap()).clone().expect("type assertion failed") } else { panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "error") } }
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "error")
         }

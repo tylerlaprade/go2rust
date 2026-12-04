@@ -2136,6 +2136,19 @@ func sourceAllowsInterfaceAssertionCandidate(candidate types.Type, source types.
 	return types.AssignableTo(candidate, source)
 }
 
+// isBridgedUnexportedType reports whether obj is an unexported type of a
+// standard-library package that is not translated from source, as fmt's pp
+// and os's fileWithoutReadFrom are. The bridge that stands in for the
+// package never hands the program one, and its stub has none of the
+// translated packages' traits, so it is no candidate for an assertion.
+func isBridgedUnexportedType(obj *types.TypeName) bool {
+	if obj == nil || obj.Exported() || obj.Pkg() == nil {
+		return false
+	}
+	path := obj.Pkg().Path()
+	return isStdlibPackage(path) && !isSourceMappedPackagePath(path)
+}
+
 func localInterfaceAssertionCandidates(ifaceType *types.Interface, sourceType types.Type) []localInterfaceAssertionCandidate {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || ifaceType == nil {
@@ -2151,7 +2164,7 @@ func localInterfaceAssertionCandidates(ifaceType *types.Interface, sourceType ty
 		if _, isInterface := named.Underlying().(*types.Interface); isInterface {
 			return
 		}
-		if sourceMappedDeclIsPruned(named.Obj()) {
+		if sourceMappedDeclIsPruned(named.Obj()) || isBridgedUnexportedType(named.Obj()) {
 			return
 		}
 		forms := []types.Type{named, types.NewPointer(named)}

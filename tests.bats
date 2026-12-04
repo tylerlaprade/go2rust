@@ -3548,6 +3548,14 @@ run_xfail_test() {
     run_test "tests/inventory_report_writer_goroutines"
 }
 
+@test "io_string_writer_assertion" {
+    run_test "tests/io_string_writer_assertion"
+}
+
+@test "io_string_writer_assertion_goroutines" {
+    run_test "tests/io_string_writer_assertion_goroutines"
+}
+
 @test "iota_complex" {
     run_test "tests/iota_complex"
 }

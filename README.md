@@ -270,6 +270,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Stdlib interface field copies | ✅ |
 | └ Stdlib interface selector type assertions | ✅ |
 | └ Stdlib interface indexed type assertions | ✅ |
+| └ `w.(io.StringWriter)` on an `io.Writer`, the fast path `io.WriteString` takes | ✅ |
 | └ Stdlib interface range-value short declarations | ✅ |
 | └ Stdlib interface range values used in slice literals | ✅ |
 | └ Stdlib pointer field stubs without nested wrappers | ✅ |

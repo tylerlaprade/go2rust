@@ -1050,10 +1050,6 @@ fn main() {
                 (Rc::new(RefCell::new(Some(Rc::new(typed_val.clone()) as Rc<dyn StdError>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<example_com_deplocalany_dep::r#mod::codeErr>() {
                 (Rc::new(RefCell::new(Some(Rc::new(typed_val.clone()) as Rc<dyn StdError>))), true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<fmt_wrapError>>>>() {
-                (Rc::new(RefCell::new(Some(Rc::new(GoPointerError::new(typed_val.clone())) as Rc<dyn StdError>))), true)
-            } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<fmt_wrapErrors>>>>() {
-                (Rc::new(RefCell::new(Some(Rc::new(GoPointerError::new(typed_val.clone())) as Rc<dyn StdError>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<E>>>>() {
                 (Rc::new(RefCell::new(Some(Rc::new(GoPointerError::new(typed_val.clone())) as Rc<dyn StdError>))), true)
             } else if let Some(typed_val) = any_val.downcast_ref::<Rc<RefCell<Option<example_com_deplocalany_dep::r#mod::codeErr>>>>() {
