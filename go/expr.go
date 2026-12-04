@@ -27541,6 +27541,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				// unlike an error variable it has no outer variable handle
 				// to borrow before invoking Error.
 				TranspileExpression(out, receiverExpr)
+			} else if receive, ok := unwrapParens(sel.X).(*ast.UnaryExpr); ok && receive.Op == token.ARROW {
+				// (<-errc).Error(): a channel of errors holds the error
+				// itself, not a variable's handle (#641).
+				out.WriteString("(")
+				TranspileExpressionContext(out, receive, LValue)
+				out.WriteString(").as_ref().unwrap()")
 			} else {
 				if ident, ok := sel.X.(*ast.Ident); ok && isPackageGlobalObjectIdent(ident) {
 					out.WriteString(rustPackageGlobalName(ident.Name))

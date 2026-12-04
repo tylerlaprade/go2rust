@@ -4144,6 +4144,10 @@ run_xfail_test() {
     run_test "tests/method_call_struct_field_pointer"
 }
 
+@test "method_calls_on_received_errors" {
+    run_test "tests/method_calls_on_received_errors"
+}
+
 @test "method_case_collision" {
     run_test "tests/method_case_collision"
 }
