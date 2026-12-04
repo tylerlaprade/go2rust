@@ -2647,6 +2647,49 @@ func interfaceReachesForeignTrait(iface *types.Interface) bool {
 	return walk(iface)
 }
 
+// promotedInterfaceMethods names the methods of iface that a value of the
+// package's struct typeName has only by promotion from an embedded field,
+// when the value implements iface with them and its own methods. The
+// struct's impl writes a forwarder for each promoted method. It is nil
+// when the struct has no such method, or does not implement iface.
+func promotedInterfaceMethods(typeName string, ownMethods []*ast.FuncDecl, iface *types.Interface) map[string]bool {
+	return promotedInterfaceMethodsFor(typeName, ownMethods, iface, false)
+}
+
+// promotedInterfaceMethodsFor is promotedInterfaceMethods for a value of
+// typeName, or for a pointer to one when pointer is set.
+func promotedInterfaceMethodsFor(typeName string, ownMethods []*ast.FuncDecl, iface *types.Interface, pointer bool) map[string]bool {
+	if iface == nil {
+		return nil
+	}
+	if pointer && !currentPackagePointerImplementsInterface(typeName, iface) || !pointer && !currentPackageValueImplementsInterface(typeName, iface) {
+		return nil
+	}
+	named, ok := currentPackageNamedType(typeName)
+	if !ok {
+		return nil
+	}
+	if _, isStruct := named.Underlying().(*types.Struct); !isStruct {
+		return nil
+	}
+	var promoted map[string]bool
+	for i := 0; i < iface.NumMethods(); i++ {
+		name := iface.Method(i).Name()
+		if methodDeclByName(ownMethods, name) != nil {
+			continue
+		}
+		obj, index, _ := types.LookupFieldOrMethod(named, pointer, named.Obj().Pkg(), name)
+		if _, isFunc := obj.(*types.Func); !isFunc || len(index) < 2 {
+			return nil
+		}
+		if promoted == nil {
+			promoted = map[string]bool{}
+		}
+		promoted[name] = true
+	}
+	return promoted
+}
+
 func currentPackagePointerImplementsInterface(typeName string, iface *types.Interface) bool {
 	named, ok := currentPackageNamedType(typeName)
 	if !ok || iface == nil {
@@ -5089,7 +5132,11 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 			}
 			for _, ifaceName := range importedIfaceNames {
 				ifaceType := importedInterfaceImpls[typeName][ifaceName]
-				if !typeMethodsImplementTypesInterface(importedTraitMethods, ifaceType) {
+				// A method promoted from an embedded field, as Len and
+				// Swap are for ByAge struct{ People }, goes through the
+				// struct's forwarder (#645).
+				promoted := promotedInterfaceMethods(typeName, importedTraitMethods, ifaceType)
+				if !typeMethodsImplementTypesInterface(importedTraitMethods, ifaceType) && promoted == nil {
 					continue
 				}
 				body.WriteString("\n\n")
@@ -5101,8 +5148,11 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 				previousTraitTypeMethods := currentTypeMethods
 				currentTypeMethods = importedTraitMethods
 				for _, ifaceMethod := range explicitInterfaceMethods(ifaceType) {
+					mutable := interfaceTraitMethodRequiresMutableReceiver(ifaceName, ifaceMethod.Name(), ifaceMethod)
 					if method := methodDeclByName(importedTraitMethods, ifaceMethod.Name()); method != nil {
-						TranspileTraitMethodImpl(&body, method, interfaceTraitMethodRequiresMutableReceiver(ifaceName, ifaceMethod.Name(), ifaceMethod), fileSet, file.Comments)
+						TranspileTraitMethodImpl(&body, method, mutable, fileSet, file.Comments)
+					} else if promoted[ifaceMethod.Name()] {
+						writeTraitForwardMethodFromTypes(&body, ifaceMethod, rustTypeName, mutable)
 					}
 				}
 				currentTypeMethods = previousTraitTypeMethods
@@ -5117,7 +5167,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 			slices.Sort(importedPointerIfaceNames)
 			for _, ifaceName := range importedPointerIfaceNames {
 				ifaceType := importedPointerInterfaceImpls[typeName][ifaceName]
-				if !currentPackagePointerImplementsInterface(typeName, ifaceType) || !typeMethodsImplementTypesInterface(importedTraitMethods, ifaceType) {
+				if !currentPackagePointerImplementsInterface(typeName, ifaceType) || (!typeMethodsImplementTypesInterface(importedTraitMethods, ifaceType) && promotedInterfaceMethodsFor(typeName, importedTraitMethods, ifaceType, true) == nil) {
 					continue
 				}
 				body.WriteString("\n\n")

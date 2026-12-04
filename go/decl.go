@@ -4234,6 +4234,13 @@ func writeEmbeddedTraitObjectMethod(out *strings.Builder, method *types.Func, in
 }
 
 func writeLocalInterfaceForwardMethodFromTypes(out *strings.Builder, method *types.Func, receiverType string) {
+	writeTraitForwardMethodFromTypes(out, method, receiverType, interfaceMethodRequiresMutableReceiver(method))
+}
+
+// writeTraitForwardMethodFromTypes writes a trait method that calls the
+// method of the same name receiverType has, with a mutable receiver when
+// the trait declares one.
+func writeTraitForwardMethodFromTypes(out *strings.Builder, method *types.Func, receiverType string, mutable bool) {
 	if method == nil {
 		return
 	}
@@ -4244,7 +4251,7 @@ func writeLocalInterfaceForwardMethodFromTypes(out *strings.Builder, method *typ
 	out.WriteString("    fn ")
 	out.WriteString(ToSnakeCase(method.Name()))
 	out.WriteString("(")
-	if interfaceMethodRequiresMutableReceiver(method) {
+	if mutable {
 		out.WriteString("&mut self")
 	} else {
 		out.WriteString("&self")

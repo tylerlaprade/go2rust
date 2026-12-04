@@ -215,6 +215,60 @@ impl Logger {
     }
 }
 
+impl io::r#mod::Writer for Logger {
+    fn write(&mut self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
+        Logger::write(self, p)
+    }
+    fn __go_clone_box_writer(&self) -> Box<dyn io::r#mod::Writer + Send + Sync> {
+        Box::new(self.clone()) as Box<dyn io::r#mod::Writer + Send + Sync>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        self
+    }
+    fn __go_eq_writer(&self, other: &(dyn io::r#mod::Writer + Send + Sync)) -> bool {
+        if let Some(__other) = other.__go_as_any().downcast_ref::<Logger>() {
+            false
+        } else {
+            false
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct LoggerPtr(pub Arc<GoCell<Option<Logger>>>);
+
+impl std::fmt::Display for LoggerPtr {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __guard = self.0.lock().unwrap();
+        match __guard.as_ref() { Some(__v) => write!(f, "{:p}", __v as *const _), None => write!(f, "<nil>") }
+    }
+}
+
+impl io::r#mod::Writer for LoggerPtr {
+    fn write(&mut self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
+        let __recv_ptr: *mut Logger = { let mut __recv_guard = self.0.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Logger };
+        let __recv = unsafe { &mut *__recv_ptr };
+        Logger::write(__recv, p)
+    }
+    fn __go_clone_box_writer(&self) -> Box<dyn io::r#mod::Writer + Send + Sync> {
+        Box::new(self.clone()) as Box<dyn io::r#mod::Writer + Send + Sync>
+    }
+    fn __go_as_any(&self) -> &dyn Any {
+        self
+    }
+    fn __go_print(&self, plus: bool) -> String {
+        let __pointee = (*self.0.lock().unwrap()).clone();
+        match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+    }
+    fn __go_eq_writer(&self, other: &(dyn io::r#mod::Writer + Send + Sync)) -> bool {
+        if let Some(__other) = other.__go_as_any().downcast_ref::<LoggerPtr>() {
+            Arc::ptr_eq(&self.0, &__other.0)
+        } else {
+            false
+        }
+    }
+}
+
 impl countingReader {
     pub fn read(&mut self, p: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let mut p = Arc::new(GoCell::new((*p.lock().unwrap()).clone()));
