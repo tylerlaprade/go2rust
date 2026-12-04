@@ -14373,6 +14373,20 @@ func writeWrappedMapValue(out *strings.Builder, value ast.Expr, valueExpr ast.Ex
 			return
 		}
 	}
+	// map[int][3]int{0: [3]int{1, 2, 3}}: the bare array in the entry's
+	// cell, as the elided {1, 2, 3} gives. The explicit literal alone is an
+	// array in a cell of its own.
+	if lit, ok := unwrapParens(value).(*ast.CompositeLit); ok && lit.Type != nil && valueType != nil {
+		if _, isArray := types.Unalias(valueType).(*types.Array); isArray {
+			var bare strings.Builder
+			if writeBareFixedArrayCompositeLiteral(&bare, lit, valueType) {
+				WriteWrapperPrefix(out)
+				out.WriteString(bare.String())
+				WriteWrapperSuffix(out)
+				return
+			}
+		}
+	}
 	if isGoErrorMapValueType(valueExpr, valueType) && writeGoErrorHandleValue(out, value) {
 		return
 	}
