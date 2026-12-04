@@ -7514,7 +7514,7 @@ func transpileAppend(out *strings.Builder, call *ast.CallExpr) {
 		writeAppendExpansionSource := func(expr ast.Expr) {
 			if appendExpandsStringIntoByteSlice(call) {
 				writeOwnedStringStdlibArg(out, expr)
-				out.WriteString(".as_bytes().iter().cloned()")
+				out.WriteString(stringBytesMethod(expr) + ".iter().cloned()")
 			} else if typeInfo := GetTypeInfo(); typeInfo != nil && isExpressionResultBare(expr) {
 				if typ := typeInfo.GetType(expr); typ != nil {
 					if _, ok := types.Unalias(typ).Underlying().(*types.Slice); ok {
@@ -7854,7 +7854,7 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 			// append(w, s...) with a string s appends its bytes.
 			out.WriteString("__values.extend(")
 			writeOwnedStringStdlibArg(out, call.Args[1])
-			out.WriteString(".as_bytes().iter().cloned()); ")
+			out.WriteString(stringBytesMethod(call.Args[1]) + ".iter().cloned()); ")
 		} else {
 			out.WriteString("__values.extend(")
 			TranspileExpression(out, call.Args[1])
@@ -8880,7 +8880,7 @@ func writeCopyDestination(out *strings.Builder, dst ast.Expr, mutable bool) {
 func writeCopySourceValue(out *strings.Builder, expr ast.Expr, isString bool) {
 	if isString {
 		writeStringSequenceValue(out, expr)
-		out.WriteString(".as_bytes().to_vec()")
+		out.WriteString(stringBytesMethod(expr) + ".to_vec()")
 		return
 	}
 	if copySourceIsAnySlice(expr) && !isNamedSliceExpression(unwrapParens(expr)) {

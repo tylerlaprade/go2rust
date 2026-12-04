@@ -4748,6 +4748,10 @@ run_xfail_test() {
     run_test "tests/non_blocking_channels"
 }
 
+@test "non_utf8_string_constants_as_bytes" {
+    run_test "tests/non_utf8_string_constants_as_bytes"
+}
+
 @test "numeric_conversion_literals" {
     run_test "tests/numeric_conversion_literals"
 }

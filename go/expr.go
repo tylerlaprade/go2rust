@@ -1380,6 +1380,16 @@ func writeStringSequenceValue(out *strings.Builder, expr ast.Expr) {
 	out.WriteString(".as_ref().unwrap()).clone()")
 }
 
+// stringBytesMethod is the method that gives the bytes of the string expr
+// is written as: .as_bytes() of a String, and none for a constant that is
+// not valid UTF-8, which is held as its bytes (decl.go).
+func stringBytesMethod(expr ast.Expr) string {
+	if constStringNeedsByteSlice(expr) {
+		return ""
+	}
+	return ".as_bytes()"
+}
+
 func writeGoByteSequenceReceiver(out *strings.Builder, expr ast.Expr) {
 	out.WriteString("(*")
 	TranspileExpressionContext(out, expr, LValue)
@@ -1508,6 +1518,12 @@ func writeStringSliceValue(out *strings.Builder, expr ast.Expr, low ast.Expr, hi
 		writeExpressionAsUsize(out, high)
 		out.WriteString("; ")
 	}
+	// A constant that is not valid UTF-8 is held as its bytes (decl.go);
+	// its slice is made a string the way such a literal is.
+	byteConst := constStringNeedsByteSlice(expr)
+	if byteConst {
+		out.WriteString("String::from_utf8_lossy(&")
+	}
 	out.WriteString("__s[")
 	if low != nil {
 		out.WriteString("__low")
@@ -1515,6 +1531,10 @@ func writeStringSliceValue(out *strings.Builder, expr ast.Expr, low ast.Expr, hi
 	out.WriteString("..")
 	if high != nil {
 		out.WriteString("__high")
+	}
+	if byteConst {
+		out.WriteString("]).into_owned() }")
+		return
 	}
 	out.WriteString("].to_string() }")
 }
@@ -21339,7 +21359,7 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 				// []byte(string) conversion
 				WriteWrapperPrefix(out)
 				writeStringConversionSource(out, call.Args[0])
-				out.WriteString(".as_bytes()" + sliceToVecMethod())
+				out.WriteString(stringBytesMethod(call.Args[0]) + sliceToVecMethod())
 				WriteWrapperSuffix(out)
 				return
 			case "rune", "int32":
@@ -22189,7 +22209,7 @@ func writeNamedSliceTypeConversion(out *strings.Builder, call *ast.CallExpr) boo
 		var conversion string
 		switch elemBasic.Kind() {
 		case types.Byte:
-			conversion = ".as_bytes()" + sliceToVecMethod()
+			conversion = stringBytesMethod(call.Args[0]) + sliceToVecMethod()
 		case types.Rune:
 			conversion = ".chars().map(|c| c as i32).collect::<Vec<_>>()"
 		default:
