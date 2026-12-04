@@ -1016,7 +1016,8 @@ fn main() {
     }
         println!("{} {} {} {} {}", format!("{}", i), format!("{}", {
             let __recv = bytes::new_reader(Arc::new(GoCell::new(Some(data.clone()))));
-            let __result = (*__recv.lock().unwrap().as_ref().unwrap()).len();
+            let __recv_ptr: *const bytes::reader::Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::reader::Reader };
+            let __result = unsafe { &*__recv_ptr }.len();
             __result
         }), format!("{}", format_slice(&words)), format!("{}", total(Arc::new(GoCell::new(Some((*data).clone()))))), format!("{}", bytes::count(Arc::new(GoCell::new(Some(data.clone()))), Arc::new(GoCell::new(Some(("o".to_string()).as_bytes().to_go_slice()))))));
     } }
@@ -1031,7 +1032,8 @@ fn main() {
         { let __range_holder = chunks_thread.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for data in __range_values.iter() {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = out.clone(); let __append_value = (*Arc::new(GoCell::new(Some(format!("{}", format!("{}", {
             let __recv = bytes::new_reader(Arc::new(GoCell::new(Some(data.clone()))));
-            let __result = (*__recv.lock().unwrap().as_ref().unwrap()).len();
+            let __recv_ptr: *const bytes::reader::Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::reader::Reader };
+            let __result = unsafe { &*__recv_ptr }.len();
             __result
         }))))).lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *out.lock().unwrap() = __slice_header; };
     } };

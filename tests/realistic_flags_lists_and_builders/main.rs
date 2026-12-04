@@ -2885,7 +2885,8 @@ fn main() {
     println!("{}", format!("{}", (*{ let __recv = q.clone(); let __recv_ptr: *const Query = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Query }; let __result = unsafe { &*__recv_ptr }.s_q_l(); __result }.lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*{
         let __recv = from(Arc::new(GoCell::new(Some("logs".to_string()))));
-        let __result = (*__recv.lock().unwrap().as_ref().unwrap()).s_q_l();
+        let __recv_ptr: *const Query = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Query };
+        let __result = unsafe { &*__recv_ptr }.s_q_l();
         __result
     }.lock().unwrap().as_ref().unwrap())));
     for s in &vec!["".to_string(), "# hi".to_string(), "42".to_string(), "\"x\"".to_string(), "go".to_string()] {

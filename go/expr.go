@@ -28143,19 +28143,29 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				writeMethodReceiverTempExpression(out, sel.X, receiverExprIndent)
 				restoreForceInnerClones()
 				if multilineReceiverBlock {
-					out.WriteString(";\n")
-					out.WriteString(receiverBlockIndent)
-					out.WriteString("    let __result = (*__recv")
 					receiverBlockSuffix = ";\n" + receiverBlockIndent + "    __result\n" + receiverBlockIndent + "}"
 					forceMultilineMethodArgs = len(call.Args) > 0
-				} else {
-					out.WriteString("; let __result = (*__recv")
 				}
-				WriteBorrowMethod(out, needsMut)
-				if needsMut {
-					out.WriteString(".as_mut().unwrap()).")
+				if recvType, ok := receiverPointerTempReleasesCell(sel); ok {
+					lineBreak := " "
+					if multilineReceiverBlock {
+						lineBreak = "\n" + receiverBlockIndent + "    "
+					}
+					writeReceiverPointerTempTarget(out, recvType, needsMut, lineBreak)
 				} else {
-					out.WriteString(".as_ref().unwrap()).")
+					if multilineReceiverBlock {
+						out.WriteString(";\n")
+						out.WriteString(receiverBlockIndent)
+						out.WriteString("    let __result = (*__recv")
+					} else {
+						out.WriteString("; let __result = (*__recv")
+					}
+					WriteBorrowMethod(out, needsMut)
+					if needsMut {
+						out.WriteString(".as_mut().unwrap()).")
+					} else {
+						out.WriteString(".as_ref().unwrap()).")
+					}
 				}
 				closeReceiverBlock = true
 			} else {
@@ -28189,19 +28199,29 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			writeMethodReceiverTempExpression(out, sel.X, receiverExprIndent)
 			restoreForceInnerClones()
 			if multilineReceiverBlock {
-				out.WriteString(";\n")
-				out.WriteString(receiverBlockIndent)
-				out.WriteString("    let __result = (*__recv")
 				receiverBlockSuffix = ";\n" + receiverBlockIndent + "    __result\n" + receiverBlockIndent + "}"
 				forceMultilineMethodArgs = len(call.Args) > 0
-			} else {
-				out.WriteString("; let __result = (*__recv")
 			}
-			WriteBorrowMethod(out, needsMut)
-			if needsMut {
-				out.WriteString(".as_mut().unwrap()).")
+			if recvType, ok := receiverPointerTempReleasesCell(sel); ok {
+				lineBreak := " "
+				if multilineReceiverBlock {
+					lineBreak = "\n" + receiverBlockIndent + "    "
+				}
+				writeReceiverPointerTempTarget(out, recvType, needsMut, lineBreak)
 			} else {
-				out.WriteString(".as_ref().unwrap()).")
+				if multilineReceiverBlock {
+					out.WriteString(";\n")
+					out.WriteString(receiverBlockIndent)
+					out.WriteString("    let __result = (*__recv")
+				} else {
+					out.WriteString("; let __result = (*__recv")
+				}
+				WriteBorrowMethod(out, needsMut)
+				if needsMut {
+					out.WriteString(".as_mut().unwrap()).")
+				} else {
+					out.WriteString(".as_ref().unwrap()).")
+				}
 			}
 			closeReceiverBlock = true
 		} else if methodReceiverExpressionShouldUseMultiline(sel.X) {

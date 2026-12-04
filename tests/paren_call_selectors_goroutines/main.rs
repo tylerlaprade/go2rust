@@ -1315,7 +1315,8 @@ fn main() {
     }), format!("{}", (*(*f().lock().unwrap().as_ref().unwrap()).s.lock().unwrap().as_ref().unwrap()).clone()));
     println!("{} {} {}", format!("{}", (*(*p().lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap())), format!("{}", {
         let __recv = p();
-        let __result = (*__recv.lock().unwrap().as_mut().unwrap()).bump();
+        let __recv_ptr: *mut rec = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut rec };
+        let __result = unsafe { &mut *__recv_ptr }.bump();
         __result
     }), format!("{}", (*(*p().lock().unwrap().as_ref().unwrap()).s.lock().unwrap().as_ref().unwrap()).clone()));
     let mut q = Arc::new(GoCell::new(Some(rec { n: Arc::new(GoCell::new(Some(1))), ..Default::default() })));

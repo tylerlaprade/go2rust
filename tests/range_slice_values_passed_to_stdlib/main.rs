@@ -1015,7 +1015,8 @@ fn main() {
     }
         println!("{} {} {} {} {}", format!("{}", i), format!("{}", {
             let __recv = bytes::new_reader(Arc::new(GoCell::new(Some(data.clone()))));
-            let __result = (*__recv.lock().unwrap().as_ref().unwrap()).len();
+            let __recv_ptr: *const bytes::reader::Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::reader::Reader };
+            let __result = unsafe { &*__recv_ptr }.len();
             __result
         }), format!("{}", format_slice(&words)), format!("{}", total(Arc::new(GoCell::new(Some((*data).clone()))))), format!("{}", bytes::count(Arc::new(GoCell::new(Some(data.clone()))), Arc::new(GoCell::new(Some(("o".to_string()).as_bytes().to_go_slice()))))));
     } }

@@ -788,6 +788,6 @@ impl P {
 
 fn main() {
     go_install_panic_exit();
-    let (mut x, mut y) = { let __recv = (Rc::new(RefCell::new(Some(P { pos: Rc::new(RefCell::new(Some(1))), tok: Rc::new(RefCell::new(Some(2))), ..Default::default() })))); let __result = (*__recv.borrow().as_ref().unwrap()).pair(); __result };
+    let (mut x, mut y) = { let __recv = (Rc::new(RefCell::new(Some(P { pos: Rc::new(RefCell::new(Some(1))), tok: Rc::new(RefCell::new(Some(2))), ..Default::default() })))); let __recv_ptr: *const P = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const P }; let __result = unsafe { &*__recv_ptr }.pair(); __result };
     println!("{} {}", format!("{}", x), format!("{}", y));
 }

@@ -756,3 +756,74 @@ func methodIsDeclaredInPackage(fn *types.Func) bool {
 	named, ok := types.Unalias(recv).(*types.Named)
 	return ok && namedTypeIsTranslated(named) && !isGoSyncNamedType(named)
 }
+
+// receiverPointerTempReleasesCell reports whether a call of sel's method on
+// a pointer that an expression yields, m[k].Get() or find(id).Save(), is
+// written on a raw pointer to the struct taken under the cell's lock, and
+// gives the struct's Rust type. A variable receiver's call already is
+// (#542). The pointer reaches a struct that other goroutines and the method
+// itself can reach too: a method that waits on the struct's own
+// sync.RWMutex held the cell the whole time, and so did one that reads the
+// struct again through another pointer (docs/core_model.md, #638).
+func receiverPointerTempReleasesCell(sel *ast.SelectorExpr) (string, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return "", false
+	}
+	selection := typeInfo.info.Selections[sel]
+	if selection == nil || selection.Kind() != types.MethodVal {
+		return "", false
+	}
+	if fn, ok := selection.Obj().(*types.Func); !ok || !methodIsDeclaredInPackage(fn) {
+		return "", false
+	}
+	ptr, ok := types.Unalias(typeInfo.GetType(sel.X)).(*types.Pointer)
+	if !ok {
+		return "", false
+	}
+	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+	if !ok || !namedTypeIsTranslated(named) || isGoSyncNamedType(named) {
+		return "", false
+	}
+	if _, ok := named.Underlying().(*types.Struct); !ok {
+		return "", false
+	}
+	return goTypesTypeToRust(named), true
+}
+
+// writeReceiverPointerTempTarget writes, after "let __recv = <pointer>",
+// the raw pointer to the struct in __recv's cell and the start of the call
+// on it. The guard ends with its block, before the method runs; __recv keeps
+// the struct alive until the call returns. lineBreak separates the two
+// statements of a multiline receiver block.
+func writeReceiverPointerTempTarget(out *strings.Builder, recvType string, needsMut bool, lineBreak string) {
+	out.WriteString(";")
+	out.WriteString(lineBreak)
+	out.WriteString("let __recv_ptr: ")
+	if needsMut {
+		out.WriteString("*mut ")
+	} else {
+		out.WriteString("*const ")
+	}
+	out.WriteString(recvType)
+	out.WriteString(" = { ")
+	if needsMut {
+		out.WriteString("let mut __recv_guard = __recv")
+		WriteBorrowMethod(out, true)
+		out.WriteString("; __recv_guard.as_mut().unwrap() as *mut ")
+	} else {
+		out.WriteString("let __recv_guard = __recv")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __recv_guard.as_ref().unwrap() as *const ")
+	}
+	out.WriteString(recvType)
+	out.WriteString(" };")
+	out.WriteString(lineBreak)
+	out.WriteString("let __result = unsafe { ")
+	if needsMut {
+		out.WriteString("&mut *__recv_ptr")
+	} else {
+		out.WriteString("&*__recv_ptr")
+	}
+	out.WriteString(" }.")
+}

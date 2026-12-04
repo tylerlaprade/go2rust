@@ -3057,7 +3057,8 @@ fn main() {
             )
         }), format!("{}", (*{
             let __recv = new_book(Arc::new(GoCell::new(Some(4))));
-            let __result = (*__recv.lock().unwrap().as_ref().unwrap()).summary();
+            let __recv_ptr: *const Book = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Book };
+            let __result = unsafe { &*__recv_ptr }.summary();
             __result
         }.lock().unwrap().as_ref().unwrap())));
 

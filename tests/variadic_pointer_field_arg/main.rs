@@ -810,5 +810,5 @@ pub fn declare(idents: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Ident>>>>>>>) {
 
 fn main() {
     go_install_panic_exit();
-    { let __recv = (Rc::new(RefCell::new(Some(node { label: Rc::new(RefCell::new(Some(Ident { name: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() }))).clone(), ..Default::default() })))); let __result = (*__recv.borrow().as_ref().unwrap()).run(); __result };
+    { let __recv = (Rc::new(RefCell::new(Some(node { label: Rc::new(RefCell::new(Some(Ident { name: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() }))).clone(), ..Default::default() })))); let __recv_ptr: *const node = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const node }; let __result = unsafe { &*__recv_ptr }.run(); __result };
 }

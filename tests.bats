@@ -6252,6 +6252,10 @@ run_xfail_test() {
     run_test "tests/rust_keyword_identifiers"
 }
 
+@test "rwmutex_methods_through_pointer_expressions" {
+    run_test "tests/rwmutex_methods_through_pointer_expressions"
+}
+
 @test "scalar_pointer_text_printed_directly" {
     run_test "tests/scalar_pointer_text_printed_directly"
 }

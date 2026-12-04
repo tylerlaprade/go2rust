@@ -955,7 +955,8 @@ impl finder {
 pub fn call_find() -> i64 {
     {
         let __recv = (Arc::new(GoCell::new(Some(finder { base: Arc::new(GoCell::new(Some(2))), ..Default::default() }))));
-        let __result = (*__recv.lock().unwrap().as_ref().unwrap()).find(
+        let __recv_ptr: *const finder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const finder };
+        let __result = unsafe { &*__recv_ptr }.find(
             Arc::new(GoCell::new(Some(3))),
         );
         __result

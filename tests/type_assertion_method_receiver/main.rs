@@ -807,7 +807,7 @@ pub fn recv_name(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<Stri
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "*main.Signature")
         }
-    }); let __result = (*__recv.borrow().as_ref().unwrap()).recv(); __result }
+    }); let __recv_ptr: *const Signature = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Signature }; let __result = unsafe { &*__recv_ptr }.recv(); __result }
 }
 
 fn main() {

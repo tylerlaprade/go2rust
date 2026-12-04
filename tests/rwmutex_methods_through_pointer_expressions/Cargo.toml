@@ -1,0 +1,11 @@
+[package]
+name = "rwmutex_methods_through_pointer_expressions"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "rwmutex_methods_through_pointer_expressions"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
