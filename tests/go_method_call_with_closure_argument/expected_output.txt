@@ -1,0 +1,5 @@
+closed once
+[a b c]
+changed now
+local names 1 x
+hi deferred

@@ -1,0 +1,25 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/math_bits",
+    "vendor/sort",
+]
+
+[package]
+name = "go_method_call_with_closure_argument"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "go_method_call_with_closure_argument"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }

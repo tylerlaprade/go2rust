@@ -474,7 +474,16 @@ func findCapturedInCall(call *ast.CallExpr) map[string]bool {
 	// Check if it's a call with a closure argument
 	for _, arg := range call.Args {
 		if funcLit, ok := arg.(*ast.FuncLit); ok {
-			return capturedVarsForFuncLit(funcLit)
+			captured := capturedVarsForFuncLit(funcLit)
+			// x.M(func() {...}) reads x too: go once.Do(f) moved the
+			// Once into the goroutine.
+			for name := range methodCallReceiverLocals(call) {
+				if captured == nil {
+					captured = make(map[string]bool)
+				}
+				captured[name] = true
+			}
+			return captured
 		}
 	}
 
@@ -667,4 +676,41 @@ func pointerCapturedVarsForFuncLit(funcLit *ast.FuncLit) map[string]bool {
 	inspectRefs(funcLit.Body)
 
 	return pointers
+}
+
+// methodCallReceiverLocals names the local variables the receiver of call,
+// a method call x.M(...), reads.
+func methodCallReceiverLocals(call *ast.CallExpr) map[string]bool {
+	typeInfo := GetTypeInfo()
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || typeInfo == nil || typeInfo.info == nil {
+		return nil
+	}
+	if selection, ok := typeInfo.info.Selections[sel]; !ok || selection.Kind() != types.MethodVal {
+		return nil
+	}
+	locals := map[string]bool{}
+	ast.Inspect(sel.X, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.SelectorExpr:
+			ast.Inspect(node.X, func(inner ast.Node) bool {
+				if ident, ok := inner.(*ast.Ident); ok {
+					if obj, ok := typeInfo.info.Uses[ident].(*types.Var); ok && !isPackageScopeObject(obj) {
+						locals[ident.Name] = true
+					}
+				}
+				_, lit := inner.(*ast.FuncLit)
+				return !lit
+			})
+			return false
+		case *ast.Ident:
+			if obj, ok := typeInfo.info.Uses[node].(*types.Var); ok && !isPackageScopeObject(obj) {
+				locals[node.Name] = true
+			}
+		}
+		return true
+	})
+	return locals
 }

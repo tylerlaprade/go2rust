@@ -237,6 +237,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Method receiver captures with deferred receiver calls | ✅ |
 | └ Function-typed parameter captures | ✅ |
 | └ Slice arguments copied when the go statement runs (GoSlice mode, the default) | ✅ |
+| └ `go once.Do(func() {...})` and other method calls taking a closure | ✅ |
 | **`goto` - Goto statements** | ✅ (basic top-level, for and range loop-body label patterns) |
 | **`if` - If statements** | |
 | └ Basic if | ✅ |

@@ -3004,6 +3004,10 @@ run_xfail_test() {
     run_test "tests/global_pointer_method_reaches_global_goroutines"
 }
 
+@test "go_method_call_with_closure_argument" {
+    run_test "tests/go_method_call_with_closure_argument"
+}
+
 @test "go_names_drop" {
     run_test "tests/go_names_drop"
 }
