@@ -1,0 +1,11 @@
+[package]
+name = "array_element_pointer_into_ranging_callee"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "array_element_pointer_into_ranging_callee"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

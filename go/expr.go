@@ -5216,6 +5216,12 @@ func sourceFunctionPointerParamStaysLocal(call *ast.CallExpr, index int) bool {
 			if isParam(n.X) && !addressed[n] {
 				allowed[unwrapParens(n.X).(*ast.Ident)] = true
 			}
+		case *ast.RangeStmt:
+			// for _, v := range p, p a pointer to an array, copies each
+			// element out.
+			if isParam(n.X) {
+				allowed[unwrapParens(n.X).(*ast.Ident)] = true
+			}
 		case *ast.StarExpr:
 			if isParam(n.X) && !addressed[n] && !methodReceivers[n] {
 				allowed[unwrapParens(n.X).(*ast.Ident)] = true

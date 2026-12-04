@@ -1096,6 +1096,10 @@ run_xfail_test() {
     run_test "tests/arguments_are_copies_goroutines"
 }
 
+@test "array_element_pointer_into_ranging_callee" {
+    run_test "tests/array_element_pointer_into_ranging_callee"
+}
+
 @test "array_key_map_value_string_reads_map" {
     run_test "tests/array_key_map_value_string_reads_map"
 }
