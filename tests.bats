@@ -7604,6 +7604,14 @@ run_xfail_test() {
     run_test "tests/value_prints_without_pointer_string_goroutines"
 }
 
+@test "value_receiver_address_builders" {
+    run_test "tests/value_receiver_address_builders"
+}
+
+@test "value_receiver_address_builders_goroutines" {
+    run_test "tests/value_receiver_address_builders_goroutines"
+}
+
 @test "values_basic" {
     run_test "tests/values_basic"
 }

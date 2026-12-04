@@ -17139,6 +17139,8 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					TranspileExpressionContext(out, compositeLit, AddressOf)
 					WriteWrapperSuffix(out)
 				}
+			} else if writeStructValueReceiverAddress(out, e.X) {
+				// &c of a struct value receiver points at the method's copy.
 			} else if writePointerSlotAddress(out, e.X) {
 				// Addressing a pointer variable or field produces a slot that stores the pointer handle.
 			} else if writeBareIdentAddress(out, e.X) {

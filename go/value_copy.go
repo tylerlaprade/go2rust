@@ -242,6 +242,29 @@ func goValueCopyCallForExpr(expr ast.Expr) (call string, known bool) {
 	return goValueCopyCallForType(typ), true
 }
 
+// writeStructValueReceiverAddress writes &c for c a struct value receiver,
+// which is the method's own copy, the __self alias
+// (methodTakesStructValueReceiverAddress). The pointer is a new cell holding
+// a clone of the copy that shares its field cells, so a field written
+// through the pointer is the receiver's field and the caller's value is left
+// as it was. A whole value stored through the pointer, `*p = v`, replaces
+// the cell's struct and not the receiver's fields.
+func writeStructValueReceiverAddress(out *strings.Builder, expr ast.Expr) bool {
+	ident, ok := unwrapParens(expr).(*ast.Ident)
+	if !ok || !isCurrentReceiverIdent(ident) || !currentReceiverIsStructValue() {
+		return false
+	}
+	if currentReceiverRustAlias == "" || currentReceiverRustAliasIsPointerHandle || currentReceiverRustAliasIsGoPtr {
+		return false
+	}
+	WriteWrapperOptionPrefix(out)
+	out.WriteString("Some(")
+	TranspileExpressionContext(out, ident, AddressOf)
+	out.WriteString(".clone())")
+	WriteWrapperOptionSuffix(out)
+	return true
+}
+
 // currentReceiverIsStructValue reports whether the method being written has
 // a value receiver of a struct type that has the copy helper.
 func currentReceiverIsStructValue() bool {

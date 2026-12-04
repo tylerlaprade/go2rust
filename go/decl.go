@@ -11056,7 +11056,33 @@ func methodValueReceiverNeedsLocalAlias(fn *ast.FuncDecl) bool {
 	if typeInfo := GetTypeInfo(); typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(fn.Recv.List[0].Type)) {
 		return true
 	}
-	return methodMutatesReceiver(fn, receiverNameForMethod(fn))
+	return methodMutatesReceiver(fn, receiverNameForMethod(fn)) || methodTakesStructValueReceiverAddress(fn)
+}
+
+// methodTakesStructValueReceiverAddress reports whether a method with a
+// struct value receiver takes the receiver's address, as a builder's
+// `c.Retries = n; return &c` does. The receiver is then the method's own
+// copy (the __self alias), which &c points at (writeStructValueReceiverAddress).
+func methodTakesStructValueReceiverAddress(fn *ast.FuncDecl) bool {
+	if fn == nil || fn.Body == nil || !currentReceiverIsStructValue() {
+		return false
+	}
+	found := false
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		unary, ok := n.(*ast.UnaryExpr)
+		if !ok || unary.Op != token.AND {
+			return true
+		}
+		if ident, ok := unwrapParens(unary.X).(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
 }
 
 func collectMethodReceiverMutability(files []*ast.File, typeInfo *TypeInfo) map[string]bool {
