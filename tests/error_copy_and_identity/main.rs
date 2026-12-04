@@ -1240,6 +1240,7 @@ pub fn lookup(key: Rc<RefCell<Option<String>>>) -> (i64, Rc<RefCell<Option<Rc<dy
 }
 
 pub fn report(mut err: Rc<RefCell<Option<Rc<dyn StdError>>>>) {
+    let mut err = Rc::new(RefCell::new((*err.borrow()).clone()));
     println!("{} {}", format!("{}", "report:".to_string()), format!("{}", { let __text = match err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     *err.borrow_mut() = None;
 }

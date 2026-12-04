@@ -1,0 +1,4 @@
+a(b(core))
+replaced a(b(core))
+first second
+hello 0 true

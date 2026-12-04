@@ -814,6 +814,7 @@ func writeGoSliceParamHeaderCopies(out *strings.Builder, fn *ast.FuncDecl, inden
 }
 
 func writeGoSliceParamHeaderCopiesFor(out *strings.Builder, fnType *ast.FuncType, body *ast.BlockStmt, indent string) {
+	writeInterfaceParamCopies(out, fnType, body, indent)
 	if !goSliceModeEnabled() || fnType == nil || fnType.Params == nil || body == nil {
 		return
 	}
@@ -1183,4 +1184,102 @@ func writeGoSliceElementHeaderFromVariable(out *strings.Builder, rhs ast.Expr, e
 func stripGoSliceRuntime(code string) string {
 	code = strings.Replace(code, goSliceRuntime, "", -1)
 	return strings.Replace(code, goSliceVecMacro, "", -1)
+}
+
+// writeInterfaceParamCopies gives a parameter of a translated interface,
+// or of error, a cell of its own holding the caller's interface
+// value when the body assigns it, takes its address, or captures it in a
+// function literal. Go passes the value: an assignment the caller makes to
+// its variable later, as h = mw(h) does after the middleware's closure
+// captured its next handler, must not reach the parameter, and one the
+// callee makes must not reach the caller. A parameter only read shares the
+// caller's cell, as before.
+func writeInterfaceParamCopies(out *strings.Builder, fnType *ast.FuncType, body *ast.BlockStmt, indent string) {
+	if fnType == nil || fnType.Params == nil || body == nil {
+		return
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return
+	}
+	for _, field := range fnType.Params.List {
+		for _, name := range field.Names {
+			if name == nil || name.Name == "_" {
+				continue
+			}
+			obj := typeInfo.info.Defs[name]
+			if obj == nil || !interfaceParamCopiesValue(obj.Type()) || !paramEscapesInBody(obj, body) {
+				continue
+			}
+			rustName := RustLocalIdent(name.Name)
+			out.WriteString(indent)
+			out.WriteString("let mut ")
+			out.WriteString(rustName)
+			out.WriteString(" = ")
+			out.WriteString(GetOuterWrapperType())
+			out.WriteString("::new(")
+			out.WriteString(GetInnerWrapperType())
+			out.WriteString("::new((*")
+			out.WriteString(rustName)
+			WriteBorrowMethod(out, false)
+			out.WriteString(").clone()));\n")
+		}
+	}
+}
+
+// interfaceParamCopiesValue reports whether a parameter of type typ holds an
+// interface value its cell's content copies: error, or a translated
+// interface with methods, the program's or a package's translated from
+// source such as io.Writer, whose boxes clone.
+func interfaceParamCopiesValue(typ types.Type) bool {
+	if isGoErrorType(typ) {
+		return true
+	}
+	_, ok := transpiledNamedInterfaceTypeNameFromTypes(typ)
+	return ok
+}
+
+// paramEscapesInBody reports whether body assigns the parameter obj, takes
+// its address, or names it in a function literal.
+func paramEscapesInBody(obj types.Object, body *ast.BlockStmt) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	isParam := func(expr ast.Expr) bool {
+		ident, ok := unwrapParens(expr).(*ast.Ident)
+		return ok && typeInfo.info.Uses[ident] == obj
+	}
+	escapes := false
+	ast.Inspect(body, func(node ast.Node) bool {
+		if escapes {
+			return false
+		}
+		switch n := node.(type) {
+		case *ast.FuncLit:
+			ast.Inspect(n.Body, func(inner ast.Node) bool {
+				if ident, ok := inner.(*ast.Ident); ok && typeInfo.info.Uses[ident] == obj {
+					escapes = true
+				}
+				return !escapes
+			})
+			return false
+		case *ast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				if isParam(lhs) {
+					escapes = true
+				}
+			}
+		case *ast.UnaryExpr:
+			if n.Op == token.AND && isParam(n.X) {
+				escapes = true
+			}
+		case *ast.RangeStmt:
+			if (n.Key != nil && isParam(n.Key)) || (n.Value != nil && isParam(n.Value)) {
+				escapes = true
+			}
+		}
+		return !escapes
+	})
+	return escapes
 }

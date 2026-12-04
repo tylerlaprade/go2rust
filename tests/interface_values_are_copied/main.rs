@@ -932,6 +932,7 @@ impl Holder {
 
 pub fn reassign(mut s: Rc<RefCell<Option<Box<dyn Shape>>>>) -> f64 {
     let mut s: Rc<RefCell<Option<Box<dyn Shape>>>> = Rc::new(RefCell::new(s.borrow().as_ref().map(|__v| Shape::__go_clone_box_shape(__v.as_ref()))));
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
     { let __iface_handle = Rc::new(RefCell::new(Some(Box::new(Rect { w: Rc::new(RefCell::new(Some(7.0))), h: Rc::new(RefCell::new(Some(7.0))), ..Default::default() }) as Box<dyn Shape>))); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *s.borrow_mut() = __iface_value; };
     return { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result };
 }

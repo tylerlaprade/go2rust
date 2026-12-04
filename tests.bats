@@ -3252,6 +3252,14 @@ run_xfail_test() {
     run_test "tests/interface_nil_print_and_defined_rows"
 }
 
+@test "interface_parameters_are_copies" {
+    run_test "tests/interface_parameters_are_copies"
+}
+
+@test "interface_parameters_are_copies_goroutines" {
+    run_test "tests/interface_parameters_are_copies_goroutines"
+}
+
 @test "interface_pointer_prints_pointee" {
     run_test "tests/interface_pointer_prints_pointee"
 }
@@ -5822,6 +5830,10 @@ run_xfail_test() {
 
 @test "realistic_pipeline_cache_and_workers" {
     run_test "tests/realistic_pipeline_cache_and_workers"
+}
+
+@test "realistic_router_middleware" {
+    run_test "tests/realistic_router_middleware"
 }
 
 @test "realistic_shapes_store_and_words" {

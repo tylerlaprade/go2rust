@@ -1702,6 +1702,7 @@ pub fn lookup(key: Arc<GoCell<Option<String>>>) -> (i64, Arc<GoCell<Option<Arc<d
 }
 
 pub fn report(mut err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
+    let mut err = Arc::new(GoCell::new((*err.lock().unwrap()).clone()));
     println!("{} {}", format!("{}", "report:".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     *err.lock().unwrap() = None;
 }

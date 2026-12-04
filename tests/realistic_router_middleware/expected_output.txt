@@ -1,0 +1,14 @@
+GET    /users/1                 200 "user 1: ada"                [id=1] map[Content-Type:text/plain]
+GET    /users/abc               400 "bad id \"abc\""             [id=abc] map[]
+GET    /users/9                 404 "user 9 not found"           [id=9] map[]
+POST   /users/2/rename/hopper   201 "renamed grace to hopper"    [id=2 name=hopper] map[]
+GET    /users/2                 200 "user 2: hopper"             [id=2] map[Content-Type:text/plain]
+GET    /users/1                 401 "unauthorized"               [id=1] map[]
+DELETE /users/1                 405 "DELETE /users/1: method not allowed" [] map[]
+GET    /nope                    404 "GET /nope: no route"        [] map[]
+GET /users/1 -> 200 (11 bytes)
+GET /users/abc -> 400 (12 bytes)
+GET /users/9 -> 404 (16 bytes)
+POST /users/2/rename/hopper -> 201 (23 bytes)
+GET /users/2 -> 200 (14 bytes)
+GET /users/1 -> 401 (12 bytes)

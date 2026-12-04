@@ -1437,6 +1437,7 @@ impl Holder {
 
 pub fn reassign(mut s: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>>) -> f64 {
     let mut s: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>> = Arc::new(GoCell::new(s.lock().unwrap().as_ref().map(|__v| Shape::__go_clone_box_shape(__v.as_ref()))));
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
     { let __iface_handle = Arc::new(GoCell::new(Some(Box::new(Rect { w: Arc::new(GoCell::new(Some(7.0))), h: Arc::new(GoCell::new(Some(7.0))), ..Default::default() }) as Box<dyn Shape + Send + Sync>))); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *s.lock().unwrap() = __iface_value; };
     return { let __recv = (*s.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.area(); __result };
 }

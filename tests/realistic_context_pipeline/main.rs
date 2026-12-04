@@ -2264,6 +2264,7 @@ impl Counter {
 }
 
 pub fn generate(ctx: Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>, names: Arc<GoCell<Option<Vec<String>>>>) -> GoChannel<Task> {
+    let mut ctx = Arc::new(GoCell::new((*ctx.lock().unwrap()).clone()));
     let mut names = Arc::new(GoCell::new((*names.lock().unwrap()).clone()));
     let mut out = GoChannel::<Task>::new();
     let ctx_thread = ctx.clone(); let names_thread = names.clone(); let out_thread = out.clone(); std::thread::spawn(move || {

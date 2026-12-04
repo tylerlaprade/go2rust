@@ -1577,6 +1577,7 @@ impl Cache {
 }
 
 pub fn stage(ctx: Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>, r#in: GoChannel<i64>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) + Send + Sync>>>>) -> (GoChannel<i64>, GoChannel<Option<Arc<dyn StdError + Send + Sync>>>) {
+    let mut ctx = Arc::new(GoCell::new((*ctx.lock().unwrap()).clone()));
     let mut out = GoChannel::<i64>::new();
     let mut errc = GoChannel::<Option<Arc<dyn StdError + Send + Sync>>>::new_buffered(1 as usize);
     let ctx_thread = ctx.clone(); let errc_thread = errc.clone(); let f_thread = f.clone(); let in_thread = r#in.clone(); let out_thread = out.clone(); std::thread::spawn(move || {
