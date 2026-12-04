@@ -77,7 +77,8 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // over bufio; its stub's NewReader panicked. hash/fnv is Go's FNV hashes,
 // as hash.Hash32 and hash.Hash64 over Go's hash and internal/byteorder;
 // its stub's New32a panicked. unicode/utf16 is Go's surrogate pairs; its
-// stub's Encode panicked.
+// stub's Encode panicked. encoding/hex is Go's encoder, decoder and Dump;
+// its stub's Dump panicked.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                   true,
 	"container/list":        true,
@@ -113,6 +114,7 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"hash/fnv":              true,
 	"internal/byteorder":    true,
 	"unicode/utf16":         true,
+	"encoding/hex":          true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

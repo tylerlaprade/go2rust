@@ -404,6 +404,8 @@ func TestFormatExpandsToRustOnlyForVerbsWithTheSameOutput(t *testing.T) {
 		`"%10v"`:                     false,
 		"`%d\n`":                     true,
 		`"100%"`:                     false,
+		`"%#U"`:                      false,
+		`"%#v"`:                      true,
 	} {
 		if got := formatExpandsToRust(format); got != want {
 			t.Errorf("formatExpandsToRust(%s) = %v, want %v", format, got, want)

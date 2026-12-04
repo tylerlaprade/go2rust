@@ -236,8 +236,9 @@ func formatExpandsToRust(quoted string) bool {
 			}
 			return false
 		case '#':
+			// %#U, which adds the quoted character, is go_sprintf's.
 			i++
-			if i < len(format) && strings.IndexByte("xXvU", format[i]) >= 0 {
+			if i < len(format) && strings.IndexByte("xXv", format[i]) >= 0 {
 				continue
 			}
 			return false

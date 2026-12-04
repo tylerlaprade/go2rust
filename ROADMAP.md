@@ -390,6 +390,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ `math/rand` translated from source by default - `rand.New(rand.NewSource(42))` gives Go's own sequence for `Intn`, `Float64`, `Perm`, `Shuffle` and `Int63`, and the top-level functions are seeded from the system through `runtime_rand`, the one function math/rand links to the runtime; the stub's `NewSource` panicked (math_rand_seeded_sequences added)
 - ✅ `encoding/csv` translated from source by default - `csv.NewReader` reads quoted, multiline and commented records with Go's own reader, `Comma`, `FieldPos`, `ReadAll` and a `*csv.ParseError` that `errors.As` and `errors.Is(err, csv.ErrFieldCount)` find, and `csv.NewWriter` quotes as Go's does; the stub's `NewReader` panicked (encoding_csv_records added)
 - ✅ `hash/fnv` and `unicode/utf16` translated from source by default - `fnv.New32a`, `New64`, `New128a` and the other FNV hashes are Go's, as `hash.Hash32` and `hash.Hash64` values that `io.WriteString` and `fmt.Fprintf` write to, over Go's `hash` and `internal/byteorder`; `utf16.Encode`, `Decode`, `EncodeRune` and `AppendRune` are Go's; their stubs panicked (hash_fnv_and_utf16_from_source added)
+- ✅ `encoding/hex` translated from source by default - `hex.EncodeToString`, `DecodeString`, `Encode`, `AppendEncode`, `Dump` and `Dumper` are Go's, and a bad digit is an `InvalidByteError` that `errors.As` finds and that prints `U+007A 'z'` as `%#U` does; the stub's `Dump` panicked (encoding_hex_dump_and_errors added)
 
 ### 🚀 Phase 10: Bootstrap Test
 

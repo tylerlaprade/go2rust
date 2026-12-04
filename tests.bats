@@ -2324,6 +2324,10 @@ run_xfail_test() {
     run_test "tests/encoding_csv_records"
 }
 
+@test "encoding_hex_dump_and_errors" {
+    run_test "tests/encoding_hex_dump_and_errors"
+}
+
 @test "enums_iota" {
     run_test "tests/enums_iota"
 }

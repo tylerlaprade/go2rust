@@ -610,6 +610,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Translated from source: `fnv.New32a`, `New64a`, `New128a` and the rest as `hash.Hash32` / `hash.Hash64` | ✅ |
 | **`unicode/utf16` package** | |
 | └ Translated from source: `utf16.Encode`, `Decode`, `EncodeRune`, `AppendRune` | ✅ |
+| **`encoding/hex` package** | |
+| └ Translated from source: `hex.EncodeToString`, `DecodeString`, `Dump`, `Dumper`, `InvalidByteError` | ✅ |
 | **`encoding/json` package** | |
 | └ `json.Marshal` for structs with exported basic fields | ✅ |
 | └ `json.Marshal` for struct `map[string]string` fields with `omitempty` | ✅ |
