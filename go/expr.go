@@ -15086,11 +15086,12 @@ func writeFieldMapKeyValue(out *strings.Builder, index ast.Expr) bool {
 }
 
 // writeBorrowedMapKey writes &key for a map lookup. `&` binds tighter than
-// `as`, so a key that ends in a cast, such as len(w) as i64, is borrowed in
+// `as` and every binary operator, so a key that is a cast, such as
+// len(w) as i64, or a computed key, such as k + f(), is borrowed in
 // parentheses.
 func writeBorrowedMapKey(out *strings.Builder, key string) {
 	out.WriteString("&")
-	if rustExprHasTopLevelCast(key) {
+	if rustExprHasTopLevelOperator(key) {
 		out.WriteString("(")
 		out.WriteString(key)
 		out.WriteString(")")
@@ -15099,9 +15100,17 @@ func writeBorrowedMapKey(out *strings.Builder, key string) {
 	out.WriteString(key)
 }
 
-// rustExprHasTopLevelCast reports whether the Rust expression has an `as`
-// cast outside every bracket, block and string literal in it.
-func rustExprHasTopLevelCast(expr string) bool {
+// rustBinaryOperators are the operators the translator writes between two
+// operands, each with a space on either side.
+var rustBinaryOperators = []string{
+	" as ", " + ", " - ", " * ", " / ", " % ", " << ", " >> ", " & ", " | ", " ^ ",
+	" == ", " != ", " < ", " > ", " <= ", " >= ", " && ", " || ",
+}
+
+// rustExprHasTopLevelOperator reports whether the Rust expression has an
+// `as` cast or a binary operator outside every bracket, block and string
+// literal in it.
+func rustExprHasTopLevelOperator(expr string) bool {
 	depth := 0
 	inString := false
 	for i := 0; i < len(expr); i++ {
@@ -15122,8 +15131,13 @@ func rustExprHasTopLevelCast(expr string) bool {
 		case ')', ']', '}':
 			depth--
 		case ' ':
-			if depth == 0 && strings.HasPrefix(expr[i:], " as ") {
-				return true
+			if depth != 0 {
+				continue
+			}
+			for _, operator := range rustBinaryOperators {
+				if strings.HasPrefix(expr[i:], operator) {
+					return true
+				}
 			}
 		}
 	}

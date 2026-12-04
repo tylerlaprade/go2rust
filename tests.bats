@@ -3836,6 +3836,10 @@ run_xfail_test() {
     run_test "tests/map_float_slice_values_dependency"
 }
 
+@test "map_keys_computed_from_expressions" {
+    run_test "tests/map_keys_computed_from_expressions"
+}
+
 @test "map_len_integer_key" {
     run_test "tests/map_len_integer_key"
 }

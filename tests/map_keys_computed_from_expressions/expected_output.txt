@@ -1,0 +1,6 @@
+3 two 
+true false
+map[1:one 3:FOUR 4:four]
+map[1:true 2:true 8:true] true false
+map[abc:2] 2
+almanac empty atlas 0
