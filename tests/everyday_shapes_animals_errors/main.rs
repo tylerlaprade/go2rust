@@ -1149,7 +1149,7 @@ impl Default for Rect {
 
 impl std::fmt::Display for Rect {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_float_string(((*self.w.lock().unwrap().as_ref().unwrap())) as f64, false);
         let __go_fmt_1 = go_float_string(((*self.h.lock().unwrap().as_ref().unwrap())) as f64, false);
         if __go_plus {
@@ -1232,7 +1232,7 @@ impl Default for Animal {
 
 impl std::fmt::Display for Animal {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.name.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{Name:{}}}", __go_fmt_0);
@@ -1273,7 +1273,7 @@ impl Default for Dog {
 
 impl std::fmt::Display for Dog {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __guard = self.animal.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } }));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.breed.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.breed.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {

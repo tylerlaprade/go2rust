@@ -1813,7 +1813,7 @@ impl Default for Point {
 
 impl std::fmt::Display for Point {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.x.borrow().as_ref().unwrap())) } else { format!("{}", (*self.x.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.y.borrow().as_ref().unwrap())) } else { format!("{}", (*self.y.borrow().as_ref().unwrap())) };
         if __go_plus {
@@ -1840,7 +1840,7 @@ impl R {
 
 impl std::fmt::Display for R {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", match self.v.borrow().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() }));
         if __go_plus {
             return write!(f, "{{V:{}}}", __go_fmt_0);
@@ -1881,7 +1881,7 @@ impl Default for Box_ {
 
 impl std::fmt::Display for Box_ {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", format_any_slice(&self.items)));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.label.borrow().as_ref().unwrap())) } else { format!("{}", (*self.label.borrow().as_ref().unwrap())) };
         if __go_plus {
@@ -1918,7 +1918,7 @@ impl Default for Inner {
 
 impl std::fmt::Display for Inner {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.n.borrow().as_ref().unwrap())) } else { format!("{}", (*self.n.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{N:{}}}", __go_fmt_0);
@@ -1989,7 +1989,7 @@ impl MapHolder {
 
 impl std::fmt::Display for MapHolder {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", format_any_map(&self.m)));
         if __go_plus {
             return write!(f, "{{M:{}}}", __go_fmt_0);
@@ -2083,7 +2083,7 @@ impl Default for Outer {
 
 impl std::fmt::Display for Outer {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.r#in.borrow().as_ref().unwrap())) } else { format!("{}", (*self.r#in.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", match self.any.borrow().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() }));
         if __go_plus {
@@ -2108,7 +2108,7 @@ impl Line {
 
 impl MapLabel {
     pub fn string(&self) -> Rc<RefCell<Option<String>>> {
-        Rc::new(RefCell::new(Some(format!("{}", (*self.inner.borrow().as_ref().unwrap())))))
+        Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || format!("{}", (*self.inner.borrow().as_ref().unwrap())))))))
     }
 }
 
@@ -2125,19 +2125,19 @@ pub fn show(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>>
 
 fn main() {
     go_install_panic_exit();
-    print!("{:#}\n", R { v: Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() });
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", R { v: Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() })));
     let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Any>)));
     print!("{:#}\n", go_format_plus(true, || match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     print!("{:#}\n", go_format_plus(true, || format_any_map(&Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn Any>>>>>::from([("p".to_string(), Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(5))), y: Rc::new(RefCell::new(Some(6))), ..Default::default() }) as Box<dyn Any>))))])))))));
     print!("{:#} {}\n", go_format_plus(true, || match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), go_format_plus(false, || match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{:#}", go_format_plus(true, || format_any_slice(&Rc::new(RefCell::new(Some(vec![Box::new(Point { x: Rc::new(RefCell::new(Some(7))), y: Rc::new(RefCell::new(Some(8))), ..Default::default() }) as Box<dyn Any>, Box::new("s".to_string()) as Box<dyn Any>, Box::new(3i64) as Box<dyn Any>]))))))))).borrow().as_ref().unwrap())));
-    print!("{:#}\n", Box_ { items: Rc::new(RefCell::new(Some(vec![Box::new(Point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Any>]))), label: Rc::new(RefCell::new(Some("b".to_string()))), ..Default::default() });
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", Box_ { items: Rc::new(RefCell::new(Some(vec![Box::new(Point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Any>]))), label: Rc::new(RefCell::new(Some("b".to_string()))), ..Default::default() })));
     let mut nested: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(R { v: Rc::new(RefCell::new(Some(Box::new(R { v: Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(9))), y: Rc::new(RefCell::new(Some(9))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() }) as Box<dyn Any>)));
     print!("{:#}|{}\n", go_format_plus(true, || match nested.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), go_format_plus(false, || match nested.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
-    print!("{:#}\n", Outer { r#in: Rc::new(RefCell::new(Some(Inner { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }))), any: Rc::new(RefCell::new(Some(Box::new(Inner { n: Rc::new(RefCell::new(Some(3))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() });
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", Outer { r#in: Rc::new(RefCell::new(Some(Inner { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }))), any: Rc::new(RefCell::new(Some(Box::new(Inner { n: Rc::new(RefCell::new(Some(3))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() })));
     let mut empty: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(R { v: Default::default() }) as Box<dyn Any>)));
-    print!("{:#} {:#}\n", go_format_plus(true, || match empty.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), R { v: Rc::new(RefCell::new(None)), ..Default::default() });
-    print!("{}\n", R { v: Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() });
+    print!("{:#} {:#}\n", go_format_plus(true, || match empty.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), go_format_plus(true, || format!("{:#}", R { v: Rc::new(RefCell::new(None)), ..Default::default() })));
+    print!("{}\n", go_format_plus(false, || format!("{}", R { v: Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() })));
 
     let mut label: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Label { inner: Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() }) as Box<dyn Any>)));
     print!("{:#}\n", go_format_plus(true, || match label.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
@@ -2150,5 +2150,5 @@ fn main() {
     let mut runtime: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(RuntimeLabel { inner: Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(5))), y: Rc::new(RefCell::new(Some(6))), ..Default::default() }) as Box<dyn Any>))), ..Default::default() }) as Box<dyn Any>)));
     print!("{:#}\n", go_format_plus(true, || match runtime.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     let mut mapLabel: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(MapLabel { inner: Rc::new(RefCell::new(Some(MapHolder { m: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn Any>>>>>::from([("p".to_string(), Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(7))), y: Rc::new(RefCell::new(Some(8))), ..Default::default() }) as Box<dyn Any>))))])))), ..Default::default() }))), ..Default::default() }) as Box<dyn Any>)));
-    print!("{:#} {:#}\n", go_format_plus(true, || match mapLabel.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), MapHolder { m: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn Any>>>>>::from([("q".to_string(), Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(9))), y: Rc::new(RefCell::new(Some(9))), ..Default::default() }) as Box<dyn Any>))))])))), ..Default::default() });
+    print!("{:#} {:#}\n", go_format_plus(true, || match mapLabel.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), go_format_plus(true, || format!("{:#}", MapHolder { m: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Box<dyn Any>>>>>::from([("q".to_string(), Rc::new(RefCell::new(Some(Box::new(Point { x: Rc::new(RefCell::new(Some(9))), y: Rc::new(RefCell::new(Some(9))), ..Default::default() }) as Box<dyn Any>))))])))), ..Default::default() })));
 }

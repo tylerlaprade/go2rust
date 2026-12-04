@@ -2585,7 +2585,7 @@ impl Default for pair {
 
 impl std::fmt::Display for pair {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.hidden.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.shown.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.shown.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.n.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
@@ -2650,7 +2650,7 @@ impl Default for wrapper {
 
 impl std::fmt::Display for wrapper {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.inside.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.inside.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.mode.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         if __go_plus {
@@ -3144,7 +3144,7 @@ impl Default for report {
 
 impl std::fmt::Display for report {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden_handle = (*self.r.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_guard = __hidden_handle.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.g.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", { let __hidden_guard = self.gs.lock().unwrap(); let __hidden_items: Vec<String> = __hidden_guard.as_ref().map(|__hidden_seq| __hidden_seq.iter().map(|__hidden_item| { let __hidden = __hidden_item.0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }).collect()).unwrap_or_default(); format!("[{}]", __hidden_items.join(" ")) }));
@@ -3191,7 +3191,7 @@ impl Default for holder {
 
 impl std::fmt::Display for holder {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.c.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.code.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.code.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
@@ -3274,7 +3274,7 @@ fn main() {
     done.recv().unwrap_or_default();
 
     let mut on: Arc<GoCell<Option<toggle>>> = Arc::new(GoCell::new(Some(toggle(Arc::new(GoCell::new(Some(true)))))));
-    println!("{}", format!("{}", pair {
+    println!("{}", go_format_plus(false, || format!("{}", pair {
         hidden: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(1 as i64))))))),
         shown: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(2 as i64))))))),
         n: Arc::new(GoCell::new(Some(name_(Arc::new(GoCell::new(Some("a".to_string()))))))),
@@ -3287,21 +3287,21 @@ fn main() {
         ranks: Arc::new(GoCell::new(None)),
         grid: Arc::new(GoCell::new(Some([ratio(Arc::new(GoCell::new(Some(0.0)))), ratio(Arc::new(GoCell::new(Some(0.0))))]))),
         ..Default::default()
-    }));
-    print!("{} {}\n", format!("{}", pair { hidden: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(3 as i64))))))), shown: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(4 as i64))))))), ..Default::default() }), format!("{:#}", pair { hidden: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(5 as i64))))))), shown: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(6 as i64))))))), ..Default::default() }));
+    })));
+    print!("{} {}\n", format!("{}", go_format_plus(false, || format!("{}", pair { hidden: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(3 as i64))))))), shown: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(4 as i64))))))), ..Default::default() }))), format!("{:#}", go_format_plus(true, || format!("{:#}", pair { hidden: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(5 as i64))))))), shown: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(6 as i64))))))), ..Default::default() }))));
     let mut p = Arc::new(GoCell::new(Some(pair {
         levels: Arc::new(GoCell::new(Some(vec![level(Arc::new(GoCell::new(Some(1 as i64)))), level(Arc::new(GoCell::new(Some(2 as i64))))]))),
         ranks: Arc::new(GoCell::new(Some(vec![level(Arc::new(GoCell::new(Some(3 as i64))))]))),
         grid: Arc::new(GoCell::new(Some([ratio(Arc::new(GoCell::new(Some(0.5)))), ratio(Arc::new(GoCell::new(Some(2.0))))]))),
         ..Default::default()
     })));
-    println!("{}", format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    print!("{:#}\n", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
+    println!("{}", go_format_plus(false, || format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
     println!("{} {} {}", format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).hidden.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __slice_field = (*p.lock().unwrap().as_ref().unwrap()).levels.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).levels.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", format_slice_values(&(*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).grid.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())));
     let mut w = Arc::new(GoCell::new(Some(wrapper { inside: Arc::new(GoCell::new(Some({ let __arg_holder = p.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), mode: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(2 as i64))))))), ..Default::default() })));
     println!("{} {}", format!("{}", (*{ let __field = (*w.lock().unwrap().as_ref().unwrap()).mode.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*(*w.lock().unwrap().as_ref().unwrap()).inside.lock().unwrap().as_ref().unwrap()).hidden.lock().unwrap().as_ref().unwrap()).clone()));
-    print!("{}\n{}\n", format!("{}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{:#}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    print!("{} {}\n", format!("{}", report {
+    print!("{}\n{}\n", format!("{}", go_format_plus(false, || format!("{}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))), format!("{:#}", go_format_plus(true, || format!("{:#}", { let __v = (*w.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))));
+    print!("{} {}\n", format!("{}", go_format_plus(false, || format!("{}", report {
     r: Arc::new(GoCell::new(Some(ranks(Arc::new(GoCell::new(Some(vec![level(Arc::new(GoCell::new(Some(4 as i64)))), level(Arc::new(GoCell::new(Some(5 as i64))))]))))))),
     g: Arc::new(GoCell::new(Some(grade(Arc::new(GoCell::new(Some(6 as i64))))))),
     gs: Arc::new(GoCell::new(Some([grade(Arc::new(GoCell::new(Some(7 as i64)))), grade(Arc::new(GoCell::new(Some(8 as i64))))]))),
@@ -3309,8 +3309,8 @@ fn main() {
     tally: Arc::new(GoCell::new(Some(tally(Arc::new(GoCell::new(Some(vec![3i64]))))))),
     s: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(9 as i64))))))),
     ..Default::default()
-}), format!("{:#}", report { r: Arc::new(GoCell::new(Some(Default::default()))), g: Arc::new(GoCell::new(Some(grade(Arc::new(GoCell::new(Some(0))))))), gs: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Arc::new(GoCell::new(Some(0)))))))), t: Arc::new(GoCell::new(Some(Default::default()))), tally: Arc::new(GoCell::new(Some(Default::default()))), s: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(0))))))) }));
-    print!("{}|{}\n", format!("{}", holder { c: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(3 as i64))))))), code: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(4 as i64))))))), ..Default::default() }), format!("{}", (*Arc::new(GoCell::new(Some(format!("{}", format!("{}", holder { c: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(5 as i64))))))), code: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(6 as i64))))))), ..Default::default() }))))).lock().unwrap().as_ref().unwrap())));
+}))), format!("{:#}", go_format_plus(true, || format!("{:#}", report { r: Arc::new(GoCell::new(Some(Default::default()))), g: Arc::new(GoCell::new(Some(grade(Arc::new(GoCell::new(Some(0))))))), gs: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| grade(Arc::new(GoCell::new(Some(0)))))))), t: Arc::new(GoCell::new(Some(Default::default()))), tally: Arc::new(GoCell::new(Some(Default::default()))), s: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(0))))))) }))));
+    print!("{}|{}\n", format!("{}", go_format_plus(false, || format!("{}", holder { c: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(3 as i64))))))), code: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(4 as i64))))))), ..Default::default() }))), format!("{}", (*Arc::new(GoCell::new(Some(format!("{}", go_format_plus(false, || format!("{}", holder { c: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(5 as i64))))))), code: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some(6 as i64))))))), ..Default::default() })))))).lock().unwrap().as_ref().unwrap())));
 }
 
 pub fn __go_nil_recv_grade_string(g: Arc<GoCell<Option<grade>>>) -> Arc<GoCell<Option<String>>> {

@@ -785,6 +785,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -1480,7 +1505,7 @@ impl Default for Cell {
 
 impl std::fmt::Display for Cell {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.n.borrow().as_ref().unwrap())) } else { format!("{}", (*self.n.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{N:{}}}", __go_fmt_0);
@@ -1523,7 +1548,7 @@ impl Box_ {
 
 impl std::fmt::Display for Box_ {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.w.borrow().as_ref().unwrap())) } else { format!("{}", (*self.w.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{W:{}}}", __go_fmt_0);
@@ -1550,26 +1575,26 @@ fn main() {
     let mut arr = Rc::new(RefCell::new(Some([Vec_ { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), ..Default::default() }, Vec_ { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }, Vec_ { x: Rc::new(RefCell::new(Some(5))), y: Rc::new(RefCell::new(Some(6))), ..Default::default() }])));
     let mut p: Option<GoArrayElemPtr<Vec_, 3>> = Some(GoArrayElemPtr::new(arr.clone(), (1) as usize));
     { let new_val = 30; *(*p.as_ref().unwrap().borrow().as_ref().unwrap()).x.borrow_mut() = Some(new_val); };
-    println!("{} {} {}", format!("{}", { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*p.as_ref().unwrap().borrow().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", (*arr.borrow().as_ref().unwrap())[(1) as usize].clone()));
-    print!("{} {:#} {}\n", { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }, { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }, { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text });
-    let mut s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text })))));
+    println!("{} {} {}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", { let __v = (*p.as_ref().unwrap().borrow().as_ref().unwrap()).__go_value_clone(); __v })), go_format_plus(false, || format!("{}", (*arr.borrow().as_ref().unwrap())[(1) as usize].clone())));
+    print!("{} {:#} {}\n", go_format_plus(false, || { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), go_format_plus(true, || { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), go_format_plus(false, || { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    let mut s = Rc::new(RefCell::new(Some(format!("{}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = match p.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }))))));
     println!("{}", format!("{}", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v }));
 
     let mut sl = Rc::new(RefCell::new(Some(vec![Vec_ { x: Rc::new(RefCell::new(Some(7))), y: Rc::new(RefCell::new(Some(8))), ..Default::default() }, Vec_ { x: Rc::new(RefCell::new(Some(9))), y: Rc::new(RefCell::new(Some(10))), ..Default::default() }])));
     let mut q: Option<GoSliceElemPtr<Vec_>> = Some(GoSliceElemPtr::new(sl.clone(), (0) as usize));
     { let new_val = 80; *(*q.as_ref().unwrap().borrow().as_ref().unwrap()).y.borrow_mut() = Some(new_val); };
-    println!("{} {}", format!("{}", { let __text = match { let __pointee = match q.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", format_slice(&sl)));
+    println!("{} {}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = match q.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", format_slice(&sl))));
 
     let mut cells = Rc::new(RefCell::new(Some([Cell { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }, Cell { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }])));
     let mut c: Option<GoArrayElemPtr<Cell, 2>> = Some(GoArrayElemPtr::new(cells.clone(), (1) as usize));
     { let new_val = 20; *(*c.as_ref().unwrap().borrow().as_ref().unwrap()).n.borrow_mut() = Some(new_val); };
-    println!("{} {}", format!("{}", { let __text = match { let __pointee = match c.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", format_slice(&cells)));
-    print!("{} {:#}\n", { let __text = match { let __pointee = match c.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }, { let __text = match { let __pointee = match c.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text });
+    println!("{} {}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = match c.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", format_slice(&cells))));
+    print!("{} {:#}\n", go_format_plus(false, || { let __text = match { let __pointee = match c.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }), go_format_plus(true, || { let __text = match { let __pointee = match c.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text }));
 
     let mut boxes = Rc::new(RefCell::new(Some([Box_ { w: Rc::new(RefCell::new(Some(1))), ..Default::default() }, Box_ { w: Rc::new(RefCell::new(Some(2))), ..Default::default() }])));
     let mut b: Option<GoArrayElemPtr<Box_, 2>> = Some(GoArrayElemPtr::new(boxes.clone(), (0) as usize));
     { let new_val = 10; *(*b.as_ref().unwrap().borrow().as_ref().unwrap()).w.borrow_mut() = Some(new_val); };
-    println!("{} {}", format!("{}", { let __text = match { let __pointee = match b.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }), format!("{}", (*(*boxes.borrow().as_ref().unwrap())[(0) as usize].clone().w.borrow().as_ref().unwrap())));
+    println!("{} {}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = match b.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text })), format!("{}", (*(*boxes.borrow().as_ref().unwrap())[(0) as usize].clone().w.borrow().as_ref().unwrap())));
 
     let mut r: Option<GoArrayElemPtr<Vec_, 3>> = None;
     if (({ let __len = (*sl.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) > (5 as i64) {
@@ -1577,5 +1602,5 @@ fn main() {
     }
     println!("{}", format!("{}", r.is_none()));
     r = Some(GoArrayElemPtr::new(arr.clone(), (2) as usize));
-    println!("{}", format!("{}", { let __text = match { let __pointee = match r.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = match r.as_ref() { Some(__elem_ptr) => (*__elem_ptr.borrow()).clone(), None => None }; __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text })));
 }

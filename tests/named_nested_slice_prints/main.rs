@@ -998,7 +998,7 @@ impl Default for table {
 
 impl std::fmt::Display for table {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.borrow().as_ref().unwrap())) } else { format!("{}", (*self.name.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.rows.borrow().as_ref().unwrap())) } else { format!("{}", (*self.rows.borrow().as_ref().unwrap())) };
         if __go_plus {
@@ -1019,8 +1019,8 @@ fn main() {
     println!("{} {} {}", format!("{}", (*g.borrow().as_ref().unwrap())), go_format_plus(false, || format!("{}", match (Rc::new(RefCell::new(Some(Box::new((*g.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>)))).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })), go_format_plus(false, || format!("{}", match (Rc::new(RefCell::new(Some(Box::new(flags_(Rc::new(RefCell::new(Some(vec![vec![true], vec![false, true]]))))) as Box<dyn Any>)))).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })));
     print!("{} {}\n", go_format_plus(false, || match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), go_format_plus(false, || match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     let mut t = Rc::new(RefCell::new(Some(table { name: Rc::new(RefCell::new(Some("t".to_string()))), rows: Rc::new(RefCell::new(Some(rows_(Rc::new(RefCell::new(Some(vec![vec!["x".to_string()]]))))))), ..Default::default() })));
-    println!("{}", format!("{}", (*t.borrow().as_ref().unwrap())));
-    print!("{:#}\n", (*t.borrow().as_ref().unwrap()));
+    println!("{}", go_format_plus(false, || format!("{}", (*t.borrow().as_ref().unwrap()))));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", (*t.borrow().as_ref().unwrap()))));
     let mut none: Rc<RefCell<Option<rows_>>> = Rc::new(RefCell::new(Some(Default::default())));
     println!("{} {}", go_format_plus(false, || format!("{}", match (Rc::new(RefCell::new(Some(Box::new((*none.borrow()).clone().unwrap_or_default()) as Box<dyn Any>)))).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })), format!("{}", { let __slice_holder = { let __named_slice = none.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); (*__slice_guard).is_none() }));
     {

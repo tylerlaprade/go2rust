@@ -942,7 +942,7 @@ impl Default for pair {
 
 impl std::fmt::Display for pair {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.n__lower.borrow().as_ref().unwrap())) } else { format!("{}", (*self.n__lower.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.n.borrow().as_ref().unwrap())) } else { format!("{}", (*self.n.borrow().as_ref().unwrap())) };
         if __go_plus {
@@ -994,7 +994,7 @@ impl Default for io {
 
 impl std::fmt::Display for io {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.in__lower.borrow().as_ref().unwrap())) } else { format!("{}", (*self.in__lower.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.r#in.borrow().as_ref().unwrap())) } else { format!("{}", (*self.r#in.borrow().as_ref().unwrap())) };
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.out__lower)));
@@ -1043,7 +1043,7 @@ impl Default for wrapper {
 
 impl std::fmt::Display for wrapper {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.pair.borrow().as_ref().unwrap())) } else { format!("{}", (*self.pair.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.label__lower.borrow().as_ref().unwrap())) } else { format!("{}", (*self.label__lower.borrow().as_ref().unwrap())) };
         let __go_fmt_2 = if __go_plus { format!("{:#}", (*self.label.borrow().as_ref().unwrap())) } else { format!("{}", (*self.label.borrow().as_ref().unwrap())) };
@@ -1088,11 +1088,11 @@ impl wrapper {
 
 fn main() {
     go_install_panic_exit();
-    println!("{}", format!("{}", pair { n__lower: Rc::new(RefCell::new(Some("a".to_string()))), n: Rc::new(RefCell::new(Some("b".to_string()))), ..Default::default() }));
+    println!("{}", go_format_plus(false, || format!("{}", pair { n__lower: Rc::new(RefCell::new(Some("a".to_string()))), n: Rc::new(RefCell::new(Some("b".to_string()))), ..Default::default() })));
     let mut p = Rc::new(RefCell::new(Some(pair { n__lower: Rc::new(RefCell::new(Some("x".to_string()))), n: Rc::new(RefCell::new(Some("y".to_string()))), ..Default::default() })));
     { let __recv = p.clone(); let __recv_ptr: *mut pair = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut pair }; let __result = unsafe { &mut *__recv_ptr }.swap(); __result };
     { let __go_print_arg_1 = { let __recv = p.clone(); let __recv_ptr: *const pair = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const pair }; let __result = unsafe { &*__recv_ptr }.both(); __result }; let __go_print_value = println!("{} {} {}", format!("{}", (*(*p.borrow().as_ref().unwrap()).n__lower.borrow().as_ref().unwrap()).clone()), format!("{}", (*(*p.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap()).clone()), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
-    print!("{:#}\n", (*p.borrow().as_ref().unwrap()));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", (*p.borrow().as_ref().unwrap()))));
 
     let mut v = Rc::new(RefCell::new(Some(io { in__lower: Rc::new(RefCell::new(Some(1))), r#in: Rc::new(RefCell::new(Some(2))), out__lower: Rc::new(RefCell::new(Some(vec!["o".to_string()]))), ..Default::default() })));
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*v.borrow().as_ref().unwrap()).out.clone(); let __append_values = vec!["O1".to_string(), "O2".to_string()]; let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.extend(__append_values); Rc::new(RefCell::new(Some(__appended))) })); *(*v.borrow().as_ref().unwrap()).out.borrow_mut() = __slice_header; };

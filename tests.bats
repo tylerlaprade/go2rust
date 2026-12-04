@@ -5072,6 +5072,14 @@ run_xfail_test() {
     run_test "tests/plus_v_across_packages"
 }
 
+@test "plus_v_reaches_collection_elements" {
+    run_test "tests/plus_v_reaches_collection_elements"
+}
+
+@test "plus_v_reaches_collection_elements_goroutines" {
+    run_test "tests/plus_v_reaches_collection_elements_goroutines"
+}
+
 @test "plus_v_through_interfaces" {
     run_test "tests/plus_v_through_interfaces"
 }

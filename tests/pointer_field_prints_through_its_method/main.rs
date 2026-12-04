@@ -1087,7 +1087,7 @@ impl Gauge {
 
 impl std::fmt::Display for Gauge {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.l.borrow().as_ref().unwrap())) } else { format!("{}", (*self.l.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{L:{}}}", __go_fmt_0);
@@ -1154,7 +1154,7 @@ impl Default for plain {
 
 impl std::fmt::Display for plain {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.x.borrow().as_ref().unwrap())) } else { format!("{}", (*self.x.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{X:{}}}", __go_fmt_0);
@@ -1210,7 +1210,7 @@ impl Default for Node {
 
 impl std::fmt::Display for Node {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.borrow().as_ref().unwrap())) } else { format!("{}", (*self.name.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { match { let __pointee = (*self.next.borrow()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() } }));
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", { match { let __pointee = (*self.level.borrow()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() } }));
@@ -1261,7 +1261,7 @@ impl Default for Panel {
 
 impl std::fmt::Display for Panel {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __map_items: Option<Vec<(_, _)>> = { let __map_holder = &(self.by_name); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__m| __m.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect()) }; match __map_items { Some(__items) => format!("map[{}]", __items.iter().map(|(__k, __v)| { let __value = (*__v.borrow()).clone(); format!("{}:{}", go_display_value(__k), match __value.as_ref() { Some(__val) => Gauge::__go_pointer_text(__val), None => "<nil>".to_string() }) }).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_text(&self.list, Gauge::__go_pointer_text)));
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_text(&self.pair, Gauge::__go_pointer_text)));
@@ -1300,16 +1300,16 @@ fn main() {
     go_install_panic_exit();
     let mut m = Rc::new(RefCell::new(Some(Meter { n: Rc::new(RefCell::new(Some(4))), ..Default::default() })));
     let mut head = Rc::new(RefCell::new(Some(Node { name: Rc::new(RefCell::new(Some("head".to_string()))), next: m.clone(), level: Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(2))), ..Default::default() }))).clone(), err: Rc::new(RefCell::new(Some(Fault { code: Rc::new(RefCell::new(Some(7))), ..Default::default() }))).clone(), ..Default::default() })));
-    println!("{}", format!("{}", { let __text = match { let __pointee = (*head.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{}", format!("{}", { let __v = (*head.borrow().as_ref().unwrap()).__go_value_clone(); __v }));
+    println!("{}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = (*head.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text })));
+    println!("{}", go_format_plus(false, || format!("{}", { let __v = (*head.borrow().as_ref().unwrap()).__go_value_clone(); __v })));
     println!("{}", go_format_plus(false, || format!("{}", match (Rc::new(RefCell::new(Some(Box::new(head.clone()) as Box<dyn Any>)))).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })));
-    print!("{:#}\n", { let __v = (*head.borrow().as_ref().unwrap()).__go_value_clone(); __v });
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", { let __v = (*head.borrow().as_ref().unwrap()).__go_value_clone(); __v })));
     let mut none: Rc<RefCell<Option<Node>>> = Rc::new(RefCell::new(Some(Default::default())));
-    println!("{}", format!("{}", (*none.borrow().as_ref().unwrap())));
-    println!("{}", format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![Node { name: Rc::new(RefCell::new(Some("n".to_string()))), level: Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(3))), ..Default::default() }))).clone(), ..Default::default() }]))))));
+    println!("{}", go_format_plus(false, || format!("{}", (*none.borrow().as_ref().unwrap()))));
+    println!("{}", go_format_plus(false, || format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![Node { name: Rc::new(RefCell::new(Some("n".to_string()))), level: Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(3))), ..Default::default() }))).clone(), ..Default::default() }])))))));
     { let new_val = Rc::new(RefCell::new(Some(plain { x: Rc::new(RefCell::new(Some(1))), ..Default::default() }))).clone(); (*head.borrow_mut().as_mut().unwrap()).raw = new_val; };
     println!("{}", format!("{}", { let __nil_target = (*head.borrow().as_ref().unwrap()).raw.clone(); let __nil_result = (*__nil_target.borrow()).is_some(); __nil_result }));
     let mut panel = Rc::new(RefCell::new(Some(Panel { by_name: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Gauge>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(5))), ..Default::default() }))).clone())])))), list: Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(6))), ..Default::default() }))), Rc::new(RefCell::new(None))]))), pair: Rc::new(RefCell::new(Some([Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(8))), ..Default::default() }))), Rc::new(RefCell::new(None))]))), ..Default::default() })));
-    println!("{}", format!("{}", (*panel.borrow().as_ref().unwrap())));
-    print!("{:#}\n", (*panel.borrow().as_ref().unwrap()));
+    println!("{}", go_format_plus(false, || format!("{}", (*panel.borrow().as_ref().unwrap()))));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", (*panel.borrow().as_ref().unwrap()))));
 }

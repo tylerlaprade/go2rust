@@ -837,7 +837,7 @@ impl Default for Person {
 
 impl std::fmt::Display for Person {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.first.borrow().as_ref().unwrap())) } else { format!("{}", (*self.first.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.last.borrow().as_ref().unwrap())) } else { format!("{}", (*self.last.borrow().as_ref().unwrap())) };
         if __go_plus {
@@ -912,7 +912,7 @@ impl Robot {
 
 impl std::fmt::Display for Robot {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.i_d.borrow().as_ref().unwrap())) } else { format!("{}", (*self.i_d.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{ID:{}}}", __go_fmt_0);

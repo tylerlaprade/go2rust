@@ -894,7 +894,7 @@ impl Default for Point {
 
 impl std::fmt::Display for Point {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.x.borrow().as_ref().unwrap())) } else { format!("{}", (*self.x.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.y.borrow().as_ref().unwrap())) } else { format!("{}", (*self.y.borrow().as_ref().unwrap())) };
         if __go_plus {
@@ -931,7 +931,7 @@ impl Default for Base {
 
 impl std::fmt::Display for Base {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.i_d.borrow().as_ref().unwrap())) } else { format!("{}", (*self.i_d.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{ID:{}}}", __go_fmt_0);
@@ -997,7 +997,7 @@ impl Default for Line {
 
 impl std::fmt::Display for Line {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.base.borrow().as_ref().unwrap())) } else { format!("{}", (*self.base.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.from.borrow().as_ref().unwrap())) } else { format!("{}", (*self.from.borrow().as_ref().unwrap())) };
         let __go_fmt_2 = if __go_plus { format!("{:#}", (*self.to.borrow().as_ref().unwrap())) } else { format!("{}", (*self.to.borrow().as_ref().unwrap())) };
@@ -1080,7 +1080,7 @@ impl Default for Config {
 
 impl std::fmt::Display for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.borrow().as_ref().unwrap())) } else { format!("{}", (*self.name.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.retries.borrow().as_ref().unwrap())) } else { format!("{}", (*self.retries.borrow().as_ref().unwrap())) };
         let __go_fmt_2 = if __go_plus { format!("{:#}", (*self.verbose.borrow().as_ref().unwrap())) } else { format!("{}", (*self.verbose.borrow().as_ref().unwrap())) };
@@ -1105,20 +1105,20 @@ fn main() {
     go_install_panic_exit();
     let mut p = Rc::new(RefCell::new(Some(Point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), ..Default::default() })));
     let mut l = Rc::new(RefCell::new(Some(Line { base: Rc::new(RefCell::new(Some(Base { i_d: Rc::new(RefCell::new(Some(7))), ..Default::default() }))), from: Rc::new(RefCell::new(Some(Point { x: Rc::new(RefCell::new(Some(0))), y: Rc::new(RefCell::new(Some(0))), ..Default::default() }))), to: Rc::new(RefCell::new(Some(Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }))), label: Rc::new(RefCell::new(Some("diag".to_string()))), tags: Rc::new(RefCell::new(Some(vec!["a".to_string(), "b".to_string()]))), weight: Rc::new(RefCell::new(Some(2.5))), ok: Rc::new(RefCell::new(Some(true))), ..Default::default() })));
-    print!("{:#}\n", (*p.borrow().as_ref().unwrap()));
-    print!("{:#}\n", (*l.borrow().as_ref().unwrap()));
-    print!("{}\n", (*l.borrow().as_ref().unwrap()));
-    let mut s = Rc::new(RefCell::new(Some(format!("p={:#} n={:#} i={:#} d={:+} str={:#}", (*p.borrow().as_ref().unwrap()), Named { n: Rc::new(RefCell::new(Some(3))), ..Default::default() }, 5, 6, "x".to_string()))));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", (*p.borrow().as_ref().unwrap()))));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", (*l.borrow().as_ref().unwrap()))));
+    print!("{}\n", go_format_plus(false, || format!("{}", (*l.borrow().as_ref().unwrap()))));
+    let mut s = Rc::new(RefCell::new(Some(format!("p={:#} n={:#} i={:#} d={:+} str={:#}", go_format_plus(true, || format!("{:#}", (*p.borrow().as_ref().unwrap()))), go_format_plus(true, || format!("{:#}", Named { n: Rc::new(RefCell::new(Some(3))), ..Default::default() })), 5, 6, "x".to_string()))));
     println!("{}", format!("{}", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v }));
     print!("{:#}\n", { let __text = match Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("boom".to_string()))))).borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text });
     let mut pts = Rc::new(RefCell::new(Some(vec![Point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), ..Default::default() }, Point { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }])));
-    print!("{:#} {}\n", { let __plus_holder = pts.clone(); let __plus_guard = __plus_holder.borrow(); match __plus_guard.as_ref() { Some(__s) => format!("[{}]", __s.iter().map(|__v| format!("{:#}", __v)).collect::<Vec<_>>().join(" ")), None => "[]".to_string() } }, format_slice(&pts));
+    print!("{:#} {}\n", go_format_plus(true, || { let __plus_holder = pts.clone(); let __plus_guard = __plus_holder.borrow(); match __plus_guard.as_ref() { Some(__s) => format!("[{}]", __s.iter().map(|__v| format!("{:#}", __v)).collect::<Vec<_>>().join(" ")), None => "[]".to_string() } }), go_format_plus(false, || format_slice(&pts)));
     let mut pp = p.clone();
-    print!("{:#} {}\n", { let __text = match { let __pointee = (*pp.borrow()).clone(); __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text }, { let __text = match { let __pointee = (*pp.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text });
-    print!("{:#}\n", AnonymousStruct1 { a: Rc::new(RefCell::new(Some(1))), b: Rc::new(RefCell::new(Some(2))) });
+    print!("{:#} {}\n", go_format_plus(true, || { let __text = match { let __pointee = (*pp.borrow()).clone(); __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text }), go_format_plus(false, || { let __text = match { let __pointee = (*pp.borrow()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", AnonymousStruct1 { a: Rc::new(RefCell::new(Some(1))), b: Rc::new(RefCell::new(Some(2))) })));
     let mut cfg = Rc::new(RefCell::new(Some(Config { name: Rc::new(RefCell::new(Some("svc".to_string()))), retries: Rc::new(RefCell::new(Some(3))), ..Default::default() })));
-    print!("config: {:#}\n", (*cfg.borrow().as_ref().unwrap()));
-    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}|{:#}", (*cfg.borrow().as_ref().unwrap()), (*cfg.borrow().as_ref().unwrap()))))).borrow().as_ref().unwrap())));
+    print!("config: {:#}\n", go_format_plus(true, || format!("{:#}", (*cfg.borrow().as_ref().unwrap()))));
+    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}|{:#}", go_format_plus(false, || format!("{}", (*cfg.borrow().as_ref().unwrap()))), go_format_plus(true, || format!("{:#}", (*cfg.borrow().as_ref().unwrap()))))))).borrow().as_ref().unwrap())));
 }
 
 #[derive(Debug, Clone)]
@@ -1151,7 +1151,7 @@ impl Default for AnonymousStruct1 {
 
 impl std::fmt::Display for AnonymousStruct1 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.a.borrow().as_ref().unwrap())) } else { format!("{}", (*self.a.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.b.borrow().as_ref().unwrap())) } else { format!("{}", (*self.b.borrow().as_ref().unwrap())) };
         if __go_plus {

@@ -1,0 +1,10 @@
+{Items:[{X:1 Y:2}] Cells:[[{X:0 Y:0}]] ByKey:map[k:{X:3 Y:4}] Rows:[[{X:5 Y:6}] []]}
+[[{X:5 Y:6}]]
+map[m:{X:7 Y:8}]
+[{X:1 Y:2}]
+{[{1 2}] [[{0 0}]] map[k:{3 4}] [[{5 6}] []]} [named {9 9} [{9 9}]]
+{[{1 2}] [[{0 0}]] map[k:{3 4}] [[{5 6}] []]} {X:1 Y:2}
+{Name:w Board:{Items:[{X:1 Y:2}] Cells:[[{X:0 Y:0}]] ByKey:map[k:{X:3 Y:4}] Rows:[[{X:5 Y:6}] []]} Tags:[t]}
+{w {[{1 2}] [[{0 0}]] map[k:{3 4}] [[{5 6}] []]} [t]}
+[{X:1 Y:1} {X:0 Y:0}]|map[{2 2}:two]
+{Name:w Board:{Items:[{X:1 Y:2}] Cells:[[{X:0 Y:0}]] ByKey:map[k:{X:3 Y:4}] Rows:[[{X:5 Y:6}] []]} Tags:[t]} map[k:{3 4}]

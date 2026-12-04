@@ -1040,7 +1040,7 @@ impl Default for Report {
 
 impl std::fmt::Display for Report {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.borrow().as_ref().unwrap())) } else { format!("{}", (*self.name.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_stringer(&self.errs)));
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_stringer(&self.two)));
@@ -1109,10 +1109,10 @@ fn main() {
     let mut r = Rc::new(RefCell::new(Some(Report { name: Rc::new(RefCell::new(Some("x".to_string()))), errs: Rc::new(RefCell::new(Some({ let __seq_holder = errs.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = 0; let __high = (2) as usize; let __max = __source_cap; __seq.reslice3(__low, __high, __max) }))), ..Default::default() })));
     { let __idx = (1) as usize; let __rhs = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("two".to_string()))))); (*(*r.borrow().as_ref().unwrap()).two.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     { let __recv = r.clone(); let __recv_ptr: *const Report = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const Report }; let __result = unsafe { &*__recv_ptr }.show(); __result };
-    println!("{}", format!("{}", (*r.borrow().as_ref().unwrap())));
-    print!("{:#}\n", (*r.borrow().as_ref().unwrap()));
+    println!("{}", go_format_plus(false, || format!("{}", (*r.borrow().as_ref().unwrap()))));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", (*r.borrow().as_ref().unwrap()))));
     let mut none: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Rc<dyn StdError>>>>>>>> = Rc::new(RefCell::new(None));
-    println!("{} {}", format!("{}", format_slice_wrapped_stringer(&none)), format!("{}", Report { name: Rc::new(RefCell::new(Some(String::new()))), errs: Default::default(), two: Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Rc::new(RefCell::new(None::<Rc<dyn StdError>>)))))) }));
+    println!("{} {}", format!("{}", format_slice_wrapped_stringer(&none)), go_format_plus(false, || format!("{}", Report { name: Rc::new(RefCell::new(Some(String::new()))), errs: Default::default(), two: Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Rc::new(RefCell::new(None::<Rc<dyn StdError>>)))))) })));
     { let __range_holder = errs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for e in __range_values.iter().cloned() {
         print!("{}{}", format!("{}", { let __text = match e.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", ";".to_string()));
     } }

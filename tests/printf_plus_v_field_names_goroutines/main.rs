@@ -1391,7 +1391,7 @@ impl Default for Point {
 
 impl std::fmt::Display for Point {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.x.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.x.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.y.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.y.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
@@ -1428,7 +1428,7 @@ impl Default for Base {
 
 impl std::fmt::Display for Base {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.i_d.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.i_d.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{ID:{}}}", __go_fmt_0);
@@ -1494,7 +1494,7 @@ impl Default for Line {
 
 impl std::fmt::Display for Line {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.base.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.base.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.from.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.from.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_2 = if __go_plus { format!("{:#}", (*self.to.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.to.lock().unwrap().as_ref().unwrap())) };
@@ -1577,7 +1577,7 @@ impl Default for Config {
 
 impl std::fmt::Display for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.name.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.retries.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.retries.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_2 = if __go_plus { format!("{:#}", (*self.verbose.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.verbose.lock().unwrap().as_ref().unwrap())) };
@@ -1623,20 +1623,20 @@ fn main() {
         ok: Arc::new(GoCell::new(Some(true))),
         ..Default::default()
     })));
-    print!("{:#}\n", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
-    print!("{:#}\n", { let __v = (*l.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
-    print!("{}\n", { let __v = (*l.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
-    let mut s = Arc::new(GoCell::new(Some(format!("p={} n={} i={} d={} str={}", format!("{:#}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{:#}", Named { n: Arc::new(GoCell::new(Some(3))), ..Default::default() }), format!("{:#}", 5), format!("{:+}", 6), format!("{:#}", "x".to_string())))));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", { let __v = (*l.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
+    print!("{}\n", go_format_plus(false, || format!("{}", { let __v = (*l.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
+    let mut s = Arc::new(GoCell::new(Some(format!("p={} n={} i={} d={} str={}", format!("{:#}", go_format_plus(true, || format!("{:#}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))), format!("{:#}", go_format_plus(true, || format!("{:#}", Named { n: Arc::new(GoCell::new(Some(3))), ..Default::default() }))), format!("{:#}", 5), format!("{:+}", 6), format!("{:#}", "x".to_string())))));
     println!("{}", format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     print!("{:#}\n", { let __text = match Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("boom".to_string()))))).lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text });
     let mut pts = Arc::new(GoCell::new(Some(vec![Point { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(2))), ..Default::default() }, Point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }])));
-    print!("{} {}\n", format!("{:#}", { let __plus_holder = pts.clone(); let __plus_guard = __plus_holder.lock().unwrap(); match __plus_guard.as_ref() { Some(__s) => format!("[{}]", __s.iter().map(|__v| format!("{:#}", __v)).collect::<Vec<_>>().join(" ")), None => "[]".to_string() } }), format!("{}", format_slice(&pts)));
+    print!("{} {}\n", format!("{:#}", go_format_plus(true, || { let __plus_holder = pts.clone(); let __plus_guard = __plus_holder.lock().unwrap(); match __plus_guard.as_ref() { Some(__s) => format!("[{}]", __s.iter().map(|__v| format!("{:#}", __v)).collect::<Vec<_>>().join(" ")), None => "[]".to_string() } })), format!("{}", go_format_plus(false, || format_slice(&pts))));
     let mut pp = p.clone();
-    print!("{} {}\n", format!("{:#}", { let __text = match { let __pointee = (*pp.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match { let __pointee = (*pp.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
-    print!("{:#}\n", AnonymousStruct1 { a: Arc::new(GoCell::new(Some(1))), b: Arc::new(GoCell::new(Some(2))) });
+    print!("{} {}\n", format!("{:#}", go_format_plus(true, || { let __text = match { let __pointee = (*pp.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text })), format!("{}", go_format_plus(false, || { let __text = match { let __pointee = (*pp.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text })));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", AnonymousStruct1 { a: Arc::new(GoCell::new(Some(1))), b: Arc::new(GoCell::new(Some(2))) })));
     let mut cfg = Arc::new(GoCell::new(Some(Config { name: Arc::new(GoCell::new(Some("svc".to_string()))), retries: Arc::new(GoCell::new(Some(3))), ..Default::default() })));
-    print!("config: {:#}\n", { let __v = (*cfg.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
-    println!("{}", format!("{}", (*Arc::new(GoCell::new(Some(format!("{}|{}", format!("{}", { let __v = (*cfg.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{:#}", { let __v = (*cfg.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))))).lock().unwrap().as_ref().unwrap())));
+    print!("config: {:#}\n", go_format_plus(true, || format!("{:#}", { let __v = (*cfg.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
+    println!("{}", format!("{}", (*Arc::new(GoCell::new(Some(format!("{}|{}", format!("{}", go_format_plus(false, || format!("{}", { let __v = (*cfg.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))), format!("{:#}", go_format_plus(true, || format!("{:#}", { let __v = (*cfg.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))))))).lock().unwrap().as_ref().unwrap())));
 }
 
 #[derive(Debug, Clone)]
@@ -1669,7 +1669,7 @@ impl Default for AnonymousStruct1 {
 
 impl std::fmt::Display for AnonymousStruct1 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.a.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.a.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.b.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.b.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {

@@ -1537,7 +1537,7 @@ impl Default for Report {
 
 impl std::fmt::Display for Report {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.name.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_stringer(&self.errs)));
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_slice_wrapped_stringer(&self.two)));
@@ -1649,10 +1649,10 @@ fn main() {
     }))), ..Default::default() })));
     { let __idx = (1) as usize; let __rhs = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("two".to_string()))))); (*(*r.lock().unwrap().as_ref().unwrap()).two.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     { let __recv = r.clone(); let __recv_ptr: *const Report = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Report }; let __result = unsafe { &*__recv_ptr }.show(); __result };
-    println!("{}", format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    print!("{:#}\n", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v });
+    println!("{}", go_format_plus(false, || format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
     let mut none: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>>>> = Arc::new(GoCell::new(None));
-    println!("{} {}", format!("{}", format_slice_wrapped_stringer(&none)), format!("{}", Report { name: Arc::new(GoCell::new(Some(String::new()))), errs: Default::default(), two: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)))))) }));
+    println!("{} {}", format!("{}", format_slice_wrapped_stringer(&none)), go_format_plus(false, || format!("{}", Report { name: Arc::new(GoCell::new(Some(String::new()))), errs: Default::default(), two: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)))))) })));
     { let __range_holder = errs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for e in __range_values.iter().cloned() {
         print!("{}{}", format!("{}", { let __text = match e.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", ";".to_string()));
     } }

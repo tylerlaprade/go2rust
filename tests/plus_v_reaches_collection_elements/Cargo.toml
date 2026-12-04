@@ -1,0 +1,11 @@
+[package]
+name = "plus_v_reaches_collection_elements"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "plus_v_reaches_collection_elements"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

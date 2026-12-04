@@ -1853,7 +1853,7 @@ impl std::fmt::Display for inner {
                 write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
             };
         }
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.v.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         if __go_plus {
             return write!(f, "{{v:{}}}", __go_fmt_0);
@@ -1899,7 +1899,7 @@ impl Default for outer {
 
 impl std::fmt::Display for outer {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_hidden(|| if __go_plus { format!("{:#}", (*self.r#in.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.r#in.lock().unwrap().as_ref().unwrap())) });
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.out.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.out.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_2 = go_format_hidden(|| go_format_plus(__go_plus, || format!("{}", format_map(&self.m))));
@@ -2099,7 +2099,7 @@ impl std::fmt::Display for errCode {
                 write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
             };
         }
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.code.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.code.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{code:{}}}", __go_fmt_0);
@@ -2182,7 +2182,7 @@ impl Default for reading {
 
 impl std::fmt::Display for reading {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.r#where.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.r#where.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.at__lower.lock().unwrap().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.lock().unwrap().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) }));
         let __go_fmt_2 = if __go_plus { format!("{:#}", (*self.at.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.at.lock().unwrap().as_ref().unwrap())) };
@@ -2231,7 +2231,7 @@ impl std::fmt::Display for Value {
                 write!(f, "{}", (*self.string().lock().unwrap().as_ref().unwrap()))
             };
         }
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.n.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.n.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{n:{}}}", __go_fmt_0);
@@ -2270,7 +2270,7 @@ impl config {
 
 impl std::fmt::Display for config {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_hidden(|| go_format_plus(__go_plus, || format!("{}", format_map_nil(&self.sections__lower, "map[]"))));
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_map_nil(&self.sections, "map[]")));
         if __go_plus {
@@ -2316,13 +2316,13 @@ impl Value {
 
 fn main() {
     go_install_panic_exit();
-    println!("{}", format!("{}", outer {
+    println!("{}", go_format_plus(false, || format!("{}", outer {
         r#in: Arc::new(GoCell::new(Some(inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(3 as i64))))))), ..Default::default() }))),
         out: Arc::new(GoCell::new(Some(inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(4 as i64))))))), ..Default::default() }))),
         m: Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<level>>>>::from([("a".to_string(), Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(1 as i64))))))))])))),
         ..Default::default()
-    }));
-    print!("{:#}\n", outer { r#in: Arc::new(GoCell::new(Some(Default::default()))), out: Arc::new(GoCell::new(Some(Default::default()))), m: Default::default() });
+    })));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", outer { r#in: Arc::new(GoCell::new(Some(Default::default()))), out: Arc::new(GoCell::new(Some(Default::default()))), m: Default::default() })));
     let mut r = Arc::new(GoCell::new(Some(reading {
         r#where: Arc::new(GoCell::new(Some("lab".to_string()))),
         at__lower: Arc::new(GoCell::new(Some(temp(Arc::new(GoCell::new(Some(21.5))))))),
@@ -2335,19 +2335,19 @@ fn main() {
         by_key: Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<inner>>>>::from([("k".to_string(), Arc::new(GoCell::new(Some(inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(2 as i64))))))), ..Default::default() }))))])))),
         ..Default::default()
     })));
-    println!("{}", format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    print!("{}|{}|{}\n", format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).at__lower.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __slice_field = (*r.lock().unwrap().as_ref().unwrap()).last.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).last.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).fail__lower.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));
-    println!("{} {} {} {}", format!("{}", inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(5 as i64))))))), ..Default::default() }), format!("{}", level(Arc::new(GoCell::new(Some(2 as i64))))), format!("{}", format_slice(&Arc::new(GoCell::new(Some(vec![inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(1 as i64))))))), ..Default::default() }]))))), format!("{}", temp(Arc::new(GoCell::new(Some(0.5 as f64))))));
+    println!("{}", go_format_plus(false, || format!("{}", { let __v = (*r.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
+    print!("{}|{}|{}\n", format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).at__lower.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __slice_field = (*r.lock().unwrap().as_ref().unwrap()).last.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).last.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", go_format_plus(false, || format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).fail__lower.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()))));
+    println!("{} {} {} {}", go_format_plus(false, || format!("{}", inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(5 as i64))))))), ..Default::default() })), format!("{}", level(Arc::new(GoCell::new(Some(2 as i64))))), go_format_plus(false, || format!("{}", format_slice(&Arc::new(GoCell::new(Some(vec![inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(1 as i64))))))), ..Default::default() }])))))), format!("{}", temp(Arc::new(GoCell::new(Some(0.5 as f64))))));
     let mut c = Arc::new(GoCell::new(Some(config { sections__lower: Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Section>>>>::from([("a".to_string(), Arc::new(GoCell::new(Some(Section(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Value>>>>::from([("x".to_string(), Arc::new(GoCell::new(Some(Value { n: Arc::new(GoCell::new(Some(1))), ..Default::default() }))))])))))))))])))), sections: Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Section>>>>::from([("b".to_string(), Arc::new(GoCell::new(Some(Section(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Value>>>>::from([("y".to_string(), Arc::new(GoCell::new(Some(Value { n: Arc::new(GoCell::new(Some(2))), ..Default::default() }))))])))))))))])))), ..Default::default() })));
-    println!("{}", format!("{}", { let __v = (*c.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
-    println!("{} {}", format!("{}", format_map_nil(&(*c.lock().unwrap().as_ref().unwrap()).sections__lower, "map[]")), format!("{}", format_map(&{ let __named_map = Section(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Value>>>>::from([("z".to_string(), Arc::new(GoCell::new(Some(Value { n: Arc::new(GoCell::new(Some(3))), ..Default::default() }))))]))))); __named_map.0.clone() })));
-    println!("{} {}", format!("{}", format_slice(&Arc::new(GoCell::new(Some(vec![outer { r#in: Arc::new(GoCell::new(Some(inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(6 as i64))))))), ..Default::default() }))), ..Default::default() }]))))), format!("{}", format_map(&Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<outer>>>>::from([("o".to_string(), Arc::new(GoCell::new(Some(outer { out: Arc::new(GoCell::new(Some(inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(7 as i64))))))), ..Default::default() }))), ..Default::default() }))))])))))));
+    println!("{}", go_format_plus(false, || format!("{}", { let __v = (*c.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
+    println!("{} {}", go_format_plus(false, || format!("{}", format_map_nil(&(*c.lock().unwrap().as_ref().unwrap()).sections__lower, "map[]"))), go_format_plus(false, || format!("{}", format_map(&{ let __named_map = Section(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Value>>>>::from([("z".to_string(), Arc::new(GoCell::new(Some(Value { n: Arc::new(GoCell::new(Some(3))), ..Default::default() }))))]))))); __named_map.0.clone() }))));
+    println!("{} {}", go_format_plus(false, || format!("{}", format_slice(&Arc::new(GoCell::new(Some(vec![outer { r#in: Arc::new(GoCell::new(Some(inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(6 as i64))))))), ..Default::default() }))), ..Default::default() }])))))), go_format_plus(false, || format!("{}", format_map(&Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<outer>>>>::from([("o".to_string(), Arc::new(GoCell::new(Some(outer { out: Arc::new(GoCell::new(Some(inner { v: Arc::new(GoCell::new(Some(level(Arc::new(GoCell::new(Some(7 as i64))))))), ..Default::default() }))), ..Default::default() }))))]))))))));
 
         // The same printed from a goroutine, so every value is behind a lock.
     let mut done = GoChannel::<String>::new();
     let c_thread = c.clone(); let done_thread = done.clone(); let r_thread = r.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        { let __send_chan = &done_thread; let __send_value = (*Arc::new(GoCell::new(Some(format!("{} {}", format!("{}", { let __v = (*r_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", { let __v = (*c_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))))).lock().unwrap().as_ref().unwrap()).clone(); __send_chan.send(__send_value); };;
+        { let __send_chan = &done_thread; let __send_value = (*Arc::new(GoCell::new(Some(format!("{} {}", go_format_plus(false, || format!("{}", { let __v = (*r_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })), go_format_plus(false, || format!("{}", { let __v = (*c_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })))))).lock().unwrap().as_ref().unwrap()).clone(); __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);

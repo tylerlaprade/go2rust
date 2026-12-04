@@ -868,7 +868,7 @@ impl Square {
 
 impl std::fmt::Display for Square {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_float_string(((*self.side.borrow().as_ref().unwrap())) as f64, false);
         if __go_plus {
             return write!(f, "{{side:{}}}", __go_fmt_0);
@@ -909,7 +909,7 @@ impl Default for Rect {
 
 impl std::fmt::Display for Rect {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_float_string(((*self.w.borrow().as_ref().unwrap())) as f64, false);
         let __go_fmt_1 = go_float_string(((*self.h.borrow().as_ref().unwrap())) as f64, false);
         if __go_plus {

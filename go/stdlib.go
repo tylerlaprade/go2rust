@@ -2432,6 +2432,26 @@ func transpileFormatArg(out *strings.Builder, arg ast.Expr, argIndex int, charIn
 		transpileFormatArgValue(out, arg, argIndex, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
 		return
 	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if _, isStruct := types.Unalias(typeInfo.GetType(arg)).Underlying().(*types.Struct); isStruct {
+			if printArgVerb != 'v' {
+				transpileFormatArgValue(out, arg, argIndex, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
+				return
+			}
+			// A struct read out of its cell is printed inside the scope, as
+			// the closure can't hand the value out of the borrow.
+			spec := "{}"
+			if printArgPlusV {
+				spec = "{:#}"
+			}
+			writeFormatPlusScope(out, printArgPlusV, func(out *strings.Builder) {
+				out.WriteString("format!(\"" + spec + "\", ")
+				transpileFormatArgValue(out, arg, argIndex, charIndices, typeNameIndices, unicodeIndices, pointerIndices, hexFormats, stringIndices)
+				out.WriteString(")")
+			})
+			return
+		}
+	}
 	// A value an interface holds, or that holds interfaces, prints its
 	// structs with their field names under %+v only (#330). Each print sets
 	// the flag for its own verb, so a %v inside a String method that a %+v
@@ -2443,8 +2463,8 @@ func transpileFormatArg(out *strings.Builder, arg ast.Expr, argIndex int, charIn
 
 // formatArgSetsPlusFlag reports whether printing arg sets go_format_plus:
 // its verb prints a value, its type, from go/types, can hold an interface
-// whose value format_any prints, and the package formats with %+v
-// somewhere, which is when format_any reads the flag.
+// whose value format_any prints or a struct whose Display reads the flag,
+// and the package formats with %+v somewhere, which is when they read it.
 func formatArgSetsPlusFlag(arg ast.Expr) bool {
 	if !packageFormatsWithPlusV() || printArgVerb == 'T' || printArgVerb == 'p' {
 		// %T and %p print no value, so no field names either.
@@ -2458,9 +2478,11 @@ func formatArgSetsPlusFlag(arg ast.Expr) bool {
 }
 
 // typeMayPrintThroughFormatAny reports whether a value of typ prints a
-// value an interface holds: typ is an interface other than error, a type
-// parameter, or a pointer, slice, array or map that reaches one. A struct
-// is not: its Display sets the flag for its interface fields itself.
+// value an interface holds, or a struct: typ is an interface other than
+// error, a type parameter, a struct, or a pointer, slice, array or map that
+// reaches one. A struct's Display prints its field names when the flag is
+// set, as a struct in a slice, a map or an array does under %+v (#382), so
+// each print sets the flag for its own verb.
 func typeMayPrintThroughFormatAny(typ types.Type, seen map[types.Type]bool) bool {
 	if typ == nil || seen[typ] {
 		return false
@@ -2470,6 +2492,8 @@ func typeMayPrintThroughFormatAny(typ types.Type, seen map[types.Type]bool) bool
 		return true
 	}
 	switch t := types.Unalias(typ).Underlying().(type) {
+	case *types.Struct:
+		return true
 	case *types.Interface:
 		return !types.Identical(typ, types.Universe.Lookup("error").Type())
 	case *types.Pointer:

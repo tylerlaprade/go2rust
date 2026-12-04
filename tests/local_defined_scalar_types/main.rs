@@ -1660,7 +1660,7 @@ impl Default for Formatter_ {
 
 impl std::fmt::Display for Formatter_ {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.width.borrow().as_ref().unwrap())) } else { format!("{}", (*self.width.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{Width:{}}}", __go_fmt_0);
@@ -2590,8 +2590,8 @@ fn main() {
     
     let mut shown: Rc<RefCell<Option<Display__>>> = Rc::new(RefCell::new(Some(Display__(Rc::new(RefCell::new(Some(7 as i64)))))));
     let mut Display__local = Rc::new(RefCell::new(Some(1i64)));
-    println!("{} {} {} {}", format!("{}", Display__(Rc::new(RefCell::new(Some(((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1)))))), format!("{}", Formatter_ { width: Rc::new(RefCell::new(Some((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))), ..Default::default() }), format!("{}", { let __v = (*Display__local.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*label().borrow().as_ref().unwrap())));
-    print!("{} {} {:#}\n", { let __v = (*shown.borrow().as_ref().unwrap()).clone(); __v }, "main.Display", Formatter_ { width: Rc::new(RefCell::new(Some(3))), ..Default::default() });
+    println!("{} {} {} {}", format!("{}", Display__(Rc::new(RefCell::new(Some(((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) + 1)))))), go_format_plus(false, || format!("{}", Formatter_ { width: Rc::new(RefCell::new(Some((*(*shown.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))), ..Default::default() })), format!("{}", { let __v = (*Display__local.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*label().borrow().as_ref().unwrap())));
+    print!("{} {} {:#}\n", { let __v = (*shown.borrow().as_ref().unwrap()).clone(); __v }, "main.Display", go_format_plus(true, || format!("{:#}", Formatter_ { width: Rc::new(RefCell::new(Some(3))), ..Default::default() })));
 
         // A range over a defined integer gives keys of that type.
     let mut steps: Rc<RefCell<Option<Steps>>> = Rc::new(RefCell::new(Some(Steps(Rc::new(RefCell::new(Some(3 as i64)))))));

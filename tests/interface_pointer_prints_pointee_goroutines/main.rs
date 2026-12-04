@@ -410,7 +410,7 @@ impl Default for File {
 
 impl std::fmt::Display for File {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.name.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.size.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.size.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
@@ -462,7 +462,7 @@ impl Dir {
 
 impl std::fmt::Display for Dir {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.name.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{name:{}}}", __go_fmt_0);
@@ -533,7 +533,7 @@ impl Holder {
 
 impl std::fmt::Display for Holder {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.item.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.item.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{item:{}}}", __go_fmt_0);

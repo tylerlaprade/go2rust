@@ -2031,7 +2031,7 @@ impl Default for Task {
 
 impl std::fmt::Display for Task {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.i_d.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.i_d.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.tags)));
         if __go_plus {
@@ -2201,7 +2201,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     { let __range_holder = tasks.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for t in __range_values.iter() {
         let t = &t.__go_value_clone();
         println!("{} {} {} {}", format!("{}", (*t.i_d.lock().unwrap().as_ref().unwrap())), format!("{}", { let __slice_field = t.tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*t.tags.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", ({ let __len = ({ let __len_target = { let __field = t.tags.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })), format!("{}", { let __nil_target = t.tags.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }));
-        print!("{}|{}\n", format!("{}", { let __slice_field = t.tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*t.tags.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{:#}", t));
+        print!("{}|{}\n", format!("{}", { let __slice_field = t.tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*t.tags.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{:#}", go_format_plus(true, || format!("{:#}", t))));
     } }
     let mut p: Option<GoSliceElemPtr<Task>> = Some(GoSliceElemPtr::new(tasks.clone(), (1) as usize));
     *(*p.as_ref().unwrap().borrow().as_ref().unwrap()).tags.lock().unwrap() = None;

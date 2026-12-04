@@ -1049,7 +1049,7 @@ impl Default for Task {
 
 impl std::fmt::Display for Task {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.i_d.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.i_d.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.tags)));
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.nums)));
@@ -1117,7 +1117,7 @@ fn main() {
     })))))); __go_print_value };
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*a.lock().unwrap().as_ref().unwrap()).tags.clone(); let __append_value = "q".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *(*a.lock().unwrap().as_ref().unwrap()).tags.lock().unwrap() = __slice_header; };
     println!("{} {}", format!("{}", { let __slice_field = (*a.lock().unwrap().as_ref().unwrap()).tags.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*a.lock().unwrap().as_ref().unwrap()).tags.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }), format!("{}", ({ let __len = ({ let __len_target = { let __field = (*a.lock().unwrap().as_ref().unwrap()).tags.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len })));
-    print!("{} {}\n", format!("{}", { let __v = (*b.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{:#}", { let __v = (*b.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
+    print!("{} {}\n", format!("{}", go_format_plus(false, || format!("{}", { let __v = (*b.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))), format!("{:#}", go_format_plus(true, || format!("{:#}", { let __v = (*b.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }))));
 }
 
 impl GoValueClone for Task {

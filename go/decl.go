@@ -489,7 +489,10 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			!f.anySlice && !f.interfaceSlice && !f.isPointer && !f.isSlice && !f.methodsHidden
 	}
 	if plusV {
-		out.WriteString("        let __go_plus = f.alternate();\n")
+		// A struct in a slice, a map or an array, which print their
+		// elements with {}, learns %+v from the flag (#382).
+		NeedFormatPlusFlag()
+		out.WriteString("        let __go_plus = f.alternate() || go_format_plus_active();\n")
 	}
 	writeFieldFormat := func(f fieldEntry) {
 		if f.floatKind != 0 && plainField(f) {

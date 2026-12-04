@@ -1499,7 +1499,7 @@ impl S {
 
 impl std::fmt::Display for S {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", match self.v.lock().unwrap().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() }));
         if __go_plus {
             return write!(f, "{{V:{}}}", __go_fmt_0);
@@ -1531,7 +1531,7 @@ impl T {
 
 impl std::fmt::Display for T {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", format_slice(&self.s)));
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_map(&self.m)));
         let __go_fmt_2 = go_format_plus(__go_plus, || format!("{}", { let __guard = self.p.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } }));
@@ -1576,6 +1576,6 @@ fn main() {
     let mut mm = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>::from([("a".to_string(), Arc::new(GoCell::new(None)))]))));
     println!("{} {}", format!("{}", format_map_nil(&m, "[]")), format!("{}", { let __map_holder = mm.clone(); let __map_entries = { let __map_guard = __map_holder.lock().unwrap(); __map_guard.as_ref().map(|__map| __map.iter().map(|(__k, __v)| (__k.clone(), __v.clone())).collect::<Vec<_>>()) }; match __map_entries { Some(__map) => format!("map[{}]", __map.iter().map(|(__k, __v)| format!("{}:{}", go_display_value(__k), format_map(__v))).collect::<Vec<_>>().join(" ")), None => "map[]".to_string() } }));
     println!("{}", format!("{}", format_nested_slice(&Arc::new(GoCell::new(Some(vec![Vec::nil(), vec![2i64]]))))));
-    println!("{} {}", format!("{}", T { s: Default::default(), m: Default::default(), p: Default::default() }), go_format_plus(false, || format!("{}", format_any_slice(&Arc::new(GoCell::new(Some(vec![Box::new(Arc::new(GoCell::new(None::<Vec<i64>>))) as Box<dyn Any + Send + Sync>])))))));
-    print!("{} {}\n", format!("{}", T { s: Default::default(), m: Default::default(), p: Default::default() }), format!("{:#}", format_map_nil(&m, "[]")));
+    println!("{} {}", go_format_plus(false, || format!("{}", T { s: Default::default(), m: Default::default(), p: Default::default() })), go_format_plus(false, || format!("{}", format_any_slice(&Arc::new(GoCell::new(Some(vec![Box::new(Arc::new(GoCell::new(None::<Vec<i64>>))) as Box<dyn Any + Send + Sync>])))))));
+    print!("{} {}\n", format!("{}", go_format_plus(false, || format!("{}", T { s: Default::default(), m: Default::default(), p: Default::default() }))), format!("{:#}", format_map_nil(&m, "[]")));
 }

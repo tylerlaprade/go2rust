@@ -1356,7 +1356,7 @@ impl std::fmt::Display for inner {
                 write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
             };
         }
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.v.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); format!("{}", __hidden_value) }));
         if __go_plus {
             return write!(f, "{{v:{}}}", __go_fmt_0);
@@ -1402,7 +1402,7 @@ impl Default for outer {
 
 impl std::fmt::Display for outer {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_hidden(|| if __go_plus { format!("{:#}", (*self.r#in.borrow().as_ref().unwrap())) } else { format!("{}", (*self.r#in.borrow().as_ref().unwrap())) });
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.out.borrow().as_ref().unwrap())) } else { format!("{}", (*self.out.borrow().as_ref().unwrap())) };
         let __go_fmt_2 = go_format_hidden(|| go_format_plus(__go_plus, || format!("{}", format_map(&self.m))));
@@ -1602,7 +1602,7 @@ impl std::fmt::Display for errCode {
                 write!(f, "{}", (*self.error().borrow().as_ref().unwrap()))
             };
         }
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.code.borrow().as_ref().unwrap())) } else { format!("{}", (*self.code.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{code:{}}}", __go_fmt_0);
@@ -1678,7 +1678,7 @@ impl Default for reading {
 
 impl std::fmt::Display for reading {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.r#where.borrow().as_ref().unwrap())) } else { format!("{}", (*self.r#where.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", { let __hidden = (*self.at__lower.borrow().as_ref().unwrap()).0.clone(); let __hidden_value = (*__hidden.borrow().as_ref().unwrap()).clone(); go_float_string(__hidden_value as f64, false) }));
         let __go_fmt_2 = if __go_plus { format!("{:#}", (*self.at.borrow().as_ref().unwrap())) } else { format!("{}", (*self.at.borrow().as_ref().unwrap())) };
@@ -1727,7 +1727,7 @@ impl std::fmt::Display for Value {
                 write!(f, "{}", (*self.string().borrow().as_ref().unwrap()))
             };
         }
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.n.borrow().as_ref().unwrap())) } else { format!("{}", (*self.n.borrow().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{n:{}}}", __go_fmt_0);
@@ -1766,7 +1766,7 @@ impl config {
 
 impl std::fmt::Display for config {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_hidden(|| go_format_plus(__go_plus, || format!("{}", format_map_nil(&self.sections__lower, "map[]"))));
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", format_map_nil(&self.sections, "map[]")));
         if __go_plus {
@@ -1812,14 +1812,14 @@ impl Value {
 
 fn main() {
     go_install_panic_exit();
-    println!("{}", format!("{}", outer { r#in: Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(3 as i64))))))), ..Default::default() }))), out: Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(4 as i64))))))), ..Default::default() }))), m: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<level>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(1 as i64))))))))])))), ..Default::default() }));
-    print!("{:#}\n", outer { r#in: Rc::new(RefCell::new(Some(Default::default()))), out: Rc::new(RefCell::new(Some(Default::default()))), m: Default::default() });
+    println!("{}", go_format_plus(false, || format!("{}", outer { r#in: Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(3 as i64))))))), ..Default::default() }))), out: Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(4 as i64))))))), ..Default::default() }))), m: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<level>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(1 as i64))))))))])))), ..Default::default() })));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", outer { r#in: Rc::new(RefCell::new(Some(Default::default()))), out: Rc::new(RefCell::new(Some(Default::default()))), m: Default::default() })));
     let mut r = Rc::new(RefCell::new(Some(reading { r#where: Rc::new(RefCell::new(Some("lab".to_string()))), at__lower: Rc::new(RefCell::new(Some(temp(Rc::new(RefCell::new(Some(21.5))))))), at: Rc::new(RefCell::new(Some(temp(Rc::new(RefCell::new(Some(22.25))))))), last: Rc::new(RefCell::new(Some(vec![temp(Rc::new(RefCell::new(Some(1.0)))), temp(Rc::new(RefCell::new(Some(2.5))))]))), hist: Rc::new(RefCell::new(Some(vec![temp(Rc::new(RefCell::new(Some(3.0))))]))), fail__lower: Rc::new(RefCell::new(Some(errCode { code: Rc::new(RefCell::new(Some(7))), ..Default::default() }))), fail: Rc::new(RefCell::new(Some(errCode { code: Rc::new(RefCell::new(Some(8))), ..Default::default() }))), by_key__lower: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<inner>>>>::from([("k".to_string(), Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(1 as i64))))))), ..Default::default() }))))])))), by_key: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<inner>>>>::from([("k".to_string(), Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(2 as i64))))))), ..Default::default() }))))])))), ..Default::default() })));
-    println!("{}", format!("{}", (*r.borrow().as_ref().unwrap())));
-    print!("{}|{}|{}\n", (*(*r.borrow().as_ref().unwrap()).at__lower.borrow().as_ref().unwrap()).clone(), { let __slice_field = (*r.borrow().as_ref().unwrap()).last.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*r.borrow().as_ref().unwrap()).last.borrow().as_ref().unwrap()).clone())) } }, (*(*r.borrow().as_ref().unwrap()).fail__lower.borrow().as_ref().unwrap()).clone());
-    println!("{} {} {} {}", format!("{}", inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(5 as i64))))))), ..Default::default() }), format!("{}", level(Rc::new(RefCell::new(Some(2 as i64))))), format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(1 as i64))))))), ..Default::default() }]))))), format!("{}", temp(Rc::new(RefCell::new(Some(0.5 as f64))))));
+    println!("{}", go_format_plus(false, || format!("{}", (*r.borrow().as_ref().unwrap()))));
+    print!("{}|{}|{}\n", (*(*r.borrow().as_ref().unwrap()).at__lower.borrow().as_ref().unwrap()).clone(), { let __slice_field = (*r.borrow().as_ref().unwrap()).last.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*r.borrow().as_ref().unwrap()).last.borrow().as_ref().unwrap()).clone())) } }, go_format_plus(false, || format!("{}", (*(*r.borrow().as_ref().unwrap()).fail__lower.borrow().as_ref().unwrap()).clone())));
+    println!("{} {} {} {}", go_format_plus(false, || format!("{}", inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(5 as i64))))))), ..Default::default() })), format!("{}", level(Rc::new(RefCell::new(Some(2 as i64))))), go_format_plus(false, || format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(1 as i64))))))), ..Default::default() }])))))), format!("{}", temp(Rc::new(RefCell::new(Some(0.5 as f64))))));
     let mut c = Rc::new(RefCell::new(Some(config { sections__lower: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Section>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(Section(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Value>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(Value { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }))))])))))))))])))), sections: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Section>>>>::from([("b".to_string(), Rc::new(RefCell::new(Some(Section(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Value>>>>::from([("y".to_string(), Rc::new(RefCell::new(Some(Value { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }))))])))))))))])))), ..Default::default() })));
-    println!("{}", format!("{}", (*c.borrow().as_ref().unwrap())));
-    println!("{} {}", format!("{}", format_map_nil(&(*c.borrow().as_ref().unwrap()).sections__lower, "map[]")), format!("{}", format_map(&{ let __named_map = Section(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Value>>>>::from([("z".to_string(), Rc::new(RefCell::new(Some(Value { n: Rc::new(RefCell::new(Some(3))), ..Default::default() }))))]))))); __named_map.0.clone() })));
-    println!("{} {}", format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![outer { r#in: Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(6 as i64))))))), ..Default::default() }))), ..Default::default() }]))))), format!("{}", format_map(&Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<outer>>>>::from([("o".to_string(), Rc::new(RefCell::new(Some(outer { out: Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(7 as i64))))))), ..Default::default() }))), ..Default::default() }))))])))))));
+    println!("{}", go_format_plus(false, || format!("{}", (*c.borrow().as_ref().unwrap()))));
+    println!("{} {}", go_format_plus(false, || format!("{}", format_map_nil(&(*c.borrow().as_ref().unwrap()).sections__lower, "map[]"))), go_format_plus(false, || format!("{}", format_map(&{ let __named_map = Section(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Value>>>>::from([("z".to_string(), Rc::new(RefCell::new(Some(Value { n: Rc::new(RefCell::new(Some(3))), ..Default::default() }))))]))))); __named_map.0.clone() }))));
+    println!("{} {}", go_format_plus(false, || format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![outer { r#in: Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(6 as i64))))))), ..Default::default() }))), ..Default::default() }])))))), go_format_plus(false, || format!("{}", format_map(&Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<outer>>>>::from([("o".to_string(), Rc::new(RefCell::new(Some(outer { out: Rc::new(RefCell::new(Some(inner { v: Rc::new(RefCell::new(Some(level(Rc::new(RefCell::new(Some(7 as i64))))))), ..Default::default() }))), ..Default::default() }))))]))))))));
 }

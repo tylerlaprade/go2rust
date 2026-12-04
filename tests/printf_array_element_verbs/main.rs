@@ -1707,7 +1707,7 @@ impl Default for Pt {
 
 impl std::fmt::Display for Pt {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.x.borrow().as_ref().unwrap())) } else { format!("{}", (*self.x.borrow().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.y.borrow().as_ref().unwrap())) } else { format!("{}", (*self.y.borrow().as_ref().unwrap())) };
         if __go_plus {
@@ -1822,7 +1822,7 @@ fn main() {
     let mut fl = Rc::new(RefCell::new(Some([1.5, 2.25])));
     print!("{}", go_format_plus(false, || { let __go_format_args = [Box::new({ let __arg_holder = fl.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>, Box::new({ let __arg_holder = fl.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>, Box::new({ let __arg_holder = fl.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>]; let __go_format = "%.1f %e %g\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }));
     print!("{}", go_format_plus(false, || { let __go_format_args = [Box::new(Rc::new(RefCell::new(Some(vec!["hi".to_string(), "yo".to_string()]))).clone()) as Box<dyn Any>, Box::new(Rc::new(RefCell::new(Some(vec!["a\n".to_string()]))).clone()) as Box<dyn Any>]; let __go_format = "%x %q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }));
-    print!("{} {:#} {}\n", Pt { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), ..Default::default() }, Pt { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() }, Pt { x: Rc::new(RefCell::new(Some(5))), y: Rc::new(RefCell::new(Some(6))), ..Default::default() });
+    print!("{} {:#} {}\n", go_format_plus(false, || format!("{}", Pt { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), ..Default::default() })), go_format_plus(true, || format!("{:#}", Pt { x: Rc::new(RefCell::new(Some(3))), y: Rc::new(RefCell::new(Some(4))), ..Default::default() })), Pt { x: Rc::new(RefCell::new(Some(5))), y: Rc::new(RefCell::new(Some(6))), ..Default::default() });
     print!("{}", go_format_plus(false, || { let __go_format_args = [Box::new(Name(Rc::new(RefCell::new(Some("ab".to_string()))))) as Box<dyn Any>, Box::new(Name(Rc::new(RefCell::new(Some("cd".to_string()))))) as Box<dyn Any>, Box::new(Name(Rc::new(RefCell::new(Some("e".to_string()))))) as Box<dyn Any>]; let __go_format = "%s %q %x\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }));
     let mut format = Rc::new(RefCell::new(Some("%x|%-4d|\n".to_string())));
     print!("{}", go_format_plus(false, || { let __go_format_args = [Box::new([1 as u8, 2 as u8, 255 as u8]) as Box<dyn Any>, Box::new([7i64, 8i64]) as Box<dyn Any>]; let __go_format = (*format.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) }));

@@ -2313,7 +2313,7 @@ impl Default for Point {
 
 impl std::fmt::Display for Point {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.x.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.x.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.y.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.y.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
@@ -2340,7 +2340,7 @@ impl R {
 
 impl std::fmt::Display for R {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", match self.v.lock().unwrap().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() }));
         if __go_plus {
             return write!(f, "{{V:{}}}", __go_fmt_0);
@@ -2381,7 +2381,7 @@ impl Default for Box_ {
 
 impl std::fmt::Display for Box_ {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", format_any_slice(&self.items)));
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.label.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.label.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
@@ -2418,7 +2418,7 @@ impl Default for Inner {
 
 impl std::fmt::Display for Inner {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.n.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.n.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
             return write!(f, "{{N:{}}}", __go_fmt_0);
@@ -2489,7 +2489,7 @@ impl MapHolder {
 
 impl std::fmt::Display for MapHolder {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", format_any_map(&self.m)));
         if __go_plus {
             return write!(f, "{{M:{}}}", __go_fmt_0);
@@ -2583,7 +2583,7 @@ impl Default for Outer {
 
 impl std::fmt::Display for Outer {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.r#in.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.r#in.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = go_format_plus(__go_plus, || format!("{}", match self.any.lock().unwrap().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() }));
         if __go_plus {
@@ -2608,7 +2608,7 @@ impl Line {
 
 impl MapLabel {
     pub fn string(&self) -> Arc<GoCell<Option<String>>> {
-        Arc::new(GoCell::new(Some(format!("{}", (*self.inner.lock().unwrap().as_ref().unwrap())))))
+        Arc::new(GoCell::new(Some(format!("{}", go_format_plus(false, || format!("{}", (*self.inner.lock().unwrap().as_ref().unwrap())))))))
     }
 }
 
@@ -2625,19 +2625,19 @@ pub fn show(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Op
 
 fn main() {
     go_install_panic_exit();
-    print!("{:#}\n", R { v: Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() });
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", R { v: Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() })));
     let mut x: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(2))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
     print!("{:#}\n", go_format_plus(true, || { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
     print!("{:#}\n", go_format_plus(true, || format_any_map(&Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>::from([("p".to_string(), Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(5))), y: Arc::new(GoCell::new(Some(6))), ..Default::default() }) as Box<dyn Any + Send + Sync>))))])))))));
     print!("{} {}\n", format!("{:#}", go_format_plus(true, || { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{}", go_format_plus(false, || { let __text = match x.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })));
     println!("{}", format!("{}", (*Arc::new(GoCell::new(Some(format!("{:#}", go_format_plus(true, || format_any_slice(&Arc::new(GoCell::new(Some(vec![Box::new(Point { x: Arc::new(GoCell::new(Some(7))), y: Arc::new(GoCell::new(Some(8))), ..Default::default() }) as Box<dyn Any + Send + Sync>, Box::new("s".to_string()) as Box<dyn Any + Send + Sync>, Box::new(3i64) as Box<dyn Any + Send + Sync>]))))))))).lock().unwrap().as_ref().unwrap())));
-    print!("{:#}\n", Box_ { items: Arc::new(GoCell::new(Some(vec![Box::new(Point { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(1))), ..Default::default() }) as Box<dyn Any + Send + Sync>]))), label: Arc::new(GoCell::new(Some("b".to_string()))), ..Default::default() });
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", Box_ { items: Arc::new(GoCell::new(Some(vec![Box::new(Point { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(1))), ..Default::default() }) as Box<dyn Any + Send + Sync>]))), label: Arc::new(GoCell::new(Some("b".to_string()))), ..Default::default() })));
     let mut nested: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(R { v: Arc::new(GoCell::new(Some(Box::new(R { v: Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(9))), y: Arc::new(GoCell::new(Some(9))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
     print!("{}|{}\n", format!("{:#}", go_format_plus(true, || { let __text = match nested.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{}", go_format_plus(false, || { let __text = match nested.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })));
-    print!("{:#}\n", Outer { r#in: Arc::new(GoCell::new(Some(Inner { n: Arc::new(GoCell::new(Some(2))), ..Default::default() }))), any: Arc::new(GoCell::new(Some(Box::new(Inner { n: Arc::new(GoCell::new(Some(3))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() });
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", Outer { r#in: Arc::new(GoCell::new(Some(Inner { n: Arc::new(GoCell::new(Some(2))), ..Default::default() }))), any: Arc::new(GoCell::new(Some(Box::new(Inner { n: Arc::new(GoCell::new(Some(3))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() })));
     let mut empty: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(R { v: Default::default() }) as Box<dyn Any + Send + Sync>)));
-    print!("{} {}\n", format!("{:#}", go_format_plus(true, || { let __text = match empty.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{:#}", R { v: Arc::new(GoCell::new(None)), ..Default::default() }));
-    print!("{}\n", R { v: Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() });
+    print!("{} {}\n", format!("{:#}", go_format_plus(true, || { let __text = match empty.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{:#}", go_format_plus(true, || format!("{:#}", R { v: Arc::new(GoCell::new(None)), ..Default::default() }))));
+    print!("{}\n", go_format_plus(false, || format!("{}", R { v: Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() })));
 
     let mut done = GoChannel::<String>::new();
     let done_thread = done.clone(); let x_thread = x.clone(); std::thread::spawn(move || {
@@ -2662,5 +2662,5 @@ fn main() {
     let mut runtime: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(RuntimeLabel { inner: Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(5))), y: Arc::new(GoCell::new(Some(6))), ..Default::default() }) as Box<dyn Any + Send + Sync>))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
     print!("{:#}\n", go_format_plus(true, || { let __text = match runtime.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
     let mut mapLabel: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(MapLabel { inner: Arc::new(GoCell::new(Some(MapHolder { m: Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>::from([("p".to_string(), Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(7))), y: Arc::new(GoCell::new(Some(8))), ..Default::default() }) as Box<dyn Any + Send + Sync>))))])))), ..Default::default() }))), ..Default::default() }) as Box<dyn Any + Send + Sync>)));
-    print!("{} {}\n", format!("{:#}", go_format_plus(true, || { let __text = match mapLabel.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{:#}", MapHolder { m: Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>::from([("q".to_string(), Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(9))), y: Arc::new(GoCell::new(Some(9))), ..Default::default() }) as Box<dyn Any + Send + Sync>))))])))), ..Default::default() }));
+    print!("{} {}\n", format!("{:#}", go_format_plus(true, || { let __text = match mapLabel.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{:#}", go_format_plus(true, || format!("{:#}", MapHolder { m: Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>::from([("q".to_string(), Arc::new(GoCell::new(Some(Box::new(Point { x: Arc::new(GoCell::new(Some(9))), y: Arc::new(GoCell::new(Some(9))), ..Default::default() }) as Box<dyn Any + Send + Sync>))))])))), ..Default::default() }))));
 }

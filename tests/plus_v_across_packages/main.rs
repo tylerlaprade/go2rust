@@ -169,5 +169,5 @@ fn main() {
     let mut v = example_com_plusvacross_dep::make();
     print!("{:#} {}\n", go_format_plus(true, || match v.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), go_format_plus(false, || match v.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     let mut b = example_com_plusvacross_dep::make_box();
-    print!("{:#}\n", (*b.borrow().as_ref().unwrap()));
+    print!("{:#}\n", go_format_plus(true, || format!("{:#}", (*b.borrow().as_ref().unwrap()))));
 }
