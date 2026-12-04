@@ -7728,6 +7728,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/float_default_rounding_tie"
 }
 
+@test "XFAIL: float_map_keys" {
+    run_xfail_test "tests/XFAIL/float_map_keys"
+}
+
 @test "XFAIL: fmt_scan_defined_type" {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
 }
