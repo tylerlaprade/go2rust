@@ -6316,6 +6316,14 @@ run_xfail_test() {
     run_test "tests/slice_parallel_swap"
 }
 
+@test "slice_pointer_dereference_prints" {
+    run_test "tests/slice_pointer_dereference_prints"
+}
+
+@test "slice_pointer_dereference_prints_goroutines" {
+    run_test "tests/slice_pointer_dereference_prints_goroutines"
+}
+
 @test "slice_pointer_panic_recover" {
     run_test "tests/slice_pointer_panic_recover"
 }

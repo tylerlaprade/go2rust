@@ -501,6 +501,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Compound assignment through a pointer to a slice or array element | ✅ |
 | └ Declared pointers to slice elements | ✅ |
 | └ Field access through ranged slice pointers | ✅ |
+| └ `*p` of a pointer to a slice printed and put in an interface | ✅ |
 | **String Operations** | |
 | └ String concatenation (+) | ✅ |
 | └ String += operator | ✅ |

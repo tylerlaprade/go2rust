@@ -3133,8 +3133,9 @@ func formatSliceArgumentIsBareValue(arg ast.Expr) bool {
 		return true
 	}
 	if star, ok := unwrapParens(arg).(*ast.StarExpr); ok {
-		// *p for p := &arr reads a copy of the array out of its handle.
-		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsPointerToArray(star.X) {
+		// *p for p := &arr reads a copy of the array out of its handle,
+		// and *p for p := &xs a copy of the slice's header.
+		if typeInfo := GetTypeInfo(); typeInfo != nil && (typeInfo.IsPointerToArray(star.X) || pointsToUnnamedSlice(typeInfo.GetType(star.X))) {
 			return true
 		}
 	}
@@ -10572,4 +10573,14 @@ func writeAnyArrayPrintArg(out *strings.Builder, arg ast.Expr, argType types.Typ
 	WriteBorrowMethod(out, false)
 	out.WriteString("; let __text = format!(\"[{}]\", __array_guard.as_ref().unwrap().iter().map(|__v| format_any(__v.as_ref())).collect::<std::vec::Vec<_>>().join(\" \")); __text }")
 	return true
+}
+
+// pointsToUnnamedSlice reports whether typ is *[]T.
+func pointsToUnnamedSlice(typ types.Type) bool {
+	ptr, ok := types.Unalias(typ).(*types.Pointer)
+	if !ok {
+		return false
+	}
+	_, ok = types.Unalias(ptr.Elem()).(*types.Slice)
+	return ok
 }

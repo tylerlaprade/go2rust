@@ -11793,6 +11793,9 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 		WriteWrapperPrefix(out)
 		if ident, ok := unwrapParens(expr).(*ast.Ident); ok {
 			writeOwnedRangeValue(out, ident)
+		} else if _, ok := unwrapParens(expr).(*ast.StarExpr); ok {
+			// *p of a *[]T: Go's copy of the slice header.
+			TranspileExpression(out, expr)
 		} else {
 			TranspileExpressionContext(out, expr, LValue)
 			out.WriteString(".clone()")
@@ -11832,6 +11835,10 @@ func anyBoxedCollectionExprIsBare(expr ast.Expr, typ types.Type) bool {
 	case *ast.Ident:
 		varType, isRangeVar := rangeLoopVars[e.Name]
 		return isRangeVar && !identShadowsRangeVar(e) && !isWrappedRangeVarType(varType)
+	case *ast.StarExpr:
+		// *p of a *[]T reads the slice out of the handle p is.
+		typeInfo := GetTypeInfo()
+		return typeInfo != nil && pointsToUnnamedSlice(typeInfo.GetType(e.X))
 	case *ast.IndexExpr:
 		typeInfo := GetTypeInfo()
 		if typeInfo == nil {
