@@ -3464,6 +3464,10 @@ run_xfail_test() {
     run_test "tests/interfaces_basic"
 }
 
+@test "interfaces_embedding_io_writer" {
+    run_test "tests/interfaces_embedding_io_writer"
+}
+
 @test "interfaces_named_like_rust_imports" {
     run_test "tests/interfaces_named_like_rust_imports"
 }

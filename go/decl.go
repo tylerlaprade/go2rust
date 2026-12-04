@@ -3702,23 +3702,53 @@ func writeTraitMethodSigFromTypes(out *strings.Builder, name string, sig *types.
 func writeEmbeddedTraitObjectAdapters(out *strings.Builder, ifaceName string, embeddedTraits []string) {
 	// Every trait the interface's trait has as a supertrait, Inner too when
 	// it embeds Outer, which embeds Inner: the adapter for Outer is only an
-	// Outer when it is an Inner as well.
+	// Outer when it is an Inner as well. That takes in the interfaces of
+	// other packages translated from source too: hash.Hash32 embeds Hash,
+	// which embeds io.Writer, so the box is a Hash only when it is an
+	// io.Writer (#644).
+	foreign := map[string]*types.Interface{}
+	traitInterface := func(name string) *types.Interface {
+		if iface := localInterfaceTypesByName(name); iface != nil {
+			return iface
+		}
+		return foreign[name]
+	}
+	recordForeign := func(iface *types.Interface) {
+		if iface == nil {
+			return
+		}
+		for j := 0; j < iface.NumEmbeddeds(); j++ {
+			named, ok := types.Unalias(iface.EmbeddedType(j)).(*types.Named)
+			if !ok || !types.IsInterface(named) {
+				continue
+			}
+			name, ok := transpiledNamedInterfaceTypeNameFromTypes(named)
+			if !ok || localInterfaceTypesByName(name) != nil {
+				continue
+			}
+			if embedded, ok := named.Underlying().(*types.Interface); ok {
+				foreign[name] = embedded
+			}
+		}
+	}
+	recordForeign(localInterfaceTypesByName(ifaceName))
 	seen := make(map[string]bool, len(embeddedTraits))
 	for i := 0; i < len(embeddedTraits); i++ {
 		seen[embeddedTraits[i]] = true
 	}
 	for i := 0; i < len(embeddedTraits); i++ {
-		embeddedIface := localInterfaceTypesByName(embeddedTraits[i])
+		embeddedIface := traitInterface(embeddedTraits[i])
 		if embeddedIface == nil {
 			continue
 		}
+		recordForeign(embeddedIface)
 		for j := 0; j < embeddedIface.NumEmbeddeds(); j++ {
 			named, ok := types.Unalias(embeddedIface.EmbeddedType(j)).(*types.Named)
 			if !ok || !types.IsInterface(named) {
 				continue
 			}
 			name, ok := transpiledNamedInterfaceTypeNameFromTypes(named)
-			if !ok || seen[name] || localInterfaceTypesByName(name) == nil {
+			if !ok || seen[name] || traitInterface(name) == nil {
 				continue
 			}
 			seen[name] = true
@@ -3726,7 +3756,7 @@ func writeEmbeddedTraitObjectAdapters(out *strings.Builder, ifaceName string, em
 		}
 	}
 	for _, embeddedName := range embeddedTraits {
-		embeddedIface := localInterfaceTypesByName(embeddedName)
+		embeddedIface := traitInterface(embeddedName)
 		if embeddedIface == nil {
 			continue
 		}
@@ -4039,7 +4069,7 @@ func writeTraitObjectAdapterImpl(out *strings.Builder, ifaceName, implFor, inner
 	writeEmbeddedTraitObjectEq(out, ifaceName, embeddedName, delegateEquality, inner)
 	for i := 0; i < embeddedIface.NumMethods(); i++ {
 		method := embeddedIface.Method(i)
-		if methodFromEmbeddedInterface(embeddedName, method.Name()) {
+		if embeddedTraitHasMethod(embeddedIface, method.Name()) {
 			// The trait of the interface that declares it has it, and
 			// that trait's adapter writes it, even when the interface
 			// lists it again, as Outer interface { Inner; M() } does.
@@ -4147,9 +4177,12 @@ func writeEmbeddedTraitObjectEq(out *strings.Builder, ifaceName, embeddedName st
 		out.WriteString("    }\n")
 		return
 	}
-	out.WriteString("        " + inner + ".__go_eq_")
+	// Named with its trait: the inner value's own trait can have a method
+	// of the same name, as heap.Interface and the sort.Interface it embeds
+	// both have __go_eq_interface.
+	out.WriteString("        " + rustInterfaceTraitName(embeddedName) + "::__go_eq_")
 	out.WriteString(traitSnake)
-	out.WriteString("(other)\n")
+	out.WriteString("(&" + inner + ", other)\n")
 	out.WriteString("    }\n")
 }
 

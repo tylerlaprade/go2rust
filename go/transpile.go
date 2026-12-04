@@ -2603,6 +2603,50 @@ func currentPackageTypeImplementsInterface(typeName string, iface *types.Interfa
 	return types.Implements(types.NewPointer(named), iface)
 }
 
+// currentPackageValueImplementsInterface reports whether a value of the
+// package's type typeName, not only a pointer to one, implements iface.
+func currentPackageValueImplementsInterface(typeName string, iface *types.Interface) bool {
+	named, ok := currentPackageNamedType(typeName)
+	if !ok || iface == nil {
+		return false
+	}
+	iface.Complete()
+	return types.Implements(named, iface)
+}
+
+// interfaceReachesForeignTrait reports whether iface embeds, directly or
+// through this package's interfaces, an interface of another package
+// translated from source, whose trait is then a supertrait of iface's.
+func interfaceReachesForeignTrait(iface *types.Interface) bool {
+	seen := map[*types.Interface]bool{}
+	var walk func(iface *types.Interface) bool
+	walk = func(iface *types.Interface) bool {
+		if iface == nil || seen[iface] {
+			return false
+		}
+		seen[iface] = true
+		for i := 0; i < iface.NumEmbeddeds(); i++ {
+			named, ok := types.Unalias(iface.EmbeddedType(i)).(*types.Named)
+			if !ok || !types.IsInterface(named) {
+				continue
+			}
+			name, ok := transpiledNamedInterfaceTypeNameFromTypes(named)
+			if !ok {
+				continue
+			}
+			local := localInterfaceTypesByName(name)
+			if local == nil {
+				return true
+			}
+			if walk(local) {
+				return true
+			}
+		}
+		return false
+	}
+	return walk(iface)
+}
+
 func currentPackagePointerImplementsInterface(typeName string, iface *types.Interface) bool {
 	named, ok := currentPackageNamedType(typeName)
 	if !ok || iface == nil {
@@ -4826,6 +4870,12 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	}
 
 	for typeName := range importedInterfaceImpls {
+		// An interface that embeds io.Writer implements it, but its values
+		// are boxes, whose impls writeEmbeddedTraitObjectAdapters writes:
+		// the trait itself is no type to implement anything for.
+		if _, iface := localInterfaceNamedTypeByName(typeName); iface != nil {
+			continue
+		}
 		if declaredTypeNames[typeName] && !typesWithImpls[typeName] {
 			typeNames = append(typeNames, typeName)
 			typesWithImpls[typeName] = true
@@ -4995,23 +5045,31 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 				if !currentPackageTypeImplementsInterface(typeName, ifaceType) {
 					continue
 				}
-				body.WriteString("\n\n")
-				body.WriteString("impl ")
-				body.WriteString(rustInterfaceTraitName(ifaceName))
-				body.WriteString(" for ")
-				body.WriteString(rustTypeName)
-				body.WriteString(" {\n")
+				// The value's own impl is written when the value implements
+				// the interface, or when every supertrait is one of this
+				// package's, whose impls are written for the value the same
+				// way. Another package's trait, io.Writer under a
+				// LevelWriter, is implemented for the pointer's wrapper
+				// only when only the pointer has the methods (#644).
+				if currentPackageValueImplementsInterface(typeName, ifaceType) || !interfaceReachesForeignTrait(ifaceType) {
+					body.WriteString("\n\n")
+					body.WriteString("impl ")
+					body.WriteString(rustInterfaceTraitName(ifaceName))
+					body.WriteString(" for ")
+					body.WriteString(rustTypeName)
+					body.WriteString(" {\n")
 
-				// Generate trait method implementations for directly-declared
-				// methods only. Methods inherited from embedded named local
-				// interfaces are provided by the supertrait's impl block —
-				// duplicating them here would create method-resolution ambiguity.
-				for _, method := range explicitInterfaceMethods(ifaceType) {
-					writeLocalInterfaceForwardMethodFromTypes(&body, method, rustTypeName)
+					// Generate trait method implementations for directly-declared
+					// methods only. Methods inherited from embedded named local
+					// interfaces are provided by the supertrait's impl block —
+					// duplicating them here would create method-resolution ambiguity.
+					for _, method := range explicitInterfaceMethods(ifaceType) {
+						writeLocalInterfaceForwardMethodFromTypes(&body, method, rustTypeName)
+					}
+
+					writeLocalInterfaceSupportImpl(&body, ifaceName, typeName, ifaceType)
+					body.WriteString("}")
 				}
-
-				writeLocalInterfaceSupportImpl(&body, ifaceName, typeName, ifaceType)
-				body.WriteString("}")
 
 				if currentPackagePointerImplementsInterface(typeName, ifaceType) {
 					body.WriteString("\n\n")

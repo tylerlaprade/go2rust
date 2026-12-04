@@ -24730,7 +24730,13 @@ func localInterfacePointerAssertionWrapperFor(sourceType types.Type, targetType 
 	}
 	sourceIfaceName, ok := localNamedInterfaceTypeNameFromTypes(sourceType)
 	if !ok {
-		return "", "", false
+		// An io.Writer holding a *T of this package holds T's pointer
+		// wrapper too, the one currentPackagePointerTranspiledInterfaceWrapperType
+		// boxes (#644).
+		if _, _, imported := importedTranspiledInterfaceFromType(sourceType); !imported {
+			return "", "", false
+		}
+		sourceIfaceName = ""
 	}
 	ptr, ok := types.Unalias(targetType).(*types.Pointer)
 	if !ok {

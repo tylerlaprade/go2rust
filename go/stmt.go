@@ -3798,6 +3798,11 @@ func writeLocalInterfaceConcreteReturnConversion(out *strings.Builder, result as
 			sourceType := typeInfo.GetType(result)
 			if unary, ok := result.(*ast.UnaryExpr); ok && unary.Op == token.AND && sourceType != nil && types.AssignableTo(sourceType, targetType) {
 				if _, isComposite := unary.X.(*ast.CompositeLit); !isComposite {
+					// return &b for an io.Writer, b of this package's type:
+					// the pointer's wrapper is the Writer, not a copy of b.
+					if writeCurrentPackagePointerTranspiledInterfaceBox(out, result, targetType, interfaceName) {
+						return true
+					}
 					WriteWrapperPrefix(out)
 					if !writeConcreteLocalInterfaceBox(out, result, interfaceName) {
 						return false
