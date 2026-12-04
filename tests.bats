@@ -4960,6 +4960,14 @@ run_xfail_test() {
     run_test "tests/package_pointer_print_and_errors_goroutines"
 }
 
+@test "package_pointer_value_method_calls" {
+    run_test "tests/package_pointer_value_method_calls"
+}
+
+@test "package_pointer_value_method_calls_goroutines" {
+    run_test "tests/package_pointer_value_method_calls_goroutines"
+}
+
 @test "package_pointers_in_interfaces" {
     run_test "tests/package_pointers_in_interfaces"
 }

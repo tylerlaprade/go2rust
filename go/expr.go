@@ -16096,6 +16096,12 @@ func namedIntegerMethodReceiverNeedsUnwrap(expr ast.Expr) bool {
 }
 
 func writeNamedIntegerMethodReceiverHandle(out *strings.Builder, expr ast.Expr) {
+	// pt.M() for a package-level pt: its cell holds the pointer, whose
+	// cell holds the value (#538).
+	if ident, ok := packageGlobalPointerIdent(unwrapParens(expr)); ok {
+		writePackageGlobalPointerHandleClone(out, ident)
+		return
+	}
 	switch expr.(type) {
 	case *ast.Ident, *ast.SelectorExpr:
 		TranspileExpressionContext(out, expr, LValue)
