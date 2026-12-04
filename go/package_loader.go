@@ -73,7 +73,8 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // parser of the command line; its stub had no bodies, so flag.Bool
 // panicked. math/rand is Go's generators over runtime's random hook, so a
 // rand.New(rand.NewSource(42)) gives Go's own sequence; its stub's
-// NewSource panicked.
+// NewSource panicked. encoding/csv is Go's reader and writer of records
+// over bufio; its stub's NewReader panicked.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                   true,
 	"container/list":        true,
@@ -104,6 +105,7 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"context":               true,
 	"flag":                  true,
 	"math/rand":             true,
+	"encoding/csv":          true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

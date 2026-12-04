@@ -2316,6 +2316,10 @@ run_xfail_test() {
     run_test "tests/empty_interface_value_copy_goroutines"
 }
 
+@test "encoding_csv_records" {
+    run_test "tests/encoding_csv_records"
+}
+
 @test "enums_iota" {
     run_test "tests/enums_iota"
 }

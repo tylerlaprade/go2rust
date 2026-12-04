@@ -1,0 +1,17 @@
+[sku name qty price] <nil>
+A1 "Widget, large" qty=4 line=2
+B2 "Gadget \"Pro\"" qty=10 line=3
+C3 "Multi\nline" qty=0 line=5
+total 284.96
+[[a b c] [1 2 3]] 2 <nil>
+record on line 2: wrong number of fields true true
+2 2 1
+parse error on line 1, column 5: extraneous or missing " in quoted-field
+id,note
+1,"say ""hi"", then leave"
+2," leading space"
+3,"multi
+line"
+4,
+<nil>
+"a b\t\"c\td\"\r\n"

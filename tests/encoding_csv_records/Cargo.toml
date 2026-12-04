@@ -1,0 +1,45 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bufio",
+    "vendor/bytes",
+    "vendor/encoding_csv",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "encoding_csv_records"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "encoding_csv_records"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+bufio = { path = "vendor/bufio" }
+bytes = { path = "vendor/bytes" }
+encoding_csv = { path = "vendor/encoding_csv" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }
