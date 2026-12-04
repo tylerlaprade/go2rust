@@ -240,6 +240,7 @@ fn main() {
     ::math::__go_init_all();
     ::math_big::__go_init_all();
     ::math_bits::__go_init_all();
+    ::math_rand::__go_init_all();
     ::path_filepath::__go_init_all();
     ::slices::__go_init_all();
     ::sort::__go_init_all();

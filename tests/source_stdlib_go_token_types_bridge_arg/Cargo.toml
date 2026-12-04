@@ -27,6 +27,7 @@ members = [
     "vendor/math",
     "vendor/math_big",
     "vendor/math_bits",
+    "vendor/math_rand",
     "vendor/path_filepath",
     "vendor/slices",
     "vendor/sort",
@@ -75,6 +76,7 @@ io = { path = "vendor/io" }
 math = { path = "vendor/math" }
 math_big = { path = "vendor/math_big" }
 math_bits = { path = "vendor/math_bits" }
+math_rand = { path = "vendor/math_rand" }
 path_filepath = { path = "vendor/path_filepath" }
 slices = { path = "vendor/slices" }
 sort = { path = "vendor/sort" }
