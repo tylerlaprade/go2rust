@@ -71,7 +71,9 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // cancels its children, and Err gives context.Canceled and
 // context.DeadlineExceeded themselves, which errors.Is matches. flag is Go's
 // parser of the command line; its stub had no bodies, so flag.Bool
-// panicked.
+// panicked. math/rand is Go's generators over runtime's random hook, so a
+// rand.New(rand.NewSource(42)) gives Go's own sequence; its stub's
+// NewSource panicked.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                   true,
 	"container/list":        true,
@@ -101,6 +103,7 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"regexp/syntax":         true,
 	"context":               true,
 	"flag":                  true,
+	"math/rand":             true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

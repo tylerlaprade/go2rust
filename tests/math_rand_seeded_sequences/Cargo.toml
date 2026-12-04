@@ -1,0 +1,45 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/container_list",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bisect",
+    "vendor/internal_bytealg",
+    "vendor/internal_godebug",
+    "vendor/internal_godebugs",
+    "vendor/internal_stringslite",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/math_rand",
+    "vendor/strconv",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "math_rand_seeded_sequences"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "math_rand_seeded_sequences"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+container_list = { path = "vendor/container_list" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bisect = { path = "vendor/internal_bisect" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_godebug = { path = "vendor/internal_godebug" }
+internal_godebugs = { path = "vendor/internal_godebugs" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+math_rand = { path = "vendor/math_rand" }
+strconv = { path = "vendor/strconv" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

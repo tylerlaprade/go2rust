@@ -4036,6 +4036,10 @@ run_xfail_test() {
     run_test "tests/math_from_source"
 }
 
+@test "math_rand_seeded_sequences" {
+    run_test "tests/math_rand_seeded_sequences"
+}
+
 @test "method_address_local_pointer_arg" {
     run_test "tests/method_address_local_pointer_arg"
 }

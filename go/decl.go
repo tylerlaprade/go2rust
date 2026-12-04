@@ -5912,6 +5912,11 @@ func writeRuntimeLinkedFunctionBody(out *strings.Builder, fn *ast.FuncDecl, inde
 			writeInternalGodebugWriteBody(out, fn, indent)
 			return true
 		}
+	case "math/rand", "math/rand/v2", "hash/maphash", "net", "os":
+		if fn.Name.Name == "runtime_rand" {
+			writeRuntimeRandBody(out, indent)
+			return true
+		}
 	case "internal/syscall/unix":
 		switch fn.Name.Name {
 		case "ARC4Random":
@@ -6003,6 +6008,22 @@ func writeSyncRuntimeSemreleaseBody(out *strings.Builder, fn *ast.FuncDecl, inde
 		out.WriteString("let _ = ")
 		out.WriteString(RustLocalIdent(functionParamName(fn, i+1, fallback)))
 		out.WriteString(";\n")
+	}
+}
+
+// writeRuntimeRandBody writes runtime_rand, which math/rand and the other
+// packages link to runtime.rand: a random uint64 from the system, which
+// seeds math/rand's top-level functions as Go's runtime seeds them.
+func writeRuntimeRandBody(out *strings.Builder, indent string) {
+	for _, line := range []string{
+		"let mut __rand_bytes = [0u8; 8];",
+		"let mut __rand_file = std::fs::File::open(\"/dev/urandom\").expect(\"runtime.rand failed to open /dev/urandom\");",
+		"std::io::Read::read_exact(&mut __rand_file, &mut __rand_bytes).expect(\"runtime.rand failed to read /dev/urandom\");",
+		"u64::from_le_bytes(__rand_bytes)",
+	} {
+		out.WriteString(indent)
+		out.WriteString(line)
+		out.WriteString("\n")
 	}
 }
 

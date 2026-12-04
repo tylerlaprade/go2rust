@@ -599,6 +599,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ `math.Max` / `math.Min` | ✅ |
 | **`math/rand` package** | |
 | └ `rand.Seed`, `rand.Intn`, `rand.Float64` | ✅ |
+| └ Translated from source: `rand.New(rand.NewSource(n))` gives Go's own sequence | ✅ |
 | **`encoding/json` package** | |
 | └ `json.Marshal` for structs with exported basic fields | ✅ |
 | └ `json.Marshal` for struct `map[string]string` fields with `omitempty` | ✅ |
