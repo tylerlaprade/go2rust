@@ -593,12 +593,19 @@ fn go_native_error_is(err: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn St
         && (err.raw_os_error().is_some() || go_native_error_is_sentinel(err))
 }
 
+// An error whose type has an Is(error) bool method is the target when the
+// method says so, as errors.Is asks of each error in the chain.
+fn go_error_is_method(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
+    if let Some(__v) = e.downcast_ref::<NotFoundError>() { if __v.is(Arc::new(GoCell::new(Some(target.clone())))) { return true; } }
+    false
+}
+
 // Two errors are the same error when they point to the same value, as ==
 // on two errors is written.
 fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc<dyn StdError + Send + Sync>>) -> bool {
     match (err, target) {
         (None, None) => true,
-        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target) || go_error_value_eq(e, &target) || go_native_error_is(e, &target)),
+        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target) || go_error_value_eq(e, &target) || go_error_is_method(e, &target) || go_native_error_is(e, &target)),
         _ => false,
     }
 }

@@ -89,6 +89,92 @@ func writeErrorChainUnwrapArmsForPackage(arms *strings.Builder, pkg *types.Packa
 	}
 }
 
+// errorIsMethodArms writes, for each error type of the package and of the
+// translated packages it imports with an Is(error) bool method whose
+// receiver is not written mutably, the step of go_error_is_method that asks
+// that method, as errors.Is does of each error in the chain (#621).
+func errorIsMethodArms() string {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return ""
+	}
+	var arms strings.Builder
+	writeErrorIsMethodArmsForPackage(&arms, typeInfo.pkg, true)
+	if ctx := GetTranspileContext(); ctx != nil && ctx.PackageMapping != nil {
+		imports := append([]*types.Package(nil), typeInfo.pkg.Imports()...)
+		sort.Slice(imports, func(i, j int) bool { return imports[i].Path() < imports[j].Path() })
+		for _, imported := range imports {
+			if _, mapped := ctx.PackageMapping[imported.Path()]; mapped {
+				writeErrorIsMethodArmsForPackage(&arms, imported, false)
+			}
+		}
+	}
+	return arms.String()
+}
+
+func writeErrorIsMethodArmsForPackage(arms *strings.Builder, pkg *types.Package, current bool) {
+	errorIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
+	scope := pkg.Scope()
+	for _, name := range scope.Names() {
+		typeName, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || typeName.IsAlias() || (!current && !typeName.Exported()) || sourceMappedDeclIsPruned(typeName) {
+			continue
+		}
+		named, ok := typeName.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if _, isInterface := named.Underlying().(*types.Interface); isInterface {
+			continue
+		}
+		if !types.Implements(named, errorIface) && !types.Implements(types.NewPointer(named), errorIface) {
+			continue
+		}
+		obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(named), true, pkg, "Is")
+		fn, ok := obj.(*types.Func)
+		if !ok {
+			continue
+		}
+		sig := fn.Type().(*types.Signature)
+		if sig.Params().Len() != 1 || !isGoErrorType(sig.Params().At(0).Type()) || sig.Results().Len() != 1 {
+			continue
+		}
+		if basic, ok := sig.Results().At(0).Type().(*types.Basic); !ok || basic.Kind() != types.Bool {
+			continue
+		}
+		mutable, known := packageMethodReceiverMutability[packageMethodReceiverMutabilityKey(pkg.Path(), named.Obj().Name(), "Is")]
+		if !known && current {
+			mutable, known = packageMethodReceiverMutability[packageMethodReceiverMutabilityKey("main", named.Obj().Name(), "Is")]
+		}
+		if !known || mutable {
+			continue
+		}
+		arms.WriteString("    if let Some(__v) = e.downcast_ref::<")
+		arms.WriteString(goTypesTypeToRust(named))
+		arms.WriteString(">() { if ")
+		if signatureReturnsBareScalar(sig) {
+			arms.WriteString("__v.")
+			arms.WriteString(rustMethodNameForTypesFunc(fn))
+			arms.WriteString("(")
+			WriteWrapperOptionPrefix(arms)
+			arms.WriteString("Some(target.clone())")
+			WriteWrapperOptionSuffix(arms)
+			arms.WriteString(")")
+		} else {
+			arms.WriteString("(*__v.")
+			arms.WriteString(rustMethodNameForTypesFunc(fn))
+			arms.WriteString("(")
+			WriteWrapperOptionPrefix(arms)
+			arms.WriteString("Some(target.clone())")
+			WriteWrapperOptionSuffix(arms)
+			arms.WriteString(")")
+			WriteBorrowMethod(arms, false)
+			arms.WriteString(".as_ref().unwrap())")
+		}
+		arms.WriteString(" { return true; } }\n")
+	}
+}
+
 // errorValueEqualityArms writes, for each error type that errors compare
 // by value (valueComparedErrorTypes), the step of go_error_value_eq that
 // compares two errors of that type by value, as == on two errors does in
@@ -392,6 +478,17 @@ func generateGoErrorChainHelper(out *strings.Builder) {
 	if valueArms != "" {
 		match += " || go_error_value_eq(e, &target)"
 	}
+	isMethod := ""
+	if isArms := errorIsMethodArms(); isArms != "" {
+		match += " || go_error_is_method(e, &target)"
+		isMethod = `
+// An error whose type has an Is(error) bool method is the target when the
+// method says so, as errors.Is asks of each error in the chain.
+fn go_error_is_method(e: &ERR, target: &ERR) -> bool {
+` + isArms + `    false
+}
+`
+	}
 	nativeIs := ""
 	if externalArms != "" || packageStubsUseFilesystemSentinel(currentExternalPackageStubs()) {
 		match += " || go_native_error_is(e, &target)"
@@ -483,7 +580,7 @@ fn go_errors_unwrap(err: Option<ERR>) -> Option<ERR> {
     let mut stack: Vec<ERR> = Vec::new();
 USER_ARMS    stack.pop()
 }
-` + nativeIs + `
+` + nativeIs + isMethod + `
 // Two errors are the same error when they point to the same value, as ==
 // on two errors is written.
 fn go_errors_is(err: Option<ERR>, target: Option<ERR>) -> bool {

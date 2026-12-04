@@ -1,0 +1,11 @@
+[package]
+name = "errors_is_calls_is_methods"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "errors_is_calls_is_methods"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

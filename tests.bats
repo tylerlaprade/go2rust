@@ -2500,6 +2500,14 @@ run_xfail_test() {
     run_test "tests/errors_custom"
 }
 
+@test "errors_is_calls_is_methods" {
+    run_test "tests/errors_is_calls_is_methods"
+}
+
+@test "errors_is_calls_is_methods_goroutines" {
+    run_test "tests/errors_is_calls_is_methods_goroutines"
+}
+
 @test "errors_new_string_from_byte_field" {
     run_test "tests/errors_new_string_from_byte_field"
 }

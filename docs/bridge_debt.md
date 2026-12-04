@@ -371,8 +371,8 @@ against the `// TEMPORARY:` comments of that one file.
 **errors-chain**
 
 - Location: `go/error_chain.go`: the generated `GoWrapError`,
-  `go_error_wrap`, `go_errors_join`, `go_error_chain`, `go_errors_unwrap`
-  and `go_errors_is`, and the handlers `transpileErrorsIs`,
+  `go_error_wrap`, `go_errors_join`, `go_error_chain`, `go_errors_unwrap`,
+  `go_errors_is` and `go_error_is_method`, and the handlers `transpileErrorsIs`,
   `transpileErrorsAs`, `transpileErrorsUnwrap` and `transpileErrorsJoin`.
   `transpileFmtErrorf` in `go/stdlib.go` builds a `GoWrapError` for `%w`.
 - Go symbol: `errors.Is`, `errors.As`, `errors.Unwrap`, `errors.Join`, and
@@ -383,12 +383,16 @@ against the `// TEMPORARY:` comments of that one file.
   `reflectlite`. `fmt.Errorf` is bridged with the rest of `fmt`
   (fmt-runtime-format), so its `%w` has to build a wrapper this walk knows.
   Before this, the four went to the generic stub, which panics (DEV-50).
-- Fixture: `tests/errors_wrap_is_as_unwrap/` and
-  `tests/errors_wrap_is_as_unwrap_goroutines/`.
+- Fixture: `tests/errors_wrap_is_as_unwrap/`,
+  `tests/errors_wrap_is_as_unwrap_goroutines/`,
+  `tests/errors_is_calls_is_methods/` and
+  `tests/errors_is_calls_is_methods_goroutines/`.
 - Removal trigger: `errors` is translated from source and `fmt.Errorf`'s
   `%w` produces the `wrapError` that the translated `errors` unwraps through
-  an interface assertion. A type's own `Is` and `As` methods are not called
-  yet; that waits for the same change.
+  an interface assertion. A type's own `Is` method is called through
+  `go_error_is_method`, one arm per error type with `Is(error) bool`, as
+  `go_error_chain` follows a type's `Unwrap` (#621); its `As` method is not
+  called yet, which waits for the same change.
 - `go_errors_is` compares each link with the target through
   `go_error_value_eq` as well as by address (#510). That helper is not part
   of this bridge: it is the language-level `==` on two error values, which

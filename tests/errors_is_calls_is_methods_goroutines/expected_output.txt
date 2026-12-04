@@ -1,0 +1,8 @@
+0 false false
+1 true false
+2 false true
+3 true false
+4 false false
+5 true false
+6 false true
+7 true false

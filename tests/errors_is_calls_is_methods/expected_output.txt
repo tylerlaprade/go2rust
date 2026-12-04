@@ -1,0 +1,7 @@
+/missing true false false false
+/boom false true false false
+/key false false true false
+/ok false false false false
+after 3 attempts: handler: /boom: status 503 true false
+true false
+true 503
