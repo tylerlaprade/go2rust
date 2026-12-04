@@ -1,0 +1,11 @@
+[package]
+name = "package_variable_arguments_at_go_and_defer"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "package_variable_arguments_at_go_and_defer"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

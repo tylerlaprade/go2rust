@@ -4968,6 +4968,10 @@ run_xfail_test() {
     run_test "tests/package_string_const_map_key"
 }
 
+@test "package_variable_arguments_at_go_and_defer" {
+    run_test "tests/package_variable_arguments_at_go_and_defer"
+}
+
 @test "package_variable_named_nil" {
     run_test "tests/package_variable_named_nil"
 }

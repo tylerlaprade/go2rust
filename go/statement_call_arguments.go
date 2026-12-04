@@ -92,6 +92,11 @@ func statementCallArgumentNeedsHoisting(arg ast.Expr, argType types.Type) bool {
 	if argType == nil || isConstantExpression(arg) {
 		return false
 	}
+	if ident, ok := unwrapParens(arg).(*ast.Ident); ok && isPackageGlobalIdent(ident) {
+		// A package-level variable can be assigned before the call runs,
+		// and a goroutine can't capture it as a local.
+		return true
+	}
 	if _, isTuple := argType.(*types.Tuple); isTuple {
 		return false
 	}
