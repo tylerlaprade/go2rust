@@ -3346,6 +3346,43 @@ func blockCallsPointerMethodOnValue(body *ast.BlockStmt, name string) bool {
 	return found
 }
 
+// rangeAssignedSliceValueRewrite rewrites "for k, b := range xs { body }",
+// b a slice the body assigns, as "for k, __range_copy_b := range xs { b :=
+// __range_copy_b; body }". The range binds its value as the element's
+// header, which only reads and element writes go through; as a variable
+// of its own, b takes append, assignment and printing as any slice
+// variable does. b is still a new variable each iteration, as in Go.
+func rangeAssignedSliceValueRewrite(s *ast.RangeStmt) (*ast.RangeStmt, bool) {
+	if s.Tok != token.DEFINE || s.Body == nil {
+		return nil, false
+	}
+	ident, ok := s.Value.(*ast.Ident)
+	if !ok || ident.Name == "_" {
+		return nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil, false
+	}
+	obj, ok := typeInfo.info.Defs[ident].(*types.Var)
+	if !ok || !isUnnamedSliceType(obj.Type()) || !rangeLoopIdentAssigned(s.Body, ident.Name) {
+		return nil, false
+	}
+	name := "__range_copy_" + ident.Name
+	v := types.NewVar(ident.Pos(), typeInfo.pkg, name, obj.Type())
+	def := &ast.Ident{NamePos: ident.Pos(), Name: name}
+	use := &ast.Ident{NamePos: ident.Pos(), Name: name}
+	typeInfo.info.Defs[def] = v
+	typeInfo.info.Uses[use] = v
+	typeInfo.info.Types[use] = types.TypeAndValue{Type: obj.Type()}
+	decl := &ast.AssignStmt{Lhs: []ast.Expr{ident}, TokPos: ident.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{use}}
+	body := &ast.BlockStmt{Lbrace: s.Body.Lbrace, List: append([]ast.Stmt{decl}, s.Body.List...), Rbrace: s.Body.Rbrace}
+	rewritten := *s
+	rewritten.Value = def
+	rewritten.Body = body
+	return &rewritten, true
+}
+
 func rangeLoopIdentAssigned(body *ast.BlockStmt, name string) bool {
 	return blockIdentAssigned(body, name)
 }
@@ -6316,7 +6353,9 @@ func writeWrappedReferenceRangeValueCopy(out *strings.Builder, ident *ast.Ident)
 	if typ == nil {
 		return false
 	}
-	if !isStdlibNamedInterfaceValueType(typ) {
+	// r := row of a [][]T: a copy of row's header, which shares its
+	// elements.
+	if !isStdlibNamedInterfaceValueType(typ) && !isUnnamedSliceType(typ) {
 		switch types.Unalias(typ).Underlying().(type) {
 		case *types.Basic, *types.Struct, *types.Array:
 		default:
@@ -18765,6 +18804,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		}
 
 	case *ast.RangeStmt:
+		// for _, b := range batches { b = append(b, 0) }: b is a variable
+		// of its own, declared from the element at the top of the body.
+		if rewritten, ok := rangeAssignedSliceValueRewrite(s); ok {
+			s = rewritten
+		}
 		// A range over a function is told by the Go type of s.X, before
 		// any name-keyed collection kind: an inner seq of func type can
 		// shadow an outer seq slice.

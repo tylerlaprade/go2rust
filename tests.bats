@@ -5836,6 +5836,10 @@ run_xfail_test() {
     run_test "tests/range_selector_string_values"
 }
 
+@test "range_slice_value_reassigned" {
+    run_test "tests/range_slice_value_reassigned"
+}
+
 @test "range_slice_values_passed_to_stdlib" {
     run_test "tests/range_slice_values_passed_to_stdlib"
 }
