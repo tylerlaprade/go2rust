@@ -533,6 +533,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Defer with closures | ✅ |
 | └ Defer stack management | ✅ |
 | └ `recover()` gives back the value a panic was raised with, with goroutines or without | ✅ |
+| └ `err = r.(error)` of a recovered value | ✅ |
 
 ### Standard Library Functions
 

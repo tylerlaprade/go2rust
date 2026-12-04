@@ -2296,6 +2296,10 @@ run_xfail_test() {
     run_test "tests/error_argument_clone"
 }
 
+@test "error_assertion_assigned_in_recover" {
+    run_test "tests/error_assertion_assigned_in_recover"
+}
+
 @test "error_assertion_concrete" {
     run_test "tests/error_assertion_concrete"
 }
@@ -8078,6 +8082,10 @@ run_xfail_test() {
 
 @test "XFAIL: reserved_prefix_string_literal_goroutines" {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
+}
+
+@test "XFAIL: runtime_error_messages_from_recover" {
+    run_xfail_test "tests/XFAIL/runtime_error_messages_from_recover"
 }
 
 @test "XFAIL: source_stdlib_exec_look_path" {

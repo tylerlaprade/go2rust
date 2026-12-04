@@ -1,0 +1,11 @@
+[package]
+name = "error_assertion_assigned_in_recover"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "error_assertion_assigned_in_recover"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

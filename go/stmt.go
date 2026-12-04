@@ -9865,6 +9865,17 @@ func writeConcreteErrorInterfaceAssignment(out *strings.Builder, lhs ast.Expr, r
 // gets its own pointer to the same error and the source keeps its own, as in
 // Go, where "last = err" leaves err as it was.
 func writeErrorCopyAssignment(out *strings.Builder, lhs ast.Expr, rhs ast.Expr) {
+	if _, ok := unwrapParens(rhs).(*ast.TypeAssertExpr); ok {
+		// x.(error) gives the error itself, not a variable's cell:
+		// err = r.(error) in a deferred recover.
+		out.WriteString("{ let new_val = ")
+		TranspileExpression(out, rhs)
+		out.WriteString("; *")
+		TranspileExpressionContext(out, lhs, LValue)
+		WriteBorrowMethod(out, true)
+		out.WriteString(" = Some(new_val); }")
+		return
+	}
 	out.WriteString("{ let __rhs_holder = ")
 	TranspileExpressionContext(out, rhs, LValue)
 	out.WriteString(".clone(); let new_val = (*__rhs_holder")
