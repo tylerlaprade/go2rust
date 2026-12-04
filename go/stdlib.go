@@ -1169,6 +1169,15 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 		if writeGoErrorFormatArg(out, arg, argType) {
 			return
 		}
+		if _, isChan := types.Unalias(argType).Underlying().(*types.Chan); isChan {
+			// fmt prints a channel as its address, and a nil one as <nil>.
+			// GoChannel has no Display: the channel is compared with the
+			// nil channel and its handle's address printed.
+			out.WriteString("{ let __chan = (")
+			writeChannelExpression(out, arg)
+			out.WriteString(").clone(); if __chan == Default::default() { \"<nil>\".to_string() } else { format!(\"{:p}\", &__chan as *const _) } }")
+			return
+		}
 		if call, ok := arg.(*ast.CallExpr); ok && typeInfo.IsTypeConversion(call) && !typeConversionEmitsWrappedValue(call) {
 			TranspileExpression(out, arg)
 			return

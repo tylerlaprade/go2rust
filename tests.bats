@@ -1504,6 +1504,10 @@ run_xfail_test() {
     run_test "tests/channels_of_named_types_goroutines"
 }
 
+@test "channels_print_as_addresses" {
+    run_test "tests/channels_print_as_addresses"
+}
+
 @test "channels_simple" {
     run_test "tests/channels_simple"
 }

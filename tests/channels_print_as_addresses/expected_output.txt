@@ -1,0 +1,5 @@
+true true
+<nil>
+<nil> chan int
+<nil> 0x
+0x

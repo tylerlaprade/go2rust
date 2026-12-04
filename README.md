@@ -137,6 +137,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Type switches over temporary call results | ✅ |
 | **`chan` - Channel types** | ✅ |
 | └ Channels stored into slice and array elements, `chs[i] = make(chan int)` | ✅ |
+| └ Channels printed with fmt, as an address or `<nil>` | ✅ |
 | └ Channel struct fields with nil checks, send/receive, `len`, and `cap` | ✅ |
 | └ Nil and closed channels: blocking on nil, panics on a closed send or a bad close, blocked senders panic on close | ✅ |
 | └ `select` probes that don't wait on a receive blocked on the same channel | ✅ |
