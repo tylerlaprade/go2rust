@@ -23553,6 +23553,16 @@ func writeReflectStructTagConversion(out *strings.Builder, arg ast.Expr) {
 }
 
 func writeStringConversionSource(out *strings.Builder, arg ast.Expr) {
+	// []byte(s[i:j]) and []rune(s[i:j]) convert the substring itself, not
+	// the cell a slice expression is written into as a value (#639).
+	if slice, ok := unwrapParens(arg).(*ast.SliceExpr); ok && !slice.Slice3 {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsString(slice) && !isDirectTypeParamType(typeInfo.GetType(slice.X)) {
+			out.WriteString("(")
+			writeStringSliceValue(out, slice.X, slice.Low, slice.High)
+			out.WriteString(")")
+			return
+		}
+	}
 	if call, ok := arg.(*ast.CallExpr); ok {
 		typeInfo := GetTypeInfo()
 		if typeInfo != nil && typeInfo.ReturnsWrappedValue(call) && !isBareBuiltinReturn(call) && !callReturnsBareChannelValue(call) {

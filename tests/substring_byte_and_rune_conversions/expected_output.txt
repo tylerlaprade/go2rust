@@ -1,0 +1,5 @@
+GET /index.html 11 1609
+3  世界 [104 233]
+[99 100] [97 98]
+content-type Content-Type text/plain
+abg

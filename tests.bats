@@ -7176,6 +7176,14 @@ run_xfail_test() {
     run_test "tests/stub_struct_zero_values_goroutines"
 }
 
+@test "substring_byte_and_rune_conversions" {
+    run_test "tests/substring_byte_and_rune_conversions"
+}
+
+@test "substring_byte_and_rune_conversions_goroutines" {
+    run_test "tests/substring_byte_and_rune_conversions_goroutines"
+}
+
 @test "switch_basic" {
     run_test "tests/switch_basic"
 }

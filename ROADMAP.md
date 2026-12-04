@@ -230,6 +230,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Slice bound and indexed compound expression edges - string-literal `len` operands stay bare in slice bounds, and concurrent byte slice element `|=` mutates the underlying Vec element directly (len_string_literal_slice_bounds and concurrent_byte_index_or_assign added, 2026-05-07)
 - ✅ Copy into slice expressions - `copy(dst[lo:hi], src[lo:hi])` and `copy(array[:], string[lo:])` unwrap source slices/strings and mutate the backing destination instead of a cloned slice temporary (copy_from_string expanded, 2026-05-09)
 - ✅ String conversions from fields - `[]byte`/`[]rune` conversions consume already-unwrapped string selector expressions without adding a second wrapper borrow (byte_slice_from_global_array_field added, 2026-05-07)
+- ✅ Substrings converted to bytes and runes - `[]byte(line[4:15])`, `[]rune(greeting[7:])` and a defined string type's `[]byte(t[2:4])` convert the substring; the conversion read the cell a slice expression is written into and didn't build (substring_byte_and_rune_conversions added, #639)
 - ✅ Map ranges into existing variables - `for k, v = range m` copies each entry's value out of its cell for a scalar, copies a struct as Go does, and rebinds a map, slice, pointer or interface variable to the entry's handle (map_range_assigns_existing added, #367)
 
 ### 📋 Phase 6: Control Flow Extensions
