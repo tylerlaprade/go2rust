@@ -10721,6 +10721,10 @@ func finishPanicRecoverCatchWith(out *strings.Builder, indent string, writeZero 
 	out.WriteString("    }\n")
 	out.WriteString(indent)
 	out.WriteString("    Err(__go_panic_payload) => {\n")
+	// A deferred call of a function that is panicking can panic and
+	// recover itself; the caller's panic is kept aside meanwhile.
+	out.WriteString(indent)
+	out.WriteString("        let __go_outer_panic = go_take_panic_payload();\n")
 	out.WriteString(indent)
 	out.WriteString("        go_store_panic_payload(__go_panic_payload);\n")
 	out.WriteString(indent)
@@ -10736,7 +10740,7 @@ func finishPanicRecoverCatchWith(out *strings.Builder, indent string, writeZero 
 	out.WriteString(indent)
 	out.WriteString("        go_restore_panic_hook(__go_previous_panic_hook);\n")
 	out.WriteString(indent)
-	out.WriteString("        go_resume_unrecovered_panic();\n")
+	out.WriteString("        go_resume_unrecovered_panic(__go_outer_panic);\n")
 	out.WriteString(indent)
 	out.WriteString("        ")
 	writeZero()

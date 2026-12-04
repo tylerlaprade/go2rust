@@ -942,7 +942,7 @@ func (ht *HelperTracker) ImportNames() []string {
 	// includes without importing them, so the panic exit helpers are not
 	// imported into the other modules.
 	if ht.needsPanicRecover {
-		add("go_recover", "go_resume_unrecovered_panic", "go_store_panic_payload", "go_runtime_error_text", "go_silence_panic_hook", "go_restore_panic_hook")
+		add("go_recover", "go_resume_unrecovered_panic", "go_store_panic_payload", "go_take_panic_payload", "go_runtime_error_text", "go_silence_panic_hook", "go_restore_panic_hook")
 	}
 	if ht.needsGoPointerError {
 		add("GoPointerError")
@@ -2004,12 +2004,23 @@ func generatePanicRecoverHelper(out *strings.Builder) {
 	writePanicHookSilencer(out, visibility)
 	out.WriteString("\n")
 	out.WriteString(visibility)
-	out.WriteString(`fn go_resume_unrecovered_panic() {
+	out.WriteString(`fn go_take_panic_payload() -> Option<Box<dyn Any + Send + Sync>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take())
+}
+`)
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_resume_unrecovered_panic(__outer: Option<Box<dyn Any + Send + Sync>>) {
     if let Some(payload) = __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take()) {
         match payload.downcast::<GoRuntimeError>() {
             Ok(__err) => std::panic::panic_any(__err.0),
             Err(payload) => std::panic::panic_any(payload),
         }
+    }
+    // This function's panic was recovered. The panic its caller was
+    // handling when it ran, if any, is still being handled.
+    if __outer.is_some() {
+        __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = __outer);
     }
 }
 `)
@@ -2219,7 +2230,13 @@ thread_local! {
 	writePanicHookSilencer(out, visibility)
 	out.WriteString("\n")
 	out.WriteString(visibility)
-	out.WriteString(`fn go_resume_unrecovered_panic() {
+	out.WriteString(`fn go_take_panic_payload() -> Option<Box<dyn Any + Send>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take())
+}
+`)
+	out.WriteString("\n")
+	out.WriteString(visibility)
+	out.WriteString(`fn go_resume_unrecovered_panic(__outer: Option<Box<dyn Any + Send>>) {
     if let Some(__payload) = __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take()) {
         match __payload.downcast::<String>() {
             Ok(__text) => std::panic::panic_any(*__text),
@@ -2230,6 +2247,11 @@ thread_local! {
                 Err(__payload) => std::panic::panic_any(__payload),
             },
         }
+    }
+    // This function's panic was recovered. The panic its caller was
+    // handling when it ran, if any, is still being handled.
+    if __outer.is_some() {
+        __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = __outer);
     }
 }
 `)

@@ -1027,12 +1027,21 @@ fn go_restore_panic_hook(__previous: usize) {
     __GO_PANIC_HOOK_SILENCE.with(|__depth| __depth.set(__previous));
 }
 
-fn go_resume_unrecovered_panic() {
+fn go_take_panic_payload() -> Option<Box<dyn Any + Send + Sync>> {
+    __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take())
+}
+
+fn go_resume_unrecovered_panic(__outer: Option<Box<dyn Any + Send + Sync>>) {
     if let Some(payload) = __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take()) {
         match payload.downcast::<GoRuntimeError>() {
             Ok(__err) => std::panic::panic_any(__err.0),
             Err(payload) => std::panic::panic_any(payload),
         }
+    }
+    // This function's panic was recovered. The panic its caller was
+    // handling when it ran, if any, is still being handled.
+    if __outer.is_some() {
+        __GO_RECOVER_PAYLOAD.with(|slot| *slot.borrow_mut() = __outer);
     }
 }
 
@@ -1586,6 +1595,7 @@ pub fn f() {
                 __go_value
             }
             Err(__go_panic_payload) => {
+                let __go_outer_panic = go_take_panic_payload();
                 go_store_panic_payload(__go_panic_payload);
                 while let Some(f) = __defer_stack.pop() {
                     if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -1593,7 +1603,7 @@ pub fn f() {
                     }
                 }
                 go_restore_panic_hook(__go_previous_panic_hook);
-                go_resume_unrecovered_panic();
+                go_resume_unrecovered_panic(__go_outer_panic);
                 ()
             }
         }
@@ -1641,6 +1651,7 @@ pub fn f() {
             __go_value
         }
         Err(__go_panic_payload) => {
+            let __go_outer_panic = go_take_panic_payload();
             go_store_panic_payload(__go_panic_payload);
             while let Some(f) = __defer_stack.pop() {
                 if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -1648,7 +1659,7 @@ pub fn f() {
                 }
             }
             go_restore_panic_hook(__go_previous_panic_hook);
-            go_resume_unrecovered_panic();
+            go_resume_unrecovered_panic(__go_outer_panic);
             ()
         }
     }
@@ -1689,6 +1700,7 @@ pub fn g() -> i64 {
                 __go_value
             }
             Err(__go_panic_payload) => {
+                let __go_outer_panic = go_take_panic_payload();
                 go_store_panic_payload(__go_panic_payload);
                 while let Some(f) = __defer_stack.pop() {
                     if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -1696,7 +1708,7 @@ pub fn g() -> i64 {
                     }
                 }
                 go_restore_panic_hook(__go_previous_panic_hook);
-                go_resume_unrecovered_panic();
+                go_resume_unrecovered_panic(__go_outer_panic);
                 ()
             }
         }
@@ -1767,6 +1779,7 @@ pub fn g() -> i64 {
             __go_value
         }
         Err(__go_panic_payload) => {
+            let __go_outer_panic = go_take_panic_payload();
             go_store_panic_payload(__go_panic_payload);
             while let Some(f) = __defer_stack.pop() {
                 if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -1774,7 +1787,7 @@ pub fn g() -> i64 {
                 }
             }
             go_restore_panic_hook(__go_previous_panic_hook);
-            go_resume_unrecovered_panic();
+            go_resume_unrecovered_panic(__go_outer_panic);
             (*n.lock().unwrap().as_ref().unwrap())
         }
     }
@@ -1845,6 +1858,7 @@ pub fn h() {
                 __go_value
             }
             Err(__go_panic_payload) => {
+                let __go_outer_panic = go_take_panic_payload();
                 go_store_panic_payload(__go_panic_payload);
                 while let Some(f) = __defer_stack.pop() {
                     if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -1852,7 +1866,7 @@ pub fn h() {
                     }
                 }
                 go_restore_panic_hook(__go_previous_panic_hook);
-                go_resume_unrecovered_panic();
+                go_resume_unrecovered_panic(__go_outer_panic);
                 ()
             }
         }
@@ -1930,6 +1944,7 @@ let mut __rf_fn_4_4 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__rf_fn_4
             __go_value
         }
         Err(__go_panic_payload) => {
+            let __go_outer_panic = go_take_panic_payload();
             go_store_panic_payload(__go_panic_payload);
             while let Some(f) = __defer_stack.pop() {
                 if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -1937,7 +1952,7 @@ let mut __rf_fn_4_4 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__rf_fn_4
                 }
             }
             go_restore_panic_hook(__go_previous_panic_hook);
-            go_resume_unrecovered_panic();
+            go_resume_unrecovered_panic(__go_outer_panic);
             ()
         }
     }
@@ -1984,6 +1999,7 @@ let __rf_defers_5_defer_captured = __rf_defers_5.clone(); __defer_stack.push(Box
                 __go_value
             }
             Err(__go_panic_payload) => {
+                let __go_outer_panic = go_take_panic_payload();
                 go_store_panic_payload(__go_panic_payload);
                 while let Some(f) = __defer_stack.pop() {
                     if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -1991,7 +2007,7 @@ let __rf_defers_5_defer_captured = __rf_defers_5.clone(); __defer_stack.push(Box
                     }
                 }
                 go_restore_panic_hook(__go_previous_panic_hook);
-                go_resume_unrecovered_panic();
+                go_resume_unrecovered_panic(__go_outer_panic);
                 ()
             }
         }
@@ -2026,6 +2042,7 @@ if { let __v = (*__rf_done_5.lock().unwrap().as_ref().unwrap()).clone(); __v } {
                 __go_value
             }
             Err(__go_panic_payload) => {
+                let __go_outer_panic = go_take_panic_payload();
                 go_store_panic_payload(__go_panic_payload);
                 while let Some(f) = __defer_stack.pop() {
                     if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -2033,7 +2050,7 @@ if { let __v = (*__rf_done_5.lock().unwrap().as_ref().unwrap()).clone(); __v } {
                     }
                 }
                 go_restore_panic_hook(__go_previous_panic_hook);
-                go_resume_unrecovered_panic();
+                go_resume_unrecovered_panic(__go_outer_panic);
                 ()
             }
         }

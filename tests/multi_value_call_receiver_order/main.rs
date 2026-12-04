@@ -92,6 +92,7 @@ pub fn plain() -> i64 {
             __go_value
         }
         Err(__go_panic_payload) => {
+            let __go_outer_panic = go_take_panic_payload();
             go_store_panic_payload(__go_panic_payload);
             while let Some(f) = __defer_stack.pop() {
                 if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -99,7 +100,7 @@ pub fn plain() -> i64 {
                 }
             }
             go_restore_panic_hook(__go_previous_panic_hook);
-            go_resume_unrecovered_panic();
+            go_resume_unrecovered_panic(__go_outer_panic);
             0 as i64
         }
     }
@@ -129,6 +130,7 @@ pub fn via_multi(a: Rc<RefCell<Option<acc>>>) -> i64 {
             __go_value
         }
         Err(__go_panic_payload) => {
+            let __go_outer_panic = go_take_panic_payload();
             go_store_panic_payload(__go_panic_payload);
             while let Some(f) = __defer_stack.pop() {
                 if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -136,7 +138,7 @@ pub fn via_multi(a: Rc<RefCell<Option<acc>>>) -> i64 {
                 }
             }
             go_restore_panic_hook(__go_previous_panic_hook);
-            go_resume_unrecovered_panic();
+            go_resume_unrecovered_panic(__go_outer_panic);
             0 as i64
         }
     }

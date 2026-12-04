@@ -5068,6 +5068,14 @@ run_xfail_test() {
     run_test "tests/panic_recover_deferred_type_switch"
 }
 
+@test "panic_recovered_inside_deferred_call" {
+    run_test "tests/panic_recovered_inside_deferred_call"
+}
+
+@test "panic_recovered_inside_deferred_call_goroutines" {
+    run_test "tests/panic_recovered_inside_deferred_call_goroutines"
+}
+
 @test "panic_runs_deferred_calls" {
     run_test "tests/panic_runs_deferred_calls"
 }
@@ -8174,10 +8182,6 @@ run_xfail_test() {
 
 @test "XFAIL: panic_any_dynamic_payload_goroutines" {
     run_xfail_test "tests/XFAIL/panic_any_dynamic_payload_goroutines"
-}
-
-@test "XFAIL: panic_recovered_inside_deferred_call" {
-    run_xfail_test "tests/XFAIL/panic_recovered_inside_deferred_call"
 }
 
 @test "XFAIL: pointer_nil_keeps_alias" {

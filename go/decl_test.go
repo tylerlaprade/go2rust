@@ -4188,7 +4188,7 @@ func main() {
 `)
 	for _, want := range []string{
 		"let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {",
-		"go_resume_unrecovered_panic();",
+		"go_resume_unrecovered_panic(__go_outer_panic);",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("expected %q:\n%s", want, rust)
