@@ -1338,7 +1338,7 @@ pub(crate) static open: std::sync::LazyLock<std::sync::Arc<GoCell<Option<bool>>>
 
 fn __go_init_globals() {
     *ng.lock().unwrap() = Some(0);
-    *m_1.lock().unwrap() = Some(BTreeMap::new());
+    *m_1.lock().unwrap() = None;
     *v_1.lock().unwrap() = Some(String::new());
     *ok_1.lock().unwrap() = Some(false);
     *missing.lock().unwrap() = Some(String::new());

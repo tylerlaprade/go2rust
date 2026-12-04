@@ -795,7 +795,7 @@ pub(crate) static currentSeen: GoGlobalMap<BTreeMap<String, Rc<RefCell<Option<i6
 
 fn __go_init_globals() {
     *currentValues.borrow_mut() = Some(Vec::nil());
-    *currentSeen.borrow_mut() = Some(BTreeMap::new());
+    *currentSeen.borrow_mut() = None;
 }
 
 

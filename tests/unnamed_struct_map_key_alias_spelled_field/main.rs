@@ -106,7 +106,7 @@ fn __go_init_globals() {
 
 
 pub(crate) fn __go_zero_globals() {
-    *seen.borrow_mut() = Some(BTreeMap::new());
+    *seen.borrow_mut() = None;
 }
 
 

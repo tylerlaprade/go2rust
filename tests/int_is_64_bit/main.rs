@@ -189,7 +189,7 @@ pub(crate) static memo: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<i64, Arc<Go
 
 
 fn __go_init_globals() {
-    *memo.lock().unwrap() = Some(BTreeMap::new());
+    *memo.lock().unwrap() = None;
     {
         let mut __go_map = BTreeMap::<i64, Arc<GoCell<Option<i64>>>>::new();
         *memo.lock().unwrap() = Some(__go_map);

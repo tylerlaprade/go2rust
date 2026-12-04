@@ -1956,7 +1956,7 @@ pub(crate) static order: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Vec<St
 
 
 fn __go_init_globals() {
-    *registry_1.lock().unwrap() = Some(BTreeMap::new());
+    *registry_1.lock().unwrap() = None;
     *order.lock().unwrap() = Some(Vec::nil());
     *registry_1.lock().unwrap() = Some((*build_registry().lock().unwrap().as_ref().unwrap()).clone());
 }

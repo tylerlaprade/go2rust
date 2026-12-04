@@ -1755,8 +1755,8 @@ pub(crate) static byKey: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<[String; 2
 
 
 fn __go_init_globals() {
-    *m_1.lock().unwrap() = Some(BTreeMap::new());
-    *byKey.lock().unwrap() = Some(BTreeMap::new());
+    *m_1.lock().unwrap() = None;
+    *byKey.lock().unwrap() = None;
     {
         let mut __go_map = BTreeMap::<[i64; 1], Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>::new();
         *m_1.lock().unwrap() = Some(__go_map);

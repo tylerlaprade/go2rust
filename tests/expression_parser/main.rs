@@ -1190,7 +1190,7 @@ pub(crate) static ops_1: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<u8, Arc<Go
 
 
 fn __go_init_globals() {
-    *ops_1.lock().unwrap() = Some(BTreeMap::new());
+    *ops_1.lock().unwrap() = None;
     {
         let mut __go_map = BTreeMap::<u8, Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<f64>>>, Arc<GoCell<Option<f64>>>) -> (f64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) + Send + Sync>>>>>::new();
         __go_map.insert(('+' as u8), Arc::new(GoCell::new(Some(Arc::new(move |a: Arc<GoCell<Option<f64>>>, b: Arc<GoCell<Option<f64>>>| -> (f64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {

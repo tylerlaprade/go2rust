@@ -1506,7 +1506,7 @@ pub(crate) static m_1: GoGlobalMap<BTreeMap<String, Rc<RefCell<Option<Vec<Box<dy
 
 
 fn __go_init_globals() {
-    *m_1.borrow_mut() = Some(BTreeMap::new());
+    *m_1.borrow_mut() = None;
     {
         let mut __go_map = BTreeMap::<String, Rc<RefCell<Option<Vec<Box<dyn Any>>>>>>::new();
         let __go_map_key_106 = "k".to_string();

@@ -1432,7 +1432,7 @@ pub(crate) static gauges: GoGlobal<Vec<Rc<RefCell<Option<Gauge>>>>> = GoGlobal::
 
 
 fn __go_init_globals() {
-    *registry_1.borrow_mut() = Some(BTreeMap::new());
+    *registry_1.borrow_mut() = None;
     *gauges.borrow_mut() = Some(Vec::nil());
     {
         let mut __go_map = BTreeMap::<String, Rc<RefCell<Option<Item>>>>::new();

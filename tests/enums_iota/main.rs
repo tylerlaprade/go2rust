@@ -1194,7 +1194,7 @@ pub(crate) static stateName: GoGlobalMap<BTreeMap<ServerState, Rc<RefCell<Option
 
 
 fn __go_init_globals() {
-    *stateName.borrow_mut() = Some(BTreeMap::new());
+    *stateName.borrow_mut() = None;
     {
         let mut __go_map = BTreeMap::<ServerState, Rc<RefCell<Option<String>>>>::new();
         __go_map.insert(ServerState(Rc::new(RefCell::new(Some(STATE_IDLE as i64)))), Rc::new(RefCell::new(Some("idle".to_string()))));

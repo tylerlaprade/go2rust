@@ -855,7 +855,7 @@ pub(crate) static appConfig: GoGlobal<Config> = GoGlobal::new();
 fn __go_init_globals() {
     *globalCounter.borrow_mut() = Some(0);
     *initialized.borrow_mut() = Some(false);
-    *configData.borrow_mut() = Some(BTreeMap::new());
+    *configData.borrow_mut() = None;
     *computedValue.borrow_mut() = Some(0);
     *appConfig.borrow_mut() = Some(Default::default());
     *computedValue.borrow_mut() = Some(compute_initial_value());

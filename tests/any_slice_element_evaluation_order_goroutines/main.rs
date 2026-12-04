@@ -1917,8 +1917,8 @@ fn __go_init_globals() {
     *table_1.lock().unwrap() = Some(Vec::nil());
     *swapped.lock().unwrap() = Some(Vec::nil());
     *at_1.lock().unwrap() = Some(0);
-    *byKey.lock().unwrap() = Some(BTreeMap::new());
-    *byFlag.lock().unwrap() = Some(BTreeMap::new());
+    *byKey.lock().unwrap() = None;
+    *byFlag.lock().unwrap() = None;
     *text_1.lock().unwrap() = Some(String::new());
     *flag_1.lock().unwrap() = Some(false);
     {

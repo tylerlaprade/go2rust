@@ -2022,7 +2022,7 @@ pub(crate) static addressed: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Ve
 
 
 fn __go_init_globals() {
-    *global.lock().unwrap() = Some(BTreeMap::new());
+    *global.lock().unwrap() = None;
     *calls.lock().unwrap() = Some(Vec::nil());
     *keyOf.lock().unwrap() = Some(String::new());
     *num.lock().unwrap() = Some(0);

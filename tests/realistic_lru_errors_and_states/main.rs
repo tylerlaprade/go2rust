@@ -1917,8 +1917,8 @@ pub(crate) static transitions: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<Stat
 
 fn __go_init_globals() {
     *ErrTimeout.lock().unwrap() = None;
-    *names.lock().unwrap() = Some(BTreeMap::new());
-    *transitions.lock().unwrap() = Some(BTreeMap::new());
+    *names.lock().unwrap() = None;
+    *transitions.lock().unwrap() = None;
     { let __rhs_holder = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("timeout".to_string()))))).clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *ErrTimeout.lock().unwrap() = new_val; }
     {
         let mut __go_map = BTreeMap::<State, Arc<GoCell<Option<String>>>>::new();

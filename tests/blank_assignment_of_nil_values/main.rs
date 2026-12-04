@@ -948,7 +948,7 @@ pub(crate) static cache: GoGlobalMap<BTreeMap<String, Rc<RefCell<Option<i64>>>>>
 
 fn __go_init_globals() {
     *lastErr.borrow_mut() = None;
-    *cache.borrow_mut() = Some(BTreeMap::new());
+    *cache.borrow_mut() = None;
 }
 
 

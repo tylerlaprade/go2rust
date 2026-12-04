@@ -1419,7 +1419,7 @@ pub(crate) static byKey: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Ar
 
 fn __go_init_globals() {
     *table_1.lock().unwrap() = Some(Vec::nil());
-    *byKey.lock().unwrap() = Some(BTreeMap::new());
+    *byKey.lock().unwrap() = None;
     {
         let mut __go_slice = Vec::<Vec<Box<dyn Any + Send + Sync>>>::with_capacity(2);
         __go_slice.push(vec![Box::new("id".to_string()) as Box<dyn Any + Send + Sync>, Box::new(1i64) as Box<dyn Any + Send + Sync>]);

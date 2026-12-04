@@ -926,7 +926,7 @@ pub(crate) static labels: GoGlobalMap<BTreeMap<String, Rc<RefCell<Option<i64>>>>
 
 fn __go_init_globals() {
     *global.borrow_mut() = Some(Vec::nil());
-    *labels.borrow_mut() = Some(BTreeMap::new());
+    *labels.borrow_mut() = None;
 }
 
 

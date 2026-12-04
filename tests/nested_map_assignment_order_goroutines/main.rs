@@ -1662,7 +1662,7 @@ fn __go_init_globals() {
     *trace.lock().unwrap() = Some(Vec::nil());
     *outers.lock().unwrap() = Some(Vec::nil());
     *at_1.lock().unwrap() = Some(String::new());
-    *global.lock().unwrap() = Some(BTreeMap::new());
+    *global.lock().unwrap() = None;
     *stores.lock().unwrap() = Some(Vec::nil());
     *k_1.lock().unwrap() = Some(Key(Arc::new(GoCell::new(Some(String::new())))));
     *prefix_1.lock().unwrap() = Some(String::new());

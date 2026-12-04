@@ -833,8 +833,8 @@ pub(crate) static ptrHandlers: GoGlobalMap<BTreeMap<String, Rc<RefCell<Option<Rc
 
 
 fn __go_init_globals() {
-    *handlers.borrow_mut() = Some(BTreeMap::new());
-    *ptrHandlers.borrow_mut() = Some(BTreeMap::new());
+    *handlers.borrow_mut() = None;
+    *ptrHandlers.borrow_mut() = None;
 }
 
 

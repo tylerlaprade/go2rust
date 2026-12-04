@@ -1280,7 +1280,7 @@ pub(crate) static shared_1: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String,
 
 
 fn __go_init_globals() {
-    *shared_1.lock().unwrap() = Some(BTreeMap::new());
+    *shared_1.lock().unwrap() = None;
 }
 
 

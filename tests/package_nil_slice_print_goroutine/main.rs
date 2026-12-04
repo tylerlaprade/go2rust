@@ -1409,7 +1409,7 @@ pub(crate) static labels: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, A
 
 fn __go_init_globals() {
     *global.lock().unwrap() = Some(Vec::nil());
-    *labels.lock().unwrap() = Some(BTreeMap::new());
+    *labels.lock().unwrap() = None;
 }
 
 

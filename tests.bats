@@ -4948,6 +4948,14 @@ run_xfail_test() {
     run_test "tests/package_level_waitgroup_mutex"
 }
 
+@test "package_maps_start_nil" {
+    run_test "tests/package_maps_start_nil"
+}
+
+@test "package_maps_start_nil_goroutines" {
+    run_test "tests/package_maps_start_nil_goroutines"
+}
+
 @test "package_named_const_argument" {
     run_test "tests/package_named_const_argument"
 }

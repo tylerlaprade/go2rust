@@ -346,9 +346,9 @@ pub(crate) static loaded: std::sync::LazyLock<std::sync::Arc<GoCell<Option<i64>>
 
 
 fn __go_init_globals() {
-    *routes.lock().unwrap() = Some(BTreeMap::new());
-    *cache.lock().unwrap() = Some(BTreeMap::new());
-    *counts.lock().unwrap() = Some(BTreeMap::new());
+    *routes.lock().unwrap() = None;
+    *cache.lock().unwrap() = None;
+    *counts.lock().unwrap() = None;
     *loaded.lock().unwrap() = Some(0);
     {
         let mut __go_map = BTreeMap::<String, Arc<GoCell<Option<i64>>>>::new();

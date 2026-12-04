@@ -831,7 +831,7 @@ pub(crate) static symbols: GoGlobalMap<BTreeMap<String, Rc<RefCell<Option<Vec<sy
 
 
 fn __go_init_globals() {
-    *symbols.borrow_mut() = Some(BTreeMap::new());
+    *symbols.borrow_mut() = None;
     {
         let mut __go_map = BTreeMap::<String, Rc<RefCell<Option<Vec<symbol>>>>>::new();
         let __go_map_key_119 = "fmt".to_string();

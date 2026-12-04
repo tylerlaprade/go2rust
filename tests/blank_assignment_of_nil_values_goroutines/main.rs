@@ -1431,7 +1431,7 @@ pub(crate) static cache: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Ar
 
 fn __go_init_globals() {
     *lastErr.lock().unwrap() = None;
-    *cache.lock().unwrap() = Some(BTreeMap::new());
+    *cache.lock().unwrap() = None;
 }
 
 

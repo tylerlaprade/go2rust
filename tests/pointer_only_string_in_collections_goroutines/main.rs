@@ -1918,7 +1918,7 @@ pub(crate) static gauges: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Vec<A
 
 
 fn __go_init_globals() {
-    *registry_1.lock().unwrap() = Some(BTreeMap::new());
+    *registry_1.lock().unwrap() = None;
     *gauges.lock().unwrap() = Some(Vec::nil());
     {
         let mut __go_map = BTreeMap::<String, Arc<GoCell<Option<Item>>>>::new();

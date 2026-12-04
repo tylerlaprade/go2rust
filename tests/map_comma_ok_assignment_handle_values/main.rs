@@ -1390,7 +1390,7 @@ pub(crate) static recursiveFunctions: std::sync::LazyLock<GoGlobalMapSync<BTreeM
 
 
 fn __go_init_globals() {
-    *recursiveFunctions.lock().unwrap() = Some(BTreeMap::new());
+    *recursiveFunctions.lock().unwrap() = None;
 }
 
 

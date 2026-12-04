@@ -2077,7 +2077,7 @@ pub(crate) static prec: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<String, Arc
 
 fn __go_init_globals() {
     *ErrDivZero.lock().unwrap() = None;
-    *prec.lock().unwrap() = Some(BTreeMap::new());
+    *prec.lock().unwrap() = None;
     { let __rhs_holder = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("division by zero".to_string()))))).clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *ErrDivZero.lock().unwrap() = new_val; }
     {
         let mut __go_map = BTreeMap::<String, Arc<GoCell<Option<i64>>>>::new();

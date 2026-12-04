@@ -1419,7 +1419,7 @@ fn __go_init_globals() {
     *grid.lock().unwrap() = Some(std::array::from_fn::<_, 2, _>(|_| 0));
     *origin.lock().unwrap() = Some(Default::default());
     *count_1.lock().unwrap() = Some(0);
-    *names.lock().unwrap() = Some(BTreeMap::new());
+    *names.lock().unwrap() = None;
     {
         let mut __go_slice = Vec::<i64>::with_capacity(2);
         __go_slice.push(1i64);

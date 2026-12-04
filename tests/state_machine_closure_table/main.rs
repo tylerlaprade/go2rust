@@ -1694,7 +1694,7 @@ pub(crate) static stateNames: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<State
 
 
 fn __go_init_globals() {
-    *stateNames.lock().unwrap() = Some(BTreeMap::new());
+    *stateNames.lock().unwrap() = None;
     {
         let mut __go_map = BTreeMap::<State, Arc<GoCell<Option<String>>>>::new();
         __go_map.insert(State(Arc::new(GoCell::new(Some(IDLE as i64)))), Arc::new(GoCell::new(Some("idle".to_string()))));

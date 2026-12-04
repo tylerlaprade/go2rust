@@ -634,7 +634,7 @@ fn __go_init_globals() {
     *mu.lock().unwrap() = Some(Default::default());
     *rw.lock().unwrap() = Some(Default::default());
     *total.lock().unwrap() = Some(0);
-    *seen.lock().unwrap() = Some(BTreeMap::new());
+    *seen.lock().unwrap() = None;
     {
         let mut __go_map = BTreeMap::<String, Arc<GoCell<Option<i64>>>>::new();
         *seen.lock().unwrap() = Some(__go_map);

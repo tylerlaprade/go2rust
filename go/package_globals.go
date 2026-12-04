@@ -1202,6 +1202,11 @@ func writePackageGlobalZeroAssignments(out *strings.Builder, globals []packageGl
 			out.WriteString("None;\n")
 			continue
 		}
+		// var m map[K]V is a nil map until it is assigned one.
+		if _, isMap := types.Unalias(global.typ).(*types.Map); isMap && !global.goPtrStorage {
+			out.WriteString("None;\n")
+			continue
+		}
 		out.WriteString("Some(")
 		if global.goPtrStorage {
 			out.WriteString("GoPtr::nil()")

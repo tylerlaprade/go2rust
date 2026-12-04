@@ -81,9 +81,9 @@ fn __go_init_globals() {
 
 
 pub(crate) fn __go_zero_globals() {
-    *Users.borrow_mut() = Some(BTreeMap::new());
+    *Users.borrow_mut() = None;
     *Numbers.borrow_mut() = Some(Vec::nil());
-    *Groups.borrow_mut() = Some(BTreeMap::new());
+    *Groups.borrow_mut() = None;
     *Records.borrow_mut() = Some(Vec::nil());
 }
 

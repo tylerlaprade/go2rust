@@ -977,9 +977,9 @@ pub(crate) static loaded: GoGlobal<i64> = GoGlobal::new();
 
 
 fn __go_init_globals() {
-    *routes.borrow_mut() = Some(BTreeMap::new());
-    *cache.borrow_mut() = Some(BTreeMap::new());
-    *counts.borrow_mut() = Some(BTreeMap::new());
+    *routes.borrow_mut() = None;
+    *cache.borrow_mut() = None;
+    *counts.borrow_mut() = None;
     *loaded.borrow_mut() = Some(0);
     {
         let mut __go_map = BTreeMap::<String, Rc<RefCell<Option<i64>>>>::new();

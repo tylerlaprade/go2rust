@@ -1194,7 +1194,7 @@ pub(crate) static units: GoGlobalMap<BTreeMap<String, Rc<RefCell<Option<u64>>>>>
 
 
 fn __go_init_globals() {
-    *units.borrow_mut() = Some(BTreeMap::new());
+    *units.borrow_mut() = None;
     {
         let mut __go_map = BTreeMap::<String, Rc<RefCell<Option<u64>>>>::new();
         __go_map.insert("tick".to_string(), Rc::new(RefCell::new(Some(TICK as i64 as u64))));

@@ -1,0 +1,5 @@
+true 0 0 true false
+0 false map[]
+down (go)
+up go!
+recovered: assignment to entry in nil map

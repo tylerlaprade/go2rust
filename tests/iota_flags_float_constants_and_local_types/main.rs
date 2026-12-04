@@ -1473,7 +1473,7 @@ pub(crate) static order: GoGlobal<Vec<String>> = GoGlobal::new();
 
 
 fn __go_init_globals() {
-    *registry_1.borrow_mut() = Some(BTreeMap::new());
+    *registry_1.borrow_mut() = None;
     *order.borrow_mut() = Some(Vec::nil());
     *registry_1.borrow_mut() = Some((*build_registry().borrow().as_ref().unwrap()).clone());
 }

@@ -792,7 +792,7 @@ pub(crate) static current_1: GoGlobalMap<BTreeMap<String, Rc<RefCell<Option<Stri
 
 
 fn __go_init_globals() {
-    *current_1.borrow_mut() = Some(BTreeMap::new());
+    *current_1.borrow_mut() = None;
     {
         let mut __go_map = BTreeMap::<String, Rc<RefCell<Option<String>>>>::new();
         __go_map.insert("a".to_string(), Rc::new(RefCell::new(Some("old".to_string()))));

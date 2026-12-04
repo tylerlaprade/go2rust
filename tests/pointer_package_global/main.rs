@@ -839,7 +839,7 @@ pub static Tables: GoGlobalMap<BTreeMap<String, Rc<RefCell<Option<RangeTable>>>>
 fn __go_init_globals() {
     *_C.borrow_mut() = Some(Rc::new(RefCell::new(None)));
     *C.borrow_mut() = Some(Rc::new(RefCell::new(None)));
-    *Tables.borrow_mut() = Some(BTreeMap::new());
+    *Tables.borrow_mut() = None;
     *_C.borrow_mut() = Some(Rc::new(RefCell::new(Some(RangeTable { lo: Rc::new(RefCell::new(Some(1))), hi: Rc::new(RefCell::new(Some(2))), ..Default::default() }))));
     *C.borrow_mut() = Some((*_C.borrow().as_ref().unwrap()).clone());
     {

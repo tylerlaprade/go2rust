@@ -1365,8 +1365,8 @@ pub(crate) static nested_1: std::sync::LazyLock<GoGlobalMapSync<BTreeMap<key_, A
 
 
 fn __go_init_globals() {
-    *shared_1.lock().unwrap() = Some(BTreeMap::new());
-    *nested_1.lock().unwrap() = Some(BTreeMap::new());
+    *shared_1.lock().unwrap() = None;
+    *nested_1.lock().unwrap() = None;
     {
         let mut __go_map = BTreeMap::<key_, Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>::new();
         *nested_1.lock().unwrap() = Some(__go_map);
