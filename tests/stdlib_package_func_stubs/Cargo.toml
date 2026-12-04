@@ -1,3 +1,14 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/encoding_binary",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+]
+
 [package]
 name = "stdlib_package_func_stubs"
 version = "0.1.0"
@@ -9,3 +20,10 @@ path = "main.rs"
 
 [profile.dev]
 overflow-checks = false
+
+[dependencies]
+encoding_binary = { path = "vendor/encoding_binary" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }

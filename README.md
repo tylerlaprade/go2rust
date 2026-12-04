@@ -617,8 +617,11 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ `json.Marshal` for struct `map[string]string` fields with `omitempty` | ✅ |
 | └ `json.Marshal` for named scalar, `[]string`, and `map[string][]byte` struct fields | ✅ |
 | **`encoding/base64` package** | |
-| └ `base64.StdEncoding.EncodeToString` | ✅ |
-| └ `base64.StdEncoding.DecodeString` | ✅ |
+| └ Translated from source: `StdEncoding`, `URLEncoding`, `RawStdEncoding`, `RawURLEncoding` encode and decode | ✅ |
+| **`encoding/binary` package** | |
+| └ Translated from source: `BigEndian` / `LittleEndian`, varints, `binary.Write` of fixed-size values | ✅ |
+| **`path` package** | |
+| └ Translated from source: `path.Join`, `Clean`, `Split`, `Base`, `Dir`, `Ext`, `Match` | ✅ |
 | **`crypto/sha256` package** | |
 | └ `sha256.Sum256` | ✅ |
 | **`net/url` package** | |

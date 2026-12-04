@@ -1,3 +1,19 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/encoding_base64",
+    "vendor/encoding_binary",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/strconv",
+    "vendor/unicode_utf8",
+]
+
 [package]
 name = "base64_encoding"
 version = "0.1.0"
@@ -9,3 +25,15 @@ path = "main.rs"
 
 [profile.dev]
 overflow-checks = false
+
+[dependencies]
+encoding_base64 = { path = "vendor/encoding_base64" }
+encoding_binary = { path = "vendor/encoding_binary" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+strconv = { path = "vendor/strconv" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

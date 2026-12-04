@@ -229,6 +229,7 @@ fn main() {
     ::io::__go_init_all();
     ::io_fs::__go_init_all();
     ::math_bits::__go_init_all();
+    ::path::__go_init_all();
     ::time::__go_init_all();
     ::unicode_utf8::__go_init_all();
 

@@ -1,0 +1,12 @@
+[222 173 190 239 0 2 6 103 111 112 104 101 114]
+3q2+7wACBmdvcGhlcg== 3q2-7wACBmdvcGhlcg== YQ
+{3735928559 512 gopher} <nil>
+illegal base64 data at input byte 3
+16 10
+[1 2 254 255 255 255]
+[215 4] -300 2 3
+a/c/d y.txt /x .gz
+/a/b/c true false
+static/css/ site.css
+true <nil>
+syntax error in pattern

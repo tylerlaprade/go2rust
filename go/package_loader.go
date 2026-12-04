@@ -78,7 +78,10 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // as hash.Hash32 and hash.Hash64 over Go's hash and internal/byteorder;
 // its stub's New32a panicked. unicode/utf16 is Go's surrogate pairs; its
 // stub's Encode panicked. encoding/hex is Go's encoder, decoder and Dump;
-// its stub's Dump panicked.
+// its stub's Dump panicked. encoding/base64 is Go's encodings over
+// encoding/binary's byte orders, whose stub's PutUint32 panicked; binary's
+// reflection-driven Read and Write reach reflect's stubs. path is Go's
+// slash-separated path functions.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                   true,
 	"container/list":        true,
@@ -115,6 +118,9 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"internal/byteorder":    true,
 	"unicode/utf16":         true,
 	"encoding/hex":          true,
+	"encoding/base64":       true,
+	"encoding/binary":       true,
+	"path":                  true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

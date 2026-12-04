@@ -593,6 +593,36 @@ func TestSharedStdlibStubCrateIncludesSerdeJsonWhenJsonDecodeNeeded(t *testing.T
 	}
 }
 
+// A stub method that returns a complex number, as reflect.Value.Complex
+// does for encoding/binary translated from source, makes the shared stub
+// crate depend on num.
+func TestSharedStdlibStubCrateIncludesNumForComplexStubs(t *testing.T) {
+	pkg := NewPackageState()
+	pkg.ExternalTypeStubs["reflect_Value"] = true
+	pkg.ExternalTypeStubMethods["reflect_Value"] = map[string]externalTypeStubMethod{
+		"complex": {ReturnTypes: []string{"num::Complex<f64>"}},
+	}
+
+	dir := t.TempDir()
+	if err := WriteSharedStdlibStubCrate(dir, []*PackageState{pkg}, nil); err != nil {
+		t.Fatalf("WriteSharedStdlibStubCrate error = %v", err)
+	}
+	lib, err := os.ReadFile(filepath.Join(dir, "vendor", sharedStdlibStubCrateName, "lib.rs"))
+	if err != nil {
+		t.Fatalf("ReadFile(lib.rs) error = %v", err)
+	}
+	if !strings.Contains(string(lib), "num::Complex") {
+		t.Fatalf("expected a num::Complex stub in:\n%s", lib)
+	}
+	cargoToml, err := os.ReadFile(filepath.Join(dir, "vendor", sharedStdlibStubCrateName, "Cargo.toml"))
+	if err != nil {
+		t.Fatalf("ReadFile(Cargo.toml) error = %v", err)
+	}
+	if !strings.Contains(string(cargoToml), "num = \"0.4\"") {
+		t.Fatalf("a stub crate with num::Complex should depend on num:\n%s", cargoToml)
+	}
+}
+
 func TestPackageNeedsJsonDecodeSupportUsesGoTypes(t *testing.T) {
 	if jsonDecodeSupportForSource(t, `package main
 

@@ -1212,6 +1212,10 @@ run_xfail_test() {
     run_test "tests/atomic_value_stores_channels"
 }
 
+@test "base64_binary_and_path_from_source" {
+    run_test "tests/base64_binary_and_path_from_source"
+}
+
 @test "base64_encoding" {
     run_test "tests/base64_encoding"
 }

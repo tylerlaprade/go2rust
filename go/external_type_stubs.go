@@ -365,7 +365,7 @@ func RegisterExternalSelectorField(sel *ast.SelectorExpr) {
 	if !isStubBackedStdlibPackagePath(named.Obj().Pkg().Path()) {
 		return
 	}
-	if isKnownStdlibHelperType(named.Obj().Pkg().Path(), named.Obj().Name()) {
+	if isKnownStdlibHelperType(named.Obj().Pkg().Path(), named.Obj().Name()) && !sourceMappedStdlibUsesReflectStub(named) {
 		return
 	}
 	field, ok := selection.Obj().(*types.Var)
@@ -393,7 +393,8 @@ func RegisterExternalSelectorMethod(sel *ast.SelectorExpr) {
 	}
 	if isKnownStdlibHelperType(named.Obj().Pkg().Path(), named.Obj().Name()) &&
 		!knownStdlibHelperNeedsExternalMethodStub(named.Obj().Pkg().Path(), named.Obj().Name()) &&
-		!useStubBackedStdlibNamedIntegerInSourceMappedStdlib(named) {
+		!useStubBackedStdlibNamedIntegerInSourceMappedStdlib(named) &&
+		!sourceMappedStdlibUsesReflectStub(named) {
 		return
 	}
 	fn, ok := selection.Obj().(*types.Func)
@@ -424,6 +425,28 @@ func IsExternalStdlibSelectorMethod(sel *ast.SelectorExpr) bool {
 		return false
 	}
 	return !isKnownStdlibHelperType(named.Obj().Pkg().Path(), named.Obj().Name())
+}
+
+// sourceMappedStdlibUsesReflectStub reports whether named is reflect.Type
+// or reflect.StructField and the package being written is a stdlib package
+// translated from source, as encoding/binary's Write is. The reflect helpers
+// serve the program's own package; a stdlib package reaches the shared stub
+// crate's reflect_Type and reflect_StructField, which get each method and
+// field it uses as a stub so the package compiles, and a call panics as the
+// rest of reflect's stubs do (#605).
+func sourceMappedStdlibUsesReflectStub(named *types.Named) bool {
+	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+	if named.Obj().Pkg().Path() != "reflect" || (named.Obj().Name() != "Type" && named.Obj().Name() != "StructField") {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	currentPkgPath := typeInfo.pkg.Path()
+	return isStdlibPackage(currentPkgPath) && isSourceMappedPackagePath(currentPkgPath)
 }
 
 func knownStdlibHelperNeedsExternalMethodStub(pkgPath string, name string) bool {
@@ -1236,6 +1259,11 @@ gosyn = "0.2.9"
 `, sharedStdlibStubCrateName, sharedStdlibStubCrateName)
 	if strings.Contains(stubCode, "serde_json::") || strings.Contains(stubCode, "pub use serde_json") {
 		cargoToml += "serde_json = { version = \"1\", features = [\"raw_value\"] }\n"
+	}
+	// A stub of a complex-valued method, as reflect.Value.Complex, holds a
+	// num::Complex.
+	if strings.Contains(stubCode, "num::Complex") {
+		cargoToml += "num = \"0.4\"\n"
 	}
 	for _, depCrate := range sourceMappedDeps {
 		cargoToml += fmt.Sprintf("%s = { path = \"../%s\" }\n", depCrate, depCrate)

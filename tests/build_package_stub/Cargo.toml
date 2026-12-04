@@ -18,6 +18,7 @@ members = [
     "vendor/io",
     "vendor/math",
     "vendor/math_bits",
+    "vendor/path",
     "vendor/path_filepath",
     "vendor/strconv",
     "vendor/strings",
@@ -56,6 +57,7 @@ internal_sync = { path = "vendor/internal_sync" }
 io = { path = "vendor/io" }
 math = { path = "vendor/math" }
 math_bits = { path = "vendor/math_bits" }
+path = { path = "vendor/path" }
 path_filepath = { path = "vendor/path_filepath" }
 strconv = { path = "vendor/strconv" }
 strings = { path = "vendor/strings" }
