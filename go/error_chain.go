@@ -736,7 +736,9 @@ func transpileErrorsAs(out *strings.Builder, call *ast.CallExpr) {
 		held = pointer.Elem()
 	}
 	if _, isInterface := types.Unalias(held).Underlying().(*types.Interface); isInterface {
-		unsupported("with an interface target is not supported")
+		if isPointer || !writeErrorsAsInterfaceTarget(out, err.String(), target, held) {
+			unsupported("with an interface target is not supported")
+		}
 		return
 	}
 	NeedGoErrorChain()
@@ -764,4 +766,51 @@ func transpileErrorsAs(out *strings.Builder, call *ast.CallExpr) {
 		out.WriteString(" = Some(__as_value); ")
 	}
 	out.WriteString("true } None => false } }")
+}
+
+// writeErrorsAsInterfaceTarget writes errors.As(err, &t) for t of one of the
+// program's interfaces, as interface{ Temporary() bool }: the first error in
+// the chain whose type implements it, tried with the candidates err.(T)
+// tries, is boxed as the interface into t (#628).
+func writeErrorsAsInterfaceTarget(out *strings.Builder, errOption string, target *ast.Ident, held types.Type) bool {
+	ifaceName, ok := localNamedInterfaceTypeNameFromTypes(held)
+	if !ok {
+		return false
+	}
+	named, ok := types.Unalias(held).(*types.Named)
+	if !ok {
+		return false
+	}
+	iface, ok := named.Underlying().(*types.Interface)
+	if !ok || iface.NumMethods() == 0 {
+		return false
+	}
+	errorType := types.Universe.Lookup("error").Type()
+	candidates := localInterfaceAssertionCandidates(iface, errorType)
+	NeedGoErrorChain()
+	WriteWrapperPrefix(out)
+	defer WriteWrapperSuffix(out)
+	out.WriteString("{ let mut __as_found = None; for __as_err in go_error_chain(")
+	out.WriteString(errOption)
+	out.WriteString(") { ")
+	for i, candidate := range candidates {
+		if i > 0 {
+			out.WriteString(" else ")
+		}
+		out.WriteString("if let Some(typed_val) = __as_err.downcast_ref::<")
+		out.WriteString(candidate.rustType)
+		out.WriteString(">() { __as_found = Some(")
+		writeLocalInterfaceAssertionWrappedCandidateSuccess(out, ifaceName, candidate)
+		out.WriteString("); }")
+	}
+	if len(candidates) > 0 {
+		out.WriteString(" if __as_found.is_some() { break; } ")
+	}
+	out.WriteString("} match __as_found { Some(__as_value) => { let __as_inner = __as_value")
+	WriteBorrowMethod(out, true)
+	out.WriteString(".take(); *")
+	out.WriteString(rustIdentForUseWithCapture(target))
+	WriteBorrowMethod(out, true)
+	out.WriteString(" = __as_inner; true } None => false } }")
+	return true
 }

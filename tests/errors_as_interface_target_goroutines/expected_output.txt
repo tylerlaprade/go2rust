@@ -1,0 +1,8 @@
+0 temporary:true true coded:false
+1 temporary:true true coded:true 503 status 503
+2 temporary:true false coded:true 404 status 404
+3 temporary:false coded:false
+4 temporary:true true coded:false
+5 temporary:true true coded:true 503 status 503
+6 temporary:true false coded:true 404 status 404
+7 temporary:false coded:false

@@ -2496,6 +2496,14 @@ run_xfail_test() {
     run_test "tests/errorf_arguments_read_one_struct_goroutines"
 }
 
+@test "errors_as_interface_target" {
+    run_test "tests/errors_as_interface_target"
+}
+
+@test "errors_as_interface_target_goroutines" {
+    run_test "tests/errors_as_interface_target_goroutines"
+}
+
 @test "errors_custom" {
     run_test "tests/errors_custom"
 }
@@ -7798,10 +7806,6 @@ run_xfail_test() {
 
 @test "XFAIL: error_equality_concrete_goroutines" {
     run_xfail_test "tests/XFAIL/error_equality_concrete_goroutines"
-}
-
-@test "XFAIL: errors_as_interface_target" {
-    run_xfail_test "tests/XFAIL/errors_as_interface_target"
 }
 
 @test "XFAIL: exec_cmd_env_process" {
