@@ -1,0 +1,11 @@
+[package]
+name = "errors_wrapped_through_pointer_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "errors_wrapped_through_pointer_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

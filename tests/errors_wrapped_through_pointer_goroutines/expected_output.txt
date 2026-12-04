@@ -1,0 +1,6 @@
+42 <nil>
+0 parse: empty
+parse: bad digit 'x'
+true failed: parse: empty / parse: empty
+parse: empty true
+parse: empty <nil> ok

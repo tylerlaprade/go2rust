@@ -2456,6 +2456,14 @@ run_xfail_test() {
     run_test "tests/errors_wrap_is_as_unwrap_goroutines"
 }
 
+@test "errors_wrapped_through_pointer" {
+    run_test "tests/errors_wrapped_through_pointer"
+}
+
+@test "errors_wrapped_through_pointer_goroutines" {
+    run_test "tests/errors_wrapped_through_pointer_goroutines"
+}
+
 @test "evaluation_order_of_element_writes" {
     run_test "tests/evaluation_order_of_element_writes"
 }

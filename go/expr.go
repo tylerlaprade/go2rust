@@ -3491,6 +3491,24 @@ func pointerToEmptyInterfaceDerefTarget(expr ast.Expr) (ast.Expr, bool) {
 	return star.X, true
 }
 
+// pointerToErrorDerefTarget reports whether expr is *p for p a *error,
+// which is the error variable's handle, as &err is, and returns p.
+func pointerToErrorDerefTarget(expr ast.Expr) (ast.Expr, bool) {
+	star, ok := unwrapParens(expr).(*ast.StarExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil {
+		return nil, false
+	}
+	ptr, ok := types.Unalias(typeInfo.GetType(star.X)).(*types.Pointer)
+	if !ok || !isGoErrorType(ptr.Elem()) {
+		return nil, false
+	}
+	if ident, ok := unwrapParens(star.X).(*ast.Ident); ok && (isGoPtrVar(ident.Name) || isSliceElemPtrVar(ident.Name) || isArrayElemPtrVar(ident.Name)) {
+		return nil, false
+	}
+	return star.X, true
+}
+
 // pointerToUnnamedMapDerefTarget is pointerToMapDerefTarget for a pointer to
 // an unnamed map type, which is the map's handle. A pointer to a defined map
 // type is the cell of the newtype.
@@ -17210,6 +17228,22 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				out.WriteString("go_any_handle_copy(&")
 				TranspileExpressionContext(out, target, LValue)
 				out.WriteString(")")
+			} else {
+				TranspileExpressionContext(out, target, LValue)
+			}
+			break
+		}
+		// A pointer to an error variable is the variable's handle too, as
+		// &err is in defer wrap(&err): *p is that handle, and a copy of the
+		// error it holds when read as a value.
+		if target, ok := pointerToErrorDerefTarget(e); ok {
+			if ctx == RValue {
+				WriteWrapperOptionPrefix(out)
+				out.WriteString("(*")
+				TranspileExpressionContext(out, target, LValue)
+				WriteBorrowMethod(out, false)
+				out.WriteString(").clone()")
+				WriteWrapperOptionSuffix(out)
 			} else {
 				TranspileExpressionContext(out, target, LValue)
 			}
