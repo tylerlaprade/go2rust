@@ -5096,6 +5096,10 @@ run_xfail_test() {
     run_test "tests/parallel_decl_from_wrapped_fields"
 }
 
+@test "parallel_declaration_reads_before_later_calls" {
+    run_test "tests/parallel_declaration_reads_before_later_calls"
+}
+
 @test "parallel_define_collection_literals" {
     run_test "tests/parallel_define_collection_literals"
 }

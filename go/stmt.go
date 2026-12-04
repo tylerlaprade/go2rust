@@ -16677,7 +16677,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						} else {
 							writeMultiRhsShortDeclInitializer(&value, s.Lhs[i], rhs, !existingShortDeclLHS[i])
 						}
-						writeTupleElementDroppingGuards(out, value.String())
+						writeTupleElementDroppingGuards(out, value.String(), anyExpressionCallsFunction(s.Rhs[i+1:]))
 					}
 					out.WriteString(")")
 					// The channels it defines are registered bare once their
@@ -22222,15 +22222,57 @@ func writeRangeLengthDroppingTemporaries(out *strings.Builder, length string) {
 // elements are evaluated in turn, as Go evaluates "b, a := st.Pop(),
 // st.Pop()". A tuple keeps every temporary until the end of the statement,
 // so a lock or mutable borrow taken by one element was still held when the
-// next took it again. A let statement in a block drops it at once.
-func writeTupleElementDroppingGuards(out *strings.Builder, value string) {
-	if !strings.Contains(value, ".borrow_mut()") && !strings.Contains(value, ".lock()") {
+// next took it again. A let statement in a block drops it at once. A shared
+// borrow is dropped too when a later element calls a function, which can
+// assign the variable the borrow reads, as f does in
+// "a, b, c := cap(x), f(), cap(x)".
+func writeTupleElementDroppingGuards(out *strings.Builder, value string, laterElementCalls bool) {
+	if !strings.Contains(value, ".borrow_mut()") && !strings.Contains(value, ".lock()") &&
+		(!laterElementCalls || !strings.Contains(value, ".borrow()")) {
 		out.WriteString(value)
 		return
 	}
 	out.WriteString("{ let __tuple_value = ")
 	out.WriteString(value)
 	out.WriteString("; __tuple_value }")
+}
+
+// readOnlyBuiltins are the builtins that only read their arguments.
+var readOnlyBuiltins = map[string]bool{
+	"len": true, "cap": true, "complex": true, "real": true, "imag": true,
+	"min": true, "max": true, "make": true, "new": true,
+}
+
+// anyExpressionCallsFunction reports whether one of exprs calls a function
+// or a builtin that writes, either of which can assign a variable. A
+// conversion and a builtin that only reads its arguments run no code.
+func anyExpressionCallsFunction(exprs []ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	found := false
+	for _, expr := range exprs {
+		ast.Inspect(expr, func(node ast.Node) bool {
+			if found {
+				return false
+			}
+			if _, ok := node.(*ast.FuncLit); ok {
+				return false
+			}
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			fun := unwrapParens(call.Fun)
+			if typeInfo != nil && typeInfo.info != nil && typeInfo.info.Types[fun].IsType() {
+				return true
+			}
+			if ident, ok := fun.(*ast.Ident); ok && readOnlyBuiltins[ident.Name] && isBuiltinCallTarget(ident) {
+				return true
+			}
+			found = true
+			return false
+		})
+	}
+	return found
 }
 
 // writeStagedDeferReturnClose ends `let __return_value = <results>` and
