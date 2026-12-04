@@ -1914,9 +1914,13 @@ func writeBareRangeSliceArgument(out *strings.Builder, arg ast.Expr, expected ty
 		return false
 	}
 	if _, isNamed := types.Unalias(goType).(*types.Named); isNamed {
-		return false
-	}
-	if _, wantsSlice := types.Unalias(expected).Underlying().(*types.Slice); !wantsSlice {
+		// A range variable over a defined []People holds the People
+		// newtype bare; a People parameter takes a cell of its own holding
+		// it, as go func(g People) { ... }(g) does (#583).
+		if !types.Identical(goType, expected) {
+			return false
+		}
+	} else if _, wantsSlice := types.Unalias(expected).Underlying().(*types.Slice); !wantsSlice {
 		return false
 	}
 	WriteWrapperPrefix(out)
@@ -3135,9 +3139,11 @@ func writeNamedSliceInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 		return true
 	}
 	if isExpressionResultBare(inner) || isNamedCollectionAssertion(inner) {
-		out.WriteString("{ let __named_slice = ")
+		// Borrowed, so a bare variable, as a value ranged from a channel,
+		// is still there for its next use.
+		out.WriteString("{ let __named_slice = &(")
 		TranspileExpression(out, expr)
-		out.WriteString("; __named_slice.0.clone() }")
+		out.WriteString("); __named_slice.0.clone() }")
 		return true
 	}
 	if _, ok := inner.(*ast.CompositeLit); ok {
@@ -10467,6 +10473,20 @@ func writeArraySliceLiteralElementValue(out *strings.Builder, expr ast.Expr, ele
 		if elemType != nil && isStdlibNamedInterfaceValueType(types.Unalias(elemType)) && writeOwnedRangeValue(out, ident) {
 			return true
 		}
+	}
+	if named, sliceType, ok := namedSliceTypeFromType(elemType); ok {
+		// An element of a defined slice type, Teams{members, People{...}},
+		// is the newtype, which holds the slice's handle; the copy shares
+		// it, as a copied slice header shares the elements (#583). An
+		// elided {...} is that newtype's literal, and nil its nil slice.
+		if lit, isLit := unwrapParens(expr).(*ast.CompositeLit); isLit && lit.Type == nil {
+			writeNamedSliceCompositeLiteral(out, lit, sliceType, goTypesNamedTypeToRust(named))
+		} else if isNilIdentExpr(expr) {
+			out.WriteString(goTypesNamedTypeToRust(named) + "::default()")
+		} else {
+			TranspileExpression(out, expr)
+		}
+		return true
 	}
 	if writeDefinedArrayCompositeLiteral(out, expr, elemType) {
 		return true

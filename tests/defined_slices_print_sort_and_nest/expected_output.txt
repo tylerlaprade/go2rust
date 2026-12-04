@@ -1,0 +1,12 @@
+[{Bob 25} {Ann 30} {Cid 41}]
+[{Bob 25} {Ann 30} {Cid 41}] | [{Name:Bob Age:25} {Name:Ann Age:30}]
+[{Cid 41}] {Bob 25}
+[{Cid 41} {Bob 25} {Ann 30}] 3
+[task#1 task#2] [square(2) square(3)]
+{Ann [{Bob 25} {Ann 30}]}
+{Lead:Ann Members:[{Name:Bob Age:25} {Name:Ann Age:30}]}
+[[{Cid 41}] [{Dee 22}] [{Eve 35}] []] 0
+[{Dee 23}]
+map[ann:[{Bob 25} {Ann 30}]]
+[{Fay 50}] [x y]
+cid,bob,ann

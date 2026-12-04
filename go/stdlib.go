@@ -3561,7 +3561,7 @@ func writeNamedSlicePrintArg(out *strings.Builder, arg ast.Expr, argType types.T
 		out.WriteString("format_nested_slice(&")
 	default:
 		if !isPrintedBasic(elem) {
-			return false
+			return writeNamedSliceDisplayPrintArg(out, arg, argType)
 		}
 		writeNamedSliceInnerHandleClone(&handle, arg)
 		NeedFormatSlice()
@@ -3570,6 +3570,30 @@ func writeNamedSlicePrintArg(out *strings.Builder, arg ast.Expr, argType types.T
 	}
 	out.WriteString(handle.String())
 	out.WriteString(")")
+	return true
+}
+
+// writeNamedSliceDisplayPrintArg prints a value of a defined slice type of
+// structs, pointers or interfaces, "type People []Person", through the
+// newtype's Display, which prints its elements as fmt prints them in a
+// slice: through String for a *T that has it, and with the field names
+// under %+v (#583). The slice helpers take a slice's cell, which the
+// newtype holds rather than is.
+func writeNamedSliceDisplayPrintArg(out *strings.Builder, arg ast.Expr, argType types.Type) bool {
+	named, sliceType, ok := namedSliceTypeFromType(argType)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || (named.Obj().Pkg() != typeInfo.pkg && !namedTypeIsSourceMapped(named)) {
+		return false
+	}
+	if _, displayed := sequenceDisplayFormatter(sliceType.Elem()); !displayed {
+		return false
+	}
+	// The newtype is made again around the slice's handle, which reads
+	// it the same way from a variable, a field, an element or a call.
+	TrackImport("Display")
+	out.WriteString("format!(\"{}\", " + goTypesNamedTypeToRust(named) + "(")
+	writeNamedSliceInnerHandleClone(out, arg)
+	out.WriteString("))")
 	return true
 }
 
@@ -5421,8 +5445,13 @@ func transpileSortSlice(out *strings.Builder, call *ast.CallExpr) {
 		return
 	}
 	out.WriteString("{ let __sort_target = ")
-	TranspileExpressionContext(out, call.Args[0], LValue)
-	out.WriteString(".clone(); let __sort_less = ")
+	// A value of a defined slice type, "type People []Person", is its
+	// newtype, which holds the slice's handle (#583).
+	if !writeNamedSliceInnerHandleClone(out, call.Args[0]) {
+		TranspileExpressionContext(out, call.Args[0], LValue)
+		out.WriteString(".clone()")
+	}
+	out.WriteString("; let __sort_less = ")
 	if !writeFunctionValueHandle(out, call.Args[1]) {
 		TranspileExpression(out, call.Args[1])
 	}

@@ -8133,6 +8133,15 @@ func sequenceDisplayFormatter(elem types.Type) (string, bool) {
 			return "format_slice", true
 		}
 	}
+	// "type Teams []People" holds a defined slice whose own Display prints
+	// its elements (#583).
+	if named, ok := elem.(*types.Named); ok {
+		if inner, ok := named.Underlying().(*types.Slice); ok {
+			if _, ok := sequenceDisplayFormatter(inner.Elem()); ok {
+				return "format_slice", true
+			}
+		}
+	}
 	// "type rows [][]string" holds slices of numbers, strings or bools,
 	// which print row by row, as a [][]string does (#567).
 	if inner, ok := elem.(*types.Slice); ok && goTypeBasicDisplayable(inner.Elem()) {

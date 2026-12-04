@@ -2176,6 +2176,14 @@ run_xfail_test() {
     run_test "tests/defined_over_defined_collections"
 }
 
+@test "defined_slices_print_sort_and_nest" {
+    run_test "tests/defined_slices_print_sort_and_nest"
+}
+
+@test "defined_slices_print_sort_and_nest_goroutines" {
+    run_test "tests/defined_slices_print_sort_and_nest_goroutines"
+}
+
 @test "defined_string_conversion_of_fields" {
     run_test "tests/defined_string_conversion_of_fields"
 }

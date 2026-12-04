@@ -1313,7 +1313,7 @@ fn main() {
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut top: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(names(Rc::new(RefCell::new(Some(vec!["top".to_string()])))).clone()) as Box<dyn Any>)));
-        println!("{} {} {}", format!("{}", { let __slice_holder = { let __named_slice = ({
+        println!("{} {} {}", format!("{}", { let __slice_holder = { let __named_slice = &(({
         let val = top.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
@@ -1321,7 +1321,7 @@ fn main() {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.names")
         }
-    }); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", ({ let __slice_holder = { let __named_slice = ({
+    })); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", ({ let __slice_holder = { let __named_slice = &(({
         let val = top.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
@@ -1329,7 +1329,7 @@ fn main() {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.names")
         }
-    }); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0) } as i64) >= (1 as i64)), format!("{}", { let __seq_holder = { let __named_slice = ({
+    })); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0) } as i64) >= (1 as i64)), format!("{}", { let __seq_holder = { let __named_slice = &(({
         let val = top.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
@@ -1337,7 +1337,7 @@ fn main() {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.names")
         }
-    }); __named_slice.0.clone() }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
+    })); __named_slice.0.clone() }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
         let mut g: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(grid(Rc::new(RefCell::new(Some([1i64, 2i64, 3i64])))).clone()) as Box<dyn Any>)));
         { let __go_print_arg_1 = Rc::new(RefCell::new(Some(3i64 as i64))); let __go_print_arg_2 = Rc::new(RefCell::new(Some({ let _ = ({
         let val = r#box(go_any_handle_copy(&g)).clone();
@@ -1382,7 +1382,7 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.table")
         }
     }); __named_map.0.clone() }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __v = (*__go_print_arg_4.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
-        println!("{} {} {}", format!("{}", { let __slice_holder = { let __named_slice = get().borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __seq_holder = { let __named_slice = get().borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", { let __slice_holder = { let __named_slice = ({
+        println!("{} {} {}", format!("{}", { let __slice_holder = { let __named_slice = get().borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __seq_holder = { let __named_slice = get().borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", { let __slice_holder = { let __named_slice = &(({
         let val = r#box(go_any_handle_copy(&top)).clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
@@ -1390,8 +1390,8 @@ fn main() {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.names")
         }
-    }); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
-        { let __range_holder = { let __named_slice = ({
+    })); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+        { let __range_holder = { let __named_slice = &(({
         let val = top.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
@@ -1399,7 +1399,7 @@ fn main() {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.names")
         }
-    }); __named_slice.0.clone() }; let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, s) in __range_values.iter().enumerate() {
+    })); __named_slice.0.clone() }; let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, s) in __range_values.iter().enumerate() {
         println!("{} {}", format!("{}", i), format!("{}", s));
     } }
         for (k, v) in { let __range_holder = { let __named_map = ({
@@ -1415,7 +1415,7 @@ fn main() {
         println!("{} {}", format!("{}", k), format!("{}", (*v.borrow_mut().as_mut().unwrap())));
     }
         let mut sh: Rc<RefCell<Option<Box<dyn Shower>>>> = Rc::new(RefCell::new(Some(Box::new(names(Rc::new(RefCell::new(Some(vec!["p".to_string(), "q".to_string(), "r".to_string()]))))) as Box<dyn Shower>)));
-        { let __go_print_arg_5 = Rc::new(RefCell::new(Some({ let __slice_holder = { let __named_slice = ({
+        { let __go_print_arg_5 = Rc::new(RefCell::new(Some({ let __slice_holder = { let __named_slice = &(({
         let val = sh.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
@@ -1427,7 +1427,7 @@ fn main() {
         } else {
             panic!("type assertion on nil interface")
         }
-    }); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64))); let __go_print_arg_6 = { let __recv = (*sh.borrow().as_ref().unwrap()).clone(); let __result = __recv.show(); __result }; let __go_print_value = println!("{} {} {}", format!("{}", { let __v = (*__go_print_arg_5.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __seq_holder = { let __named_slice = ({
+    })); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as i64))); let __go_print_arg_6 = { let __recv = (*sh.borrow().as_ref().unwrap()).clone(); let __result = __recv.show(); __result }; let __go_print_value = println!("{} {} {}", format!("{}", { let __v = (*__go_print_arg_5.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __seq_holder = { let __named_slice = &(({
         let val = sh.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
@@ -1439,7 +1439,7 @@ fn main() {
         } else {
             panic!("type assertion on nil interface")
         }
-    }); __named_slice.0.clone() }; let __seq_index = (2) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", { let __v = (*__go_print_arg_6.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    })); __named_slice.0.clone() }; let __seq_index = (2) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", { let __v = (*__go_print_arg_6.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
 
                 // len of an array is a constant: the assertion isn't evaluated.
         let mut none: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
@@ -1451,7 +1451,7 @@ fn main() {
         println!("{} {}", format!("{}", "recovered:".to_string()), format!("{}", !{ let __nil_result = (*go_recover().borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
-        println!("{}", format!("{}", { let __slice_holder = { let __named_slice = ({
+        println!("{}", format!("{}", { let __slice_holder = { let __named_slice = &(({
         let val = none.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
@@ -1459,7 +1459,7 @@ fn main() {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.names")
         }
-    }); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
+    })); __named_slice.0.clone() }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }));
 
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
