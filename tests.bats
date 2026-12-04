@@ -5672,6 +5672,14 @@ run_xfail_test() {
     run_test "tests/range_selector_string_values"
 }
 
+@test "range_slice_values_passed_to_stdlib" {
+    run_test "tests/range_slice_values_passed_to_stdlib"
+}
+
+@test "range_slice_values_passed_to_stdlib_goroutines" {
+    run_test "tests/range_slice_values_passed_to_stdlib_goroutines"
+}
+
 @test "range_stdlib_interface_map_value" {
     run_test "tests/range_stdlib_interface_map_value"
 }

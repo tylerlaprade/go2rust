@@ -4535,6 +4535,11 @@ func writeAlreadyWrappedCallArgument(out *strings.Builder, arg ast.Expr) bool {
 						out.WriteString(".clone()")
 						return true
 					case *types.Slice, *types.Map:
+						// A range variable over a [][]T holds its slice bare:
+						// the argument takes a cell of its own.
+						if writeBareRangeSliceArgument(out, ident, typ) {
+							return true
+						}
 						out.WriteString(rustIdentForUseWithCapture(ident))
 						out.WriteString(".clone()")
 						return true
