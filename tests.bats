@@ -4600,6 +4600,14 @@ run_xfail_test() {
     run_test "tests/nil_receiver_walked_through_copy_goroutines"
 }
 
+@test "nil_scalar_pointers_print" {
+    run_test "tests/nil_scalar_pointers_print"
+}
+
+@test "nil_scalar_pointers_print_goroutines" {
+    run_test "tests/nil_scalar_pointers_print_goroutines"
+}
+
 @test "nil_slice_copies" {
     run_test "tests/nil_slice_copies"
 }

@@ -489,6 +489,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Pointer types (*T) | ✅ |
 | └ Address-of operator | ✅ |
 | └ Dereference operator | ✅ |
+| └ Pointers to numbers, strings and bools print as an address, or `<nil>` | ✅ |
 | └ Pointer aliasing | ✅ |
 | └ Pointer receiver nil comparisons and pointer variable call arguments | ✅ |
 | └ Pointer receivers stored in pointer fields | ✅ |

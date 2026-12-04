@@ -1624,6 +1624,27 @@ func nilAwarePrintMethod(method *types.Func, arg ast.Expr) bool {
 	return isIdent
 }
 
+// scalarPointerVariableHasCell reports whether arg is a variable holding a
+// pointer to a number, a string or a bool as the cell it points to, which
+// fmt prints as an address, or as <nil> for a nil one; reading the pointee
+// panicked on nil. A pointer to an element has no cell of its own, and a
+// GoPtr prints its address through writeGoPtrPointerPrintArg.
+func scalarPointerVariableHasCell(arg ast.Expr) bool {
+	ident, ok := unwrapParens(arg).(*ast.Ident)
+	if !ok || ident.Name == "nil" {
+		return false
+	}
+	if isArrayElemPtrVar(ident.Name) || isSliceElemPtrVar(ident.Name) || isGoPtrVar(ident.Name) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	_, isVar := typeInfo.info.Uses[ident].(*types.Var)
+	return isVar
+}
+
 func writeScalarPointerTextPrintArg(out *strings.Builder, arg ast.Expr, argType types.Type) bool {
 	ptr, ok := types.Unalias(argType).(*types.Pointer)
 	if !ok {
@@ -1635,7 +1656,10 @@ func writeScalarPointerTextPrintArg(out *strings.Builder, arg ast.Expr, argType 
 		// prints through it too (#467).
 		arm, ok = anyFormatArmForType(ptr)
 	}
-	if !ok || !arm.text {
+	if !ok {
+		return false
+	}
+	if !arm.text && !scalarPointerVariableHasCell(arg) {
 		return false
 	}
 	out.WriteString("{ let __pointer = ")
