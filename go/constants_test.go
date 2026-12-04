@@ -653,15 +653,17 @@ const maxNestLev int = 1e5
 	}
 }
 
-func TestUntypedConstLenStringEmitsGoIntCast(t *testing.T) {
+// A constant computed with len is written as the value go/types computed,
+// a Go int, as any other constant computed with a builtin is (#643).
+func TestUntypedConstLenStringEmitsItsValue(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
 const dots = ". . . "
 const n = len(dots)
 `)
 
-	if !strings.Contains(rust, "const N: i64 = DOTS.len() as i64;") {
-		t.Fatalf("untyped len const should cast Rust usize length to Go int, got:\n%s", rust)
+	if !strings.Contains(rust, "const N: i64 = 6;") {
+		t.Fatalf("untyped len const should be written as its Go int value, got:\n%s", rust)
 	}
 	if strings.Contains(rust, "const N: i64 = DOTS.len();") {
 		t.Fatalf("untyped len const should not assign usize length directly to i64:\n%s", rust)
@@ -767,8 +769,8 @@ const m = uint64(len(table) - 1)
 	if strings.Contains(rust, "len() - 1 as u64") {
 		t.Fatalf("const len(array variable) conversion should not cast only the binary RHS:\n%s", rust)
 	}
-	if !strings.Contains(rust, "const M: u64 = ((3 - 1) as u64);") {
-		t.Fatalf("const len(array variable) conversion should cast the typed length expression:\n%s", rust)
+	if !strings.Contains(rust, "const M: u64 = 2;") {
+		t.Fatalf("const len(array variable) conversion should be written as the value go/types computed:\n%s", rust)
 	}
 }
 

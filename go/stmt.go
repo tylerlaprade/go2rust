@@ -4501,7 +4501,19 @@ func writeCurrentReceiverDerefAssignment(out *strings.Builder, star *ast.StarExp
 		return true
 	}
 	out.WriteString("{ let new_val = ")
-	TranspileExpression(out, rhs)
+	// *s = offset32, a constant for a defined integer receiver, is a new
+	// value of the receiver's type, as hash/fnv's Reset gives (#643).
+	if !currentReceiverScalarTypeDefinition() || typeInfo == nil || !writeConstExpressionForExpectedNamedInteger(out, rhs, typeInfo.GetType(star)) {
+		TranspileExpression(out, rhs)
+		if currentReceiverScalarTypeDefinition() {
+			// *s = h, h a variable of the receiver's type: the value is
+			// read out of h's cell, which keeps it, so it is copied.
+			switch unwrapParens(rhs).(type) {
+			case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
+				out.WriteString(".clone()")
+			}
+		}
+	}
 	if currentReceiverScalarTypeDefinition() {
 		// The receiver's cell may be another pointer's, as the cell of the
 		// *int that (*intValue)(p) converts: write the value into it.

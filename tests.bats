@@ -1784,6 +1784,10 @@ run_xfail_test() {
     run_test "tests/constants_basic"
 }
 
+@test "constants_from_builtins_and_receiver_constants" {
+    run_test "tests/constants_from_builtins_and_receiver_constants"
+}
+
 @test "container_heap_from_source" {
     run_test "tests/container_heap_from_source"
 }

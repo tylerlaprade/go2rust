@@ -1,0 +1,11 @@
+[package]
+name = "constants_from_builtins_and_receiver_constants"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "constants_from_builtins_and_receiver_constants"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

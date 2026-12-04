@@ -9208,6 +9208,52 @@ func floatConstLiteral(name *ast.Ident, rustType string) (string, bool) {
 	return literal, true
 }
 
+// builtinIntegerConstLiteral gives the value of an integer constant whose
+// expression calls len or cap, as the type checker computed it. The call
+// written in Rust has Rust's type, a usize, where the constant has its
+// own: hash/fnv's marshaledSize32 = len(magic32) + 4 didn't build (#643).
+func builtinIntegerConstLiteral(name *ast.Ident, rustType string, expr ast.Expr) (string, bool) {
+	switch rustType {
+	case "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize":
+	default:
+		return "", false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || expr == nil {
+		return "", false
+	}
+	callsBuiltin := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return !callsBuiltin
+		}
+		var fun *ast.Ident
+		switch f := unwrapParens(call.Fun).(type) {
+		case *ast.Ident:
+			fun = f
+		case *ast.SelectorExpr:
+			fun = f.Sel
+		}
+		if fun != nil {
+			// len and cap; unsafe.Sizeof and the like already give the
+			// size Rust lays the value out with.
+			if builtin, ok := typeInfo.info.Uses[fun].(*types.Builtin); ok && builtin.Pkg() == nil {
+				callsBuiltin = true
+			}
+		}
+		return !callsBuiltin
+	})
+	if !callsBuiltin {
+		return "", false
+	}
+	obj, ok := typeInfo.info.Defs[name].(*types.Const)
+	if !ok || obj.Val() == nil || obj.Val().Kind() != constant.Int {
+		return "", false
+	}
+	return obj.Val().ExactString(), true
+}
+
 func transpileConstDeclWithCase(out *strings.Builder, genDecl *ast.GenDecl, toUpper bool) {
 	// Track iota value and the last expression pattern for each position
 	iotaValue := 0
@@ -9298,6 +9344,10 @@ func transpileConstDeclWithCase(out *strings.Builder, genDecl *ast.GenDecl, toUp
 				// Handle value
 				if isComplexConst {
 					out.WriteString(complexLiteral)
+				} else if literal, ok := builtinIntegerConstLiteral(name, constType, constExpr); ok {
+					// "marshaledSize32 = len(magic32) + 4": Rust's len is
+					// a usize; write the value the type checker computed.
+					out.WriteString(literal)
 				} else if literal, ok := floatConstLiteral(name, constType); ok {
 					// "KB Size = 1 << (10 * iota)" is an integer expression
 					// for a float constant; write the value the type
