@@ -4608,6 +4608,10 @@ run_xfail_test() {
     run_test "tests/nil_mutex_pointer_fields_goroutines"
 }
 
+@test "nil_on_the_left_of_comparisons" {
+    run_test "tests/nil_on_the_left_of_comparisons"
+}
+
 @test "nil_pointer_map_key" {
     run_test "tests/nil_pointer_map_key"
 }

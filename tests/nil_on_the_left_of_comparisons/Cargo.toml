@@ -1,0 +1,11 @@
+[package]
+name = "nil_on_the_left_of_comparisons"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "nil_on_the_left_of_comparisons"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

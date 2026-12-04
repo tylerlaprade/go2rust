@@ -17351,6 +17351,15 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		if isNilIdentExpr(e.X) && writeSliceElemPtrMapNilComparison(out, e.Y, e.Op) {
 			return
 		}
+		// nil == x is x == nil, which the comparisons below write.
+		if (e.Op == token.EQL || e.Op == token.NEQ) && isNilIdentExpr(e.X) && !isNilIdentExpr(e.Y) {
+			swapped := &ast.BinaryExpr{X: e.Y, OpPos: e.OpPos, Op: e.Op, Y: e.X}
+			if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.info != nil {
+				typeInfo.info.Types[swapped] = typeInfo.info.Types[e]
+			}
+			TranspileExpressionContext(out, swapped, ctx)
+			return
+		}
 		// Special handling for comparisons with nil
 		if ident, ok := e.Y.(*ast.Ident); ok && ident.Name == "nil" {
 			typeInfo := GetTypeInfo()
