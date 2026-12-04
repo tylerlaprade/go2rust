@@ -5828,6 +5828,10 @@ run_xfail_test() {
     run_test "tests/realistic_ini_config_report"
 }
 
+@test "realistic_json_parser" {
+    run_test "tests/realistic_json_parser"
+}
+
 @test "realistic_library_loans" {
     run_test "tests/realistic_library_loans"
 }
@@ -5994,6 +5998,14 @@ run_xfail_test() {
 
 @test "return_conversion_as_interface" {
     run_test "tests/return_conversion_as_interface"
+}
+
+@test "return_forwards_results_into_interfaces" {
+    run_test "tests/return_forwards_results_into_interfaces"
+}
+
+@test "return_forwards_results_into_interfaces_goroutines" {
+    run_test "tests/return_forwards_results_into_interfaces_goroutines"
 }
 
 @test "return_indexed_pointer" {

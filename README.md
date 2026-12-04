@@ -192,6 +192,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`func` - Functions** | |
 | └ Basic functions | ✅ |
 | └ Multiple return values | ✅ |
+| └ `return f()` with f's results converted into interface results | ✅ |
 | └ Method definitions | ✅ |
 | └ Case-distinct methods that collapse to the same Rust name on one receiver | ✅ |
 | └ Reassigned function and method parameters | ✅ |

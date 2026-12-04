@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "none": null
+    "ok": true
+  }
+  "name": "widget"
+  "price": 12.5
+  "stock": 3
+  "tags": ["a", "b\n", "é"]
+}
+sum=15.5 type=map[string]interface {}
+[1, 2, [3, 4.25], {
+    "x": -100
+  }]
+sum=-89.75 type=[]interface {}
+error: at 8: expected ',' in object (pos 8, *main.SyntaxError)
+error: at 5: expected ',' (pos 5, *main.SyntaxError)
+error: at 13: unterminated string (pos 13, *main.SyntaxError)
+error: at 8: strconv.ParseFloat: parsing "1.2.3": invalid syntax (pos 8, *main.SyntaxError)
+error: at 2: unexpected '@' (pos 2, *main.SyntaxError)

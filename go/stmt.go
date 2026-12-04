@@ -15047,6 +15047,21 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		TranspileStatement(out, rewritten, fnType, fileSet, nil, nil, indent)
 		return
 	}
+	if prelude, rewritten, ok := multiResultReturnStatement(stmt, fnType); ok {
+		// return f() with a result that needs converting: bind f's
+		// results, then return them.
+		for i, binding := range prelude {
+			if i == 0 {
+				TranspileStatement(out, binding, fnType, fileSet, comments, lastPos, indent)
+			} else {
+				TranspileStatement(out, binding, fnType, fileSet, nil, nil, indent)
+			}
+			out.WriteString("\n")
+			out.WriteString(indent)
+		}
+		TranspileStatement(out, rewritten, fnType, fileSet, nil, nil, indent)
+		return
+	}
 	markDeclaredIntConstants(stmt)
 	if fileSet != nil {
 		if ctx := GetTranspileContext(); ctx != nil && ctx.File != nil {
@@ -21118,9 +21133,51 @@ type multiResultReturnSlotPlan struct {
 }
 
 func writeMultiResultCallReturnWithSlotConversions(out *strings.Builder, call *ast.CallExpr, fnType *ast.FuncType) bool {
+	plans, needsConversion := multiResultReturnSlotPlans(call, fnType)
+	if !needsConversion {
+		return false
+	}
+	results := len(plans)
+	out.WriteString("{ let (")
+	for i := 0; i < results; i++ {
+		if i > 0 {
+			out.WriteString(", ")
+		}
+		out.WriteString(fmt.Sprintf("__return_tmp_%d", i))
+	}
+	out.WriteString(") = ")
+	TranspileExpression(out, call)
+	for i := 0; i < results; i++ {
+		if plans[i].conversion == multiResultReturnSlotNoConversion {
+			continue
+		}
+		out.WriteString("; let ")
+		out.WriteString(fmt.Sprintf("__return_slot_%d", i))
+		out.WriteString(" = ")
+		writeMultiResultReturnSlotConversion(out, fmt.Sprintf("__return_tmp_%d", i), plans[i])
+	}
+	out.WriteString("; (")
+	for i := 0; i < results; i++ {
+		if i > 0 {
+			out.WriteString(", ")
+		}
+		tmpName := fmt.Sprintf("__return_tmp_%d", i)
+		if plans[i].conversion == multiResultReturnSlotNoConversion {
+			out.WriteString(tmpName)
+		} else {
+			out.WriteString(fmt.Sprintf("__return_slot_%d", i))
+		}
+	}
+	out.WriteString(") }")
+	return true
+}
+
+// multiResultReturnSlotPlans is how `return f()` converts each of f's
+// results into the function's result slot, and whether any needs it.
+func multiResultReturnSlotPlans(call *ast.CallExpr, fnType *ast.FuncType) ([]multiResultReturnSlotPlan, bool) {
 	sig, ok := callSignatureFromTypeInfo(call)
 	if !ok || sig.Results() == nil || sig.Results().Len() == 0 {
-		return false
+		return nil, false
 	}
 	results := sig.Results()
 	plans := make([]multiResultReturnSlotPlan, results.Len())
@@ -21166,41 +21223,7 @@ func writeMultiResultCallReturnWithSlotConversions(out *strings.Builder, call *a
 			needsConversion = true
 		}
 	}
-	if !needsConversion {
-		return false
-	}
-	out.WriteString("{ let (")
-	for i := 0; i < results.Len(); i++ {
-		if i > 0 {
-			out.WriteString(", ")
-		}
-		out.WriteString(fmt.Sprintf("__return_tmp_%d", i))
-	}
-	out.WriteString(") = ")
-	TranspileExpression(out, call)
-	for i := 0; i < results.Len(); i++ {
-		if plans[i].conversion == multiResultReturnSlotNoConversion {
-			continue
-		}
-		out.WriteString("; let ")
-		out.WriteString(fmt.Sprintf("__return_slot_%d", i))
-		out.WriteString(" = ")
-		writeMultiResultReturnSlotConversion(out, fmt.Sprintf("__return_tmp_%d", i), plans[i])
-	}
-	out.WriteString("; (")
-	for i := 0; i < results.Len(); i++ {
-		if i > 0 {
-			out.WriteString(", ")
-		}
-		tmpName := fmt.Sprintf("__return_tmp_%d", i)
-		if plans[i].conversion == multiResultReturnSlotNoConversion {
-			out.WriteString(tmpName)
-		} else {
-			out.WriteString(fmt.Sprintf("__return_slot_%d", i))
-		}
-	}
-	out.WriteString(") }")
-	return true
+	return plans, needsConversion
 }
 
 func writeMultiResultReturnSlotConversion(out *strings.Builder, tmpName string, plan multiResultReturnSlotPlan) {

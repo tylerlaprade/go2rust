@@ -176,3 +176,59 @@ func containsCallExpr(expr ast.Expr) bool {
 	})
 	return found
 }
+
+// multiResultReturnStatement rewrites `return f()`, f returning several
+// results, when one of f's results goes into an interface result of another
+// type that no slot conversion covers (multiResultReturnSlotPlans), such as
+// a map[string]any returned as any: f's results are declared first,
+// `__go_mv_N_0, __go_mv_N_1 := f()`, and `return __go_mv_N_0, __go_mv_N_1`
+// converts each into its result as a return of a variable does. Returning
+// f's tuple as it was gave Rust a tuple of the wrong types.
+func multiResultReturnStatement(stmt ast.Stmt, fnType *ast.FuncType) ([]ast.Stmt, ast.Stmt, bool) {
+	s, ok := stmt.(*ast.ReturnStmt)
+	if !ok || len(s.Results) != 1 || fnType == nil {
+		return nil, nil, false
+	}
+	call, ok := unwrapParens(s.Results[0]).(*ast.CallExpr)
+	if !ok {
+		return nil, nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil, nil, false
+	}
+	tuple, ok := typeInfo.info.TypeOf(call).(*types.Tuple)
+	if !ok || tuple.Len() < 2 {
+		return nil, nil, false
+	}
+	plans, _ := multiResultReturnSlotPlans(call, fnType)
+	if len(plans) != tuple.Len() {
+		return nil, nil, false
+	}
+	needed := false
+	for i := 0; i < tuple.Len(); i++ {
+		resultExpr := returnResultTypeExpr(fnType, i)
+		if resultExpr == nil {
+			return nil, nil, false
+		}
+		declared := typeInfo.GetType(resultExpr)
+		if declared == nil {
+			return nil, nil, false
+		}
+		if types.IsInterface(declared) && !types.Identical(declared, tuple.At(i).Type()) && plans[i].conversion == multiResultReturnSlotNoConversion {
+			needed = true
+		}
+	}
+	if !needed {
+		return nil, nil, false
+	}
+	multiValueArgumentCounter++
+	n := multiValueArgumentCounter
+	defs := make([]ast.Expr, tuple.Len())
+	uses := make([]ast.Expr, tuple.Len())
+	for i := 0; i < tuple.Len(); i++ {
+		defs[i], uses[i] = multiValueTemp(typeInfo, call.Pos(), n, fmt.Sprint(i), tuple.At(i).Type())
+	}
+	define := &ast.AssignStmt{Lhs: defs, TokPos: call.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{call}}
+	return []ast.Stmt{define}, &ast.ReturnStmt{Return: s.Return, Results: uses}, true
+}
