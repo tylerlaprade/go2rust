@@ -207,6 +207,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Named slice, array and map types with a String method print through it | ✅ |
 | └ Fields and methods of a parenthesized call, `(f()).s` and `(f()).m()` | ✅ |
 | └ Pointer-receiver method values returned or assigned as `func` values | ✅ |
+| └ Value-receiver method values copy their receiver when made, through pointers and embedded fields | ✅ |
+| └ `defer x.M()` and `go x.M()` evaluate the receiver at the statement | ✅ |
 | └ Method expressions called directly, `R.Times(r, 3)` and `(*R).Add(&r, 5)` | ✅ |
 | └ Methods of a defined function type, `type Op func(int, int) int`, as method values and method expressions and on fields | ✅ |
 | └ Named function type conversions | ✅ |

@@ -27,6 +27,9 @@ func isStorageDeref(deref ast.Expr) bool {
 	if typeInfo == nil || typeInfo.info == nil {
 		return false
 	}
+	if valueMethodReceiverDerefs[unwrapParens(deref)] {
+		return false
+	}
 	derefs, ok := storageDerefsByInfo[typeInfo.info]
 	if !ok {
 		derefs = collectStorageDerefs(typeInfo.info)

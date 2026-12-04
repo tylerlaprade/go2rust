@@ -2004,6 +2004,14 @@ run_xfail_test() {
     run_test "tests/defer_statements"
 }
 
+@test "deferred_calls_evaluate_their_receiver" {
+    run_test "tests/deferred_calls_evaluate_their_receiver"
+}
+
+@test "deferred_calls_evaluate_their_receiver_goroutines" {
+    run_test "tests/deferred_calls_evaluate_their_receiver_goroutines"
+}
+
 @test "defined_any_slice_from_dependency" {
     run_test "tests/defined_any_slice_from_dependency"
 }
@@ -4100,6 +4108,14 @@ run_xfail_test() {
     run_test "tests/method_value_pointer_receiver"
 }
 
+@test "method_values_copy_their_receiver" {
+    run_test "tests/method_values_copy_their_receiver"
+}
+
+@test "method_values_copy_their_receiver_goroutines" {
+    run_test "tests/method_values_copy_their_receiver_goroutines"
+}
+
 @test "methods" {
     run_test "tests/methods"
 }
@@ -5810,6 +5826,10 @@ run_xfail_test() {
 
 @test "realistic_ini_config_report" {
     run_test "tests/realistic_ini_config_report"
+}
+
+@test "realistic_library_loans" {
+    run_test "tests/realistic_library_loans"
 }
 
 @test "realistic_life_flags_and_numbers" {

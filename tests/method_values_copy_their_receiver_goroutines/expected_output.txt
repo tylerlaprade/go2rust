@@ -1,0 +1,18 @@
+#1 Dune | #1 Dune (412) | #1 Dune (412) | #1 Dune | #1 Dune (412) | #1 Dune
+#1 Dune (412)
+#2 fresh (10)
+#3 SPQR (608) | #1 Dune
+11 11 10
+2 2 100
+21.5C 30.0C
+1 6 #4 fresh (10)
+deferred in method: #1 Renamed (1)
+after grow: #1 Renamed (2)
+go pointer: 7
+go element: 70
+goroutine: #1 Renamed (2)
+deferred element: #3 SPQR (608)
+deferred shelf: #1 Dune (412)
+deferred star: #1 Dune (412)
+deferred: #1 Dune (412)
+show: #1 Dune (412)

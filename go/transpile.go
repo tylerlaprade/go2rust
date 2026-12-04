@@ -4418,6 +4418,8 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	fmtOperandTempCount = 0
 	// And the arguments a defer or go statement evaluates.
 	statementCallArgumentCount = 0
+	valueMethodReceivers = map[*ast.SelectorExpr]*ast.SelectorExpr{}
+	valueMethodReceiverDerefs = map[ast.Expr]bool{}
 	gotoLoopLabelCount = 0
 	gotoSyntheticNames = collectGotoSyntheticNameConflicts(file)
 	gotoReenterFlagNames, gotoReenterFlagTaken = nil, nil

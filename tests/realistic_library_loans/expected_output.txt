@@ -1,0 +1,22 @@
+Dune changed
+ann  1 -> ok           | <nil>
+ann  2 -> ok           | <nil>
+ann  3 -> limit(ann,2) | lend "SPQR": ann already has 2 loans
+bob  1 -> busy         | lend "Dune": already loaned
+bob  9 -> missing(9)   | lend to bob: book 9 not found
+bob  3 -> ok           | <nil>
+return 2 6 <nil>
+return 3 16 <nil>
+return 7 0 book 7 not found
+fiction    [Dune]
+science    [Cosmos]
+history    [SPQR]
+Genre(3)   [Odes]
+#001 Dune by Herbert    412 pages   3h0m0s tags=["desert" "classic"] nil=false
+#003 SPQR by Beard      608 pages      45s tags=["rome"] nil=false
+#002 Cosmos by Sagan      365 pages  1h30m0s tags=[] nil=true
+#004 Odes by Keats       80 pages     1.5s tags=[] nil=false
+#001 Dune; #003 SPQR; #002 Cosmos; #004 Odes; 
+loans=1 total days=10 avg=10.00
+add:#001 Dune, add:#002 Cosmos, add:#003 SPQR, add:#004 Odes, lend:#001 Dune->ann, lend:#002 Cosmos->ann, lend:#003 SPQR->bob, return:2, return:3
+Genre(7)|{ID:1 Title:renamed Added:3h0m0s}|3|ff|00000101

@@ -37,29 +37,44 @@ func hoistStatementCallArguments(out *strings.Builder, call *ast.CallExpr, fnTyp
 			return call
 		}
 	}
-	var hoisted *ast.CallExpr
-	for i, arg := range call.Args {
-		argType := typeInfo.GetType(arg)
-		if !statementCallArgumentNeedsHoisting(arg, argType) {
-			continue
-		}
+	declare := func(arg ast.Expr) *ast.Ident {
 		statementCallArgumentCount++
 		name := fmt.Sprintf("__go_call_arg_%d", statementCallArgumentCount)
-		obj := types.NewVar(arg.Pos(), typeInfo.pkg, name, argType)
+		obj := types.NewVar(arg.Pos(), typeInfo.pkg, name, typeInfo.GetType(arg))
 		def := &ast.Ident{NamePos: arg.Pos(), Name: name}
 		use := &ast.Ident{NamePos: arg.Pos(), Name: name}
 		typeInfo.info.Defs[def] = obj
 		typeInfo.info.Uses[use] = obj
 		TranspileStatementSimple(out, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: arg.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{arg}}, fnType, fileSet)
 		out.WriteString("\n    ")
-		if hoisted == nil {
-			copied := *call
-			copied.Args = append([]ast.Expr(nil), call.Args...)
-			hoisted = &copied
-			if tv, ok := typeInfo.info.Types[call]; ok {
-				typeInfo.info.Types[hoisted] = tv
-			}
+		return use
+	}
+	var hoisted *ast.CallExpr
+	copyCall := func() {
+		if hoisted != nil {
+			return
 		}
+		copied := *call
+		copied.Args = append([]ast.Expr(nil), call.Args...)
+		hoisted = &copied
+		if tv, ok := typeInfo.info.Types[call]; ok {
+			typeInfo.info.Types[hoisted] = tv
+		}
+	}
+	// Go evaluates the receiver first, then the arguments.
+	if sel, ok := unwrapParens(call.Fun).(*ast.SelectorExpr); ok {
+		if fun, ok := hoistStatementCallReceiver(sel, declare); ok {
+			copyCall()
+			hoisted.Fun = fun
+		}
+	}
+	for i, arg := range call.Args {
+		argType := typeInfo.GetType(arg)
+		if !statementCallArgumentNeedsHoisting(arg, argType) {
+			continue
+		}
+		use := declare(arg)
+		copyCall()
 		hoisted.Args[i] = use
 	}
 	if hoisted == nil {
@@ -82,6 +97,10 @@ func statementCallArgumentNeedsHoisting(arg ast.Expr, argType types.Type) bool {
 	}
 	if basic, ok := types.Unalias(argType).(*types.Basic); ok && basic.Info()&types.IsUntyped != 0 {
 		return false
+	}
+	if sel, ok := unwrapParens(arg).(*ast.SelectorExpr); ok && isTypedMethodValueSelector(sel) {
+		// x.M binds its receiver when it is evaluated.
+		return true
 	}
 	switch types.Unalias(argType).Underlying().(type) {
 	case *types.Signature, *types.Chan:

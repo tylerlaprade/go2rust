@@ -19956,6 +19956,12 @@ func writeFunctionValueExpressionBox(out *strings.Builder, expr ast.Expr, sig *t
 }
 
 func writeMethodValueExpressionBox(out *strings.Builder, sel *ast.SelectorExpr, sig *types.Signature) {
+	if methodValueReadsThroughPointer(sel) {
+		// p.M with a value receiver copies *p now, not when it is called.
+		if rewritten, ok := valueMethodReceiverSelector(sel); ok {
+			sel = rewritten
+		}
+	}
 	boxType := signatureToGoParamBoxDynFn(sig)
 	out.WriteString("{ let mut __recv = ")
 	writeMethodValueReceiverSnapshot(out, sel.X)
@@ -20031,6 +20037,11 @@ func writeMethodValueReceiverSnapshot(out *strings.Builder, expr ast.Expr) {
 		out.WriteString("; ")
 		writeCellAround(out, "__func_value")
 		out.WriteString(" }")
+		return
+	}
+	if star, ok := unwrapParens(expr).(*ast.StarExpr); ok && valueMethodReceiverDerefs[star] {
+		// (*p).M binds Go's copy of the pointee, read now.
+		TranspileExpression(out, star)
 		return
 	}
 	if writeOwnedExpressionValue(out, expr) {
