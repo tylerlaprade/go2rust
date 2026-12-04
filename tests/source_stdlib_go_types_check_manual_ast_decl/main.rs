@@ -369,6 +369,7 @@ fn main() {
     ::internal_bisect::__go_init_all();
     ::internal_buildcfg::__go_init_all();
     ::internal_bytealg::__go_init_all();
+    ::internal_byteorder::__go_init_all();
     ::internal_cpu::__go_init_all();
     ::internal_filepathlite::__go_init_all();
     ::internal_godebug::__go_init_all();
@@ -417,7 +418,8 @@ fn main() {
         })));
         let (mut pkg, mut err) = {
             let __recv = Arc::new(GoCell::new(Some(go_types::api::Config::default())));
-            let __result = (*__recv.lock().unwrap().as_ref().unwrap()).check(
+            let __recv_ptr: *const go_types::api::Config = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_types::api::Config };
+            let __result = unsafe { &*__recv_ptr }.check(
                 Arc::new(GoCell::new(Some("main".to_string()))),
                 fset.clone(),
                 Arc::new(GoCell::new(Some(vec![file.clone()]))),

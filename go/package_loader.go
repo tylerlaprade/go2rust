@@ -74,7 +74,10 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // panicked. math/rand is Go's generators over runtime's random hook, so a
 // rand.New(rand.NewSource(42)) gives Go's own sequence; its stub's
 // NewSource panicked. encoding/csv is Go's reader and writer of records
-// over bufio; its stub's NewReader panicked.
+// over bufio; its stub's NewReader panicked. hash/fnv is Go's FNV hashes,
+// as hash.Hash32 and hash.Hash64 over Go's hash and internal/byteorder;
+// its stub's New32a panicked. unicode/utf16 is Go's surrogate pairs; its
+// stub's Encode panicked.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                   true,
 	"container/list":        true,
@@ -106,6 +109,10 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"flag":                  true,
 	"math/rand":             true,
 	"encoding/csv":          true,
+	"hash":                  true,
+	"hash/fnv":              true,
+	"internal/byteorder":    true,
+	"unicode/utf16":         true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

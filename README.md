@@ -606,6 +606,10 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Translated from source: `rand.New(rand.NewSource(n))` gives Go's own sequence | ✅ |
 | **`encoding/csv` package** | |
 | └ Translated from source: `csv.NewReader` with quoted, multiline and commented records, `Comma`, `FieldPos`, `*csv.ParseError`; `csv.NewWriter` quoting | ✅ |
+| **`hash/fnv` package** | |
+| └ Translated from source: `fnv.New32a`, `New64a`, `New128a` and the rest as `hash.Hash32` / `hash.Hash64` | ✅ |
+| **`unicode/utf16` package** | |
+| └ Translated from source: `utf16.Encode`, `Decode`, `EncodeRune`, `AppendRune` | ✅ |
 | **`encoding/json` package** | |
 | └ `json.Marshal` for structs with exported basic fields | ✅ |
 | └ `json.Marshal` for struct `map[string]string` fields with `omitempty` | ✅ |

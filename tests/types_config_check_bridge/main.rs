@@ -171,6 +171,7 @@ fn main() {
     ::internal_bisect::__go_init_all();
     ::internal_buildcfg::__go_init_all();
     ::internal_bytealg::__go_init_all();
+    ::internal_byteorder::__go_init_all();
     ::internal_cpu::__go_init_all();
     ::internal_filepathlite::__go_init_all();
     ::internal_godebug::__go_init_all();
@@ -206,7 +207,8 @@ fn main() {
     let mut info = Arc::new(GoCell::new(Some(go_types::api::Info { types: Arc::new(GoCell::new(Some(BTreeMap::<go_types::GoLocalPtrKey<Box<dyn go_ast::r#mod::Expr + Send + Sync>>, Arc<GoCell<Option<go_types::api::TypeAndValue>>>>::from([])))), ..Default::default() })));
     let (mut pkg, __tmp_1) = {
         let __recv = Arc::new(GoCell::new(Some(go_types::api::Config::default())));
-        let __result = (*__recv.lock().unwrap().as_ref().unwrap()).check(
+        let __recv_ptr: *const go_types::api::Config = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_types::api::Config };
+        let __result = unsafe { &*__recv_ptr }.check(
             Arc::new(GoCell::new(Some("p".to_string()))),
             fset.clone(),
             Arc::new(GoCell::new(Some(vec![file.clone()]))),
@@ -217,7 +219,8 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __nil_result = (*pkg.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __tmp_x = (({ let __len = ({ let __len_target = { let __field = (*info.lock().unwrap().as_ref().unwrap()).types.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64); let __tmp_y = 0; __tmp_x > __tmp_y }));
     let (mut nilInfoPkg, mut nilInfoErr) = {
         let __recv = Arc::new(GoCell::new(Some(go_types::api::Config::default())));
-        let __result = (*__recv.lock().unwrap().as_ref().unwrap()).check(
+        let __recv_ptr: *const go_types::api::Config = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const go_types::api::Config };
+        let __result = unsafe { &*__recv_ptr }.check(
             Arc::new(GoCell::new(Some("p".to_string()))),
             fset.clone(),
             Arc::new(GoCell::new(Some(vec![file.clone()]))),

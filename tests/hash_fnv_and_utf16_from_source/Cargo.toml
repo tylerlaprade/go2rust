@@ -1,0 +1,33 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/hash",
+    "vendor/hash_fnv",
+    "vendor/internal_byteorder",
+    "vendor/io",
+    "vendor/math_bits",
+    "vendor/unicode_utf16",
+]
+
+[package]
+name = "hash_fnv_and_utf16_from_source"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "hash_fnv_and_utf16_from_source"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+hash = { path = "vendor/hash" }
+hash_fnv = { path = "vendor/hash_fnv" }
+internal_byteorder = { path = "vendor/internal_byteorder" }
+io = { path = "vendor/io" }
+math_bits = { path = "vendor/math_bits" }
+unicode_utf16 = { path = "vendor/unicode_utf16" }

@@ -3176,6 +3176,10 @@ run_xfail_test() {
     run_test "tests/grid_rows_goroutines"
 }
 
+@test "hash_fnv_and_utf16_from_source" {
+    run_test "tests/hash_fnv_and_utf16_from_source"
+}
+
 @test "hello_world" {
     run_test "tests/hello_world"
 }
