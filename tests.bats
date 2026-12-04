@@ -7568,6 +7568,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/error_equality_concrete_goroutines"
 }
 
+@test "XFAIL: errors_as_interface_target" {
+    run_xfail_test "tests/XFAIL/errors_as_interface_target"
+}
+
 @test "XFAIL: exec_cmd_env_process" {
     run_xfail_test "tests/XFAIL/exec_cmd_env_process"
 }

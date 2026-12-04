@@ -603,7 +603,11 @@ func transpileErrorsJoin(out *strings.Builder, call *ast.CallExpr) {
 func transpileErrorsAs(out *strings.Builder, call *ast.CallExpr) {
 	typeInfo := GetTypeInfo()
 	unsupported := func(why string) {
-		out.WriteString(`panic!("go2rust: errors.As ` + why + `")`)
+		// The panic has errors.As's type, so the rest of the program builds
+		// and the panic happens when the call runs.
+		WriteWrapperPrefix(out)
+		out.WriteString(`{ let __as_unsupported: bool = panic!("go2rust: errors.As ` + why + `"); __as_unsupported }`)
+		WriteWrapperSuffix(out)
 	}
 	if typeInfo == nil || len(call.Args) != 2 {
 		unsupported("needs type information and two arguments")
