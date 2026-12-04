@@ -38,9 +38,11 @@ type externalPromotedMethod struct {
 	MutableReceiver    bool
 	RawEmbeddedField   bool
 	GoPtrEmbeddedField bool
-	// InterfaceField marks a method of an interface of the package that
-	// the struct embeds: its value is copied out of the field's cell, as Go
-	// copies an interface value, and the method runs with the cell free.
+	// InterfaceField marks a method of an interface the struct embeds, of
+	// the package or of a package translated from source such as io.Writer:
+	// its value is copied out of the field's cell, as Go copies an interface
+	// value, and the method runs with the cell free, on a copy it can borrow
+	// mutably.
 	InterfaceField bool
 	// RWMutexAccessor marks __go_rw_mutex, which gives a clone of the
 	// embedded sync.RWMutex, the same lock, with no guard held.
@@ -546,7 +548,7 @@ func collectExternalPromotedMethods(ownerTypeName string, structDef *StructDef, 
 				MutableReceiver:    !stubBacked && signatureHasPointerReceiver(sig),
 				RawEmbeddedField:   promotedExternalFieldUsesRawStorage(field.Type),
 				GoPtrEmbeddedField: generatedGoPtrFieldForStructNameField(ownerTypeName, embeddedFieldName),
-				InterfaceField:     local && embedsInterface && !embedsPointer,
+				InterfaceField:     (local || !stubBacked) && embedsInterface && !embedsPointer,
 			})
 		}
 	}

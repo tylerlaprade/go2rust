@@ -275,6 +275,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`interface` - Interface types** | |
 | └ Interface definitions | ✅ |
 | └ Interface embedding (methods inherited from embedded interfaces are callable on the outer trait object) | ✅ |
+| └ Structs embedding io.Writer or another interface of a package translated from source forward its methods | ✅ |
 | └ Interfaces embedded through another interface (`Deep` embeds `Outer`, which embeds `Inner`) convert to each one | ✅ |
 | └ Empty interface{} | ✅ |
 | └ Named empty interfaces and aliases of interface{} | ✅ |

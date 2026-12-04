@@ -2256,6 +2256,10 @@ run_xfail_test() {
     run_test "tests/embedded_interface_promoted_methods_goroutines"
 }
 
+@test "embedded_io_writer_forwards_write" {
+    run_test "tests/embedded_io_writer_forwards_write"
+}
+
 @test "embedded_method_promotion" {
     run_test "tests/embedded_method_promotion"
 }
