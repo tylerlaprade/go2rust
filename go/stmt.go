@@ -2947,7 +2947,9 @@ func varInfoForStaticallyKnownInterfaceAssertionSource(typeAssert *ast.TypeAsser
 		Source:    SourceLocal,
 		GoType:    resultType,
 	}
-	if ident, ok := source.(*ast.Ident); ok {
+	if ident, ok := source.(*ast.Ident); ok && !isUnshadowedRangeVar(ident) {
+		// A range variable's info describes the loop's binding, which the
+		// assertion copies into a cell of the result's own.
 		if sourceInfo := lookupVarInfo(ident.Name); sourceInfo != nil {
 			clone := *sourceInfo
 			clone.Source = SourceLocal
@@ -22335,4 +22337,10 @@ func channelElemIsGoError(ch ast.Expr) bool {
 	}
 	chanType, ok := types.Unalias(typeInfo.GetType(ch)).Underlying().(*types.Chan)
 	return ok && isGoErrorType(chanType.Elem())
+}
+
+// isUnshadowedRangeVar reports whether ident is a range loop's variable.
+func isUnshadowedRangeVar(ident *ast.Ident) bool {
+	_, isRangeVar := rangeLoopVars[ident.Name]
+	return isRangeVar && !identShadowsRangeVar(ident)
 }

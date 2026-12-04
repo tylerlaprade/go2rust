@@ -1,0 +1,8 @@
+named: base-1
+via copy: base-1
+base-1
+named: base-2
+via copy: base-2
+base-2
+indexed: base-1
+indexed: base-2

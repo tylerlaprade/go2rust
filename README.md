@@ -296,6 +296,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Variadic `any` arguments | ✅ |
 | └ Interface implementations | ✅ |
 | └ Type assertions | ✅ |
+| └ Interface-to-interface assertions on a range variable, `x.(Named)` for x ranging over a `[]Describer` | ✅ |
 | └ Anonymous method-set interface assertions with multiple concrete implementors | ✅ |
 | └ Interface literals with methods as types: `chan interface{ m() }`, variables, fields, parameters, results, elements | ✅ |
 | └ `any(x)` conversions feeding type assertions | ✅ |

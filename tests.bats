@@ -3160,6 +3160,14 @@ run_xfail_test() {
     run_test "tests/interface_asserted_collection_consumers_goroutines"
 }
 
+@test "interface_assertion_from_range_variable" {
+    run_test "tests/interface_assertion_from_range_variable"
+}
+
+@test "interface_assertion_from_range_variable_goroutines" {
+    run_test "tests/interface_assertion_from_range_variable_goroutines"
+}
+
 @test "interface_assertion_skips_builtin_stub_types" {
     run_test "tests/interface_assertion_skips_builtin_stub_types"
 }
