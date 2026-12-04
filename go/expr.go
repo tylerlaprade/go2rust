@@ -7680,7 +7680,12 @@ func writeWrappedHandleNilComparison(out *strings.Builder, expr ast.Expr, op tok
 				out.WriteString("!")
 			}
 			out.WriteString("(*")
-			TranspileExpressionContext(out, expr, LValue)
+			if star, ok := unwrapParens(expr).(*ast.StarExpr); ok && pointsToUnnamedSlice(typeInfo.GetType(star.X)) {
+				// *p == nil for p a *[]T: p is the cell of the slice.
+				TranspileExpressionContext(out, star.X, LValue)
+			} else {
+				TranspileExpressionContext(out, expr, LValue)
+			}
 			WriteBorrowMethod(out, false)
 			out.WriteString(").as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }")
 			return
@@ -15656,6 +15661,17 @@ func unnamedMapLiteral(lit *ast.CompositeLit) bool {
 	return ok
 }
 
+// unnamedSliceLiteral reports whether lit is a literal of an unnamed slice
+// type, []int{1}.
+func unnamedSliceLiteral(lit *ast.CompositeLit) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || lit == nil {
+		return false
+	}
+	_, ok := types.Unalias(typeInfo.GetType(lit)).(*types.Slice)
+	return ok
+}
+
 func unnamedArrayLiteral(lit *ast.CompositeLit) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil {
@@ -17091,11 +17107,12 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 
 			// Check if we're taking address of a struct literal
 			if compositeLit, isCompositeLit := e.X.(*ast.CompositeLit); isCompositeLit {
-				if unnamedArrayLiteral(compositeLit) || unnamedMapLiteral(compositeLit) {
+				if unnamedArrayLiteral(compositeLit) || unnamedMapLiteral(compositeLit) || unnamedSliceLiteral(compositeLit) {
 					// A pointer to an array is the array's handle, as p := &arr
 					// shares arr's: the new array's handle is the pointer. A
 					// pointer to a map is the map's handle the same way, as
-					// &m is and a *map[K]V parameter takes (#321).
+					// &m is and a *map[K]V parameter takes (#321), and a
+					// pointer to a slice the cell of the slice, as &xs is.
 					TranspileExpression(out, compositeLit)
 				} else if !writeEmbeddedOwnerPointerCompositeLiteral(out, compositeLit) {
 					// For struct literals, wrap the whole thing

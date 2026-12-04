@@ -1,0 +1,4 @@
+[12 30 40] 12 3
+[ann bob cy] 3 cy
+0 false
+0:ann 1:bob 2:cy 
