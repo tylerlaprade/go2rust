@@ -1,0 +1,6 @@
+line 3 true
+plain true
+{7} true
+42 true
+text true
+wrapped: inner inner

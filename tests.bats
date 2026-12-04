@@ -5016,6 +5016,14 @@ run_xfail_test() {
     run_test "tests/panic_struct_literal_value"
 }
 
+@test "panic_values_recovered_as_themselves" {
+    run_test "tests/panic_values_recovered_as_themselves"
+}
+
+@test "panic_values_recovered_as_themselves_goroutines" {
+    run_test "tests/panic_values_recovered_as_themselves_goroutines"
+}
+
 @test "panic_with_sprintf" {
     run_test "tests/panic_with_sprintf"
 }

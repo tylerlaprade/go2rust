@@ -731,8 +731,12 @@ fn format_any_at(value: &dyn Any, nested: bool) -> String {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Rc<dyn StdError>>>>>() {
         match (*v.borrow()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
+    } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<lazyPayload>>>>() {
+        match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => __pointee.__go_pointer_text(), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<payload>>>>() {
         go_format_any_pointer(nested, Rc::as_ptr(v) as *const (), || v.try_borrow().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.borrow()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
+    } else if let Some(v) = value.downcast_ref::<label_>() {
+        format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<payload>() {
         format!("{}", v)
     } else {
@@ -764,7 +768,9 @@ fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<Rc<dyn StdError>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<lazyPayload>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<Rc<RefCell<Option<payload>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
+    if let Some(v) = value.downcast_ref::<label_>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     if let Some(v) = value.downcast_ref::<payload>() { return Some(Box::new(v.clone()) as Box<dyn Any>); }
     None
 }
@@ -798,14 +804,34 @@ fn go_runtime_error_payload(__text: String) -> Box<dyn Any + Send + Sync> {
 
 thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send>>> = RefCell::new(None);
+    // The value a panic of anything but a string was raised with, which is
+    // not Send and so can't be the panic's payload: the payload is its
+    // text, and recover() gives back the value itself.
+    static __GO_PANIC_VALUE: RefCell<Option<(String, Box<dyn Any>)>> = RefCell::new(None);
+}
+
+fn go_panic_value(__value: Box<dyn Any>, __text: String) -> ! {
+    __GO_PANIC_VALUE.with(|slot| *slot.borrow_mut() = Some((__text.clone(), __value)));
+    std::panic::panic_any(__text)
 }
 
 fn go_recover() -> Rc<RefCell<Option<Box<dyn Any>>>> {
-    // A runtime error is recovered as an error value, as Go's runtime.Error.
-    __GO_RECOVER_PAYLOAD.with(|slot| Rc::new(RefCell::new(slot.borrow_mut().take().map(|__payload| match __payload.downcast::<GoRuntimeError>() {
-        Ok(__err) => Box::new(Rc::new(RefCell::new(Some(Rc::new(*__err) as Rc<dyn std::error::Error>)))) as Box<dyn Any>,
-        Err(__payload) => __payload as Box<dyn Any>,
-    }))))
+    let __payload = __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take());
+    Rc::new(RefCell::new(__payload.map(|__payload| {
+        // A value raised with go_panic_value comes back as itself.
+        if let Some((__text, __value)) = __GO_PANIC_VALUE.with(|slot| slot.borrow_mut().take()) {
+            let __raised = __payload.downcast_ref::<String>().map(|__payload| *__payload == __text).unwrap_or(false)
+                || __payload.downcast_ref::<GoRuntimeError>().map(|__payload| __payload.0 == __text).unwrap_or(false);
+            if __raised {
+                return __value;
+            }
+        }
+        // A runtime error is recovered as an error value, as Go's runtime.Error.
+        match __payload.downcast::<GoRuntimeError>() {
+            Ok(__err) => Box::new(Rc::new(RefCell::new(Some(Rc::new(*__err) as Rc<dyn std::error::Error>)))) as Box<dyn Any>,
+            Err(__payload) => __payload as Box<dyn Any>,
+        }
+    })))
 }
 
 fn go_store_panic_payload(mut __payload: Box<dyn Any + Send>) {
@@ -1346,7 +1372,7 @@ pub fn recover_value(value: Rc<RefCell<Option<Box<dyn Any>>>>, original: Rc<RefC
         let original_defer_captured = original.clone(); let result_defer_captured = result.clone(); __defer_stack.push(Box::new(move || {
         classify_recovered(result_defer_captured.clone(), original_defer_captured.clone());
     }));
-        panic!("{}", { let __any_holder = value.clone(); let __any_guard = __any_holder.borrow(); format_any(__any_guard.as_ref().expect("nil interface in panic argument").as_ref()) });
+        { let __panic_value: Box<dyn Any> = { let __any_holder = value.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -1719,7 +1745,7 @@ pub fn formatter_runs_only_for_uncaught_panic() -> Rc<RefCell<Option<String>>> {
         { let new_val = Rc::new(RefCell::new(Some(format!("lazy {}", ok)))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *result_defer_captured.borrow_mut() = __moved_val; };
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
-        std::panic::panic_any(format!("{}", (*Rc::new(RefCell::new(Some(lazyPayload {  }))).borrow().as_ref().unwrap())));
+        { let __panic_value: Box<dyn Any> = Box::new(Rc::new(RefCell::new(Some(lazyPayload {  }))).clone()) as Box<dyn Any>; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -1779,7 +1805,7 @@ pub fn recover_nil_value(useLiteral: Rc<RefCell<Option<bool>>>) -> Rc<RefCell<Op
         std::panic::panic_any(format!("{}", None));
     }
         let mut value: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
-        panic!("{}", { let __any_holder = value.clone(); let __any_guard = __any_holder.borrow(); format_any(__any_guard.as_ref().expect("nil interface in panic argument").as_ref()) });
+        { let __panic_value: Box<dyn Any> = { let __any_holder = value.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -1891,7 +1917,7 @@ pub fn recover_named_string() -> Rc<RefCell<Option<String>>> {
         { let new_val = Rc::new(RefCell::new(Some(format!("named {} {} {}", namedOK, stringOK, { let __v = (*value.borrow().as_ref().unwrap()).clone(); __v })))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *result_defer_captured.borrow_mut() = __moved_val; };
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
-        std::panic::panic_any(format!("{}", label_(Rc::new(RefCell::new(Some("kept".to_string()))))));
+        { let __panic_value: Box<dyn Any> = Box::new(label_(Rc::new(RefCell::new(Some("kept".to_string()))))) as Box<dyn Any>; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -1985,7 +2011,7 @@ pub fn recover_shadowed_int(__go_shadowed_nil: Rc<RefCell<Option<i64>>>) -> Rc<R
         { let new_val = Rc::new(RefCell::new(Some(format!("shadow int {} {}", ok, { let __v = (*value.borrow().as_ref().unwrap()).clone(); __v })))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *result_defer_captured.borrow_mut() = __moved_val; };
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
-        std::panic::panic_any(format!("{}", (*__go_shadowed_nil.borrow().as_ref().unwrap())));
+        { let __panic_value: Box<dyn Any> = Box::new({ let __arg_holder = __go_shadowed_nil.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any>; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -2033,7 +2059,7 @@ pub fn recover_slice_element() -> Rc<RefCell<Option<String>>> {
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
         let mut values = Rc::new(RefCell::new(Some(vec![Box::new("element".to_string()) as Box<dyn Any>])));
-        panic!("{}", { let __any_holder = Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = values.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))).clone(); let __any_guard = __any_holder.borrow(); format_any(__any_guard.as_ref().expect("nil interface in panic argument").as_ref()) });
+        { let __panic_value: Box<dyn Any> = { let __idx = (0) as usize; let __seq_holder = values.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -2085,7 +2111,7 @@ pub fn recover_nil_error() -> Rc<RefCell<Option<String>>> {
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
         let mut value: Rc<RefCell<Option<Rc<dyn StdError>>>> = Rc::new(RefCell::new(None));
-        std::panic::panic_any(format!("{}", (*value.borrow().as_ref().unwrap())));
+        { let __panic_value: Box<dyn Any> = { let __err_holder = value.clone(); let __err_guard = __err_holder.borrow(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any>, Some(__err) => Box::new(Rc::new(RefCell::new(Some(__err.clone())))) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }));
     match __go_panic_result {
         Ok(__go_value) => {
@@ -2137,7 +2163,7 @@ pub fn recover_bounds_error() -> Rc<RefCell<Option<String>>> {
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
         let mut values = Rc::new(RefCell::new(Some(vec![Box::new("element".to_string()) as Box<dyn Any>])));
-        panic!("{}", { let __any_holder = Rc::new(RefCell::new(Some({ let __idx = (1) as usize; let __seq_holder = values.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))).clone(); let __any_guard = __any_holder.borrow(); format_any(__any_guard.as_ref().expect("nil interface in panic argument").as_ref()) });
+        { let __panic_value: Box<dyn Any> = { let __idx = (1) as usize; let __seq_holder = values.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }));
     match __go_panic_result {
         Ok(__go_value) => {

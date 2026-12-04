@@ -745,14 +745,34 @@ fn go_runtime_error_payload(__text: String) -> Box<dyn Any + Send + Sync> {
 
 thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send>>> = RefCell::new(None);
+    // The value a panic of anything but a string was raised with, which is
+    // not Send and so can't be the panic's payload: the payload is its
+    // text, and recover() gives back the value itself.
+    static __GO_PANIC_VALUE: RefCell<Option<(String, Box<dyn Any>)>> = RefCell::new(None);
+}
+
+fn go_panic_value(__value: Box<dyn Any>, __text: String) -> ! {
+    __GO_PANIC_VALUE.with(|slot| *slot.borrow_mut() = Some((__text.clone(), __value)));
+    std::panic::panic_any(__text)
 }
 
 fn go_recover() -> Rc<RefCell<Option<Box<dyn Any>>>> {
-    // A runtime error is recovered as an error value, as Go's runtime.Error.
-    __GO_RECOVER_PAYLOAD.with(|slot| Rc::new(RefCell::new(slot.borrow_mut().take().map(|__payload| match __payload.downcast::<GoRuntimeError>() {
-        Ok(__err) => Box::new(Rc::new(RefCell::new(Some(Rc::new(*__err) as Rc<dyn std::error::Error>)))) as Box<dyn Any>,
-        Err(__payload) => __payload as Box<dyn Any>,
-    }))))
+    let __payload = __GO_RECOVER_PAYLOAD.with(|slot| slot.borrow_mut().take());
+    Rc::new(RefCell::new(__payload.map(|__payload| {
+        // A value raised with go_panic_value comes back as itself.
+        if let Some((__text, __value)) = __GO_PANIC_VALUE.with(|slot| slot.borrow_mut().take()) {
+            let __raised = __payload.downcast_ref::<String>().map(|__payload| *__payload == __text).unwrap_or(false)
+                || __payload.downcast_ref::<GoRuntimeError>().map(|__payload| __payload.0 == __text).unwrap_or(false);
+            if __raised {
+                return __value;
+            }
+        }
+        // A runtime error is recovered as an error value, as Go's runtime.Error.
+        match __payload.downcast::<GoRuntimeError>() {
+            Ok(__err) => Box::new(Rc::new(RefCell::new(Some(Rc::new(*__err) as Rc<dyn std::error::Error>)))) as Box<dyn Any>,
+            Err(__payload) => __payload as Box<dyn Any>,
+        }
+    })))
 }
 
 fn go_store_panic_payload(mut __payload: Box<dyn Any + Send>) {

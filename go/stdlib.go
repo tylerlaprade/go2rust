@@ -9770,6 +9770,9 @@ func transpilePanic(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 && writeConcurrentPanicPayloadArg(out, call.Args[0]) {
 		return
 	}
+	if len(call.Args) > 0 && writeSingleThreadPanicValueArg(out, call.Args[0]) {
+		return
+	}
 	if len(call.Args) > 0 && writePanicAnyArg(out, call.Args[0]) {
 		return
 	}
@@ -9832,6 +9835,47 @@ func writeConcurrentPanicPayloadArg(out *strings.Builder, arg ast.Expr) bool {
 		writeInterfaceBoxedValue(out, arg)
 	}
 	out.WriteString(")")
+	return true
+}
+
+// writeSingleThreadPanicValueArg raises panic(v), for v anything but a
+// string, in a program without goroutines whose package calls recover():
+// the payload is v's text, which an unrecovered panic prints, and
+// go_panic_value keeps v itself for recover(), so r.(error) or r.(*T) of a
+// recovered panic(err) or panic(&T{...}) finds the value. Raised as text
+// alone, recover() gave back a string.
+func writeSingleThreadPanicValueArg(out *strings.Builder, arg ast.Expr) bool {
+	if NeedsConcurrentWrapper() || !packageCallsRecover() {
+		return false
+	}
+	if ident, ok := unwrapParens(arg).(*ast.Ident); ok && ident.Name == "nil" {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(arg)
+	if typ == nil {
+		return false
+	}
+	if basic, ok := types.Unalias(typ).(*types.Basic); ok && basic.Info()&types.IsString != 0 {
+		// A string payload is the string already.
+		return false
+	}
+	var boxed strings.Builder
+	if isEmptyInterfaceValueExpr(arg) {
+		if !writeExistingAnyBoxClone(&boxed, arg) {
+			return false
+		}
+	} else {
+		writeInterfaceBoxedValue(&boxed, arg)
+	}
+	NeedPanicRecover()
+	NeedFormatAny()
+	out.WriteString("{ let __panic_value: Box<dyn Any> = ")
+	out.WriteString(boxed.String())
+	out.WriteString("; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) }")
 	return true
 }
 
