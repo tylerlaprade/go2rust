@@ -1,0 +1,8 @@
+map[-0.5:1 0:2 0.5:1 1:2] 4
+[-0.5 0 0.5 1]
+5 two inf
+false
+[-Inf 2 +Inf]
+map[0:true 0.25:false]
+map[1.5:3]
+0

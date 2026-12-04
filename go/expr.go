@@ -15028,6 +15028,11 @@ func writeMapLookupKeyWithType(out *strings.Builder, index ast.Expr, keyType typ
 }
 
 func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index ast.Expr, keyType types.Type) {
+	if isFloatMapKeyType(keyType) {
+		out.WriteString("&")
+		writeFloatMapKey(out, index, keyType, "lookup")
+		return
+	}
 	if keyType != nil && stdlibInterfaceArgumentConversionExists(index, keyType) {
 		out.WriteString("&")
 		writeStdlibInterfaceComparableConversion(out, index, keyType)
@@ -15493,6 +15498,10 @@ func writeMapLiteralKeyWithOwnerPackage(out *strings.Builder, key ast.Expr, keyT
 		// map[any]string{1: "one", "two": "2"}: each key is the value the
 		// interface holds (#440).
 		writeAnyMapKey(out, key)
+		return
+	}
+	if isFloatMapKeyType(keyType) {
+		writeFloatMapKey(out, key, keyType, "new")
 		return
 	}
 	if typeInfoIsPointerExpr(key) {

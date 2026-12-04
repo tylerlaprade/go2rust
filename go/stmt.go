@@ -6649,6 +6649,10 @@ func writeMapKeyExpressionWithType(out *strings.Builder, expr ast.Expr, keyType 
 		writeAnyMapKey(out, expr)
 		return
 	}
+	if isFloatMapKeyType(keyType) {
+		writeFloatMapKey(out, expr, keyType, "new")
+		return
+	}
 	if writeRangeCharMapKey(out, expr, keyType, "", "") {
 		return
 	}
@@ -19057,6 +19061,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					} else if isStdlibNamedInterfaceValueType(mapKeyType) {
 						keyRangeVarType = goTypesTypeToRustWrapped(mapKeyType)
 						mapKeyNeedsWrappedBinding = true
+					} else if isFloatMapKeyType(mapKeyType) {
+						// The float a GoFloatKey holds (#635).
+						keyRangeVarType = goTypesTypeToRust(mapKeyType)
+						mapKeyCopyCall = ".0"
 					} else if copyCall := goValueCopyCallForType(mapKeyType); copyCall != ".clone()" {
 						mapKeyCopyCall = copyCall
 					}

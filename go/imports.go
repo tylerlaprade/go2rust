@@ -169,7 +169,9 @@ type HelperTracker struct {
 	formatHiddenFlagShared bool
 	needsAnyEq             bool
 	// needsGoAnyKey asks for GoAnyKey, the key of a map[any]V (#440).
-	needsGoAnyKey              bool
+	needsGoAnyKey bool
+	// needsGoFloatKey asks for GoFloatKey, the key of a map[float64]V (#635).
+	needsGoFloatKey            bool
 	needsAnyClone              bool
 	needsAnyHandleCopy         bool
 	needsPanicRecover          bool
@@ -509,6 +511,10 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateGoAnyKey(&result, eqTypes, unhashableTypes, ht.anyChanTypes, ht.needsGoComplexDisplay)
 	}
 
+	if ht.needsGoFloatKey {
+		generateGoFloatKey(&result)
+	}
+
 	if ht.needsGoNilAny {
 		generateGoNilAny(&result)
 	}
@@ -750,6 +756,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsAnyEq ||
 		ht.needsAnyEqProbe ||
 		ht.needsGoAnyKey ||
+		ht.needsGoFloatKey ||
 		ht.needsAnyClone ||
 		ht.needsAnyHandleCopy ||
 		ht.needsPanicRecover ||
@@ -923,6 +930,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoAnyKey {
 		add("GoAnyKey")
+	}
+	if ht.needsGoFloatKey {
+		add("GoFloatKey")
 	}
 	if ht.needsAnyEq {
 		add("go_any_eq")

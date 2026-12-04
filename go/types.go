@@ -1458,6 +1458,11 @@ func goMapKeyTypeToRustBase(expr ast.Expr) string {
 		NeedGoAnyKey()
 		return "GoAnyKey"
 	}
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if typ := typeInfo.GetType(expr); isFloatMapKeyType(typ) {
+			return floatMapKeyRustType(typ)
+		}
+	}
 	return goTypeToRustBase(expr)
 }
 
@@ -2104,6 +2109,9 @@ func goTypesMapKeyToRust(t types.Type) string {
 		// map[any]V keys by the value the interface holds (#440).
 		NeedGoAnyKey()
 		return "GoAnyKey"
+	}
+	if isFloatMapKeyType(t) {
+		return floatMapKeyRustType(t)
 	}
 	if _, ok := t.(*types.Alias); ok {
 		return goTypesTypeToRust(types.Unalias(t))

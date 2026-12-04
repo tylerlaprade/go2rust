@@ -55,6 +55,93 @@ where
     }
 }
 
+/// The key of a map keyed by a float: its value, with -0 made +0, and for
+/// a NaN a number of its own, since no NaN equals another.
+#[derive(Clone, Copy)]
+struct GoFloatKey<T>(pub T, pub u64);
+
+trait GoFloatKeyValue: Copy {
+    fn go_is_nan(self) -> bool;
+    fn go_key_value(self) -> Self;
+    fn go_key_cmp(self, other: Self) -> std::cmp::Ordering;
+    fn go_key_string(self) -> String;
+}
+
+impl GoFloatKeyValue for f64 {
+    fn go_is_nan(self) -> bool { self.is_nan() }
+    fn go_key_value(self) -> Self { if self == 0.0 { 0.0 } else { self } }
+    fn go_key_cmp(self, other: Self) -> std::cmp::Ordering { self.total_cmp(&other) }
+    fn go_key_string(self) -> String { go_float_string(self, false) }
+}
+
+impl GoFloatKeyValue for f32 {
+    fn go_is_nan(self) -> bool { self.is_nan() }
+    fn go_key_value(self) -> Self { if self == 0.0 { 0.0 } else { self } }
+    fn go_key_cmp(self, other: Self) -> std::cmp::Ordering { self.total_cmp(&other) }
+    fn go_key_string(self) -> String { go_float_string(self as f64, true) }
+}
+
+fn go_float_key_nan_number() -> u64 {
+    static __GO_FLOAT_KEY_NAN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    __GO_FLOAT_KEY_NAN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+#[allow(dead_code)]
+impl<T: GoFloatKeyValue> GoFloatKey<T> {
+    /// The key a value goes into the map under.
+    fn new(__value: T) -> Self {
+        if __value.go_is_nan() {
+            return GoFloatKey(__value, go_float_key_nan_number());
+        }
+        GoFloatKey(__value.go_key_value(), 0)
+    }
+
+    /// The key a lookup or a delete looks for: a NaN finds nothing.
+    fn lookup(__value: T) -> Self {
+        if __value.go_is_nan() {
+            return GoFloatKey(__value, u64::MAX);
+        }
+        GoFloatKey(__value.go_key_value(), 0)
+    }
+}
+
+impl<T: GoFloatKeyValue> PartialEq for GoFloatKey<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == std::cmp::Ordering::Equal
+    }
+}
+
+impl<T: GoFloatKeyValue> Eq for GoFloatKey<T> {}
+
+impl<T: GoFloatKeyValue> PartialOrd for GoFloatKey<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<T: GoFloatKeyValue> Ord for GoFloatKey<T> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (self.0.go_is_nan(), other.0.go_is_nan()) {
+            (true, true) => self.1.cmp(&other.1),
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            (false, false) => self.0.go_key_cmp(other.0),
+        }
+    }
+}
+
+impl<T: GoFloatKeyValue> std::fmt::Display for GoFloatKey<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0.go_key_string())
+    }
+}
+
+impl<T: GoFloatKeyValue + std::fmt::Debug> std::fmt::Debug for GoFloatKey<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self.0)
+    }
+}
+
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
     // later call keeps the hook that go_silence_panic_hook wrapped around it.
@@ -222,20 +309,21 @@ fn main() {
     ::sort::__go_init_all();
 
     let mut prices = Arc::new(GoCell::new(Some(vec![9.99, 4.5, 9.99, 12.0, 4.5, 9.99])));
-    let mut counts = Arc::new(GoCell::new(Some(BTreeMap::<f64, Arc<GoCell<Option<i64>>>>::from([]))));
+    let mut counts = Arc::new(GoCell::new(Some(BTreeMap::<GoFloatKey<f64>, Arc<GoCell<Option<i64>>>>::from([]))));
     { let __range_holder = prices.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for p in __range_values.iter().copied() {
-        { let __map_holder = counts.clone(); let __key = p; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(GoCell::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+        { let __map_holder = counts.clone(); let __key = GoFloatKey::<f64>::new(p); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(GoCell::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
     } }
     let mut keys = Arc::new(GoCell::new(Some({ let mut v: Vec<f64> = (0..(({ let __len = (*counts.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize).map(|_| 0.0f64).collect(); v.truncate((0) as usize); v })));
-    for (k, _) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+    for (__range_key, _) in { let __range_holder = counts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let k = __range_key.0;
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = keys.clone(); let __append_value = k; let mut __appended: Vec<f64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *keys.lock().unwrap() = __slice_header; };
     }
     sort::float64s(keys.clone());
     { let __range_holder = keys.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for k in __range_values.iter().copied() {
-        print!("{} x{}\n", format!("{:.2}", k), format!("{}", { let __map = { let __map_holder = counts.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&k)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+        print!("{} x{}\n", format!("{:.2}", k), format!("{}", { let __map = { let __map_holder = counts.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoFloatKey::<f64>::lookup(k))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     } }
-    let mut weights = Arc::new(GoCell::new(Some(BTreeMap::<f32, Arc<GoCell<Option<String>>>>::from([(0.5, Arc::new(GoCell::new(Some("half".to_string())))), (0.25, Arc::new(GoCell::new(Some("quarter".to_string()))))]))));
-    { let __map_key = -(0.0); let __map_value = Arc::new(GoCell::new(Some("zero".to_string()))); (*weights.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    { let __map_handle = weights.clone(); let __delete_key = &0.25; let mut __map_guard = __map_handle.lock().unwrap(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };
-    println!("{} {} {}", format!("{}", format_map(&weights)), format!("{}", { let __map = { let __map_holder = counts.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&100.0)).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*counts.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    let mut weights = Arc::new(GoCell::new(Some(BTreeMap::<GoFloatKey<f32>, Arc<GoCell<Option<String>>>>::from([(GoFloatKey::<f32>::new(0.5), Arc::new(GoCell::new(Some("half".to_string())))), (GoFloatKey::<f32>::new(0.25), Arc::new(GoCell::new(Some("quarter".to_string()))))]))));
+    { let __map_key = GoFloatKey::<f32>::new(-(0.0)); let __map_value = Arc::new(GoCell::new(Some("zero".to_string()))); (*weights.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_handle = weights.clone(); let __delete_key = &GoFloatKey::<f32>::lookup(0.25); let mut __map_guard = __map_handle.lock().unwrap(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };
+    println!("{} {} {}", format!("{}", format_map(&weights)), format!("{}", { let __map = { let __map_holder = counts.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoFloatKey::<f64>::lookup(100.0))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*counts.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }

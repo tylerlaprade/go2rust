@@ -2656,6 +2656,18 @@ run_xfail_test() {
     run_test "tests/float_default_format_goroutines"
 }
 
+@test "float_map_keys" {
+    run_test "tests/float_map_keys"
+}
+
+@test "float_map_keys_in_practice" {
+    run_test "tests/float_map_keys_in_practice"
+}
+
+@test "float_map_keys_in_practice_goroutines" {
+    run_test "tests/float_map_keys_in_practice_goroutines"
+}
+
 @test "float_struct_map_keys" {
     run_test "tests/float_struct_map_keys"
 }
@@ -7738,10 +7750,6 @@ run_xfail_test() {
 
 @test "XFAIL: float_default_rounding_tie" {
     run_xfail_test "tests/XFAIL/float_default_rounding_tie"
-}
-
-@test "XFAIL: float_map_keys" {
-    run_xfail_test "tests/XFAIL/float_map_keys"
 }
 
 @test "XFAIL: fmt_scan_defined_type" {

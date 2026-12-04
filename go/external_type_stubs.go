@@ -1358,6 +1358,7 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsFormatAnyNested = dst.needsFormatAnyNested || src.needsFormatAnyNested
 	dst.needsAnyEq = dst.needsAnyEq || src.needsAnyEq
 	dst.needsGoAnyKey = dst.needsGoAnyKey || src.needsGoAnyKey
+	dst.needsGoFloatKey = dst.needsGoFloatKey || src.needsGoFloatKey
 	for rustType := range src.anyChanTypes {
 		if dst.anyChanTypes == nil {
 			dst.anyChanTypes = make(map[string]bool)
