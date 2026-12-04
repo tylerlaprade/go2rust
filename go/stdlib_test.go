@@ -187,8 +187,12 @@ func order(names []string) {
 		strings.Contains(rust, "Box::new(names") {
 		t.Fatalf("source-mapped sort.Slice should still lower at the typed call site without reflectlite:\n%s", rust)
 	}
-	if !strings.Contains(rust, "__sort_values.swap(__sort_j, __sort_j - 1)") {
-		t.Fatalf("source-mapped sort.Slice lowering should emit the typed in-place sort:\n%s", rust)
+	// Go's own pdqsort, translated from source, sorts through a swap of the
+	// typed slice the call site writes (#649).
+	for _, want := range []string{"::sort::pdqsort_func(__sort_data, ", "__sort_values.swap(__sort_i, __sort_j)"} {
+		if !strings.Contains(rust, want) {
+			t.Fatalf("source-mapped sort.Slice lowering should call Go's pdqsort with a typed swap, %q:\n%s", want, rust)
+		}
 	}
 }
 

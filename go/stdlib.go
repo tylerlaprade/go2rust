@@ -34,7 +34,9 @@ func GetStdlibHandler(call *ast.CallExpr) StdlibHandler {
 
 func sourceMappedStdlibCallUsesHandler(key string) bool {
 	switch key {
-	case "sort.Slice", "sort.SliceStable":
+	// Go's read the slice through reflectlite, which is not translated:
+	// their lowerings call Go's sorts with a swap of the program's slice.
+	case "sort.Slice", "sort.SliceStable", "sort.SliceIsSorted":
 		return true
 	default:
 		return false
@@ -148,7 +150,8 @@ func init() {
 		"sort.Search":              transpileSortSearch,
 		"sort.Find":                transpileSortFind,
 		"sort.Slice":               transpileSortSlice,
-		"sort.SliceStable":         transpileSortSlice,
+		"sort.SliceStable":         transpileSortSliceStable,
+		"sort.SliceIsSorted":       transpileSortSliceIsSorted,
 		"slices.Sort":              transpileSlicesSort,
 		"slices.SortFunc":          transpileSlicesSortFunc,
 		"slices.Contains":          transpileSlicesContains,
@@ -5440,8 +5443,113 @@ func transpileSortInterfaceSort(out *strings.Builder, call *ast.CallExpr) {
 	out.WriteString("); __sort_j -= 1; } } }")
 }
 
+func transpileSortSliceStable(out *strings.Builder, call *ast.CallExpr) {
+	if writeSourceSortSlice(out, call, true) {
+		return
+	}
+	transpileSortSlice(out, call)
+}
+
+// writeSourceSortSlice writes sort.Slice and sort.SliceStable as Go's own,
+// translated from source: pdqsort_func and stable_func over a lessSwap of
+// the program's less and a swap of the slice's elements, which
+// reflectlite.Swapper gives Go's sort.Slice. sort.Slice is not stable, so
+// equal elements come out in the order Go's pdqsort leaves them, and a
+// large slice sorts in n log n.
+func writeSourceSortSlice(out *strings.Builder, call *ast.CallExpr, stable bool) bool {
+	if len(call.Args) < 2 {
+		return false
+	}
+	ctx := GetTranspileContext()
+	if ctx == nil || ctx.PackageMapping == nil || ctx.PackageMapping["sort"] == "" {
+		return false
+	}
+	if typeInfo := GetTypeInfo(); typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Path() == "sort" {
+		return false
+	}
+	crate := "::" + ctx.PackageMapping["sort"] + "::"
+	intCell := goTypesWrappedRustType(rustIntType())
+	out.WriteString("{ let __sort_target = ")
+	// A value of a defined slice type, "type People []Person", is its
+	// newtype, which holds the slice's handle (#583).
+	if !writeNamedSliceInnerHandleClone(out, call.Args[0]) {
+		TranspileExpressionContext(out, call.Args[0], LValue)
+		out.WriteString(".clone()")
+	}
+	out.WriteString("; let __sort_less = ")
+	if !writeFunctionValueHandle(out, call.Args[1]) {
+		TranspileExpression(out, call.Args[1])
+	}
+	out.WriteString("; let __sort_len = { let __sort_guard = __sort_target")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }; ")
+	out.WriteString("let __sort_swap_target = __sort_target.clone(); let __sort_swap = ")
+	WriteWrapperOptionPrefix(out)
+	out.WriteString("Some(" + funcValueConstructor() + "move |__sort_i: " + intCell + ", __sort_j: " + intCell + "| { ")
+	out.WriteString("let __sort_i = (*__sort_i")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap()) as usize; let __sort_j = (*__sort_j")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap()) as usize; let mut __sort_guard = __sort_swap_target")
+	WriteBorrowMethod(out, true)
+	out.WriteString("; if let Some(__sort_values) = __sort_guard.as_mut() { __sort_values.swap(__sort_i, __sort_j); } }) as " + funcValueRustType(intCell+", "+intCell, "()") + ")")
+	WriteWrapperOptionSuffix(out)
+	out.WriteString("; let __sort_data = ")
+	WriteWrapperOptionPrefix(out)
+	out.WriteString("Some(" + crate + "lessSwap { less: __sort_less, swap: __sort_swap })")
+	WriteWrapperOptionSuffix(out)
+	out.WriteString("; ")
+	if stable {
+		out.WriteString(crate + "stable_func(__sort_data, ")
+		writeSortIndexArg(out, "__sort_len as "+rustIntType())
+		out.WriteString("); }")
+		return true
+	}
+	out.WriteString(crate + "pdqsort_func(__sort_data, ")
+	writeSortIndexArg(out, "0")
+	out.WriteString(", ")
+	writeSortIndexArg(out, "__sort_len as "+rustIntType())
+	out.WriteString(", ")
+	writeSortIndexArg(out, "(usize::BITS - __sort_len.leading_zeros()) as "+rustIntType())
+	out.WriteString("); }")
+	return true
+}
+
+// transpileSortSliceIsSorted writes sort.SliceIsSorted as Go's loop, which
+// asks less of each element and the one before it, from the end. Go's
+// reads the slice's length through reflectlite; the result is in a cell, as
+// the function's translated from source is.
+func transpileSortSliceIsSorted(out *strings.Builder, call *ast.CallExpr) {
+	if len(call.Args) < 2 {
+		return
+	}
+	WriteWrapperPrefix(out)
+	out.WriteString("{ let __sort_target = ")
+	if !writeNamedSliceInnerHandleClone(out, call.Args[0]) {
+		TranspileExpressionContext(out, call.Args[0], LValue)
+		out.WriteString(".clone()")
+	}
+	out.WriteString("; let __sort_less = ")
+	if !writeFunctionValueHandle(out, call.Args[1]) {
+		TranspileExpression(out, call.Args[1])
+	}
+	out.WriteString("; let __sort_len = { let __sort_guard = __sort_target")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; __sort_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) } as " + rustIntType() + "; let __less = __sort_less")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().expect(\"sort.SliceIsSorted less function is nil\").clone(); let mut __sorted = true; let mut __sort_i = __sort_len - 1; while __sort_i > 0 { if __less(")
+	writeSortIndexArg(out, "__sort_i")
+	out.WriteString(", ")
+	writeSortIndexArg(out, "__sort_i - 1")
+	out.WriteString(") { __sorted = false; break; } __sort_i -= 1; } __sorted }")
+	WriteWrapperSuffix(out)
+}
+
 func transpileSortSlice(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) < 2 {
+		return
+	}
+	if writeSourceSortSlice(out, call, false) {
 		return
 	}
 	out.WriteString("{ let __sort_target = ")

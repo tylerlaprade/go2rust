@@ -6696,6 +6696,10 @@ run_xfail_test() {
     run_test "tests/sort_slice"
 }
 
+@test "sort_slice_ties_and_large_inputs" {
+    run_test "tests/sort_slice_ties_and_large_inputs"
+}
+
 @test "source_context_background" {
     run_test "tests/source_context_background"
 }

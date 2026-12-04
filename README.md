@@ -664,6 +664,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ `os.Create` / `os.Remove` plus file `WriteString` / `Close` | ✅ |
 | **`sort` package** | |
 | └ `sort.Strings` | ✅ |
+| └ `sort.Slice` / `sort.SliceStable` / `sort.SliceIsSorted`, with Go's order of equal elements | ✅ |
 | **`slices` package** | |
 | └ `slices.Sort` / `slices.SortFunc` / `slices.Contains` | ✅ |
 | └ `slices.Clone` / `slices.Clip` | ✅ |
