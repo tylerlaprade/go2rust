@@ -676,6 +676,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ `sync` imported under another name (`import s "sync"`), and a local `*sync.Mutex` declared nil and assigned later (#398) | ✅ |
 | └ `sync.Once` | ✅ |
 | └ `sync.Once.Do` callbacks that initialize receiver fields | ✅ |
+| └ `sync.OnceFunc` / `sync.OnceValue` / `sync.OnceValues` | ✅ |
 | **`sync/atomic` package** | |
 | └ `atomic.AddInt64` / `atomic.LoadInt64` | ✅ |
 | └ `atomic.LoadUint32` / `atomic.StoreUint32` | ✅ |

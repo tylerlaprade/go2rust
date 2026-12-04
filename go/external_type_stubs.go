@@ -5107,6 +5107,9 @@ func writeExternalPackageStubFunction(out *strings.Builder, pkgName string, func
 		fmt.Fprintf(out, "        %s\n    }\n", rustIndexByteStringExpr("s.as_ref()", "c"))
 		return
 	}
+	if fn.ImportPath == "sync" && writeSyncOnceFuncStub(out, funcName) {
+		return
+	}
 	if funcName == "command" && len(fn.ReturnTypes) == 1 {
 		writeExecCommandStub(out, fn, false)
 		return
