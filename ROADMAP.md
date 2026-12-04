@@ -13,6 +13,7 @@ Variables, basic types, maps, nil, interface{}, type assertions, control flow
 - ✅ Raw string literals - backtick strings emit valid escaped Rust strings (regex_basic promoted, 2026-05-06)
 - ✅ Parallel declarations of collection literals - `a, b := []int{1}, [2]int{}` and `m, n := map[string]int{}, 0` give each variable the literal's collection, as a declaration of one does, and `[2]P{}` is an array of zero structs (parallel_define_collection_literals added, 2026-12-03)
 - ✅ Parallel declarations read before later calls - `a, b, c := cap(x), f(), cap(x)` reads `x` before `f` assigns it and after, as Go orders calls and builtins left to right: a value that borrows a variable lets go of it before a later value calls a function (parallel_declaration_reads_before_later_calls added)
+- ✅ Parallel assignments into interfaces and through defined-slice receivers - `a, n = xs[1], 2` with `a` an `interface{}` boxes the value, `a, b = b, a` swaps two interfaces' values, and `*h, v = (*h)[:n-1], (*h)[n-1]` in a `Pop` of a `container/heap` type writes the receiver's slice (parallel_assignment_into_interfaces_and_receivers added)
 - ✅ Package-qualified local zero values - uninitialized local declarations such as `var idx model.Index` use go/types zero values inside the wrapper instead of leaving Rust bindings uninitialized (package_selector_zero_values added, 2026-05-10)
 
 ### ✅ Phase 3: Pointers and Mutation

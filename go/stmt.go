@@ -11585,8 +11585,19 @@ func writeParallelAssignmentTarget(out *strings.Builder, lhs ast.Expr, tmpName s
 		return
 	}
 
-	tmpWrapped := tempHoldsWrappedValue(rhs)
+	tmpWrapped := (tempHoldsWrappedValue(rhs) || parallelTempCopiesEmptyInterface(lhs, rhs)) && !parallelTempBoxesIntoEmptyInterface(lhs, rhs)
 	if writeParallelCurrentReceiverAssignmentTarget(out, lhs, tmpName, tmpWrapped) {
+		return
+	}
+	if parallelTargetIsReceiverNamedSliceDeref(lhs, rhs) {
+		// *h, v = (*h)[:n-1], (*h)[n-1] in a method of *Heap.
+		out.WriteString(" *")
+		writeTempAssignmentTargetRef(out, lhs)
+		out.WriteString(" = ")
+		out.WriteString(tmpName)
+		out.WriteString(".0")
+		WriteBorrowMethod(out, true)
+		out.WriteString(".take();")
 		return
 	}
 	if indexExpr, ok := lhs.(*ast.IndexExpr); ok {
@@ -12364,7 +12375,75 @@ func writeParallelAssignmentTempValueForTarget(out *strings.Builder, lhs ast.Exp
 		out.WriteString(nilAssignmentOptionValue(lhs))
 		return
 	}
+	if parallelTempBoxesIntoEmptyInterface(lhs, rhs) {
+		// v, n = s[i], 1 for v an interface{}: the box v holds.
+		writeInterfaceBoxedValue(out, rhs)
+		return
+	}
+	if parallelTempCopiesEmptyInterface(lhs, rhs) && writeEmptyInterfaceHandleClone(out, rhs) {
+		// a, b = b, a for interface{} variables: a cell of its own holding
+		// Go's copy of the value, which the target takes.
+		return
+	}
 	writeParallelAssignmentTempValue(out, rhs)
+}
+
+// parallelTempCopiesEmptyInterface reports whether lhs = rhs in a parallel
+// assignment copies an interface{} value into an interface{} target, whose
+// temporary is then a copy of the value's handle.
+func parallelTempCopiesEmptyInterface(lhs ast.Expr, rhs ast.Expr) bool {
+	if ident, ok := unwrapParens(lhs).(*ast.Ident); ok && ident.Name == "_" {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	lhsType := typeInfo.GetType(lhs)
+	return lhsType != nil && isEmptyInterfaceType(lhsType) && isEmptyInterfaceValueExpr(rhs)
+}
+
+// parallelTempBoxesIntoEmptyInterface reports whether lhs = rhs in a
+// parallel assignment puts a value of a concrete type into an interface{}
+// target, whose temporary is then the box the target holds.
+func parallelTempBoxesIntoEmptyInterface(lhs ast.Expr, rhs ast.Expr) bool {
+	if ident, ok := unwrapParens(lhs).(*ast.Ident); ok && ident.Name == "_" {
+		return false
+	}
+	if isNilIdentExpr(rhs) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	lhsType, rhsType := typeInfo.GetType(lhs), typeInfo.GetType(rhs)
+	return lhsType != nil && rhsType != nil && isEmptyInterfaceType(lhsType) && !types.IsInterface(rhsType)
+}
+
+// parallelTargetIsReceiverNamedSliceDeref reports whether lhs is *h for h
+// the receiver of a method on a pointer to a defined slice type, which is
+// the cell inside the receiver's newtype, given a value of that type: the
+// temporary is the newtype, whose cell the target takes the slice out of.
+func parallelTargetIsReceiverNamedSliceDeref(lhs ast.Expr, rhs ast.Expr) bool {
+	star, ok := unwrapParens(lhs).(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	ident, ok := unwrapParens(star.X).(*ast.Ident)
+	if !ok || !isCurrentReceiverIdent(ident) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	lhsType, rhsType := typeInfo.GetType(lhs), typeInfo.GetType(rhs)
+	if lhsType == nil || rhsType == nil || !types.Identical(lhsType, rhsType) {
+		return false
+	}
+	_, _, ok = namedSliceTypeFromType(lhsType)
+	return ok && parallelTempIsNamedSequenceValue(rhs)
 }
 
 // parallelDefinedCollectionTargetTakesNil reports whether lhs = nil in a

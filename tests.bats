@@ -5096,6 +5096,10 @@ run_xfail_test() {
     run_test "tests/parallel_assign_value_field_swap"
 }
 
+@test "parallel_assignment_into_interfaces_and_receivers" {
+    run_test "tests/parallel_assignment_into_interfaces_and_receivers"
+}
+
 @test "parallel_assignment_lhs_evaluation_order" {
     run_test "tests/parallel_assignment_lhs_evaluation_order"
 }
