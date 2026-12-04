@@ -1301,12 +1301,12 @@ fn __go_init_globals() {
 
 
 pub fn update() {
-    { let __rhs = (" !".to_string()); let __target = (*sink.lock().unwrap().as_ref().unwrap()).clone(); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
-    { let __rhs = 2; let __target = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    { let __target = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-    { let __rhs = 3; let __target = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
-    { let __rhs = 4.0; let __target = (*ratio.lock().unwrap().as_ref().unwrap()).clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() / __rhs); };
-    { let __target = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() - 1); }
+    { let __rhs = (" !".to_string()); let __target = { let __global_ptr = (*sink.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = 2; let __target = { let __global_ptr = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __target = { let __global_ptr = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    { let __rhs = 3; let __target = { let __global_ptr = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
+    { let __rhs = 4.0; let __target = { let __global_ptr = (*ratio.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() / __rhs); };
+    { let __target = { let __global_ptr = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() - 1); }
 }
 
 /// The same program with a goroutine, so every value is behind a lock.

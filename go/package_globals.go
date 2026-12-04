@@ -540,11 +540,12 @@ func sourceMappedPackageGlobalPointerSelector(expr ast.Expr) (string, string, bo
 	return crateName, rustPackageGlobalName(obj.Name()), true
 }
 
+// writePackageGlobalPointerHandleClone writes the pointer a package-level
+// pointer variable's cell holds. The cell is read in a statement of its
+// own, so its lock ends there: a call later in the same expression, as in
+// []*T{G, f()} where f reads G too, can lock it again (docs/core_model.md).
 func writePackageGlobalPointerHandleClone(out *strings.Builder, ident *ast.Ident) {
-	out.WriteString("(*")
-	out.WriteString(rustPackageGlobalName(ident.Name))
-	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()).clone()")
+	writeGlobalPointerCellRead(out, rustPackageGlobalName(ident.Name))
 }
 
 func writeSourceMappedPackageGlobalPointerHandleClone(out *strings.Builder, expr ast.Expr) bool {
@@ -552,13 +553,15 @@ func writeSourceMappedPackageGlobalPointerHandleClone(out *strings.Builder, expr
 	if !ok {
 		return false
 	}
-	out.WriteString("(*")
-	out.WriteString(crateName)
-	out.WriteString("::")
-	out.WriteString(globalName)
-	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()).clone()")
+	writeGlobalPointerCellRead(out, crateName+"::"+globalName)
 	return true
+}
+
+func writeGlobalPointerCellRead(out *strings.Builder, global string) {
+	out.WriteString("{ let __global_ptr = (*")
+	out.WriteString(global)
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap()).clone(); __global_ptr }")
 }
 
 func writeSourceMappedPackageGlobalPointerScopedClone(out *strings.Builder, expr ast.Expr) bool {

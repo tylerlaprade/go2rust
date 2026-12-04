@@ -1368,7 +1368,7 @@ pub fn set_counter(c: Arc<GoCell<Option<counter>>>) {
 }
 
 pub fn get_counter() -> Arc<GoCell<Option<counter>>> {
-    (*current_1.lock().unwrap().as_ref().unwrap()).clone()
+    { let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }
 }
 
 pub fn current_value() -> i64 {

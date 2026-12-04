@@ -772,7 +772,7 @@ impl Set__string {
 
 impl std::fmt::Display for Set__string {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = go_format_plus(__go_plus, || format!("{}", format_map(&self.m)));
         if __go_plus {
             return write!(f, "{{m:{}}}", __go_fmt_0);
@@ -813,7 +813,7 @@ impl Default for Pair__string__int {
 
 impl std::fmt::Display for Pair__string__int {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.first.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.first.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.second.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.second.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
@@ -1848,7 +1848,7 @@ fn main() {
         Arc::new(GoCell::new(Some(vec![1i64, 2i64])))
     );
     let mut ps = { let __slice_header = GoSliceHeader::go_slice_header(&ps); Arc::new(GoCell::new(__slice_header)) };
-    print!("{} {}\n", format!("{}", format_slice(&ps)), format!("{:#}", { let __seq = { let __seq_holder = ps.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
+    print!("{} {}\n", format!("{}", go_format_plus(false, || format_slice(&ps))), format!("{:#}", go_format_plus(true, || format!("{:#}", { let __seq = { let __seq_holder = ps.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }))));
     println!("{}", format!("{}", (*max_by__string__int(
         Arc::new(GoCell::new(Some(vec!["go".to_string(), "rust".to_string(), "c".to_string()]))),
         Arc::new(GoCell::new(Some(Arc::new(move |s: Arc<GoCell<Option<String>>>| -> i64 {
@@ -1958,7 +1958,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         break;
     }
     }
-    let mut t = time::date(Arc::new(GoCell::new(Some(2024))), Arc::new(GoCell::new(Some(time::r#mod::Month(Arc::new(GoCell::new(Some(time::FEBRUARY as i64))))))), Arc::new(GoCell::new(Some(29))), Arc::new(GoCell::new(Some(13))), Arc::new(GoCell::new(Some(4))), Arc::new(GoCell::new(Some(5))), Arc::new(GoCell::new(Some(0))), (*time::UTC.lock().unwrap().as_ref().unwrap()).clone());
+    let mut t = time::date(Arc::new(GoCell::new(Some(2024))), Arc::new(GoCell::new(Some(time::r#mod::Month(Arc::new(GoCell::new(Some(time::FEBRUARY as i64))))))), Arc::new(GoCell::new(Some(29))), Arc::new(GoCell::new(Some(13))), Arc::new(GoCell::new(Some(4))), Arc::new(GoCell::new(Some(5))), Arc::new(GoCell::new(Some(0))), { let __global_ptr = (*time::UTC.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr });
     println!("{} {} {} {}", format!("{}", (*{ let __recv = t.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.format(Arc::new(GoCell::new(Some("2006-01-02 15:04:05 Mon".to_string())))); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{
         let __recv = { let __recv = t.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.add(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((36 as i64 * time::HOUR) as i64)))))))); __result };
         let __result = (*__recv.lock().unwrap().as_ref().unwrap()).format(
@@ -1967,7 +1967,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         __result
     }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = t.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.weekday(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = t.clone(); let __recv_ptr: *const time::r#mod::Time = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const time::r#mod::Time }; let __result = unsafe { &*__recv_ptr }.year_day(); __result }));
     let mut anon = Arc::new(GoCell::new(Some(vec![AnonymousStruct3 { name: Arc::new(GoCell::new(Some("a".to_string()))), ok: Arc::new(GoCell::new(Some(true))), ..Default::default() }, AnonymousStruct3 { name: Arc::new(GoCell::new(Some("b".to_string()))), ok: Arc::new(GoCell::new(Some(false))), ..Default::default() }])));
-    print!("{} {}\n", format!("{}", format_slice(&anon)), format!("{:#}", { let __seq = { let __seq_holder = anon.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
+    print!("{} {}\n", format!("{}", go_format_plus(false, || format_slice(&anon))), format!("{:#}", go_format_plus(true, || format!("{:#}", { let __seq = { let __seq_holder = anon.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }))));
     let (mut idx, mut found) = __slices__binary_search__slice_int__int(
         Arc::new(GoCell::new(Some(vec![1i64, 3i64, 5i64, 7i64]))),
         Arc::new(GoCell::new(Some(5)))
@@ -2858,7 +2858,7 @@ impl Default for AnonymousStruct2 {
 
 impl std::fmt::Display for AnonymousStruct2 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.x.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.x.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.y.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.y.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
@@ -2899,7 +2899,7 @@ impl Default for AnonymousStruct3 {
 
 impl std::fmt::Display for AnonymousStruct3 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.name.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.ok.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.ok.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {

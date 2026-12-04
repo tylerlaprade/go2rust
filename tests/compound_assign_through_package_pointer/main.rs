@@ -829,12 +829,12 @@ fn __go_init_globals() {
 
 
 pub fn update() {
-    { let __rhs = (" !".to_string()); let __target = (*sink.borrow().as_ref().unwrap()).clone(); (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
-    { let __rhs = 2; let __target = (*count_1.borrow().as_ref().unwrap()).clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    { let __target = (*count_1.borrow().as_ref().unwrap()).clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-    { let __rhs = 3; let __target = (*count_1.borrow().as_ref().unwrap()).clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
-    { let __rhs = 4.0; let __target = (*ratio.borrow().as_ref().unwrap()).clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() / __rhs); };
-    { let __target = (*count_1.borrow().as_ref().unwrap()).clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() - 1); }
+    { let __rhs = (" !".to_string()); let __target = { let __global_ptr = (*sink.borrow().as_ref().unwrap()).clone(); __global_ptr }; (*__target.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
+    { let __rhs = 2; let __target = { let __global_ptr = (*count_1.borrow().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    { let __target = { let __global_ptr = (*count_1.borrow().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    { let __rhs = 3; let __target = { let __global_ptr = (*count_1.borrow().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
+    { let __rhs = 4.0; let __target = { let __global_ptr = (*ratio.borrow().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() / __rhs); };
+    { let __target = { let __global_ptr = (*count_1.borrow().as_ref().unwrap()).clone(); __global_ptr }; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() - 1); }
 }
 
 fn main() {

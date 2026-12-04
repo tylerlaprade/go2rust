@@ -1858,7 +1858,7 @@ fn main() {
     done.recv().unwrap_or_default();
     let mut m = Arc::new(GoCell::new(Some(Meter { n: Arc::new(GoCell::new(Some(4))), ..Default::default() })));
     { let new_val = m.clone().clone(); *current_1.lock().unwrap() = Some(new_val); };
-    let mut shown = (*current_1.lock().unwrap().as_ref().unwrap()).clone();
+    let mut shown = { let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     println!("{}", format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(shown.clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", { let __text = match { let __pointee = (*shown.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     print!("{} {}\n", format!("{}", { let __text = match { let __pointee = (*shown.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match { let __pointee = (*shown.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));

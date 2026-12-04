@@ -4882,7 +4882,7 @@ func Make() Value {
 	if strings.Contains(rust, "typ: uint8Type.clone()") {
 		t.Fatalf("pointer field literal should not store the package-global slot handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "typ: (*uint8Type.borrow().as_ref().unwrap()).clone()") {
+	if !strings.Contains(rust, "typ: { let __global_ptr = (*uint8Type.borrow().as_ref().unwrap()).clone(); __global_ptr }") {
 		t.Fatalf("pointer field literal should clone the pointer handle stored in the package global:\n%s", rust)
 	}
 }
@@ -9059,7 +9059,7 @@ func same(tt *MapType) bool {
 	if strings.Contains(rust, "let __right = stringType.clone()") {
 		t.Fatalf("package-global pointer equality should not compare against the global slot handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __right = (*stringType.borrow().as_ref().unwrap()).clone()") {
+	if !strings.Contains(rust, "let __right = { let __global_ptr = (*stringType.borrow().as_ref().unwrap()).clone(); __global_ptr }") {
 		t.Fatalf("package-global pointer equality should clone the pointer stored in the global:\n%s", rust)
 	}
 }

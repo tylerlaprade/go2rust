@@ -1316,7 +1316,7 @@ fn main() {
     { let new_val = 2; *(*got.lock().unwrap().as_ref().unwrap()).x.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", (*{ let __field = (*got.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 
-    { let __send_chan = &ch; let __send_value = { let __sent = (*global.lock().unwrap().as_ref().unwrap()).clone(); __sent }; __send_chan.send(__send_value); }
+    { let __send_chan = &ch; let __send_value = { let __sent = { let __global_ptr = (*global.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; __sent }; __send_chan.send(__send_value); }
     { let new_val = ch.recv().unwrap_or_default().clone(); got = new_val; };
     { let new_val = 4; *(*got.lock().unwrap().as_ref().unwrap()).x.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", (*{ let __field = (*got.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*(*global.lock().unwrap().as_ref().unwrap()).lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap())));

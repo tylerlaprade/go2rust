@@ -1360,7 +1360,7 @@ fn main() {
     __go_init_all();
     let mut m = Rc::new(RefCell::new(Some(Meter { n: Rc::new(RefCell::new(Some(4))), ..Default::default() })));
     { let new_val = m.clone().clone(); *current_1.borrow_mut() = Some(new_val); };
-    let mut shown = (*current_1.borrow().as_ref().unwrap()).clone();
+    let mut shown = { let __global_ptr = (*current_1.borrow().as_ref().unwrap()).clone(); __global_ptr };
     println!("{}", format!("{}", match (Rc::new(RefCell::new(Some(Box::new(shown.clone()) as Box<dyn Any>)))).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     println!("{}", format!("{}", { let __text = match { let __pointee = (*shown.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     print!("{} {}\n", { let __text = match { let __pointee = (*shown.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }, { let __text = match { let __pointee = (*shown.borrow()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text });

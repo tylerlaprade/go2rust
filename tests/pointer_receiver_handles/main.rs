@@ -877,7 +877,7 @@ fn main() {
         )
     };
     println!("{}", format!("{}", {
-        let __left = (*lastVisited.lock().unwrap().as_ref().unwrap()).clone();
+        let __left = { let __global_ptr = (*lastVisited.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
         let __right = list.clone();
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right) || { let __left_id = __left.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); let __right_id = __right.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); __left_id.is_some() && __left_id == __right_id };
@@ -898,7 +898,7 @@ fn main() {
 ); __result };
     }
     println!("{}", format!("{}", {
-        let __left = (*lastVisited.lock().unwrap().as_ref().unwrap()).clone();
+        let __left = { let __global_ptr = (*lastVisited.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
         let __right = { let __seq = { let __seq_holder = nodes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right) || { let __left_id = __left.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); let __right_id = __right.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); __left_id.is_some() && __left_id == __right_id };
@@ -996,7 +996,7 @@ fn main() {
     }) as Arc<dyn Fn() -> () + Send + Sync> }))),
 ); __result };
     println!("{}", format!("{}", {
-        let __left = (*lastVisited.lock().unwrap().as_ref().unwrap()).clone();
+        let __left = { let __global_ptr = (*lastVisited.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
         let __right = { let __map = { let __map_holder = byKey.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"GoPtr".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) };
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right) || { let __left_id = __left.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); let __right_id = __right.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); __left_id.is_some() && __left_id == __right_id };
@@ -1010,7 +1010,7 @@ fn main() {
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
         )
     };
-    { let new_val = Node { name: Arc::new(GoCell::new(Some("z".to_string()))), ..Default::default() }; *(*lastVisited.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap() = Some(new_val); };
+    { let new_val = Node { name: Arc::new(GoCell::new(Some("z".to_string()))), ..Default::default() }; *{ let __global_ptr = (*lastVisited.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap() = Some(new_val); };
     println!("{}", format!("{}", (*{ let __field = (*list.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));
     let mut fresh = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Node { name: Arc::new(GoCell::new(Some("r".to_string()))), ..Default::default() }))), Arc::new(GoCell::new(Some(Node { name: Arc::new(GoCell::new(Some("s".to_string()))), ..Default::default() })))])));
     for i in 0..(({ let __range_holder = fresh.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
@@ -1020,7 +1020,7 @@ fn main() {
     }) as Arc<dyn Fn() -> () + Send + Sync> }))),
 ); __result };
     }
-    { let new_val = Node { name: Arc::new(GoCell::new(Some("swapped".to_string()))), ..Default::default() }; *(*lastVisited.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap() = Some(new_val); };
+    { let new_val = Node { name: Arc::new(GoCell::new(Some("swapped".to_string()))), ..Default::default() }; *{ let __global_ptr = (*lastVisited.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", (*(*{ let __seq = { let __seq_holder = fresh.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*{ let __seq = { let __seq_holder = fresh.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()));
     let mut leadDept = (*{ let __base = (*(*team.lock().unwrap().as_mut().unwrap()).dept.lock().unwrap().as_mut().unwrap()).lead.clone(); __base }.lock().unwrap().as_ref().unwrap()).dept.clone();
     { let new_val = Dept { name: Arc::new(GoCell::new(Some("ops2".to_string()))), ..Default::default() }; *leadDept.lock().unwrap() = Some(new_val); };

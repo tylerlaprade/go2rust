@@ -922,6 +922,31 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static GO_FORMAT_PLUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[allow(dead_code)]
+struct GoFormatPlusRestore(bool);
+
+impl Drop for GoFormatPlusRestore {
+    fn drop(&mut self) {
+        GO_FORMAT_PLUS.with(|__flag| __flag.set(self.0));
+    }
+}
+
+/// Runs __print with %+v's flag set to __plus, as Go prints what it holds.
+#[allow(dead_code)]
+fn go_format_plus<R>(__plus: bool, __print: impl FnOnce() -> R) -> R {
+    let _restore = GoFormatPlusRestore(GO_FORMAT_PLUS.with(|__flag| __flag.replace(__plus)));
+    __print()
+}
+
+#[allow(dead_code)]
+fn go_format_plus_active() -> bool {
+    GO_FORMAT_PLUS.with(|__flag| __flag.get())
+}
+
 struct GoChannelState<T> {
     // The values a receive can take: a buffered channel's values, and the
     // values of unbuffered sends blocked until a receiver takes them, each
@@ -1372,7 +1397,7 @@ impl Default for Config {
 
 impl std::fmt::Display for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_plus = f.alternate();
+        let __go_plus = f.alternate() || go_format_plus_active();
         let __go_fmt_0 = if __go_plus { format!("{:#}", (*self.name.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.name.lock().unwrap().as_ref().unwrap())) };
         let __go_fmt_1 = if __go_plus { format!("{:#}", (*self.port.lock().unwrap().as_ref().unwrap())) } else { format!("{}", (*self.port.lock().unwrap().as_ref().unwrap())) };
         if __go_plus {
@@ -1412,11 +1437,11 @@ impl StdError for CodeErr {}
 pub fn find(k: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
     { let _switch_val = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v });
     if _switch_val == ("b".to_string()) {
-            return Arc::new(GoCell::new(Some(Arc::new((*(*ErrNotFound.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)));
+            return Arc::new(GoCell::new(Some(Arc::new((*{ let __global_ptr = (*ErrNotFound.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)));
         } else if _switch_val == ("c".to_string()) {
-            return Arc::new(GoCell::new(Some(go_error_wrap(format!("wrapped: {}", match { let __err_handle = Arc::new(GoCell::new(Some(Arc::new((*(*ErrGone.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = Arc::new(GoCell::new(Some(Arc::new((*(*ErrGone.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
+            return Arc::new(GoCell::new(Some(go_error_wrap(format!("wrapped: {}", match { let __err_handle = Arc::new(GoCell::new(Some(Arc::new((*{ let __global_ptr = (*ErrGone.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = Arc::new(GoCell::new(Some(Arc::new((*{ let __global_ptr = (*ErrGone.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))));
         } else if _switch_val == ("d".to_string()) {
-            let mut err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(GoCell::new(Some(Arc::new((*(*ErrGone.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)));
+            let mut err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(GoCell::new(Some(Arc::new((*{ let __global_ptr = (*ErrGone.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)));
             return { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) };
         }
     }
@@ -1449,10 +1474,10 @@ fn main() {
     }
     }
     { let new_val = 499; *(*(*ErrGone.lock().unwrap().as_ref().unwrap()).lock().unwrap().as_ref().unwrap()).code.lock().unwrap() = Some(new_val); };
-    println!("{} {}", format!("{}", { let __text = match find(Arc::new(GoCell::new(Some("c".to_string())))).lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match { let __pointee = (*(*ErrGone.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", format!("{}", { let __text = match find(Arc::new(GoCell::new(Some("c".to_string())))).lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), go_format_plus(false, || format!("{}", { let __text = match { let __pointee = (*{ let __global_ptr = (*ErrGone.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text })));
     { let __target = (*(*Default.lock().unwrap().as_ref().unwrap()).lock().unwrap().as_ref().unwrap()).port.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-    println!("{} {}", format!("{}", { let __text = match { let __pointee = (*(*Default.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*(*Default.lock().unwrap().as_ref().unwrap()).lock().unwrap().as_ref().unwrap()).__go_value_clone()));
-    print!("{} {}\n", format!("{}", { let __text = match { let __pointee = (*(*Default.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }), format!("{:#}", { let __text = match { let __pointee = (*(*Default.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text }));
+    println!("{} {}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = (*{ let __global_ptr = (*Default.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", (*(*Default.lock().unwrap().as_ref().unwrap()).lock().unwrap().as_ref().unwrap()).__go_value_clone())));
+    print!("{} {}\n", format!("{}", go_format_plus(false, || { let __text = match { let __pointee = (*{ let __global_ptr = (*Default.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text })), format!("{:#}", go_format_plus(true, || { let __text = match { let __pointee = (*{ let __global_ptr = (*Default.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{:#}", __value), None => "<nil>".to_string() }; __text })));
 }
 
 pub(crate) fn __go_init_all() {

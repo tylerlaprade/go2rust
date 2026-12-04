@@ -2326,7 +2326,7 @@ fn main() {
 
     let mut its = Arc::new(GoCell::new(Some(items_(Arc::new(GoCell::new(Some(vec![item_(Arc::new(GoCell::new(Some(1 as i64)))), item_(Arc::new(GoCell::new(Some(2 as i64))))])))))));
     { let new_val = its.clone().clone(); *shown.lock().unwrap() = Some(new_val); };
-    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = (*(*shown.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __seq_holder = { let __named_slice = (*(*shown.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
+    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = (*{ let __global_ptr = (*shown.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __seq_holder = { let __named_slice = (*{ let __global_ptr = (*shown.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).0.clone(); __named_slice }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
     let mut all = Arc::new(GoCell::new(Some(vec![Box::new({ let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }) as Box<dyn Any + Send + Sync>, Box::new({ let __global_ptr = (*shown.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }) as Box<dyn Any + Send + Sync>, Box::new({ let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }) as Box<dyn Any + Send + Sync>])));
     println!("{} {} {}", format!("{}", ({ let __len = (*all.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", {
         let __left = ({
@@ -2336,7 +2336,7 @@ fn main() {
         let any_val = __seq_guard.as_ref().expect("nil []any in type assertion")[__idx].as_ref();
         any_val.downcast_ref::<Arc<GoCell<Option<items_>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(any_val), "*main.items")).clone()
     });
-        let __right = (*shown.lock().unwrap().as_ref().unwrap()).clone();
+        let __right = { let __global_ptr = (*shown.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right);
         __eq
@@ -2344,9 +2344,9 @@ fn main() {
 
     let mut gr = Arc::new(GoCell::new(Some(grid(Arc::new(GoCell::new(Some([7i64, 8i64])))))));
     { let new_val = gr.clone().clone(); *board.lock().unwrap() = Some(new_val); };
-    println!("{} {}", format!("{}", { let __seq_holder = { let __named_array = (*(*board.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", {
-        let __tmp_x = { let __seq_holder = { let __named_array = (*(*board.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() };
-        let __tmp_y = { let __seq_holder = { let __named_array = (*(*board.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() };
+    println!("{} {}", format!("{}", { let __seq_holder = { let __named_array = (*{ let __global_ptr = (*board.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", {
+        let __tmp_x = { let __seq_holder = { let __named_array = (*{ let __global_ptr = (*board.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() };
+        let __tmp_y = { let __seq_holder = { let __named_array = (*{ let __global_ptr = (*board.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() };
         __tmp_x + __tmp_y
     }));
 }

@@ -812,10 +812,10 @@ fn __go_init_globals() {
 fn main() {
     go_install_panic_exit();
     __go_init_all();
-    let mut n = (*head.borrow().as_ref().unwrap()).clone();
+    let mut n = { let __global_ptr = (*head.borrow().as_ref().unwrap()).clone(); __global_ptr };
     let mut p: Rc<RefCell<Option<Node>>> = (*n.borrow().as_ref().unwrap()).next.clone();
     let mut q = (*n.borrow().as_ref().unwrap()).next.clone();
-    let mut r: Rc<RefCell<Option<Node>>> = (*head.borrow().as_ref().unwrap()).clone();
+    let mut r: Rc<RefCell<Option<Node>>> = { let __global_ptr = (*head.borrow().as_ref().unwrap()).clone(); __global_ptr };
     { let new_val = 20; *(*p.borrow().as_ref().unwrap()).v.borrow_mut() = Some(new_val); };
     { let new_val = 10; *(*r.borrow().as_ref().unwrap()).v.borrow_mut() = Some(new_val); };
     println!("{} {} {} {} {}", format!("{}", (*(*p.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())), format!("{}", (*(*q.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())), format!("{}", (*(*{ let __base = (*r.borrow().as_ref().unwrap()).next.clone(); __base }.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())), format!("{}", (*(*{ let __base = (*n.borrow().as_ref().unwrap()).next.clone(); __base }.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())), format!("{}", (*(*(*head.borrow().as_ref().unwrap()).borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())));

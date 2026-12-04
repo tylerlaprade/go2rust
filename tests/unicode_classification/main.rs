@@ -960,7 +960,7 @@ pub fn classify(r: Arc<GoCell<Option<i32>>>) -> Arc<GoCell<Option<String>>> {
     if unicode::is_lower(Arc::new(GoCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))) {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = kinds.clone(); let __append_value = "lower".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *kinds.lock().unwrap() = __slice_header; };
     }
-    if unicode::is((*unicode::Han.lock().unwrap().as_ref().unwrap()).clone(), Arc::new(GoCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))) {
+    if unicode::is({ let __global_ptr = (*unicode::Han.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }, Arc::new(GoCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))) {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = kinds.clone(); let __append_value = "han".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *kinds.lock().unwrap() = __slice_header; };
     }
     if { let __tmp_x = (({ let __len = (*kinds.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x == __tmp_y } {

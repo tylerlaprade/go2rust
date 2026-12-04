@@ -1320,7 +1320,7 @@ fn main() {
     }
     println!("{} {} {}", format!("{}", { let __v = (*at.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", {
         let __left = (*__cell_last_1.lock().unwrap().as_ref().unwrap()).v.clone();
-        let __right = (*want_1.lock().unwrap().as_ref().unwrap()).clone();
+        let __right = { let __global_ptr = (*want_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right) || { let __left_id = __left.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); let __right_id = __right.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); __left_id.is_some() && __left_id == __right_id };
         __eq

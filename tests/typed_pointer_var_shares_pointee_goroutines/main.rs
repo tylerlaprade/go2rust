@@ -1150,10 +1150,10 @@ fn __go_init_globals() {
 fn main() {
     go_install_panic_exit();
     __go_init_all();
-    let mut n = (*head.lock().unwrap().as_ref().unwrap()).clone();
+    let mut n = { let __global_ptr = (*head.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     let mut p: Arc<GoCell<Option<Node>>> = (*n.lock().unwrap().as_ref().unwrap()).next.clone();
     let mut q = (*n.lock().unwrap().as_ref().unwrap()).next.clone();
-    let mut r: Arc<GoCell<Option<Node>>> = (*head.lock().unwrap().as_ref().unwrap()).clone();
+    let mut r: Arc<GoCell<Option<Node>>> = { let __global_ptr = (*head.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     { let new_val = 20; *(*p.lock().unwrap().as_ref().unwrap()).v.lock().unwrap() = Some(new_val); };
     { let new_val = 10; *(*r.lock().unwrap().as_ref().unwrap()).v.lock().unwrap() = Some(new_val); };
     println!("{} {} {} {} {}", format!("{}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).v.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*q.lock().unwrap().as_ref().unwrap()).v.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", (*(*{ let __base = (*r.lock().unwrap().as_ref().unwrap()).next.clone(); __base }.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap())), format!("{}", (*(*{ let __base = (*n.lock().unwrap().as_ref().unwrap()).next.clone(); __base }.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __field = (*(*head.lock().unwrap().as_ref().unwrap()).lock().unwrap().as_ref().unwrap()).v.clone(); __field }.lock().unwrap().as_ref().unwrap())));

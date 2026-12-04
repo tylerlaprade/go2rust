@@ -1032,10 +1032,10 @@ fn main() {
     swap(count_1.address(), other_1.address());
     println!("{} {}", format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*other_1.borrow().as_ref().unwrap()).clone(); __v }));
 
-    { let new_val = 20; *(*current_1.borrow().as_ref().unwrap()).clone().borrow_mut() = Some(new_val); };
+    { let new_val = 20; *{ let __global_ptr = (*current_1.borrow().as_ref().unwrap()).clone(); __global_ptr }.borrow_mut() = Some(new_val); };
     println!("{}", format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }));
     { let new_val = other_1.address().clone(); *current_1.borrow_mut() = Some(new_val); };
-    { let new_val = 30; *(*current_1.borrow().as_ref().unwrap()).clone().borrow_mut() = Some(new_val); };
+    { let new_val = 30; *{ let __global_ptr = (*current_1.borrow().as_ref().unwrap()).clone(); __global_ptr }.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", { let __v = (*count_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*other_1.borrow().as_ref().unwrap()).clone(); __v }));
 
     let __cell_p_1_closure_clone = __cell_p_1.clone(); let mut pp = Rc::new(RefCell::new(Some(__ptrSlot_int { get: Rc::new(RefCell::new(Some({ let __cell_p_1_closure_clone_closure_clone = __cell_p_1_closure_clone.clone(); Rc::new(move || -> Rc<RefCell<Option<i64>>> {

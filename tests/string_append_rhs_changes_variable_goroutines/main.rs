@@ -1538,7 +1538,7 @@ pub fn slot_at() -> i64 {
 
 pub fn r#where() -> Arc<GoCell<Option<AnonymousStruct1>>> {
     { let new_val = { let __collection_holder = { let __append_target = order.clone(); let __append_value = "where".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) }.clone(); let __collection_guard = __collection_holder.lock().unwrap(); (*__collection_guard).clone() }; *order.lock().unwrap() = new_val; };
-    (*holder.lock().unwrap().as_ref().unwrap()).clone()
+    { let __global_ptr = (*holder.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }
 }
 
 pub fn swap() -> i64 {

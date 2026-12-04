@@ -8724,7 +8724,7 @@ func main() {
 
 	for what, want := range map[string]string{
 		"local pointer":  "let __send_value = p.clone(); __send_chan.send(__send_value);",
-		"global pointer": "let __send_value = { let __sent = (*global.borrow().as_ref().unwrap()).clone(); __sent }; __send_chan.send(__send_value);",
+		"global pointer": "let __send_value = { let __sent = { let __global_ptr = (*global.borrow().as_ref().unwrap()).clone(); __global_ptr }; __sent }; __send_chan.send(__send_value);",
 		"pointer call":   "let __send_value = { let __sent = point().clone(); __sent }; __send_chan.send(__send_value);",
 	} {
 		if !strings.Contains(rust, want) {
@@ -10830,7 +10830,7 @@ func main() {
 	*last = Node{name: "z"}
 }
 `)
-	if !strings.Contains(rust, "*(*last.borrow().as_ref().unwrap()).clone().borrow_mut() = Some(new_val);") {
+	if !strings.Contains(rust, "*{ let __global_ptr = (*last.borrow().as_ref().unwrap()).clone(); __global_ptr }.borrow_mut() = Some(new_val);") {
 		t.Fatalf("the assignment should write through the pointer last holds:\n%s", rust)
 	}
 }

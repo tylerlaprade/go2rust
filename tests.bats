@@ -5128,6 +5128,14 @@ run_xfail_test() {
     run_test "tests/pointer_field_prints_through_its_method_goroutines"
 }
 
+@test "pointer_globals_in_literals" {
+    run_test "tests/pointer_globals_in_literals"
+}
+
+@test "pointer_globals_in_literals_goroutines" {
+    run_test "tests/pointer_globals_in_literals_goroutines"
+}
+
 @test "pointer_in_interface_asserts_to_interface" {
     run_test "tests/pointer_in_interface_asserts_to_interface"
 }

@@ -1168,7 +1168,7 @@ fn main() {
     { let __f: Rc<dyn Fn() -> ()> = clearC.borrow().as_ref().unwrap().clone(); (__f)() };
     println!("{} {} {}", format!("{}", (*(*keepC.borrow().as_ref().unwrap()).val.borrow().as_ref().unwrap())), format!("{}", { let __nil_target = (*__cell_c_1.borrow().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }));
 
-    let mut keepG = (*global.borrow().as_ref().unwrap()).clone();
+    let mut keepG = { let __global_ptr = (*global.borrow().as_ref().unwrap()).clone(); __global_ptr };
     {
         let __tmp_0 = None;
         let __tmp_1 = 4;

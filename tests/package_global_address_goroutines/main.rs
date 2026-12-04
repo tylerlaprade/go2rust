@@ -1462,7 +1462,7 @@ fn main() {
     let mut done = GoChannel::<bool>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        { let new_val = 1; *(*current_1.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap() = Some(new_val); };;
+        { let new_val = 1; *{ let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap() = Some(new_val); };;
         { let __send_chan = &done_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
@@ -1501,10 +1501,10 @@ fn main() {
     swap(count_1.clone(), other_1.clone());
     println!("{} {}", format!("{}", { let __v = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*other_1.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
-    { let new_val = 20; *(*current_1.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap() = Some(new_val); };
+    { let new_val = 20; *{ let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap() = Some(new_val); };
     println!("{}", format!("{}", { let __v = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     { let new_val = other_1.clone().clone(); *current_1.lock().unwrap() = Some(new_val); };
-    { let new_val = 30; *(*current_1.lock().unwrap().as_ref().unwrap()).clone().lock().unwrap() = Some(new_val); };
+    { let new_val = 30; *{ let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", { let __v = (*count_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*other_1.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let __cell_p_1_closure_clone = __cell_p_1.clone(); let mut pp = Arc::new(GoCell::new(Some(__ptrSlot_int {

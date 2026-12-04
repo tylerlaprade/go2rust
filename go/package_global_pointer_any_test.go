@@ -32,7 +32,7 @@ func main() {
 `)
 	for _, want := range []string{
 		"Box::new({ let __global_ptr = (*current_1.borrow().as_ref().unwrap()).clone(); __global_ptr }) as Box<dyn Any>",
-		"let __named_slice = (*(*shown.borrow().as_ref().unwrap()).clone().borrow().as_ref().unwrap()).0.clone();",
+		"let __named_slice = (*{ let __global_ptr = (*shown.borrow().as_ref().unwrap()).clone(); __global_ptr }.borrow().as_ref().unwrap()).0.clone();",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)

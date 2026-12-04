@@ -844,7 +844,7 @@ fn __go_init_globals() {
     *C.borrow_mut() = Some((*_C.borrow().as_ref().unwrap()).clone());
     {
         let mut __go_map = BTreeMap::<String, Rc<RefCell<Option<RangeTable>>>>::new();
-        __go_map.insert("C".to_string(), (*C.borrow().as_ref().unwrap()).clone());
+        __go_map.insert("C".to_string(), { let __global_ptr = (*C.borrow().as_ref().unwrap()).clone(); __global_ptr });
         *Tables.borrow_mut() = Some(__go_map);
     }
 }

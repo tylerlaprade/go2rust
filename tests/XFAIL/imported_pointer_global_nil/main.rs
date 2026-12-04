@@ -74,13 +74,13 @@ fn main() {
     go_install_panic_exit();
     ::example_com_importedpointer_dep::__go_init_all();
 
-    let mut original = (*example_com_importedpointer_dep::Current.borrow().as_ref().unwrap()).clone();
+    let mut original = { let __global_ptr = (*example_com_importedpointer_dep::Current.borrow().as_ref().unwrap()).clone(); __global_ptr };
     let mut view = example_com_importedpointer_dep::view();
-    { let __go_print_arg_1 = matches_current(view.clone()); let __go_print_value = println!("{} {}", format!("{}", { let __left = original.clone(); let __right = (*example_com_importedpointer_dep::Current.borrow().as_ref().unwrap()).clone(); let __both_nil = (*__left.borrow()).is_none() && (*__right.borrow()).is_none(); let __eq = __both_nil || Rc::ptr_eq(&__left, &__right) || { let __left_id = __left.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.value) as *const () as usize); let __right_id = __right.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.value) as *const () as usize); __left_id.is_some() && __left_id == __right_id }; __eq }), format!("{}", __go_print_arg_1)); __go_print_value };
+    { let __go_print_arg_1 = matches_current(view.clone()); let __go_print_value = println!("{} {}", format!("{}", { let __left = original.clone(); let __right = { let __global_ptr = (*example_com_importedpointer_dep::Current.borrow().as_ref().unwrap()).clone(); __global_ptr }; let __both_nil = (*__left.borrow()).is_none() && (*__right.borrow()).is_none(); let __eq = __both_nil || Rc::ptr_eq(&__left, &__right) || { let __left_id = __left.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.value) as *const () as usize); let __right_id = __right.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.value) as *const () as usize); __left_id.is_some() && __left_id == __right_id }; __eq }), format!("{}", __go_print_arg_1)); __go_print_value };
     *example_com_importedpointer_dep::Current.borrow_mut() = None;
     let mut cleared = example_com_importedpointer_dep::get();
     println!("{} {} {}", format!("{}", { let __nil_target = example_com_importedpointer_dep::Current.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*cleared.borrow()).is_none(); __nil_result }), format!("{}", (*(*original.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())));
-    let mut other = (*example_com_importedpointer_dep::Other.borrow().as_ref().unwrap()).clone();
+    let mut other = { let __global_ptr = (*example_com_importedpointer_dep::Other.borrow().as_ref().unwrap()).clone(); __global_ptr };
     let mut count = Rc::new(RefCell::new(Some(0i64)));
     {
         let __tmp_0 = (None);

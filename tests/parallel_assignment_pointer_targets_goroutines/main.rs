@@ -1682,7 +1682,7 @@ fn main() {
     };
     println!("{} {} {}", format!("{}", (*{ let __field = (*keepC.lock().unwrap().as_ref().unwrap()).val.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __nil_target = (*__cell_c_1.lock().unwrap().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
-    let mut keepG = (*global.lock().unwrap().as_ref().unwrap()).clone();
+    let mut keepG = { let __global_ptr = (*global.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     {
         let __tmp_0 = None;
         let __tmp_1 = 4;

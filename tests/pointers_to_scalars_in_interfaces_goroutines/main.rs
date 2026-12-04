@@ -5066,7 +5066,7 @@ fn main() {
     println!("{}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     let mut g = Arc::new(GoCell::new(Some(gauge(Arc::new(GoCell::new(Some(4 as i64)))))));
     { let new_val = g.clone().clone(); *current_1.lock().unwrap() = Some(new_val); };
-    let mut shown = (*current_1.lock().unwrap().as_ref().unwrap()).clone();
+    let mut shown = { let __global_ptr = (*current_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     println!("{}", format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(shown.clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
     let mut k = Arc::new(GoCell::new(Some(counter(Arc::new(GoCell::new(Some(4 as i64)))))));
     println!("{}", format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(k.clone().clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
@@ -5077,7 +5077,7 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(nl.clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(nm.clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(lb.clone().clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
     let mut its = Arc::new(GoCell::new(Some(items_(Arc::new(GoCell::new(Some(vec![item_(Arc::new(GoCell::new(Some(1 as i64)))), item_(Arc::new(GoCell::new(Some(2 as i64))))])))))));
     { let new_val = its.clone().clone(); *shownItems.lock().unwrap() = Some(new_val); };
-    let mut ip = (*shownItems.lock().unwrap().as_ref().unwrap()).clone();
+    let mut ip = { let __global_ptr = (*shownItems.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     println!("{}", format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(ip.clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
     let mut bo = Arc::new(GoCell::new(Some(both(Arc::new(GoCell::new(Some(1 as i64)))))));
     println!("{}", format!("{}", { let __text = match (Arc::new(GoCell::new(Some(Box::new(bo.clone().clone()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));

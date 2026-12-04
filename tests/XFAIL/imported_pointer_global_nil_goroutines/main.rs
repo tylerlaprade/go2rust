@@ -138,11 +138,11 @@ fn main() {
     }
     });
     done.recv().unwrap_or_default();
-    let mut original = (*example_com_importedpointer_dep::Current.lock().unwrap().as_ref().unwrap()).clone();
+    let mut original = { let __global_ptr = (*example_com_importedpointer_dep::Current.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     let mut view = example_com_importedpointer_dep::view();
     { let __go_print_arg_1 = matches_current(view.clone()); let __go_print_value = println!("{} {}", format!("{}", {
         let __left = original.clone();
-        let __right = (*example_com_importedpointer_dep::Current.lock().unwrap().as_ref().unwrap()).clone();
+        let __right = { let __global_ptr = (*example_com_importedpointer_dep::Current.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right) || { let __left_id = __left.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.value) as *const () as usize); let __right_id = __right.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.value) as *const () as usize); __left_id.is_some() && __left_id == __right_id };
         __eq
@@ -150,7 +150,7 @@ fn main() {
     *example_com_importedpointer_dep::Current.lock().unwrap() = None;
     let mut cleared = example_com_importedpointer_dep::get();
     println!("{} {} {}", format!("{}", { let __nil_target = example_com_importedpointer_dep::Current.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*cleared.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*{ let __field = (*original.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())));
-    let mut other = (*example_com_importedpointer_dep::Other.lock().unwrap().as_ref().unwrap()).clone();
+    let mut other = { let __global_ptr = (*example_com_importedpointer_dep::Other.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     let mut count = Arc::new(GoCell::new(Some(0i64)));
     {
         let __tmp_0 = (None);

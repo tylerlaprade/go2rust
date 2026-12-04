@@ -28,7 +28,7 @@ func main() {
 `)
 	for _, want := range []string{
 		"let mut p: Rc<RefCell<Option<Node>>> = (*n.borrow().as_ref().unwrap()).next.clone();",
-		"let mut r: Rc<RefCell<Option<Node>>> = (*head.borrow().as_ref().unwrap()).clone();",
+		"let mut r: Rc<RefCell<Option<Node>>> = { let __global_ptr = (*head.borrow().as_ref().unwrap()).clone(); __global_ptr };",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in:\n%s", want, rust)

@@ -1569,7 +1569,7 @@ fn main() {
         )
     };
 
-    let mut previous = (*global.lock().unwrap().as_ref().unwrap()).clone();
+    let mut previous = { let __global_ptr = (*global.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     { let new_val = (None); *global.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", { let __slot_guard = global.lock().unwrap(); let __not_nil = __slot_guard.as_ref().map(|__ptr| (*__ptr.lock().unwrap()).is_some()).unwrap_or(false); !__not_nil }), format!("{}", { let __nil_result = (*previous.lock().unwrap()).is_some(); __nil_result }));
 

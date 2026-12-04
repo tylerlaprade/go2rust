@@ -11806,12 +11806,11 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 		return true
 	}
 	// A package-level pointer's cell holds the pointer; the box holds the
-	// pointer, not the variable (#538). The block lets go of the cell before
-	// anything else reads it, as []any{current, current} does.
+	// pointer, not the variable (#538). The read is a block of its own,
+	// which lets go of the cell before anything else reads it, as
+	// []any{current, current} does.
 	if ident, ok := packageGlobalPointerIdent(unwrapParens(expr)); ok {
-		out.WriteString("{ let __global_ptr = ")
 		writePackageGlobalPointerHandleClone(out, ident)
-		out.WriteString("; __global_ptr }")
 		return true
 	}
 	TranspileExpressionContext(out, expr, LValue)
@@ -12517,6 +12516,11 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 		}
 		if globalIdent, ok := packageGlobalPointerIdent(value); ok {
 			writePackageGlobalPointerHandleClone(out, globalIdent)
+			return
+		}
+		// time.UTC: another package's pointer global, whose cell holds the
+		// pointer, as a package-level pointer's does.
+		if writeSourceMappedPackageGlobalPointerHandleClone(out, value) {
 			return
 		}
 		if _, ok := value.(*ast.SelectorExpr); ok {
@@ -14379,6 +14383,9 @@ func writeWrappedMapValue(out *strings.Builder, value ast.Expr, valueExpr ast.Ex
 		}
 		if globalIdent, ok := packageGlobalPointerIdent(value); ok {
 			writePackageGlobalPointerHandleClone(out, globalIdent)
+			return
+		}
+		if writeSourceMappedPackageGlobalPointerHandleClone(out, value) {
 			return
 		}
 		TranspileExpressionContext(out, value, LValue)

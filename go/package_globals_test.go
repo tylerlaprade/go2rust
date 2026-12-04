@@ -279,7 +279,7 @@ func use() {
 	if strings.Contains(rust, "let mut scope = Universe.clone()") {
 		t.Fatalf("short declaration from package-global pointer should not clone the global slot:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let mut scope = (*Universe.lock().unwrap().as_ref().unwrap()).clone()") {
+	if !strings.Contains(rust, "let mut scope = { let __global_ptr = (*Universe.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }") {
 		t.Fatalf("short declaration from package-global pointer should clone the stored pointer handle:\n%s", rust)
 	}
 }
@@ -364,7 +364,7 @@ var Tables = map[string]*RangeTable{"C": C}
 	if strings.Contains(rust, `__go_map.insert("C".to_string(), C.clone())`) {
 		t.Fatalf("package-global pointer map value should not clone the global slot:\n%s", rust)
 	}
-	if !strings.Contains(rust, `__go_map.insert("C".to_string(), (*C.lock().unwrap().as_ref().unwrap()).clone())`) {
+	if !strings.Contains(rust, `__go_map.insert("C".to_string(), { let __global_ptr = (*C.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr })`) {
 		t.Fatalf("package-global pointer map value should clone the stored pointer handle:\n%s", rust)
 	}
 }
@@ -495,7 +495,7 @@ func main() {
 	if strings.Contains(rust, "GoPtr::local((*typ_1") {
 		t.Fatalf("assignment from package-global GoPtr storage should not rewrap the stored handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let new_val = (*typ_1.lock().unwrap().as_ref().unwrap()).clone();") {
+	if !strings.Contains(rust, "let new_val = { let __global_ptr = (*typ_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };") {
 		t.Fatalf("assignment from package-global GoPtr storage should clone the existing handle:\n%s", rust)
 	}
 }

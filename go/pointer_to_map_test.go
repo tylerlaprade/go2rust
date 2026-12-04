@@ -86,10 +86,10 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		"let __named_map_holder = (*gp.borrow().as_ref().unwrap()).clone().clone();",
-		"{ let __map_target = (*gq.borrow().as_ref().unwrap()).clone(); let new_val = ",
-		"{ let __map_target = (*gq.borrow().as_ref().unwrap()).clone(); *__map_target.borrow_mut() = None; }",
-		"{ let __map_holder = (*gq.borrow().as_ref().unwrap()).clone(); let __nil_result = __map_holder.borrow().is_none(); __nil_result }",
+		"let __named_map_holder = { let __global_ptr = (*gp.borrow().as_ref().unwrap()).clone(); __global_ptr }.clone();",
+		"{ let __map_target = { let __global_ptr = (*gq.borrow().as_ref().unwrap()).clone(); __global_ptr }; let new_val = ",
+		"{ let __map_target = { let __global_ptr = (*gq.borrow().as_ref().unwrap()).clone(); __global_ptr }; *__map_target.borrow_mut() = None; }",
+		"{ let __map_holder = { let __global_ptr = (*gq.borrow().as_ref().unwrap()).clone(); __global_ptr }; let __nil_result = __map_holder.borrow().is_none(); __nil_result }",
 		"{ m: r.clone() }",
 	} {
 		if !strings.Contains(rust, want) {

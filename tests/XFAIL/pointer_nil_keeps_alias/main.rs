@@ -1066,7 +1066,7 @@ fn main() {
     { let new_val = (None); *(*__cell_observed_2.borrow().as_ref().unwrap()).v.borrow_mut() = Some(new_val); };
     { let __f: Rc<dyn Fn() -> ()> = show.borrow().as_ref().unwrap().clone(); (__f)() };
 
-    let mut previous = (*global.borrow().as_ref().unwrap()).clone();
+    let mut previous = { let __global_ptr = (*global.borrow().as_ref().unwrap()).clone(); __global_ptr };
     { let new_val = (None); *global.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", { let __slot_guard = global.borrow(); let __not_nil = __slot_guard.as_ref().map(|__ptr| (*__ptr.borrow()).is_some()).unwrap_or(false); !__not_nil }), format!("{}", { let __nil_result = (*previous.borrow()).is_some(); __nil_result }));
 
