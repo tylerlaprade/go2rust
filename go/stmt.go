@@ -1097,7 +1097,11 @@ func writeBareScalarIncDec(out *strings.Builder, expr ast.Expr, op token.Token) 
 }
 
 func incDecStepForType(typ types.Type) string {
-	if basic, ok := types.Unalias(typ).(*types.Basic); ok {
+	if typ == nil {
+		return "1"
+	}
+	// A defined float type, "type Celsius float64", steps by a float too.
+	if basic, ok := types.Unalias(typ).Underlying().(*types.Basic); ok {
 		switch basic.Kind() {
 		case types.Float32, types.Float64:
 			return "1.0"
@@ -11178,11 +11182,11 @@ func writeNamedIntegerIncDec(out *strings.Builder, expr ast.Expr, op token.Token
 		return false
 	}
 	named, ok := types.Unalias(typeInfo.GetType(expr)).(*types.Named)
-	if !ok || !isNamedIntegerType(named) {
+	if !ok || !isNamedScalarNewtype(named) {
 		return false
 	}
 	basic, ok := types.Unalias(named.Underlying()).(*types.Basic)
-	if !ok {
+	if !ok || basic.Info()&(types.IsInteger|types.IsFloat) == 0 {
 		return false
 	}
 	rustType, ok := rustCastTypeForDefinedUnderlying(basic.Name())

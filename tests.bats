@@ -2124,6 +2124,14 @@ run_xfail_test() {
     run_test "tests/defined_collection_types_local_and_elided_goroutines"
 }
 
+@test "defined_float_increments" {
+    run_test "tests/defined_float_increments"
+}
+
+@test "defined_float_increments_goroutines" {
+    run_test "tests/defined_float_increments_goroutines"
+}
+
 @test "defined_map_conversion_lookups" {
     run_test "tests/defined_map_conversion_lookups"
 }
