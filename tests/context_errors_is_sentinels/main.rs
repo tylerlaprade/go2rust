@@ -339,9 +339,16 @@ fn go_errors_unwrap(err: Option<Arc<dyn StdError + Send + Sync>>) -> Option<Arc<
 fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc<dyn StdError + Send + Sync>>) -> bool {
     match (err, target) {
         (None, None) => true,
-        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target)),
+        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target) || go_error_value_eq(e, &target)),
         _ => false,
     }
+}
+
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<time::format::ParseError>(), target.downcast_ref::<time::format::ParseError>()) { return Arc::ptr_eq(&__a.layout, &__b.layout); }
+    false
 }
 
 fn main() {
@@ -370,7 +377,7 @@ fn main() {
         };
     }));
         { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.done(); __result }.recv().unwrap_or_default();
-        println!("{} {} {}", format!("{}", { let __text = match { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = context::DeadlineExceeded.clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __left = { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.clone(); let __right = context::DeadlineExceeded.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
+        println!("{} {} {}", format!("{}", { let __text = match { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = context::DeadlineExceeded.clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __left = { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.err(); __result }.clone(); let __right = context::DeadlineExceeded.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }));
         let (mut c2, mut cancel2) = context::with_cancel(context::background().clone());
         let mut cancel2 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&cancel2)));
         {

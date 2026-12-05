@@ -74,10 +74,14 @@ func main() {
 	fmt.Println(a == b, errors.Is(a, b), c == d, errors.Is(c, d))
 }
 `)
-	for _, unwanted := range []string{"downcast_ref::<Pair>(), target", "downcast_ref::<PtrErr>(), target"} {
+	for _, unwanted := range []string{"downcast_ref::<Pair>()) { return __a == __b; }", "downcast_ref::<PtrErr>()) { return __a == __b; }"} {
 		if strings.Contains(rust, unwanted) {
 			t.Fatalf("a pointer error is compared by identity only, found %q:\n%s", unwanted, rust)
 		}
+	}
+	// Two boxes of one *PtrErr share the PtrErr's field cells (#527).
+	if want := "downcast_ref::<PtrErr>()) { return Rc::ptr_eq(&__a.msg, &__b.msg); }"; !strings.Contains(rust, want) {
+		t.Fatalf("a *PtrErr error should compare by its field's cell, missing %q:\n%s", want, rust)
 	}
 }
 

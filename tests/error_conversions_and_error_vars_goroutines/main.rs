@@ -1336,6 +1336,7 @@ fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc
 // Code int, are equal when their values are, as == compares them in Go.
 fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<NotFound>(), target.downcast_ref::<NotFound>()) { return __a == __b; }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<Timeout>(), target.downcast_ref::<Timeout>()) { return Arc::ptr_eq(&__a.op, &__b.op); }
     false
 }
 

@@ -1,4 +1,6 @@
 use std::any::Any;
+use std::error::Error as StdError;
+use std::rc::{Rc};
 
 /// A Go slice: an offset, a length and a capacity over a backing array that
 /// every slice made from it shares. Every name below that a binding uses
@@ -726,4 +728,11 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
         return go_runtime_error_text(__text);
     }
     __text
+}
+
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<splitError>(), target.downcast_ref::<splitError>()) { return Rc::ptr_eq(&__a.code, &__b.code); }
+    false
 }

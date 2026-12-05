@@ -1,0 +1,5 @@
+true true true
+true true false false
+true true sentinel
+P:changed P:changed
+false true true false

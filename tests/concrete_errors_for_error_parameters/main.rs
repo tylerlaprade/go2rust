@@ -297,6 +297,7 @@ fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>)
 // Code int, are equal when their values are, as == compares them in Go.
 fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<E>(), target.downcast_ref::<E>()) { return __a == __b; }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<P>(), target.downcast_ref::<P>()) { return Rc::ptr_eq(&__a.msg, &__b.msg); }
     false
 }
 

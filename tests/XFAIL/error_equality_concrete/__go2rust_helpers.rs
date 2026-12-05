@@ -808,5 +808,6 @@ fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<nestedError>(), target.downcast_ref::<nestedError>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerFieldError>(), target.downcast_ref::<pointerFieldError>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<valueError>(), target.downcast_ref::<valueError>()) { return __a == __b; }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerError>(), target.downcast_ref::<pointerError>()) { return Rc::ptr_eq(&__a.n, &__b.n); }
     false
 }

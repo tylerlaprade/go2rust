@@ -1357,5 +1357,6 @@ fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdEr
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<pairError>(), target.downcast_ref::<pairError>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerFieldError>(), target.downcast_ref::<pointerFieldError>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<valueError>(), target.downcast_ref::<valueError>()) { return __a == __b; }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerError>(), target.downcast_ref::<pointerError>()) { return Arc::ptr_eq(&__a.n, &__b.n); }
     false
 }

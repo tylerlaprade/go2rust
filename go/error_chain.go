@@ -192,7 +192,77 @@ func errorValueEqualityArms() string {
 		arms.WriteString(rustType)
 		arms.WriteString(">()) { return __a == __b; }\n")
 	}
+	for _, identity := range pointerIdentityErrorTypes() {
+		// Two conversions of one *T to error box copies of the T, which
+		// share its fields' cells: they are one error, as their pointers
+		// are one pointer (#527).
+		arms.WriteString("    if let (Some(__a), Some(__b)) = (e.downcast_ref::<")
+		arms.WriteString(identity.rustType)
+		arms.WriteString(">(), target.downcast_ref::<")
+		arms.WriteString(identity.rustType)
+		arms.WriteString(">()) { return ")
+		arms.WriteString(GetOuterWrapperType())
+		arms.WriteString("::ptr_eq(&__a.")
+		arms.WriteString(identity.field)
+		arms.WriteString(", &__b.")
+		arms.WriteString(identity.field)
+		arms.WriteString("); }\n")
+	}
 	return arms.String()
+}
+
+type pointerIdentityErrorType struct {
+	rustType string
+	field    string
+}
+
+// pointerIdentityErrorTypes gives the struct types whose pointers are
+// errors and whose values are not, as P with func (p *P) Error() string,
+// of the package being written and the translated packages it imports: a
+// *P converted to error is boxed as the P it points to, and the cell of
+// one of its fields (pointerIdentityField) tells which P that is.
+func pointerIdentityErrorTypes() []pointerIdentityErrorType {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.info == nil {
+		return nil
+	}
+	pkgs := []*types.Package{typeInfo.pkg}
+	if ctx := GetTranspileContext(); ctx != nil && ctx.PackageMapping != nil {
+		imports := append([]*types.Package(nil), typeInfo.pkg.Imports()...)
+		sort.Slice(imports, func(i, j int) bool { return imports[i].Path() < imports[j].Path() })
+		for _, imported := range imports {
+			if _, mapped := ctx.PackageMapping[imported.Path()]; mapped {
+				pkgs = append(pkgs, imported)
+			}
+		}
+	}
+	errorIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
+	var result []pointerIdentityErrorType
+	for i, pkg := range pkgs {
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			typeName, ok := scope.Lookup(name).(*types.TypeName)
+			if !ok || typeName.IsAlias() || (i > 0 && !typeName.Exported()) || sourceMappedDeclIsPruned(typeName) {
+				continue
+			}
+			named, ok := typeName.Type().(*types.Named)
+			if !ok || named.TypeParams().Len() > 0 {
+				continue
+			}
+			if _, isStruct := named.Underlying().(*types.Struct); !isStruct {
+				continue
+			}
+			if types.Implements(named, errorIface) || !types.Implements(types.NewPointer(named), errorIface) || !errorTypeHasStdErrorImpl(named) {
+				continue
+			}
+			field, ok := pointerIdentityField(types.NewPointer(named))
+			if !ok {
+				continue
+			}
+			result = append(result, pointerIdentityErrorType{rustType: goTypesTypeToRust(named), field: field})
+		}
+	}
+	return result
 }
 
 // pointerBoxedErrorTypes holds the error types whose pointers the program

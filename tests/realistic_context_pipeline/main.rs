@@ -746,9 +746,16 @@ fn go_errors_unwrap(err: Option<Arc<dyn StdError + Send + Sync>>) -> Option<Arc<
 fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc<dyn StdError + Send + Sync>>) -> bool {
     match (err, target) {
         (None, None) => true,
-        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target)),
+        (Some(err), Some(target)) => go_error_chain(Some(err)).iter().any(|e| std::ptr::addr_eq(&**e, &*target) || go_error_value_eq(e, &target)),
         _ => false,
     }
+}
+
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<time::format::ParseError>(), target.downcast_ref::<time::format::ParseError>()) { return Arc::ptr_eq(&__a.layout, &__b.layout); }
+    false
 }
 
 // Whether value has a String or an Error method. fmt prints such a value as
@@ -2232,7 +2239,7 @@ impl PartialEq for Result_ {
         (
             { let __left = { self.task_i_d.lock().unwrap().as_ref().cloned() }; let __right = { other.task_i_d.lock().unwrap().as_ref().cloned() }; __left == __right }
                 && { let __left = { self.out.lock().unwrap().as_ref().cloned() }; let __right = { other.out.lock().unwrap().as_ref().cloned() }; __left == __right }
-                && { let __left = { self.err.lock().unwrap().as_ref().cloned() }; let __right = { other.err.lock().unwrap().as_ref().cloned() }; match (__left.as_ref(), __right.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }
+                && { let __left = { self.err.lock().unwrap().as_ref().cloned() }; let __right = { other.err.lock().unwrap().as_ref().cloned() }; match (__left.as_ref(), __right.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }
         )
     }
 }
@@ -2310,7 +2317,11 @@ let out_defer_captured = out_thread.clone(); __defer_stack.push(Box::new(move ||
     let __go_select_channel_0 = out_thread.clone();
     let mut __go_select_value_0 = Some(Task { i_d: Arc::new(GoCell::new(Some(i))), name: Arc::new(GoCell::new(Some((*n).clone()))), ..Default::default() });
     let __go_select_channel_1 = { let __recv = (*ctx_thread.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.done(); __result }.clone();
+    let mut __go_select_offer: u64 = 0;
     loop {
+        if __go_select_offer != 0 && !__go_select_channel_0.withdraw_select_offer(std::mem::replace(&mut __go_select_offer, 0), &mut __go_select_value_0) {
+            break;
+        }
         if __go_select_channel_0.try_send_select(&mut __go_select_value_0) {
             break;
         }
@@ -2323,6 +2334,7 @@ let out_defer_captured = out_thread.clone(); __defer_stack.push(Box::new(move ||
         return;
     }
         }
+        __go_select_offer = __go_select_channel_0.offer_select_send(&mut __go_select_value_0);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     }
@@ -2379,7 +2391,11 @@ pub fn worker(ctx: Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sy
     let __go_select_channel_0 = out.clone();
     let mut __go_select_value_0 = Some(r.lock().unwrap().as_ref().unwrap().__go_value_clone());
     let __go_select_channel_1 = { let __recv = (*ctx.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.done(); __result }.clone();
+    let mut __go_select_offer: u64 = 0;
     loop {
+        if __go_select_offer != 0 && !__go_select_channel_0.withdraw_select_offer(std::mem::replace(&mut __go_select_offer, 0), &mut __go_select_value_0) {
+            break;
+        }
         if __go_select_channel_0.try_send_select(&mut __go_select_value_0) {
             break;
         }
@@ -2392,6 +2408,7 @@ pub fn worker(ctx: Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sy
         return;
     }
         }
+        __go_select_offer = __go_select_channel_0.offer_select_send(&mut __go_select_value_0);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     }

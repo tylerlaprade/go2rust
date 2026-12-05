@@ -1235,6 +1235,13 @@ impl<T> Iterator for GoChannel<T> {
     }
 }
 
+// Two errors of a comparable error type whose value is the error, type
+// Code int, are equal when their values are, as == compares them in Go.
+fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<brokenError>(), target.downcast_ref::<brokenError>()) { return Arc::ptr_eq(&__a.message, &__b.message); }
+    false
+}
+
 #[derive(Debug, Clone)]
 pub struct brokenError {
     pub message: Arc<GoCell<Option<String>>>,
@@ -1321,7 +1328,7 @@ fn main() {
 
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
-    println!("{}", format!("{}", { let __left = err.clone(); let __right = err.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
+    println!("{}", format!("{}", { let __left = err.clone(); let __right = err.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }));
     { let __send_chan = &{ let __channel = release.lock().unwrap().as_ref().unwrap().clone(); __channel }; let __send_value = true; __send_chan.send(__send_value); }
     println!("{}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
 }

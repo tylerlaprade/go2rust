@@ -5492,6 +5492,14 @@ run_xfail_test() {
     run_test "tests/pointer_conversion_shares_pointee_goroutines"
 }
 
+@test "pointer_errors_compared_by_identity" {
+    run_test "tests/pointer_errors_compared_by_identity"
+}
+
+@test "pointer_errors_compared_by_identity_goroutines" {
+    run_test "tests/pointer_errors_compared_by_identity_goroutines"
+}
+
 @test "pointer_field_and_element_increments" {
     run_test "tests/pointer_field_and_element_increments"
 }
