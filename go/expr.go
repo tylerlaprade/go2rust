@@ -1725,6 +1725,18 @@ func methodReceiverExpressionNeedsUnwrap(expr ast.Expr) bool {
 		if typeInfo.IsPointer(e) {
 			return true
 		}
+		// m[k] of a defined slice or map type is the entry's cell, which
+		// holds the newtype the methods are on: groups[k].Has(x) for a
+		// map[int]Set.
+		if typeInfo.IsMap(e.X) {
+			valueType := typeInfo.GetType(e)
+			if _, _, ok := namedSliceTypeFromType(valueType); ok {
+				return true
+			}
+			if _, _, ok := namedMapTypeFromType(valueType); ok {
+				return true
+			}
+		}
 		// Indexing into a slice of wrapped local-interface elements yields
 		// Arc<GoCell<Option<Box<dyn Trait>>>>; the trait method has to be
 		// dispatched through the wrapper, not on the wrapper itself.
