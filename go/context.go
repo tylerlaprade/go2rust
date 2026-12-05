@@ -1089,6 +1089,20 @@ func registerGoTypeNameForRustType(rustType, goName string) {
 	}
 }
 
+// registerAnyCloneTypeOfExpr records the type of expr, a value about to be
+// boxed into an empty interface, for the any helpers. A literal of an
+// anonymous struct type, struct{ A int }{2}, names its struct only when it
+// is written, which is after this; it is named first so the helpers can
+// copy and print it.
+func registerAnyCloneTypeOfExpr(typeInfo *TypeInfo, expr ast.Expr) {
+	if lit, ok := unwrapParens(expr).(*ast.CompositeLit); ok {
+		if st, ok := lit.Type.(*ast.StructType); ok {
+			generateAnonymousStructType(st)
+		}
+	}
+	RegisterAnyCloneType(typeInfo.GetType(expr))
+}
+
 func RegisterAnyCloneType(typ types.Type) {
 	registerAnyChanKeyType(typ)
 	rustType, ok := anyCloneRustType(typ)
@@ -1114,6 +1128,13 @@ func RegisterAnyCloneType(typ types.Type) {
 		// The same payload type is what %T sees when the value comes back out
 		// of the interface, so record what Go calls it.
 		goName, hasName := goDynamicTypeName(typ)
+		if _, isStruct := types.Unalias(typ).(*types.Struct); isStruct && !hasName {
+			// An anonymous struct's Rust struct belongs to this package's
+			// helpers alone (it is never shared, see
+			// anyPayloadGoTypeIsShareable), so its spelled-out name cannot
+			// meet another package's struct of the same Rust name here.
+			goName, hasName = goStaticTypeName(typ)
+		}
 		if hasName && !types.Comparable(typ) {
 			// A map[any] key of it panics with its name (#440).
 			if helpers.anyUnhashableTypes == nil {

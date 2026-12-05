@@ -423,6 +423,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Embedded predeclared `error` promotion | ✅ |
 | └ Embedded method promotion from transpiled dependency packages | ✅ |
 | └ Anonymous structs | ✅ |
+| └ Anonymous structs held in interfaces: type switch cases, assertions, copies and `%T`, within one package | ✅ |
 | └ Nested structs/slices/maps/interfaces and anonymous struct function boundaries | ✅ |
 | └ Struct fields containing map values with `any` contents | ✅ |
 | └ Struct tags | ✅ |

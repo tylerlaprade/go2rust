@@ -1,0 +1,9 @@
+int 1            int                    no label
+other {}         struct {}              no label
+anon A=2         struct { A int }       no label
+point {3 4}      main.point             no label
+other {x}        struct { Label string } label x
+{svc [80 443]} {Name:svc Ports:[80 443]}
+{svc [80 443]} struct { Name string; Ports []int }
+pos {1.5 -2} struct { X float64; Y float64 }
+{2} {9}

@@ -909,6 +909,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Vec<f64>>() { return "[]float64" }
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
+    if val.is::<AnonymousStruct1>() { return "struct { A int; B int }" }
     if val.is::<GoNilAny>() { return "<nil>" }
     if val.is::<Point>() { return "main.Point" }
     if val.is::<State>() { return "main.State" }

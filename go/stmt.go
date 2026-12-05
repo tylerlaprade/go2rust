@@ -1348,7 +1348,7 @@ func writeBareAnyBoxValue(out *strings.Builder, expr ast.Expr) {
 		return
 	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
-		RegisterAnyCloneType(typeInfo.GetType(expr))
+		registerAnyCloneTypeOfExpr(typeInfo, expr)
 	}
 	out.WriteString("Box::new(")
 	// A value that keeps its handle when boxed keeps it in a []any element

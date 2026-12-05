@@ -1563,13 +1563,44 @@ func keyFieldElementType(typ types.Type) types.Type {
 // registerMapKeyAnonymousStructs names the unnamed struct types that key a
 // map in file, as in map[struct{ x, y int }]bool, before the file is
 // written: the map's type is written from go/types, which finds a struct
-// type only once it has a name (#326).
+// type only once it has a name (#326). Type switch cases and type
+// assertions, v.(struct{ A int }), are written from go/types the same way,
+// and can come before any literal of the type names it.
 func registerMapKeyAnonymousStructs(file *ast.File) {
 	if file == nil {
 		return
 	}
 	typeInfo := GetTypeInfo()
+	nameTargetStruct := func(expr ast.Expr) {
+		expr = unwrapParens(expr)
+		if star, ok := expr.(*ast.StarExpr); ok {
+			expr = unwrapParens(star.X)
+		}
+		st, ok := expr.(*ast.StructType)
+		if !ok || typeInfo == nil {
+			return
+		}
+		structType, ok := types.Unalias(typeInfo.GetType(st)).(*types.Struct)
+		if !ok || packageStructAliasName(structType) != "" {
+			return
+		}
+		generateAnonymousStructType(st)
+	}
 	visit := func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.TypeAssertExpr:
+			if n.Type != nil {
+				nameTargetStruct(n.Type)
+			}
+		case *ast.TypeSwitchStmt:
+			for _, stmt := range n.Body.List {
+				if clause, ok := stmt.(*ast.CaseClause); ok {
+					for _, caseType := range clause.List {
+						nameTargetStruct(caseType)
+					}
+				}
+			}
+		}
 		if mapType, ok := node.(*ast.MapType); ok {
 			// The struct elements of an array key, map[[2]struct{ a int }]T,
 			// are named the same way (#363).

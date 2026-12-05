@@ -796,6 +796,14 @@ run_xfail_test() {
     run_test "tests/anonymous_structs_functions"
 }
 
+@test "anonymous_structs_in_interfaces" {
+    run_test "tests/anonymous_structs_in_interfaces"
+}
+
+@test "anonymous_structs_in_interfaces_goroutines" {
+    run_test "tests/anonymous_structs_in_interfaces_goroutines"
+}
+
 @test "anonymous_structs_nested" {
     run_test "tests/anonymous_structs_nested"
 }

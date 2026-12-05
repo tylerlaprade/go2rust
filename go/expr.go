@@ -10141,7 +10141,7 @@ func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, el
 	elementKeepsAnyHandle := false
 	if isEmptyInterfaceType(elemType) {
 		if typeInfo := GetTypeInfo(); typeInfo != nil {
-			RegisterAnyCloneType(typeInfo.GetType(elt))
+			registerAnyCloneTypeOfExpr(typeInfo, elt)
 		}
 		// A value that keeps its handle when boxed keeps it
 		// here too, the same as everywhere else it is stored
@@ -11009,14 +11009,7 @@ func writeInterfaceBoxedValueRaw(out *strings.Builder, expr ast.Expr) {
 		return
 	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
-		if lit, ok := unwrapParens(expr).(*ast.CompositeLit); ok {
-			if st, ok := lit.Type.(*ast.StructType); ok {
-				// An anonymous struct gets its name when its literal is
-				// written; name it now so the boxed type is registered.
-				generateAnonymousStructType(st)
-			}
-		}
-		RegisterAnyCloneType(typeInfo.GetType(expr))
+		registerAnyCloneTypeOfExpr(typeInfo, expr)
 	}
 	if writeFunctionValueAnyBox(out, expr) {
 		return
@@ -21524,7 +21517,7 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 		}
 		out.WriteString("Box::new(")
 		if typeInfo != nil {
-			RegisterAnyCloneType(typeInfo.GetType(arg))
+			registerAnyCloneTypeOfExpr(typeInfo, arg)
 		}
 		// any(x) boxes x the way every other conversion to an interface
 		// does: a value that keeps its handle when boxed keeps it here too.

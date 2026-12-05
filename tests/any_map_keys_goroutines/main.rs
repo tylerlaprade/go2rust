@@ -321,6 +321,7 @@ impl std::fmt::Debug for GoAnyKey {
 
 /// Panics as Go does for a key whose dynamic type it cannot hash.
 fn go_any_key_check(value: &(dyn Any + Send + Sync)) {
+    if value.is::<AnonymousStruct2>() { panic!("{}", "runtime error: hash of unhashable type struct { X []int }"); }
     if value.is::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>() { panic!("{}", "runtime error: hash of unhashable type map[string]int"); }
     if value.is::<Bag>() { panic!("{}", "runtime error: hash of unhashable type main.Bag"); }
     let _ = value;

@@ -793,6 +793,37 @@ impl std::fmt::Display for N {
 }
 
 
+#[derive(Debug, Clone)]
+pub struct AnonymousStruct1 {
+    pub b: Rc<RefCell<Option<String>>>,
+}
+impl AnonymousStruct1 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.b.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            b: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for AnonymousStruct1 {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(String::new())));
+        Self {
+            b: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for AnonymousStruct1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.b.borrow().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
 pub(crate) struct GoGlobal<T> {
     value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,
 }
@@ -882,37 +913,6 @@ fn main() {
         }
     }).borrow().as_ref().unwrap()).b.borrow().as_ref().unwrap()).clone()));
 }
-
-#[derive(Debug, Clone)]
-pub struct AnonymousStruct1 {
-    pub b: Rc<RefCell<Option<String>>>,
-}
-impl AnonymousStruct1 {
-    pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = { let __guard = self.b.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
-        Self {
-            b: __go_clone_0_0,
-        }
-    }
-}
-
-
-impl Default for AnonymousStruct1 {
-    fn default() -> Self {
-        let __go_default_0_0 = Rc::new(RefCell::new(Some(String::new())));
-        Self {
-            b: __go_default_0_0,
-        }
-    }
-}
-
-impl std::fmt::Display for AnonymousStruct1 {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_fmt_0 = format!("{}", (*self.b.borrow().as_ref().unwrap()));
-        write!(f, "{{{}}}", __go_fmt_0)
-    }
-}
-
 
 pub(crate) fn __go_init_all() {
     static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
