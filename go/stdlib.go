@@ -987,20 +987,27 @@ func writeFormatAnyPrintArg(out *strings.Builder, arg ast.Expr) {
 	out.WriteString(".as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => \"<nil>\".to_string() }")
 }
 
+// isBareAnyPayloadVar reports whether the variable name is bound to the
+// Box<dyn Any> of an interface{} value itself, as a range variable of a
+// []any is, rather than to a cell holding it.
+func isBareAnyPayloadVar(name string) bool {
+	rustType := ""
+	if varType, ok := rangeLoopVars[name]; ok {
+		rustType = strings.TrimPrefix(varType, "&")
+	} else if info := lookupVarInfo(name); info != nil && info.WrapLevel == WrapNone {
+		rustType = strings.TrimPrefix(info.RustType, "&")
+	}
+	// A range variable can also hold the interface's cell, as a map[any]
+	// key does.
+	return strings.HasPrefix(rustType, "Box<dyn Any")
+}
+
 func writeBareAnyPayloadRef(out *strings.Builder, arg ast.Expr) bool {
 	ident, ok := arg.(*ast.Ident)
 	if !ok {
 		return false
 	}
-	rustType := ""
-	if varType, ok := rangeLoopVars[ident.Name]; ok {
-		rustType = strings.TrimPrefix(varType, "&")
-	} else if info := lookupVarInfo(ident.Name); info != nil && info.WrapLevel == WrapNone {
-		rustType = strings.TrimPrefix(info.RustType, "&")
-	}
-	// A range variable can also hold the interface's cell, as a map[any]
-	// key does, which reads through it below.
-	if strings.HasPrefix(rustType, "Box<dyn Any") {
+	if isBareAnyPayloadVar(ident.Name) {
 		out.WriteString(rustIdentForUseWithCapture(ident))
 		out.WriteString(".as_ref()")
 		return true

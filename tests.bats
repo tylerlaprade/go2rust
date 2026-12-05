@@ -3164,6 +3164,10 @@ run_xfail_test() {
     run_test "tests/goroutine_capture_rust_keyword"
 }
 
+@test "goroutine_captures_any_range_values" {
+    run_test "tests/goroutine_captures_any_range_values"
+}
+
 @test "goroutine_defer_unlock_in_loop" {
     run_test "tests/goroutine_defer_unlock_in_loop"
 }

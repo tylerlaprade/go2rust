@@ -1,0 +1,6 @@
+0: 1 (int) -> int 2
+1: two (string) -> string TWO
+2: 3.5 (float64) -> other 3.5
+3: {7 [-v]} (main.job) -> job 7 [-v]
+4: <nil> (<nil>) -> nil
+5

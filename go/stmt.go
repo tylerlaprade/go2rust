@@ -20874,6 +20874,14 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// statement runs.
 				writeCapturedValueCopy(out, source)
 				out.WriteString("; ")
+			} else if isVarBare(varName) && isBareAnyPayloadVar(varName) && goStmtCapturedNameIsEmptyInterface(s.Call, varName) {
+				// A bare interface{} value, such as a range variable of a
+				// []any, is the Box<dyn Any> itself, which has no Clone:
+				// the goroutine gets Go's copy of the value it holds.
+				NeedAnyClone()
+				out.WriteString("go_any_clone(")
+				out.WriteString(source)
+				out.WriteString(".as_ref()); ")
 			} else if channelCaptured[varName] || pointerCaptured[varName] || isVarBare(varName) || goStmtCapturedNameIsFunctionHandle(s.Call, varName) {
 				// Channel, pointer, bare, and function-typed variables already have handle semantics.
 				out.WriteString(source)
