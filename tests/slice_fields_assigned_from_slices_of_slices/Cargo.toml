@@ -1,0 +1,11 @@
+[package]
+name = "slice_fields_assigned_from_slices_of_slices"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "slice_fields_assigned_from_slices_of_slices"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

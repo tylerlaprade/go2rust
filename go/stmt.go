@@ -6140,6 +6140,17 @@ func writeSliceHandleAssignment(out *strings.Builder, lhs ast.Expr, rhs ast.Expr
 	out.WriteString("{ let new_val = ")
 	if writePointerDerefSliceHandleClone(out, rhs, typeInfo) {
 		// Pointer-to-slice dereference is represented by the same slice handle.
+	} else if isExpressionResultBare(rhs) {
+		// An element of a [][]T, s.Rune = runes[i], or a range value is
+		// a bare slice; its handle shares its elements, as Go's slice does.
+		WriteWrapperPrefix(out)
+		if _, ok := rhs.(*ast.Ident); ok {
+			TranspileExpressionContext(out, rhs, LValue)
+			out.WriteString(".clone()")
+		} else {
+			TranspileExpression(out, rhs)
+		}
+		WriteWrapperSuffix(out)
 	} else {
 		switch rhs.(type) {
 		case *ast.Ident, *ast.SelectorExpr:

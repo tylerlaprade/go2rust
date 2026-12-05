@@ -6832,6 +6832,10 @@ run_xfail_test() {
     run_test "tests/slice_field_range_reentrant_method"
 }
 
+@test "slice_fields_assigned_from_slices_of_slices" {
+    run_test "tests/slice_fields_assigned_from_slices_of_slices"
+}
+
 @test "slice_headers_copy_and_share" {
     run_test "tests/slice_headers_copy_and_share"
 }
