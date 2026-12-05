@@ -15421,7 +15421,11 @@ func writeMapLookupValue(out *strings.Builder, valueType types.Type, defaultValu
 // zero value; Default on the outer cell would instead leave it empty, so a
 // later len/index operation would unwrap None and panic.
 func writeMapLookupHandleZero(out *strings.Builder, valueType types.Type, defaultValue string) {
-	if _, _, ok := namedSliceTypeFromType(valueType); ok {
+	_, _, namedSlice := namedSliceTypeFromType(valueType)
+	// A defined map is the same: a missing m[k] of a map[int]Set is a nil
+	// Set, whose String or len works, not an empty cell.
+	_, _, namedMap := namedMapTypeFromType(valueType)
+	if namedSlice || namedMap {
 		WriteWrapperPrefix(out)
 		out.WriteString(defaultValue)
 		WriteWrapperSuffix(out)

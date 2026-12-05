@@ -2248,6 +2248,10 @@ run_xfail_test() {
     run_test "tests/defined_map_missing_entry_goroutines"
 }
 
+@test "defined_map_values_missing_from_maps" {
+    run_test "tests/defined_map_values_missing_from_maps"
+}
+
 @test "defined_maps_print_everywhere" {
     run_test "tests/defined_maps_print_everywhere"
 }
