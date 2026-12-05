@@ -2012,6 +2012,10 @@ run_xfail_test() {
     run_test "tests/declared_slice_elem_pointer"
 }
 
+@test "defer_and_go_evaluate_func_values_at_the_statement" {
+    run_test "tests/defer_and_go_evaluate_func_values_at_the_statement"
+}
+
 @test "defer_arguments_evaluated_at_statement" {
     run_test "tests/defer_arguments_evaluated_at_statement"
 }

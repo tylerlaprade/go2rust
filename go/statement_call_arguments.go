@@ -61,6 +61,19 @@ func hoistStatementCallArguments(out *strings.Builder, call *ast.CallExpr, fnTyp
 			typeInfo.info.Types[hoisted] = tv
 		}
 	}
+	// Go evaluates the function value first: defer trace("f")() calls
+	// trace at the defer statement, and defer fns[0]() calls the func
+	// fns[0] holds then.
+	if statementCallFuncValueNeedsHoisting(call.Fun) {
+		copyCall()
+		hoisted.Fun = declare(call.Fun)
+		for i, arg := range call.Args {
+			if statementCallArgumentNeedsHoisting(arg, typeInfo.GetType(arg)) {
+				hoisted.Args[i] = declare(arg)
+			}
+		}
+		return hoisted
+	}
 	// Go evaluates the receiver first, then the arguments.
 	if sel, ok := unwrapParens(call.Fun).(*ast.SelectorExpr); ok {
 		if fun, ok := hoistStatementCallReceiver(sel, declare); ok {
@@ -81,6 +94,40 @@ func hoistStatementCallArguments(out *strings.Builder, call *ast.CallExpr, fnTyp
 		return call
 	}
 	return hoisted
+}
+
+// statementCallFuncValueNeedsHoisting reports whether fun, the function of
+// a deferred or go call, is a func value computed by an expression that can
+// give another value when the call runs: a call that returns a func, an
+// element of a slice, array or map of funcs, or a func-typed field.
+func statementCallFuncValueNeedsHoisting(fun ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	if !isFunctionSignatureType(typeInfo.GetType(fun)) {
+		return false
+	}
+	switch e := unwrapParens(fun).(type) {
+	case *ast.CallExpr:
+		return !typeInfo.IsTypeConversion(e)
+	case *ast.IndexExpr:
+		// f[int] instantiates a generic function.
+		base := unwrapParens(e.X)
+		if sel, ok := base.(*ast.SelectorExpr); ok {
+			base = sel.Sel
+		}
+		if ident, ok := base.(*ast.Ident); ok {
+			if _, isInstance := typeInfo.info.Instances[ident]; isInstance {
+				return false
+			}
+		}
+		return true
+	case *ast.SelectorExpr:
+		selection, ok := typeInfo.info.Selections[e]
+		return ok && selection.Kind() == types.FieldVal
+	}
+	return false
 }
 
 // statementCallArgumentNeedsHoisting reports whether arg, an argument of a

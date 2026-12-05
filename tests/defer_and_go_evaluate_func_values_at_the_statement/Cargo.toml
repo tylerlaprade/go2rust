@@ -1,0 +1,11 @@
+[package]
+name = "defer_and_go_evaluate_func_values_at_the_statement"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defer_and_go_evaluate_func_values_at_the_statement"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -1,0 +1,14 @@
+enter work
+working
+exit work
+begin x 1
+work2 body
+map fn
+slice fn
+handler 1 deferred
+end x 42 2
+start g
+running g
+enter lit
+in lit
+exit lit
