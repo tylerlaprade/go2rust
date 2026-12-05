@@ -1,0 +1,6 @@
+builtin 21
+lambda/2
+nil other 3
+int 5 string s float 3 unknown 100
+i 1
+d x

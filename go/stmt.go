@@ -4224,7 +4224,7 @@ func writeTypeSwitchInterfaceCaseBinding(out *strings.Builder, typeInfo *TypeInf
 	if mutable {
 		out.WriteString("mut ")
 	}
-	out.WriteString(varName)
+	out.WriteString(RustLocalIdent(varName))
 	if canRewrapInterfaceSubject {
 		if ifaceName, ok := typeSwitchStaticallyKnownInterfaceCaseTarget(typeInfo, typeExpr, subjectType); ok {
 			out.WriteString(": ")
@@ -4357,7 +4357,7 @@ func writeTypeSwitchOriginalBinding(out *strings.Builder, varName string, expr a
 	if mutable {
 		out.WriteString("mut ")
 	}
-	out.WriteString(varName)
+	out.WriteString(RustLocalIdent(varName))
 	out.WriteString(" = ")
 	if isRangeVar {
 		out.WriteString("_ts_val.unwrap();\n")
@@ -21467,14 +21467,14 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						if caseVarAssigned {
 							out.WriteString("mut ")
 						}
-						out.WriteString(varName)
+						out.WriteString(RustLocalIdent(varName))
 						out.WriteString(" = unimplemented!(\"type info required for type switch case\");\n")
 					} else if varName != "" {
 						out.WriteString("        let ")
 						if caseVarAssigned {
 							out.WriteString("mut ")
 						}
-						out.WriteString(varName)
+						out.WriteString(RustLocalIdent(varName))
 						out.WriteString(" = ")
 						if wrapperType, ok := typeSwitchCasePointerWrapper(typeInfo, caseClause.List[0], typeSwitchSubjectType); ok {
 							out.WriteString("_ts_val.and_then(|__v| __v.downcast_ref::<")

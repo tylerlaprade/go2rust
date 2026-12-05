@@ -1,0 +1,11 @@
+[package]
+name = "type_switch_bindings_named_like_rust_keywords"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "type_switch_bindings_named_like_rust_keywords"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

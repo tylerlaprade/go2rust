@@ -332,7 +332,7 @@ func writeTypeSwitchFmtStringerCaseBinding(out *strings.Builder, typeInfo *TypeI
 	if mutable {
 		out.WriteString("mut ")
 	}
-	out.WriteString(varName)
+	out.WriteString(RustLocalIdent(varName))
 	out.WriteString(": ")
 	out.WriteString(goTypesWrappedRustType(fmtStringerStubName))
 	out.WriteString(" = ")
