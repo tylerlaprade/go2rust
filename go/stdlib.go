@@ -1646,7 +1646,9 @@ func nilAwarePrintMethod(method *types.Func, arg ast.Expr) bool {
 		return false
 	}
 	_, isIdent := unwrapParens(arg).(*ast.Ident)
-	return isIdent
+	// A pointer field, as n.Left of a tree's String, prints through the
+	// helper too.
+	return isIdent || isStructFieldSelection(arg)
 }
 
 // scalarPointerVariableHasCell reports whether arg is a variable holding a

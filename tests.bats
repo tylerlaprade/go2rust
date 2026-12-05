@@ -4844,6 +4844,10 @@ run_xfail_test() {
     run_test "tests/nil_on_the_left_of_comparisons"
 }
 
+@test "nil_pointer_fields_print_through_string" {
+    run_test "tests/nil_pointer_fields_print_through_string"
+}
+
 @test "nil_pointer_map_key" {
     run_test "tests/nil_pointer_map_key"
 }
