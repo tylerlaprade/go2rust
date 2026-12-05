@@ -1172,6 +1172,14 @@ run_xfail_test() {
     run_test "tests/arrays_boxed_into_interfaces"
 }
 
+@test "arrays_of_any_boxed_into_interfaces" {
+    run_test "tests/arrays_of_any_boxed_into_interfaces"
+}
+
+@test "arrays_of_any_boxed_into_interfaces_goroutines" {
+    run_test "tests/arrays_of_any_boxed_into_interfaces_goroutines"
+}
+
 @test "arrays_of_any_in_structs" {
     run_test "tests/arrays_of_any_in_structs"
 }

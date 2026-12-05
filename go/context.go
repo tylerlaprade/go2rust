@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -1105,6 +1106,10 @@ func registerAnyCloneTypeOfExpr(typeInfo *TypeInfo, expr ast.Expr) {
 
 func RegisterAnyCloneType(typ types.Type) {
 	registerAnyChanKeyType(typ)
+	if array, ok := types.Unalias(typ).(*types.Array); ok && isEmptyInterfaceType(array.Elem()) {
+		RegisterAnyArrayOfAnyPayload(array.Len())
+		return
+	}
 	rustType, ok := anyCloneRustType(typ)
 	if !ok {
 		return
@@ -1200,6 +1205,43 @@ func RegisterAnySliceOfAnyPayload() {
 	// keys a map with the slice.
 	recordProgramAnyCase(rustType, arm, true, "[]interface {}")
 	recordProgramAnyUnhashableType(rustType, "[]interface {}")
+}
+
+// RegisterAnyArrayOfAnyPayload records that the program boxes an [n]any
+// into an empty interface, as the Rust array of its boxed elements.
+// format_any prints it as fmt prints the array, go_any_try_clone copies it
+// element by element, since a Box<dyn Any> has no Clone, and two of them are
+// equal when their elements are (#616).
+func RegisterAnyArrayOfAnyPayload(n int64) {
+	helpers := activeHelperTracker()
+	if helpers == nil {
+		return
+	}
+	NeedAnyClone()
+	NeedFormatAnyNested()
+	// A nil element is a GoNilAny, which the elements' comparison names.
+	NeedGoNilAny()
+	rustType := "[" + rustAnyTraitObject() + "; " + strconv.FormatInt(n, 10) + "]"
+	goName := "[" + strconv.FormatInt(n, 10) + "]interface {}"
+	if helpers.anyCloneTypes == nil {
+		helpers.anyCloneTypes = make(map[string]bool)
+	}
+	helpers.anyCloneTypes[rustType] = true
+	if helpers.anyFormatArms == nil {
+		helpers.anyFormatArms = make(map[string]anyFormatArm)
+	}
+	arm := anyFormatArm{expr: `format!("[{}]", v.iter().map(|__e| format_any_nested(__e.as_ref())).collect::<Vec<_>>().join(" "))`}
+	helpers.anyFormatArms[rustType] = arm
+	if helpers.anyTypeNames == nil {
+		helpers.anyTypeNames = make(map[string]string)
+	}
+	helpers.anyTypeNames[rustType] = goName
+	if helpers.anyEqTypes == nil {
+		helpers.anyEqTypes = make(map[string]string)
+	}
+	helpers.anyEqTypes[rustType] = "any-array"
+	recordProgramAnyCase(rustType, arm, true, goName)
+	recordProgramAnyEqType(rustType, "any-array")
 }
 
 // RegisterOpaqueErrorAnyPayload records that the program boxes an error

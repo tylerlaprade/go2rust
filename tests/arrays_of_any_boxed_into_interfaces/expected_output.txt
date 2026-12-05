@@ -1,0 +1,5 @@
+[1 a] [1 a] true false
+[<nil> 2.5 [true <nil>]] true
+[1 a] [2]interface {}
+[[1 a] [3 4]] 2
+map[k:[1 a]]

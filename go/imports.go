@@ -1665,6 +1665,12 @@ func sortedAnyCloneTypes(anyCloneTypes map[string]bool) []string {
 
 func writeAnyCloneTypeArms(out *strings.Builder, anyCloneTypes map[string]bool, traitObject string) {
 	for _, rustType := range sortedAnyCloneTypes(anyCloneTypes) {
+		if strings.HasPrefix(rustType, "["+traitObject+"; ") {
+			// A boxed [N]any: each element is copied as an interface
+			// value, since a Box<dyn Any> has no Clone.
+			out.WriteString("    if let Some(v) = value.downcast_ref::<" + rustType + ">() { return Some(Box::new(std::array::from_fn::<_, " + strings.TrimSuffix(strings.TrimPrefix(rustType, "["+traitObject+"; "), "]") + ", _>(|__i| go_any_clone(v[__i].as_ref()))) as " + traitObject + "); }\n")
+			continue
+		}
 		if rustType == "Vec<"+traitObject+">" {
 			if goSliceModeEnabled() {
 				// A boxed []any: a copy of the interface copies the slice's
@@ -3016,6 +3022,10 @@ func anyEqualityArmExpr(kind string, concurrent bool, left, right string) (strin
 		return ptrEq + "(" + left + ", " + right + ") || (" + left + isNone + " && " + right + isNone + ")", false
 	case "pointer-address":
 		return ptrEq + "(" + left + ", " + right + ")", false
+	case "any-array":
+		// An [N]any compares its elements as interface values.
+		// A nil element is a GoNilAny, equal to another nil element only.
+		return left + ".iter().zip(" + right + ".iter()).all(|(__a, __b)| if __a.is::<GoNilAny>() || __b.is::<GoNilAny>() { __a.is::<GoNilAny>() && __b.is::<GoNilAny>() } else { go_any_values_eq(__a.as_ref(), __b.as_ref()) })", false
 	}
 	return "(&GoAnyEqProbe(" + left + ", " + right + ")).go_any_eq_probe()", true
 }
