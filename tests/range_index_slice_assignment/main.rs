@@ -739,8 +739,9 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 fn main() {
     go_install_panic_exit();
     let mut values = Rc::new(RefCell::new(Some(vec![0i64; (3) as usize])));
-    for i in 0..(({ let __range_holder = values.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let __idx = (i) as usize; let __rhs = i as i64; (*values.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..(({ let __range_holder = values.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = i; (*values.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     println!("{}", format!("{}", (*values.borrow().as_ref().unwrap())[(0) as usize].clone()));
     println!("{}", format!("{}", (*values.borrow().as_ref().unwrap())[(1) as usize].clone()));

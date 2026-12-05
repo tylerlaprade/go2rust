@@ -1315,8 +1315,9 @@ fn main() {
     println!("{} {} {}", format!("{}", format_slice(&more)), format!("{}", ({ let __len = (*more.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*more.lock().unwrap()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)));
 
     let mut b = new_board(Arc::new(GoCell::new(Some(4))));
-    for i in 0..(({ let __range_holder = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let new_val = { let __tmp_x = i as i64; let __tmp_y = i as i64; __tmp_x * __tmp_y }; *{ let __seq = { let __seq_holder = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.val.lock().unwrap() = Some(new_val); };
+    for __range_index in 0..(({ let __range_holder = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        { let new_val = { let __tmp_x = i; let __tmp_y = i; __tmp_x * __tmp_y }; *{ let __seq = { let __seq_holder = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.val.lock().unwrap() = Some(new_val); };
     }
     println!("{}", format!("{}", { let __slice_field = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*{ let __field = (*b.lock().unwrap().as_ref().unwrap()).cells.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone())) } }));
 
@@ -1327,9 +1328,10 @@ fn main() {
 
     let mut wg = WaitGroup::new();
     let mut workers: Arc<GoCell<Option<Vec<Cell>>>> = Arc::new(GoCell::new(Some((0..(3) as usize).map(|_| Default::default()).collect::<Vec<Cell>>())));
-    for i in 0..(({ let __range_holder = workers.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = workers.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         wg.add(1);
-        let wg_thread = wg.clone(); let workers_thread = workers.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); std::thread::spawn(move || {
+        let wg_thread = wg.clone(); let workers_thread = workers.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let mut __closure = move |i: Arc<GoCell<Option<i64>>>| {

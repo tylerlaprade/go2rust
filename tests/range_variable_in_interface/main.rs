@@ -1629,10 +1629,11 @@ fn main() {
     }
 
     let mut f = Rc::new(RefCell::new(Some("%d:%v\n".to_string())));
-    for (i, it) in vec![item { name: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() }, item { name: Rc::new(RefCell::new(Some("y".to_string()))), ..Default::default() }].iter().enumerate() {
+    for (__range_index, it) in vec![item { name: Rc::new(RefCell::new(Some("x".to_string()))), ..Default::default() }, item { name: Rc::new(RefCell::new(Some("y".to_string()))), ..Default::default() }].iter().enumerate() {
+        let i = __range_index as i64;
         let it = &it.__go_value_clone();
-        print!("{}", { let __go_format_args = [Box::new(i as i64) as Box<dyn Any>, Box::new({ let __selector_holder = it.name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any>]; let __go_format = (*f.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) });
-        print!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", { let __go_format_args = [Box::new(i as i64) as Box<dyn Any>, Box::new((*it).__go_value_clone()) as Box<dyn Any>]; let __go_format = (*f.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })))).borrow().as_ref().unwrap())));
+        print!("{}", { let __go_format_args = [Box::new(i) as Box<dyn Any>, Box::new({ let __selector_holder = it.name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any>]; let __go_format = (*f.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) });
+        print!("{}", format!("{}", (*Rc::new(RefCell::new(Some(format!("{}", { let __go_format_args = [Box::new(i) as Box<dyn Any>, Box::new((*it).__go_value_clone()) as Box<dyn Any>]; let __go_format = (*f.borrow().as_ref().unwrap()).clone(); go_sprintf(&__go_format, &__go_format_args, false) })))).borrow().as_ref().unwrap())));
         let mut boxed: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new((*it).__go_value_clone()) as Box<dyn Any>)));
         { let new_val = "changed".to_string(); *it.name.borrow_mut() = Some(new_val); };
         println!("{} {}", format!("{}", match boxed.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", (*it.name.borrow().as_ref().unwrap()).clone()));

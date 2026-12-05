@@ -1779,8 +1779,9 @@ pub fn max_by__string__int(xs: Arc<GoCell<Option<Vec<String>>>>, key: Arc<GoCell
     let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut best: Arc<GoCell<Option<String>>> = Arc::new(GoCell::new(Some(String::new())));
 
-    { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, x) in __range_values.iter().enumerate() {
-        if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x == __tmp_y } || { let __tmp_x = {
+    { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, x) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
+        if { let __tmp_x = i; let __tmp_y = 0; __tmp_x == __tmp_y } || { let __tmp_x = {
             let __f: Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> i64 + Send + Sync> = key.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 Arc::new(GoCell::new(Some((*x).clone())))

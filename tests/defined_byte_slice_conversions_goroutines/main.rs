@@ -1343,7 +1343,8 @@ impl std::fmt::Display for Msg {
 impl Bytes {
     pub fn upper(&self) -> Arc<GoCell<Option<Bytes>>> {
         let mut out = Arc::new(GoCell::new(Some(Bytes(Arc::new(GoCell::new(Some(vec![0; ({ let __slice_holder = self.0.clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as usize])))))));
-        { let __range_holder = self.0.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, mut c) in __range_values.iter().copied().enumerate() {
+        { let __range_holder = self.0.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, mut c) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if { let __tmp_x = c; let __tmp_y = ('a' as u8) as u8; __tmp_x >= __tmp_y } && { let __tmp_x = c; let __tmp_y = ('z' as u8) as u8; __tmp_x <= __tmp_y } {
         { let __rhs = 32 as u8; c = c - __rhs; };
     }
@@ -1406,9 +1407,10 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __seq = { let __seq_holder = one.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", ({ let __seq = { let __seq_holder = rows.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })[(0) as usize].clone()), format!("{}", { let __tmp_x = (*Arc::new(GoCell::new(Some({ let __rune_slice_holder = { let __named_slice = bad.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __rune_slice_guard = __rune_slice_holder.lock().unwrap(); match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>(), None => String::new() } }))).lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = "\u{fffd}".to_string(); __tmp_x == __tmp_y }));
     let mut wg = WaitGroup::new();
     let mut out: Arc<GoCell<Option<Vec<Bytes>>>> = Arc::new(GoCell::new(Some(vec![Default::default(); (2) as usize])));
-    for i in 0..(({ let __range_holder = out.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = out.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         wg.add(1);
-        let out_thread = out.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); std::thread::spawn(move || {
+        let out_thread = out.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let mut __closure = move |i: Arc<GoCell<Option<i64>>>| {

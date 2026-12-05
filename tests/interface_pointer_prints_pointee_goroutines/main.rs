@@ -1374,9 +1374,10 @@ fn main() {
     println!("{}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut wg = WaitGroup::new();
     let mut out = Arc::new(GoCell::new(Some(vec!["".to_string(); (({ let __len = (*items.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize])));
-    { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, it) in __range_values.iter().enumerate() {
+    { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, it) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         wg.add(1);
-        let out_thread = out.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); let __go_arg_1 = it.clone(); std::thread::spawn(move || {
+        let out_thread = out.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); let __go_arg_1 = it.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let mut __closure = move |i: Arc<GoCell<Option<i64>>>, it: Arc<GoCell<Option<Box<dyn Item + Send + Sync>>>>| {

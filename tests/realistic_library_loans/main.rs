@@ -2132,7 +2132,8 @@ impl Library {
     }
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-            { let __range_holder = self.loans.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, ln) in __range_values.iter().enumerate() {
+            { let __range_holder = self.loans.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, ln) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         let ln = &ln.__go_value_clone();
         if { let __tmp_x = (*(*{ let __base = ln.book.clone(); __base }.lock().unwrap().as_ref().unwrap()).item.lock().unwrap().as_ref().unwrap().i_d.lock().unwrap().as_ref().unwrap()); let __tmp_y = { let __v = (*id.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x == __tmp_y } {
         { let new_val = { let __append_target = Arc::new(GoCell::new(Some({
@@ -2151,7 +2152,7 @@ impl Library {
             let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
             let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default();
             std::mem::drop(__seq_guard);
-            let __low = ({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }) as usize;
+            let __low = ({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }) as usize;
             let __high = __seq.len();
             let __max = __source_cap;
             __seq.reslice3(__low, __high, __max)

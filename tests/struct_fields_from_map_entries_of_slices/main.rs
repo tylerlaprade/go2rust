@@ -365,7 +365,8 @@ pub fn groups(byTeam: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<Vec<S
 pub fn pairs__string__slice_string(m: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<Vec<String>>>>>>>>, keys: Arc<GoCell<Option<Vec<String>>>>) -> Arc<GoCell<Option<Vec<Pair__string__slice_string>>>> {
     let mut keys = Arc::new(GoCell::new((*keys.lock().unwrap()).clone()));
     let mut out: Arc<GoCell<Option<Vec<Pair__string__slice_string>>>> = Arc::new(GoCell::new(Some((0..(({ let __len = (*keys.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize).map(|_| Default::default()).collect::<Vec<Pair__string__slice_string>>())));
-    { let __range_holder = keys.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, k) in __range_values.iter().enumerate() {
+    { let __range_holder = keys.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, k) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = Pair__string__slice_string { key: Arc::new(GoCell::new(Some((*k).clone()))), val: { let __slice_header = GoSliceHeader::go_slice_header(&({ let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(k)).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) })); Arc::new(GoCell::new(__slice_header)) }, ..Default::default() }; (*out.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     } }
     return out.clone();

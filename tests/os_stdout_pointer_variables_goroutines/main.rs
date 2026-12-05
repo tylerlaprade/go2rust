@@ -420,7 +420,8 @@ fn main() {
         }
     }
     let mut files = Arc::new(GoCell::new(Some(vec![{ let __field = os::Stdout().clone(); __field }, { let __field = os::Stderr().clone(); __field }])));
-    { let __range_holder = files.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, f) in __range_values.iter().enumerate() {
+    { let __range_holder = files.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, f) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         { let __go_print_arg_3 = { let __recv = f.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut os_File }; let __result = unsafe { &mut *__recv_ptr }.name(); __result }; let __go_print_value = println!("{} {} {}", format!("{}", i), format!("{}", {
             let __left = f.clone();
             let __right = os::Stdout().clone();

@@ -1078,7 +1078,8 @@ fn main() {
     println!("{} {}", format!("{}", (*arr.borrow().as_ref().unwrap())[(0) as usize].clone()), format!("{}", { let __nil_target = (*arr.borrow().as_ref().unwrap())[(0) as usize].clone().last.clone(); let __nil_result = (*__nil_target.borrow()).is_some(); __nil_result }));
 
     let mut b = Rc::new(RefCell::new(Some(Board { rows: Rc::new(RefCell::new(Some((0..(3) as usize).map(|_| Default::default()).collect::<Vec<Counter>>()))), ..Default::default() })));
-    for i in 0..(({ let __range_holder = (*b.borrow().as_ref().unwrap()).rows.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = (*b.borrow().as_ref().unwrap()).rows.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __elem_slice = (*b.borrow().as_ref().unwrap()).rows.clone(); let __elem_index = (i) as usize; let mut __elem_view = (*__elem_slice.borrow()).clone().unwrap_or_default(); let __result = __elem_view[__elem_index].hit(Rc::new(RefCell::new(Some(format!("{}{}", format!("{}", "r".to_string()), format!("{}", i)))))); __result };
     }
     { let __elem_array = (*b.borrow().as_ref().unwrap()).cells.clone(); let __elem_index = (1) as usize; let __elem_ptr = { let mut __elem_guard = __elem_array.borrow_mut(); std::ptr::addr_of_mut!(__elem_guard.as_mut().unwrap()[__elem_index]) }; let __result = unsafe { &mut *__elem_ptr }.hit(Rc::new(RefCell::new(Some("c".to_string())))); __result };

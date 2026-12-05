@@ -1388,9 +1388,11 @@ impl Display for Words {
 impl Matrix {
     pub fn transpose(&self) -> Arc<GoCell<Option<Matrix>>> {
         let mut t = Arc::new(GoCell::new(Some(Matrix(Arc::new(GoCell::new(Some(vec![Vec::nil(); ({ let __seq_holder = self.0.clone(); let __seq_index = (0) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }.len()) as usize])))))));
-        for i in 0..(({ let __range_holder = { let __named_slice = t.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        for __range_index in 0..(({ let __range_holder = { let __named_slice = t.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = (*Arc::new(GoCell::new(Some(vec![0.0f64; ({ let __slice_holder = self.0.clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as usize]))).lock().unwrap().as_ref().unwrap()).clone(); (*{ let __named_slice = t.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-        for j in 0..(({ let __range_holder = self.0.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        for __range_index in 0..(({ let __range_holder = self.0.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let j = __range_index as i64;
         { let __seq = { let __named_slice = t.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __outer_idx = (i) as usize; let __idx = (j) as usize; let __rhs = ({ let __seq_holder = self.0.clone(); let __seq_index = (j) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() })[(i) as usize].clone(); (*__seq.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     }
     }
@@ -1424,7 +1426,8 @@ fn main() {
     print!("{} {}\n", format!("{}", format_nested_slice(&{ let __named_slice = m.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", format_slice(&{ let __named_slice = mk().lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })));
     { let __seq = { let __named_slice = m.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __outer_idx = (1) as usize; let __idx = (2) as usize; let __rhs = 9.0; (*__seq.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     let mut grid = Arc::new(GoCell::new(Some(Matrix(Arc::new(GoCell::new(Some(vec![Vec::nil(); (2) as usize])))))));
-    for i in 0..(({ let __range_holder = { let __named_slice = grid.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = { let __named_slice = grid.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = (*Arc::new(GoCell::new(Some(vec![0.0f64; (2) as usize]))).lock().unwrap().as_ref().unwrap()).clone(); (*{ let __named_slice = grid.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
         { let __seq = { let __named_slice = grid.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __outer_idx = (i) as usize; let __idx = (i) as usize; let __rhs = 1.0; (*__seq.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     }

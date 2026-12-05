@@ -1848,7 +1848,8 @@ impl __slices_xorshift {
 
 pub fn lower(s: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
     let mut b = Rc::new(RefCell::new(Some(((*s.borrow().as_ref().unwrap())).as_bytes().to_go_slice())));
-    { let __range_holder = b.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, c) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = b.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, c) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if ('A' as u8) <= c && c <= ('Z' as u8) {
         { let __idx = (i) as usize; let __rhs = c + ('a' as u8) - ('A' as u8); (*b.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
@@ -1862,8 +1863,9 @@ fn main() {
     ::math_bits::__go_init_all();
 
     let mut s = Rc::new(RefCell::new(Some({ let mut v: Vec<i64> = (0..(10) as usize).map(|_| 0i64).collect(); v.truncate((5) as usize); v })));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let __idx = (i) as usize; let __rhs = i as i64 + 1; (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = i + 1; (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     { let __slice_header = GoSliceHeader::go_slice_header(&(__slices__insert__slice_int__int(s.clone(), Rc::new(RefCell::new(Some(2))), Rc::new(RefCell::new(Some(vec![10, 11])))))); *s.borrow_mut() = __slice_header; };
     println!("{} {} {}", format!("{}", format_slice(&s)), format!("{}", ({ let __len = (*s.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*s.borrow()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)));
@@ -1958,8 +1960,9 @@ fn main() {
     __slices__sort__slice_float64__float64(fl.clone());
     println!("{} {} {} {}", format!("{}", format_slice(&fl)), format!("{}", __cmp__compare__float64(Rc::new(RefCell::new(Some({ let __arg_holder = nan.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some(1.0))))), format!("{}", __cmp__or__int(Rc::new(RefCell::new(Some(vec![0, 0, 4, 2]))))), format!("{}", (*__cmp__or__string(Rc::new(RefCell::new(Some(vec!["".to_string(), "x".to_string()])))).borrow().as_ref().unwrap())));
     let mut big = Rc::new(RefCell::new(Some(vec![0i64; (200) as usize])));
-    for i in 0..(({ let __range_holder = big.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let __idx = (i) as usize; let __rhs = (i as i64 * 7919) % 200; (*big.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..(({ let __range_holder = big.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = (i * 7919) % 200; (*big.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     __slices__sort__slice_int__int(big.clone());
     println!("{} {} {}", format!("{}", format_slice(&Rc::new(RefCell::new(Some({ let __seq_holder = big.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = 0; let __high = (5) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))))), format!("{}", format_slice(&Rc::new(RefCell::new(Some({ let __seq_holder = big.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = (195) as usize; let __high = __seq.len(); let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))))), format!("{}", __slices__is_sorted__slice_int__int(big.clone())));
@@ -2387,7 +2390,8 @@ pub fn __slices__backward__slice_string__string(s: Rc<RefCell<Option<Vec<String>
 pub fn __slices__compare__slice_int__int(s1: Rc<RefCell<Option<Vec<i64>>>>, s2: Rc<RefCell<Option<Vec<i64>>>>) -> i64 {
     let mut s1 = Rc::new(RefCell::new((*s1.borrow()).clone()));
     let mut s2 = Rc::new(RefCell::new((*s2.borrow()).clone()));
-    { let __range_holder = s1.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, v1) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = s1.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, v1) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if (i as i64) >= (({ let __len = (*s2.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
         return 1;
     }
@@ -2408,7 +2412,8 @@ pub fn __slices__compare__slice_int__int(s1: Rc<RefCell<Option<Vec<i64>>>>, s2: 
 pub fn __slices__compare__slice_string__string(s1: Rc<RefCell<Option<Vec<String>>>>, s2: Rc<RefCell<Option<Vec<String>>>>) -> i64 {
     let mut s1 = Rc::new(RefCell::new((*s1.borrow()).clone()));
     let mut s2 = Rc::new(RefCell::new((*s2.borrow()).clone()));
-    { let __range_holder = s1.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, v1) in __range_values.iter().enumerate() {
+    { let __range_holder = s1.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, v1) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         if (i as i64) >= (({ let __len = (*s2.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
         return 1;
     }
@@ -2432,7 +2437,8 @@ pub fn __slices__equal_func__slice_int__slice_string__int__string(s1: Rc<RefCell
     if (({ let __len = (*s1.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) != (({ let __len = (*s2.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
         return false;
     }
-    { let __range_holder = s1.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, v1) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = s1.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, v1) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         let mut v2 = Rc::new(RefCell::new(Some((*s2.borrow().as_ref().unwrap())[(i) as usize].clone())));
         if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool> = eq.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(v1))), Rc::new(RefCell::new(Some({ let __arg_holder = v2.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) } {
         return false;
@@ -2591,9 +2597,10 @@ pub fn __slices__delete_func__slice__item___item(s: Rc<RefCell<Option<Vec<Item>>
 
 pub fn __slices__index__slice__item___item(s: Rc<RefCell<Option<Vec<Item>>>>, v: Rc<RefCell<Option<Item>>>) -> i64 {
     let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if (*v.borrow().as_ref().unwrap()) == (*s.borrow().as_ref().unwrap())[(i) as usize].clone() {
-        return i as i64;
+        return i;
     }
     }
     -(1)
@@ -2601,9 +2608,10 @@ pub fn __slices__index__slice__item___item(s: Rc<RefCell<Option<Vec<Item>>>>, v:
 
 pub fn __slices__index__slice_ptr__task__ptr__task(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Task>>>>>>>, v: Rc<RefCell<Option<Task>>>) -> i64 {
     let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if { let __left = v.clone(); let __right = (*s.borrow().as_ref().unwrap())[(i) as usize].clone(); let __both_nil = (*__left.borrow()).is_none() && (*__right.borrow()).is_none(); let __eq = __both_nil || Rc::ptr_eq(&__left, &__right) || { let __left_id = __left.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.name) as *const () as usize); let __right_id = __right.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.name) as *const () as usize); __left_id.is_some() && __left_id == __right_id }; __eq } {
-        return i as i64;
+        return i;
     }
     }
     -(1)
@@ -2628,9 +2636,10 @@ pub fn __slices__sort_func__slice_int__int(x: Rc<RefCell<Option<Vec<i64>>>>, cmp
 
 pub fn __slices__index_func__slice_ptr__task__ptr__task(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Task>>>>>>>, f: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Task>>>) -> bool>>>>) -> i64 {
     let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Task>>>) -> bool> = f.borrow().as_ref().unwrap().clone(); (__f)((*s.borrow().as_ref().unwrap())[(i) as usize].clone()) } {
-        return i as i64;
+        return i;
     }
     }
     -(1)
@@ -2638,9 +2647,10 @@ pub fn __slices__index_func__slice_ptr__task__ptr__task(s: Rc<RefCell<Option<Vec
 
 pub fn __slices__index_func__slice__item___item(s: Rc<RefCell<Option<Vec<Item>>>>, f: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Item>>>) -> bool>>>>) -> i64 {
     let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>) -> bool> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*s.borrow().as_ref().unwrap())[(i) as usize].clone().__go_value_clone(); __arg_value })))) } {
-        return i as i64;
+        return i;
     }
     }
     -(1)
@@ -2846,8 +2856,9 @@ pub fn __maps__collect__int__string(seq: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<
 pub fn __slices__all__slice_string__string(s: Rc<RefCell<Option<Vec<String>>>>) -> Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool>>>>) -> ()>>>> {
     let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
     let s_closure_clone = s.clone(); return Rc::new(RefCell::new(Some(Rc::new(move |r#yield: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool>>>>| {
-        { let __range_holder = s_closure_clone.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, v) in __range_values.iter().enumerate() {
-        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool> = r#yield.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(i as i64))), Rc::new(RefCell::new(Some((*v).clone())))) } {
+        { let __range_holder = s_closure_clone.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, v) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
+        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<String>>>) -> bool> = r#yield.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(i))), Rc::new(RefCell::new(Some((*v).clone())))) } {
         return;
     }
     } }
@@ -2963,12 +2974,14 @@ pub fn __slices_overlaps__int(a: Rc<RefCell<Option<Vec<i64>>>>, b: Rc<RefCell<Op
     if (({ let __len = (*a.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) == (0 as i64) || (({ let __len = (*b.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) == (0 as i64) {
         return false;
     }
-    for i in 0..(({ let __range_holder = a.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = a.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if { let __left = GoSliceElemPtr::new(a.clone(), (i) as usize); let __right = GoSliceElemPtr::new(b.clone(), (0) as usize); let __eq = __left.identity() == __right.identity(); __eq } {
         return true;
     }
     }
-    for i in 0..(({ let __range_holder = b.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = b.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if { let __left = GoSliceElemPtr::new(b.clone(), (i) as usize); let __right = GoSliceElemPtr::new(a.clone(), (0) as usize); let __eq = __left.identity() == __right.identity(); __eq } {
         return true;
     }
@@ -2985,9 +2998,10 @@ pub fn __slices_start_idx__int(haystack: Rc<RefCell<Option<Vec<i64>>>>, needle: 
     let mut haystack = Rc::new(RefCell::new((*haystack.borrow()).clone()));
     let mut needle = Rc::new(RefCell::new((*needle.borrow()).clone()));
     let mut p: Option<GoSliceElemPtr<i64>> = Some(GoSliceElemPtr::new(needle.clone(), (0) as usize));
-    for i in 0..(({ let __range_holder = haystack.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = haystack.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if { let __left = p.clone(); let __right = Some(GoSliceElemPtr::new(haystack.clone(), (i) as usize)); let __eq = match (&__left, &__right) { (None, None) => true, (Some(__l), Some(__r)) => __l.identity() == __r.identity(), _ => false }; __eq } {
-        return i as i64;
+        return i;
     }
     }
     std::panic::panic_any(format!("needle not found"));

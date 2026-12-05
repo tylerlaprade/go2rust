@@ -877,9 +877,10 @@ impl std::fmt::Display for scanner {
 
 impl scanner {
     pub fn advance(&mut self) {
-        for (i, b) in { let __seq_holder = self.data.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = (*self.offset.clone().borrow().as_ref().unwrap()) as usize; let __high = __seq.len(); let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }.iter().copied().enumerate() {
+        for (__range_index, b) in { let __seq_holder = self.data.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = (*self.offset.clone().borrow().as_ref().unwrap()) as usize; let __high = __seq.len(); let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if b == (' ' as u8) {
-        { let __target = self.offset.clone(); let __rhs = (i as i64); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        { let __target = self.offset.clone(); let __rhs = i; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         break
     }
     }
@@ -889,7 +890,8 @@ impl scanner {
 pub fn print_indices(n: Rc<RefCell<Option<i64>>>) {
     let mut a: Rc<RefCell<Option<[i64; 4]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 4, _>(|_| 0))));
     print!("{}:", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v });
-    for i in 0..({ let __range_len = { let __array_cell = a.clone(); GoSlice::from_array_rc_cell(&__array_cell, 0, ((*n.borrow().as_ref().unwrap())) as usize, 4) }.len(); __range_len }) {
+    for __range_index in 0..({ let __range_len = { let __array_cell = a.clone(); GoSlice::from_array_rc_cell(&__array_cell, 0, ((*n.borrow().as_ref().unwrap())) as usize, 4) }.len(); __range_len }) {
+        let i = __range_index as i64;
         print!(" {}", i);
     }
     println!();

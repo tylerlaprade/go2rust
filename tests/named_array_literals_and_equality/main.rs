@@ -1522,7 +1522,8 @@ pub fn get(cr: GoPtr<CR>, i: Rc<RefCell<Option<i64>>>) -> i32 {
 }
 
 pub fn lookup(lo: Rc<RefCell<Option<u32>>>) -> Option<GoSliceElemPtr<CR>> {
-    for i in 0..(({ let __range_holder = crs.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = crs.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if (*(*crs.borrow().as_ref().unwrap())[(i) as usize].clone().lo.borrow().as_ref().unwrap()) == (*lo.borrow().as_ref().unwrap()) {
         return Some(GoSliceElemPtr::new(crs.clone(), (i) as usize));
     }

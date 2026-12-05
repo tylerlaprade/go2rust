@@ -1742,14 +1742,15 @@ pub fn parse(src: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Config>>> {
 
 pub fn title(s: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
     let mut rs = Arc::new(GoCell::new(Some(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }).chars().map(|c| c as i32).collect::<Vec<_>>())));
-    { let __range_holder = rs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, r) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = rs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, r) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if {
-            let __go_cond_0 = { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x == __tmp_y };
+            let __go_cond_0 = { let __tmp_x = i; let __tmp_y = 0; __tmp_x == __tmp_y };
             if __go_cond_0 {
                 true
             } else {
                 let __go_cond_1 = {
-                    let __tmp_x = { let __seq = { let __seq_holder = rs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x - __tmp_y }) as usize].clone() };
+                    let __tmp_x = { let __seq = { let __seq_holder = rs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = i; let __tmp_y = 1; __tmp_x - __tmp_y }) as usize].clone() };
                     let __tmp_y = ('_' as i32);
                     __tmp_x == __tmp_y
                 };

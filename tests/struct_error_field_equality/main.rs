@@ -709,11 +709,13 @@ fn main() {
         ({ let __v = (*d.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }),
         result { id: Arc::new(GoCell::new(Some(3))), err: Arc::new(GoCell::new(Some(Arc::new(code_(Arc::new(GoCell::new(Some(7 as i64 as i64))))) as Arc<dyn StdError + Send + Sync>))), ..Default::default() },
     ])));
-    { let __range_holder = results.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, r) in __range_values.iter().enumerate() {
+    { let __range_holder = results.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, r) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         let r = &r.__go_value_clone();
-        { let __range_holder = results.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (j, s) in __range_values.iter().enumerate() {
+        { let __range_holder = results.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, s) in __range_values.iter().enumerate() {
+        let j = __range_index as i64;
         let s = &s.__go_value_clone();
-        if { let __tmp_x = i as i64; let __tmp_y = j as i64; __tmp_x < __tmp_y } && { let __tmp_x = (*r).__go_value_clone(); let __tmp_y = (*s).__go_value_clone(); __tmp_x == __tmp_y } {
+        if { let __tmp_x = i; let __tmp_y = j; __tmp_x < __tmp_y } && { let __tmp_x = (*r).__go_value_clone(); let __tmp_y = (*s).__go_value_clone(); __tmp_x == __tmp_y } {
         println!("{} {} {}", format!("{}", "duplicate".to_string()), format!("{}", i), format!("{}", j));
     }
     } }

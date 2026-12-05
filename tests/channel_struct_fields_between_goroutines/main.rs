@@ -1334,8 +1334,9 @@ fn main() {
     println!("{} {}", format!("{}", "closure worker:".to_string()), format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut lanes = Arc::new(GoCell::new(Some(vec![GoChannel::<String>::new(), GoChannel::<String>::new()])));
-    for i in 0..(({ let __range_holder = lanes.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        let lanes_thread = lanes.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); std::thread::spawn(move || {
+    for __range_index in 0..(({ let __range_holder = lanes.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        let lanes_thread = lanes.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let __closure = move |n: Arc<GoCell<Option<i64>>>| {
             { let __send_chan = &{ let __channel = { let __seq = { let __seq_holder = lanes_thread.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }.clone(); __channel }; let __send_value = (*Arc::new(GoCell::new(Some(format!("lane {}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v })))).lock().unwrap().as_ref().unwrap()).clone(); __send_chan.send(__send_value); };

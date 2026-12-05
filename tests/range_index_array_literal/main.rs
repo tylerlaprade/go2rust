@@ -739,8 +739,9 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 fn main() {
     go_install_panic_exit();
     let mut pairs: Rc<RefCell<Option<Vec<[i64; 2]>>>> = Rc::new(RefCell::new(None));
-    for (i, value) in vec![4i64, 5i64].iter().copied().enumerate() {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = pairs.clone(); let __append_value = [i as i64, value]; let mut __appended: Vec<[i64; 2]> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *pairs.borrow_mut() = __slice_header; };
+    for (__range_index, value) in vec![4i64, 5i64].iter().copied().enumerate() {
+        let i = __range_index as i64;
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = pairs.clone(); let __append_value = [i, value]; let mut __appended: Vec<[i64; 2]> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *pairs.borrow_mut() = __slice_header; };
     }
     let mut prev = Rc::new(RefCell::new(Some([0, 0])));
     { let __range_holder = pairs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for pair in __range_values.iter().copied() {

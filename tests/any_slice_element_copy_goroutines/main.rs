@@ -1493,7 +1493,8 @@ fn main() {
         Box::new(point { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(2))), ..Default::default() }) as Box<dyn Any + Send + Sync>,
     ])));
     let mut e = Arc::new(GoCell::new(Some(vec![Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Box::new(GoNilAny) as Box<dyn Any + Send + Sync>])));
-    for i in 0..(({ let __range_holder = d.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = d.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = { let __idx = (i) as usize; let __seq_holder = d.clone(); let __seq_guard = __seq_holder.lock().unwrap(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) }; (*e.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     { let __idx = (0) as usize; let __rhs = Box::new(5i64) as Box<dyn Any + Send + Sync>; (*e.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };

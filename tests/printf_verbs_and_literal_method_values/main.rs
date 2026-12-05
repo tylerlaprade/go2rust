@@ -1624,11 +1624,12 @@ pub fn parse(lines: Arc<GoCell<Option<Vec<String>>>>) -> (i64, Arc<GoCell<Option
     }
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-        { let __range_holder = lines.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, l) in __range_values.iter().enumerate() {
+        { let __range_holder = lines.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, l) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         if { let __tmp_x = (*l).clone(); let __tmp_y = "".to_string(); __tmp_x == __tmp_y } {
         {
         { let new_val = 0; *total.lock().unwrap() = Some(new_val); };;
-        { let new_val = Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }))), err: { let __err_source = ErrEmpty.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, ..Default::default() }) as Arc<dyn StdError + Send + Sync>; *err.lock().unwrap() = Some(new_val); };;
+        { let new_val = Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), err: { let __err_source = ErrEmpty.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, ..Default::default() }) as Arc<dyn StdError + Send + Sync>; *err.lock().unwrap() = Some(new_val); };;
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
             f();
@@ -1637,13 +1638,13 @@ pub fn parse(lines: Arc<GoCell<Option<Vec<String>>>>) -> (i64, Arc<GoCell<Option
     }
     }
         if { let __tmp_x = (*l).clone(); let __tmp_y = "boom".to_string(); __tmp_x == __tmp_y } {
-        std::panic::panic_any(Box::new(format!("{}{}", "bad line ".to_string(), (*strconv::itoa(Arc::new(GoCell::new(Some(i as i64)))).lock().unwrap().as_ref().unwrap()))) as Box<dyn Any + Send + Sync>);
+        std::panic::panic_any(Box::new(format!("{}{}", "bad line ".to_string(), (*strconv::itoa(Arc::new(GoCell::new(Some(i)))).lock().unwrap().as_ref().unwrap()))) as Box<dyn Any + Send + Sync>);
     }
         let (mut n, mut err) = strconv::atoi(Arc::new(GoCell::new(Some((*l).clone()))));
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         {
         { let new_val = 0; *total.lock().unwrap() = Some(new_val); };;
-        { let new_val = Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }))), err: { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, ..Default::default() }) as Arc<dyn StdError + Send + Sync>; *err.lock().unwrap() = Some(new_val); };;
+        { let new_val = Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), err: { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, ..Default::default() }) as Arc<dyn StdError + Send + Sync>; *err.lock().unwrap() = Some(new_val); };;
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
             f();

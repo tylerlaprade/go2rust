@@ -1422,15 +1422,16 @@ pub fn sort_people() {
     
     let mut people: Arc<GoCell<Option<Vec<person>>>> = Arc::new(GoCell::new(Some((0..(4) as usize).map(|_| Default::default()).collect::<Vec<person>>())));
     let mut wg = WaitGroup::new();
-    for (i, p) in vec![
+    for (__range_index, p) in vec![
         person { name: Arc::new(GoCell::new(Some("Ana".to_string()))), age: Arc::new(GoCell::new(Some(31))), ..Default::default() },
         person { name: Arc::new(GoCell::new(Some("Bo".to_string()))), age: Arc::new(GoCell::new(Some(25))), ..Default::default() },
         person { name: Arc::new(GoCell::new(Some("Cy".to_string()))), age: Arc::new(GoCell::new(Some(31))), ..Default::default() },
         person { name: Arc::new(GoCell::new(Some("Di".to_string()))), age: Arc::new(GoCell::new(Some(19))), ..Default::default() },
     ].iter().enumerate() {
+        let i = __range_index as i64;
         let p = &p.__go_value_clone();
         wg.add(1);
-        let people_thread = people.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); let __go_arg_1 = Arc::new(GoCell::new(Some((*p).__go_value_clone()))); std::thread::spawn(move || {
+        let people_thread = people.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); let __go_arg_1 = Arc::new(GoCell::new(Some((*p).__go_value_clone()))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let mut __closure = move |i: Arc<GoCell<Option<i64>>>, p: Arc<GoCell<Option<person>>>| {
@@ -1590,14 +1591,15 @@ pub fn __cmp__compare__int(x: Arc<GoCell<Option<i64>>>, y: Arc<GoCell<Option<i64
 
 pub fn __slices__index_func__slice_person__person(s: Arc<GoCell<Option<Vec<person>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<person>>>) -> bool + Send + Sync>>>>) -> i64 {
     let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if {
             let __f: Arc<dyn Fn(Arc<GoCell<Option<person>>>) -> bool + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 Arc::new(GoCell::new(Some({ let __arg_value = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.__go_value_clone(); __arg_value })))
             )
         } {
-        return i as i64;
+        return i;
     }
     }
     -(1)
@@ -1605,13 +1607,14 @@ pub fn __slices__index_func__slice_person__person(s: Arc<GoCell<Option<Vec<perso
 
 pub fn __slices__index__slice_string__string(s: Arc<GoCell<Option<Vec<String>>>>, v: Arc<GoCell<Option<String>>>) -> i64 {
     let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if {
             let __tmp_x = ({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v });
             let __tmp_y = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() };
             __tmp_x == __tmp_y
         } {
-        return i as i64;
+        return i;
     }
     }
     -(1)

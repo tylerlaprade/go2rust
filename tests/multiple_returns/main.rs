@@ -297,9 +297,10 @@ pub fn find_in_slice(slice: Arc<GoCell<Option<Vec<i64>>>>, target: Arc<GoCell<Op
     let mut index: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
     let mut found: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
 
-    { let __range_holder = slice.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, val) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = slice.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, val) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if { let __tmp_x = val; let __tmp_y = { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x == __tmp_y } {
-        return (i as i64, true);
+        return (i, true);
     }
     } }
     (-(1), false)

@@ -1357,12 +1357,14 @@ pub fn overlaps(a: Rc<RefCell<Option<Vec<i64>>>>, b: Rc<RefCell<Option<Vec<i64>>
     if (({ let __len = (*a.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) == (0 as i64) || (({ let __len = (*b.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) == (0 as i64) {
         return false;
     }
-    for i in 0..(({ let __range_holder = a.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = a.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if { let __left = GoSliceElemPtr::new(a.clone(), (i) as usize); let __right = GoSliceElemPtr::new(b.clone(), (0) as usize); let __eq = __left.identity() == __right.identity(); __eq } {
         return true;
     }
     }
-    for i in 0..(({ let __range_holder = b.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = b.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if { let __left = GoSliceElemPtr::new(b.clone(), (i) as usize); let __right = GoSliceElemPtr::new(a.clone(), (0) as usize); let __eq = __left.identity() == __right.identity(); __eq } {
         return true;
     }

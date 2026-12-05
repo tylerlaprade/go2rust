@@ -1400,7 +1400,8 @@ fn main() {
 
         // nil on either side, parenthesized.
     let mut byName = Rc::new(RefCell::new(Some(BTreeMap::<String, GoPtr<Item>>::from([]))));
-    for i in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __map_key = { let __selector_holder = (*items.borrow().as_ref().unwrap())[(i) as usize].clone().name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; let __map_value = GoPtr::slice_elem(GoSliceElemPtr::new(items.clone(), (i) as usize)); (*byName.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     println!("{} {} {}", format!("{}", { let __nil_ptr = { let __map_holder = byName.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"zz".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; __nil_ptr.is_nil() }), format!("{}", { let __nil_ptr = { let __map_holder = byName.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; __nil_ptr.is_nil() }), format!("{}", !{ let __nil_ptr = { let __map_holder = byName.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; __nil_ptr.is_nil() }));

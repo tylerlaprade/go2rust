@@ -1306,7 +1306,8 @@ impl PartialEq for Cell {
 impl Flags {
     pub fn string(&self) -> Arc<GoCell<Option<String>>> {
         let mut parts: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
-        for (i, name) in vec!["r".to_string(), "w".to_string(), "x".to_string()].iter().enumerate() {
+        for (__range_index, name) in vec!["r".to_string(), "w".to_string(), "x".to_string()].iter().enumerate() {
+        let i = __range_index as i64;
         if {
             let __tmp_x = Flags(Arc::new(GoCell::new(Some(({ let __named_value = (*self.0.lock().unwrap().as_ref().unwrap()); __named_value } & ({ let __shift_x = (1) as u8; let __shift_c = (i) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }))))));
             let __tmp_y = Flags(Arc::new(GoCell::new(Some(0 as u8))));
@@ -1372,8 +1373,10 @@ pub fn render(board: Arc<GoCell<Option<BTreeMap<Coord, Arc<GoCell<Option<bool>>>
 
 pub fn find(grid: Arc<GoCell<Option<Vec<Vec<i64>>>>>, target: Arc<GoCell<Option<i64>>>) -> (i64, i64) {
     let mut grid = Arc::new(GoCell::new((*grid.lock().unwrap()).clone()));
-    for i in 0..(({ let __range_holder = grid.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        '__go_loop_1: for j in 0..({ let __range_len = { let __seq = { let __seq_holder = grid.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.len(); __range_len }) {
+    for __range_index in 0..(({ let __range_holder = grid.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        '__go_loop_1: for __range_index in 0..({ let __range_len = { let __seq = { let __seq_holder = grid.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.len(); __range_len }) {
+        let j = __range_index as i64;
         'found: {
             if {
                 let __tmp_x = ({ let __seq = { let __seq_holder = grid.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() })[(j) as usize].clone();
@@ -1384,7 +1387,7 @@ pub fn find(grid: Arc<GoCell<Option<Vec<Vec<i64>>>>>, target: Arc<GoCell<Option<
     }
             continue '__go_loop_1;
         }
-        return (i as i64, j as i64);
+        return (i, j);
     }
     }
     return (-(1), -(1));

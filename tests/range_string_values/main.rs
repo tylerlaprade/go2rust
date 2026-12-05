@@ -845,11 +845,13 @@ fn main() {
     for (_, r) in { let __range_string: String = (*(*pj.borrow().as_ref().unwrap()).data.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         { let __rhs = (*Rc::new(RefCell::new(Some(((((r as i32) % 2))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (i, _) in { let __range_string = (*name().borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        { let __rhs = (i as i64); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (__range_index, _) in { let __range_string = (*name().borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let i = __range_index as i64;
+        { let __rhs = i; let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (i, r) in { let __range_string: String = (*words.borrow().as_ref().unwrap())[(1) as usize].clone(); __range_string }.char_indices() {
-        { let __rhs = i as i64 + (*Rc::new(RefCell::new(Some(((((r as i32) % 3))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (__range_index, r) in { let __range_string: String = (*words.borrow().as_ref().unwrap())[(1) as usize].clone(); __range_string }.char_indices() {
+        let i = __range_index as i64;
+        { let __rhs = i + (*Rc::new(RefCell::new(Some(((((r as i32) % 3))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     for (_, r) in { let __range_string: String = { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }; __range_string }.char_indices() {
         { let __rhs = (*Rc::new(RefCell::new(Some(((((r as i32) % 5))) as i64))).borrow().as_ref().unwrap()); let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

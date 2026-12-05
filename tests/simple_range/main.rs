@@ -742,7 +742,8 @@ fn main() {
     let mut numbers = Rc::new(RefCell::new(Some(vec![10i64, 20i64, 30i64])));
 
         // Index and value
-    { let __range_holder = numbers.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, num) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = numbers.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, num) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         println!("{} {} {} {}", format!("{}", "Index:".to_string()), format!("{}", i), format!("{}", "Value:".to_string()), format!("{}", num));
     } }
 
@@ -752,7 +753,8 @@ fn main() {
     } }
 
         // Index only
-    for i in 0..(({ let __range_holder = numbers.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = numbers.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         println!("{} {}", format!("{}", "Index:".to_string()), format!("{}", i));
     }
 }

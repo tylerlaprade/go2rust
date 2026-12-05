@@ -1817,11 +1817,12 @@ func indexes(values []string) []int {
 }
 `)
 
-	if strings.Contains(rust, "let __append_value = i;") {
-		t.Fatalf("append range index to []int should not push usize directly:\n%s", rust)
+	// The index is bound as the Go int it is, which append pushes.
+	if !strings.Contains(rust, "let i = __range_index as i64;") {
+		t.Fatalf("the range index should be bound as a Go int:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __append_value = i as i64;") {
-		t.Fatalf("append range index to []int should cast usize to Go int:\n%s", rust)
+	if !strings.Contains(rust, "let __append_value = i;") {
+		t.Fatalf("append range index to []int should push the int:\n%s", rust)
 	}
 }
 
@@ -9826,15 +9827,15 @@ func f(xs []int) int {
 	if strings.Contains(rust, "0 as usize") || strings.Contains(rust, "1 as usize") {
 		t.Fatalf("range index untyped integer peers should use Go int, not usize:\n%s", rust)
 	}
-	hasComparison := strings.Contains(rust, "(i as i64) > (0 as i64)") ||
-		strings.Contains(rust, "let __tmp_x = i as i64; let __tmp_y = 0 as i64")
-	if !hasComparison {
-		t.Fatalf("range index comparison should cast the range index and constant to Go int:\n%s", rust)
+	// The index is bound as a Go int, so its peers are Go ints too.
+	if !strings.Contains(rust, "let i = __range_index as i64;") {
+		t.Fatalf("the range index should be bound as a Go int:\n%s", rust)
 	}
-	hasArithmetic := strings.Contains(rust, "(i as i64) + (1 as i64)") ||
-		strings.Contains(rust, "let __tmp_x = i as i64; let __tmp_y = 1 as i64")
-	if !hasArithmetic {
-		t.Fatalf("range index arithmetic should cast the range index and constant to Go int:\n%s", rust)
+	if !strings.Contains(rust, "if i > 0 as i64 {") {
+		t.Fatalf("range index comparison should compare Go ints:\n%s", rust)
+	}
+	if !strings.Contains(rust, "Some(i + 1 as i64)") {
+		t.Fatalf("range index arithmetic should add Go ints:\n%s", rust)
 	}
 }
 
@@ -9853,7 +9854,9 @@ func f(xs []int) bool {
 	return false
 }`, &TypeInfo{})
 
-	if !strings.Contains(rust, "(10 as i64) < (i as i64)") {
+	// The index is bound as a Go int; the constant's cast is parenthesized
+	// so Rust parses < as a comparison, not a generic argument.
+	if !strings.Contains(rust, "let i = __range_index as i64;") || !strings.Contains(rust, "if (10 as i64) < i {") {
 		t.Fatalf("range-index comparison casts must be parenthesized so Rust parses < as comparison:\n%s", rust)
 	}
 }

@@ -1774,7 +1774,8 @@ fn main() {
     println!("{}", format!("{}", match err.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
     { let (__tmp_0, __tmp_1) = point_at(Rc::new(RefCell::new(None)), Rc::new(RefCell::new(Some(0)))); let __moved_tmp_1 = { let mut __guard = __tmp_1.borrow_mut(); __guard.take() }; *err.borrow_mut() = __moved_tmp_1; };
     println!("{}", format!("{}", match err.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
-    for i in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         let mut q: Option<GoSliceElemPtr<Item>> = Some(GoSliceElemPtr::new(items.clone(), (i) as usize));
         { let __target = (*q.as_ref().unwrap().borrow().as_ref().unwrap()).price.clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }

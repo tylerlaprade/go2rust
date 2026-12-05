@@ -424,7 +424,8 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     let mut nums = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| 0))));
     { let __idx = (1) as usize; let __rhs = 5; (*nums.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     let mut chans = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
-    for i in 0..(2) {
+    for __range_index in 0..(2) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = GoChannel::<i64>::new_buffered(1 as usize); (*chans.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     { let __send_chan = &{ let __channel = { let __seq = { let __seq_holder = chans.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.clone(); __channel }; let __send_value = 7; __send_chan.send(__send_value); }

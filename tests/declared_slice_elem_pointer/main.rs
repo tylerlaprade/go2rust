@@ -1653,7 +1653,8 @@ fn main() {
     let mut bucket = Arc::new(GoCell::new(Some(vec![entry { key: Arc::new(GoCell::new(Some(1))), value: Arc::new(GoCell::new(Some("old".to_string()))), ..Default::default() }])));
     let mut hole: Option<GoSliceElemPtr<entry>> = None;
 
-    { let __range_holder = bucket.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, e) in __range_values.iter().enumerate() {
+    { let __range_holder = bucket.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, e) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         let e = &e.__go_value_clone();
         if { let __tmp_x = (*e.key.lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x == __tmp_y } {
         hole = Some(GoSliceElemPtr::new(bucket.clone(), (i) as usize));

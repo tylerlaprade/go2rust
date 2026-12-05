@@ -750,8 +750,9 @@ pub fn count(n: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Rc<dyn Fn(Rc<RefC
 }
 
 pub fn pairs(r#yield: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<String>>>, Rc<RefCell<Option<i64>>>) -> bool>>>>) {
-    for (i, s) in vec!["a".to_string(), "b".to_string(), "c".to_string()].iter().enumerate() {
-        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<String>>>, Rc<RefCell<Option<i64>>>) -> bool> = r#yield.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(s.clone()))), Rc::new(RefCell::new(Some(i as i64)))) } {
+    for (__range_index, s) in vec!["a".to_string(), "b".to_string(), "c".to_string()].iter().enumerate() {
+        let i = __range_index as i64;
+        if !{ let __f: Rc<dyn Fn(Rc<RefCell<Option<String>>>, Rc<RefCell<Option<i64>>>) -> bool> = r#yield.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(s.clone()))), Rc::new(RefCell::new(Some(i)))) } {
         return;
     }
     }

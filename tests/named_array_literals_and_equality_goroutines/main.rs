@@ -2101,7 +2101,8 @@ pub fn get(cr: GoPtr<CR>, i: Arc<GoCell<Option<i64>>>) -> i32 {
 }
 
 pub fn lookup(lo: Arc<GoCell<Option<u32>>>) -> Option<GoSliceElemPtr<CR>> {
-    for i in 0..(({ let __range_holder = crs.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = crs.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if {
             let __tmp_x = (*{ let __seq = { let __seq_holder = crs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.lo.lock().unwrap().as_ref().unwrap());
             let __tmp_y = { let __v = (*lo.lock().unwrap().as_ref().unwrap()).clone(); __v };

@@ -190,7 +190,8 @@ func main() {
 	}
 }
 `)
-	if strings.Contains(rust, "let __go_lhs_1 = ") || strings.Contains(rust, "let __go_lhs_2 = ") || !strings.Contains(rust, "let __go_lhs_3 = ") {
+	// The program's own __go_lhs_1 is the range index, bound once.
+	if strings.Count(rust, "let __go_lhs_1 = ") != 1 || !strings.Contains(rust, "let __go_lhs_1 = __range_index as i64;") || strings.Contains(rust, "let __go_lhs_2 = ") || !strings.Contains(rust, "let __go_lhs_3 = ") {
 		t.Fatalf("the temporary should skip __go_lhs_1 and __go_lhs_2:\n%s", rust)
 	}
 }

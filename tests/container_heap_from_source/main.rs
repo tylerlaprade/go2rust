@@ -951,7 +951,8 @@ impl sort::r#mod::Interface for PQPtr {
 
 pub fn dijkstra(g: Arc<GoCell<Option<BTreeMap<i64, Arc<GoCell<Option<Vec<Edge>>>>>>>>, src: Arc<GoCell<Option<i64>>>, n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Vec<i64>>>> {
     let mut dist = Arc::new(GoCell::new(Some(vec![0i64; ({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize])));
-    for i in 0..(({ let __range_holder = dist.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = dist.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = 1152921504606846976; (*dist.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     { let __idx = ({ let __v = (*src.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = 0; (*dist.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };

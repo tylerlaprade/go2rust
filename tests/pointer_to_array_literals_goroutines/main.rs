@@ -1415,8 +1415,9 @@ pub fn set(p: Arc<GoCell<Option<A>>>) {
 }
 
 pub fn fill(p: Arc<GoCell<Option<[i64; 4]>>>, v: Arc<GoCell<Option<i64>>>) {
-    for i in 0..(4) {
-        { let __idx = (i) as usize; let __rhs = { let __tmp_x = { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = i as i64; __tmp_x + __tmp_y }; (*p.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..(4) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = { let __tmp_x = { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = i; __tmp_x + __tmp_y }; (*p.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
 }
 

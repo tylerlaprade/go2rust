@@ -749,11 +749,13 @@ fn main() {
     for r in ch.clone() {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = results.clone(); let __append_value = r.clone(); let mut __appended: Vec<result> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(GoCell::new(Some(__appended))) })); *results.lock().unwrap() = __slice_header; };
     }
-    { let __range_holder = results.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, r) in __range_values.iter().enumerate() {
+    { let __range_holder = results.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, r) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         let r = &r.__go_value_clone();
-        { let __range_holder = results.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (j, s) in __range_values.iter().enumerate() {
+        { let __range_holder = results.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, s) in __range_values.iter().enumerate() {
+        let j = __range_index as i64;
         let s = &s.__go_value_clone();
-        if { let __tmp_x = i as i64; let __tmp_y = j as i64; __tmp_x < __tmp_y } && { let __tmp_x = (*r).__go_value_clone(); let __tmp_y = (*s).__go_value_clone(); __tmp_x == __tmp_y } {
+        if { let __tmp_x = i; let __tmp_y = j; __tmp_x < __tmp_y } && { let __tmp_x = (*r).__go_value_clone(); let __tmp_y = (*s).__go_value_clone(); __tmp_x == __tmp_y } {
         println!("{} {} {}", format!("{}", "duplicate".to_string()), format!("{}", i), format!("{}", j));
     }
     } }

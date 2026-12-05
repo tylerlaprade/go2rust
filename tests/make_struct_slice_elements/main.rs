@@ -947,8 +947,9 @@ fn main() {
     println!("{} {} {}", format!("{}", format_slice(&more)), format!("{}", ({ let __len = (*more.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*more.borrow()).as_ref().map(|__v| __v.capacity()).unwrap_or(0)));
 
     let mut b = new_board(Rc::new(RefCell::new(Some(4))));
-    for i in 0..(({ let __range_holder = (*b.borrow().as_ref().unwrap()).cells.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let new_val = i as i64 * i as i64; *(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(i) as usize].clone().val.borrow_mut() = Some(new_val); };
+    for __range_index in 0..(({ let __range_holder = (*b.borrow().as_ref().unwrap()).cells.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        { let new_val = i * i; *(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(i) as usize].clone().val.borrow_mut() = Some(new_val); };
     }
     println!("{}", format!("{}", { let __slice_field = (*b.borrow().as_ref().unwrap()).cells.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap()).clone())) } }));
 

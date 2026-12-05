@@ -842,9 +842,10 @@ fn main() {
     print!("Manager Email: {}\n", (*(*(*{ let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.manager.lock().unwrap().as_ref().unwrap()).contact.lock().unwrap().as_ref().unwrap()).email.lock().unwrap().as_ref().unwrap()).clone());
     print!("Manager Address: {}, {}\n", format!("{}", (*(*(*{ let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.manager.lock().unwrap().as_ref().unwrap()).address.lock().unwrap().as_ref().unwrap()).city.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*(*{ let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.manager.lock().unwrap().as_ref().unwrap()).address.lock().unwrap().as_ref().unwrap()).state.lock().unwrap().as_ref().unwrap()).clone()));
     println!("{}", format!("{}", "\n=== Department employees ===".to_string()));
-    { let __range_holder = { let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, emp) in __range_values.iter().enumerate() {
+    { let __range_holder = { let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, emp) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         let emp = &emp.__go_value_clone();
-        print!("Employee {}: {}\n", format!("{}", { let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }), format!("{}", (*emp.name.lock().unwrap().as_ref().unwrap()).clone()));
+        print!("Employee {}: {}\n", format!("{}", { let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }), format!("{}", (*emp.name.lock().unwrap().as_ref().unwrap()).clone()));
         print!("  Age: {}\n", (*emp.age.lock().unwrap().as_ref().unwrap()));
         print!("  Email: {}\n", (*(*emp.contact.lock().unwrap().as_ref().unwrap()).email.lock().unwrap().as_ref().unwrap()).clone());
         print!("  Phone: {}\n", (*(*emp.contact.lock().unwrap().as_ref().unwrap()).phone.lock().unwrap().as_ref().unwrap()).clone());
@@ -877,9 +878,11 @@ fn main() {
     println!("{}", format!("{}", "\n=== Nested slices ===".to_string()));
     let mut matrix = Arc::new(GoCell::new(Some(vec![vec![1i64, 2i64, 3i64], vec![4i64, 5i64, 6i64], vec![7i64, 8i64, 9i64]])));
     println!("{}", format!("{}", "Matrix:".to_string()));
-    { let __range_holder = matrix.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, row) in __range_values.iter().enumerate() {
+    { let __range_holder = matrix.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, row) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         print!("Row {}: ", i);
-        for (j, val) in row.iter().copied().enumerate() {
+        for (__range_index, val) in row.iter().copied().enumerate() {
+        let j = __range_index as i64;
         print!("{} ", val);
         if { let __tmp_x = (j as i64); let __tmp_y = ({ let __tmp_x = (row.len() as i64); let __tmp_y = 1; __tmp_x - __tmp_y } as i64); __tmp_x < __tmp_y } {
         print!("{}", format!("{}", " ".to_string()));
@@ -891,9 +894,11 @@ fn main() {
     print!("Center element: {}\n", { let __v = (*centerElement.lock().unwrap().as_ref().unwrap()).clone(); __v });
     let mut cube = Arc::new(GoCell::new(Some(vec![vec![vec![1i64, 2i64], vec![3i64, 4i64]], vec![vec![5i64, 6i64], vec![7i64, 8i64]]])));
     println!("{}", format!("{}", "\n3D Cube:".to_string()));
-    { let __range_holder = cube.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, layer) in __range_values.iter().enumerate() {
+    { let __range_holder = cube.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, layer) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         print!("Layer {}:\n", i);
-        for (j, row) in layer.iter().enumerate() {
+        for (__range_index, row) in layer.iter().enumerate() {
+        let j = __range_index as i64;
         print!("  Row {}: ", j);
         for val in row.iter().copied() {
         print!("{} ", val);
@@ -904,8 +909,9 @@ fn main() {
     println!("{}", format!("{}", "\n=== Complex nested with interfaces ===".to_string()));
     let mut canvas = Arc::new(GoCell::new(Some(Canvas { name: Arc::new(GoCell::new(Some("My Drawing".to_string()))), shapes: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Box::new(Circle { radius: Arc::new(GoCell::new(Some(5.0))), ..Default::default() }) as Box<dyn Drawable + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(Rectangle { width: Arc::new(GoCell::new(Some(10.0))), height: Arc::new(GoCell::new(Some(8.0))), ..Default::default() }) as Box<dyn Drawable + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(Circle { radius: Arc::new(GoCell::new(Some(3.0))), ..Default::default() }) as Box<dyn Drawable + Send + Sync>)))]))), ..Default::default() })));
     print!("Canvas: {}\n", (*{ let __field = (*canvas.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone());
-    { let __range_holder = (*canvas.lock().unwrap().as_ref().unwrap()).shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, shape) in __range_values.iter().enumerate() {
-        print!("Shape {}: {}\n", format!("{}", { let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }), format!("{}", (*{ let __recv = (*shape.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.draw(); __result }.lock().unwrap().as_ref().unwrap())));
+    { let __range_holder = (*canvas.lock().unwrap().as_ref().unwrap()).shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, shape) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
+        print!("Shape {}: {}\n", format!("{}", { let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }), format!("{}", (*{ let __recv = (*shape.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.draw(); __result }.lock().unwrap().as_ref().unwrap())));
     } }
     println!("{}", format!("{}", "\n=== Modifying nested structures ===".to_string()));
     { let new_val = "bob.new@company.com".to_string(); *(*{ let __seq = { let __seq_holder = { let __seq = { let __seq_holder = (*company.lock().unwrap().as_ref().unwrap()).departments.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.employees.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.contact.lock().unwrap().as_ref().unwrap()).email.lock().unwrap() = Some(new_val); };

@@ -1206,7 +1206,8 @@ fn main() {
     go_install_panic_exit();
     let mut spans = Rc::new(RefCell::new(Some(vec![Span { start: Rc::new(RefCell::new(Some(Pos(Rc::new(RefCell::new(Some(10 as i64))))))), end: Rc::new(RefCell::new(Some(Pos(Rc::new(RefCell::new(Some(20 as i64))))))), ..Default::default() }, Span { start: Rc::new(RefCell::new(Some(Pos(Rc::new(RefCell::new(Some(30 as i64))))))), end: Rc::new(RefCell::new(Some(Pos(Rc::new(RefCell::new(Some(40 as i64))))))), ..Default::default() }])));
     let mut c = Rc::new(RefCell::new(Some(Comment { slash: Rc::new(RefCell::new(Some(Pos(Rc::new(RefCell::new(Some(0))))))) })));
-    for i in 0..(({ let __range_holder = spans.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = spans.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let new_val = Pos(Rc::new(RefCell::new(Some(((*(*(*spans.borrow().as_ref().unwrap())[(i) as usize].clone().start.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) - 1))))); *(*c.borrow().as_ref().unwrap()).slash.borrow_mut() = Some(new_val); };
         println!("{}", format!("{}", (*(*c.borrow().as_ref().unwrap()).slash.borrow().as_ref().unwrap()).clone()));
     }

@@ -1486,7 +1486,8 @@ pub fn sum(r: Rc<RefCell<Option<Row>>>) -> i64 {
 }
 
 pub fn scale(r: Rc<RefCell<Option<Row>>>, k: Rc<RefCell<Option<i64>>>) {
-    for i in 0..(4) {
+    for __range_index in 0..(4) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = (*k.borrow().as_ref().unwrap()); let __seq_holder = { let __named_array = (*r.borrow().as_ref().unwrap()).0.clone(); __named_array }; let mut __seq_guard = __seq_holder.borrow_mut(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx] * __rhs; };
     }
 }
@@ -1503,8 +1504,9 @@ fn main() {
     { let __go_print_arg_1 = { let __elem_ptr_0 = Some(GoArrayElemPtr::new(grid.clone(), (1) as usize)); let __arg0 = Rc::new(RefCell::new(__elem_ptr_0.as_ref().and_then(|__ptr| (*__ptr.borrow()).clone()))); let __write_back = GoWriteBack(|| { if let Some(__ptr) = __elem_ptr_0.as_ref() { *__ptr.borrow_mut() = (*__arg0.borrow()).clone(); } }); let __result = sum(__arg0.clone()); drop(__write_back); __result }; let __go_print_value = println!("{} {}", format!("{}", format_slice(&grid)), format!("{}", __go_print_arg_1)); __go_print_value };
 
     let mut g: Rc<RefCell<Option<Grid>>> = Rc::new(RefCell::new(Some(Grid(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Row(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))))))))));
-    for i in 0..((3)) {
-        { let __idx = (i) as usize; let __rhs = i as i64 + 1; (*{ let __named_array = { let __seq_holder = { let __named_array = (*g.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (i) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }; __named_array.0.clone() }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..((3)) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = i + 1; (*{ let __named_array = { let __seq_holder = { let __named_array = (*g.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (i) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }; __named_array.0.clone() }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         { let __elem_ptr_0 = Some(GoArrayElemPtr::new({ let __named_array = (*g.borrow().as_ref().unwrap()).0.clone(); __named_array }, (i) as usize)); let __arg0 = Rc::new(RefCell::new(__elem_ptr_0.as_ref().and_then(|__ptr| (*__ptr.borrow()).clone()))); let __write_back = GoWriteBack(|| { if let Some(__ptr) = __elem_ptr_0.as_ref() { *__ptr.borrow_mut() = (*__arg0.borrow()).clone(); } }); let __result = scale(__arg0.clone(), Rc::new(RefCell::new(Some(10)))); drop(__write_back); __result };
     }
     { let __go_print_arg_2 = { let __elem_ptr_0 = Some(GoArrayElemPtr::new({ let __named_array = (*g.borrow().as_ref().unwrap()).0.clone(); __named_array }, (2) as usize)); let __arg0 = Rc::new(RefCell::new(__elem_ptr_0.as_ref().and_then(|__ptr| (*__ptr.borrow()).clone()))); let __write_back = GoWriteBack(|| { if let Some(__ptr) = __elem_ptr_0.as_ref() { *__ptr.borrow_mut() = (*__arg0.borrow()).clone(); } }); let __result = sum(__arg0.clone()); drop(__write_back); __result }; let __go_print_value = println!("{} {}", format!("{}", (*g.borrow().as_ref().unwrap())), format!("{}", __go_print_arg_2)); __go_print_value };

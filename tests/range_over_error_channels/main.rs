@@ -541,7 +541,8 @@ fn main() {
     }
     let mut workers = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Worker { name: Arc::new(GoCell::new(Some("w1".to_string()))), errs: GoChannel::<Option<Arc<dyn StdError + Send + Sync>>>::new_buffered(2 as usize), ..Default::default() }))), Arc::new(GoCell::new(Some(Worker { name: Arc::new(GoCell::new(Some("w2".to_string()))), errs: GoChannel::<Option<Arc<dyn StdError + Send + Sync>>>::new_buffered(2 as usize), ..Default::default() })))])));
     let mut wg = WaitGroup::new();
-    { let __range_holder = workers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, w) in __range_values.iter().enumerate() {
+    { let __range_holder = workers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, w) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         wg.add(1);
         let i_thread = i.clone(); let w_thread = w.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
@@ -554,8 +555,8 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         let w_defer_captured = w_thread.clone(); __defer_stack.push(Box::new(move || {
         { let __channel = (*w_defer_captured.lock().unwrap().as_ref().unwrap()).errs.clone(); __channel }.close();
     }));;
-        { let __send_chan = &{ let __channel = (*w_thread.lock().unwrap().as_ref().unwrap()).errs.clone(); __channel }; let __send_value = { let __err_handle = Arc::new(GoCell::new(Some(Arc::new(CodeError { code: Arc::new(GoCell::new(Some({ let __tmp_x = 400; let __tmp_y = i as i64; __tmp_x + __tmp_y }))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }; __send_chan.send(__send_value); };
-        if { let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x == __tmp_y } {
+        { let __send_chan = &{ let __channel = (*w_thread.lock().unwrap().as_ref().unwrap()).errs.clone(); __channel }; let __send_value = { let __err_handle = Arc::new(GoCell::new(Some(Arc::new(CodeError { code: Arc::new(GoCell::new(Some({ let __tmp_x = 400; let __tmp_y = i_thread; __tmp_x + __tmp_y }))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }; __send_chan.send(__send_value); };
+        if { let __tmp_x = i_thread; let __tmp_y = 1; __tmp_x == __tmp_y } {
         { let __send_chan = &{ let __channel = (*w_thread.lock().unwrap().as_ref().unwrap()).errs.clone(); __channel }; let __send_value = { let __err_handle = ErrRetry.clone(); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }; __send_chan.send(__send_value); }
     };
         while let Some(f) = __defer_stack.pop() {

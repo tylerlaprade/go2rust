@@ -884,7 +884,8 @@ impl reader {
         let mut tparams = (*{ let __base = self.dict.clone(); __base }.borrow().as_ref().unwrap()).tparams.clone();
         let mut tparams = { let __slice_header = GoSliceHeader::go_slice_header(&tparams); Rc::new(RefCell::new(__slice_header)) };
         let tparams_closure_clone = tparams.clone(); let vals_closure_clone = vals.clone(); { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = self.later.clone(); let __append_value = Rc::new(RefCell::new(Some(Rc::new(move || {
-        { let __range_holder = vals_closure_clone.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, val) in __range_values.iter().copied().enumerate() {
+        { let __range_holder = vals_closure_clone.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, val) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = val; (*tparams_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     } }
     }) as Rc<dyn Fn() -> ()>))); let mut __appended: Vec<Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *self.later.borrow_mut() = __slice_header; };

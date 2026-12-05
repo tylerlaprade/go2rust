@@ -1837,9 +1837,10 @@ fn main() {
     let mut srcs = Arc::new(GoCell::new(Some(vec!["1 + 2 * 3".to_string(), "(1 + 2) * 3".to_string(), "x * x + y * y".to_string(), "10 / (y - 4)".to_string(), "2 * z".to_string(), "(1 + 2".to_string(), "7 / 2".to_string()])));
     let mut lines = Arc::new(GoCell::new(Some(vec!["".to_string(); (({ let __len = (*srcs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize])));
     let mut wg = WaitGroup::new();
-    { let __range_holder = srcs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, src) in __range_values.iter().enumerate() {
+    { let __range_holder = srcs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, src) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         wg.add(1);
-        let env_thread = env.clone(); let lines_thread = lines.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); let __go_arg_1 = Arc::new(GoCell::new(Some((*src).clone()))); std::thread::spawn(move || {
+        let env_thread = env.clone(); let lines_thread = lines.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); let __go_arg_1 = Arc::new(GoCell::new(Some((*src).clone()))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let mut __closure = move |i: Arc<GoCell<Option<i64>>>, src: Arc<GoCell<Option<String>>>| {

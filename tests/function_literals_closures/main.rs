@@ -815,7 +815,8 @@ fn main() {
         (*a.borrow().as_ref().unwrap()) * (*b.borrow().as_ref().unwrap())
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<i64>>>) -> i64>)))])));
 
-    { let __range_holder = operations.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, op) in __range_values.iter().cloned().enumerate() {
+    { let __range_holder = operations.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, op) in __range_values.iter().cloned().enumerate() {
+        let i = __range_index as i64;
         print!("operations[{}](10, 5) = {}\n", i, { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<i64>>>) -> i64> = op.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(10))), Rc::new(RefCell::new(Some(5)))) });
     } }
 }

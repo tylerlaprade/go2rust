@@ -1367,9 +1367,10 @@ fn __go_init_0() {
     let mut wg = WaitGroup::new();
     let mut base = Arc::new(GoCell::new(Some(Order { items: Arc::new(GoCell::new(Some(vec!["g".to_string()]))), ..Default::default() })));
     let mut copies: Arc<GoCell<Option<Vec<Order>>>> = Arc::new(GoCell::new(Some((0..(3) as usize).map(|_| Default::default()).collect::<Vec<Order>>())));
-    for i in 0..(({ let __range_holder = copies.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = copies.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         wg.add(1);
-        let base_thread = base.clone(); let copies_thread = copies.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); std::thread::spawn(move || {
+        let base_thread = base.clone(); let copies_thread = copies.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let mut __closure = move |i: Arc<GoCell<Option<i64>>>| {

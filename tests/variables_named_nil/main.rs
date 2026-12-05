@@ -924,7 +924,8 @@ fn main() {
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>)));
     println!("{}", format!("{}", { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(4)))) }));
     let mut xs = Rc::new(RefCell::new(Some(vec!["a".to_string()])));
-    { let __range_holder = xs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__go_shadowed_nil_, s) in __range_values.iter().enumerate() {
+    { let __range_holder = xs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, s) in __range_values.iter().enumerate() {
+        let __go_shadowed_nil_ = __range_index as i64;
         println!("{} {}", format!("{}", __go_shadowed_nil_), format!("{}", s));
     } }
     { let mut guard = nilCount.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }

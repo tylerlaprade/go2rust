@@ -1958,7 +1958,8 @@ fn main() {
     { let __target = (*items.borrow().as_ref().unwrap())[(1) as usize].clone().count.clone(); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     println!("{} {}", format!("{}", "slice element field".to_string()), format!("{}", format_slice(&items)));
 
-    for i in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __target = (*items.borrow().as_ref().unwrap())[(i) as usize].clone().count.clone(); let __rhs = 2; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
     }
     println!("{} {}", format!("{}", "range by index".to_string()), format!("{}", format_slice(&items)));

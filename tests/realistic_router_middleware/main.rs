@@ -1453,7 +1453,8 @@ impl Router {
         continue
     }
         let mut params = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<String>>>>::from([]))));
-        { let __range_holder = ro.segments.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, seg) in __range_values.iter().enumerate() {
+        { let __range_holder = ro.segments.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, seg) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         if strings::has_prefix(Arc::new(GoCell::new(Some((*seg).clone()))), Arc::new(GoCell::new(Some(":".to_string())))) {
             { let __map_key = { let __map_key_holder = Arc::new(GoCell::new(Some({ let __s = &(seg); let __low = (1) as usize; __s[__low..].to_string() }))).clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = parts.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }))); (*params.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         } else if {

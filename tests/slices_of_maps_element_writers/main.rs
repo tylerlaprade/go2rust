@@ -1039,7 +1039,8 @@ fn main() {
     { let __map_key = "c".to_string(); let __map_value = Rc::new(RefCell::new(Some(3))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", ({ let __len = (*(*held.borrow().as_ref().unwrap())[(0) as usize].clone().borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __nil_result = (*(*held.borrow().as_ref().unwrap())[(1) as usize].clone().borrow()).is_none(); __nil_result }));
 
-    { let __range_holder = ms2().clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, row) in __range_values.iter().enumerate() {
+    { let __range_holder = ms2().clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, row) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         println!("{} {}", format!("{}", i), format!("{}", format_map(&row)));
     } }
 
@@ -1112,11 +1113,12 @@ pub fn take(ms: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefC
 
 pub fn ms2() -> Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>> {
     let mut rs = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(1i64))))])))), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("b".to_string(), Rc::new(RefCell::new(Some(2i64))))]))))])));
-    { let __range_holder = rs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, r) in __range_values.iter().enumerate() {
-        if i as i64 == 0 {
+    { let __range_holder = rs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, r) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
+        if i == 0 {
         { let __idx = (1) as usize; let __rhs = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(9i64))))])))); (*rs.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
-        { let __map_key = "seen".to_string(); let __map_value = Rc::new(RefCell::new(Some(i as i64))); (*r.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+        { let __map_key = "seen".to_string(); let __map_value = Rc::new(RefCell::new(Some(i))); (*r.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     } }
     return rs.clone();
 }

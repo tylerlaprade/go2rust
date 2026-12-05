@@ -1701,7 +1701,7 @@ func sumIndexes(s string) int {
 	if strings.Contains(rust, "for _ in") {
 		t.Fatalf("key-only string range should not discard the index binding:\n%s", rust)
 	}
-	if !strings.Contains(rust, "for i in 0..") && !strings.Contains(rust, "for (i, _) in") {
+	if !strings.Contains(rust, "for (__range_index, _) in") || !strings.Contains(rust, "let i = __range_index as i64;") {
 		t.Fatalf("key-only string range should bind the byte index:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".char_indices()") {
@@ -1732,7 +1732,7 @@ func scan(mapping func(rune) rune, s string) int {
 	if strings.Contains(rust, "for (i, mut c) in") {
 		t.Fatalf("assigned string range rune should not bind the Rust char directly:\n%s", rust)
 	}
-	if !strings.Contains(rust, "for (i, __range_c) in") {
+	if !strings.Contains(rust, "for (__range_index, __range_c) in") {
 		t.Fatalf("assigned string range rune should use a temporary char binding:\n%s", rust)
 	}
 	if !strings.Contains(rust, "let mut c = __range_c as i32;") {
@@ -6653,9 +6653,9 @@ func positions(items []string) map[string]int {
 }
 `)
 
-	if !strings.Contains(rust, "let __map_value = Rc::new(RefCell::new(Some(i as i64)))") &&
-		!strings.Contains(rust, "let __map_value = Arc::new(GoCell::new(Some(i as i64)))") {
-		t.Fatalf("map assignment should cast bare range indexes to Go int values:\n%s", rust)
+	// The index is bound as a Go int, which the map stores.
+	if !strings.Contains(rust, "let i = __range_index as i64;") || !strings.Contains(rust, "let __map_value = Rc::new(RefCell::new(Some(i)))") {
+		t.Fatalf("map assignment should store the range index as a Go int value:\n%s", rust)
 	}
 }
 
@@ -6725,8 +6725,8 @@ func firstHit(items []string, table map[int]string) int {
 }
 `)
 
-	if !strings.Contains(rust, ".get(&(i as i64))") {
-		t.Fatalf("map lookup should cast bare range indexes to Go int keys:\n%s", rust)
+	if !strings.Contains(rust, "let i = __range_index as i64;") || !strings.Contains(rust, ".get(&i)") {
+		t.Fatalf("map lookup should key by the range index as a Go int:\n%s", rust)
 	}
 }
 
@@ -7940,11 +7940,9 @@ func findInSlice(slice []int, target int) (int, bool) {
 	if !strings.Contains(rust, "pub fn find_in_slice") {
 		t.Fatalf("expected find_in_slice declaration:\n%s", rust)
 	}
-	if !strings.Contains(rust, "return (i as i64, true);") {
-		t.Fatalf("range index returned through bare i64 tuple slot must cast usize -> i64:\n%s", rust)
-	}
-	if strings.Contains(rust, "return (i, true);") {
-		t.Fatalf("range index emit should not leak usize into a bare i64 return slot:\n%s", rust)
+	// The index is bound as a Go int, so it goes into the i64 slot as it is.
+	if !strings.Contains(rust, "let i = __range_index as i64;") || !strings.Contains(rust, "return (i, true);") {
+		t.Fatalf("range index returned through bare i64 tuple slot must be the Go int:\n%s", rust)
 	}
 }
 
@@ -8022,8 +8020,8 @@ func countUntilLimit(values []int) int {
 }
 `)
 
-	if !strings.Contains(rust, "i as i64 >= limit(values.clone())") {
-		t.Fatalf("range index usize must cast to i64 when compared against a bare-scalar int call:\n%s", rust)
+	if !strings.Contains(rust, "let i = __range_index as i64;") || !strings.Contains(rust, "if i >= limit(values.clone()) {") {
+		t.Fatalf("range index must be a Go int when compared against a bare-scalar int call:\n%s", rust)
 	}
 }
 
@@ -8095,11 +8093,11 @@ func trace(workProcs, mark, sweep, end, assist, dedicated, fractional, idle, ter
 `)
 
 	for _, line := range strings.Split(rust, "\n") {
-		if strings.Contains(line, "for (i, ns) in vec![") && strings.Contains(line, ".iter().copied().enumerate()") {
+		if strings.Contains(line, "for (__range_index, ns) in vec![") && strings.Contains(line, ".iter().copied().enumerate()") {
 			t.Fatalf("complex range slice literal should not emit the whole vec on one line:\n%s", rust)
 		}
 	}
-	if !strings.Contains(rust, "for (i, ns) in vec![\n") {
+	if !strings.Contains(rust, "for (__range_index, ns) in vec![\n") {
 		t.Fatalf("complex range slice literal should break vec elements across lines:\n%s", rust)
 	}
 }
@@ -8484,11 +8482,9 @@ func run(values []string, counts []int) {
 }
 `)
 
-	if strings.Contains(rust, "Some(i))") {
-		t.Fatalf("goroutine range index argument should cast usize to Go int before wrapping:\n%s", rust)
-	}
-	if !strings.Contains(rust, "Some(i as i64)") {
-		t.Fatalf("goroutine range index argument should cast usize to i64:\n%s", rust)
+	// The index is bound as a Go int, which the argument wraps as it is.
+	if !strings.Contains(rust, "let i = __range_index as i64;") || !strings.Contains(rust, "let __go_arg_0 = Arc::new(GoCell::new(Some(i)));") {
+		t.Fatalf("goroutine range index argument should pass the Go int:\n%s", rust)
 	}
 	if strings.Contains(rust, "[(i) as usize]") {
 		t.Fatalf("function literal int parameter should shadow the outer range index:\n%s", rust)
@@ -9691,11 +9687,9 @@ func (s *scanner) advance() {
 }
 `)
 
-	if strings.Contains(rust, "let __rhs = rdOffset;") {
-		t.Fatalf("compound assignment to int field should not use usize range index without a cast:\n%s", rust)
-	}
-	if !strings.Contains(rust, "let __rhs = (rdOffset as i64);") {
-		t.Fatalf("compound assignment to int field should cast usize range index to i64:\n%s", rust)
+	// The index is bound as a Go int, which is added as it is.
+	if !strings.Contains(rust, "let rdOffset = __range_index as i64;") || !strings.Contains(rust, "let __rhs = rdOffset;") {
+		t.Fatalf("compound assignment to int field should add the range index as a Go int:\n%s", rust)
 	}
 }
 

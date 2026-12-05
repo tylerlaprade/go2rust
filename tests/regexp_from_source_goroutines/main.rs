@@ -262,7 +262,8 @@ fn main() {
     let mut named = regexp::must_compile(Arc::new(GoCell::new(Some("(?P<year>\\d{4})-(?P<month>\\d{2})".to_string()))));
     let mut m = { let __recv = named.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.find_string_submatch(Arc::new(GoCell::new(Some("on 2024-05".to_string())))); __result };
     let mut m = { let __slice_header = GoSliceHeader::go_slice_header(&m); Arc::new(GoCell::new(__slice_header)) };
-    { let __range_holder = { let __recv = named.clone(); let __recv_ptr: *const regexp::r#mod::Regexp = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const regexp::r#mod::Regexp }; let __result = unsafe { &*__recv_ptr }.subexp_names(); __result }.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, name) in __range_values.iter().enumerate() {
+    { let __range_holder = { let __recv = named.clone(); let __recv_ptr: *const regexp::r#mod::Regexp = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const regexp::r#mod::Regexp }; let __result = unsafe { &*__recv_ptr }.subexp_names(); __result }.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, name) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         if { let __tmp_x = (*name).clone(); let __tmp_y = "".to_string(); __tmp_x != __tmp_y } {
         println!("{} {}", format!("{}", name), format!("{}", { let __seq = { let __seq_holder = m.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }));
     }

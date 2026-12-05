@@ -884,8 +884,9 @@ fn __go_init_globals() {
 
 
 fn __go_init_0() {
-    for i in 0..((257)) {
-        { let __idx = (i) as usize; let __rhs = i as i64 - 1; (*lookup.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..((257)) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = i - 1; (*lookup.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
 }
 

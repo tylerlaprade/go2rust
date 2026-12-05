@@ -1155,7 +1155,8 @@ fn main() {
     go_install_panic_exit();
     let mut shapes = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Box::new(Rect { w: Rc::new(RefCell::new(Some(3.0))), h: Rc::new(RefCell::new(Some(4.0))), ..Default::default() }) as Box<dyn Shape>))), Rc::new(RefCell::new(Some(Box::new((*new_square(Rc::new(RefCell::new(Some(2.0)))).borrow().as_ref().unwrap()).clone()) as Box<dyn Shape>))), Rc::new(RefCell::new(Some(Box::new(Tri { b: Rc::new(RefCell::new(Some(4.0))), h: Rc::new(RefCell::new(Some(5.0))), ..Default::default() }) as Box<dyn Shape>))), Rc::new(RefCell::new(Some(Box::new(Rect { w: Rc::new(RefCell::new(Some(1.0))), h: Rc::new(RefCell::new(Some(2.0))), ..Default::default() }) as Box<dyn Shape>))), Rc::new(RefCell::new(Some(Box::new((*new_square(Rc::new(RefCell::new(Some(1.5)))).borrow().as_ref().unwrap()).clone()) as Box<dyn Shape>)))])));
     let mut total = Rc::new(RefCell::new(Some(0.0)));
-    { let __range_holder = shapes.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, s) in __range_values.iter().enumerate() {
+    { let __range_holder = shapes.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, s) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         print!("{} {:.2}\n", i, { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result });
         { let __rhs = { let __recv = (*s.borrow().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }

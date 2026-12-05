@@ -1127,9 +1127,10 @@ pub fn deferred() {
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut counters = Rc::new(RefCell::new(Some(vec![Counter { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }, Counter { n: Rc::new(RefCell::new(Some(2))), ..Default::default() }])));
         let mut xs = Rc::new(RefCell::new(Some(vec![10i64, 20i64])));
-        for i in 0..(({ let __range_holder = counters.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        for __range_index in 0..(({ let __range_holder = counters.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         let mut __go_call_arg_1 = (*counters.borrow().as_ref().unwrap())[(i) as usize].clone().value();
-    let mut __go_call_arg_2 = get(xs.clone(), Rc::new(RefCell::new(Some(i as i64))));
+    let mut __go_call_arg_2 = get(xs.clone(), Rc::new(RefCell::new(Some(i))));
     let mut __go_call_arg_3 = Rc::new(RefCell::new(Some((*xs.borrow().as_ref().unwrap())[(i) as usize].clone())));
     let mut __go_call_arg_4 = Rc::new(RefCell::new(Some({ let __selector_holder = (*counters.borrow().as_ref().unwrap())[(i) as usize].clone().n.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
     let __go_call_arg_1_defer_captured = __go_call_arg_1.clone(); let __go_call_arg_2_defer_captured = __go_call_arg_2.clone(); let __go_call_arg_3_defer_captured = Rc::new(RefCell::new((*__go_call_arg_3.borrow()).clone())); let __go_call_arg_4_defer_captured = Rc::new(RefCell::new((*__go_call_arg_4.borrow()).clone())); let i_defer_captured = i.clone(); __defer_stack.push(Box::new(move || {

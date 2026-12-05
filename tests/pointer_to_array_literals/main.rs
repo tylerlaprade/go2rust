@@ -918,8 +918,9 @@ pub fn set(p: Rc<RefCell<Option<A>>>) {
 }
 
 pub fn fill(p: Rc<RefCell<Option<[i64; 4]>>>, v: Rc<RefCell<Option<i64>>>) {
-    for i in 0..(4) {
-        { let __idx = (i) as usize; let __rhs = (*v.borrow().as_ref().unwrap()) + i as i64; (*p.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..(4) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = (*v.borrow().as_ref().unwrap()) + i; (*p.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
 }
 

@@ -19329,6 +19329,16 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		if !isMap {
 			keyRangeVarType = keyType
 		}
+		// The index of a slice, array or string is a Go int. The loop counts
+		// in usize and the body reads the index as the int it is, so every
+		// use of it, from x := i to ch <- i, is an int's.
+		rangeIndexAsInt := false
+		if keyType == "usize" && !isMap && !isInteger && !rangeAssignsExisting && s.Tok == token.DEFINE {
+			if ident, ok := s.Key.(*ast.Ident); ok && ident.Name != "_" {
+				rangeIndexAsInt = true
+				keyRangeVarType = rustIntType()
+			}
+		}
 		keyBindingTemp := ""
 		valueBindingTemp := ""
 		if rangeAssignsExisting {
@@ -19497,7 +19507,19 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			mapRangeKeyTemp += "_"
 		}
 		writeRangeKeyBinding := func() {
+			if rangeIndexAsInt && keyBindingTemp == "" {
+				out.WriteString("__range_index")
+				return
+			}
 			writeRangePatternBinding(out, s.Key, keyAssigned, keyBindingTemp)
+		}
+		rangeIndexPrelude := ""
+		if rangeIndexAsInt && keyBindingTemp == "" {
+			mutable := ""
+			if keyAssigned {
+				mutable = "mut "
+			}
+			rangeIndexPrelude = "        let " + mutable + RustLocalIdent(keyName) + " = __range_index as " + rustIntType() + ";\n"
 		}
 		writeRangeValueBinding := func() {
 			writeRangePatternBinding(out, s.Value, valueMutated, valueBindingTemp)
@@ -20005,6 +20027,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 		}
 		out.WriteString(" {\n")
+		out.WriteString(rangeIndexPrelude)
 		out.WriteString(rangePrelude)
 		if rangeValueBoundByReference {
 			writeRangeValueIterationCopy(out, s.X, s.Value, s.Body)

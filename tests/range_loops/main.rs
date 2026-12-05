@@ -133,7 +133,8 @@ fn main() {
 
     println!("{}", format!("{}", "=== Range over slice ===".to_string()));
     let mut numbers = Arc::new(GoCell::new(Some(vec![10i64, 20i64, 30i64, 40i64, 50i64])));
-    { let __range_holder = numbers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, num) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = numbers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, num) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         print!("Index {}: {}\n", format!("{}", i), format!("{}", num));
     } }
     println!("{}", format!("{}", "Values only:".to_string()));
@@ -142,18 +143,21 @@ fn main() {
     } }
     println!();
     println!("{}", format!("{}", "Indices only:".to_string()));
-    for i in 0..(({ let __range_holder = numbers.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = numbers.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         print!("{} ", i);
     }
     println!();
     println!("{}", format!("{}", "\n=== Range over array ===".to_string()));
     let mut arr = Arc::new(GoCell::new(Some(["apple".to_string(), "banana".to_string(), "cherry".to_string(), "date".to_string()])));
-    { let __range_holder = arr.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().expect("array value"); std::mem::drop(__range_guard); for (i, fruit) in __range_values.iter().enumerate() {
+    { let __range_holder = arr.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().expect("array value"); std::mem::drop(__range_guard); for (__range_index, fruit) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         print!("{}: {}\n", format!("{}", i), format!("{}", fruit));
     } }
     println!("{}", format!("{}", "\n=== Range over string ===".to_string()));
     let mut text = Arc::new(GoCell::new(Some("Hello, \u{4e16}\u{754c}".to_string())));
-    for (i, char) in { let __range_string = (*text.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (__range_index, char) in { let __range_string = (*text.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let i = __range_index as i64;
         print!("Byte {}: {} (Unicode: U+{})\n", format!("{}", i), format!("{}", char), format!("{:04X}", char as u32));
     }
     println!("{}", format!("{}", "\n=== Range over map ===".to_string()));
@@ -202,8 +206,10 @@ fn main() {
     println!();
     println!("{}", format!("{}", "\n=== Nested range loops ===".to_string()));
     let mut matrix = Arc::new(GoCell::new(Some(vec![vec![1i64, 2i64, 3i64], vec![4i64, 5i64, 6i64], vec![7i64, 8i64, 9i64]])));
-    { let __range_holder = matrix.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, row) in __range_values.iter().enumerate() {
-        for (j, val) in row.iter().copied().enumerate() {
+    { let __range_holder = matrix.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, row) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
+        for (__range_index, val) in row.iter().copied().enumerate() {
+        let j = __range_index as i64;
         print!("matrix[{}][{}] = {}\n", format!("{}", i), format!("{}", j), format!("{}", val));
     }
     } }
@@ -211,7 +217,8 @@ fn main() {
     let mut emptySlice: Arc<GoCell<Option<Vec<i64>>>> = Arc::new(GoCell::new(None));
     let mut emptyMap: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>> = Arc::new(GoCell::new(None));
     println!("{}", format!("{}", "Empty slice:".to_string()));
-    { let __range_holder = emptySlice.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, v) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = emptySlice.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, v) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         print!("This won't print: {}, {}\n", format!("{}", i), format!("{}", v));
     } }
     println!("{}", format!("{}", "Empty slice range completed".to_string()));

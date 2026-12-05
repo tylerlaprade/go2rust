@@ -1451,7 +1451,8 @@ fn main() {
     go_install_panic_exit();
     let mut items = Rc::new(RefCell::new(Some(vec![Item { title: Rc::new(RefCell::new(Some("a".to_string()))), price: Rc::new(RefCell::new(Some(10))), ..Default::default() }, Item { title: Rc::new(RefCell::new(Some("b".to_string()))), price: Rc::new(RefCell::new(Some(20))), ..Default::default() }, Item { title: Rc::new(RefCell::new(Some("c".to_string()))), price: Rc::new(RefCell::new(Some(30))), ..Default::default() }])));
     let mut ptrs: Rc<RefCell<Option<Vec<GoPtr<Item>>>>> = Rc::new(RefCell::new(Some(Vec::<GoPtr<Item>>::new())));
-    for i in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = ptrs.clone(); let __append_value = GoPtr::slice_elem(GoSliceElemPtr::new(items.clone(), (i) as usize)); let mut __appended: Vec<GoPtr<Item>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *ptrs.borrow_mut() = __slice_header; };
     }
     { let new_val = 99; *(*(*ptrs.borrow().as_ref().unwrap())[(0) as usize].clone().borrow().as_ref().unwrap()).price.borrow_mut() = Some(new_val); };
@@ -1463,7 +1464,8 @@ fn main() {
     println!("{}", format!("{}", format_slice(&items)));
 
     let mut cheap: Rc<RefCell<Option<Vec<GoPtr<Item>>>>> = Rc::new(RefCell::new(Some(Vec::<GoPtr<Item>>::new())));
-    for i in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if (*(*items.borrow().as_ref().unwrap())[(i) as usize].clone().price.borrow().as_ref().unwrap()) < 50 {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = cheap.clone(); let __append_value = GoPtr::slice_elem(GoSliceElemPtr::new(items.clone(), (i) as usize)); let mut __appended: Vec<GoPtr<Item>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *cheap.borrow_mut() = __slice_header; };
     }

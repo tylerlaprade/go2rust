@@ -1521,7 +1521,8 @@ impl Row {
 
 pub fn identity() -> Arc<GoCell<Option<Rows>>> {
     let mut r: Arc<GoCell<Option<Rows>>> = Arc::new(GoCell::new(Some(Rows(Arc::new(GoCell::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 2, _>(|_| 0)))))))));
-    for i in 0..((2)) {
+    for __range_index in 0..((2)) {
+        let i = __range_index as i64;
         { let __seq = { let __named_array = (*r.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __outer_idx = (i) as usize; let __idx = (i) as usize; let __rhs = 1; (*__seq.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     }
     return { let __owned = r.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(GoCell::new(Some(__owned))) };
@@ -1559,7 +1560,8 @@ fn main() {
     let mut byName = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Rows>>>>::from([("id".to_string(), identity())]))));
     println!("{} {}", format!("{}", { let __map = { let __map_holder = byName.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"id".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().__go_value_clone()).unwrap_or_else(|| Rows(Arc::new(GoCell::new(Some(std::array::from_fn(|_| std::array::from_fn::<_, 2, _>(|_| 0))))))) }), format!("{}", ({ let __len = (*byName.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 
-    { let __range_holder = { let __named_array = (*id.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().expect("array value"); std::mem::drop(__range_guard); for (i, row) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = { let __named_array = (*id.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().expect("array value"); std::mem::drop(__range_guard); for (__range_index, row) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         println!("{} {} {}", format!("{}", i), format!("{}", format_slice_values(&row)), format!("{}", {
             let __tmp_x = row[(0) as usize].clone();
             let __tmp_y = row[(1) as usize].clone();

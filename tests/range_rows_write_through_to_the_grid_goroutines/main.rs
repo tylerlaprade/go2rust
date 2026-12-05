@@ -259,7 +259,8 @@ impl std::fmt::Display for Image {
 impl Image {
     pub fn brighten(&self, by: Arc<GoCell<Option<i64>>>) {
         { let __range_holder = self.pixels.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for row in __range_values.iter() {
-        for x in 0..(row.len()) {
+        for __range_index in 0..(row.len()) {
+        let x = __range_index as i64;
         { let __idx = (x) as usize; let __rhs = (*by.lock().unwrap().as_ref().unwrap()); let __seq_holder = GoCell::new(Some(row.clone())); let mut __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx] + __rhs; };
     }
     } }
@@ -298,7 +299,8 @@ fn main() {
         { let __idx = (1) as usize; let __seq_holder = GoCell::new(Some(row.clone())); let mut __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx] + 1; }
     } }
     let mut grid = Arc::new(GoCell::new(Some(vec![vec!["a".to_string(), "-".to_string()], vec!["b".to_string(), "-".to_string()]])));
-    { let __range_holder = grid.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, row) in __range_values.iter().enumerate() {
+    { let __range_holder = grid.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, row) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         { let __idx = (0) as usize; let __rhs = (*Arc::new(GoCell::new(Some(format!("{}", format!("{}", i))))).lock().unwrap().as_ref().unwrap()).clone(); let __seq_holder = GoCell::new(Some(row.clone())); let mut __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_mut().unwrap(); __seq[__idx] = __seq[__idx].clone() + &__rhs; };
         { let __idx = (1) as usize; let __rhs = (*strings::to_upper(Arc::new(GoCell::new(Some(row[(0) as usize].clone())))).lock().unwrap().as_ref().unwrap()).clone(); (*GoCell::new(Some(row.clone())).lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     } }

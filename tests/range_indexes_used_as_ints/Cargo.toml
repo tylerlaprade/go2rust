@@ -1,0 +1,11 @@
+[package]
+name = "range_indexes_used_as_ints"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "range_indexes_used_as_ints"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

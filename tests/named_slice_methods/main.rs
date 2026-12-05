@@ -851,8 +851,9 @@ impl Names {
 
     pub fn join(&self) -> Rc<RefCell<Option<String>>> {
         let mut out = Rc::new(RefCell::new(Some("".to_string())));
-        { let __range_holder = self.0.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, name) in __range_values.iter().enumerate() {
-        if i as i64 > 0 {
+        { let __range_holder = self.0.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, name) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
+        if i > 0 {
         { let __rhs = (",".to_string()); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = (name).to_string(); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };

@@ -951,7 +951,8 @@ impl appendWriter {
 
 pub fn new_table() -> Rc<RefCell<Option<byteTable>>> {
     let mut r = Rc::new(RefCell::new(Some(byteTable::default())));
-    for i in 0..(256) {
+    for __range_index in 0..(256) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = (*Rc::new(RefCell::new(Some(i as u8))).borrow().as_ref().unwrap()).clone(); (*{ let __named_array = (*r.borrow().as_ref().unwrap()).0.clone(); __named_array }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     return r.clone();
@@ -964,13 +965,15 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __seq_holder = { let __named_array = (*t.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (97i64) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", { let __seq_holder = { let __named_array = (*t.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (98i64) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", 256));
 
     let mut local = Rc::new(RefCell::new(Some(byteTable(Rc::new(RefCell::new(Some([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])))))));
-    for i in 0..((256)) {
-        { let __idx = (i) as usize; let __rhs = (*Rc::new(RefCell::new(Some(((255 - i as i64)) as u8))).borrow().as_ref().unwrap()).clone(); (*{ let __named_array = (*local.borrow().as_ref().unwrap()).0.clone(); __named_array }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..((256)) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = (*Rc::new(RefCell::new(Some(((255 - i)) as u8))).borrow().as_ref().unwrap()).clone(); (*{ let __named_array = (*local.borrow().as_ref().unwrap()).0.clone(); __named_array }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     println!("{} {}", format!("{}", { let __seq_holder = { let __named_array = (*local.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", { let __seq_holder = { let __named_array = (*local.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (255) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
 
     let mut rep: Rc<RefCell<Option<replacer>>> = Rc::new(RefCell::new(Some(Default::default())));
-    for i in 0..((256)) {
+    for __range_index in 0..((256)) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = (*Rc::new(RefCell::new(Some(i as u8))).borrow().as_ref().unwrap()).clone(); (*(*rep.borrow().as_ref().unwrap()).mapping.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     { let __idx = (120i64) as usize; let __rhs = (*Rc::new(RefCell::new(Some(("XX".to_string()).as_bytes().to_go_slice()))).borrow().as_ref().unwrap()).clone(); (*(*rep.borrow().as_ref().unwrap()).replacements.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
@@ -982,7 +985,8 @@ fn main() {
     }
     } }
     let mut nilCount = Rc::new(RefCell::new(Some(0i64)));
-    for i in 0..((256)) {
+    for __range_index in 0..((256)) {
+        let i = __range_index as i64;
         if { let __nil_element = (*(*rep.borrow().as_ref().unwrap()).replacements.borrow().as_ref().unwrap())[(i) as usize].clone(); __nil_element.is_nil() } {
         { let mut guard = nilCount.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
@@ -995,7 +999,8 @@ fn main() {
     println!("{} {} {} {}", format!("{}", { let __nil_element = (*table.borrow().as_ref().unwrap())[(0) as usize].clone(); __nil_element.is_nil() }), format!("{}", { let __nil_element = (*table.borrow().as_ref().unwrap())[(1) as usize].clone(); __nil_element.is_nil() }), format!("{}", { let __nil_element = (*table.borrow().as_ref().unwrap())[(2) as usize].clone(); __nil_element.is_nil() }), format!("{}", (*table.borrow().as_ref().unwrap())[(2) as usize].clone().len()));
 
     let mut pattern = Rc::new(RefCell::new(Some("abc".to_string())));
-    for i in 0..((256)) {
+    for __range_index in 0..((256)) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = ((*pattern.borrow().as_ref().unwrap()).len()) as i64; (*(*rep.borrow().as_ref().unwrap()).skip.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     let mut last = Rc::new(RefCell::new(Some(((*pattern.borrow().as_ref().unwrap()).len() as i64) - (1 as i64))));

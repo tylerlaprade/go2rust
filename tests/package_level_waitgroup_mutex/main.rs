@@ -736,9 +736,10 @@ fn main() {
 
     __go_init_all();
     let mut names = Arc::new(GoCell::new(Some(vec!["a".to_string(), "b".to_string(), "a".to_string(), "c".to_string()])));
-    { let __range_holder = names.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, name) in __range_values.iter().enumerate() {
+    { let __range_holder = names.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, name) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         { let __sync_value = (*wg.lock().unwrap().as_ref().unwrap()).clone(); __sync_value }.add(1);
-        let mut __go_call_arg_1 = Arc::new(GoCell::new(Some({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y })));
+        let mut __go_call_arg_1 = Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y })));
     let __go_call_arg_1_thread = Arc::new(GoCell::new(Some((*__go_call_arg_1.lock().unwrap().as_ref().unwrap()).clone()))); let name_thread = name.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         record(Arc::new(GoCell::new(Some(name_thread.clone()))), Arc::new(GoCell::new(Some({ let __arg_holder = __go_call_arg_1_thread.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));

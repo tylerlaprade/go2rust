@@ -830,11 +830,13 @@ impl std::ops::Add<&str> for label_ {
 fn main() {
     go_install_panic_exit();
     let mut s = Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((Rc::new(RefCell::new(Some(vec![('A' as u8), 0xfa as u8, 0xc2 as u8, 0xa2 as u8, 0xe2 as u8, ('(' as u8), 0xa1 as u8, 0xff as u8, 0xc2 as u8, 0xf0 as u8, 0x9f as u8, 0x98 as u8, 0x80 as u8, ('Z' as u8)]))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
-    for (i, r) in { let __range_string = (*s.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (__range_index, r) in { let __range_string = (*s.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let i = __range_index as i64;
         print!("{}:U+{:04X}|", i, r as u32);
     }
     println!();
-    for (i, _) in { let __range_string = (*s.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (__range_index, _) in { let __range_string = (*s.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let i = __range_index as i64;
         print!("{}|", i);
     }
     println!();
@@ -847,7 +849,8 @@ fn main() {
         { let mut guard = count.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{}", format!("{}", { let __v = (*count.borrow().as_ref().unwrap()).clone(); __v }));
-    for (i, r) in ((*label_(Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap()).clone())))).0.borrow().as_ref().unwrap()).clone()).char_indices() {
+    for (__range_index, r) in ((*label_(Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap()).clone())))).0.borrow().as_ref().unwrap()).clone()).char_indices() {
+        let i = __range_index as i64;
         print!("{}:U+{:04X}|", i, r as u32);
     }
     println!();

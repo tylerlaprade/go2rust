@@ -65,7 +65,7 @@ func main() {
 `)
 	for _, want := range []string{
 		"pub fn new_table() -> Rc<RefCell<Option<byteTable>>>",
-		"for i in 0..(256)",
+		"for __range_index in 0..(256) {\n        let i = __range_index as i64;",
 		`.cloned().expect("array value")`,
 		"__nil_element.is_nil()",
 		"std::array::from_fn::<_, 256, _>(|_| Vec::nil())",

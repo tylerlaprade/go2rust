@@ -2742,9 +2742,10 @@ fn main() {
 
     let mut wg = WaitGroup::new();
     let mut found = Arc::new(GoCell::new(Some(vec![false; (2) as usize])));
-    for (i, name) in vec!["".to_string(), "x".to_string()].iter().enumerate() {
+    for (__range_index, name) in vec!["".to_string(), "x".to_string()].iter().enumerate() {
+        let i = __range_index as i64;
         wg.add(1);
-        let found_thread = found.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); let __go_arg_1 = Arc::new(GoCell::new(Some((*name).clone()))); std::thread::spawn(move || {
+        let found_thread = found.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); let __go_arg_1 = Arc::new(GoCell::new(Some((*name).clone()))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let mut __closure = move |i: Arc<GoCell<Option<i64>>>, name: Arc<GoCell<Option<String>>>| {

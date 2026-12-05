@@ -1613,7 +1613,8 @@ pub fn deferred() {
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut counters = Arc::new(GoCell::new(Some(vec![Counter { n: Arc::new(GoCell::new(Some(1))), ..Default::default() }, Counter { n: Arc::new(GoCell::new(Some(2))), ..Default::default() }])));
         let mut xs = Arc::new(GoCell::new(Some(vec![10i64, 20i64])));
-        for i in 0..(({ let __range_holder = counters.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        for __range_index in 0..(({ let __range_holder = counters.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         let mut __go_call_arg_1 = {
             let __recv = {
                 let __seq = { let __seq_holder = counters.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned };
@@ -1622,7 +1623,7 @@ pub fn deferred() {
             let __result = __recv.value();
             __result
         };
-    let mut __go_call_arg_2 = get(xs.clone(), Arc::new(GoCell::new(Some(i as i64))));
+    let mut __go_call_arg_2 = get(xs.clone(), Arc::new(GoCell::new(Some(i))));
     let mut __go_call_arg_3 = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = xs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() })));
     let mut __go_call_arg_4 = Arc::new(GoCell::new(Some({ let __selector_holder = { let __seq = { let __seq_holder = counters.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
     let __go_call_arg_1_defer_captured = __go_call_arg_1.clone(); let __go_call_arg_2_defer_captured = __go_call_arg_2.clone(); let __go_call_arg_3_defer_captured = Arc::new(GoCell::new((*__go_call_arg_3.lock().unwrap()).clone())); let __go_call_arg_4_defer_captured = Arc::new(GoCell::new((*__go_call_arg_4.lock().unwrap()).clone())); let i_defer_captured = i.clone(); __defer_stack.push(Box::new(move || {

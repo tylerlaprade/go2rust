@@ -6,7 +6,8 @@ import (
 )
 
 // i as i64 < 2 doesn't parse: Rust reads < after a cast's type as its
-// generic arguments. The range index's cast is grouped.
+// generic arguments. The range index is bound as a Go int, so the
+// comparison needs no cast at all.
 func TestRangeIndexCastBeforeLessThanIsGrouped(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -19,7 +20,7 @@ func main() {
 	}
 }
 `)
-	if strings.Contains(rust, "as i64 < 2") || !strings.Contains(rust, "(i as i64) < 2") {
+	if strings.Contains(rust, "as i64 < 2") || !strings.Contains(rust, "let i = __range_index as i64;") || !strings.Contains(rust, "if i < 2 {") {
 		t.Fatalf("the cast should be grouped before <:\n%s", rust)
 	}
 }

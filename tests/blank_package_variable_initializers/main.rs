@@ -789,7 +789,8 @@ pub fn pair(label: Rc<RefCell<Option<String>>>) -> (i64, Rc<RefCell<Option<Strin
 fn main() {
     go_install_panic_exit();
     __go_init_all();
-    { let __range_holder = log.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, entry) in __range_values.iter().enumerate() {
+    { let __range_holder = log.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, entry) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         println!("{} {}", format!("{}", i), format!("{}", entry));
     } }
     println!("{} {}", format!("{}", "total:".to_string()), format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }));

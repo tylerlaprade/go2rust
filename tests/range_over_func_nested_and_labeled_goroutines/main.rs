@@ -1252,12 +1252,13 @@ pub fn count(n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Arc<dyn Fn(Arc<Go
 }
 
 pub fn pairs(r#yield: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<String>>>, Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) {
-    for (i, s) in vec!["a".to_string(), "b".to_string(), "c".to_string()].iter().enumerate() {
+    for (__range_index, s) in vec!["a".to_string(), "b".to_string(), "c".to_string()].iter().enumerate() {
+        let i = __range_index as i64;
         if !{
             let __f: Arc<dyn Fn(Arc<GoCell<Option<String>>>, Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> = r#yield.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 Arc::new(GoCell::new(Some(s.clone()))),
-                Arc::new(GoCell::new(Some(i as i64)))
+                Arc::new(GoCell::new(Some(i)))
             )
         } {
         return;

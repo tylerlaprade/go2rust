@@ -134,11 +134,12 @@ fn main() {
     let mut freq = Arc::new(GoCell::new(Some(BTreeMap::<i32, Arc<GoCell<Option<i64>>>>::from([]))));
     let mut seen = Arc::new(GoCell::new(Some(BTreeMap::<i32, Arc<GoCell<Option<bool>>>>::from([]))));
     let mut firstAt = Arc::new(GoCell::new(Some(BTreeMap::<i32, Arc<GoCell<Option<i64>>>>::from([]))));
-    for (i, r) in "hello, w\u{f6}rld".to_string().char_indices() {
+    for (__range_index, r) in "hello, w\u{f6}rld".to_string().char_indices() {
+        let i = __range_index as i64;
         { let __map_holder = freq.clone(); let __key = r as i32; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(GoCell::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
         if !{ let __map = { let __map_holder = seen.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&(r as i32))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| false) } {
         { let __map_key = r as i32; let __map_value = Arc::new(GoCell::new(Some(true))); (*seen.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-        { let __map_key = r as i32; let __map_value = Arc::new(GoCell::new(Some(i as i64))); (*firstAt.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+        { let __map_key = r as i32; let __map_value = Arc::new(GoCell::new(Some(i))); (*firstAt.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     }
     { let __map_handle = freq.clone(); let __delete_key = &(',' as i32); let mut __map_guard = __map_handle.lock().unwrap(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };

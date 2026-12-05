@@ -820,8 +820,9 @@ pub fn average(numbers: Rc<RefCell<Option<Vec<f64>>>>) -> f64 {
 pub fn print_strings(prefix: Rc<RefCell<Option<String>>>, strings: Rc<RefCell<Option<Vec<String>>>>) {
     let mut strings = Rc::new(RefCell::new((*strings.borrow()).clone()));
     print!("{}: ", { let __v = (*prefix.borrow().as_ref().unwrap()).clone(); __v });
-    { let __range_holder = strings.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, str) in __range_values.iter().enumerate() {
-        if i as i64 > 0 {
+    { let __range_holder = strings.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, str) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
+        if i > 0 {
         print!("{}", format!("{}", ", ".to_string()));
     }
         print!("{}", format!("{}", str));

@@ -975,7 +975,8 @@ impl std::fmt::Display for Msg {
 impl Bytes {
     pub fn upper(&self) -> Rc<RefCell<Option<Bytes>>> {
         let mut out = Rc::new(RefCell::new(Some(Bytes(Rc::new(RefCell::new(Some(vec![0; ({ let __slice_holder = self.0.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as usize])))))));
-        { let __range_holder = self.0.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, mut c) in __range_values.iter().copied().enumerate() {
+        { let __range_holder = self.0.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, mut c) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if c >= ('a' as u8) && c <= ('z' as u8) {
         { let __rhs = 32 as u8; c = c - __rhs; };
     }

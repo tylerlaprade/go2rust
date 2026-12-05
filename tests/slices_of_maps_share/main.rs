@@ -462,13 +462,15 @@ fn main() {
         let mut alias = { let __seq = { let __seq_holder = ms.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() };
         { let __map_key = "b".to_string(); let __map_value = Arc::new(GoCell::new(Some(2))); (*alias.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         println!("{} {}", format!("{}", format_map(&{ let __seq = { let __seq_holder = ms.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })), format!("{}", ({ let __len = (*alias.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
-        for i in 0..(({ let __range_holder = ms.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        for __range_index in 0..(({ let __range_holder = ms.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if { let __nil_result = (*{ let __seq = { let __seq_holder = ms.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.lock().unwrap()).is_none(); __nil_result } {
-        { let __idx = (i) as usize; let __rhs = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("i".to_string(), Arc::new(GoCell::new(Some(i as i64))))])))); (*ms.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+        { let __idx = (i) as usize; let __rhs = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("i".to_string(), Arc::new(GoCell::new(Some(i))))])))); (*ms.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     }
-        { let __range_holder = ms.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, m) in __range_values.iter().enumerate() {
-        { let __map_key = "seen".to_string(); let __map_value = Arc::new(GoCell::new(Some(i as i64))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+        { let __range_holder = ms.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, m) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
+        { let __map_key = "seen".to_string(); let __map_value = Arc::new(GoCell::new(Some(i))); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     } }
         println!("{}", format!("{}", { let __maps = (*ms.lock().unwrap()).as_ref().map(|__v| __v.to_vec()).unwrap_or_default(); format!("[{}]", __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(" ")) }));
         let mut cp = Arc::new(GoCell::new(Some((0..(2) as usize).map(|_| Arc::new(GoCell::new(None))).collect::<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>>())));

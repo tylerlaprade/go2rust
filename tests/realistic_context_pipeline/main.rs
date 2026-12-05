@@ -2304,10 +2304,11 @@ let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
 let out_defer_captured = out_thread.clone(); __defer_stack.push(Box::new(move || {
         out_defer_captured.close();
     }));;
-        { let __range_holder = names_thread.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, n) in __range_values.iter().enumerate() {
+        { let __range_holder = names_thread.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, n) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         {
     let __go_select_channel_0 = out_thread.clone();
-    let mut __go_select_value_0 = Some(Task { i_d: Arc::new(GoCell::new(Some(i as i64))), name: Arc::new(GoCell::new(Some((*n).clone()))), ..Default::default() });
+    let mut __go_select_value_0 = Some(Task { i_d: Arc::new(GoCell::new(Some(i))), name: Arc::new(GoCell::new(Some((*n).clone()))), ..Default::default() });
     let __go_select_channel_1 = { let __recv = (*ctx_thread.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.done(); __result }.clone();
     loop {
         if __go_select_channel_0.try_send_select(&mut __go_select_value_0) {

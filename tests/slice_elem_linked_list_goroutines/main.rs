@@ -1999,9 +1999,10 @@ impl std::fmt::Display for List {
 
 impl List {
     pub fn link(&mut self) {
-        for i in 0..(({ let __range_holder = self.nodes.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        if { let __tmp_x = ({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y } as i64); let __tmp_y = (({ let __len = ({ let __len_target = { let __field = self.nodes.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64); __tmp_x < __tmp_y } {
-        { let __idx = (i) as usize; let new_val = GoPtr::slice_elem(GoSliceElemPtr::new(self.nodes.clone(), ({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }) as usize)); let __seq_handle = self.nodes.clone(); let mut __seq_guard = __seq_handle.lock().unwrap(); let __len = __seq_guard.as_ref().map(|__seq| __seq.len()).unwrap_or(0); if __idx >= __len { std::mem::drop(__seq_guard); panic!("index out of bounds: the len is {} but the index is {}", __len, __idx); } (*__seq_guard.as_mut().unwrap())[__idx].next = new_val; };
+        for __range_index in 0..(({ let __range_holder = self.nodes.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        if { let __tmp_x = ({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y } as i64); let __tmp_y = (({ let __len = ({ let __len_target = { let __field = self.nodes.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64); __tmp_x < __tmp_y } {
+        { let __idx = (i) as usize; let new_val = GoPtr::slice_elem(GoSliceElemPtr::new(self.nodes.clone(), ({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }) as usize)); let __seq_handle = self.nodes.clone(); let mut __seq_guard = __seq_handle.lock().unwrap(); let __len = __seq_guard.as_ref().map(|__seq| __seq.len()).unwrap_or(0); if __idx >= __len { std::mem::drop(__seq_guard); panic!("index out of bounds: the len is {} but the index is {}", __len, __idx); } (*__seq_guard.as_mut().unwrap())[__idx].next = new_val; };
     }
     }
         { let new_val = GoPtr::slice_elem(GoSliceElemPtr::new(self.nodes.clone(), (0) as usize)); self.head = new_val; };
@@ -2022,10 +2023,11 @@ fn main() {
     go_install_panic_exit();
     __go_init_all();
     let mut nodes = Arc::new(GoCell::new(Some(vec![Node { ..Default::default() }, Node { ..Default::default() }, Node { ..Default::default() }])));
-    for i in 0..(({ let __range_holder = nodes.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let new_val = { let __tmp_x = i as i64; let __tmp_y = 10; __tmp_x * __tmp_y }; *{ let __seq = { let __seq_holder = nodes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.val.lock().unwrap() = Some(new_val); };
-        if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        { let __idx = ({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x - __tmp_y }) as usize; let new_val = GoPtr::slice_elem(GoSliceElemPtr::new(nodes.clone(), (i) as usize)); let __seq_handle = nodes.clone(); let mut __seq_guard = __seq_handle.lock().unwrap(); let __len = __seq_guard.as_ref().map(|__seq| __seq.len()).unwrap_or(0); if __idx >= __len { std::mem::drop(__seq_guard); panic!("index out of bounds: the len is {} but the index is {}", __len, __idx); } (*__seq_guard.as_mut().unwrap())[__idx].next = new_val; };
+    for __range_index in 0..(({ let __range_holder = nodes.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        { let new_val = { let __tmp_x = i; let __tmp_y = 10; __tmp_x * __tmp_y }; *{ let __seq = { let __seq_holder = nodes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.val.lock().unwrap() = Some(new_val); };
+        if { let __tmp_x = i; let __tmp_y = 0; __tmp_x > __tmp_y } {
+        { let __idx = ({ let __tmp_x = i; let __tmp_y = 1; __tmp_x - __tmp_y }) as usize; let new_val = GoPtr::slice_elem(GoSliceElemPtr::new(nodes.clone(), (i) as usize)); let __seq_handle = nodes.clone(); let mut __seq_guard = __seq_handle.lock().unwrap(); let __len = __seq_guard.as_ref().map(|__seq| __seq.len()).unwrap_or(0); if __idx >= __len { std::mem::drop(__seq_guard); panic!("index out of bounds: the len is {} but the index is {}", __len, __idx); } (*__seq_guard.as_mut().unwrap())[__idx].next = new_val; };
     }
     }
     { let new_val = 99; *{ let __seq = { let __seq_holder = nodes.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(2) as usize].clone() }.val.lock().unwrap() = Some(new_val); };

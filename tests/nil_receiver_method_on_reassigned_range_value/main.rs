@@ -781,8 +781,9 @@ impl term {
 fn main() {
     go_install_panic_exit();
     let mut xl = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(term { v: Rc::new(RefCell::new(Some(1))), ..Default::default() }))), Rc::new(RefCell::new(Some(term { v: Rc::new(RefCell::new(Some(2))), ..Default::default() }))), Rc::new(RefCell::new(Some(term { v: Rc::new(RefCell::new(Some(3))), ..Default::default() })))])));
-    { let __range_holder = xl.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, mut xi) in __range_values.iter().cloned().enumerate() {
-        let mut j = Rc::new(RefCell::new(Some(i as i64 + 1)));
+    { let __range_holder = xl.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, mut xi) in __range_values.iter().cloned().enumerate() {
+        let i = __range_index as i64;
+        let mut j = Rc::new(RefCell::new(Some(i + 1)));
     while ((*j.borrow().as_ref().unwrap()) as i64) < (({ let __len = (*xl.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
         let mut xj = (*xl.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap())) as usize].clone().clone();
         {

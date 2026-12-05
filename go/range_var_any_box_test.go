@@ -18,7 +18,8 @@ func main() {
 	fmt.Println(x == any(0))
 }
 `)
-	if !strings.Contains(rust, "Box::new(i as i64)") {
+	// The index is bound as the Go int it is and boxed as one.
+	if !strings.Contains(rust, "let i = __range_index as i64;") || !strings.Contains(rust, "Box::new(i) as Box<dyn Any>") {
 		t.Fatalf("the range index should go into the interface as an int:\n%s", rust)
 	}
 }

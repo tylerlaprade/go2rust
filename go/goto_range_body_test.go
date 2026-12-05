@@ -23,7 +23,8 @@ func find(xs []int, target int) int {
 }
 `)
 	for _, want := range []string{
-		"'__go_loop_1: for i in",
+		"'__go_loop_1: for __range_index in",
+		"let i = __range_index as i64;",
 		"'found: {",
 		"break 'found;",
 		"continue '__go_loop_1;",

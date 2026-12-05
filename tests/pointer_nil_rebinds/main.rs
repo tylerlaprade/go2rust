@@ -1193,7 +1193,8 @@ pub fn locals() {
     println!("{} {}", format!("{}", { let __nil_result = (*{ let __seq = { let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __v = (*{ let __seq = { let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
     let mut other = Arc::new(GoCell::new(Some(2i64)));
-    { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, mut item) in __range_values.iter().cloned().enumerate() {
+    { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, mut item) in __range_values.iter().cloned().enumerate() {
+        let i = __range_index as i64;
         { let new_val = other.clone().clone(); item = new_val; };
         { let new_val = 20; *item.lock().unwrap() = Some(new_val); };
         println!("{} {}", format!("{}", i), format!("{}", { let __v = (*item.lock().unwrap().as_ref().unwrap()).clone(); __v }));

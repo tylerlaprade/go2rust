@@ -5904,6 +5904,14 @@ run_xfail_test() {
     run_test "tests/range_index_slice_assignment"
 }
 
+@test "range_indexes_used_as_ints" {
+    run_test "tests/range_indexes_used_as_ints"
+}
+
+@test "range_indexes_used_as_ints_goroutines" {
+    run_test "tests/range_indexes_used_as_ints_goroutines"
+}
+
 @test "range_iteration" {
     run_test "tests/range_iteration"
 }

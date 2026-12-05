@@ -864,11 +864,12 @@ fn main() {
 
         // A copy of the row shares its elements until an append moves it.
     let mut grid = Rc::new(RefCell::new(Some(vec![vec!["a".to_string(), "b".to_string()], vec!["c".to_string()]])));
-    { let __range_holder = grid.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, __range_copy_row) in __range_values.iter().enumerate() {
+    { let __range_holder = grid.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, __range_copy_row) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         let mut row = Rc::new(RefCell::new(Some((*__range_copy_row).clone())));
         let mut r = Rc::new(RefCell::new(row.borrow().clone()));
         { let __idx = (0) as usize; let __rhs = (*Rc::new(RefCell::new(Some(format!("{}", format!("{}", i))))).borrow().as_ref().unwrap()).clone(); (*r.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-        if i as i64 == 0 {
+        if i == 0 {
         { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some({ let __seq_holder = row.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = 0; let __high = (1) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))))); *row.borrow_mut() = __slice_header; };
     }
         println!("{} {} {}", format!("{}", format_slice(&r)), format!("{}", format_slice(&row)), format!("{}", (*grid.borrow().as_ref().unwrap())[(i) as usize].clone().len()));

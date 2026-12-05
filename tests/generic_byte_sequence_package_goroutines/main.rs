@@ -426,9 +426,10 @@ fn main() {
     println!("{} {}", format!("{}", format_slice(&example_com_seqpkggo_seq::mid::<Vec<u8>>(short.clone(), Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(5)))))), format!("{}", ({ let __len = (*example_com_seqpkggo_seq::mid::<Vec<u8>>(short.clone(), Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(5)))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut wg = WaitGroup::new();
     let mut counts = Arc::new(GoCell::new(Some(vec![0i64; (2) as usize])));
-    for (i, s) in vec!["a1".to_string(), "22b3".to_string()].iter().enumerate() {
+    for (__range_index, s) in vec!["a1".to_string(), "22b3".to_string()].iter().enumerate() {
+        let i = __range_index as i64;
         wg.add(1);
-        let counts_thread = counts.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); let __go_arg_1 = Arc::new(GoCell::new(Some((*s).clone()))); std::thread::spawn(move || {
+        let counts_thread = counts.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); let __go_arg_1 = Arc::new(GoCell::new(Some((*s).clone()))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let mut __closure = move |i: Arc<GoCell<Option<i64>>>, s: Arc<GoCell<Option<String>>>| {

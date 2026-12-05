@@ -1733,7 +1733,8 @@ fn main() {
     print!("{}", { let __go_format_args = [Box::new("name".to_string()) as Box<dyn Any>, Box::new(0.6666666666666666) as Box<dyn Any>]; let __go_format = "%-10s|%10.4f|\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     let mut c: Rc<RefCell<Option<Celsius>>> = Rc::new(RefCell::new(Some(Celsius(Rc::new(RefCell::new(Some(21.5)))))));
     print!("{}", { let __go_format_args = [Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new((*c.borrow().as_ref().unwrap()).clone()) as Box<dyn Any>, Box::new(1.5) as Box<dyn Any>]; let __go_format = "%v %s %8.2v|\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
-    for (i, row) in vec![vec![1.0, 2.5], vec![10.25, 300.0]].iter().enumerate() {
-        print!("{}", { let __go_format_args = [Box::new(i as i64) as Box<dyn Any>, Box::new(row[(0) as usize].clone()) as Box<dyn Any>, Box::new(row[(1) as usize].clone()) as Box<dyn Any>]; let __go_format = "row %d: %7.2f %7.2f\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
+    for (__range_index, row) in vec![vec![1.0, 2.5], vec![10.25, 300.0]].iter().enumerate() {
+        let i = __range_index as i64;
+        print!("{}", { let __go_format_args = [Box::new(i) as Box<dyn Any>, Box::new(row[(0) as usize].clone()) as Box<dyn Any>, Box::new(row[(1) as usize].clone()) as Box<dyn Any>]; let __go_format = "row %d: %7.2f %7.2f\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     }
 }

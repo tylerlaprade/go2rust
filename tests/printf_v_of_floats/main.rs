@@ -1086,7 +1086,8 @@ fn main() {
     println!("{} {}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __nil_result = (*Arc::new(GoCell::new(go_errors_unwrap({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }))).lock().unwrap()).is_none(); __nil_result }));
     print!("{} {} {}\n", format!("{}", { let __text = go_float_string((math::inf(Arc::new(GoCell::new(Some(1))))) as f64, false); __text }), format!("{}", { let __text = go_float_string((math::inf(Arc::new(GoCell::new(Some(-1))))) as f64, false); __text }), format!("{}", { let __text = go_float_string((math::na_n()) as f64, false); __text }));
     let mut vals = Arc::new(GoCell::new(Some(vec![1e-5, 99999.0, 100000.0, 1000000.0])));
-    { let __range_holder = vals.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, v) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = vals.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, v) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         print!("{}:{} ", format!("{}", i), format!("{}", { let __text = go_float_string((v) as f64, false); __text }));
     } }
     println!();

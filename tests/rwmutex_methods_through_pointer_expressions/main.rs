@@ -1823,7 +1823,8 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     println!("{}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     let mut list = Arc::new(GoCell::new(Some(vec![{ let __recv = bank.clone(); let __recv_ptr: *const Bank = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Bank }; let __result = unsafe { &*__recv_ptr }.find(Arc::new(GoCell::new(Some(1)))); __result }, { let __recv = bank.clone(); let __recv_ptr: *const Bank = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Bank }; let __result = unsafe { &*__recv_ptr }.find(Arc::new(GoCell::new(Some(2)))); __result }])));
     let mut done = GoChannel::<i64>::new();
-    for i in 0..(({ let __range_holder = list.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = list.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         let bank_thread = bank.clone(); let done_thread = done.clone(); let i_thread = i.clone(); let list_thread = list.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         { let __send_chan = &done_thread; let __send_value = {

@@ -1565,7 +1565,8 @@ fn main() {
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{} {} {} {} {}", format!("{}", { let __v = (*bytes.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*runes.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __s = &((*s.borrow().as_ref().unwrap()).clone()); __s.as_bytes()[(1) as usize] }), format!("{}", (*Rc::new(RefCell::new(Some((*Rc::new(RefCell::new(Some({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); let __low = (7) as usize; __s[__low..].to_string() }))).borrow().as_ref().unwrap()).to_string()))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(((*s.borrow().as_ref().unwrap())).chars().map(|c| c as i32).collect::<Vec<_>>()))).borrow().as_ref().unwrap())[(1) as usize].clone()));
-    for (i, r) in "a\u{e9}".to_string().char_indices() {
+    for (__range_index, r) in "a\u{e9}".to_string().char_indices() {
+        let i = __range_index as i64;
         print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), format!("{}", (*Rc::new(RefCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())), format!("{}", " ".to_string()));
     }
     println!();

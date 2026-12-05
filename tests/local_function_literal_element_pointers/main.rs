@@ -1456,8 +1456,9 @@ fn main() {
         { let __target = { let __ptr_value = p.with_mut(|__ptr_value| __ptr_value.x.clone()); __ptr_value }.clone(); let __rhs = (*d.borrow().as_ref().unwrap()); let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = { let __ptr_value = p.with_mut(|__ptr_value| __ptr_value.tags.clone()); __ptr_value }.clone(); let __append_value = (*Rc::new(RefCell::new(Some(format!("{}{}", format!("{}", "+".to_string()), format!("{}", { let __v = (*d.borrow().as_ref().unwrap()).clone(); __v }))))).borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *{ let __ptr_value = p.with_mut(|__ptr_value| __ptr_value.tags.clone()); __ptr_value }.borrow_mut() = __slice_header; };
     }) as Rc<dyn Fn(GoPtr<P>, Rc<RefCell<Option<i64>>>) -> ()>)));
-    for i in 0..(({ let __range_holder = ps.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let __f: Rc<dyn Fn(GoPtr<P>, Rc<RefCell<Option<i64>>>) -> ()> = bump.borrow().as_ref().unwrap().clone(); (__f)(GoPtr::slice_elem(GoSliceElemPtr::new(ps.clone(), (i) as usize)), Rc::new(RefCell::new(Some(10 * (i as i64 + 1))))) };
+    for __range_index in 0..(({ let __range_holder = ps.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        { let __f: Rc<dyn Fn(GoPtr<P>, Rc<RefCell<Option<i64>>>) -> ()> = bump.borrow().as_ref().unwrap().clone(); (__f)(GoPtr::slice_elem(GoSliceElemPtr::new(ps.clone(), (i) as usize)), Rc::new(RefCell::new(Some(10 * (i + 1))))) };
     }
     println!("{}", format!("{}", format_slice(&ps)));
     let mut reset = Rc::new(RefCell::new(Some(Rc::new(move |p: GoPtr<P>| {

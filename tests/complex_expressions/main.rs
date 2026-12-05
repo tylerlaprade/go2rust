@@ -1595,7 +1595,7 @@ let mut chanResult = Arc::new(GoCell::new(Some(__go_binary_8)));
     println!("{}", format!("{}", "\n=== Range expressions ===".to_string()));
 
     let mut total = Arc::new(GoCell::new(Some(0i64)));
-    for (i, val) in {
+    for (__range_index, val) in {
         let __seq_holder = numbers.clone();
         let __seq_guard = __seq_holder.lock().unwrap();
         let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -1606,7 +1606,8 @@ let mut chanResult = Arc::new(GoCell::new(Some(__go_binary_8)));
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
     }.iter().copied().enumerate() {
-        { let __rhs = { let __tmp_x = { let __tmp_x = i as i64; let __tmp_y = val; __tmp_x * __tmp_y }; let __tmp_y = ({ let __tmp_x = val; let __tmp_y = 3; __tmp_x % __tmp_y }); __tmp_x + __tmp_y }; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        let i = __range_index as i64;
+        { let __rhs = { let __tmp_x = { let __tmp_x = i; let __tmp_y = val; __tmp_x * __tmp_y }; let __tmp_y = ({ let __tmp_x = val; let __tmp_y = 3; __tmp_x % __tmp_y }); __tmp_x + __tmp_y }; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     print!("Complex range calculation: {}\n", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v });
 }

@@ -833,15 +833,17 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 
 pub fn find(grid: Rc<RefCell<Option<Vec<Vec<i64>>>>>, target: Rc<RefCell<Option<i64>>>) -> (i64, i64) {
     let mut grid = Rc::new(RefCell::new((*grid.borrow()).clone()));
-    for i in 0..(({ let __range_holder = grid.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        '__go_loop_1: for j in 0..({ let __range_len = (*grid.borrow().as_ref().unwrap())[(i) as usize].clone().len(); __range_len }) {
+    for __range_index in 0..(({ let __range_holder = grid.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        '__go_loop_1: for __range_index in 0..({ let __range_len = (*grid.borrow().as_ref().unwrap())[(i) as usize].clone().len(); __range_len }) {
+        let j = __range_index as i64;
         'found: {
             if (*grid.borrow().as_ref().unwrap())[(i) as usize].clone()[(j) as usize].clone() == (*target.borrow().as_ref().unwrap()) {
         break 'found;
     }
             continue '__go_loop_1;
         }
-        return (i as i64, j as i64);
+        return (i, j);
     }
     }
     return (-(1), -(1));

@@ -1356,8 +1356,9 @@ fn __go_init_globals() {
 
 
 fn __go_init_0() {
-    for i in 0..((257)) {
-        { let __idx = (i) as usize; let __rhs = { let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x - __tmp_y }; (*lookup.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..((257)) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = { let __tmp_x = i; let __tmp_y = 1; __tmp_x - __tmp_y }; (*lookup.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
 }
 

@@ -952,7 +952,8 @@ fn main() {
     }).clone();
         println!("{}", format!("{}", (*{ let __recv = (*n2.borrow().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.borrow().as_ref().unwrap())));
     } }
-    for i in 0..(({ let __range_holder = ds.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = ds.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         {
         let (mut n, mut ok) = ({
         let val = (*ds.borrow().as_ref().unwrap())[(i) as usize].clone().clone();

@@ -1382,7 +1382,8 @@ fn main() {
         let mut pts = Arc::new(GoCell::new(Some([Vec_ { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(2))), ..Default::default() }, Vec_ { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }, Vec_ { x: Arc::new(GoCell::new(Some(5))), y: Arc::new(GoCell::new(Some(6))), ..Default::default() }])));
         let mut cp = { let __owned = pts.lock().unwrap().as_ref().unwrap().each_ref().map(|__go_elem| __go_elem.__go_value_clone()); Arc::new(GoCell::new(Some(__owned))) };
         { let new_val = 100; *{ let __seq = { let __seq_holder = cp.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.x.lock().unwrap() = Some(new_val); };
-        for i in 0..((3)) {
+        for __range_index in 0..((3)) {
+        let i = __range_index as i64;
         { let __elem_array = pts.clone(); let __elem_index = (i) as usize; let __elem_ptr = { let mut __elem_guard = __elem_array.lock().unwrap(); std::ptr::addr_of_mut!(__elem_guard.as_mut().unwrap()[__elem_index]) }; let __result = unsafe { &mut *__elem_ptr }.scale(Arc::new(GoCell::new(Some(2)))); __result };
     }
         { let __range_holder = pts.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().map(|__v| __v.iter().map(|__e| __e.__go_value_clone()).collect::<Vec<_>>()).unwrap_or_default(); std::mem::drop(__range_guard); for mut p in __range_values.iter() {
@@ -1454,9 +1455,11 @@ fn main() {
         println!();
     }));
         let mut grid: Arc<GoCell<Option<[[i64; 4]; 3]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 3, _>(|_| std::array::from_fn::<_, 4, _>(|_| 0)))));
-        for i in 0..((3)) {
-        for j in 0..((4)) {
-        { let __outer_idx = (i) as usize; let __idx = (j) as usize; let __rhs = { let __tmp_x = i as i64; let __tmp_y = j as i64; __tmp_x * __tmp_y }; (*grid.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
+        for __range_index in 0..((3)) {
+        let i = __range_index as i64;
+        for __range_index in 0..((4)) {
+        let j = __range_index as i64;
+        { let __outer_idx = (i) as usize; let __idx = (j) as usize; let __rhs = { let __tmp_x = i; let __tmp_y = j; __tmp_x * __tmp_y }; (*grid.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     }
     }
         let mut row = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = grid.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(2) as usize].clone() })));

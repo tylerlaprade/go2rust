@@ -1344,10 +1344,11 @@ fn main() {
         c.recv().unwrap_or_default()
     }) as Arc<dyn Fn(GoChannel<i64>) -> i64 + Send + Sync>)));
     let mut chans = Arc::new(GoCell::new(Some(vec![GoChannel::<i64>::new_buffered(4 as usize), GoChannel::<i64>::new_buffered(4 as usize), GoChannel::<i64>::new_buffered(4 as usize)])));
-    { let __range_holder = chans.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, c) in __range_values.iter().enumerate() {
+    { let __range_holder = chans.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, c) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         fill(
             (*c).clone(),
-            Arc::new(GoCell::new(Some({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y })))
+            Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y })))
         );
     } }
     for c in &{

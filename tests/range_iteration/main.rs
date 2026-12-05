@@ -137,7 +137,8 @@ fn main() {
         { let __rhs = num; let mut guard = sum.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
     println!("{} {}", format!("{}", "sum:".to_string()), format!("{}", { let __v = (*sum.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    { let __range_holder = nums.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, num) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = nums.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, num) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if { let __tmp_x = num; let __tmp_y = 3; __tmp_x == __tmp_y } {
         println!("{} {}", format!("{}", "index:".to_string()), format!("{}", i));
     }

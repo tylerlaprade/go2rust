@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// A range index is a usize in Rust and an int in Go: i << 1, -i and ^i
-// cast it first, so they give an int (#578).
+// A range index is an int in Go: i << 1, -i and ^i give an int (#578).
+// The loop counts in a usize and binds the index as the int.
 func TestShiftedAndNegatedRangeIndexIsAGoInt(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
@@ -20,7 +20,7 @@ func main() {
 	}
 }
 `)
-	for _, want := range []string{"(i as i64) << 1", "-((i as i64))", "!(i as i64)"} {
+	for _, want := range []string{"let i = __range_index as i64;", "Some(i << 1)", "Some(-(i))", "Some(!i)"} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("missing %q:\n%s", want, rust)
 		}

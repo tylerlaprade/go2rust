@@ -1923,7 +1923,8 @@ fn main() {
 
     let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, GoPtr<Item>>::from([]))));
     let mut list = Arc::new(GoCell::new(Some(vec![Item { name: Arc::new(GoCell::new(Some("x".to_string()))), price: Arc::new(GoCell::new(Some(1))), ..Default::default() }, Item { name: Arc::new(GoCell::new(Some("y".to_string()))), price: Arc::new(GoCell::new(Some(2))), ..Default::default() }])));
-    for i in 0..(({ let __range_holder = list.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = list.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __map_key = { let __selector_holder = { let __seq = { let __seq_holder = list.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; let __map_value = GoPtr::slice_elem(GoSliceElemPtr::new(list.clone(), (i) as usize)); (*m.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = Arc::new(GoCell::new(Some({

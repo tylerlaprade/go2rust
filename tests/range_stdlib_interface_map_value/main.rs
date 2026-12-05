@@ -807,7 +807,8 @@ fn main() {
     go_install_panic_exit();
     let mut seen = Rc::new(RefCell::new(Some(BTreeMap::<u64, Rc<RefCell<Option<types_Type>>>>::new())));
     if false {
-        { let __range_holder = values().clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, typ) in __range_values.iter().enumerate() {
+        { let __range_holder = values().clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, typ) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         { let __map_key = { let __v = Rc::new(RefCell::new(Some(i as u64))); let __guard = __v.borrow(); let __owned = (*__guard.as_ref().unwrap()).clone(); __owned }; let __map_value = Rc::new(RefCell::new(Some((*typ).clone()))); (*seen.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     } }
     }

@@ -368,8 +368,9 @@ fn main() {
     })));
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = full.clone(); let __append_value = Box::new(99i64) as Box<dyn Any + Send + Sync>; let mut __appended: Vec<Box<dyn Any + Send + Sync>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push_copying_with(__append_value, |__go_elem| go_any_try_clone(__go_elem.as_ref())); Arc::new(GoCell::new(Some(__appended))) })); *full.lock().unwrap() = __slice_header; };
     println!("{} {}", format!("{}", format_any_slice(&l)), format!("{}", format_any_slice(&full)));
-    { let __range_holder = l.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for (i, v) in __range_values.map(|__range_index| { let __range_guard = __range_holder.lock().unwrap(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }).enumerate() {
-        if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x == __tmp_y } {
+    { let __range_holder = l.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for (__range_index, v) in __range_values.map(|__range_index| { let __range_guard = __range_holder.lock().unwrap(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }).enumerate() {
+        let i = __range_index as i64;
+        if { let __tmp_x = i; let __tmp_y = 0; __tmp_x == __tmp_y } {
         { let __idx = (2) as usize; let __rhs = Box::new("changed".to_string()) as Box<dyn Any + Send + Sync>; (*l.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
         print!("{}{}", format!("{}", format_any(v.as_ref())), format!("{}", " ".to_string()));

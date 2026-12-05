@@ -2336,11 +2336,12 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let mut t: Arc<GoCell<Option<Tree__string__int>>> = Arc::new(GoCell::new(Some(Default::default())));
-    { let __range_holder = strings::fields(Arc::new(GoCell::new(Some("pear apple fig apple kiwi banana fig".to_string())))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, w) in __range_values.iter().enumerate() {
+    { let __range_holder = strings::fields(Arc::new(GoCell::new(Some("pear apple fig apple kiwi banana fig".to_string())))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, w) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         let (mut old, _) = { let __recv = t.clone(); let __recv_ptr: *const Tree__string__int = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Tree__string__int }; let __result = unsafe { &*__recv_ptr }.get(Arc::new(GoCell::new(Some((*w).clone())))); __result };
         { let __recv = t.clone(); let __recv_ptr: *mut Tree__string__int = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Tree__string__int }; let __result = unsafe { &mut *__recv_ptr }.put(
             Arc::new(GoCell::new(Some((*w).clone()))),
-            Arc::new(GoCell::new(Some({ let __tmp_x = old; let __tmp_y = i as i64; __tmp_x + __tmp_y }))),
+            Arc::new(GoCell::new(Some({ let __tmp_x = old; let __tmp_y = i; __tmp_x + __tmp_y }))),
         ); __result };
     } }
     let mut parts: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
@@ -2497,14 +2498,15 @@ pub fn __cmp__compare__int(x: Arc<GoCell<Option<i64>>>, y: Arc<GoCell<Option<i64
 
 pub fn __slices__index_func__slice__item___item(s: Arc<GoCell<Option<Vec<Item>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<Item>>>) -> bool + Send + Sync>>>>) -> i64 {
     let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if {
             let __f: Arc<dyn Fn(Arc<GoCell<Option<Item>>>) -> bool + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 Arc::new(GoCell::new(Some({ let __arg_value = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.__go_value_clone(); __arg_value })))
             )
         } {
-        return i as i64;
+        return i;
     }
     }
     -(1)
@@ -2956,13 +2958,14 @@ pub fn __slices_is_na_n__int(x: Arc<GoCell<Option<i64>>>) -> bool {
 
 pub fn __slices__index__slice_int__int(s: Arc<GoCell<Option<Vec<i64>>>>, v: Arc<GoCell<Option<i64>>>) -> i64 {
     let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if {
             let __tmp_x = { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v };
             let __tmp_y = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() };
             __tmp_x == __tmp_y
         } {
-        return i as i64;
+        return i;
     }
     }
     -(1)

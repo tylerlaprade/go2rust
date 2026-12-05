@@ -1836,8 +1836,9 @@ impl Matrix {
         let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = (*self.rows.lock().unwrap().as_ref().unwrap()); __tmp_x < __tmp_y } {
         let mut row = Arc::new(GoCell::new(Some(vec!["".to_string(); (*self.cols.clone().lock().unwrap().as_ref().unwrap()) as usize])));
-        for j in 0..(({ let __range_holder = row.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let __idx = (j) as usize; let __rhs = (*Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(self.at(Arc::new(GoCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(j as i64))))) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%6.2f".to_string(); go_sprintf(&__go_format, &__go_format_args, false) })))).lock().unwrap().as_ref().unwrap()).clone(); (*row.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+        for __range_index in 0..(({ let __range_holder = row.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let j = __range_index as i64;
+        { let __idx = (j) as usize; let __rhs = (*Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(self.at(Arc::new(GoCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(j))))) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%6.2f".to_string(); go_sprintf(&__go_format, &__go_format_args, false) })))).lock().unwrap().as_ref().unwrap()).clone(); (*row.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
         { let __method_args = (Arc::new(GoCell::new(Some(format!("{}{}", (*strings::join(row.clone(), Arc::new(GoCell::new(Some(" ".to_string())))).lock().unwrap().as_ref().unwrap()), "\n".to_string())))),); { let __recv = b.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(__method_args.0); __result } };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -2048,7 +2049,8 @@ fn main() {
     let mut raise = Arc::new(GoCell::new(Some(Arc::new(move |e: GoPtr<Employee>, pct: Arc<GoCell<Option<i64>>>| {
         { let __target = { let __ptr_value = e.with_mut(|__ptr_value| __ptr_value.salary.clone()); __ptr_value }.clone(); let __rhs = { let __tmp_x = { let __tmp_x = (*{ let __ptr_value = e.borrow(); __ptr_value.as_ref().unwrap().salary.clone() }.lock().unwrap().as_ref().unwrap()); let __tmp_y = { let __v = (*pct.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x * __tmp_y }; let __tmp_y = 100; __tmp_x / __tmp_y }; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }) as Arc<dyn Fn(GoPtr<Employee>, Arc<GoCell<Option<i64>>>) -> () + Send + Sync>)));
-    for i in 0..(({ let __range_holder = emps.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = emps.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         {
             let __f: Arc<dyn Fn(GoPtr<Employee>, Arc<GoCell<Option<i64>>>) -> () + Send + Sync> = raise.lock().unwrap().as_ref().unwrap().clone();
             (__f)(

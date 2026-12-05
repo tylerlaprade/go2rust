@@ -358,7 +358,8 @@ fn main() {
     let mut h = Arc::new(GoCell::new(Some(header { raw: Arc::new(GoCell::new(Some("Content-Type: text/plain".to_string()))), ..Default::default() })));
     let mut i = strings::index_byte(Arc::new(GoCell::new(Some({ let __selector_holder = (*h.lock().unwrap().as_ref().unwrap()).raw.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))), Arc::new(GoCell::new(Some((':' as u8) as u8))));
     let mut key = Arc::new(GoCell::new(Some(({ let __s = &((*(*h.lock().unwrap().as_ref().unwrap()).raw.lock().unwrap().as_ref().unwrap()).clone()); let __high = (i) as usize; __s[..__high].to_string() }).as_bytes().to_go_slice())));
-    for j in 0..(({ let __range_holder = key.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = key.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let j = __range_index as i64;
         if {
             let __go_cond_0 = {
                 let __tmp_x = { let __seq = { let __seq_holder = key.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(j) as usize].clone() };

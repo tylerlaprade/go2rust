@@ -1351,14 +1351,15 @@ pub fn __cmp__compare__int(x: Arc<GoCell<Option<i64>>>, y: Arc<GoCell<Option<i64
 
 pub fn __slices__index_func__slice_person__person(s: Arc<GoCell<Option<Vec<person>>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<person>>>) -> bool + Send + Sync>>>>) -> i64 {
     let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if {
             let __f: Arc<dyn Fn(Arc<GoCell<Option<person>>>) -> bool + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 Arc::new(GoCell::new(Some({ let __arg_value = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() }.__go_value_clone(); __arg_value })))
             )
         } {
-        return i as i64;
+        return i;
     }
     }
     -(1)
@@ -1366,13 +1367,14 @@ pub fn __slices__index_func__slice_person__person(s: Arc<GoCell<Option<Vec<perso
 
 pub fn __slices__index__slice_string__string(s: Arc<GoCell<Option<Vec<String>>>>, v: Arc<GoCell<Option<String>>>) -> i64 {
     let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         if {
             let __tmp_x = ({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v });
             let __tmp_y = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(i) as usize].clone() };
             __tmp_x == __tmp_y
         } {
-        return i as i64;
+        return i;
     }
     }
     -(1)

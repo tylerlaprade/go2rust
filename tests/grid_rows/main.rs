@@ -983,7 +983,8 @@ impl Board {
         let mut lines = Rc::new(RefCell::new(Some({ let mut v: Vec<String> = (0..(*self.h.clone().borrow().as_ref().unwrap()) as usize).map(|_| "".to_string()).collect(); v.truncate((0) as usize); v })));
         { let __range_holder = self.cells.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for row in __range_values.iter() {
         let mut buf = Rc::new(RefCell::new(Some(vec![0i32; (row.len()) as usize])));
-        for (x, c) in row.iter().enumerate() {
+        for (__range_index, c) in row.iter().enumerate() {
+        let x = __range_index as i64;
         let c = &c.__go_value_clone();
         { let __idx = (x) as usize; let __rhs = ('.' as i32); (*buf.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         if (*c.alive.borrow().as_ref().unwrap()) {
@@ -998,7 +999,8 @@ impl Board {
 
 pub fn new_board(w: Rc<RefCell<Option<i64>>>, h: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Board>>> {
     let mut cells = Rc::new(RefCell::new(Some(vec![<Vec<Cell>>::nil(); ((*h.borrow().as_ref().unwrap())) as usize])));
-    for y in 0..(({ let __range_holder = cells.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = cells.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let y = __range_index as i64;
         { let __idx = (y) as usize; let __rhs = (*Rc::new(RefCell::new(Some((0..((*w.borrow().as_ref().unwrap())) as usize).map(|_| Default::default()).collect::<Vec<Cell>>()))).borrow().as_ref().unwrap()).clone(); (*cells.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     return Rc::new(RefCell::new(Some(Board { cells: { let __slice_header = GoSliceHeader::go_slice_header(&cells); Rc::new(RefCell::new(__slice_header)) }, w: Rc::new(RefCell::new(Some({ let __arg_holder = w.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), h: Rc::new(RefCell::new(Some({ let __arg_holder = h.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() })));
@@ -1022,7 +1024,8 @@ fn main() {
     println!("{} {}", format!("{}", (*(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(1) as usize].clone()[(2) as usize].clone().age.borrow().as_ref().unwrap())), format!("{}", (*(*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(2) as usize].clone()[(2) as usize].clone().age.borrow().as_ref().unwrap())));
 
     let mut board = Rc::new(RefCell::new(Some(vec![<Vec<i32>>::nil(); (3) as usize])));
-    for i in 0..(({ let __range_holder = board.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = board.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = (*Rc::new(RefCell::new(Some(("...".to_string()).chars().map(|c| c as i32).collect::<Vec<_>>()))).borrow().as_ref().unwrap()).clone(); (*board.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     { let __outer_idx = (1) as usize; let __idx = (1) as usize; let __rhs = ('X' as i32); (*board.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };

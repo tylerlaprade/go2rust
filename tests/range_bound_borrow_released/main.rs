@@ -876,16 +876,20 @@ impl std::fmt::Display for board {
 fn main() {
     go_install_panic_exit();
     let mut grid = Rc::new(RefCell::new(Some([std::array::from_fn::<_, 3, _>(|_| 0), std::array::from_fn::<_, 3, _>(|_| 0), std::array::from_fn::<_, 3, _>(|_| 0)])));
-    for i in 0..((3)) {
-        for j in 0..((3)) {
-        { let __outer_idx = (i) as usize; let __idx = (j) as usize; let __rhs = i as i64 * j as i64; (*grid.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
+    for __range_index in 0..((3)) {
+        let i = __range_index as i64;
+        for __range_index in 0..((3)) {
+        let j = __range_index as i64;
+        { let __outer_idx = (i) as usize; let __idx = (j) as usize; let __rhs = i * j; (*grid.borrow_mut().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     }
     }
     println!("{}", format!("{}", format_nested_slice(&grid)));
 
     let mut rows = Rc::new(RefCell::new(Some(vec![vec!["a".to_string(), "b".to_string()], vec!["c".to_string()]])));
-    for i in 0..(({ let __range_holder = rows.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        for j in 0..({ let __range_len = (*rows.borrow().as_ref().unwrap())[(i) as usize].clone().len(); __range_len }) {
+    for __range_index in 0..(({ let __range_holder = rows.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        for __range_index in 0..({ let __range_len = (*rows.borrow().as_ref().unwrap())[(i) as usize].clone().len(); __range_len }) {
+        let j = __range_index as i64;
         { let __outer_idx = (i) as usize; let __idx = (j) as usize; let __rhs = "!".to_string(); let mut __seq_guard = rows.borrow_mut(); let __seq = &mut __seq_guard.as_mut().unwrap()[__outer_idx]; __seq[__idx] = __seq[__idx].clone() + &__rhs; };
     }
         { let __idx = (i) as usize; let __rhs = { let __append_idx = (i) as usize; let __append_value = "+".to_string(); let mut __appended = (*rows.borrow().as_ref().unwrap())[__append_idx].clone(); __appended.push(__append_value); __appended }; (*rows.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
@@ -893,8 +897,10 @@ fn main() {
     println!("{}", format!("{}", format_nested_slice(&rows)));
 
     let mut b = Rc::new(RefCell::new(Some(board { cells: Rc::new(RefCell::new(Some(vec![vec![1i64, 2i64], vec![3i64, 4i64]]))), ..Default::default() })));
-    for r in 0..(({ let __range_holder = (*b.borrow().as_ref().unwrap()).cells.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        for c in 0..({ let __range_len = (*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(r) as usize].clone().len(); __range_len }) {
+    for __range_index in 0..(({ let __range_holder = (*b.borrow().as_ref().unwrap()).cells.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let r = __range_index as i64;
+        for __range_index in 0..({ let __range_len = (*(*b.borrow().as_ref().unwrap()).cells.borrow().as_ref().unwrap())[(r) as usize].clone().len(); __range_len }) {
+        let c = __range_index as i64;
         { let __outer_idx = (r) as usize; let __idx = (c) as usize; let __rhs = 10; let __seq_holder = (*b.borrow().as_ref().unwrap()).cells.clone(); let mut __seq_guard = __seq_holder.borrow_mut(); let __seq = &mut __seq_guard.as_mut().unwrap()[__outer_idx]; __seq[__idx] = __seq[__idx] * __rhs; };
     }
     }

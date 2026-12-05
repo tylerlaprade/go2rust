@@ -147,7 +147,8 @@ fn main() {
     { let new_val = "first".to_string(); *{ let __seq = { let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.value.lock().unwrap() = Some(new_val); };
     { let new_val = 2; *{ let __seq = { let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.i_d.lock().unwrap() = Some(new_val); };
     { let new_val = "second".to_string(); *{ let __seq = { let __seq_holder = items.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.value.lock().unwrap() = Some(new_val); };
-    { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().map(|__v| __v.iter().map(|__e| __e.__go_value_clone()).collect::<Vec<_>>()).unwrap_or_default(); std::mem::drop(__range_guard); for (i, item) in __range_values.iter().enumerate() {
+    { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().map(|__v| __v.iter().map(|__e| __e.__go_value_clone()).collect::<Vec<_>>()).unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, item) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         let item = &item.__go_value_clone();
         print!("Item {}: {{ID: {}, Value: {}}}\n", format!("{}", i), format!("{}", (*item.i_d.lock().unwrap().as_ref().unwrap())), format!("{}", (*item.value.lock().unwrap().as_ref().unwrap()).clone()));
     } }

@@ -1841,7 +1841,8 @@ fn main() {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "main.names")
         }
-    })); __named_slice.0.clone() }; let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, s) in __range_values.iter().enumerate() {
+    })); __named_slice.0.clone() }; let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, s) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         println!("{} {}", format!("{}", i), format!("{}", s));
     } }
         for (k, v) in { let __range_holder = { let __named_map = ({

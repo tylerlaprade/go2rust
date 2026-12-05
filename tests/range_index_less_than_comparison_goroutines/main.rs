@@ -1353,22 +1353,25 @@ fn main() {
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
 
     let mut xs = Arc::new(GoCell::new(Some(vec![5i64, 6i64, 7i64])));
-    { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, x) in __range_values.iter().copied().enumerate() {
-        if { let __tmp_x = i as i64; let __tmp_y = 2; __tmp_x < __tmp_y } {
+    { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, x) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
+        if { let __tmp_x = i; let __tmp_y = 2; __tmp_x < __tmp_y } {
         println!("{} {}", format!("{}", i), format!("{}", x));
     }
-        if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x <= __tmp_y } || { let __tmp_x = { let __tmp_x = (i as i64); let __tmp_y = 1; __tmp_x << __tmp_y }; let __tmp_y = 3; __tmp_x > __tmp_y } {
+        if { let __tmp_x = i; let __tmp_y = 0; __tmp_x <= __tmp_y } || { let __tmp_x = { let __tmp_x = i; let __tmp_y = 1; __tmp_x << __tmp_y }; let __tmp_y = 3; __tmp_x > __tmp_y } {
         println!("{} {}", format!("{}", "edge".to_string()), format!("{}", i));
     }
     } }
     let mut named = Arc::new(GoCell::new(Some(ints(Arc::new(GoCell::new(Some(vec![8i64, 9i64])))))));
-    for i in 0..(({ let __range_holder = { let __named_slice = named.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        if { let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x < __tmp_y } {
+    for __range_index in 0..(({ let __range_holder = { let __named_slice = named.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        if { let __tmp_x = i; let __tmp_y = 1; __tmp_x < __tmp_y } {
         println!("{} {} {}", format!("{}", "named".to_string()), format!("{}", i), format!("{}", { let __seq_holder = { let __named_slice = named.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __seq_index = (i) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
     }
     }
-    for (i, r) in "h\u{e9}llo".to_string().char_indices() {
-        if { let __tmp_x = i as i64; let __tmp_y = 2; __tmp_x < __tmp_y } {
+    for (__range_index, r) in "h\u{e9}llo".to_string().char_indices() {
+        let i = __range_index as i64;
+        if { let __tmp_x = i; let __tmp_y = 2; __tmp_x < __tmp_y } {
         println!("{} {}", format!("{}", i), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
     }
     }

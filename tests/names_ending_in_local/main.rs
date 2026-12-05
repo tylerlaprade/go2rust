@@ -1361,8 +1361,9 @@ pub fn count_runes(s_local_local: Arc<GoCell<Option<String>>>) -> i64 {
         { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     }
-    for (i, r) in { let __range_string = (*s_local_local.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if { let __tmp_x = i as i64; let __tmp_y = 0; __tmp_x == __tmp_y } {
+    for (__range_index, r) in { let __range_string = (*s_local_local.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let i = __range_index as i64;
+        if { let __tmp_x = i; let __tmp_y = 0; __tmp_x == __tmp_y } {
         println!("{} {}", format!("{}", "first".to_string()), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
     }
     }

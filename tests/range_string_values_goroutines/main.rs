@@ -1342,11 +1342,13 @@ fn main() {
     for (_, r) in { let __range_string: String = (*{ let __field = (*pj.lock().unwrap().as_ref().unwrap()).data.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 2))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (i, _) in { let __range_string = (*name().lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        { let __rhs = (i as i64); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (__range_index, _) in { let __range_string = (*name().lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let i = __range_index as i64;
+        { let __rhs = i; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (i, r) in { let __range_string: String = { let __seq = { let __seq_holder = words.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }; __range_string }.char_indices() {
-        { let __rhs = { let __tmp_x = i as i64; let __tmp_y = (*Arc::new(GoCell::new(Some(((((r as i32) % 3))) as i64))).lock().unwrap().as_ref().unwrap()); __tmp_x + __tmp_y }; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (__range_index, r) in { let __range_string: String = { let __seq = { let __seq_holder = words.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }; __range_string }.char_indices() {
+        let i = __range_index as i64;
+        { let __rhs = { let __tmp_x = i; let __tmp_y = (*Arc::new(GoCell::new(Some(((((r as i32) % 3))) as i64))).lock().unwrap().as_ref().unwrap()); __tmp_x + __tmp_y }; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     for (_, r) in { let __range_string: String = { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }; __range_string }.char_indices() {
         { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 5))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

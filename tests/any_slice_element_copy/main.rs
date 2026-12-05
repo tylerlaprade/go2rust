@@ -980,7 +980,8 @@ fn main() {
     go_install_panic_exit();
     let mut d = Rc::new(RefCell::new(Some(vec![Box::new(1i64) as Box<dyn Any>, Box::new("two".to_string()) as Box<dyn Any>, Box::new(GoNilAny) as Box<dyn Any>, Box::new(point { x: Rc::new(RefCell::new(Some(1))), y: Rc::new(RefCell::new(Some(2))), ..Default::default() }) as Box<dyn Any>])));
     let mut e = Rc::new(RefCell::new(Some(vec![Box::new(GoNilAny) as Box<dyn Any>, Box::new(GoNilAny) as Box<dyn Any>, Box::new(GoNilAny) as Box<dyn Any>, Box::new(GoNilAny) as Box<dyn Any>])));
-    for i in 0..(({ let __range_holder = d.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = d.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = { let __idx = (i) as usize; let __seq_holder = d.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) }; (*e.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     { let __idx = (0) as usize; let __rhs = Box::new(5i64) as Box<dyn Any>; (*e.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };

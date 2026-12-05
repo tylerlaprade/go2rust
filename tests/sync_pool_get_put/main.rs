@@ -464,8 +464,9 @@ fn main() {
         }
     })).lock().unwrap().as_ref().unwrap())));
     let mut out = Arc::new(GoCell::new(Some(vec!["".to_string(); (4) as usize])));
-    for i in 0..(({ let __range_holder = out.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
-        { let __idx = (i) as usize; let __rhs = (*render(Arc::new(GoCell::new(Some(i as i64)))).lock().unwrap().as_ref().unwrap()).clone(); (*out.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+    for __range_index in 0..(({ let __range_holder = out.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        { let __idx = (i) as usize; let __rhs = (*render(Arc::new(GoCell::new(Some(i)))).lock().unwrap().as_ref().unwrap()).clone(); (*out.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     println!("{}", format!("{}", format_slice(&out)));
     let mut got = { let __recv = bare.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.get(); __result };

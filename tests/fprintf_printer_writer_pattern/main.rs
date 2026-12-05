@@ -173,7 +173,8 @@ impl printer {
     let mut err: Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> = Arc::new(GoCell::new(None));
 
         let mut m: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
-        { let __range_holder = data.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, b) in __range_values.iter().copied().enumerate() {
+        { let __range_holder = data.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, b) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if { let __tmp_x = b; let __tmp_y = ('\n' as u8) as u8; __tmp_x == __tmp_y } {
         {
             let (__tmp_0, __tmp_1) = { let mut __recv = (*self.output.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.write(Arc::new(GoCell::new(Some({
@@ -183,7 +184,7 @@ impl printer {
                 let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default();
                 std::mem::drop(__seq_guard);
                 let __low = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize;
-                let __high = ({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }) as usize;
+                let __high = ({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }) as usize;
                 let __max = __source_cap;
                 __seq.reslice3_zeroed(__low, __high, __max)
             })))); __result };

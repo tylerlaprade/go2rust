@@ -883,7 +883,8 @@ fn main() {
 
     let mut empty = Rc::new(RefCell::new(Some(Vec::<String>::new())));
     println!("{} {}", format!("{}", { let __slice_holder = empty.clone(); let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __nil_result = (*empty.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
-    for (i, n) in { let __v = (*names.borrow().as_ref().unwrap()).clone(); __v }.iter().enumerate() {
+    for (__range_index, n) in { let __v = (*names.borrow().as_ref().unwrap()).clone(); __v }.iter().enumerate() {
+        let i = __range_index as i64;
         print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), format!("{}", n), format!("{}", " ".to_string()));
     }
     println!();

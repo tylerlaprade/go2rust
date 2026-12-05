@@ -1670,7 +1670,8 @@ pub fn render(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, indent: Arc<Go
         std::mem::drop(_ts_guard);
         let mut x = { let __slice_header = GoSliceHeader::go_slice_header(&x); Arc::new(GoCell::new(__slice_header)) };
         let mut parts = Arc::new(GoCell::new(Some(vec!["".to_string(); (({ let __len = (*x.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize])));;
-        { let __range_holder = x.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for (i, e) in __range_values.map(|__range_index| { let __range_guard = __range_holder.lock().unwrap(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }).enumerate() {
+        { let __range_holder = x.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for (__range_index, e) in __range_values.map(|__range_index| { let __range_guard = __range_holder.lock().unwrap(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }).enumerate() {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = (*render(
             Arc::new(GoCell::new(Some(go_any_clone(e.as_ref())))),
             Arc::new(GoCell::new(Some({ let __arg_value = format!("{}{}", { let __v = (*indent.lock().unwrap().as_ref().unwrap()).clone(); __v }, "  ".to_string()); __arg_value })))

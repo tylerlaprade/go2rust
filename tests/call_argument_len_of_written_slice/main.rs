@@ -870,7 +870,8 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 
 pub fn fill(s: Rc<RefCell<Option<Vec<i64>>>>, n: Rc<RefCell<Option<i64>>>) {
     let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
-    for i in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         { let __idx = (i) as usize; let __rhs = (*n.borrow().as_ref().unwrap()); (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
 }

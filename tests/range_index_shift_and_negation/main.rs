@@ -746,20 +746,22 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 fn main() {
     go_install_panic_exit();
     let mut ns = Rc::new(RefCell::new(Some(vec![4i64, 5i64, 9i64])));
-    { let __range_holder = ns.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, n) in __range_values.iter().copied().enumerate() {
-        if i as i64 + 1 < n && i as i64 * 2 != n && (i as i64) << 1 < n && { let __shift_x = (n) as i64; let __shift_c = (i) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } } > 0 && i as i64 % 2 == 0 {
-        println!("{} {} {} {} {} {} {}", format!("{}", i), format!("{}", n), format!("{}", (i as i64) << 2), format!("{}", i as i64 | 1), format!("{}", -((i as i64))), format!("{}", !(i as i64)), format!("{}", (i as i64) >> 1));
+    { let __range_holder = ns.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, n) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
+        if i + 1 < n && i * 2 != n && i << 1 < n && { let __shift_x = (n) as i64; let __shift_c = (i) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { (__shift_x >> (__shift_bits - 1)) >> 1 } else { __shift_x >> (__shift_c as u32) } } > 0 && i % 2 == 0 {
+        println!("{} {} {} {} {} {} {}", format!("{}", i), format!("{}", n), format!("{}", i << 2), format!("{}", i | 1), format!("{}", -(i)), format!("{}", !i), format!("{}", i >> 1));
     }
-        let mut x = Rc::new(RefCell::new(Some((i as i64) << 1)));
-        let mut y = Rc::new(RefCell::new(Some(i as i64 + n)));
-        println!("{} {} {} {}", format!("{}", (*x.borrow().as_ref().unwrap()) + n), format!("{}", { let __v = (*y.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", -((i as i64)) + n), format!("{}", !(i as i64)));
+        let mut x = Rc::new(RefCell::new(Some(i << 1)));
+        let mut y = Rc::new(RefCell::new(Some(i + n)));
+        println!("{} {} {} {}", format!("{}", (*x.borrow().as_ref().unwrap()) + n), format!("{}", { let __v = (*y.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", -(i) + n), format!("{}", !i));
     } }
     for i in 0..((3) as i64) {
         print!("{} {}{}", format!("{}", i << 3), format!("{}", -(i)), format!("{}", " ".to_string()));
     }
     println!();
-    for (i, _) in "ab".to_string().char_indices() {
-        print!("{}{}", format!("{}", ((i as i64) << 1) + 1), format!("{}", " ".to_string()));
+    for (__range_index, _) in "ab".to_string().char_indices() {
+        let i = __range_index as i64;
+        print!("{}{}", format!("{}", (i << 1) + 1), format!("{}", " ".to_string()));
     }
     println!();
 }

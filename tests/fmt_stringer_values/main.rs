@@ -1365,8 +1365,9 @@ pub fn stringer(v: Rc<RefCell<Option<fmt_Stringer>>>) -> Rc<RefCell<Option<fmt_S
 pub fn join(items: Rc<RefCell<Option<Vec<fmt_Stringer>>>>) -> Rc<RefCell<Option<String>>> {
     let mut items = Rc::new(RefCell::new((*items.borrow()).clone()));
     let mut out = Rc::new(RefCell::new(Some("".to_string())));
-    { let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, it) in __range_values.iter().enumerate() {
-        if i as i64 > 0 {
+    { let __range_holder = items.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, it) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
+        if i > 0 {
         { let __rhs = (", ".to_string()); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };
     }
         { let __rhs = ({ let __s = it.string(); let __value = (*__s.borrow().as_ref().unwrap()).clone(); __value }); (*out.borrow_mut().as_mut().unwrap()).push_str(&__rhs); };

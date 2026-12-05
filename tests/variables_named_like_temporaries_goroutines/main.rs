@@ -1428,7 +1428,8 @@ fn main() {
             Arc::new(GoCell::new(Some(2)))
         )
     }));
-    for (u__i, u__e) in vec![7i64, 8i64].iter().copied().enumerate() {
+    for (__range_index, u__e) in vec![7i64, 8i64].iter().copied().enumerate() {
+        let u__i = __range_index as i64;
         println!("{} {}", format!("{}", u__i), format!("{}", u__e));
     }
     let mut u__y_ = Arc::new(GoCell::new(Some(1i64)));

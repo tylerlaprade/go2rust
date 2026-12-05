@@ -1007,7 +1007,8 @@ fn main() {
         { let __rhs = 3; let mut guard = a.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() * __rhs); };
         return Arc::new(GoCell::new(None));
     }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> + Send + Sync>)))])));
-    { let __range_holder = ops.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, op) in __range_values.iter().cloned().enumerate() {
+    { let __range_holder = ops.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, op) in __range_values.iter().cloned().enumerate() {
+        let i = __range_index as i64;
         {
         let mut err = {
             let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> + Send + Sync> = op.lock().unwrap().as_ref().unwrap().clone();

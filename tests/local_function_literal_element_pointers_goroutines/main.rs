@@ -2073,12 +2073,13 @@ fn main() {
         { let __target = { let __ptr_value = p.with_mut(|__ptr_value| __ptr_value.x.clone()); __ptr_value }.clone(); let __rhs = (*d.lock().unwrap().as_ref().unwrap()); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = { let __ptr_value = p.with_mut(|__ptr_value| __ptr_value.tags.clone()); __ptr_value }.clone(); let __append_value = (*Arc::new(GoCell::new(Some(format!("{}{}", format!("{}", "+".to_string()), format!("{}", { let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }))))).lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *{ let __ptr_value = p.with_mut(|__ptr_value| __ptr_value.tags.clone()); __ptr_value }.lock().unwrap() = __slice_header; };
     }) as Arc<dyn Fn(GoPtr<P>, Arc<GoCell<Option<i64>>>) -> () + Send + Sync>)));
-    for i in 0..(({ let __range_holder = ps.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+    for __range_index in 0..(({ let __range_holder = ps.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
         {
             let __f: Arc<dyn Fn(GoPtr<P>, Arc<GoCell<Option<i64>>>) -> () + Send + Sync> = bump.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 GoPtr::slice_elem(GoSliceElemPtr::new(ps.clone(), (i) as usize)),
-                Arc::new(GoCell::new(Some({ let __tmp_x = 10; let __tmp_y = ({ let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }); __tmp_x * __tmp_y })))
+                Arc::new(GoCell::new(Some({ let __tmp_x = 10; let __tmp_y = ({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }); __tmp_x * __tmp_y })))
             )
         };
     }

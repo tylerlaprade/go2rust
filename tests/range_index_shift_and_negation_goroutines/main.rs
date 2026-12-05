@@ -1256,21 +1256,22 @@ fn main() {
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
 
     let mut ns = Arc::new(GoCell::new(Some(vec![4i64, 5i64, 9i64])));
-    { let __range_holder = ns.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, n) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = ns.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, n) in __range_values.iter().copied().enumerate() {
+        let i = __range_index as i64;
         if {
             let __go_cond_0 = {
                 let __go_cond_1 = {
                     let __go_cond_2 = {
-                        let __go_cond_3 = { let __tmp_x = { let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x + __tmp_y }; let __tmp_y = n; __tmp_x < __tmp_y };
+                        let __go_cond_3 = { let __tmp_x = { let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }; let __tmp_y = n; __tmp_x < __tmp_y };
                         if __go_cond_3 {
-                            let __go_cond_4 = { let __tmp_x = { let __tmp_x = i as i64; let __tmp_y = 2; __tmp_x * __tmp_y }; let __tmp_y = n; __tmp_x != __tmp_y };
+                            let __go_cond_4 = { let __tmp_x = { let __tmp_x = i; let __tmp_y = 2; __tmp_x * __tmp_y }; let __tmp_y = n; __tmp_x != __tmp_y };
                             __go_cond_4
                         } else {
                             false
                         }
                     };
                     if __go_cond_2 {
-                        let __go_cond_5 = { let __tmp_x = { let __tmp_x = (i as i64); let __tmp_y = 1; __tmp_x << __tmp_y }; let __tmp_y = n; __tmp_x < __tmp_y };
+                        let __go_cond_5 = { let __tmp_x = { let __tmp_x = i; let __tmp_y = 1; __tmp_x << __tmp_y }; let __tmp_y = n; __tmp_x < __tmp_y };
                         __go_cond_5
                     } else {
                         false
@@ -1284,24 +1285,25 @@ fn main() {
                 }
             };
             if __go_cond_0 {
-                let __go_cond_7 = { let __tmp_x = { let __tmp_x = i as i64; let __tmp_y = 2; __tmp_x % __tmp_y }; let __tmp_y = 0; __tmp_x == __tmp_y };
+                let __go_cond_7 = { let __tmp_x = { let __tmp_x = i; let __tmp_y = 2; __tmp_x % __tmp_y }; let __tmp_y = 0; __tmp_x == __tmp_y };
                 __go_cond_7
             } else {
                 false
             }
         } {
-        println!("{} {} {} {} {} {} {}", format!("{}", i), format!("{}", n), format!("{}", { let __tmp_x = (i as i64); let __tmp_y = 2; __tmp_x << __tmp_y }), format!("{}", { let __tmp_x = i as i64; let __tmp_y = 1; __tmp_x | __tmp_y }), format!("{}", -((i as i64))), format!("{}", !(i as i64)), format!("{}", { let __tmp_x = (i as i64); let __tmp_y = 1; __tmp_x >> __tmp_y }));
+        println!("{} {} {} {} {} {} {}", format!("{}", i), format!("{}", n), format!("{}", { let __tmp_x = i; let __tmp_y = 2; __tmp_x << __tmp_y }), format!("{}", { let __tmp_x = i; let __tmp_y = 1; __tmp_x | __tmp_y }), format!("{}", -(i)), format!("{}", !i), format!("{}", { let __tmp_x = i; let __tmp_y = 1; __tmp_x >> __tmp_y }));
     }
-        let mut x = Arc::new(GoCell::new(Some({ let __tmp_x = (i as i64); let __tmp_y = 1; __tmp_x << __tmp_y })));
-        let mut y = Arc::new(GoCell::new(Some({ let __tmp_x = i as i64; let __tmp_y = n; __tmp_x + __tmp_y })));
-        println!("{} {} {} {}", format!("{}", { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = n; __tmp_x + __tmp_y }), format!("{}", { let __v = (*y.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __tmp_x = -((i as i64)); let __tmp_y = n; __tmp_x + __tmp_y }), format!("{}", !(i as i64)));
+        let mut x = Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x << __tmp_y })));
+        let mut y = Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = n; __tmp_x + __tmp_y })));
+        println!("{} {} {} {}", format!("{}", { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = n; __tmp_x + __tmp_y }), format!("{}", { let __v = (*y.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __tmp_x = -(i); let __tmp_y = n; __tmp_x + __tmp_y }), format!("{}", !i));
     } }
     for i in 0..((3) as i64) {
         print!("{} {}{}", format!("{}", { let __tmp_x = i; let __tmp_y = 3; __tmp_x << __tmp_y }), format!("{}", -(i)), format!("{}", " ".to_string()));
     }
     println!();
-    for (i, _) in "ab".to_string().char_indices() {
-        print!("{}{}", format!("{}", { let __tmp_x = { let __tmp_x = (i as i64); let __tmp_y = 1; __tmp_x << __tmp_y }; let __tmp_y = 1; __tmp_x + __tmp_y }), format!("{}", " ".to_string()));
+    for (__range_index, _) in "ab".to_string().char_indices() {
+        let i = __range_index as i64;
+        print!("{}{}", format!("{}", { let __tmp_x = { let __tmp_x = i; let __tmp_y = 1; __tmp_x << __tmp_y }; let __tmp_y = 1; __tmp_x + __tmp_y }), format!("{}", " ".to_string()));
     }
     println!();
 }

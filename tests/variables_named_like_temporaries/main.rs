@@ -834,7 +834,8 @@ fn main() {
         (*u__method_args.borrow().as_ref().unwrap()) * 3
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64>)));
     println!("{}", format!("{}", { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = f.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(2)))) }));
-    for (u__i, u__e) in vec![7i64, 8i64].iter().copied().enumerate() {
+    for (__range_index, u__e) in vec![7i64, 8i64].iter().copied().enumerate() {
+        let u__i = __range_index as i64;
         println!("{} {}", format!("{}", u__i), format!("{}", u__e));
     }
 

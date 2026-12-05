@@ -1694,7 +1694,8 @@ fn main() {
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
     }))))));
-    for (i, r) in "h\u{e9}y".to_string().char_indices() {
+    for (__range_index, r) in "h\u{e9}y".to_string().char_indices() {
+        let i = __range_index as i64;
         print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
     }
     println!();

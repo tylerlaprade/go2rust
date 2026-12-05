@@ -2005,9 +2005,10 @@ fn main() {
     }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut wg = WaitGroup::new();
     let mut errs: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>>>> = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)); (2) as usize])));
-    for (i, e) in vec![Event(Arc::new(GoCell::new(Some("start".to_string())))), Event(Arc::new(GoCell::new(Some("bogus".to_string()))))].iter().cloned().enumerate() {
+    for (__range_index, e) in vec![Event(Arc::new(GoCell::new(Some("start".to_string())))), Event(Arc::new(GoCell::new(Some("bogus".to_string()))))].iter().cloned().enumerate() {
+        let i = __range_index as i64;
         wg.add(1);
-        let errs_thread = errs.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i as i64))); let __go_arg_1 = Arc::new(GoCell::new(Some(e.clone()))); std::thread::spawn(move || {
+        let errs_thread = errs.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); let __go_arg_1 = Arc::new(GoCell::new(Some(e.clone()))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let mut __closure = move |i: Arc<GoCell<Option<i64>>>, e: Arc<GoCell<Option<Event>>>| {

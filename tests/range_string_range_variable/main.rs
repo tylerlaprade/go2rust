@@ -137,10 +137,12 @@ fn main() {
 
     let mut lines = Arc::new(GoCell::new(Some(vec!["a#".to_string(), "#b".to_string(), "\u{e9}#".to_string()])));
     let mut n = Arc::new(GoCell::new(Some(0i64)));
-    { let __range_holder = lines.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (r, line) in __range_values.iter().enumerate() {
-        for (c, ch) in (line).clone().char_indices() {
+    { let __range_holder = lines.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, line) in __range_values.iter().enumerate() {
+        let r = __range_index as i64;
+        for (__range_index, ch) in (line).clone().char_indices() {
+        let c = __range_index as i64;
         if { let __tmp_x = ch; let __tmp_y = '#'; __tmp_x == __tmp_y } {
-        { let __rhs = { let __tmp_x = { let __tmp_x = r as i64; let __tmp_y = 10; __tmp_x * __tmp_y }; let __tmp_y = c as i64; __tmp_x + __tmp_y }; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        { let __rhs = { let __tmp_x = { let __tmp_x = r; let __tmp_y = 10; __tmp_x * __tmp_y }; let __tmp_y = c; __tmp_x + __tmp_y }; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     }
     } }
@@ -151,7 +153,8 @@ fn main() {
         { let mut guard = count.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     }
-        for (i, _) in (line).clone().char_indices() {
+        for (__range_index, _) in (line).clone().char_indices() {
+        let i = __range_index as i64;
         let _ = &i;
     }
     } }
@@ -166,7 +169,8 @@ fn main() {
     } }
     println!("{} {} {}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*Arc::new(GoCell::new(Some({ let __rune_slice_holder = initials.clone(); let __rune_slice_guard = __rune_slice_holder.lock().unwrap(); match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>(), None => String::new() } }))).lock().unwrap().as_ref().unwrap())));
     let mut s = Arc::new(GoCell::new(Some("abc".to_string())));
-    for (s, _) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (__range_index, _) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let s = __range_index as i64;
         print!("{}{}", format!("{}", s), format!("{}", " ".to_string()));
     }
     println!();

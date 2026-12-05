@@ -1053,19 +1053,23 @@ pub fn kind(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>>
 fn main() {
     go_install_panic_exit();
     let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
-    for i in 0..(vec![5i64].len()) {
-        { let new_val = Box::new(i as i64) as Box<dyn Any>; *x.borrow_mut() = Some(new_val); };
+    for __range_index in 0..(vec![5i64].len()) {
+        let i = __range_index as i64;
+        { let new_val = Box::new(i) as Box<dyn Any>; *x.borrow_mut() = Some(new_val); };
     }
     println!("{} {}", format!("{}", go_any_eq(&x, &Rc::new(RefCell::new(Some(Box::new(0i64) as Box<dyn Any>))))), format!("{}", (*kind(go_any_handle_copy(&x)).borrow().as_ref().unwrap())));
-    for (i, r) in "\u{e9}".to_string().char_indices() {
-        println!("{} {} {}", format!("{}", (*kind(Rc::new(RefCell::new(Some(Box::new(i as i64) as Box<dyn Any>)))).borrow().as_ref().unwrap())), format!("{}", (*kind(Rc::new(RefCell::new(Some(Box::new(r as i32) as Box<dyn Any>)))).borrow().as_ref().unwrap())), format!("{}", go_any_eq(&Rc::new(RefCell::new(Some(Box::new(r as i32) as Box<dyn Any>))), &Rc::new(RefCell::new(Some(Box::new(233i32) as Box<dyn Any>))))));
+    for (__range_index, r) in "\u{e9}".to_string().char_indices() {
+        let i = __range_index as i64;
+        println!("{} {} {}", format!("{}", (*kind(Rc::new(RefCell::new(Some(Box::new(i) as Box<dyn Any>)))).borrow().as_ref().unwrap())), format!("{}", (*kind(Rc::new(RefCell::new(Some(Box::new(r as i32) as Box<dyn Any>)))).borrow().as_ref().unwrap())), format!("{}", go_any_eq(&Rc::new(RefCell::new(Some(Box::new(r as i32) as Box<dyn Any>))), &Rc::new(RefCell::new(Some(Box::new(233i32) as Box<dyn Any>))))));
     }
     let mut vals = Rc::new(RefCell::new(Some(Vec::<Box<dyn Any>>::new())));
-    for i in 0..(vec![7i64, 8i64].len()) {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = vals.clone(); let __append_value = Box::new(i as i64) as Box<dyn Any>; let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push_copying_with(__append_value, |__go_elem| go_any_try_clone(__go_elem.as_ref())); Rc::new(RefCell::new(Some(__appended))) })); *vals.borrow_mut() = __slice_header; };
+    for __range_index in 0..(vec![7i64, 8i64].len()) {
+        let i = __range_index as i64;
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = vals.clone(); let __append_value = Box::new(i) as Box<dyn Any>; let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push_copying_with(__append_value, |__go_elem| go_any_try_clone(__go_elem.as_ref())); Rc::new(RefCell::new(Some(__appended))) })); *vals.borrow_mut() = __slice_header; };
     }
-    for i in 0..(vec!["a".to_string()].len()) {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = vals.clone(); let __append_value = Box::new(i as i64) as Box<dyn Any>; let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push_copying_with(__append_value, |__go_elem| go_any_try_clone(__go_elem.as_ref())); Rc::new(RefCell::new(Some(__appended))) })); *vals.borrow_mut() = __slice_header; };
+    for __range_index in 0..(vec!["a".to_string()].len()) {
+        let i = __range_index as i64;
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = vals.clone(); let __append_value = Box::new(i) as Box<dyn Any>; let mut __appended: Vec<Box<dyn Any>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push_copying_with(__append_value, |__go_elem| go_any_try_clone(__go_elem.as_ref())); Rc::new(RefCell::new(Some(__appended))) })); *vals.borrow_mut() = __slice_header; };
     }
     println!("{} {} {}", format!("{}", format_any_slice(&vals)), format!("{}", (*kind(Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = vals.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))).borrow().as_ref().unwrap())), format!("{}", (*kind(Rc::new(RefCell::new(Some({ let __idx = (2) as usize; let __seq_holder = vals.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))).borrow().as_ref().unwrap())));
     print!("{} {}\n", match x.borrow().as_ref() { Some(__any_value) => __go_type_name(&**__any_value), None => "<nil>" }, match x.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() });

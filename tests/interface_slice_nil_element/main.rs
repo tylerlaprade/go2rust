@@ -850,7 +850,8 @@ fn main() {
     { let __idx = (2) as usize; let __rhs = Rc::new(RefCell::new(Some(Box::new(FuncDeclPtr(Rc::new(RefCell::new(Some(FuncDecl { name: Rc::new(RefCell::new(Some("c".to_string()))), ..Default::default() }))).clone())) as Box<dyn Decl>))); (*decls.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
 
         // Read with nil check pattern.
-    { let __range_holder = decls.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, d) in __range_values.iter().enumerate() {
+    { let __range_holder = decls.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, d) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         if { let __nil_result = (*d.borrow()).is_some(); __nil_result } {
         println!("{} {}", format!("{}", i), format!("{}", (*{ let __recv = (*d.borrow().as_ref().unwrap()).clone(); let __result = __recv.decl_name(); __result }.borrow().as_ref().unwrap())));
     } else {
@@ -860,7 +861,8 @@ fn main() {
 
         // Reassign nil.
     { let __idx = (0) as usize; let __rhs = Rc::new(RefCell::new(None)); (*decls.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-    { let __range_holder = decls.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (i, d) in __range_values.iter().enumerate() {
+    { let __range_holder = decls.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, d) in __range_values.iter().enumerate() {
+        let i = __range_index as i64;
         if { let __nil_result = (*d.borrow()).is_none(); __nil_result } {
         println!("{} {}", format!("{}", i), format!("{}", "<nil>".to_string()));
     } else {
