@@ -147,7 +147,12 @@ fn main() {
     let __go_select_channel_0 = channel(Arc::new(GoCell::new(Some("receive".to_string()))), ready.clone()).clone();
     let __go_select_channel_1 = channel(Arc::new(GoCell::new(Some("send".to_string()))), full.clone()).clone();
     let mut __go_select_value_1 = Some(value());
+    let mut __go_select_offer: u64 = 0;
     loop {
+        if __go_select_offer != 0 && !__go_select_channel_1.withdraw_select_offer(std::mem::replace(&mut __go_select_offer, 0), &mut __go_select_value_1) {
+            println!("{}", format!("{}", "unexpected send".to_string()));
+            break;
+        }
         if let Some(__select_recv) = __go_select_channel_0.try_recv_select() {
             let __select_ok = __select_recv.is_some();
             let n = match __select_recv { Some(__v) => __v, None => Default::default() };
@@ -159,6 +164,7 @@ fn main() {
             println!("{}", format!("{}", "unexpected send".to_string()));
             break;
         }
+        __go_select_offer = __go_select_channel_1.offer_select_send(&mut __go_select_value_1);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     }
@@ -178,11 +184,17 @@ fn main() {
     {
     let __go_select_channel_0 = channel(Arc::new(GoCell::new(Some("target".to_string()))), target.clone()).clone();
     let mut __go_select_value_0 = Some(value());
+    let mut __go_select_offer: u64 = 0;
     loop {
+        if __go_select_offer != 0 && !__go_select_channel_0.withdraw_select_offer(std::mem::replace(&mut __go_select_offer, 0), &mut __go_select_value_0) {
+            println!("{}", format!("{}", target.recv().unwrap_or_default()));
+            break;
+        }
         if __go_select_channel_0.try_send_select(&mut __go_select_value_0) {
             println!("{}", format!("{}", target.recv().unwrap_or_default()));
             break;
         }
+        __go_select_offer = __go_select_channel_0.offer_select_send(&mut __go_select_value_0);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     }
@@ -201,10 +213,15 @@ fn main() {
     {
     let __go_select_channel_0 = stringsCh.clone();
     let mut __go_select_value_0 = Some("new".to_string());
+    let mut __go_select_offer: u64 = 0;
     loop {
+        if __go_select_offer != 0 && !__go_select_channel_0.withdraw_select_offer(std::mem::replace(&mut __go_select_offer, 0), &mut __go_select_value_0) {
+            break;
+        }
         if __go_select_channel_0.try_send_select(&mut __go_select_value_0) {
             break;
         }
+        __go_select_offer = __go_select_channel_0.offer_select_send(&mut __go_select_value_0);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     }

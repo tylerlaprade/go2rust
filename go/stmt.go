@@ -20513,8 +20513,49 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 		out.WriteString("{\n    ")
 		operands := prepareSelectOperands(out, commClauses)
+		// A select with one send and no default offers the send's value
+		// while it waits, so a select on the other end can take it: two
+		// selects that only try their cases never meet on an unbuffered
+		// channel. The offer is taken back before the cases are tried
+		// again, so no other case runs once a receive has taken it.
+		offerSend := -1
+		if !hasDefault {
+			for i, cc := range commClauses {
+				if _, ok := cc.Comm.(*ast.SendStmt); ok {
+					if offerSend >= 0 {
+						offerSend = -1
+						break
+					}
+					offerSend = i
+				}
+			}
+		}
+		writeSendCaseBody := func(cc *ast.CommClause) {
+			var captureShadowRestores []func()
+			popCaseScope := pushCaseClauseScope()
+			for _, bodyStmt := range cc.Body {
+				out.WriteString("            ")
+				TranspileStatementSimple(out, bodyStmt, fnType, fileSet)
+				writeSelectBranchTerminator(out, bodyStmt)
+				out.WriteString("\n")
+				trackCaptureShadows(&captureShadowRestores, bodyStmt)
+			}
+			popCaseScope()
+			restoreCaptureShadows(captureShadowRestores)
+			if !stmtListTerminates(cc.Body) {
+				out.WriteString("            break;\n")
+			}
+		}
+		if offerSend >= 0 {
+			out.WriteString("let mut __go_select_offer: u64 = 0;\n    ")
+		}
 		out.WriteString("loop {\n")
 		restoreSelectBreakTarget := pushBreakTarget("")
+		if offerSend >= 0 {
+			fmt.Fprintf(out, "        if __go_select_offer != 0 && !%s.withdraw_select_offer(std::mem::replace(&mut __go_select_offer, 0), &mut %s) {\n", operands[offerSend].channel, operands[offerSend].value)
+			writeSendCaseBody(commClauses[offerSend])
+			out.WriteString("        }\n")
+		}
 
 		for i, cc := range commClauses {
 			if cc.Comm == nil {
@@ -20673,6 +20714,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 		} else {
 			// No default — sleep briefly and retry
+			if offerSend >= 0 {
+				fmt.Fprintf(out, "        __go_select_offer = %s.offer_select_send(&mut %s);\n", operands[offerSend].channel, operands[offerSend].value)
+			}
 			out.WriteString("        std::thread::sleep(std::time::Duration::from_millis(1));\n")
 		}
 

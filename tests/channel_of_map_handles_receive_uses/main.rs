@@ -342,11 +342,17 @@ fn main() {
     {
     let __go_select_channel_0 = sel.clone();
     let mut __go_select_value_0 = Some(m.clone());
+    let mut __go_select_offer: u64 = 0;
     loop {
+        if __go_select_offer != 0 && !__go_select_channel_0.withdraw_select_offer(std::mem::replace(&mut __go_select_offer, 0), &mut __go_select_value_0) {
+            println!("{}", format!("{}", "sent".to_string()));
+            break;
+        }
         if __go_select_channel_0.try_send_select(&mut __go_select_value_0) {
             println!("{}", format!("{}", "sent".to_string()));
             break;
         }
+        __go_select_offer = __go_select_channel_0.offer_select_send(&mut __go_select_value_0);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     }

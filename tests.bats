@@ -6560,6 +6560,10 @@ run_xfail_test() {
     run_test "tests/selector_struct_field_copy"
 }
 
+@test "selects_send_to_selects" {
+    run_test "tests/selects_send_to_selects"
+}
+
 @test "shadowed_range_var_field_assign" {
     run_test "tests/shadowed_range_var_field_assign"
 }

@@ -299,6 +299,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Channel struct fields - bare `GoChannel` fields support zero values, explicit literals, nil assignment/checks, send/receive, len, and cap (channel_struct_fields promoted, 2026-05-07)
 - ✅ Package-level channel globals - go/types channel types emit `GoChannel<T>` static slots, `make(chan T, n)` initializes bare channel handles, and package-global channel send/receive/len clone the stored channel before use (package_global_channel_make added, 2026-05-10)
 - ✅ Select (basic, non-blocking, default)
+- ✅ Select to select - a `select` with one send case and no default offers its value while it waits, so a `select` receiving on the same unbuffered channel takes it: a producer and a consumer that both watch a context, and `io.Pipe`, whose ends both select (selects_send_to_selects added)
 - ✅ Channels of error ranged and sent to - `for err := range errc` gives each error a handle of its own, as an error variable has, and `errc <- &CodeError{}` sends the error the value converts to (range_over_error_channels added, 2026-12-03)
 - ✅ WaitGroup, Mutex, Once, shared mutation
 - ✅ `sync.Cond` - `sync.NewCond(&mu)` and `sync.Cond{L: &mu}` over a `Mutex` or `RWMutex`: `Wait` releases the lock and takes it again before it returns, `Signal` wakes the longest waiter and `Broadcast` every one, as Go's runtime does and `c.L.Lock()` locks the Cond's own lock (sync_cond_wakes_waiters and sync_cond_lockers_and_barriers added)

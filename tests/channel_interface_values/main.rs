@@ -1251,6 +1251,44 @@ impl<T> GoChannel<T> {
             }
         }
     }
+
+    // A select whose send found no receiver offers its value while it
+    // waits, as a blocked unbuffered send does: a receive, a select's too,
+    // can take it. Gives the offer's ticket, or 0 for a buffered or nil
+    // channel, which a receive's take or the next poll serves.
+    pub fn offer_select_send(&self, pending: &mut Option<T>) -> u64 {
+        if self.is_nil() || self.capacity > 0 || pending.is_none() {
+            return 0;
+        }
+        let mut state = self.state();
+        if state.closed {
+            drop(state);
+            panic!("send on closed channel");
+        }
+        let ticket = Self::ticket(&mut state);
+        state.queue.push_back((ticket, false, pending.take().unwrap()));
+        self.shared.changed.notify_all();
+        ticket
+    }
+
+    // Takes the offer back before the select tries its cases again: true
+    // with the value back in pending, false when a receive took it, and the
+    // send happened. A close took the value back, and the send panics.
+    pub fn withdraw_select_offer(&self, ticket: u64, pending: &mut Option<T>) -> bool {
+        let mut state = self.state();
+        if state.cancelled.remove(&ticket) {
+            drop(state);
+            panic!("send on closed channel");
+        }
+        match state.queue.iter().position(|(queued, _, _)| *queued == ticket) {
+            Some(at) => {
+                let (_, _, value) = state.queue.remove(at).unwrap();
+                *pending = Some(value);
+                true
+            }
+            None => false,
+        }
+    }
 }
 
 pub trait Shape: std::fmt::Display + Any {
