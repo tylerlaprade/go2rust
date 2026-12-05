@@ -6046,11 +6046,43 @@ func writeLocalInterfaceWrappedConstructionInnerValue(out *strings.Builder, arg 
 			out.WriteString(value)
 			return
 		}
+		if writeDerefInterfaceValueCopy(out, arg) {
+			return
+		}
 	}
 	out.WriteString("(*")
 	TranspileExpressionContext(out, arg, LValue)
 	WriteBorrowMethod(out, false)
 	out.WriteString(".as_ref().unwrap()).clone()")
+}
+
+// writeDerefInterfaceValueCopy writes *p, put into an interface, as a copy
+// of the value p points to: var n Named = *p keeps the value p held then,
+// as it does for a struct variable. The value is the one p's cell holds;
+// reading *p as a handle and then that handle's cell read the value's
+// fields as a cell, which the program did not build with.
+func writeDerefInterfaceValueCopy(out *strings.Builder, arg ast.Expr) bool {
+	star, ok := unwrapParens(arg).(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsPointer(star.X) {
+		return false
+	}
+	ident, ok := unwrapParens(star.X).(*ast.Ident)
+	if !ok || ident.Name == "_" || isVarBare(ident.Name) || isCurrentReceiverIdent(ident) || isSliceElemPtrVar(ident.Name) || isGoPtrVar(ident.Name) {
+		return false
+	}
+	if _, isGlobal := packageGlobalPointerIdent(ident); isGlobal {
+		return false
+	}
+	copyCall, known := goValueCopyCallForExpr(star)
+	if !known {
+		return false
+	}
+	writeScopedValueCopy(out, rustIdentForUseWithCapture(ident), copyCall)
+	return true
 }
 
 // writeNamedSliceCompositeLiteral writes a slice literal of a named slice

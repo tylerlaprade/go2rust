@@ -2348,6 +2348,14 @@ run_xfail_test() {
     run_test "tests/dereferenced_pointer_receiver_arg_order_goroutines"
 }
 
+@test "dereferenced_pointers_boxed_into_interfaces" {
+    run_test "tests/dereferenced_pointers_boxed_into_interfaces"
+}
+
+@test "dereferenced_pointers_boxed_into_interfaces_goroutines" {
+    run_test "tests/dereferenced_pointers_boxed_into_interfaces_goroutines"
+}
+
 @test "dynamic_format_strings" {
     run_test "tests/dynamic_format_strings"
 }
@@ -6382,6 +6390,10 @@ run_xfail_test() {
 
 @test "realistic_router_middleware" {
     run_test "tests/realistic_router_middleware"
+}
+
+@test "realistic_service_embedding" {
+    run_test "tests/realistic_service_embedding"
 }
 
 @test "realistic_shapes_and_values" {

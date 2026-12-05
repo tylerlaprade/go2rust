@@ -7477,6 +7477,8 @@ func writeConcreteLocalInterfaceValue(out *strings.Builder, expr ast.Expr, expec
 		TranspileExpressionContext(out, expr, LValue)
 		WriteBorrowMethod(out, false)
 		out.WriteString(".as_ref().unwrap()).clone()")
+	} else if writeDerefInterfaceValueCopy(out, expr) {
+		// *p goes in as a copy of the value p points to.
 	} else if typeInfo.ReturnsWrappedValue(expr) || typeInfo.IsPointer(expr) {
 		out.WriteString("(*")
 		TranspileExpressionContext(out, expr, LValue)

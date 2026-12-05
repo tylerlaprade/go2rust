@@ -1,0 +1,10 @@
+started api with 2
+root granted read (1 perms, level 2)
+root granted write (2 perms, level 2)
+level now 3, svc level 3
+2 12 2 1
+svc:api
+admin:root/svc:root
+svc:root
+[grant=2] true true
+root 12 [READ write] admin:copy/svc:copy
