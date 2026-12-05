@@ -9384,10 +9384,41 @@ func writeSelectorRValueClose(out *strings.Builder, expr *ast.SelectorExpr) {
 }
 
 func writeWrappedSelectorBasePointee(out *strings.Builder, expr ast.Expr) {
+	if writeElemPtrCallResultPointee(out, expr) {
+		return
+	}
 	out.WriteString("(*")
 	TranspileExpressionContext(out, expr, LValue)
 	WriteBorrowMethod(out, false)
 	out.WriteString(".as_ref().unwrap())")
+}
+
+// elemPtrCallResult reports whether expr is a call whose result is a
+// pointer to a slice or array element, Option<GoSliceElemPtr<T>> or
+// Option<GoArrayElemPtr<T, N>>: the element's pointer, not a cell.
+func elemPtrCallResult(expr ast.Expr) bool {
+	call, ok := unwrapParens(expr).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	if _, ok := sliceElemPtrReturnInfoForCall(call); ok {
+		return true
+	}
+	_, ok = arrayElemPtrResultInfoForCall(call, 0)
+	return ok
+}
+
+// writeElemPtrCallResultPointee writes the struct a call's element pointer
+// points to, (*p.at(i).as_ref().unwrap().borrow().as_ref().unwrap()), as
+// writeWrappedSelectorBasePointee writes a cell's.
+func writeElemPtrCallResultPointee(out *strings.Builder, expr ast.Expr) bool {
+	if !elemPtrCallResult(expr) {
+		return false
+	}
+	out.WriteString("(*")
+	TranspileExpression(out, unwrapParens(expr))
+	out.WriteString(".as_ref().unwrap().borrow().as_ref().unwrap())")
+	return true
 }
 
 func writePackageGlobalPointerPointee(out *strings.Builder, ident *ast.Ident) {
@@ -17052,6 +17083,24 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				}
 			} else {
 				// Direct field access
+				if typeInfo != nil && typeInfo.IsPointer(e.X) && elemPtrCallResult(e.X) {
+					// p.At(i).Qty with At returning &s.items[i]: the
+					// element's pointer is an Option of its own.
+					if ctx == RValue {
+						out.WriteString("(*")
+						writeElemPtrCallResultPointee(out, e.X)
+						out.WriteString(".")
+						out.WriteString(fieldInfo.FieldName)
+						WriteBorrowMethod(out, false)
+						out.WriteString(".as_ref().unwrap()")
+						writeSelectorRValueClose(out, e)
+					} else {
+						writeElemPtrCallResultPointee(out, e.X)
+						out.WriteString(".")
+						out.WriteString(fieldInfo.FieldName)
+					}
+					break
+				}
 				if typeInfo != nil && typeInfo.IsPointer(e.X) {
 					if ctx == RValue {
 						out.WriteString("(*(*")

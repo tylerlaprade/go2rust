@@ -1,0 +1,11 @@
+[package]
+name = "field_writes_through_element_pointer_results"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "field_writes_through_element_pointer_results"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
