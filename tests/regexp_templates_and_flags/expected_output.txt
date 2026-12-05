@@ -1,0 +1,12 @@
+ada@example.com true
+bad@ false
+x.y+z@sub.domain.org true
+year=2024 month=03 day=15 
+15/03/2024 and 31/12/2025
+Hello Big World
+["a" "b" "c" "d"]
+[[0 2] [3 9] [10 16] [17 19]]
+1\+1=2\? \[yes\]
+[Title] [Section 2] 
+[<a> <b> </b> </a>]
+[aaa bbb ccd d aa]

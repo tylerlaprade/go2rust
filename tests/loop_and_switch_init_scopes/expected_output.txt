@@ -1,0 +1,8 @@
+1 }cd
+10
+inner 7
+parsed 12
+len 1
+switched on inner
+-1 outer
+100 101 102 0

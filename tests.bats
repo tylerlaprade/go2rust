@@ -3848,6 +3848,10 @@ run_xfail_test() {
     run_test "tests/logical_short_circuit_return"
 }
 
+@test "loop_and_switch_init_scopes" {
+    run_test "tests/loop_and_switch_init_scopes"
+}
+
 @test "main_sibling_mutex_reservation" {
     run_test "tests/main_sibling_mutex_reservation"
 }
@@ -6254,6 +6258,10 @@ run_xfail_test() {
 
 @test "regexp_methods" {
     run_test "tests/regexp_methods"
+}
+
+@test "regexp_templates_and_flags" {
+    run_test "tests/regexp_templates_and_flags"
 }
 
 @test "renamed_sync_import" {

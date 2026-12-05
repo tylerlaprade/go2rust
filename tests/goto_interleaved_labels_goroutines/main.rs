@@ -1456,6 +1456,7 @@ fn main() {
         // A closure with its own loop inside a goto-lowered loop body: its
         // continue is its own loop's.
     let mut total = Arc::new(GoCell::new(Some(0i64)));
+    {
     let mut i = Arc::new(GoCell::new(Some(0i64)));
     '__go_loop_4: while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x < __tmp_y } {
         'next: {
@@ -1476,6 +1477,7 @@ fn main() {
         }
         { let __rhs = 100; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
     }
     println!("{}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }

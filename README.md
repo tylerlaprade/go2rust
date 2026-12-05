@@ -633,6 +633,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`regexp` package** | |
 | └ `regexp.MustCompile` + basic `FindAllString` (`\d+` and literal matches) | ✅ |
 | └ Alternations with literal branches, `ab\|cd`, `(GET\|POST)`, `("[^"]*"\|\S+)` | ✅ |
+| └ `ReplaceAllString` templates with `${name}`, `Split`, `(?i)`, `(?m)` and lazy repetition | ✅ |
 | └ `MatchString`, `FindStringSubmatch`, and `ReplaceAllString` for supported patterns | ✅ |
 | **`reflect` package** | |
 | └ `reflect.TypeOf` struct field metadata and `StructTag.Get` | ✅ |

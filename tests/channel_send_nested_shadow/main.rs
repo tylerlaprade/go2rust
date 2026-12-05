@@ -1289,16 +1289,20 @@ fn main() {
         }
     };
         { let __send_chan = &seen_thread; let __send_value = (*value_thread.lock().unwrap().as_ref().unwrap()); __send_chan.send(__send_value); };
-        let mut value = Arc::new(GoCell::new(Some(17i64)));
+        {
+    let mut value = Arc::new(GoCell::new(Some(17i64)));
     while { let __tmp_x = { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 18; __tmp_x < __tmp_y } {
         { let __send_chan = &seen_thread; let __send_value = (*value.lock().unwrap().as_ref().unwrap()); __send_chan.send(__send_value); }
         { let mut guard = value.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
     };
         { let __send_chan = &seen_thread; let __send_value = (*value_thread.lock().unwrap().as_ref().unwrap()); __send_chan.send(__send_value); };
-        let mut value = Arc::new(GoCell::new(Some(18i64)));
+        {
+    let mut value = Arc::new(GoCell::new(Some(18i64)));
     if { let __tmp_x = { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 18; __tmp_x == __tmp_y } {
             { let __send_chan = &seen_thread; let __send_value = (*value.lock().unwrap().as_ref().unwrap()); __send_chan.send(__send_value); }
-        };
+        }
+    };
         { let __send_chan = &seen_thread; let __send_value = (*value_thread.lock().unwrap().as_ref().unwrap()); __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };

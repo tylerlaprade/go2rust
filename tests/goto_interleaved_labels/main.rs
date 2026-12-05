@@ -921,6 +921,7 @@ fn main() {
         // A closure with its own loop inside a goto-lowered loop body: its
         // continue is its own loop's.
     let mut total = Rc::new(RefCell::new(Some(0i64)));
+    {
     let mut i = Rc::new(RefCell::new(Some(0i64)));
     '__go_loop_4: while (*i.borrow().as_ref().unwrap()) < 3 {
         'next: {
@@ -941,6 +942,7 @@ fn main() {
         }
         { let __rhs = 100; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
     }
     println!("{}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }));
 }

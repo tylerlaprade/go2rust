@@ -782,10 +782,12 @@ fn main() {
     println!("{} {}", format!("{}", { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> i64> = read_value_local.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(5)))) }), format!("{}", read_value(Rc::new(RefCell::new(Some(5))))));
 
     let mut total = Rc::new(RefCell::new(Some(0i64)));
+    {
     let mut do_it_local = Rc::new(RefCell::new(Some(0i64)));
     while (*do_it_local.borrow().as_ref().unwrap()) < 3 {
         { let __rhs = (*do_it_local.borrow().as_ref().unwrap()) + do_it(); let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         { let mut guard = do_it_local.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
     }
     println!("{}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }));
     println!("{} {}", format!("{}", count(Rc::new(RefCell::new(Some(4))))), format!("{}", lookup(Rc::new(RefCell::new(Some(2))))));

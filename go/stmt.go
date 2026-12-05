@@ -3681,6 +3681,41 @@ func pushFuncLitParamVarScope(funcLit *ast.FuncLit) func() {
 	return vt.PopScope
 }
 
+// initShadowsEnclosingLocal reports whether the init statement of a for or
+// switch, i := 0, declares a name a variable of the enclosing function
+// already has. Go scopes the new variable to the statement; a Rust let
+// would shadow the outer one for the rest of the block, so the statement
+// is written in a block of its own.
+func initShadowsEnclosingLocal(init ast.Stmt) bool {
+	assign, ok := init.(*ast.AssignStmt)
+	if !ok || assign.Tok != token.DEFINE {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	for _, lhs := range assign.Lhs {
+		ident, ok := lhs.(*ast.Ident)
+		if !ok || ident.Name == "_" {
+			continue
+		}
+		obj := typeInfo.info.Defs[ident]
+		if obj == nil || obj.Parent() == nil || obj.Parent().Parent() == nil {
+			continue
+		}
+		_, outer := obj.Parent().Parent().LookupParent(ident.Name, ident.Pos())
+		outerVar, ok := outer.(*types.Var)
+		if !ok || outerVar.Parent() == nil || outerVar.Pkg() == nil {
+			continue
+		}
+		if outerVar.Parent() != outerVar.Pkg().Scope() && outerVar.Parent() != types.Universe {
+			return true
+		}
+	}
+	return false
+}
+
 func shortDeclShadowsRangeVar(names []string) bool {
 	for _, name := range names {
 		if _, ok := rangeLoopVars[name]; ok {
@@ -18737,7 +18772,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 	case *ast.ForStmt:
 		registerLoopVariables(s)
 		shortNames := shortDeclNames(s.Init)
-		wrapForScope := shortDeclShadowsRangeVar(shortNames)
+		wrapForScope := shortDeclShadowsRangeVar(shortNames) || initShadowsEnclosingLocal(s.Init)
 		var popForInitScope func()
 		if s.Init != nil {
 			if vt := GetVarTable(); vt != nil {
@@ -20063,6 +20098,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 	case *ast.SwitchStmt:
 		// Handle init statement if present
 		restoreInitCaptureShadow := func() {}
+		wrapSwitchScope := s.Init != nil && initShadowsEnclosingLocal(s.Init)
+		if wrapSwitchScope {
+			out.WriteString("{\n    ")
+		}
 		if s.Init != nil {
 			TranspileStatementSimple(out, s.Init, fnType, fileSet)
 			restoreInitCaptureShadow = suppressCaptureRenamesDeclaredBy(s.Init)
@@ -20315,6 +20354,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		if needsBreakTarget {
 			out.WriteString(";\n        break;\n    }")
 			restoreBreakTarget()
+		}
+		if wrapSwitchScope {
+			out.WriteString("\n    }")
 		}
 		restoreInitCaptureShadow()
 
