@@ -1977,6 +1977,25 @@ func NeedGoSprintfSpread() {
 	}
 }
 
+// NeedGoSprintfArgIndex marks that go_sprintf must read explicit argument
+// indexes, %[2]d, which a format the program writes has.
+func NeedGoSprintfArgIndex() {
+	NeedGoSprintf()
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoSprintfArgIndex = true
+	}
+}
+
+// NoteFormatArgIndexLiteral marks that go_sprintf, when the program has it,
+// must read explicit argument indexes. A string literal with %[2]d in it is
+// most likely a format, and it reaches go_sprintf through a parameter, as in
+// a logf(format string, args ...any) wrapper, where the call cannot see it.
+func NoteFormatArgIndexLiteral() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoSprintfArgIndex = true
+	}
+}
+
 // NeedBase64 marks that we need the base64 helper functions
 func NeedBase64() {
 	if helpers := activeHelperTracker(); helpers != nil {

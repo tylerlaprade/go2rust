@@ -5836,6 +5836,10 @@ run_xfail_test() {
     run_test "tests/printf_args_lock_one_value_goroutines"
 }
 
+@test "printf_argument_indexes_through_wrappers" {
+    run_test "tests/printf_argument_indexes_through_wrappers"
+}
+
 @test "printf_array_element_verbs" {
     run_test "tests/printf_array_element_verbs"
 }
@@ -5846,6 +5850,10 @@ run_xfail_test() {
 
 @test "printf_basic_slice_verbs_goroutines" {
     run_test "tests/printf_basic_slice_verbs_goroutines"
+}
+
+@test "printf_explicit_argument_indexes" {
+    run_test "tests/printf_explicit_argument_indexes"
 }
 
 @test "printf_go_syntax_verb" {

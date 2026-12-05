@@ -1470,6 +1470,7 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsGoSprintf = dst.needsGoSprintf || src.needsGoSprintf
 	dst.needsGoFmtScan = dst.needsGoFmtScan || src.needsGoFmtScan
 	dst.needsGoSprintfSpread = dst.needsGoSprintfSpread || src.needsGoSprintfSpread
+	dst.needsGoSprintfArgIndex = dst.needsGoSprintfArgIndex || src.needsGoSprintfArgIndex
 	dst.needsBase64 = dst.needsBase64 || src.needsBase64
 	dst.needsSha256 = dst.needsSha256 || src.needsSha256
 	dst.needsHexFormat = dst.needsHexFormat || src.needsHexFormat

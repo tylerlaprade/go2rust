@@ -647,7 +647,8 @@ func formatHasPlusV(format string) bool {
 		}
 		plus := false
 		j := i + 1
-		for j < len(format) && strings.IndexByte("+-# 0123456789.*", format[j]) >= 0 {
+		// An argument index, %+[1]v, is part of the verb too.
+		for j < len(format) && strings.IndexByte("+-# 0123456789.*[]", format[j]) >= 0 {
 			if format[j] == '+' {
 				plus = true
 			}

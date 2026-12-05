@@ -763,10 +763,17 @@ func RustFunctionName(name string) string {
 	return rustName
 }
 
+// RustStringLiteral writes a Go string literal, or a constant string quoted
+// as one, as a Rust string expression. Every string the program writes
+// passes through here, so it is also where a format with an argument index
+// is noticed: such a format usually reaches go_sprintf through a parameter.
 func RustStringLiteral(goLiteral string) string {
 	unquoted, err := strconv.Unquote(goLiteral)
 	if err != nil {
 		return goLiteral
+	}
+	if literalMayHoldArgIndex(unquoted) {
+		NoteFormatArgIndexLiteral()
 	}
 	if !utf8.ValidString(unquoted) {
 		var bytes strings.Builder

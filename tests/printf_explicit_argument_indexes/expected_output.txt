@@ -1,0 +1,7 @@
+2 1 2
+x="x" 50%
+ 12.00|
+{1 2} main.Point {X:1 Y:2}
+10 20 10 20
+%!d(BADINDEX)|%!d(BADINDEX)|%!d(BADINDEX)
+b-a outer: inner

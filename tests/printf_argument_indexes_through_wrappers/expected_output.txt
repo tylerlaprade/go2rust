@@ -1,0 +1,12 @@
+2 1
+second before first
+echo and "echo" again
+c a b
+    42|
+  3.14|
+%!d(BADINDEX)
+%!d(BADINDEX) %!d(BADINDEX) 7
+2 3
+ada   |0
+bob   |1
+made at run time

@@ -548,3 +548,67 @@ func main() {
 		}
 	}
 }
+
+// A format with an argument index makes go_sprintf read it, whether the call
+// sees the format or the format reaches it through a parameter. A program
+// with no such format keeps the go_sprintf that refuses one.
+func TestRuntimeFormatReadsArgumentIndexesOnlyWhenAFormatHasOne(t *testing.T) {
+	withIndex := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+const swapped = "%[2]s %[1]s\n"
+
+func logf(format string, args ...any) {
+	fmt.Printf(format, args...)
+}
+
+func main() {
+	logf(swapped, "a", "b")
+}
+`)
+	for _, want := range []string{
+		"fn go_format_arg_index(",
+		"out.push_str(&format!(\"%!{}(BADINDEX)\", verb));",
+		"if !reordered && next < args.len() {",
+	} {
+		if !strings.Contains(withIndex, want) {
+			t.Fatalf("missing %q:\n%s", want, withIndex)
+		}
+	}
+	if strings.Contains(withIndex, "an argument index such as %[1]d is not supported") {
+		t.Fatalf("go_sprintf still refuses argument indexes:\n%s", withIndex)
+	}
+
+	without := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func logf(format string, args ...any) {
+	fmt.Printf(format, args...)
+}
+
+func main() {
+	logf("[%d] %s\n", 1, "a")
+}
+`)
+	if strings.Contains(without, "go_format_arg_index") {
+		t.Fatalf("no format has an argument index:\n%s", without)
+	}
+}
+
+func TestLiteralMayHoldArgIndex(t *testing.T) {
+	for literal, want := range map[string]bool{
+		"%[2]d":    true,
+		"%-[2]*s":  true,
+		"%6.[2]*f": true,
+		"%%[%d]s":  true,
+		"[%d]":     false,
+		"%d [x]":   false,
+		"100%":     false,
+	} {
+		if got := literalMayHoldArgIndex(literal); got != want {
+			t.Errorf("literalMayHoldArgIndex(%q) = %v, want %v", literal, got, want)
+		}
+	}
+}

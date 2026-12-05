@@ -939,6 +939,7 @@ fn go_format_plain_verb(value: &(dyn Any + Send + Sync)) -> char {
 pub(super) fn go_sprintf(format: &str, args: &[Box<dyn Any + Send + Sync>], wraps: bool) -> String {
     let mut out = String::new();
     let mut next = 0;
+    let mut reordered = false;
     let mut chars = format.chars().peekable();
     while let Some(c) = chars.next() {
         if c != '%' {
@@ -957,8 +958,11 @@ pub(super) fn go_sprintf(format: &str, args: &[Box<dyn Any + Send + Sync>], wrap
             }
             chars.next();
         }
+        let mut good_index = true;
         if chars.peek() == Some(&'[') {
-            panic!("go2rust: an argument index such as %[1]d is not supported in a format that is only known at run time");
+            chars.next();
+            reordered = true;
+            good_index = go_format_arg_index(&mut chars, args.len(), &mut next) && good_index;
         }
         match go_format_number(&mut chars, args, &mut next) {
             // A negative width from an argument means left alignment.
@@ -971,6 +975,11 @@ pub(super) fn go_sprintf(format: &str, args: &[Box<dyn Any + Send + Sync>], wrap
         }
         if chars.peek() == Some(&'.') {
             chars.next();
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                reordered = true;
+                good_index = go_format_arg_index(&mut chars, args.len(), &mut next) && good_index;
+            }
             match go_format_number(&mut chars, args, &mut next) {
                 Ok(Some(precision)) if precision < 0 => out.push_str("%!(BADPREC)"),
                 Ok(precision) => spec.precision = Some(precision.unwrap_or(0) as usize),
@@ -978,7 +987,9 @@ pub(super) fn go_sprintf(format: &str, args: &[Box<dyn Any + Send + Sync>], wrap
             }
         }
         if chars.peek() == Some(&'[') {
-            panic!("go2rust: an argument index such as %[1]d is not supported in a format that is only known at run time");
+            chars.next();
+            reordered = true;
+            good_index = go_format_arg_index(&mut chars, args.len(), &mut next) && good_index;
         }
         let verb = match chars.next() {
             Some(verb) => verb,
@@ -989,6 +1000,10 @@ pub(super) fn go_sprintf(format: &str, args: &[Box<dyn Any + Send + Sync>], wrap
         };
         if verb == '%' {
             out.push('%');
+            continue;
+        }
+        if !good_index {
+            out.push_str(&format!("%!{}(BADINDEX)", verb));
             continue;
         }
         let arg = match args.get(next) {
@@ -1018,11 +1033,38 @@ pub(super) fn go_sprintf(format: &str, args: &[Box<dyn Any + Send + Sync>], wrap
             None => out.push_str(&format!("%!{}({})", verb, go_format_typed_value(&spec, arg.as_ref()))),
         }
     }
-    if next < args.len() {
+    if !reordered && next < args.len() {
         let extra: Vec<String> = args[next..].iter().map(|arg| go_format_typed_value(&GoFormatSpec::default(), arg.as_ref())).collect();
         out.push_str(&format!("%!(EXTRA {})", extra.join(", ")));
     }
     out
+}
+
+// Reads the n of %[n] after its [, and makes argument n the next one. A
+// missing ] or an n outside the arguments is a bad index.
+fn go_format_arg_index(chars: &mut std::iter::Peekable<std::str::Chars>, len: usize, next: &mut usize) -> bool {
+    let mut n: usize = 0;
+    let mut digits = false;
+    while let Some(d) = chars.peek().and_then(|c| c.to_digit(10)) {
+        n = n.saturating_mul(10).saturating_add(d as usize);
+        digits = true;
+        chars.next();
+    }
+    if chars.peek() != Some(&']') {
+        // fmt skips to the ] of a bad index, as in %[x]d.
+        while let Some(c) = chars.next() {
+            if c == ']' {
+                break;
+            }
+        }
+        return false;
+    }
+    chars.next();
+    if !digits || n < 1 || n > len {
+        return false;
+    }
+    *next = n - 1;
+    true
 }
 }
 use __go_runtime_format::go_sprintf;

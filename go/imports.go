@@ -217,6 +217,7 @@ type HelperTracker struct {
 	needsGoSprintf               bool
 	needsGoFmtScan               bool
 	needsGoSprintfSpread         bool
+	needsGoSprintfArgIndex       bool
 	needsBase64                  bool
 	needsSha256                  bool
 	needsHexFormat               bool
@@ -675,7 +676,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsGoSprintf {
-		generateGoSprintf(&result, ht.needsGoSprintfSpread, anyFormatArms, ht.needsGoNilAny)
+		generateGoSprintf(&result, ht.needsGoSprintfSpread, ht.needsGoSprintfArgIndex, anyFormatArms, ht.needsGoNilAny)
 	}
 
 	if ht.needsGoFmtScan {

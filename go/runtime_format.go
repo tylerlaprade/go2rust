@@ -323,6 +323,9 @@ func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Ex
 		}
 	} else {
 		NeedGoSprintf()
+		if literal, ok := translationTimeFormat(format); ok && formatHasArgIndex(literal) {
+			NeedGoSprintfArgIndex()
+		}
 		// The format is read in a statement of its own, so its cell is
 		// not held while an argument calls or receives: before the
 		// arguments when it calls itself, after them when it is a
@@ -371,13 +374,137 @@ func writeRuntimeFormatCall(out *strings.Builder, format ast.Expr, args []ast.Ex
 	}
 }
 
+// formatHasArgIndex reports whether format names an argument by its index,
+// as %[2]d or %[1]*d does.
+func formatHasArgIndex(format string) bool {
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			continue
+		}
+		j := i + 1
+		for j < len(format) && strings.IndexByte("+-# 0123456789.*", format[j]) >= 0 {
+			j++
+		}
+		if j < len(format) && format[j] == '[' {
+			return true
+		}
+		if j < len(format) && format[j] == '%' {
+			i = j
+		}
+	}
+	return false
+}
+
+// literalMayHoldArgIndex reports whether a string literal may be, or may
+// become, a format with an argument index. Unlike formatHasArgIndex it does
+// not skip %%, so "%%[%d]s", which makes "%[1]s", counts too.
+func literalMayHoldArgIndex(goLiteral string) bool {
+	for i := 0; i < len(goLiteral); i++ {
+		if goLiteral[i] != '%' {
+			continue
+		}
+		j := i + 1
+		for j < len(goLiteral) && strings.IndexByte("+-# 0123456789.*", goLiteral[j]) >= 0 {
+			j++
+		}
+		if j < len(goLiteral) && goLiteral[j] == '[' {
+			return true
+		}
+	}
+	return false
+}
+
+// goSprintfEntryWithArgIndex is go_sprintf reading explicit argument
+// indexes, as fmt does: %[n] makes argument n the next one, a bad index
+// prints %!d(BADINDEX), and a format that reorders its arguments does not
+// report the ones it left unused. Only a program with such a format gets
+// it, so every other program's go_sprintf stays as it was.
+func goSprintfEntryWithArgIndex(entry string) string {
+	const panicLine = `        if chars.peek() == Some(&'[') {
+            panic!("go2rust: an argument index such as %[1]d is not supported in a format that is only known at run time");
+        }
+`
+	if strings.Count(entry, panicLine) != 2 {
+		panic("go_sprintf no longer has the argument index checks it is rewritten at")
+	}
+	readIndex := `        if chars.peek() == Some(&'[') {
+            chars.next();
+            reordered = true;
+            good_index = go_format_arg_index(&mut chars, args.len(), &mut next) && good_index;
+        }
+`
+	entry = strings.Replace(entry, panicLine, "        let mut good_index = true;\n"+readIndex, 1)
+	entry = strings.Replace(entry, panicLine, readIndex, 1)
+	replacements := []struct{ old, new string }{
+		{"    let mut next = 0;\n", "    let mut next = 0;\n    let mut reordered = false;\n"},
+		{`        if verb == '%' {
+            out.push('%');
+            continue;
+        }
+`, `        if verb == '%' {
+            out.push('%');
+            continue;
+        }
+        if !good_index {
+            out.push_str(&format!("%!{}(BADINDEX)", verb));
+            continue;
+        }
+`},
+		{"    if next < args.len() {\n", "    if !reordered && next < args.len() {\n"},
+		{`        if chars.peek() == Some(&'.') {
+            chars.next();
+`, `        if chars.peek() == Some(&'.') {
+            chars.next();
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                reordered = true;
+                good_index = go_format_arg_index(&mut chars, args.len(), &mut next) && good_index;
+            }
+`},
+	}
+	for _, r := range replacements {
+		if strings.Count(entry, r.old) != 1 {
+			panic("go_sprintf no longer has the text the argument index rewrite expects: " + r.old)
+		}
+		entry = strings.Replace(entry, r.old, r.new, 1)
+	}
+	return entry + `
+// Reads the n of %[n] after its [, and makes argument n the next one. A
+// missing ] or an n outside the arguments is a bad index.
+fn go_format_arg_index(chars: &mut std::iter::Peekable<std::str::Chars>, len: usize, next: &mut usize) -> bool {
+    let mut n: usize = 0;
+    let mut digits = false;
+    while let Some(d) = chars.peek().and_then(|c| c.to_digit(10)) {
+        n = n.saturating_mul(10).saturating_add(d as usize);
+        digits = true;
+        chars.next();
+    }
+    if chars.peek() != Some(&']') {
+        // fmt skips to the ] of a bad index, as in %[x]d.
+        while let Some(c) = chars.next() {
+            if c == ']' {
+                break;
+            }
+        }
+        return false;
+    }
+    chars.next();
+    if !digits || n < 1 || n > len {
+        return false;
+    }
+    *next = n - 1;
+    true
+}
+`
+}
+
 // generateGoSprintf emits go_sprintf and what it needs. spread adds
 // go_sprintf_spread, which takes the arguments as the []interface{} they
 // arrived in. anyFormatArms are the types the program puts in an interface
 // value; the ones with a String or an Error method are listed in
 // go_format_is_text. nilAny says the program boxes a nil interface value as
 // GoNilAny, which go_sprintf takes for nil as it takes GoFormatNil.
-func generateGoSprintf(out *strings.Builder, spread bool, anyFormatArms map[string]anyFormatArm, nilAny bool) {
+func generateGoSprintf(out *strings.Builder, spread bool, argIndex bool, anyFormatArms map[string]anyFormatArm, nilAny bool) {
 	TrackImport("Any")
 	anyValue, anyBox := "dyn Any", "Box<dyn Any>"
 	sliceType, guard := "Rc<RefCell<Option<Vec<Box<dyn Any>>>>>", "args.borrow()"
@@ -495,7 +622,11 @@ mod __go_runtime_format {
 		}
 	}
 	out.WriteString(replace.Replace(goSprintfFormatting))
-	out.WriteString(replace.Replace(strings.Replace(goSprintfEntry, "\nfn go_sprintf(", "\npub(super) fn go_sprintf(", 1)))
+	entry := goSprintfEntry
+	if argIndex {
+		entry = goSprintfEntryWithArgIndex(entry)
+	}
+	out.WriteString(replace.Replace(strings.Replace(entry, "\nfn go_sprintf(", "\npub(super) fn go_sprintf(", 1)))
 	if spread {
 		out.WriteString(`
 // go_sprintf for f(format, args...), where the arguments are a slice.
