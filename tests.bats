@@ -8108,6 +8108,10 @@ run_xfail_test() {
     run_test "tests/variadic_selector_repeated_field"
 }
 
+@test "variadic_spread_of_range_values" {
+    run_test "tests/variadic_spread_of_range_values"
+}
+
 @test "variadic_tuple_result" {
     run_test "tests/variadic_tuple_result"
 }

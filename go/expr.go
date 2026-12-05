@@ -2304,16 +2304,11 @@ func writeMethodCallArgumentsWithLayout(out *strings.Builder, sel *ast.SelectorE
 
 	if call.Ellipsis.IsValid() {
 		writeArgPrefix(variadicStart)
-		lastArg := call.Args[len(call.Args)-1]
-		if ident, ok := lastArg.(*ast.Ident); ok {
-			out.WriteString(RustIdentForUse(ident))
-			out.WriteString(".clone()")
-		} else if _, ok := lastArg.(*ast.SelectorExpr); ok {
-			TranspileExpressionContext(out, lastArg, LValue)
-			out.WriteString(".clone()")
-		} else {
-			TranspileExpression(out, lastArg)
+		var spreadType types.Type
+		if !externalStdlibStubMethodCall && !bareArgumentMethodCall {
+			spreadType = sig.Params().At(variadicStart).Type()
 		}
+		writeVariadicSpreadArgument(out, call, spreadType)
 		writeArgSuffix()
 		return true
 	}
@@ -28702,18 +28697,11 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			out.WriteString(", ")
 			WriteWrappedNone(out)
 		} else if call.Ellipsis.IsValid() {
-			// Slice expansion: sum(slice...) — pass the slice directly
-			// The last arg is already a slice, just clone it
-			lastArg := call.Args[len(call.Args)-1]
-			if ident, ok := lastArg.(*ast.Ident); ok {
-				out.WriteString(RustIdentForUse(ident))
-				out.WriteString(".clone()")
-			} else if _, ok := lastArg.(*ast.SelectorExpr); ok {
-				TranspileExpressionContext(out, lastArg, LValue)
-				out.WriteString(".clone()")
-			} else {
-				TranspileExpression(out, lastArg)
+			var spreadType types.Type
+			if sig, ok := callSignatureFromTypeInfo(call); ok && sig.Variadic() && sig.Params().Len() == variadicStart+1 {
+				spreadType = sig.Params().At(variadicStart).Type()
 			}
+			writeVariadicSpreadArgument(out, call, spreadType)
 		} else if variadicStart < len(call.Args) {
 			// Individual variadic args: sum(1, 2, 3) → sum(vec![1, 2, 3])
 			variadicElemType := callParamTypeFromTypeInfo(call, variadicStart)
@@ -29744,6 +29732,34 @@ func syntaxExprIsGoError(expr ast.Expr) bool {
 	}
 }
 
+// writeVariadicSpreadArgument writes the slice of f(xs...), which f shares
+// with its caller, as an argument of the variadic parameter's slice type,
+// spreadType, is written. A range value, an element of a slice of slices or
+// an append's result is a bare slice, which that writer wraps; writing every
+// spread as a variable's handle did not build for them. Without spreadType
+// the argument is written as a handle, as it always was.
+func writeVariadicSpreadArgument(out *strings.Builder, call *ast.CallExpr, spreadType types.Type) {
+	lastArg := call.Args[len(call.Args)-1]
+	if spreadType != nil {
+		spreadIndex := len(call.Args) - 1
+		writeScopedCallArgument(out, lastArg, scopeCallArgumentGuards, func(b *strings.Builder) {
+			writeFunctionSignatureCallArgumentForCall(b, call, spreadIndex, lastArg, spreadType)
+		})
+		return
+	}
+	if ident, ok := lastArg.(*ast.Ident); ok {
+		out.WriteString(RustIdentForUse(ident))
+		out.WriteString(".clone()")
+		return
+	}
+	if _, ok := lastArg.(*ast.SelectorExpr); ok {
+		TranspileExpressionContext(out, lastArg, LValue)
+		out.WriteString(".clone()")
+		return
+	}
+	TranspileExpression(out, lastArg)
+}
+
 func writeVariadicCallArgumentsFromTypes(out *strings.Builder, call *ast.CallExpr, sig *types.Signature) {
 	params := sig.Params()
 	variadicStart := params.Len() - 1
@@ -29760,18 +29776,7 @@ func writeVariadicCallArgumentsFromTypes(out *strings.Builder, call *ast.CallExp
 		out.WriteString(", ")
 	}
 	if call.Ellipsis.IsValid() {
-		lastArg := call.Args[len(call.Args)-1]
-		if ident, ok := lastArg.(*ast.Ident); ok {
-			out.WriteString(RustIdentForUse(ident))
-			out.WriteString(".clone()")
-			return
-		}
-		if _, ok := lastArg.(*ast.SelectorExpr); ok {
-			TranspileExpressionContext(out, lastArg, LValue)
-			out.WriteString(".clone()")
-			return
-		}
-		TranspileExpression(out, lastArg)
+		writeVariadicSpreadArgument(out, call, params.At(variadicStart).Type())
 		return
 	}
 

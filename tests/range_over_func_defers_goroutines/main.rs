@@ -1881,7 +1881,7 @@ pub fn h() {
         { let __idx = (0) as usize; let __rhs = { let __append_idx = (0) as usize; let __append_value = Arc::new(GoCell::new({ let __func_value = (*__rf_call_4_1.lock().unwrap()).clone(); __func_value })); let mut __appended = (*__rf_defers_4_closure_clone.lock().unwrap().as_ref().unwrap())[__append_idx].clone(); __appended.push(__append_value); __appended }; (*__rf_defers_4_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
         let mut __rf_arg_4_2_1 = Arc::new(GoCell::new(xs_closure_clone.lock().unwrap().clone()));
         let __rf_arg_4_2_1_closure_clone = __rf_arg_4_2_1.clone(); let mut __rf_call_4_2 = Arc::new(GoCell::new(Some(Arc::new(move || {
-        show(Arc::new(GoCell::new(Some("xs".to_string()))), __rf_arg_4_2_1.clone());
+        show(Arc::new(GoCell::new(Some("xs".to_string()))), __rf_arg_4_2_1_closure_clone.clone());
     }) as Arc<dyn Fn() -> () + Send + Sync>)));
         { let __idx = (0) as usize; let __rhs = { let __append_idx = (0) as usize; let __append_value = Arc::new(GoCell::new({ let __func_value = (*__rf_call_4_2.lock().unwrap()).clone(); __func_value })); let mut __appended = (*__rf_defers_4_closure_clone.lock().unwrap().as_ref().unwrap())[__append_idx].clone(); __appended.push(__append_value); __appended }; (*__rf_defers_4_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
         let mut __rf_fn_4_3 = Arc::new(GoCell::new({ let __func_value = (*act_closure_clone.lock().unwrap()).clone(); __func_value }));
