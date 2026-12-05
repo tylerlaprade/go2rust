@@ -1,0 +1,11 @@
+[package]
+name = "types_named_like_rust_prelude_traits"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "types_named_like_rust_prelude_traits"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

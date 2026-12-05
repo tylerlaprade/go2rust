@@ -441,10 +441,15 @@ func rustTypeNameIsTaken(pkgPath, s string) bool {
 
 // isRustImportedTypeName reports whether the Rust code imports a name s,
 // as use std::fmt::{Display, Formatter} does, which a Go type of that name,
-// an interface's trait too (#469), cannot take.
+// an interface's trait too (#469), cannot take. The prelude's traits the
+// generated code names, as dyn Fn(...) + Send + Sync and impl Clone for
+// do, are taken the same way: a Go type Fn would stand where dyn Fn
+// means the trait.
 func isRustImportedTypeName(s string) bool {
 	switch s {
 	case "Any", "Arc", "BTreeMap", "Complex", "Debug", "Display", "Duration", "Formatter", "Ord", "Rc", "RefCell":
+		return true
+	case "AsMut", "AsRef", "Clone", "Copy", "Default", "Drop", "Eq", "Fn", "FnMut", "FnOnce", "From", "Hash", "Into", "IntoIterator", "Iterator", "PartialEq", "PartialOrd", "Send", "Sized", "Sync":
 		return true
 	}
 	return false

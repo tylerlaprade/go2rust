@@ -7776,6 +7776,10 @@ run_xfail_test() {
     run_test "tests/types_config_check_bridge"
 }
 
+@test "types_named_like_rust_prelude_traits" {
+    run_test "tests/types_named_like_rust_prelude_traits"
+}
+
 @test "unary_minus_unsigned" {
     run_test "tests/unary_minus_unsigned"
 }

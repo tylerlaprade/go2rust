@@ -141,21 +141,21 @@ impl Clone for Box<dyn Named + Send + Sync> {
     }
 }
 
-pub trait Sized: std::fmt::Display + Any {
-    fn __go_clone_box_sized(&self) -> Box<dyn Sized + Send + Sync>;
+pub trait Sized_: std::fmt::Display + Any {
+    fn __go_clone_box_sized(&self) -> Box<dyn Sized_ + Send + Sync>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
-    fn __go_eq_sized(&self, other: &(dyn Sized + Send + Sync)) -> bool;
+    fn __go_eq_sized(&self, other: &(dyn Sized_ + Send + Sync)) -> bool;
     fn size(&self) -> i64;
 }
 
-impl Clone for Box<dyn Sized + Send + Sync> {
+impl Clone for Box<dyn Sized_ + Send + Sync> {
     fn clone(&self) -> Self {
-        Sized::__go_clone_box_sized(self.as_ref())
+        Sized_::__go_clone_box_sized(self.as_ref())
     }
 }
 
-pub trait Item: Named + Sized + std::fmt::Display + Any {
+pub trait Item: Named + Sized_ + std::fmt::Display + Any {
     fn __go_clone_box_item(&self) -> Box<dyn Item + Send + Sync>;
     fn __go_eq_item(&self, other: &(dyn Item + Send + Sync)) -> bool;
 }
@@ -181,15 +181,15 @@ impl Named for Box<dyn Item + Send + Sync> {
     }
 }
 
-impl Sized for Box<dyn Item + Send + Sync> {
-    fn __go_clone_box_sized(&self) -> Box<dyn Sized + Send + Sync> {
-        Box::new((*self).clone()) as Box<dyn Sized + Send + Sync>
+impl Sized_ for Box<dyn Item + Send + Sync> {
+    fn __go_clone_box_sized(&self) -> Box<dyn Sized_ + Send + Sync> {
+        Box::new((*self).clone()) as Box<dyn Sized_ + Send + Sync>
     }
     fn __go_as_any(&self) -> &dyn Any {
         Named::__go_as_any(&**self)
     }
-    fn __go_eq_sized(&self, other: &(dyn Sized + Send + Sync)) -> bool {
-        Sized::__go_eq_sized(&(**self), other)
+    fn __go_eq_sized(&self, other: &(dyn Sized_ + Send + Sync)) -> bool {
+        Sized_::__go_eq_sized(&(**self), other)
     }
     fn size(&self) -> i64 {
         (**self).size()
@@ -845,17 +845,17 @@ impl Named for FilePtr {
     }
 }
 
-impl Sized for File {
+impl Sized_ for File {
     fn size(&self) -> i64 {
         File::size(self)
     }
-    fn __go_clone_box_sized(&self) -> Box<dyn Sized + Send + Sync> {
-        Box::new(self.clone()) as Box<dyn Sized + Send + Sync>
+    fn __go_clone_box_sized(&self) -> Box<dyn Sized_ + Send + Sync> {
+        Box::new(self.clone()) as Box<dyn Sized_ + Send + Sync>
     }
     fn __go_as_any(&self) -> &dyn Any {
         self
     }
-    fn __go_eq_sized(&self, other: &(dyn Sized + Send + Sync)) -> bool {
+    fn __go_eq_sized(&self, other: &(dyn Sized_ + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<File>() {
             self == __other
         } else {
@@ -864,14 +864,14 @@ impl Sized for File {
     }
 }
 
-impl Sized for FilePtr {
+impl Sized_ for FilePtr {
     fn size(&self) -> i64 {
         let __recv_ptr: *const File = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const File };
         let __recv = unsafe { &*__recv_ptr };
         File::size(__recv)
     }
-    fn __go_clone_box_sized(&self) -> Box<dyn Sized + Send + Sync> {
-        Box::new(self.clone()) as Box<dyn Sized + Send + Sync>
+    fn __go_clone_box_sized(&self) -> Box<dyn Sized_ + Send + Sync> {
+        Box::new(self.clone()) as Box<dyn Sized_ + Send + Sync>
     }
     fn __go_as_any(&self) -> &dyn Any {
         self
@@ -880,7 +880,7 @@ impl Sized for FilePtr {
         let __pointee = (*self.0.lock().unwrap()).clone();
         match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
-    fn __go_eq_sized(&self, other: &(dyn Sized + Send + Sync)) -> bool {
+    fn __go_eq_sized(&self, other: &(dyn Sized_ + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<FilePtr>() {
             Arc::ptr_eq(&self.0, &__other.0)
         } else {
@@ -983,17 +983,17 @@ impl Named for DirPtr {
     }
 }
 
-impl Sized for Dir {
+impl Sized_ for Dir {
     fn size(&self) -> i64 {
         Dir::size(self)
     }
-    fn __go_clone_box_sized(&self) -> Box<dyn Sized + Send + Sync> {
-        Box::new(self.clone()) as Box<dyn Sized + Send + Sync>
+    fn __go_clone_box_sized(&self) -> Box<dyn Sized_ + Send + Sync> {
+        Box::new(self.clone()) as Box<dyn Sized_ + Send + Sync>
     }
     fn __go_as_any(&self) -> &dyn Any {
         self
     }
-    fn __go_eq_sized(&self, other: &(dyn Sized + Send + Sync)) -> bool {
+    fn __go_eq_sized(&self, other: &(dyn Sized_ + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<Dir>() {
             self == __other
         } else {
@@ -1002,12 +1002,12 @@ impl Sized for Dir {
     }
 }
 
-impl Sized for DirPtr {
+impl Sized_ for DirPtr {
     fn size(&self) -> i64 {
         __go_nil_recv_dir_size(self.0.clone())
     }
-    fn __go_clone_box_sized(&self) -> Box<dyn Sized + Send + Sync> {
-        Box::new(self.clone()) as Box<dyn Sized + Send + Sync>
+    fn __go_clone_box_sized(&self) -> Box<dyn Sized_ + Send + Sync> {
+        Box::new(self.clone()) as Box<dyn Sized_ + Send + Sync>
     }
     fn __go_as_any(&self) -> &dyn Any {
         self
@@ -1016,7 +1016,7 @@ impl Sized for DirPtr {
         let __pointee = (*self.0.lock().unwrap()).clone();
         match __pointee.as_ref() { Some(__v) => __v.__go_pointer_text(), None => "<nil>".to_string() }
     }
-    fn __go_eq_sized(&self, other: &(dyn Sized + Send + Sync)) -> bool {
+    fn __go_eq_sized(&self, other: &(dyn Sized_ + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<DirPtr>() {
             Arc::ptr_eq(&self.0, &__other.0)
         } else {
