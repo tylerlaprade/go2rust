@@ -4148,6 +4148,10 @@ run_xfail_test() {
     run_test "tests/map_nil_assignment"
 }
 
+@test "map_of_any_holds_call_results" {
+    run_test "tests/map_of_any_holds_call_results"
+}
+
 @test "map_of_slices_of_maps" {
     run_test "tests/map_of_slices_of_maps"
 }

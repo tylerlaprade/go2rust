@@ -1,0 +1,11 @@
+[package]
+name = "map_of_any_holds_call_results"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "map_of_any_holds_call_results"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
