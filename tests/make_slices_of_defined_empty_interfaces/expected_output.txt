@@ -1,0 +1,2 @@
+[<nil> 2] [<nil> x] 2 true 9 false 2 [<nil> <nil>]
+[<nil> 2 <nil> <nil>] [<nil> x <nil>] true true

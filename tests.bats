@@ -4016,6 +4016,10 @@ run_xfail_test() {
     run_test "tests/make_slice_zero_len_capacity"
 }
 
+@test "make_slices_of_defined_empty_interfaces" {
+    run_test "tests/make_slices_of_defined_empty_interfaces"
+}
+
 @test "make_struct_slice_elements" {
     run_test "tests/make_struct_slice_elements"
 }

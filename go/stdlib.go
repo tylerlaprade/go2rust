@@ -10786,11 +10786,10 @@ func makeElementsNeedOwnValues(sliceTypeExpr ast.Expr) bool {
 }
 
 // isEmptyInterfaceSliceElem reports whether elem, a slice's element type,
-// is an empty interface, any or interface{}, which a slice holds as a
-// Box<dyn Any>.
+// is an empty interface, any or interface{} or a type defined as one, as
+// type Value interface{}, which a slice holds as a Box<dyn Any>.
 func isEmptyInterfaceSliceElem(elem types.Type) bool {
-	iface, ok := types.Unalias(elem).(*types.Interface)
-	return ok && iface.Empty()
+	return isEmptyInterfaceType(elem)
 }
 
 // isUntypedBasic reports whether typ is an untyped constant's or nil's type.
