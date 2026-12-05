@@ -2648,7 +2648,7 @@ impl Parser {
         return (Arc::new(GoCell::new(None)), { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) });
     }
         return (
-            Arc::new(GoCell::new(Some(Box::new(BinOpPtr(Arc::new(GoCell::new(Some(BinOp { op: Arc::new(GoCell::new(Some(('-' as u8) as u8))), l: Arc::new(GoCell::new(Some(Box::new(Num(Arc::new(GoCell::new(Some(0.0 as f64))))) as Box<dyn Node + Send + Sync>))), r: { let __iface_value = n.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, ..Default::default() }))).clone())) as Box<dyn Node + Send + Sync>))),
+            Arc::new(GoCell::new(Some(Box::new(BinOpPtr(Arc::new(GoCell::new(Some(BinOp { op: Arc::new(GoCell::new(Some(('-' as u8) as u8))), l: Arc::new(GoCell::new(Some(Box::new(Num(Arc::new(GoCell::new(Some(0.0))))) as Box<dyn Node + Send + Sync>))), r: { let __iface_value = n.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, ..Default::default() }))).clone())) as Box<dyn Node + Send + Sync>))),
             Arc::new(GoCell::new(None))
         );
     }

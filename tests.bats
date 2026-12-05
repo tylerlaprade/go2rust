@@ -3640,6 +3640,10 @@ run_xfail_test() {
     run_test "tests/interfaces_basic"
 }
 
+@test "interfaces_compared_with_concrete_values" {
+    run_test "tests/interfaces_compared_with_concrete_values"
+}
+
 @test "interfaces_embedding_io_writer" {
     run_test "tests/interfaces_embedding_io_writer"
 }

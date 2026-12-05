@@ -1289,7 +1289,7 @@ impl Value for complexValPtr {
 }
 
 pub fn make_complex(n: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Box<dyn Value>>>> {
-    Rc::new(RefCell::new(Some(Box::new(complexVal { re: Rc::new(RefCell::new(Some(Box::new(intVal(Rc::new(RefCell::new(Some((*n.borrow().as_ref().unwrap()) as i64))))) as Box<dyn Value>))), im: Rc::new(RefCell::new(Some(Box::new(intVal(Rc::new(RefCell::new(Some(0 as i64))))) as Box<dyn Value>))), ..Default::default() }) as Box<dyn Value>)))
+    Rc::new(RefCell::new(Some(Box::new(complexVal { re: Rc::new(RefCell::new(Some(Box::new(intVal(Rc::new(RefCell::new(Some((*n.borrow().as_ref().unwrap()) as i64))))) as Box<dyn Value>))), im: Rc::new(RefCell::new(Some(Box::new(intVal(Rc::new(RefCell::new(Some(0 as i64 as i64))))) as Box<dyn Value>))), ..Default::default() }) as Box<dyn Value>)))
 }
 
 fn main() {

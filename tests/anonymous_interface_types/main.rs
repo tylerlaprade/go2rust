@@ -1367,7 +1367,7 @@ pub fn pick(first: Arc<GoCell<Option<bool>>>) -> Arc<GoCell<Option<Box<dyn Anony
     if { let __v = (*first.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         return Arc::new(GoCell::new(Some(Box::new(S(Arc::new(GoCell::new(Some("first".to_string()))))) as Box<dyn AnonymousInterface1 + Send + Sync>)));
     }
-    Arc::new(GoCell::new(Some(Box::new(I(Arc::new(GoCell::new(Some(2 as i64))))) as Box<dyn AnonymousInterface1 + Send + Sync>)))
+    Arc::new(GoCell::new(Some(Box::new(I(Arc::new(GoCell::new(Some(2 as i64 as i64))))) as Box<dyn AnonymousInterface1 + Send + Sync>)))
 }
 
 fn main() {
@@ -1381,7 +1381,7 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     let mut c = GoChannel::<Option<Box<dyn AnonymousInterface1 + Send + Sync>>>::new_buffered(3 as usize);
-    { let __send_chan = &c; let __send_value = { let __iface_handle = Arc::new(GoCell::new(Some(Box::new(I(Arc::new(GoCell::new(Some(0 as i64))))) as Box<dyn AnonymousInterface1 + Send + Sync>))); let __iface_value = (*__iface_handle.lock().unwrap()).clone(); __iface_value }; __send_chan.send(__send_value); }
+    { let __send_chan = &c; let __send_value = { let __iface_handle = Arc::new(GoCell::new(Some(Box::new(I(Arc::new(GoCell::new(Some(0 as i64 as i64))))) as Box<dyn AnonymousInterface1 + Send + Sync>))); let __iface_value = (*__iface_handle.lock().unwrap()).clone(); __iface_value }; __send_chan.send(__send_value); }
     { let __send_chan = &c; let __send_value = { let __iface_handle = Arc::new(GoCell::new(Some(Box::new(S(Arc::new(GoCell::new(Some("hi".to_string()))))) as Box<dyn AnonymousInterface1 + Send + Sync>))); let __iface_value = (*__iface_handle.lock().unwrap()).clone(); __iface_value }; __send_chan.send(__send_value); }
     { let __send_chan = &c; let __send_value = { let __iface_handle = Arc::new(GoCell::new(Some(Box::new(TPtr(Arc::new(GoCell::new(Some(T { n: Arc::new(GoCell::new(Some(1))), ..Default::default() }))).clone())) as Box<dyn AnonymousInterface1 + Send + Sync>))); let __iface_value = (*__iface_handle.lock().unwrap()).clone(); __iface_value }; __send_chan.send(__send_value); }
     let mut i = Arc::new(GoCell::new(Some(0i64)));

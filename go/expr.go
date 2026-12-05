@@ -8230,6 +8230,25 @@ func writeInterfaceEqualityOptionBinding(out *strings.Builder, name string, expr
 	if kind == interfaceEqualityOperandConcrete && writeInterfaceEqualityPointerWrapperOptionBinding(out, name, expr, ifaceName, ifaceType) {
 		return
 	}
+	if kind == interfaceEqualityOperandConcrete && !GetTypeInfo().IsPointer(expr) {
+		// s == Rect{2, 3}: the value is boxed as the interface's value
+		// would be, and the two compare by dynamic type and value.
+		var boxed strings.Builder
+		if writeConcreteLocalInterfaceValue(&boxed, expr, ifaceType, ifaceName) {
+			out.WriteString("let ")
+			out.WriteString(name)
+			out.WriteString("_box = ")
+			out.WriteString(boxed.String())
+			out.WriteString("; let ")
+			out.WriteString(name)
+			out.WriteString("_opt: Option<")
+			out.WriteString(bareType)
+			out.WriteString("> = Some(")
+			out.WriteString(name)
+			out.WriteString("_box.as_ref()); ")
+			return
+		}
+	}
 	if kind == interfaceEqualityOperandInterface {
 		// The interface value is copied out of its cell, so the cell is
 		// free again before the other operand, which can be the same
@@ -8391,11 +8410,14 @@ func namedInterfaceForTraitEquality(typ types.Type) (string, types.Type, bool) {
 	return name, typ, true
 }
 
+// concreteAssignableToInterface reports whether a value of concrete type
+// compares with a value of the interface iface, as a *Circle or a Rect
+// does with a Shape: by the interface's dynamic type and value.
 func concreteAssignableToInterface(concrete types.Type, iface types.Type) bool {
-	if concrete == nil || iface == nil || isNonEmptyInterfaceType(concrete) {
+	if concrete == nil || iface == nil || isNonEmptyInterfaceType(concrete) || isUntypedBasic(concrete) {
 		return false
 	}
-	if _, ok := types.Unalias(concrete).Underlying().(*types.Pointer); !ok {
+	if _, ok := types.Unalias(concrete).Underlying().(*types.Pointer); !ok && !types.Comparable(concrete) {
 		return false
 	}
 	return types.AssignableTo(concrete, iface)

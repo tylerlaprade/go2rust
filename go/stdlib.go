@@ -7354,6 +7354,9 @@ func writeConcreteLocalInterfaceValue(out *strings.Builder, expr ast.Expr, expec
 		// Current-package pointers implementing source-mapped interfaces need the same identity wrapper.
 	} else if writeSourceMappedPointerInterfaceWrapperValue(out, expr, expected) {
 		// Imported source-mapped pointer dynamic values must keep their *T identity.
+	} else if writeLocalInterfaceConstConcreteValue(out, expr, expected) {
+		// A constant, return EOF for a const EOF Kind, is a value of its
+		// type, which no variable holds.
 	} else if ident, ok := expr.(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
 		out.WriteString(currentReceiverRustName())
 		out.WriteString(".clone()")
