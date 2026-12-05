@@ -212,14 +212,14 @@ fn main() {
 
     let mut u = Arc::new(GoCell::new(Some(userWriter { count: Arc::new(GoCell::new(Some(0))), buf: Arc::new(GoCell::new(Some(Default::default()))) })));
     {
-        let (_, mut err) = { let __s = format!("a={} b={}", format!("{}", 1), format!("{}", 2)); (*u.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };;
+        let (_, mut err) = { let __s = format!("a={} b={}", format!("{}", 1), format!("{}", 2)); let __recv = u.clone(); let __recv_ptr: *mut userWriter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut userWriter }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };;
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
             println!("{} {}", format!("{}", "err:".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));;
             return;;
         }
     }
     {
-        let (_, mut err) = { let __s = format!(" c={}", 3); (*u.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };;
+        let (_, mut err) = { let __s = format!(" c={}", 3); let __recv = u.clone(); let __recv_ptr: *mut userWriter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut userWriter }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };;
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
             println!("{} {}", format!("{}", "err:".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));;
             return;;

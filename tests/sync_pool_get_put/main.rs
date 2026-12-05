@@ -414,7 +414,7 @@ pub fn render(n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {
         let b_defer_captured = b.clone(); __defer_stack.push(Box::new(move || {
         { let __recv = bufs.clone(); let __recv_ptr: *mut sync_Pool = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut sync_Pool }; let __result = unsafe { &mut *__recv_ptr }.put(b_defer_captured.clone()); __result };
     }));
-        { let __s = format!("item-{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }); (*b.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+        { let __s = format!("item-{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __recv = b.clone(); let __recv_ptr: *mut bytes::buffer::Buffer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bytes::buffer::Buffer }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
         {
         let __return_value = bytes::__go_nil_recv_buffer_string(b.clone());
         // Execute deferred functions

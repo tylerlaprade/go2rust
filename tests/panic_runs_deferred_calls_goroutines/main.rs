@@ -351,7 +351,7 @@ fn main() {
         let w_defer_captured = w.clone(); __defer_stack.push(Box::new(move || {
         { let __recv = w_defer_captured.clone(); let __recv_ptr: *mut bufio::r#mod::Writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bufio::r#mod::Writer }; let __result = unsafe { &mut *__recv_ptr }.flush(); __result };
     }));
-        { let __s = format!("{}\n", format!("{}", "buffered until the deferred Flush".to_string())); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+        { let __s = format!("{}\n", format!("{}", "buffered until the deferred Flush".to_string())); let __recv = w.clone(); let __recv_ptr: *mut bufio::r#mod::Writer = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut bufio::r#mod::Writer }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
         __defer_stack.push(Box::new(move || {
         println!("{}", format!("{}", "main deferred".to_string()));
     }));

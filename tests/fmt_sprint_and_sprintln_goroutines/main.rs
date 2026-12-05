@@ -1201,7 +1201,7 @@ pub fn fprint() {
     (*sb.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(GoCell::new(Some(format!("{} {}{}{}", format!("{}", 1), format!("{}", 2), format!("{}", "x".to_string()), format!("{}", 3))))));
     println!("{}", format!("{}", (*{ let __recv = sb.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())));
     let mut u = Arc::new(GoCell::new(Some(upper { data: Default::default() })));
-    { let __s = format!("{}{}", format!("{}", "hi ".to_string()), format!("{}", 7)); (*u.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    { let __s = format!("{}{}", format!("{}", "hi ".to_string()), format!("{}", 7)); let __recv = u.clone(); let __recv_ptr: *mut upper = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut upper }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     println!("{}", format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from({ let __slice_holder = (*u.lock().unwrap().as_ref().unwrap()).data.clone(); let __slice_guard = __slice_holder.lock().unwrap(); (__slice_guard.as_ref().cloned().unwrap_or_default()) })).unwrap()))).lock().unwrap().as_ref().unwrap())));
 }
 

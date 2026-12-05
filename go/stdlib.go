@@ -3097,6 +3097,15 @@ func writeFprintUserWriteTuple(out *strings.Builder, call *ast.CallExpr, writeFo
 		out.WriteString("(*")
 		TranspileExpressionContext(out, call.Args[0], LValue)
 		out.WriteString(")")
+	} else if pointee, ok := fprintWriterPointeeRustType(call.Args[0]); ok {
+		// The write holds no lock on the writer's cell while it runs, as a
+		// method call holds none (#542): a Write that waits, on a sync.Mutex
+		// or a pipe's reader, would otherwise wait holding it.
+		out.WriteString("let __recv = ")
+		TranspileExpressionContext(out, call.Args[0], LValue)
+		out.WriteString(".clone(); let __recv_ptr: *mut " + pointee + " = { let mut __recv_guard = __recv")
+		WriteBorrowMethod(out, true)
+		out.WriteString("; __recv_guard.as_mut().unwrap() as *mut " + pointee + " }; unsafe { &mut *__recv_ptr }")
 	} else {
 		out.WriteString("(*")
 		TranspileExpressionContext(out, call.Args[0], LValue)
@@ -3106,6 +3115,25 @@ func writeFprintUserWriteTuple(out *strings.Builder, call *ast.CallExpr, writeFo
 	out.WriteString(".write(")
 	out.WriteString(wrappedExternalStubExpr("Vec<u8>", "__s.into_bytes()"))
 	out.WriteString(") }")
+}
+
+// fprintWriterPointeeRustType returns the Rust type of the writer that
+// fmt.Fprint's target, a pointer to it, points to.
+func fprintWriterPointeeRustType(expr ast.Expr) (string, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return "", false
+	}
+	ptr, ok := types.Unalias(typeInfo.GetType(expr)).(*types.Pointer)
+	if !ok {
+		return "", false
+	}
+	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+	if !ok || typeMentionsTypeParam(named) {
+		return "", false
+	}
+	rustType := goTypesTypeToRust(named)
+	return rustType, rustType != ""
 }
 
 // fmtFprintfTargetIsBareReceiver reports whether expr is the current method's

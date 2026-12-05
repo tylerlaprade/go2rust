@@ -717,7 +717,7 @@ fn main() {
     let mut w = Arc::new(GoCell::new(Some(upperWriter { buf: Default::default() })));
     let mut n = emit(Arc::new(GoCell::new(Some(Box::new(upperWriterPtr(w.clone())) as Box<dyn Writer + Send + Sync>))), Arc::new(GoCell::new(Some(vec!["hello ".to_string(), "world".to_string()]))));
     println!("{} {}", format!("{}", n), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from({ let __slice_holder = (*w.lock().unwrap().as_ref().unwrap()).buf.clone(); let __slice_guard = __slice_holder.lock().unwrap(); (__slice_guard.as_ref().cloned().unwrap_or_default()) })).unwrap()))).lock().unwrap().as_ref().unwrap())));
-    { let __s = format!(" {}!", 42); (*w.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    { let __s = format!(" {}!", 42); let __recv = w.clone(); let __recv_ptr: *mut upperWriter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut upperWriter }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     println!("{}", format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from({ let __slice_holder = (*w.lock().unwrap().as_ref().unwrap()).buf.clone(); let __slice_guard = __slice_holder.lock().unwrap(); (__slice_guard.as_ref().cloned().unwrap_or_default()) })).unwrap()))).lock().unwrap().as_ref().unwrap())));
 }
 

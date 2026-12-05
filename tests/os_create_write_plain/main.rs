@@ -1447,7 +1447,7 @@ fn main() {
         let mut total = Rc::new(RefCell::new(Some(0i64)));
         let mut i = Rc::new(RefCell::new(Some(1i64)));
     while (*i.borrow().as_ref().unwrap()) <= 3 {
-        let (mut n, _) = { let __s = format!("row {}\n", { let __v = (*i.borrow().as_ref().unwrap()).clone(); __v }); (*f.borrow_mut().as_mut().unwrap()).write(Rc::new(RefCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+        let (mut n, _) = { let __s = format!("row {}\n", { let __v = (*i.borrow().as_ref().unwrap()).clone(); __v }); let __recv = f.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut os_File }; unsafe { &mut *__recv_ptr }.write(Rc::new(RefCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
         { let __rhs = n; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }

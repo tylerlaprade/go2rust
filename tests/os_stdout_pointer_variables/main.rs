@@ -158,7 +158,7 @@ fn main() {
     ::io::__go_init_all();
 
     let mut out: Arc<GoCell<Option<os_File>>> = os::Stdout().clone();
-    { let __s = format!("{}\n", format!("{}", "to stdout".to_string())); (*out.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    { let __s = format!("{}\n", format!("{}", "to stdout".to_string())); let __recv = out.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut os_File }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     println!("{} {} {} {}", format!("{}", {
         let __left = os::Stdout().clone();
         let __right = os::Stdout().clone();
@@ -189,7 +189,7 @@ fn main() {
         w: Arc::new(GoCell::new(Some(Box::new((*os::Stdout().lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn io::r#mod::Writer + Send + Sync>))),
         ..Default::default()
     })));
-    { let __s = format!("logger {}\n", 1); (*(*l.lock().unwrap().as_ref().unwrap()).out.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    { let __s = format!("logger {}\n", 1); let __recv = (*l.lock().unwrap().as_ref().unwrap()).out.clone(); let __recv_ptr: *mut os_File = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut os_File }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     { let __s = format!("{}\n", format!("{}", "writer".to_string())); (*(*l.lock().unwrap().as_ref().unwrap()).w.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     { let __go_print_arg_1 = Arc::new(GoCell::new(Some({
     let __left = pick(Arc::new(GoCell::new(Some(false))));

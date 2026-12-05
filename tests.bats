@@ -2896,6 +2896,10 @@ run_xfail_test() {
     run_test "tests/fprintf_to_io_writer"
 }
 
+@test "fprintf_to_writers_with_mutexes" {
+    run_test "tests/fprintf_to_writers_with_mutexes"
+}
+
 @test "fprintf_user_defined_writer" {
     run_test "tests/fprintf_user_defined_writer"
 }
