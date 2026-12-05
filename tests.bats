@@ -1664,6 +1664,10 @@ run_xfail_test() {
     run_test "tests/complex_numbers_and_math_cmplx"
 }
 
+@test "complex_parts_of_arithmetic" {
+    run_test "tests/complex_parts_of_arithmetic"
+}
+
 @test "complex_print_formatting" {
     run_test "tests/complex_print_formatting"
 }

@@ -9344,6 +9344,23 @@ func writeComplexComponentValue(out *strings.Builder, expr ast.Expr, component s
 		out.WriteString(component)
 		return
 	}
+	// So is arithmetic on complex values: real(c*c), imag(-c).
+	switch e := unwrapParens(expr).(type) {
+	case *ast.BinaryExpr:
+		out.WriteString("(")
+		TranspileExpression(out, e)
+		out.WriteString(").")
+		out.WriteString(component)
+		return
+	case *ast.UnaryExpr:
+		if e.Op == token.SUB || e.Op == token.ADD {
+			out.WriteString("(")
+			TranspileExpression(out, e)
+			out.WriteString(").")
+			out.WriteString(component)
+			return
+		}
+	}
 	// The block lets go of the lock: []float64{real(c), imag(c)} took it
 	// twice in one statement and waited on itself.
 	out.WriteString("{ let __part = (*")
