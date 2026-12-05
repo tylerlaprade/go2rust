@@ -2160,7 +2160,41 @@ func writeVariadicPackedElementValue(out *strings.Builder, arg ast.Expr, elemTyp
 			return
 		}
 	}
+	if writeDefinedArrayVariableCopy(out, arg) {
+		return
+	}
 	TranspileExpression(out, arg)
+}
+
+// writeDefinedArrayVariableCopy writes a copy of g, a variable of a defined
+// array type held in a cell: total(g, h) packs copies of the arrays, as Go
+// does, rather than moving them out of their cells.
+func writeDefinedArrayVariableCopy(out *strings.Builder, arg ast.Expr) bool {
+	ident, ok := unwrapParens(arg).(*ast.Ident)
+	if !ok || isVarBare(ident.Name) || isConstIdent(ident) {
+		return false
+	}
+	if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(ident)
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok {
+		return false
+	}
+	if _, isArray := named.Underlying().(*types.Array); !isArray {
+		return false
+	}
+	out.WriteString("(*")
+	out.WriteString(rustIdentForUseWithCapture(ident))
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap())")
+	out.WriteString(goValueCopyCallForType(typ))
+	return true
 }
 
 func writeStringSliceVariadicElementValue(out *strings.Builder, arg ast.Expr) bool {
@@ -4086,9 +4120,10 @@ func writeCompositeLiteralHandleCallArgument(out *strings.Builder, arg ast.Expr)
 			if _, _, ok := namedSliceTypeFromType(typ); ok {
 				return false
 			}
-			// So does one of a defined array type of another package
-			// translated from source, dep.Row{1, 2, 3} (#587).
-			if named, ok := types.Unalias(typ).(*types.Named); ok && named.Obj().Pkg() != typeInfo.pkg && namedTypeIsSourceMapped(named) {
+			// So does one of a defined array type, Grid{1, 2, 3} or one of
+			// another package translated from source, dep.Row{1, 2, 3}
+			// (#587).
+			if named, ok := types.Unalias(typ).(*types.Named); ok {
 				if _, isArray := named.Underlying().(*types.Array); isArray {
 					return false
 				}

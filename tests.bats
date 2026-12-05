@@ -2128,6 +2128,14 @@ run_xfail_test() {
     run_test "tests/defined_array_rows_goroutines"
 }
 
+@test "defined_arrays_passed_by_value" {
+    run_test "tests/defined_arrays_passed_by_value"
+}
+
+@test "defined_arrays_passed_by_value_goroutines" {
+    run_test "tests/defined_arrays_passed_by_value_goroutines"
+}
+
 @test "defined_bool_constants" {
     run_test "tests/defined_bool_constants"
 }
