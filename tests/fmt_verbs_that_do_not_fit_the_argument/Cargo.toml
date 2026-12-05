@@ -1,0 +1,11 @@
+[package]
+name = "fmt_verbs_that_do_not_fit_the_argument"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "fmt_verbs_that_do_not_fit_the_argument"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

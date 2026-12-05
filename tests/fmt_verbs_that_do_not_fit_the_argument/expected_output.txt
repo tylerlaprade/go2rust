@@ -1,0 +1,13 @@
+%!d(bool=true)
+%!s(int=3) %!s(float64=0.25)
+%!d(string=go)|%!f(string=go)
+%!t(int=3) %!t(string=go)
+%!s(int32=120) 120
+%!s(uint8=7) 7
+%!d(main.Celsius=21.5) %!s(main.Level=2)
+%!d(bool= true)|%!s(int=3     )|
+%!d(bool=false) false false
+count=%!s(int=3) ok=%!d(bool=true)
+wrap %!d(string=id): inner
+inner
+97 %!s(float64=3.5)

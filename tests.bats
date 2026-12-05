@@ -2916,6 +2916,10 @@ run_xfail_test() {
     run_test "tests/fmt_stringer_values_goroutines"
 }
 
+@test "fmt_verbs_that_do_not_fit_the_argument" {
+    run_test "tests/fmt_verbs_that_do_not_fit_the_argument"
+}
+
 @test "for_loops" {
     run_test "tests/for_loops"
 }
@@ -6342,6 +6346,10 @@ run_xfail_test() {
 
 @test "realistic_values_trees_and_embedding" {
     run_test "tests/realistic_values_trees_and_embedding"
+}
+
+@test "realistic_worker_pool_pipeline" {
+    run_test "tests/realistic_worker_pool_pipeline"
 }
 
 @test "rebox_asserted_slice" {

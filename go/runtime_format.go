@@ -58,6 +58,9 @@ func expandedFormat(call *ast.CallExpr, formatIndex int) (string, bool) {
 	if !compositeArgsUseDisplay(format, call.Args[formatIndex+1:]) {
 		return "", false
 	}
+	if !basicArgsFitVerbs(format, call.Args[formatIndex+1:]) {
+		return "", false
+	}
 	return format, true
 }
 
@@ -92,6 +95,62 @@ func compositeArgsUseDisplay(quoted string, args []ast.Expr) bool {
 		if index >= len(verbs) || strings.IndexByte("vsdTp", verbs[index]) < 0 {
 			return false
 		}
+	}
+	return true
+}
+
+// basicArgsFitVerbs reports whether every argument of a basic type, or of a
+// type defined over one with no methods, has a verb fmt accepts for it.
+// fmt prints %d of a bool as %!d(bool=true), which the Rust format does not;
+// go_sprintf does, so a format with such a verb is formatted when it runs.
+func basicArgsFitVerbs(quoted string, args []ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return true
+	}
+	format, err := strconv.Unquote(quoted)
+	if err != nil {
+		return true
+	}
+	verbs, ok := formatVerbsInOrder(format)
+	if !ok {
+		return true
+	}
+	for index, arg := range args {
+		if index >= len(verbs) {
+			break
+		}
+		typ := typeInfo.GetType(arg)
+		if typ == nil || types.NewMethodSet(typ).Len() != 0 {
+			continue
+		}
+		basic, ok := types.Unalias(typ).Underlying().(*types.Basic)
+		if !ok {
+			continue
+		}
+		if !verbFitsBasic(verbs[index], basic) {
+			return false
+		}
+	}
+	return true
+}
+
+// verbFitsBasic reports whether fmt formats a value of basic with verb,
+// rather than printing %!verb(type=value).
+func verbFitsBasic(verb byte, basic *types.Basic) bool {
+	if verb == 'v' || verb == 'T' {
+		return true
+	}
+	info := basic.Info()
+	switch {
+	case info&types.IsBoolean != 0:
+		return verb == 't'
+	case info&types.IsInteger != 0:
+		return strings.IndexByte("bcdoOqxXU", verb) >= 0
+	case info&(types.IsFloat|types.IsComplex) != 0:
+		return strings.IndexByte("beEfFgGxX", verb) >= 0
+	case info&types.IsString != 0:
+		return strings.IndexByte("sqxX", verb) >= 0
 	}
 	return true
 }

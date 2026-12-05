@@ -612,3 +612,27 @@ func TestLiteralMayHoldArgIndex(t *testing.T) {
 		}
 	}
 }
+
+// fmt prints a verb that does not fit its argument as %!d(bool=true). The
+// Rust format would print the value, so such a format goes to go_sprintf,
+// and one whose verbs fit stays a Rust format.
+func TestVerbThatDoesNotFitItsArgumentIsFormattedWhenItRuns(t *testing.T) {
+	rust := transpileTypedRegression(t, `package main
+
+import "fmt"
+
+func main() {
+	ok := true
+	n := 3
+	fmt.Printf("%d\n", ok)
+	fmt.Printf("%s|%v|%t\n", n, ok, ok)
+	fmt.Printf("%d %t %s\n", n, ok, "fits")
+}
+`)
+	if got := strings.Count(rust, "go_sprintf(&__go_format"); got != 2 {
+		t.Fatalf("want the two formats with a verb that does not fit at go_sprintf, got %d:\n%s", got, rust)
+	}
+	if !strings.Contains(rust, `"fits"`) || strings.Contains(rust, `go_sprintf("%d %t %s\n"`) {
+		t.Fatalf("the format whose verbs fit should stay a Rust format:\n%s", rust)
+	}
+}
