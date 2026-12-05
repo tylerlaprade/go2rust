@@ -7,5 +7,9 @@ runtime error: slice bounds out of range [:5] with capacity 3
 runtime error: slice bounds out of range [5:2]
 2 2
 runtime error: slice bounds out of range [:5] with capacity 3
+runtime error: slice bounds out of range [:5] with length 3
+runtime error: slice bounds out of range [2:1]
+runtime error: slice bounds out of range [5:3]
 interface conversion: interface {} is string, not int
+interface conversion: interface {} is nil, not string
 as error: interface conversion: interface {} is string, not float64

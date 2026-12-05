@@ -1103,6 +1103,16 @@ fn main() {
     let b_closure_clone = b.clone(); let hi_closure_clone = hi.clone(); let lo_closure_clone = lo.clone(); r#try(Rc::new(RefCell::new(Some(Rc::new(move || {
         let _ = Rc::new(RefCell::new(Some({ let __seq_holder = b_closure_clone.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = ((*lo_closure_clone.borrow().as_ref().unwrap())) as usize; let __high = ((*hi_closure_clone.borrow().as_ref().unwrap())) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) })));
     }) as Rc<dyn Fn() -> ()>))));
+    let mut str = Rc::new(RefCell::new(Some("abc".to_string())));
+    let hi_closure_clone = hi.clone(); let str_closure_clone = str.clone(); r#try(Rc::new(RefCell::new(Some(Rc::new(move || {
+        let _ = Rc::new(RefCell::new(Some({ let __s = &((*str_closure_clone.borrow().as_ref().unwrap()).clone()); let __low = (1) as usize; let __high = ((*hi_closure_clone.borrow().as_ref().unwrap())) as usize; __s[__low..__high].to_string() })));
+    }) as Rc<dyn Fn() -> ()>))));
+    let lo_closure_clone = lo.clone(); let str_closure_clone = str.clone(); r#try(Rc::new(RefCell::new(Some(Rc::new(move || {
+        let _ = Rc::new(RefCell::new(Some({ let __s = &((*str_closure_clone.borrow().as_ref().unwrap()).clone()); let __low = ((*lo_closure_clone.borrow().as_ref().unwrap())) as usize; let __high = (1) as usize; __s[__low..__high].to_string() })));
+    }) as Rc<dyn Fn() -> ()>))));
+    let hi_closure_clone = hi.clone(); let str_closure_clone = str.clone(); r#try(Rc::new(RefCell::new(Some(Rc::new(move || {
+        let _ = Rc::new(RefCell::new(Some({ let __s = &((*str_closure_clone.borrow().as_ref().unwrap()).clone()); let __low = ((*hi_closure_clone.borrow().as_ref().unwrap())) as usize; __s[__low..].to_string() })));
+    }) as Rc<dyn Fn() -> ()>))));
     let mut x: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new("s".to_string()) as Box<dyn Any>)));
     let x_closure_clone = x.clone(); r#try(Rc::new(RefCell::new(Some(Rc::new(move || {
         let _ = ({
@@ -1112,6 +1122,18 @@ fn main() {
             any_val.downcast_ref::<i64>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "int")).clone()
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "int")
+        }
+    });
+    }) as Rc<dyn Fn() -> ()>))));
+    let mut none: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
+    let none_closure_clone = none.clone(); r#try(Rc::new(RefCell::new(Some(Rc::new(move || {
+        let _ = ({
+        let val = none_closure_clone.clone();
+        let guard = val.borrow();
+        if let Some(ref any_val) = *guard {
+            any_val.downcast_ref::<String>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "string")).clone()
+        } else {
+            panic!("interface conversion: {} is nil, not {}", "interface {}", "string")
         }
     });
     }) as Rc<dyn Fn() -> ()>))));
