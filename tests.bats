@@ -6704,6 +6704,14 @@ run_xfail_test() {
     run_test "tests/slices_maps_cmp_from_source_goroutines"
 }
 
+@test "slices_maps_in_another_package" {
+    run_test "tests/slices_maps_in_another_package"
+}
+
+@test "slices_maps_in_another_package_goroutines" {
+    run_test "tests/slices_maps_in_another_package_goroutines"
+}
+
 @test "slices_of_maps_element_writers" {
     run_test "tests/slices_of_maps_element_writers"
 }

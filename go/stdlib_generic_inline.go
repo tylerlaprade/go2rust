@@ -565,12 +565,14 @@ func (i stdlibInlineImporter) Import(path string) (*types.Package, error) {
 }
 
 // stdlibPackagesWithGenericCopies returns the source of each file, by path,
-// of the standard-library packages under main that are translated from
-// source and call slices, maps or cmp, rewritten with copies of what they call
-// (DEV-223). sort.Ints calls slices.Sort, which as a Rust generic over the
-// stub did not compile. Only the copies are written once per
-// instantiation: a package keeps its own generics, for its importers to
-// instantiate. A package the rewrite does not apply to is left out.
+// of the packages under main other than main that call slices, maps or cmp,
+// rewritten with copies of what they call (DEV-223): the program's other
+// packages, and the standard-library packages translated from source.
+// sort.Ints calls slices.Sort, which as a Rust generic over the stub did not
+// compile, and neither did a call of slices.Sorted in a package of the
+// program's own. Only the copies are written once per instantiation: a
+// package keeps its own generics, for its importers to instantiate. A
+// package the rewrite does not apply to is left out.
 func stdlibPackagesWithGenericCopies(main *packages.Package) map[string][]byte {
 	if os.Getenv("GO2RUST_GENERIC_RUST") == "1" {
 		return nil
@@ -579,7 +581,7 @@ func stdlibPackagesWithGenericCopies(main *packages.Package) map[string][]byte {
 	selected := sourceStdlibSelection(main)
 	paths := make([]string, 0, len(loaded))
 	for path, pkg := range loaded {
-		if pkg == main || !selected[path] {
+		if pkg == main || (isStdlibPackage(path) && !selected[path]) {
 			continue
 		}
 		if _, copied := stdlibGenericInlinePrefixes[path]; copied {

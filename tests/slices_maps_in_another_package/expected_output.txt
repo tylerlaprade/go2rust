@@ -1,0 +1,6 @@
+[apple fig pear] apple=##### fig=# pear=##
+fig:3.00 apple:1.25 pear:1.00 
+apple=##### fig=### pear=### | apple=##### fig=# pear=##
+1 9
+-1 0
+true false
