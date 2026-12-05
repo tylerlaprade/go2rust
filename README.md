@@ -664,6 +664,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ `time.NewTicker` plus `Ticker.C` receive and `Ticker.Stop` | ✅ |
 | └ `time.Tick` periodic channels | ✅ |
 | └ `time.Duration` unit expressions in assignments and comparisons | ✅ |
+| └ Local time: `time.Now` formatting, `time.Parse` with numeric offsets and `time.LoadLocation`, through the `TZ` variable and the zone files | ✅ |
 | **`context` package** | |
 | └ `context.Background`, `context.WithTimeout`, `context.WithCancelCause`, `Context.Done`, `Context.Err`, cancel funcs | ✅ |
 | └ `context.Context` formatting through generated helper `Display`/`Debug` traits | ✅ |

@@ -3578,6 +3578,8 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 	if len(packageStubs) == 0 {
 		return
 	}
+	writingExternalTypeStubs = stubs
+	defer func() { writingExternalTypeStubs = nil }()
 	pkgNames := make([]string, 0, len(packageStubs))
 	for pkgName := range packageStubs {
 		pkgNames = append(pkgNames, pkgName)
@@ -5111,6 +5113,9 @@ func writeExternalPackageStubFunction(out *strings.Builder, pkgName string, func
 		return
 	}
 	if fn.ImportPath == "sync" && writeSyncOnceFuncStub(out, funcName) {
+		return
+	}
+	if fn.ImportPath == "syscall" && writeSyscallNativeFunction(out, funcName, fn) {
 		return
 	}
 	if fn.ImportPath == "internal/reflectlite" && funcName == "type_of" {
