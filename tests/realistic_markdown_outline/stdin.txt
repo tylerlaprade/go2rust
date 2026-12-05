@@ -1,0 +1,25 @@
+# Go to Rust
+
+The transpiler turns Go programs into Rust programs. See [the guide](docs/guide.md).
+
+## Getting started
+
+Install Go and Rust, then run the transpiler on a program.
+Programs that use goroutines get thread-safe cells; see [cells](docs/cells.md).
+
+```go
+func main() {
+    fmt.Println("hello # not a heading")
+}
+```
+
+## Getting started
+
+A second section with the same name gets its own anchor.
+
+### Programs and packages
+
+Every program's packages are translated. The [guide](docs/guide.md) explains packages.
+
+#Not a heading
+###### Deep heading

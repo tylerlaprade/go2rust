@@ -1,0 +1,49 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bufio",
+    "vendor/bytes",
+    "vendor/encoding_csv",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/sort",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/text_tabwriter",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "realistic_csv_report_tabwriter"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "realistic_csv_report_tabwriter"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+bufio = { path = "vendor/bufio" }
+bytes = { path = "vendor/bytes" }
+encoding_csv = { path = "vendor/encoding_csv" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+text_tabwriter = { path = "vendor/text_tabwriter" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

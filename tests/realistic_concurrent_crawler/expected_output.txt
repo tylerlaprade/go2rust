@@ -1,0 +1,11 @@
+  /         1 words
+  /about    2 words
+  /blog     2 words
+  /blog/1   2 words
+  /blog/2   2 words
+  /missing  error: fetch /missing: not found
+  /secret   1 words
+  /team     2 words
+limit 100: 8 pages, 1 failed, 12 words, 8 fetches
+init once
+context canceled true

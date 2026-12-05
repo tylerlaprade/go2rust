@@ -1,0 +1,14 @@
+[3.14 6 4] true 6
+shape c1 area 3.14
+square s1 side 2
+shape r1 area 6.00
+nothing
+stringer (1.0,2.0)
+integer 7
+integer 8
+other string
+other float64
+[1 2 3] [1 4 7] [100 2 3] true
+(0.0,0.0)=3 (1.0,0.0)=1 (1.0,1.0)=1 (2.0,1.0)
+(1.0,1.0) (5.0,1.0) 1 5
+square q shape q shape q true

@@ -1,0 +1,13 @@
+25 lines, 5 headings, 1 code blocks
+- [Go to Rust](#go-to-rust) (line 1)
+  - [Getting started](#getting-started) (line 5)
+  - [Getting started](#getting-started-1) (line 16)
+    - [Programs and packages](#programs-and-packages) (line 20)
+          - [Deep heading](#deep-heading) (line 25)
+link docs/cells.md                lines [8]
+link docs/guide.md                lines [3 22]
+1. programs x4
+2. packages x3
+3. rust x3
+4. cells x2
+5. getting x2

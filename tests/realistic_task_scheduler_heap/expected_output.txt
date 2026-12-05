@@ -1,0 +1,24 @@
+== build ==
+ 1. lint       urgent    0.50 []
+ 2. fetch      normal    1.50 []
+ 3. compile    high      4.25 [1]
+ 4. test       high      3.00 [2]
+ 5. docs       low       0.75 [1]
+ 6. package    normal    2.00 [3 4 5]
+  urgent: lint
+  high: compile, test
+  normal: fetch, package
+  low: docs
+total cost 12.0 over 6 tasks
+== cycle ==
+ 1. d          high      2.00 []
+cycle: scheduled 1 of 4: dependency cycle
+  high: d
+total cost 2.0 over 1 tasks
+== bad ==
+parse error at line 2: line 2: bad priority "sometimes"
+== unknown ==
+error: task 1 (a) depends on unknown task 9
+total cost 0.0 over 0 tasks
+== short ==
+parse error at line 1: line 1: want 4+ fields, got 3

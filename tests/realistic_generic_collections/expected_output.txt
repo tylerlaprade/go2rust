@@ -1,0 +1,9 @@
+not or be to false
+[apple=3 fig=2 kiwi=4 pear=0]
+
+0 b=2.5;1 a=1.5;2
+16
+grzh
+haskell
+[0 2 4 6 8] 3 false
+[go zig rust haskell] 9.75

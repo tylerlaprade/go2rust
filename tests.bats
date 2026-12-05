@@ -6272,8 +6272,20 @@ run_xfail_test() {
     run_test "tests/raw_string_literals"
 }
 
+@test "realistic_closures_and_control_flow" {
+    run_test "tests/realistic_closures_and_control_flow"
+}
+
+@test "realistic_concurrent_crawler" {
+    run_test "tests/realistic_concurrent_crawler"
+}
+
 @test "realistic_context_pipeline" {
     run_test "tests/realistic_context_pipeline"
+}
+
+@test "realistic_csv_report_tabwriter" {
+    run_test "tests/realistic_csv_report_tabwriter"
 }
 
 @test "realistic_expression_calculator" {
@@ -6286,6 +6298,10 @@ run_xfail_test() {
 
 @test "realistic_flags_scan_and_math" {
     run_test "tests/realistic_flags_scan_and_math"
+}
+
+@test "realistic_generic_collections" {
+    run_test "tests/realistic_generic_collections"
 }
 
 @test "realistic_generic_tree_and_groups" {
@@ -6324,6 +6340,10 @@ run_xfail_test() {
     run_test "tests/realistic_lru_errors_and_states"
 }
 
+@test "realistic_markdown_outline" {
+    run_test "tests/realistic_markdown_outline"
+}
+
 @test "realistic_matrix_and_payroll" {
     run_test "tests/realistic_matrix_and_payroll"
 }
@@ -6340,8 +6360,20 @@ run_xfail_test() {
     run_test "tests/realistic_router_middleware"
 }
 
+@test "realistic_shapes_and_values" {
+    run_test "tests/realistic_shapes_and_values"
+}
+
 @test "realistic_shapes_store_and_words" {
     run_test "tests/realistic_shapes_store_and_words"
+}
+
+@test "realistic_task_scheduler_heap" {
+    run_test "tests/realistic_task_scheduler_heap"
+}
+
+@test "realistic_time_schedule" {
+    run_test "tests/realistic_time_schedule"
 }
 
 @test "realistic_values_trees_and_embedding" {
@@ -7118,6 +7150,10 @@ run_xfail_test() {
 
 @test "stdlib_concrete_error_variable" {
     run_test "tests/stdlib_concrete_error_variable"
+}
+
+@test "stdlib_from_source_smoke" {
+    run_test "tests/stdlib_from_source_smoke"
 }
 
 @test "stdlib_function_field_stub" {

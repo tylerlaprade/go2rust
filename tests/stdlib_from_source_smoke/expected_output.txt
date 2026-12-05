@@ -1,0 +1,10 @@
+0 1 4 9 4
+6
+Z28ycnVzdA== go2rust <nil> 676f32
+efbeadde12340000 3735928559
+2801171469 826844864 183304919
+7 rust true [rest args] <nil>
+(0+2i) 5
+5 87 true
+a/c/d .gz file.txt a/b
+7 héllo😀

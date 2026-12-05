@@ -1,0 +1,13 @@
+ana  Tue Feb 27 09:00 -> 5:00PM (8h0m0s, Tuesday)
+bo   Tue Feb 27 15:00 -> 4:30PM (1h30m0s, Tuesday)
+cy   Thu Feb 29 06:00 -> 4:30PM (10h30m0s, Thursday)
+ana  Fri Mar 1 09:00 -> 1:15PM (4h15m30s, Friday)
+overlap: ana bo 6h0m0s
+ana: 12h15m30s = 12.26h = 735m
+bo: 1h30m0s = 1.50h = 90m
+cy: 10h30m0s = 10.50h = 630m
+2024-02-29 00:30:00 60 February 29
+1h15m30.5s <nil> 1h16m0s 1h0m0s 4530.5
+time: invalid duration "abc"
+63h0m0s <nil> false true
+SuMoTuWeThFrSa 1.5s 0s -2s

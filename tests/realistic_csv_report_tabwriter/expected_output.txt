@@ -1,0 +1,11 @@
+skip: line 7: strconv.Atoi: parsing "x": invalid syntax
+  region|        product|  revenue|
+    east|  gizmo, deluxe|    99.99|
+   north|         gadget|    30.00|
+   north|         widget|    38.75|
+   south|         gadget|    70.00|
+   south|         widget|    10.00|
+gadget,10,"""GADGET"""
+"gizmo, deluxe",1,"""GIZMO, DELUXE"""
+widget,19,"""WIDGET"""
+buffered 0 bytes before flush
