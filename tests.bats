@@ -1924,6 +1924,10 @@ run_xfail_test() {
     run_test "tests/cross_file_error_chain_imports"
 }
 
+@test "cross_file_error_equality" {
+    run_test "tests/cross_file_error_equality"
+}
+
 @test "cross_file_func_vars" {
     run_test "tests/cross_file_func_vars"
 }
@@ -8018,10 +8022,6 @@ run_xfail_test() {
 
 @test "XFAIL: array_slice_function_result" {
     run_xfail_test "tests/XFAIL/array_slice_function_result"
-}
-
-@test "XFAIL: cross_file_error_equality" {
-    run_xfail_test "tests/XFAIL/cross_file_error_equality"
 }
 
 @test "XFAIL: cross_file_nil_receiver_helper_qualification" {
