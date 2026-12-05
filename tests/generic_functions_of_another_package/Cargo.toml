@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_genericfuncspkg_util",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "generic_functions_of_another_package"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_functions_of_another_package"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_genericfuncspkg_util = { path = "vendor/example_com_genericfuncspkg_util" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

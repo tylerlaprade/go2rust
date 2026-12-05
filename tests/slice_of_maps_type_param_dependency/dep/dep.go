@@ -1,5 +1,6 @@
-// Package dep takes slices of maps through a type parameter, so its
-// functions stay generic in Rust and read the elements as map handles.
+// Package dep takes slices of maps through a type parameter. Its importer's
+// calls are copies of its functions, written for each type, which read the
+// elements as map handles.
 package dep
 
 func First[S ~[]map[string]int](s S) map[string]int { return s[0] }

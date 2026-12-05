@@ -1,6 +1,7 @@
-// Generic functions over []byte | string in another package keep their
-// generic code: s[i:j] has the type parameter's type, []byte(s) works for
-// both, and a []byte result shares its backing array with the argument.
+// Generic functions over []byte | string in another package are copied into
+// main and written for each type: s[i:j] has the type parameter's type,
+// []byte(s) works for both, and a []byte result shares its backing array
+// with the argument.
 package main
 
 import (

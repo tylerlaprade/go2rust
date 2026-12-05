@@ -17,6 +17,11 @@ macro_rules! print {
     }};
 }
 
+/// A nil interface value in a slot that holds a Box<dyn Any>, such as a
+/// []any element: it copies, prints and compares as nil.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct GoNilAny;
+
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
     // later call keeps the hook that go_silence_panic_hook wrapped around it.
@@ -149,8 +154,75 @@ fn main() {
     }
     });
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
-    println!("{} {}", format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::pick::<String>(Arc::new(GoCell::new(Some("qualified".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::pick::<String>(Arc::new(GoCell::new(Some("inferred".to_string())))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*__dep__pick__string(Arc::new(GoCell::new(Some("qualified".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*__dep__pick__string(Arc::new(GoCell::new(Some("inferred".to_string())))).lock().unwrap().as_ref().unwrap())));
     println!("{} {}", format!("{}", (*local__string(Arc::new(GoCell::new(Some("local".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", local__int(Arc::new(GoCell::new(Some(3))))));
-    println!("{} {}", format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::join::<String, i64>(Arc::new(GoCell::new(Some("a".to_string()))), Arc::new(GoCell::new(Some(12))), Arc::new(GoCell::new(Some("-".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::join::<String, String>(Arc::new(GoCell::new(Some("b".to_string()))), Arc::new(GoCell::new(Some("c".to_string()))), Arc::new(GoCell::new(Some("+".to_string())))).lock().unwrap().as_ref().unwrap())));
-    print!("{}|{}\n", format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::pick::<String>(Arc::new(GoCell::new(Some("formatted".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_genericcallresultsprintgoroutines_dep::join::<i64, i64>(Arc::new(GoCell::new(Some(1))), Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(":".to_string())))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*__dep__join__string__int(Arc::new(GoCell::new(Some("a".to_string()))), Arc::new(GoCell::new(Some(12))), Arc::new(GoCell::new(Some("-".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*__dep__join__string__string(Arc::new(GoCell::new(Some("b".to_string()))), Arc::new(GoCell::new(Some("c".to_string()))), Arc::new(GoCell::new(Some("+".to_string())))).lock().unwrap().as_ref().unwrap())));
+    print!("{}|{}\n", format!("{}", (*__dep__pick__string(Arc::new(GoCell::new(Some("formatted".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*__dep__join__int__int(Arc::new(GoCell::new(Some(1))), Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(":".to_string())))).lock().unwrap().as_ref().unwrap())));
+}
+
+pub fn __dep__pick__string(v: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    return { let __owned = v.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
+}
+
+pub fn __dep__join__string__int(a: Arc<GoCell<Option<String>>>, b: Arc<GoCell<Option<i64>>>, sep: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    return Arc::new(GoCell::new(Some({
+        let mut __s = String::new();
+        __s.push_str(&format!("{}", (*__dep_to_string(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value })))).lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", { let __v = (*sep.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+        __s.push_str(&format!("{}", (*__dep_to_string(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value })))).lock().unwrap().as_ref().unwrap())));
+        __s
+    })));
+}
+
+pub fn __dep__join__string__string(a: Arc<GoCell<Option<String>>>, b: Arc<GoCell<Option<String>>>, sep: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    return Arc::new(GoCell::new(Some({
+        let mut __s = String::new();
+        __s.push_str(&format!("{}", (*__dep_to_string(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value })))).lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", { let __v = (*sep.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+        __s.push_str(&format!("{}", (*__dep_to_string(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value })))).lock().unwrap().as_ref().unwrap())));
+        __s
+    })));
+}
+
+pub fn __dep__join__int__int(a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>, sep: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    return Arc::new(GoCell::new(Some({
+        let mut __s = String::new();
+        __s.push_str(&format!("{}", (*__dep_to_string(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value })))).lock().unwrap().as_ref().unwrap())));
+        __s.push_str(&format!("{}", { let __v = (*sep.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+        __s.push_str(&format!("{}", (*__dep_to_string(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value })))).lock().unwrap().as_ref().unwrap())));
+        __s
+    })));
+}
+
+pub fn __dep_to_string(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCell<Option<String>>> {
+    {
+    let _ts_subject = v.clone();
+    let _ts_guard = _ts_subject.lock().unwrap();
+    let _ts_is_nil = _ts_guard.as_ref().map_or(true, |__v| (**__v).is::<GoNilAny>());
+    let _ts_val: Option<&(dyn Any + Send + Sync)> = _ts_guard.as_ref().map(|__v| {
+        let mut __any = __v.as_ref() as &(dyn Any + Send + Sync);
+        while let Some(__boxed) = __any.downcast_ref::<Box<dyn Any + Send + Sync>>() {
+            __any = __boxed.as_ref() as &(dyn Any + Send + Sync);
+        }
+        __any
+    });
+    if _ts_val.and_then(|__v| __v.downcast_ref::<String>()).is_some() {
+        let x = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<String>()).unwrap().clone())));
+        std::mem::drop(_ts_guard);
+        return { let __owned = x.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };;
+    } else if _ts_val.and_then(|__v| __v.downcast_ref::<i64>()).is_some() {
+        let mut x = Arc::new(GoCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<i64>()).unwrap().clone())));
+        std::mem::drop(_ts_guard);
+        if { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x == __tmp_y } {
+        return Arc::new(GoCell::new(Some("0".to_string())));
+    };
+        let mut digits = Arc::new(GoCell::new(Some("".to_string())));;
+        while { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x > __tmp_y } {
+        { let new_val = format!("{}{}", (*Arc::new(GoCell::new(Some({ let __code = ((({ let __tmp_x = 48i64; let __tmp_y = { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x % __tmp_y }; __tmp_x + __tmp_y })) as i32) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap()), { let __v = (*digits.lock().unwrap().as_ref().unwrap()).clone(); __v }); *digits.lock().unwrap() = Some(new_val); };
+        { let __rhs = 10; let mut guard = x.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() / __rhs); };
+    };
+        return { let __owned = digits.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };;
+    }
+    }
+    Arc::new(GoCell::new(Some("?".to_string())))
 }

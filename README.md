@@ -444,6 +444,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Instantiated generic function type aliases | ✅ |
 | └ Generic functions and types, written once per instantiation | ✅ |
 | └ Generics, including `slices` functions, instantiated with a type declared in a function | ✅ |
+| └ Generic functions of the program's other packages, copied into their callers and written for each type; one that reads a variable of its package stays a Rust generic | ✅ |
 | └ Numeric conversions from literals and expressions | ✅ |
 | └ Numeric conversions from named integer values | ✅ |
 | └ Untyped constants assigned to byte-sized slots | ✅ |

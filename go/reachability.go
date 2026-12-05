@@ -108,7 +108,8 @@ func isPrunedSourceDecl(ident *ast.Ident) bool {
 	if ti == nil {
 		return false
 	}
-	return sourceMappedDeclIsPruned(ti.GetObject(ident))
+	obj := ti.GetObject(ident)
+	return sourceMappedDeclIsPruned(obj) || genericOriginalKeptForCopies(obj)
 }
 
 // localInterfaceTypeIsPruned reports whether a named local interface is a

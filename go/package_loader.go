@@ -453,7 +453,19 @@ func (pl *PackageLoader) monomorphizeMainPackage() {
 // monomorphizes the result, and reports whether it did. The packages the
 // copies import are collected as pkg's imports are.
 func (pl *PackageLoader) monomorphizeWithStdlibGenerics(pkg *packages.Package, fileSet *token.FileSet, imp *projectImporter) bool {
-	inlined, deps, ok := inlineStdlibGenerics(pkg, fileSet, imp)
+	// The copies of the program's other packages' generics are made with
+	// those of slices, maps and cmp; when they do not apply, the latter are
+	// made alone.
+	for _, stdlibOnly := range []bool{false, true} {
+		if pl.monomorphizeWithGenericCopies(pkg, fileSet, imp, stdlibOnly) {
+			return true
+		}
+	}
+	return false
+}
+
+func (pl *PackageLoader) monomorphizeWithGenericCopies(pkg *packages.Package, fileSet *token.FileSet, imp *projectImporter, stdlibOnly bool) bool {
+	inlined, deps, ok := inlineGenericCopies(pkg, fileSet, imp, stdlibOnly)
 	if !ok {
 		return false
 	}

@@ -1,5 +1,5 @@
 // In a program with goroutines: generic functions over []byte | string in
-// another package keep their generic code.
+// another package are copied into main and written for each type.
 package main
 
 import (

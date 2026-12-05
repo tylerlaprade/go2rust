@@ -39,8 +39,8 @@ import (
 // //go: directives, or when the result does not type-check or monomorphize,
 // the program is left as it was and its calls use the stubs.
 
-// stdlibGenericInlinePrefixes are the packages whose declarations are
-// copied, with the prefix each copy's name gets.
+// stdlibGenericInlinePrefixes are the standard-library packages whose
+// declarations are copied, with the prefix each copy's name gets.
 var stdlibGenericInlinePrefixes = map[string]string{
 	"slices": "__slices_",
 	"maps":   "__maps_",
@@ -98,6 +98,14 @@ type stdlibInlineSource struct {
 }
 
 type stdlibInliner struct {
+	// prefixes are the packages whose declarations are copied, with the
+	// prefix each copy's name gets: slices, maps and cmp, and, unless
+	// stdlibOnly, the program's other packages, whose generic functions
+	// are copied (programGenericCopyPrefixes).
+	prefixes      map[string]string
+	program       map[string]bool
+	copyableFuncs map[*types.Func]bool
+
 	fset      *token.FileSet
 	mainInfo  *types.Info
 	mainScope *types.Scope
@@ -122,28 +130,44 @@ type stdlibInliner struct {
 // import that pkg does not, by path. ok is false when there is nothing to
 // copy or the copy does not apply.
 func inlineStdlibGenerics(pkg *packages.Package, fset *token.FileSet, imp types.Importer) (files []*ast.File, deps map[string]*packages.Package, ok bool) {
+	if files, deps, ok := inlineGenericCopies(pkg, fset, imp, false); ok {
+		return files, deps, true
+	}
+	// A generic function of another package of the program that cannot be
+	// copied leaves its calls as they were, and the copies of slices, maps
+	// and cmp are still made.
+	return inlineGenericCopies(pkg, fset, imp, true)
+}
+
+func inlineGenericCopies(pkg *packages.Package, fset *token.FileSet, imp types.Importer, stdlibOnly bool) (files []*ast.File, deps map[string]*packages.Package, ok bool) {
 	if pkg == nil || pkg.TypesInfo == nil || pkg.Types == nil || len(pkg.Syntax) == 0 || os.Getenv("GO2RUST_GENERIC_RUST") == "1" {
 		return nil, nil, false
 	}
+	loaded := loadedPackagesByPath(pkg)
+	prefixes := map[string]string{}
+	for path, prefix := range stdlibGenericInlinePrefixes {
+		prefixes[path] = prefix
+	}
+	program := map[string]bool{}
+	if !stdlibOnly {
+		for path, prefix := range programGenericCopyPrefixes(pkg, loaded) {
+			prefixes[path] = prefix
+			program[path] = true
+		}
+	}
 	in := &stdlibInliner{
+		prefixes:  prefixes,
+		program:   program,
 		fset:      fset,
 		mainInfo:  pkg.TypesInfo,
 		mainScope: pkg.Types.Scope(),
-		loaded:    loadedPackagesByPath(pkg),
+		loaded:    loaded,
 		sources:   map[string]*stdlibInlineSource{},
 		imports:   map[string]string{},
 		queued:    map[types.Object]bool{},
 		copied:    map[ast.Decl]bool{},
 	}
 
-	// The calls of the main package.
-	files = make([]*ast.File, len(pkg.Syntax))
-	for i, file := range pkg.Syntax {
-		files[i] = astCopier{rewrite: in.rewriteMainExpr}.copyNode(file).(*ast.File)
-	}
-	if len(in.queue) == 0 {
-		return nil, nil, false
-	}
 	targetIndex := -1
 	for i, file := range pkg.Syntax {
 		if !fileHasDirectiveComments(file) {
@@ -155,9 +179,20 @@ func inlineStdlibGenerics(pkg *packages.Package, fset *token.FileSet, imp types.
 		stdlibInlineDebugf("every file has //go: directives")
 		return nil, nil, false
 	}
-	in.target = files[targetIndex]
+	// The file the copies go in is known before the calls are rewritten,
+	// which ask whether a copy can name what it uses there.
 	in.targetOrig = pkg.Syntax[targetIndex]
 	in.targetNames = in.fileImportNames(in.targetOrig)
+
+	// The calls of the main package.
+	files = make([]*ast.File, len(pkg.Syntax))
+	for i, file := range pkg.Syntax {
+		files[i] = astCopier{rewrite: in.rewriteMainExpr}.copyNode(file).(*ast.File)
+	}
+	if len(in.queue) == 0 {
+		return nil, nil, false
+	}
+	in.target = files[targetIndex]
 
 	// The declarations the calls reach.
 	for len(in.queue) > 0 && in.err == nil {
@@ -246,8 +281,8 @@ func (in *stdlibInliner) rewriteMainExpr(e ast.Expr) (ast.Expr, bool) {
 	if !ok || fn.Pkg() == nil {
 		return nil, false
 	}
-	prefix, ok := stdlibGenericInlinePrefixes[fn.Pkg().Path()]
-	if !ok {
+	prefix, ok := in.prefixes[fn.Pkg().Path()]
+	if !ok || (in.program[fn.Pkg().Path()] && (!isGenericFunc(fn) || !in.copyable(fn))) {
 		return nil, false
 	}
 	in.enqueue(fn)
@@ -339,7 +374,7 @@ func receiverNamed(fn *types.Func) *types.Named {
 // copyDeclOf copies the declaration of obj, and for a type its methods.
 func (in *stdlibInliner) copyDeclOf(obj types.Object) {
 	path := obj.Pkg().Path()
-	prefix := stdlibGenericInlinePrefixes[path]
+	prefix := in.prefixes[path]
 	if override, ok := stdlibGenericOverrides[path+"."+obj.Name()]; ok {
 		in.copyOverride(prefix, override)
 		return
@@ -378,7 +413,7 @@ func (in *stdlibInliner) copySourceDecl(src *stdlibInlineSource, decl ast.Decl) 
 			if !isPackageLevel(obj) {
 				return nil, false
 			}
-			prefix, ok := stdlibGenericInlinePrefixes[obj.Pkg().Path()]
+			prefix, ok := in.prefixes[obj.Pkg().Path()]
 			if !ok {
 				return nil, false
 			}
@@ -439,12 +474,135 @@ func (in *stdlibInliner) reference(obj types.Object, at *ast.Ident) (ast.Expr, b
 	if !isPackageLevel(obj) {
 		return nil, false
 	}
-	if prefix, ok := stdlibGenericInlinePrefixes[obj.Pkg().Path()]; ok && !copiedAsReference(obj) {
+	if in.program[obj.Pkg().Path()] {
+		return in.programReference(obj, at)
+	}
+	if prefix, ok := in.prefixes[obj.Pkg().Path()]; ok && !copiedAsReference(obj) {
 		in.enqueue(obj)
 		return &ast.Ident{NamePos: at.NamePos, Name: prefix + obj.Name()}, true
 	}
 	name := in.importName(obj.Pkg())
 	return &ast.SelectorExpr{X: &ast.Ident{NamePos: at.NamePos, Name: name}, Sel: &ast.Ident{NamePos: at.NamePos, Name: obj.Name()}}, true
+}
+
+// programReference writes a use, in a copy, of a package-level declaration
+// of another package of the program. A generic function is copied too, and
+// so is an unexported function, type or constant, which the copy cannot
+// name in its package; anything else exported is a use of that package. A
+// variable is the package's own: its copy would be a second variable, so an
+// unexported one stops the copy.
+func (in *stdlibInliner) programReference(obj types.Object, at *ast.Ident) (ast.Expr, bool) {
+	fn, isFunc := obj.(*types.Func)
+	copied := isFunc && isGenericFunc(fn)
+	if !copied && !obj.Exported() {
+		if _, isVar := obj.(*types.Var); isVar {
+			in.fail("%s.%s is a variable of its package", obj.Pkg().Path(), obj.Name())
+			return nil, false
+		}
+		copied = true
+	}
+	if copied {
+		in.enqueue(obj)
+		return &ast.Ident{NamePos: at.NamePos, Name: in.prefixes[obj.Pkg().Path()] + obj.Name()}, true
+	}
+	name := in.importName(obj.Pkg())
+	return &ast.SelectorExpr{X: &ast.Ident{NamePos: at.NamePos, Name: name}, Sel: &ast.Ident{NamePos: at.NamePos, Name: obj.Name()}}, true
+}
+
+// copyable reports whether fn, a generic function of another package of
+// the program, can be copied: a copy of it and of what it reaches is made
+// and thrown away. A function the copy stops at, one that reads a variable
+// of its package, keeps its call, and the other calls are still copied.
+func (in *stdlibInliner) copyable(fn *types.Func) bool {
+	if ok, seen := in.copyableFuncs[fn]; seen {
+		return ok
+	}
+	dry := &stdlibInliner{
+		prefixes:    in.prefixes,
+		program:     in.program,
+		fset:        in.fset,
+		mainInfo:    in.mainInfo,
+		mainScope:   in.mainScope,
+		loaded:      in.loaded,
+		sources:     in.sources,
+		target:      in.target,
+		targetOrig:  in.targetOrig,
+		targetNames: map[string]bool{},
+		imports:     map[string]string{},
+		queued:      map[types.Object]bool{},
+		copied:      map[ast.Decl]bool{},
+	}
+	for name := range in.targetNames {
+		dry.targetNames[name] = true
+	}
+	for path, name := range in.imports {
+		dry.imports[path] = name
+	}
+	dry.enqueue(fn)
+	for len(dry.queue) > 0 && dry.err == nil {
+		obj := dry.queue[0]
+		dry.queue = dry.queue[1:]
+		dry.copyDeclOf(obj)
+	}
+	if in.copyableFuncs == nil {
+		in.copyableFuncs = map[*types.Func]bool{}
+	}
+	in.copyableFuncs[fn] = dry.err == nil
+	if dry.err != nil {
+		stdlibInlineDebugf("%s.%s keeps its call: %v", fn.Pkg().Path(), fn.Name(), dry.err)
+	}
+	return dry.err == nil
+}
+
+func isGenericFunc(fn *types.Func) bool {
+	sig, ok := fn.Type().(*types.Signature)
+	return ok && sig.TypeParams().Len() > 0
+}
+
+// genericCopyPrefixes holds every prefix a copy's name has been given in
+// this process: the standard library's and those of the program's packages.
+var genericCopyPrefixes = map[string]bool{"__slices_": true, "__maps_": true, "__cmp_": true}
+
+// programGenericCopyPrefixes names a prefix for each package of the program
+// under pkg other than pkg, whose generic functions pkg's calls copy: the
+// package's name, __inv_ for example.inv, and a number after it when two
+// packages, or a package and slices, maps or cmp, have one name.
+func programGenericCopyPrefixes(pkg *packages.Package, loaded map[string]*packages.Package) map[string]string {
+	paths := make([]string, 0, len(loaded))
+	for path, dep := range loaded {
+		if dep == pkg || dep == nil || dep.Types == nil || dep.Name == "main" || isStdlibPackage(path) {
+			continue
+		}
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	used := map[string]bool{}
+	for _, prefix := range stdlibGenericInlinePrefixes {
+		used[prefix] = true
+	}
+	out := map[string]string{}
+	for _, path := range paths {
+		base := "__" + loaded[path].Name
+		prefix := base + "_"
+		for n := 2; used[prefix]; n++ {
+			prefix = base + strconv.Itoa(n) + "_"
+		}
+		used[prefix] = true
+		out[path] = prefix
+		genericCopyPrefixes[prefix] = true
+	}
+	return out
+}
+
+// isGenericCopyName reports whether name is a copy's: it has the prefix of
+// a package whose declarations are copied.
+func isGenericCopyName(name string) bool {
+	for prefix := range genericCopyPrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // fileImportNames returns the names file imports packages by.
@@ -590,36 +748,52 @@ func stdlibPackagesWithGenericCopies(main *packages.Package) map[string][]byte {
 		_, slices := pkg.Imports["slices"]
 		_, maps := pkg.Imports["maps"]
 		_, cmp := pkg.Imports["cmp"]
-		if slices || maps || cmp {
+		if slices || maps || cmp || (!isStdlibPackage(path) && (importsProgramPackage(pkg) || packageDeclaresGenericFuncs(pkg))) {
 			paths = append(paths, path)
 		}
 	}
 	sort.Strings(paths)
-	isCopy := func(name string) bool {
-		for _, prefix := range stdlibGenericInlinePrefixes {
-			if strings.HasPrefix(name, prefix) {
-				return true
-			}
-		}
-		return false
-	}
+	isCopy := isGenericCopyName
 	out := map[string][]byte{}
 	for _, path := range paths {
 		pkg := loaded[path]
 		imp := loadedPackagesImporter{loaded: loaded}
-		inlined, deps, ok := inlineStdlibGenerics(pkg, pkg.Fset, imp)
-		if !ok {
+		var files []*ast.File
+		ownGenerics := false
+		var ownFuncs map[string]bool
+		for _, attempt := range genericCopyAttempts(pkg, loaded) {
+			inlined, deps, ok := inlineGenericCopies(pkg, pkg.Fset, imp, attempt.stdlibOnly)
+			if !ok {
+				if !attempt.own {
+					continue
+				}
+				inlined, deps = pkg.Syntax, nil
+			}
+			checkImp := stdlibInlineImporter{base: imp, deps: deps}
+			instantiate := isCopy
+			if attempt.own {
+				instantiate = func(name string) bool { return isCopy(name) || attempt.ownFuncs[name] }
+			}
+			if files, ok = monomorphizeGenericsMatching(pkg.PkgPath, inlined, pkg.Fset, checkImp, instantiate); ok && attempt.own {
+				files, ok = keepGenericOriginalsForCopies(pkg, files, checkImp, attempt.ownFuncs)
+			}
+			if ok {
+				ownGenerics = attempt.own
+				ownFuncs = attempt.ownFuncs
+				break
+			}
+			files = nil
+			stdlibInlineDebugf("%s: the copies do not monomorphize", path)
+		}
+		if files == nil {
 			continue
 		}
-		checkImp := stdlibInlineImporter{base: imp, deps: deps}
-		files, ok := monomorphizeGenericsMatching(pkg.PkgPath, inlined, pkg.Fset, checkImp, isCopy)
-		if !ok {
-			stdlibInlineDebugf("%s: the copies do not monomorphize", path)
-			continue
+		if ownGenerics {
+			genericOriginalsOnlyForCopies[pkg.PkgPath] = ownFuncs
 		}
 		sources := map[string][]byte{}
 		for i, file := range files {
-			if i >= len(pkg.Syntax) || i >= len(pkg.CompiledGoFiles) || !fileCallsCopies(file) {
+			if i >= len(pkg.Syntax) || i >= len(pkg.CompiledGoFiles) || (!ownGenerics && !fileCallsCopies(file)) {
 				continue
 			}
 			if fileHasCompileDirectives(pkg.Syntax[i]) {
@@ -656,6 +830,178 @@ func stdlibPackagesWithGenericCopies(main *packages.Package) map[string][]byte {
 		}
 	}
 	return out
+}
+
+// genericOriginalsOnlyForCopies holds, for the program's packages other
+// than main, the generic functions written once per instantiation. Each
+// keeps its Go declaration, from which the package's importers copy it, and
+// no Rust is written for that declaration.
+var genericOriginalsOnlyForCopies = map[string]map[string]bool{}
+
+// genericOriginalKeptForCopies reports whether obj is the generic function
+// of such a package.
+func genericOriginalKeptForCopies(obj types.Object) bool {
+	fn, ok := obj.(*types.Func)
+	if !ok || fn.Pkg() == nil || !genericOriginalsOnlyForCopies[fn.Pkg().Path()][fn.Name()] {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	return ok && sig.Recv() == nil && sig.TypeParams().Len() > 0
+}
+
+type genericCopyAttempt struct {
+	stdlibOnly bool
+	own        bool
+	ownFuncs   map[string]bool
+}
+
+// genericCopyAttempts are the rewrites tried for pkg, in order, until one
+// applies. A package of the program also writes its own generic functions
+// once per instantiation, as main does: as Rust generics they need not
+// build (DEV-69). An exported one that an importer cannot copy stays
+// generic, since the importer's call is one of the generic, and so does
+// each generic function it reaches.
+func genericCopyAttempts(pkg *packages.Package, loaded map[string]*packages.Package) []genericCopyAttempt {
+	var attempts []genericCopyAttempt
+	if !isStdlibPackage(pkg.PkgPath) {
+		if funcs := ownGenericFuncsToInstantiate(pkg, loaded); len(funcs) > 0 {
+			attempts = append(attempts,
+				genericCopyAttempt{stdlibOnly: false, own: true, ownFuncs: funcs},
+				genericCopyAttempt{stdlibOnly: true, own: true, ownFuncs: funcs})
+		}
+	}
+	return append(attempts, genericCopyAttempt{stdlibOnly: false}, genericCopyAttempt{stdlibOnly: true})
+}
+
+// ownGenericFuncsToInstantiate returns the names of pkg's generic
+// functions other than those that stay generic.
+func ownGenericFuncsToInstantiate(pkg *packages.Package, loaded map[string]*packages.Package) map[string]bool {
+	prefixes := map[string]string{}
+	for path, prefix := range stdlibGenericInlinePrefixes {
+		prefixes[path] = prefix
+	}
+	program := map[string]bool{}
+	for path, prefix := range programGenericCopyPrefixes(pkg, loaded) {
+		prefixes[path] = prefix
+		program[path] = true
+	}
+	prefixes[pkg.PkgPath] = "__go2rust_own_"
+	program[pkg.PkgPath] = true
+	in := &stdlibInliner{
+		prefixes:    prefixes,
+		program:     program,
+		fset:        pkg.Fset,
+		mainInfo:    &types.Info{Implicits: map[ast.Node]types.Object{}},
+		mainScope:   types.NewScope(nil, token.NoPos, token.NoPos, ""),
+		loaded:      loaded,
+		sources:     map[string]*stdlibInlineSource{},
+		targetOrig:  &ast.File{Name: ast.NewIdent("p")},
+		targetNames: map[string]bool{},
+		imports:     map[string]string{},
+	}
+	decls := map[*types.Func]*ast.FuncDecl{}
+	for _, file := range pkg.Syntax {
+		for _, decl := range file.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || fd.Type.TypeParams == nil || len(fd.Type.TypeParams.List) == 0 {
+				continue
+			}
+			if fn, ok := pkg.TypesInfo.Defs[fd.Name].(*types.Func); ok {
+				decls[fn] = fd
+			}
+		}
+	}
+	generic := map[*types.Func]bool{}
+	var keep func(fn *types.Func)
+	keep = func(fn *types.Func) {
+		if generic[fn] {
+			return
+		}
+		generic[fn] = true
+		ast.Inspect(decls[fn], func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if used, ok := pkg.TypesInfo.Uses[id].(*types.Func); ok && decls[used] != nil {
+					keep(used)
+				}
+			}
+			return true
+		})
+	}
+	for fn := range decls {
+		if fn.Exported() && !in.copyable(fn) {
+			keep(fn)
+		}
+	}
+	funcs := map[string]bool{}
+	for fn := range decls {
+		if !generic[fn] {
+			funcs[fn.Name()] = true
+		}
+	}
+	return funcs
+}
+
+// keepGenericOriginalsForCopies adds to files, the package's files with its
+// generic functions written once per instantiation, the generic functions'
+// own declarations again, for its importers to type-check against and copy.
+func keepGenericOriginalsForCopies(pkg *packages.Package, files []*ast.File, imp types.Importer, instantiated map[string]bool) ([]*ast.File, bool) {
+	out := make([]*ast.File, len(files))
+	for i, file := range files {
+		copied := *file
+		copied.Decls = append([]ast.Decl(nil), file.Decls...)
+		if i < len(pkg.Syntax) {
+			// An import that only the generic functions used is gone from
+			// the instantiated file; they use it again.
+			present := map[string]bool{}
+			for _, spec := range copied.Imports {
+				present[spec.Path.Value] = true
+			}
+			var missing []ast.Spec
+			for _, spec := range pkg.Syntax[i].Imports {
+				if !present[spec.Path.Value] {
+					spec := astCopier{}.copyNode(spec).(*ast.ImportSpec)
+					missing = append(missing, spec)
+					copied.Imports = append(copied.Imports, spec)
+				}
+			}
+			if len(missing) > 0 {
+				copied.Decls = append([]ast.Decl{&ast.GenDecl{Tok: token.IMPORT, Lparen: 1, Specs: missing, Rparen: 1}}, copied.Decls...)
+			}
+			for _, decl := range pkg.Syntax[i].Decls {
+				if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv == nil && instantiated[fd.Name.Name] {
+					copied.Decls = append(copied.Decls, astCopier{}.copyNode(fd).(ast.Decl))
+				}
+			}
+		}
+		out[i] = &copied
+	}
+	if _, err := NewTypeInfoWithImporter(pkg.PkgPath, out, pkg.Fset, imp); err != nil {
+		stdlibInlineDebugf("%s: the generic functions do not type-check beside their instances: %v", pkg.PkgPath, err)
+		return nil, false
+	}
+	return out, true
+}
+
+func packageDeclaresGenericFuncs(pkg *packages.Package) bool {
+	for _, file := range pkg.Syntax {
+		for _, decl := range file.Decls {
+			if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Type.TypeParams != nil && len(fd.Type.TypeParams.List) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// importsProgramPackage reports whether pkg imports another package of the
+// program, whose generic functions its calls may copy.
+func importsProgramPackage(pkg *packages.Package) bool {
+	for path := range pkg.Imports {
+		if !isStdlibPackage(path) {
+			return true
+		}
+	}
+	return false
 }
 
 // sourceStdlibSelection lists the standard-library packages under main that
@@ -709,12 +1055,8 @@ func sourceStdlibSelection(main *packages.Package) map[string]bool {
 func fileCallsCopies(file *ast.File) bool {
 	found := false
 	ast.Inspect(file, func(n ast.Node) bool {
-		if ident, ok := n.(*ast.Ident); ok && !found {
-			for _, prefix := range stdlibGenericInlinePrefixes {
-				if strings.HasPrefix(ident.Name, prefix) {
-					found = true
-				}
-			}
+		if ident, ok := n.(*ast.Ident); ok && !found && isGenericCopyName(ident.Name) {
+			found = true
 		}
 		return !found
 	})

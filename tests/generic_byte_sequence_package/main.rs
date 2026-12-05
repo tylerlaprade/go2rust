@@ -164,20 +164,87 @@ fn main() {
     go_install_panic_exit();
     ::example_com_seqpkg_seq::__go_init_all();
 
-    println!("{} {}", format!("{}", (*example_com_seqpkg_seq::trim::<String>(Rc::new(RefCell::new(Some("hello".to_string()))), Rc::new(RefCell::new(Some(2)))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((example_com_seqpkg_seq::trim::<Vec<u8>>(Rc::new(RefCell::new(Some(("hello".to_string()).as_bytes().to_go_slice()))), Rc::new(RefCell::new(Some(3)))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
-    println!("{} {}", format!("{}", (*example_com_seqpkg_seq::mid::<String>(Rc::new(RefCell::new(Some("abcdef".to_string()))), Rc::new(RefCell::new(Some(1))), Rc::new(RefCell::new(Some(4)))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((example_com_seqpkg_seq::mid::<Vec<u8>>(Rc::new(RefCell::new(Some(("abcdef".to_string()).as_bytes().to_go_slice()))), Rc::new(RefCell::new(Some(2))), Rc::new(RefCell::new(Some(5)))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
-    println!("{} {}", format!("{}", example_com_seqpkg_seq::digits::<String>(Rc::new(RefCell::new(Some("a1b22c".to_string()))))), format!("{}", example_com_seqpkg_seq::digits::<Vec<u8>>(Rc::new(RefCell::new(Some(("9x9".to_string()).as_bytes().to_go_slice()))))));
-    println!("{} {}", format!("{}", (*example_com_seqpkg_seq::prefix::<String>(Rc::new(RefCell::new(Some("xyz".to_string())))).borrow().as_ref().unwrap())), format!("{}", (*example_com_seqpkg_seq::prefix::<Vec<u8>>(Rc::new(RefCell::new(Some(("pq!".to_string()).as_bytes().to_go_slice())))).borrow().as_ref().unwrap())));
-    let (mut n, mut rest) = example_com_seqpkg_seq::atoi::<String>(Rc::new(RefCell::new(Some("123abc".to_string()))));
-    let (mut m, mut restb) = example_com_seqpkg_seq::atoi::<Vec<u8>>(Rc::new(RefCell::new(Some(("42!".to_string()).as_bytes().to_go_slice()))));
+    println!("{} {}", format!("{}", (*__seq__trim__string(Rc::new(RefCell::new(Some("hello".to_string()))), Rc::new(RefCell::new(Some(2)))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((__seq__trim__slice_byte(Rc::new(RefCell::new(Some(("hello".to_string()).as_bytes().to_go_slice()))), Rc::new(RefCell::new(Some(3)))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*__seq__mid__string(Rc::new(RefCell::new(Some("abcdef".to_string()))), Rc::new(RefCell::new(Some(1))), Rc::new(RefCell::new(Some(4)))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((__seq__mid__slice_byte(Rc::new(RefCell::new(Some(("abcdef".to_string()).as_bytes().to_go_slice()))), Rc::new(RefCell::new(Some(2))), Rc::new(RefCell::new(Some(5)))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", __seq__digits__string(Rc::new(RefCell::new(Some("a1b22c".to_string()))))), format!("{}", __seq__digits__slice_byte(Rc::new(RefCell::new(Some(("9x9".to_string()).as_bytes().to_go_slice()))))));
+    println!("{} {}", format!("{}", (*__seq__prefix__string(Rc::new(RefCell::new(Some("xyz".to_string())))).borrow().as_ref().unwrap())), format!("{}", (*__seq__prefix__slice_byte(Rc::new(RefCell::new(Some(("pq!".to_string()).as_bytes().to_go_slice())))).borrow().as_ref().unwrap())));
+    let (mut n, mut rest) = __seq__atoi__string(Rc::new(RefCell::new(Some("123abc".to_string()))));
+    let (mut m, mut restb) = __seq__atoi__slice_byte(Rc::new(RefCell::new(Some(("42!".to_string()).as_bytes().to_go_slice()))));
     let mut restb = { let __slice_header = GoSliceHeader::go_slice_header(&restb); Rc::new(RefCell::new(__slice_header)) };
     println!("{} {} {} {}", format!("{}", n), format!("{}", { let __v = (*rest.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", m), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((restb.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
     let mut b = Rc::new(RefCell::new(Some(("shared".to_string()).as_bytes().to_go_slice())));
-    let mut t = example_com_seqpkg_seq::trim::<Vec<u8>>(b.clone(), Rc::new(RefCell::new(Some(1))));
+    let mut t = __seq__trim__slice_byte(b.clone(), Rc::new(RefCell::new(Some(1))));
     let mut t = { let __slice_header = GoSliceHeader::go_slice_header(&t); Rc::new(RefCell::new(__slice_header)) };
     { let __idx = (0) as usize; let __rhs = ('H' as u8) as u8; (*t.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((b.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((t.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())));
     let mut short = Rc::new(RefCell::new(Some({ let mut v: Vec<u8> = (0..(8) as usize).map(|_| 0u8).collect(); v.truncate((1) as usize); v })));
     { let __idx = (0) as usize; let __rhs = ('a' as u8) as u8; (*short.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-    println!("{} {}", format!("{}", format_slice(&example_com_seqpkg_seq::mid::<Vec<u8>>(short.clone(), Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some(5)))))), format!("{}", ({ let __len = (*example_com_seqpkg_seq::mid::<Vec<u8>>(short.clone(), Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some(5)))).borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {}", format!("{}", format_slice(&__seq__mid__slice_byte(short.clone(), Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some(5)))))), format!("{}", ({ let __len = (*__seq__mid__slice_byte(short.clone(), Rc::new(RefCell::new(Some(0))), Rc::new(RefCell::new(Some(5)))).borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+}
+
+pub fn __seq__trim__string(s: Rc<RefCell<Option<String>>>, n: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>> {
+    Rc::new(RefCell::new(Some({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); let __low = ((*n.borrow().as_ref().unwrap())) as usize; __s[__low..].to_string() })))
+}
+
+pub fn __seq__trim__slice_byte(s: Rc<RefCell<Option<Vec<u8>>>>, n: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Vec<u8>>>> {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return Rc::new(RefCell::new(Some({ let __seq_holder = s.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = ((*n.borrow().as_ref().unwrap())) as usize; let __high = __seq.len(); let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) })));
+}
+
+pub fn __seq__mid__string(s: Rc<RefCell<Option<String>>>, i: Rc<RefCell<Option<i64>>>, j: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>> {
+    Rc::new(RefCell::new(Some({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); let __low = ((*i.borrow().as_ref().unwrap())) as usize; let __high = ((*j.borrow().as_ref().unwrap())) as usize; __s[__low..__high].to_string() })))
+}
+
+pub fn __seq__mid__slice_byte(s: Rc<RefCell<Option<Vec<u8>>>>, i: Rc<RefCell<Option<i64>>>, j: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Vec<u8>>>> {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return Rc::new(RefCell::new(Some({ let __seq_holder = s.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = ((*i.borrow().as_ref().unwrap())) as usize; let __high = ((*j.borrow().as_ref().unwrap())) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) })));
+}
+
+pub fn __seq__digits__string(s: Rc<RefCell<Option<String>>>) -> i64 {
+    let mut n = Rc::new(RefCell::new(Some(0i64)));
+    { let __range_holder = Rc::new(RefCell::new(Some(((*s.borrow().as_ref().unwrap())).as_bytes().to_go_slice()))).clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for c in __range_values.iter().copied() {
+        if c >= ('0' as u8) && c <= ('9' as u8) {
+        { let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+    } }
+    return (*n.borrow().as_ref().unwrap());
+}
+
+pub fn __seq__digits__slice_byte(s: Rc<RefCell<Option<Vec<u8>>>>) -> i64 {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    let mut n = Rc::new(RefCell::new(Some(0i64)));
+    { let __range_holder = Rc::new(RefCell::new((*s.borrow()).clone())).clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for c in __range_values.iter().copied() {
+        if c >= ('0' as u8) && c <= ('9' as u8) {
+        { let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+    } }
+    return (*n.borrow().as_ref().unwrap());
+}
+
+pub fn __seq__prefix__string(s: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
+    Rc::new(RefCell::new(Some((*Rc::new(RefCell::new(Some({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); let __high = (2) as usize; __s[..__high].to_string() }))).borrow().as_ref().unwrap()).to_string())))
+}
+
+pub fn __seq__prefix__slice_byte(s: Rc<RefCell<Option<Vec<u8>>>>) -> Rc<RefCell<Option<String>>> {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((Rc::new(RefCell::new(Some({ let __seq_holder = s.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = 0; let __high = (2) as usize; let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap())));
+}
+
+pub fn __seq__atoi__string(mut s: Rc<RefCell<Option<String>>>) -> (i64, Rc<RefCell<Option<String>>>) {
+    let mut x = Rc::new(RefCell::new(Some(0i64)));
+    while ((*s.borrow().as_ref().unwrap()).len() as i64) > (0 as i64) && { let __s = &((*s.borrow().as_ref().unwrap()).clone()); __s.as_bytes()[(0) as usize] } >= ('0' as u8) && { let __s = &((*s.borrow().as_ref().unwrap()).clone()); __s.as_bytes()[(0) as usize] } <= ('9' as u8) {
+        { let new_val = (*x.borrow().as_ref().unwrap()) * 10 + (*Rc::new(RefCell::new(Some((({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); __s.as_bytes()[(0) as usize] } - ('0' as u8))) as i64))).borrow().as_ref().unwrap()); *x.borrow_mut() = Some(new_val); };
+        { let new_val = Rc::new(RefCell::new(Some({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); let __low = (1) as usize; __s[__low..].to_string() }))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *s.borrow_mut() = __moved_val; };
+    }
+    return ((*x.borrow().as_ref().unwrap()), { let __owned = s.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) });
+}
+
+pub fn __seq__atoi__slice_byte(mut s: Rc<RefCell<Option<Vec<u8>>>>) -> (i64, Rc<RefCell<Option<Vec<u8>>>>) {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    let mut x = Rc::new(RefCell::new(Some(0i64)));
+    while (({ let __len = (*s.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) > (0 as i64) && (*s.borrow().as_ref().unwrap())[(0) as usize].clone() >= ('0' as u8) && (*s.borrow().as_ref().unwrap())[(0) as usize].clone() <= ('9' as u8) {
+        { let new_val = (*x.borrow().as_ref().unwrap()) * 10 + (*Rc::new(RefCell::new(Some((((*s.borrow().as_ref().unwrap())[(0) as usize].clone() - ('0' as u8))) as i64))).borrow().as_ref().unwrap()); *x.borrow_mut() = Some(new_val); };
+        { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some({ let __seq_holder = s.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = (1) as usize; let __high = __seq.len(); let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))))); *s.borrow_mut() = __slice_header; };
+    }
+    return ((*x.borrow().as_ref().unwrap()), s.clone());
 }

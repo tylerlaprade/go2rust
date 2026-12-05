@@ -270,24 +270,66 @@ fn main() {
     }
     });
     println!("{}", format!("{}", done.recv().unwrap_or_default()));
-    let mut x = example_com_packagegenericscalarresultsgoroutines_dep::pick::<i64>(Arc::new(GoCell::new(Some(7))));
-    let mut y = Arc::new(GoCell::new(Some({ let __tmp_x = (*example_com_packagegenericscalarresultsgoroutines_dep::pick::<i64>(Arc::new(GoCell::new(Some(8)))).lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x + __tmp_y })));
-    let mut z: Arc<GoCell<Option<i64>>> = example_com_packagegenericscalarresultsgoroutines_dep::pick::<i64>(Arc::new(GoCell::new(Some(10))));
-    println!("{} {} {} {} {} {}", format!("{}", { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*y.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*z.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*z.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x + __tmp_y }), format!("{}", (*example_com_packagegenericscalarresultsgoroutines_dep::pick::<i64>(Arc::new(GoCell::new(Some(9)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_packagegenericscalarresultsgoroutines_dep::pick::<i64>(Arc::new(GoCell::new(Some(6)))).lock().unwrap().as_ref().unwrap())));
-    let mut f = Arc::new(GoCell::new(Some({ let __tmp_x = (*example_com_packagegenericscalarresultsgoroutines_dep::pick::<f64>(Arc::new(GoCell::new(Some(1.5)))).lock().unwrap().as_ref().unwrap()); let __tmp_y = 2.0; __tmp_x * __tmp_y })));
-    let mut ok = Arc::new(GoCell::new(Some((*example_com_packagegenericscalarresultsgoroutines_dep::pick::<bool>(Arc::new(GoCell::new(Some(true)))).lock().unwrap().as_ref().unwrap()) && !((*example_com_packagegenericscalarresultsgoroutines_dep::pick::<bool>(Arc::new(GoCell::new(Some(false)))).lock().unwrap().as_ref().unwrap())))));
-    println!("{} {} {} {}", { let __text = go_float_string(({ let __v = (*f.lock().unwrap().as_ref().unwrap()).clone(); __v }) as f64, false); __text }, format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", double(example_com_packagegenericscalarresultsgoroutines_dep::pick::<i64>(Arc::new(GoCell::new(Some(4)))))), format!("{}", { let __tmp_x = example_com_packagegenericscalarresultsgoroutines_dep::size::<String>(Arc::new(GoCell::new(Some("s".to_string())))); let __tmp_y = 1; __tmp_x + __tmp_y }));
-    let (__tmp_0, __tmp_1) = example_com_packagegenericscalarresultsgoroutines_dep::pair::<i64, f64>(Arc::new(GoCell::new(Some(3))), Arc::new(GoCell::new(Some(2.5)))); let mut a = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; let mut b = { let __tmp_holder = __tmp_1.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() };;
+    let mut x = __dep__pick__int(Arc::new(GoCell::new(Some(7))));
+    let mut y = Arc::new(GoCell::new(Some({ let __tmp_x = __dep__pick__int(Arc::new(GoCell::new(Some(8)))); let __tmp_y = 1; __tmp_x + __tmp_y })));
+    let mut z: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(__dep__pick__int(Arc::new(GoCell::new(Some(10)))))));
+    println!("{} {} {} {} {} {}", format!("{}", x), format!("{}", { let __v = (*y.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*z.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __tmp_x = x; let __tmp_y = { let __v = (*z.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x + __tmp_y }), format!("{}", __dep__pick__int(Arc::new(GoCell::new(Some(9))))), format!("{}", __dep__pick__int(Arc::new(GoCell::new(Some(6))))));
+    let mut f = Arc::new(GoCell::new(Some({ let __tmp_x = __dep__pick__float64(Arc::new(GoCell::new(Some(1.5)))); let __tmp_y = 2.0; __tmp_x * __tmp_y })));
+    let mut ok = Arc::new(GoCell::new(Some(__dep__pick__bool(Arc::new(GoCell::new(Some(true)))) && !__dep__pick__bool(Arc::new(GoCell::new(Some(false)))))));
+    println!("{} {} {} {}", { let __text = go_float_string(({ let __v = (*f.lock().unwrap().as_ref().unwrap()).clone(); __v }) as f64, false); __text }, format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", double(Arc::new(GoCell::new(Some(__dep__pick__int(Arc::new(GoCell::new(Some(4))))))))), format!("{}", { let __tmp_x = __dep__size__string(Arc::new(GoCell::new(Some("s".to_string())))); let __tmp_y = 1; __tmp_x + __tmp_y }));
+    let (mut a, mut b) = __dep__pair__int__float64(Arc::new(GoCell::new(Some(3))), Arc::new(GoCell::new(Some(2.5))));
     println!("{} {}", format!("{}", { let __tmp_x = a; let __tmp_y = 1; __tmp_x + __tmp_y }), { let __text = go_float_string(({ let __tmp_x = b; let __tmp_y = 2.0; __tmp_x * __tmp_y }) as f64, false); __text });
-    { let (__tmp_0, __tmp_1) = example_com_packagegenericscalarresultsgoroutines_dep::pair::<i64, f64>(Arc::new(GoCell::new(Some(5))), Arc::new(GoCell::new(Some(0.5)))); a = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; b = { let __tmp_holder = __tmp_1.clone(); let __tmp_guard = __tmp_holder.lock().unwrap(); (*__tmp_guard.as_ref().unwrap()).clone() }; };
+    { let (__tmp_0, __tmp_1) = __dep__pair__int__float64(Arc::new(GoCell::new(Some(5))), Arc::new(GoCell::new(Some(0.5)))); a = __tmp_0; b = __tmp_1; };
     println!("{} {}", format!("{}", a), { let __text = go_float_string((b) as f64, false); __text });
-    { let new_val = example_com_packagegenericscalarresultsgoroutines_dep::pick::<i64>(Arc::new(GoCell::new(Some(11)))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *z.lock().unwrap() = __moved_val; };
-    { let __rhs = (*example_com_packagegenericscalarresultsgoroutines_dep::max::<i64>(2, 12).lock().unwrap().as_ref().unwrap()); let mut guard = z.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    println!("{} {} {}", format!("{}", { let __v = (*z.lock().unwrap().as_ref().unwrap()).clone(); __v }), { let __text = go_float_string(((*example_com_packagegenericscalarresultsgoroutines_dep::max::<f64>(1.5, -(2.0)).lock().unwrap().as_ref().unwrap())) as f64, false); __text }, format!("{}", example_com_packagegenericscalarresultsgoroutines_dep::larger::<i64>(3, 2)));
-    if example_com_packagegenericscalarresultsgoroutines_dep::larger::<f64>(2.5, 1.0) && { let __tmp_x = (*example_com_packagegenericscalarresultsgoroutines_dep::max::<i64>(3, 4).lock().unwrap().as_ref().unwrap()); let __tmp_y = 4; __tmp_x == __tmp_y } {
+    { let new_val = __dep__pick__int(Arc::new(GoCell::new(Some(11)))); *z.lock().unwrap() = Some(new_val); };
+    { let __rhs = __dep__max__int(Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(12)))); let mut guard = z.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    println!("{} {} {}", format!("{}", { let __v = (*z.lock().unwrap().as_ref().unwrap()).clone(); __v }), { let __text = go_float_string((__dep__max__float64(Arc::new(GoCell::new(Some(1.5))), Arc::new(GoCell::new(Some(-2.0))))) as f64, false); __text }, format!("{}", __dep__larger__int(Arc::new(GoCell::new(Some(3))), Arc::new(GoCell::new(Some(2))))));
+    if __dep__larger__float64(Arc::new(GoCell::new(Some(2.5))), Arc::new(GoCell::new(Some(1.0)))) && { let __tmp_x = __dep__max__int(Arc::new(GoCell::new(Some(3))), Arc::new(GoCell::new(Some(4)))); let __tmp_y = 4; __tmp_x == __tmp_y } {
         println!("{}", format!("{}", "compared".to_string()));
     }
-    let mut nums = Arc::new(GoCell::new(Some(vec![{ let __v = example_com_packagegenericscalarresultsgoroutines_dep::pick::<i64>(Arc::new(GoCell::new(Some(1)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }, { let __v = example_com_packagegenericscalarresultsgoroutines_dep::max::<i64>(2, 1); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }])));
-    let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<f64>>>>::from([("k".to_string(), example_com_packagegenericscalarresultsgoroutines_dep::max::<f64>(0.5, 0.25))]))));
-    { let __go_print_arg_1 = Arc::new(GoCell::new(Some({ let __tmp_x = (({ let __len = (*nums.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = ((*example_com_packagegenericscalarresultsgoroutines_dep::pick::<i64>(Arc::new(GoCell::new(Some(0)))).lock().unwrap().as_ref().unwrap()) as i64); __tmp_x + __tmp_y }))); let __go_print_value = println!("{} {} {}", format!("{}", format_slice(&nums)), format!("{}", format_map(&m)), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    let mut nums = Arc::new(GoCell::new(Some(vec![__dep__pick__int(Arc::new(GoCell::new(Some(1)))), __dep__max__int(Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(1))))])));
+    let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<f64>>>>::from([("k".to_string(), Arc::new(GoCell::new(Some(__dep__max__float64(Arc::new(GoCell::new(Some(0.5))), Arc::new(GoCell::new(Some(0.25))))))))]))));
+    { let __go_print_arg_1 = Arc::new(GoCell::new(Some({ let __tmp_x = (({ let __len = (*nums.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = (__dep__pick__int(Arc::new(GoCell::new(Some(0)))) as i64); __tmp_x + __tmp_y }))); let __go_print_value = println!("{} {} {}", format!("{}", format_slice(&nums)), format!("{}", format_map(&m)), format!("{}", { let __v = (*__go_print_arg_1.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
+}
+
+pub fn __dep__pick__int(v: Arc<GoCell<Option<i64>>>) -> i64 {
+    return { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+pub fn __dep__pick__float64(v: Arc<GoCell<Option<f64>>>) -> f64 {
+    return { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+pub fn __dep__pick__bool(v: Arc<GoCell<Option<bool>>>) -> bool {
+    return { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+pub fn __dep__size__string(v: Arc<GoCell<Option<String>>>) -> i64 {
+    1
+}
+
+pub fn __dep__pair__int__float64(a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<f64>>>) -> (i64, f64) {
+    return ({ let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }, { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v });
+}
+
+pub fn __dep__max__int(a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>) -> i64 {
+    if { let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x > __tmp_y } {
+        return { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    }
+    return { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+pub fn __dep__max__float64(a: Arc<GoCell<Option<f64>>>, b: Arc<GoCell<Option<f64>>>) -> f64 {
+    if { let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x > __tmp_y } {
+        return { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    }
+    return { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+pub fn __dep__larger__int(a: Arc<GoCell<Option<i64>>>, b: Arc<GoCell<Option<i64>>>) -> bool {
+    return { let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x > __tmp_y };
+}
+
+pub fn __dep__larger__float64(a: Arc<GoCell<Option<f64>>>, b: Arc<GoCell<Option<f64>>>) -> bool {
+    return { let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x > __tmp_y };
 }

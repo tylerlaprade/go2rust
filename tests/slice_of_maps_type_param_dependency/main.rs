@@ -162,15 +162,62 @@ fn main() {
     ::example_com_slicemapsparam_dep::__go_init_all();
 
     let mut s = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(1i64))))])))), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("b".to_string(), Rc::new(RefCell::new(Some(2i64))))]))))])));
-    let mut m = example_com_slicemapsparam_dep::first::<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>(s.clone());
+    let mut m = __dep__first__slice_map_string_int(s.clone());
     { let __map_key = "c".to_string(); let __map_value = Rc::new(RefCell::new(Some(3))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __map_key = "d".to_string(); let __map_value = Rc::new(RefCell::new(Some(4))); (*(*s.borrow().as_ref().unwrap())[(1) as usize].clone().borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    { let __map_operand = example_com_slicemapsparam_dep::pick::<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>, String>(s.clone(), Rc::new(RefCell::new(Some(1))), Rc::new(RefCell::new(Some("x".to_string())))); { let __map_key = "e".to_string(); let __map_value = Rc::new(RefCell::new(Some(5))); (*__map_operand.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
+    { let __map_operand = __dep__pick__slice_map_string_int__string(s.clone(), Rc::new(RefCell::new(Some(1))), Rc::new(RefCell::new(Some("x".to_string())))); { let __map_key = "e".to_string(); let __map_value = Rc::new(RefCell::new(Some(5))); (*__map_operand.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); }; };
     println!("{} {}", format!("{}", { let __maps = (*s.borrow()).as_ref().map(|__v| __v.to_vec()).unwrap_or_default(); format!("[{}]", __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(" ")) }), format!("{}", format_map(&m)));
-    example_com_slicemapsparam_dep::mark::<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>(s.clone(), Rc::new(RefCell::new(Some("k".to_string()))));
+    __dep__mark__slice_map_string_int(s.clone(), Rc::new(RefCell::new(Some("k".to_string()))));
     println!("{}", format!("{}", { let __maps = (*s.borrow()).as_ref().map(|__v| __v.to_vec()).unwrap_or_default(); format!("[{}]", __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(" ")) }));
-    example_com_slicemapsparam_dep::swap::<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>(s.clone());
+    __dep__swap__slice_map_string_int(s.clone());
     println!("{} {}", format!("{}", { let __maps = (*s.borrow()).as_ref().map(|__v| __v.to_vec()).unwrap_or_default(); format!("[{}]", __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(" ")) }), format!("{}", format_map(&m)));
-    example_com_slicemapsparam_dep::fresh::<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>(s.clone(), Rc::new(RefCell::new(Some(0))));
-    { let __go_print_arg_1 = example_com_slicemapsparam_dep::count::<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>(s.clone()); let __go_print_value = println!("{} {}", format!("{}", { let __maps = (*s.borrow()).as_ref().map(|__v| __v.to_vec()).unwrap_or_default(); format!("[{}]", __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(" ")) }), format!("{}", __go_print_arg_1)); __go_print_value };
+    __dep__fresh__slice_map_string_int(s.clone(), Rc::new(RefCell::new(Some(0))));
+    { let __go_print_arg_1 = __dep__count__slice_map_string_int(s.clone()); let __go_print_value = println!("{} {}", format!("{}", { let __maps = (*s.borrow()).as_ref().map(|__v| __v.to_vec()).unwrap_or_default(); format!("[{}]", __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(" ")) }), format!("{}", __go_print_arg_1)); __go_print_value };
+}
+
+pub fn __dep__first__slice_map_string_int(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>) -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    return (*s.borrow().as_ref().unwrap())[(0) as usize].clone();
+}
+
+pub fn __dep__pick__slice_map_string_int__string(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>, i: Rc<RefCell<Option<i64>>>, _: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    let mut m = (*s.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone();
+    return m.clone();
+}
+
+pub fn __dep__mark__slice_map_string_int(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>, k: Rc<RefCell<Option<String>>>) {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    { let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for m in __range_values.iter() {
+        { let __map_key = (*k.borrow().as_ref().unwrap()).clone(); let __map_value = Rc::new(RefCell::new(Some(({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    } }
+}
+
+pub fn __dep__swap__slice_map_string_int(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>) {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    {
+        let __go_lhs_sequence_0 = s.clone();
+        let __go_lhs_index_0 = (0) as usize;
+        let __go_lhs_sequence_1 = s.clone();
+        let __go_lhs_index_1 = (1) as usize;
+        let __tmp_0 = (*s.borrow().as_ref().unwrap())[(1) as usize].clone();
+        let __tmp_1 = (*s.borrow().as_ref().unwrap())[(0) as usize].clone();
+        (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
+        (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
+    };
+}
+
+pub fn __dep__fresh__slice_map_string_int(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>, i: Rc<RefCell<Option<i64>>>) {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    { let __idx = ((*i.borrow().as_ref().unwrap())) as usize; let __rhs = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("fresh".to_string(), Rc::new(RefCell::new(Some((*i.borrow().as_ref().unwrap())))))])))); (*s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+}
+
+pub fn __dep__count__slice_map_string_int(s: Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>) -> i64 {
+    let mut s = Rc::new(RefCell::new((*s.borrow()).clone()));
+    let mut n = Rc::new(RefCell::new(Some(0i64)));
+    for __range_index in 0..(({ let __range_holder = s.clone(); let __range_guard = __range_holder.borrow(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
+        let i = __range_index as i64;
+        { let __rhs = ({ let __len = (*(*s.borrow().as_ref().unwrap())[(i) as usize].clone().borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    }
+    return (*n.borrow().as_ref().unwrap());
 }

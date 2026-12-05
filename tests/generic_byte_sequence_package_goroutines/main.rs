@@ -408,22 +408,29 @@ fn main() {
     go_install_panic_exit();
     ::example_com_seqpkggo_seq::__go_init_all();
 
-    println!("{} {}", format!("{}", (*example_com_seqpkggo_seq::trim::<String>(Arc::new(GoCell::new(Some("hello".to_string()))), Arc::new(GoCell::new(Some(2)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((example_com_seqpkggo_seq::trim::<Vec<u8>>(Arc::new(GoCell::new(Some(("hello".to_string()).as_bytes().to_go_slice()))), Arc::new(GoCell::new(Some(3)))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
-    println!("{} {}", format!("{}", (*example_com_seqpkggo_seq::mid::<String>(Arc::new(GoCell::new(Some("abcdef".to_string()))), Arc::new(GoCell::new(Some(1))), Arc::new(GoCell::new(Some(4)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((example_com_seqpkggo_seq::mid::<Vec<u8>>(Arc::new(GoCell::new(Some(("abcdef".to_string()).as_bytes().to_go_slice()))), Arc::new(GoCell::new(Some(2))), Arc::new(GoCell::new(Some(5)))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
-    println!("{} {}", format!("{}", example_com_seqpkggo_seq::digits::<String>(Arc::new(GoCell::new(Some("a1b22c".to_string()))))), format!("{}", example_com_seqpkggo_seq::digits::<Vec<u8>>(Arc::new(GoCell::new(Some(("9x9".to_string()).as_bytes().to_go_slice()))))));
-    println!("{} {}", format!("{}", (*example_com_seqpkggo_seq::prefix::<String>(Arc::new(GoCell::new(Some("xyz".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*example_com_seqpkggo_seq::prefix::<Vec<u8>>(Arc::new(GoCell::new(Some(("pq!".to_string()).as_bytes().to_go_slice())))).lock().unwrap().as_ref().unwrap())));
-    let (mut n, mut rest) = example_com_seqpkggo_seq::atoi::<String>(Arc::new(GoCell::new(Some("123abc".to_string()))));
-    let (mut m, mut restb) = example_com_seqpkggo_seq::atoi::<Vec<u8>>(Arc::new(GoCell::new(Some(("42!".to_string()).as_bytes().to_go_slice()))));
+    println!("{} {}", format!("{}", (*__seq__trim__string(Arc::new(GoCell::new(Some("hello".to_string()))), Arc::new(GoCell::new(Some(2)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((__seq__trim__slice_byte(
+        Arc::new(GoCell::new(Some(("hello".to_string()).as_bytes().to_go_slice()))),
+        Arc::new(GoCell::new(Some(3)))
+    ).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*__seq__mid__string(Arc::new(GoCell::new(Some("abcdef".to_string()))), Arc::new(GoCell::new(Some(1))), Arc::new(GoCell::new(Some(4)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((__seq__mid__slice_byte(
+        Arc::new(GoCell::new(Some(("abcdef".to_string()).as_bytes().to_go_slice()))),
+        Arc::new(GoCell::new(Some(2))),
+        Arc::new(GoCell::new(Some(5)))
+    ).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", __seq__digits__string(Arc::new(GoCell::new(Some("a1b22c".to_string()))))), format!("{}", __seq__digits__slice_byte(Arc::new(GoCell::new(Some(("9x9".to_string()).as_bytes().to_go_slice()))))));
+    println!("{} {}", format!("{}", (*__seq__prefix__string(Arc::new(GoCell::new(Some("xyz".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*__seq__prefix__slice_byte(Arc::new(GoCell::new(Some(("pq!".to_string()).as_bytes().to_go_slice())))).lock().unwrap().as_ref().unwrap())));
+    let (mut n, mut rest) = __seq__atoi__string(Arc::new(GoCell::new(Some("123abc".to_string()))));
+    let (mut m, mut restb) = __seq__atoi__slice_byte(Arc::new(GoCell::new(Some(("42!".to_string()).as_bytes().to_go_slice()))));
     let mut restb = { let __slice_header = GoSliceHeader::go_slice_header(&restb); Arc::new(GoCell::new(__slice_header)) };
     println!("{} {} {} {}", format!("{}", n), format!("{}", { let __v = (*rest.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", m), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((restb.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
     let mut b = Arc::new(GoCell::new(Some(("shared".to_string()).as_bytes().to_go_slice())));
-    let mut t = example_com_seqpkggo_seq::trim::<Vec<u8>>(b.clone(), Arc::new(GoCell::new(Some(1))));
+    let mut t = __seq__trim__slice_byte(b.clone(), Arc::new(GoCell::new(Some(1))));
     let mut t = { let __slice_header = GoSliceHeader::go_slice_header(&t); Arc::new(GoCell::new(__slice_header)) };
     { let __idx = (0) as usize; let __rhs = ('H' as u8) as u8; (*t.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {}", format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((b.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())), format!("{}", (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((t.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
     let mut short = Arc::new(GoCell::new(Some({ let mut v: Vec<u8> = (0..(8) as usize).map(|_| 0u8).collect(); v.truncate((1) as usize); v })));
     { let __idx = (0) as usize; let __rhs = ('a' as u8) as u8; (*short.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    println!("{} {}", format!("{}", format_slice(&example_com_seqpkggo_seq::mid::<Vec<u8>>(short.clone(), Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(5)))))), format!("{}", ({ let __len = (*example_com_seqpkggo_seq::mid::<Vec<u8>>(short.clone(), Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(5)))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    println!("{} {}", format!("{}", format_slice(&__seq__mid__slice_byte(short.clone(), Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(5)))))), format!("{}", ({ let __len = (*__seq__mid__slice_byte(short.clone(), Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(5)))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut wg = WaitGroup::new();
     let mut counts = Arc::new(GoCell::new(Some(vec![0i64; (2) as usize])));
     for (__range_index, s) in vec!["a1".to_string(), "22b3".to_string()].iter().enumerate() {
@@ -438,7 +445,7 @@ let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
 let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
-            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = example_com_seqpkggo_seq::digits::<String>(Arc::new(GoCell::new(Some({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); (*counts_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
+            { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = __seq__digits__string(Arc::new(GoCell::new(Some({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); (*counts_thread.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
             while let Some(f) = __defer_stack.pop() {
                 f();
             }
@@ -473,4 +480,175 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg.wait();
     }
     println!("{}", format!("{}", format_slice(&counts)));
+}
+
+pub fn __seq__trim__string(s: Arc<GoCell<Option<String>>>, n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some({ let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); let __low = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; __s[__low..].to_string() })))
+}
+
+pub fn __seq__trim__slice_byte(s: Arc<GoCell<Option<Vec<u8>>>>, n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Vec<u8>>>> {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    return Arc::new(GoCell::new(Some({
+        let __seq_holder = s.clone();
+        let __seq_guard = __seq_holder.lock().unwrap();
+        let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
+        let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default();
+        std::mem::drop(__seq_guard);
+        let __low = ({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize;
+        let __high = __seq.len();
+        let __max = __source_cap;
+        __seq.reslice3_zeroed(__low, __high, __max)
+    })));
+}
+
+pub fn __seq__mid__string(s: Arc<GoCell<Option<String>>>, i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some({ let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); let __low = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __high = ({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; __s[__low..__high].to_string() })))
+}
+
+pub fn __seq__mid__slice_byte(s: Arc<GoCell<Option<Vec<u8>>>>, i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Vec<u8>>>> {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    return Arc::new(GoCell::new(Some({
+        let __seq_holder = s.clone();
+        let __seq_guard = __seq_holder.lock().unwrap();
+        let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
+        let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default();
+        std::mem::drop(__seq_guard);
+        let __low = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize;
+        let __high = ({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize;
+        let __max = __source_cap;
+        __seq.reslice3_zeroed(__low, __high, __max)
+    })));
+}
+
+pub fn __seq__digits__string(s: Arc<GoCell<Option<String>>>) -> i64 {
+    let mut n = Arc::new(GoCell::new(Some(0i64)));
+    { let __range_holder = Arc::new(GoCell::new(Some(({ let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for c in __range_values.iter().copied() {
+        if { let __tmp_x = c; let __tmp_y = ('0' as u8) as u8; __tmp_x >= __tmp_y } && { let __tmp_x = c; let __tmp_y = ('9' as u8) as u8; __tmp_x <= __tmp_y } {
+        { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+    } }
+    return { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+pub fn __seq__digits__slice_byte(s: Arc<GoCell<Option<Vec<u8>>>>) -> i64 {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    let mut n = Arc::new(GoCell::new(Some(0i64)));
+    { let __range_holder = Arc::new(GoCell::new((*s.lock().unwrap()).clone())).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for c in __range_values.iter().copied() {
+        if { let __tmp_x = c; let __tmp_y = ('0' as u8) as u8; __tmp_x >= __tmp_y } && { let __tmp_x = c; let __tmp_y = ('9' as u8) as u8; __tmp_x <= __tmp_y } {
+        { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+    }
+    } }
+    return { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+pub fn __seq__prefix__string(s: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some({ let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); let __high = (2) as usize; __s[..__high].to_string() }))).lock().unwrap().as_ref().unwrap()).to_string())))
+}
+
+pub fn __seq__prefix__slice_byte(s: Arc<GoCell<Option<Vec<u8>>>>) -> Arc<GoCell<Option<String>>> {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    return Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some({
+        let __seq_holder = s.clone();
+        let __seq_guard = __seq_holder.lock().unwrap();
+        let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
+        let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default();
+        std::mem::drop(__seq_guard);
+        let __low = 0;
+        let __high = (2) as usize;
+        let __max = __source_cap;
+        __seq.reslice3_zeroed(__low, __high, __max)
+    }))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
+}
+
+pub fn __seq__atoi__string(mut s: Arc<GoCell<Option<String>>>) -> (i64, Arc<GoCell<Option<String>>>) {
+    let mut x = Arc::new(GoCell::new(Some(0i64)));
+    while {
+        let __go_cond_0 = {
+            let __go_cond_1 = { let __tmp_x = (({ let __len = (*s.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); let __tmp_y = 0; __tmp_x > __tmp_y };
+            if __go_cond_1 {
+                let __go_cond_2 = {
+                    let __tmp_x = { let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[(0) as usize] };
+                    let __tmp_y = ('0' as u8) as u8;
+                    __tmp_x >= __tmp_y
+                };
+                __go_cond_2
+            } else {
+                false
+            }
+        };
+        if __go_cond_0 {
+            let __go_cond_3 = {
+                let __tmp_x = { let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[(0) as usize] };
+                let __tmp_y = ('9' as u8) as u8;
+                __tmp_x <= __tmp_y
+            };
+            __go_cond_3
+        } else {
+            false
+        }
+    } {
+        { let new_val = {
+            let __tmp_x = { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x * __tmp_y };
+            let __tmp_y = (*Arc::new(GoCell::new(Some((({
+                let __tmp_x = { let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[(0) as usize] };
+                let __tmp_y = ('0' as u8) as u8;
+                __tmp_x - __tmp_y
+            })) as i64))).lock().unwrap().as_ref().unwrap());
+            __tmp_x + __tmp_y
+        }; *x.lock().unwrap() = Some(new_val); };
+        { let new_val = Arc::new(GoCell::new(Some({ let __s = &((*s.lock().unwrap().as_ref().unwrap()).clone()); let __low = (1) as usize; __s[__low..].to_string() }))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *s.lock().unwrap() = __moved_val; };
+    }
+    return ({ let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }, { let __owned = s.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) });
+}
+
+pub fn __seq__atoi__slice_byte(mut s: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Vec<u8>>>>) {
+    let mut s = Arc::new(GoCell::new((*s.lock().unwrap()).clone()));
+    let mut x = Arc::new(GoCell::new(Some(0i64)));
+    while {
+        let __go_cond_0 = {
+            let __go_cond_1 = { let __tmp_x = (({ let __len = (*s.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x > __tmp_y };
+            if __go_cond_1 {
+                let __go_cond_2 = {
+                    let __tmp_x = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() };
+                    let __tmp_y = ('0' as u8) as u8;
+                    __tmp_x >= __tmp_y
+                };
+                __go_cond_2
+            } else {
+                false
+            }
+        };
+        if __go_cond_0 {
+            let __go_cond_3 = {
+                let __tmp_x = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() };
+                let __tmp_y = ('9' as u8) as u8;
+                __tmp_x <= __tmp_y
+            };
+            __go_cond_3
+        } else {
+            false
+        }
+    } {
+        { let new_val = {
+            let __tmp_x = { let __tmp_x = { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x * __tmp_y };
+            let __tmp_y = (*Arc::new(GoCell::new(Some((({
+                let __tmp_x = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() };
+                let __tmp_y = ('0' as u8) as u8;
+                __tmp_x - __tmp_y
+            })) as i64))).lock().unwrap().as_ref().unwrap());
+            __tmp_x + __tmp_y
+        }; *x.lock().unwrap() = Some(new_val); };
+        { let __slice_header = GoSliceHeader::go_slice_header(&(Arc::new(GoCell::new(Some({
+            let __seq_holder = s.clone();
+            let __seq_guard = __seq_holder.lock().unwrap();
+            let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
+            let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default();
+            std::mem::drop(__seq_guard);
+            let __low = (1) as usize;
+            let __high = __seq.len();
+            let __max = __source_cap;
+            __seq.reslice3_zeroed(__low, __high, __max)
+        }))))); *s.lock().unwrap() = __slice_header; };
+    }
+    return ({ let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }, s.clone());
 }

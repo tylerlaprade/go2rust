@@ -675,7 +675,13 @@ go 1.22
 `)
 	writeTestFile(t, filepath.Join(tempDir, "dep", "dep.go"), `package dep
 
+// Each function counts its calls in a variable of dep, so an importer's
+// call stays a call of the Rust generic: a copy would count in a variable
+// of its own.
+var calls int
+
 func Search[S ~[]E, E any, T any](x S, target T, cmp func(E, T) int) (int, bool) {
+	calls++
 	if len(x) > 0 {
 		return cmp(x[0], target), false
 	}
@@ -733,7 +739,13 @@ go 1.22
 `)
 	writeTestFile(t, filepath.Join(tempDir, "dep", "dep.go"), `package dep
 
+// Each function counts its calls in a variable of dep, so an importer's
+// call stays a call of the Rust generic: a copy would count in a variable
+// of its own.
+var calls int
+
 func First[E any](values []E) E {
+	calls++
 	return values[0]
 }
 `)
@@ -853,7 +865,13 @@ go 1.22
 `)
 	writeTestFile(t, filepath.Join(tempDir, "dep", "dep.go"), `package dep
 
+// Each function counts its calls in a variable of dep, so an importer's
+// call stays a call of the Rust generic: a copy would count in a variable
+// of its own.
+var calls int
+
 func Contains[E comparable](values []E, target E) bool {
+	calls++
 	for _, value := range values {
 		if value == target {
 			return true
@@ -919,7 +937,13 @@ go 1.22
 `)
 	writeTestFile(t, filepath.Join(tempDir, "dep", "dep.go"), `package dep
 
+// Each function counts its calls in a variable of dep, so an importer's
+// call stays a call of the Rust generic: a copy would count in a variable
+// of its own.
+var calls int
+
 func First[E any](values []E) E {
+	calls++
 	return values[0]
 }
 `)
@@ -979,7 +1003,13 @@ go 1.22
 `)
 	writeTestFile(t, filepath.Join(tempDir, "dep", "dep.go"), `package dep
 
+// Each function counts its calls in a variable of dep, so an importer's
+// call stays a call of the Rust generic: a copy would count in a variable
+// of its own.
+var calls int
+
 func Contains[E comparable](values []E, target E) bool {
+	calls++
 	for _, value := range values {
 		if value == target {
 			return true

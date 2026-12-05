@@ -3064,12 +3064,24 @@ run_xfail_test() {
     run_test "tests/generic_call_results_print_goroutines"
 }
 
+@test "generic_collections_package" {
+    run_test "tests/generic_collections_package"
+}
+
+@test "generic_collections_package_goroutines" {
+    run_test "tests/generic_collections_package_goroutines"
+}
+
 @test "generic_comparable_pointer_identity" {
     run_test "tests/generic_comparable_pointer_identity"
 }
 
 @test "generic_function_type_alias" {
     run_test "tests/generic_function_type_alias"
+}
+
+@test "generic_functions_of_another_package" {
+    run_test "tests/generic_functions_of_another_package"
 }
 
 @test "generic_helpers_and_sets" {

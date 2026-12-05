@@ -206,24 +206,66 @@ fn main() {
     go_install_panic_exit();
     ::example_com_packagegenericscalarresults_dep::__go_init_all();
 
-    let mut x = example_com_packagegenericscalarresults_dep::pick::<i64>(Rc::new(RefCell::new(Some(7))));
-    let mut y = Rc::new(RefCell::new(Some((*example_com_packagegenericscalarresults_dep::pick::<i64>(Rc::new(RefCell::new(Some(8)))).borrow().as_ref().unwrap()) + 1)));
-    let mut z: Rc<RefCell<Option<i64>>> = example_com_packagegenericscalarresults_dep::pick::<i64>(Rc::new(RefCell::new(Some(10))));
-    println!("{} {} {} {} {} {}", format!("{}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*y.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*z.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*x.borrow().as_ref().unwrap()) + (*z.borrow().as_ref().unwrap())), format!("{}", (*example_com_packagegenericscalarresults_dep::pick::<i64>(Rc::new(RefCell::new(Some(9)))).borrow().as_ref().unwrap())), format!("{}", (*example_com_packagegenericscalarresults_dep::pick::<i64>(Rc::new(RefCell::new(Some(6)))).borrow().as_ref().unwrap())));
-    let mut f = Rc::new(RefCell::new(Some((*example_com_packagegenericscalarresults_dep::pick::<f64>(Rc::new(RefCell::new(Some(1.5)))).borrow().as_ref().unwrap()) * 2.0)));
-    let mut ok = Rc::new(RefCell::new(Some((*example_com_packagegenericscalarresults_dep::pick::<bool>(Rc::new(RefCell::new(Some(true)))).borrow().as_ref().unwrap()) && !((*example_com_packagegenericscalarresults_dep::pick::<bool>(Rc::new(RefCell::new(Some(false)))).borrow().as_ref().unwrap())))));
-    println!("{} {} {} {}", { let __text = go_float_string(({ let __v = (*f.borrow().as_ref().unwrap()).clone(); __v }) as f64, false); __text }, format!("{}", { let __v = (*ok.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", double(example_com_packagegenericscalarresults_dep::pick::<i64>(Rc::new(RefCell::new(Some(4)))))), format!("{}", example_com_packagegenericscalarresults_dep::size::<String>(Rc::new(RefCell::new(Some("s".to_string())))) + 1));
-    let (__tmp_0, __tmp_1) = example_com_packagegenericscalarresults_dep::pair::<i64, f64>(Rc::new(RefCell::new(Some(3))), Rc::new(RefCell::new(Some(2.5)))); let mut a = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.borrow(); (*__tmp_guard.as_ref().unwrap()).clone() }; let mut b = { let __tmp_holder = __tmp_1.clone(); let __tmp_guard = __tmp_holder.borrow(); (*__tmp_guard.as_ref().unwrap()).clone() };;
+    let mut x = __dep__pick__int(Rc::new(RefCell::new(Some(7))));
+    let mut y = Rc::new(RefCell::new(Some(__dep__pick__int(Rc::new(RefCell::new(Some(8)))) + 1)));
+    let mut z: Rc<RefCell<Option<i64>>> = Rc::new(RefCell::new(Some(__dep__pick__int(Rc::new(RefCell::new(Some(10)))))));
+    println!("{} {} {} {} {} {}", format!("{}", x), format!("{}", { let __v = (*y.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*z.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", x + (*z.borrow().as_ref().unwrap())), format!("{}", __dep__pick__int(Rc::new(RefCell::new(Some(9))))), format!("{}", __dep__pick__int(Rc::new(RefCell::new(Some(6))))));
+    let mut f = Rc::new(RefCell::new(Some(__dep__pick__float64(Rc::new(RefCell::new(Some(1.5)))) * 2.0)));
+    let mut ok = Rc::new(RefCell::new(Some(__dep__pick__bool(Rc::new(RefCell::new(Some(true)))) && !__dep__pick__bool(Rc::new(RefCell::new(Some(false)))))));
+    println!("{} {} {} {}", { let __text = go_float_string(({ let __v = (*f.borrow().as_ref().unwrap()).clone(); __v }) as f64, false); __text }, format!("{}", { let __v = (*ok.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", double(Rc::new(RefCell::new(Some(__dep__pick__int(Rc::new(RefCell::new(Some(4))))))))), format!("{}", __dep__size__string(Rc::new(RefCell::new(Some("s".to_string())))) + 1));
+    let (mut a, mut b) = __dep__pair__int__float64(Rc::new(RefCell::new(Some(3))), Rc::new(RefCell::new(Some(2.5))));
     println!("{} {}", format!("{}", a + 1), { let __text = go_float_string((b * 2.0) as f64, false); __text });
-    { let (__tmp_0, __tmp_1) = example_com_packagegenericscalarresults_dep::pair::<i64, f64>(Rc::new(RefCell::new(Some(5))), Rc::new(RefCell::new(Some(0.5)))); a = { let __tmp_holder = __tmp_0.clone(); let __tmp_guard = __tmp_holder.borrow(); (*__tmp_guard.as_ref().unwrap()).clone() }; b = { let __tmp_holder = __tmp_1.clone(); let __tmp_guard = __tmp_holder.borrow(); (*__tmp_guard.as_ref().unwrap()).clone() }; };
+    { let (__tmp_0, __tmp_1) = __dep__pair__int__float64(Rc::new(RefCell::new(Some(5))), Rc::new(RefCell::new(Some(0.5)))); a = __tmp_0; b = __tmp_1; };
     println!("{} {}", format!("{}", a), { let __text = go_float_string((b) as f64, false); __text });
-    { let new_val = example_com_packagegenericscalarresults_dep::pick::<i64>(Rc::new(RefCell::new(Some(11)))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *z.borrow_mut() = __moved_val; };
-    { let __rhs = (*example_com_packagegenericscalarresults_dep::max::<i64>(2, 12).borrow().as_ref().unwrap()); let mut guard = z.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    println!("{} {} {}", format!("{}", { let __v = (*z.borrow().as_ref().unwrap()).clone(); __v }), { let __text = go_float_string(((*example_com_packagegenericscalarresults_dep::max::<f64>(1.5, -(2.0)).borrow().as_ref().unwrap())) as f64, false); __text }, format!("{}", example_com_packagegenericscalarresults_dep::larger::<i64>(3, 2)));
-    if example_com_packagegenericscalarresults_dep::larger::<f64>(2.5, 1.0) && (*example_com_packagegenericscalarresults_dep::max::<i64>(3, 4).borrow().as_ref().unwrap()) == 4 {
+    { let new_val = __dep__pick__int(Rc::new(RefCell::new(Some(11)))); *z.borrow_mut() = Some(new_val); };
+    { let __rhs = __dep__max__int(Rc::new(RefCell::new(Some(2))), Rc::new(RefCell::new(Some(12)))); let mut guard = z.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    println!("{} {} {}", format!("{}", { let __v = (*z.borrow().as_ref().unwrap()).clone(); __v }), { let __text = go_float_string((__dep__max__float64(Rc::new(RefCell::new(Some(1.5))), Rc::new(RefCell::new(Some(-2.0))))) as f64, false); __text }, format!("{}", __dep__larger__int(Rc::new(RefCell::new(Some(3))), Rc::new(RefCell::new(Some(2))))));
+    if __dep__larger__float64(Rc::new(RefCell::new(Some(2.5))), Rc::new(RefCell::new(Some(1.0)))) && __dep__max__int(Rc::new(RefCell::new(Some(3))), Rc::new(RefCell::new(Some(4)))) == 4 {
         println!("{}", format!("{}", "compared".to_string()));
     }
-    let mut nums = Rc::new(RefCell::new(Some(vec![{ let __v = example_com_packagegenericscalarresults_dep::pick::<i64>(Rc::new(RefCell::new(Some(1)))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }, { let __v = example_com_packagegenericscalarresults_dep::max::<i64>(2, 1); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }])));
-    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<f64>>>>::from([("k".to_string(), example_com_packagegenericscalarresults_dep::max::<f64>(0.5, 0.25))]))));
-    { let __go_print_arg_1 = Rc::new(RefCell::new(Some((({ let __len = (*nums.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) + ((*example_com_packagegenericscalarresults_dep::pick::<i64>(Rc::new(RefCell::new(Some(0)))).borrow().as_ref().unwrap()) as i64)))); let __go_print_value = println!("{} {} {}", format!("{}", format_slice(&nums)), format!("{}", format_map(&m)), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    let mut nums = Rc::new(RefCell::new(Some(vec![__dep__pick__int(Rc::new(RefCell::new(Some(1)))), __dep__max__int(Rc::new(RefCell::new(Some(2))), Rc::new(RefCell::new(Some(1))))])));
+    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<f64>>>>::from([("k".to_string(), Rc::new(RefCell::new(Some(__dep__max__float64(Rc::new(RefCell::new(Some(0.5))), Rc::new(RefCell::new(Some(0.25))))))))]))));
+    { let __go_print_arg_1 = Rc::new(RefCell::new(Some((({ let __len = (*nums.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) + (__dep__pick__int(Rc::new(RefCell::new(Some(0)))) as i64)))); let __go_print_value = println!("{} {} {}", format!("{}", format_slice(&nums)), format!("{}", format_map(&m)), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
+}
+
+pub fn __dep__pick__int(v: Rc<RefCell<Option<i64>>>) -> i64 {
+    (*v.borrow().as_ref().unwrap())
+}
+
+pub fn __dep__pick__float64(v: Rc<RefCell<Option<f64>>>) -> f64 {
+    (*v.borrow().as_ref().unwrap())
+}
+
+pub fn __dep__pick__bool(v: Rc<RefCell<Option<bool>>>) -> bool {
+    (*v.borrow().as_ref().unwrap())
+}
+
+pub fn __dep__size__string(v: Rc<RefCell<Option<String>>>) -> i64 {
+    1
+}
+
+pub fn __dep__pair__int__float64(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<f64>>>) -> (i64, f64) {
+    ((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()))
+}
+
+pub fn __dep__max__int(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) -> i64 {
+    if (*a.borrow().as_ref().unwrap()) > (*b.borrow().as_ref().unwrap()) {
+        return (*a.borrow().as_ref().unwrap());
+    }
+    (*b.borrow().as_ref().unwrap())
+}
+
+pub fn __dep__max__float64(a: Rc<RefCell<Option<f64>>>, b: Rc<RefCell<Option<f64>>>) -> f64 {
+    if (*a.borrow().as_ref().unwrap()) > (*b.borrow().as_ref().unwrap()) {
+        return (*a.borrow().as_ref().unwrap());
+    }
+    (*b.borrow().as_ref().unwrap())
+}
+
+pub fn __dep__larger__int(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) -> bool {
+    (*a.borrow().as_ref().unwrap()) > (*b.borrow().as_ref().unwrap())
+}
+
+pub fn __dep__larger__float64(a: Rc<RefCell<Option<f64>>>, b: Rc<RefCell<Option<f64>>>) -> bool {
+    (*a.borrow().as_ref().unwrap()) > (*b.borrow().as_ref().unwrap())
 }
