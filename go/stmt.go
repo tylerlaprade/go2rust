@@ -743,11 +743,27 @@ func writeBareScalarAssignment(out *strings.Builder, lhs ast.Expr, rhs ast.Expr)
 		expected = typeInfo.GetType(lhs)
 	}
 	out.WriteString("{ let new_val = ")
-	writeBareCompoundAssignValue(out, rhs, expected)
+	if !writeRangeInterfaceHandleValue(out, ident, rhs, expected) {
+		writeBareCompoundAssignValue(out, rhs, expected)
+	}
 	out.WriteString("; ")
 	out.WriteString(RustIdentForUse(ident))
 	out.WriteString(" = new_val; }")
 	return true
+}
+
+// writeRangeInterfaceHandleValue writes the new value of a range variable
+// that holds a handle of one of the program's interfaces, as the value of a
+// map of them does: v = B{v} gives v a handle of its own holding the B.
+func writeRangeInterfaceHandleValue(out *strings.Builder, ident *ast.Ident, rhs ast.Expr, expected types.Type) bool {
+	varType, isRangeVar := rangeLoopVars[ident.Name]
+	if !isRangeVar || !isWrappedRangeVarType(varType) || expected == nil {
+		return false
+	}
+	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(expected); !ok {
+		return false
+	}
+	return writeLocalInterfaceWrappedValue(out, rhs, expected)
 }
 
 const maxInlineWrappedSlotAssignmentLen = 240
@@ -11901,7 +11917,10 @@ func writeMapCommaOkFoundValue(out *strings.Builder, indexExpr *ast.IndexExpr, s
 	// map entry must have independent slots for reassignment.
 	if valueType != nil {
 		_, isFunction := types.Unalias(valueType).Underlying().(*types.Signature)
-		heldInOwnCell = heldInOwnCell || isFunction || isGoErrorType(valueType)
+		// So does a value of one of the program's interfaces: h, ok :=
+		// routes[k]; h = wrap(h) must not wrap the entry too.
+		_, isLocalInterface := transpiledNamedInterfaceTypeNameFromTypes(valueType)
+		heldInOwnCell = heldInOwnCell || isFunction || isGoErrorType(valueType) || isLocalInterface
 	}
 	if heldInOwnCell {
 		// The value is about to be moved into an existing target. Moving it

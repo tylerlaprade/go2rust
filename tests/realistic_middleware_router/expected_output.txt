@@ -1,0 +1,7 @@
+200 hello ann
+401 denied
+200 count=1
+200 count=2
+404 GET /missing: not found
+A GET /hello; A done 200; A GET /hello; A done 401; A POST /count; A done 200; A POST /count; A done 200
+[/count:2 /hello:2] 2

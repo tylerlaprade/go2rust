@@ -1,0 +1,8 @@
+true b(a) a
+b(a) a
+k b(a) a
+b(a) a
+b(a) a
+0 b(a)
+1 b(a)
+changed 1

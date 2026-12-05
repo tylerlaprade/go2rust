@@ -3704,6 +3704,14 @@ run_xfail_test() {
     run_test "tests/interface_values_are_copied_goroutines"
 }
 
+@test "interface_values_read_from_maps_are_copies" {
+    run_test "tests/interface_values_read_from_maps_are_copies"
+}
+
+@test "interface_values_read_from_maps_are_copies_goroutines" {
+    run_test "tests/interface_values_read_from_maps_are_copies_goroutines"
+}
+
 @test "interfaces_basic" {
     run_test "tests/interfaces_basic"
 }
@@ -6414,6 +6422,10 @@ run_xfail_test() {
 
 @test "realistic_matrix_and_payroll" {
     run_test "tests/realistic_matrix_and_payroll"
+}
+
+@test "realistic_middleware_router" {
+    run_test "tests/realistic_middleware_router"
 }
 
 @test "realistic_options_and_decorators" {
