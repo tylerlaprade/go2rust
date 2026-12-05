@@ -1,0 +1,8 @@
+[1 b 2.5] [9 b <nil>] 3
+[[1 b 2.5] [9 b <nil>]]
+{t [true 120 [1]]}
+[true 120 [1]] {Name:t Head:[true 120 [1]]}
+map[a:[1 b 2.5]]
+[<nil> <nil> <nil>] true
+b changed false true
+0:1 1:changed 2:2.5 

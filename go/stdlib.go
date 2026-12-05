@@ -3655,6 +3655,11 @@ func writeNamedArrayPrintArg(out *strings.Builder, arg ast.Expr, argType types.T
 		writeValue()
 		return true
 	}
+	if isEmptyInterfaceType(array.Elem()) {
+		// Its Display prints each element as the value it holds (#616).
+		writeValue()
+		return true
+	}
 	if row, isRow := types.Unalias(array.Elem()).(*types.Array); isRow {
 		if _, deeper := types.Unalias(row.Elem()).(*types.Array); deeper || !arrayCellIsPrintedBasic(row.Elem()) {
 			return false

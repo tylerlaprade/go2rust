@@ -971,7 +971,8 @@ func arrayFieldContainsEmptyInterface(expr ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	array, ok := types.Unalias(typ).Underlying().(*types.Array)
+	// A defined [N]any is a newtype whose own Display prints it.
+	array, ok := types.Unalias(typ).(*types.Array)
 	return ok && isEmptyInterfaceType(array.Elem())
 }
 
@@ -7823,6 +7824,27 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString("        write!(f, \"{}\", format_any_slice(&self.0))\n")
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
+			} else if typeDefinitionIsAnyArray(typeSpec) {
+				// A defined [N]any prints each element as fmt prints an
+				// interface value, as an [N]any field does (#616).
+				TrackImport("Display")
+				TrackImport("Formatter")
+				TrackImport("Any")
+				NeedFormatAny()
+
+				out.WriteString("\nimpl Display for ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" {\n")
+				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
+				out.WriteString("        let __guard = self.0")
+				WriteBorrowMethod(out, false)
+				out.WriteString(";\n")
+				out.WriteString("        match __guard.as_ref() {\n")
+				out.WriteString("            Some(__v) => write!(f, \"[{}]\", __v.iter().map(|__e| format_any(__e.as_ref())).collect::<Vec<_>>().join(\" \")),\n")
+				out.WriteString("            None => write!(f, \"[]\"),\n")
+				out.WriteString("        }\n")
+				out.WriteString("    }\n")
+				out.WriteString("}\n")
 			} else if arrayFormatter, ok := typeDefinitionArrayDisplayFormatter(typeSpec); ok {
 				TrackImport("Display")
 				TrackImport("Formatter")
@@ -8085,6 +8107,10 @@ func namedTypeHasGeneratedDisplay(named *types.Named) bool {
 		_, ok := sequenceDisplayFormatter(underlying.Elem())
 		return ok
 	case *types.Array:
+		if isEmptyInterfaceType(underlying.Elem()) {
+			// A defined [N]any prints through format_any (#616).
+			return true
+		}
 		_, ok := sequenceDisplayFormatter(underlying.Elem())
 		return ok
 	case *types.Map:
@@ -8147,6 +8173,19 @@ func typeDefinitionIsAnySlice(typeSpec *ast.TypeSpec) bool {
 	}
 	slice, ok := types.Unalias(typeInfo.GetType(typeSpec.Type)).(*types.Slice)
 	return ok && isEmptyInterfaceType(slice.Elem())
+}
+
+// typeDefinitionIsAnyArray reports whether typeSpec defines an [N]any.
+func typeDefinitionIsAnyArray(typeSpec *ast.TypeSpec) bool {
+	if typeSpec == nil || typeSpec.Name == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	array, ok := types.Unalias(typeInfo.GetType(typeSpec.Type)).(*types.Array)
+	return ok && isEmptyInterfaceType(array.Elem())
 }
 
 func typeDefinitionArrayDisplayFormatter(typeSpec *ast.TypeSpec) (string, bool) {
@@ -8584,6 +8623,10 @@ func namedCollectionHasGeneratedDisplay(named *types.Named) bool {
 		_, ok := sequenceDisplayFormatter(under.Elem())
 		return ok
 	case *types.Array:
+		if isEmptyInterfaceType(under.Elem()) {
+			// A defined [N]any prints through format_any (#616).
+			return true
+		}
 		if row, ok := types.Unalias(under.Elem()).(*types.Array); ok && arrayCellIsPrintedBasic(row.Elem()) {
 			if _, deeper := types.Unalias(row.Elem()).(*types.Array); !deeper {
 				return true

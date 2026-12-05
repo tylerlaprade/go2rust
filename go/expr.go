@@ -3717,6 +3717,22 @@ func writeNamedArrayIndexValue(out *strings.Builder, expr ast.Expr, index ast.Ex
 	if !ok {
 		return false
 	}
+	if array, isArray := named.Underlying().(*types.Array); isArray && isEmptyInterfaceType(array.Elem()) {
+		// An element of a defined [N]any is a bare Box<dyn Any>, which has
+		// no Clone: it is copied into a handle of its own, as an element of
+		// an [N]any is (writeAnySequenceElementClone).
+		NeedAnyClone()
+		WriteWrapperPrefix(out)
+		out.WriteString("{ let __seq_holder = ")
+		writeNamedArrayInnerHandleClone(out, expr)
+		out.WriteString("; let __seq_index = ")
+		writeExpressionAsUsize(out, index)
+		out.WriteString("; let __seq_guard = __seq_holder")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; go_any_clone(__seq_guard.as_ref().unwrap()[__seq_index].as_ref()) }")
+		WriteWrapperSuffix(out)
+		return true
+	}
 	out.WriteString("{ let __seq_holder = ")
 	writeNamedArrayInnerHandleClone(out, expr)
 	out.WriteString("; let __seq_index = ")

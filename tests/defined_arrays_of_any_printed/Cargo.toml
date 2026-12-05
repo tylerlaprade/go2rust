@@ -1,0 +1,11 @@
+[package]
+name = "defined_arrays_of_any_printed"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defined_arrays_of_any_printed"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
