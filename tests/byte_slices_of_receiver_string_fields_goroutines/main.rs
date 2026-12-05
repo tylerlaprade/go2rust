@@ -297,8 +297,8 @@ fn main() {
         go_register_embedded_owner(__embedded_key, __owner.clone());
         __owner
     };
-    { let __s = format!("{}\n", format!("{}", "hello".to_string())); (*pw.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
-    { let __s = format!("n={}\n", 3); (*pw.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    { let __s = format!("{}\n", format!("{}", "hello".to_string())); let __recv = pw.clone(); let __recv_ptr: *mut prefixWriter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut prefixWriter }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
+    { let __s = format!("n={}\n", 3); let __recv = pw.clone(); let __recv_ptr: *mut prefixWriter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut prefixWriter }; unsafe { &mut *__recv_ptr }.write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
     io::write_string(Arc::new(GoCell::new(Some(Box::new(prefixWriterPtr(pw.clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))), Arc::new(GoCell::new(Some("raw\n".to_string()))));
     print!("{}", format!("{}", (*{ let __recv = sb.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", (*{ let __field = (*pw.lock().unwrap().as_ref().unwrap()).lines.clone(); __field }.lock().unwrap().as_ref().unwrap())));
