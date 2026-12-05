@@ -7440,6 +7440,10 @@ run_xfail_test() {
     run_test "tests/switch_strings"
 }
 
+@test "sync_cond_wakes_waiters" {
+    run_test "tests/sync_cond_wakes_waiters"
+}
+
 @test "sync_map_methods" {
     run_test "tests/sync_map_methods"
 }

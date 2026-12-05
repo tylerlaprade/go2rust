@@ -1455,6 +1455,7 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsGoMutex = dst.needsGoMutex || src.needsGoMutex
 	dst.needsGoRWMutex = dst.needsGoRWMutex || src.needsGoRWMutex
 	dst.needsGoOnce = dst.needsGoOnce || src.needsGoOnce
+	dst.needsGoCond = dst.needsGoCond || src.needsGoCond
 	dst.needsGoAtomicPointer = dst.needsGoAtomicPointer || src.needsGoAtomicPointer
 	dst.needsGoAtomicUpdate = dst.needsGoAtomicUpdate || src.needsGoAtomicUpdate
 	dst.needsGoTypeName = dst.needsGoTypeName || src.needsGoTypeName

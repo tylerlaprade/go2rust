@@ -689,6 +689,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ `sync.Once` | ✅ |
 | └ `sync.Once.Do` callbacks that initialize receiver fields | ✅ |
 | └ `sync.OnceFunc` / `sync.OnceValue` / `sync.OnceValues` | ✅ |
+| └ `sync.Cond` `Wait` / `Signal` / `Broadcast` over a `Mutex` or `RWMutex` | ✅ |
 | **`sync/atomic` package** | |
 | └ `atomic.AddInt64` / `atomic.LoadInt64` | ✅ |
 | └ `atomic.LoadUint32` / `atomic.StoreUint32` | ✅ |

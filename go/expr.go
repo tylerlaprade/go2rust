@@ -2366,7 +2366,7 @@ func isBareSyncValueAddress(expr ast.Expr) bool {
 
 func isSyncHelperRustType(rustType string) bool {
 	switch strings.TrimPrefix(rustType, "&") {
-	case "WaitGroup", "GoMutex", "GoRWMutex", "GoOnce":
+	case "WaitGroup", "GoMutex", "GoRWMutex", "GoOnce", "GoCond":
 		return true
 	default:
 		return false
@@ -18343,6 +18343,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		}
 
 	case *ast.CompositeLit:
+		if writeSyncCondCompositeLiteral(out, e) {
+			return
+		}
 		if writeNamedMapCompositeLiteral(out, e) {
 			return
 		}
@@ -28084,7 +28087,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			isBareSyncFieldMethodCall := false
 			typeInfo := GetTypeInfo()
 			if typeInfo != nil {
+				// A *sync.Cond or *sync.WaitGroup field holds the helper
+				// bare, as a sync.Cond field does.
 				fieldType := typeInfo.GetType(fieldSel)
+				if ptr, ok := types.Unalias(fieldType).(*types.Pointer); ok {
+					fieldType = types.Unalias(ptr.Elem())
+				}
 				isBareSyncFieldMethodCall = isGoSyncNamedType(fieldType)
 			}
 			if typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(fieldSel)) {

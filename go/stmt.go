@@ -18205,6 +18205,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 										case "Once":
 											NeedGoOnce()
 											rustType = "GoOnce"
+										case "Cond":
+											NeedGoCond()
+											rustType = "GoCond"
 										}
 										if vt := GetVarTable(); vt != nil {
 											vt.Register(name.Name, &VarInfo{
@@ -18674,6 +18677,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 												case "Once":
 													NeedGoOnce()
 													out.WriteString(" = GoOnce::new()")
+												case "Cond":
+													NeedGoCond()
+													out.WriteString(" = GoCond::new()")
 												}
 											} else if pkgIdent.Name == "strings" && t.Sel.Name == "Builder" {
 												out.WriteString(" = ")

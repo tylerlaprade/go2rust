@@ -200,6 +200,7 @@ type HelperTracker struct {
 	needsGoSelectSend            bool
 	needsWaitGroup               bool
 	needsGoMutex                 bool
+	needsGoCond                  bool
 	needsGoRWMutex               bool
 	needsGoOnce                  bool
 	needsGoAtomicPointer         bool
@@ -632,6 +633,10 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateGoOnceHelper(&result)
 	}
 
+	if ht.needsGoCond {
+		generateGoCondHelper(&result, ht.needsGoMutex, ht.needsGoRWMutex)
+	}
+
 	if ht.needsGoAtomicPointer {
 		generateGoAtomicPointerHelper(&result)
 	}
@@ -782,6 +787,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoMutex ||
 		ht.needsGoRWMutex ||
 		ht.needsGoOnce ||
+		ht.needsGoCond ||
 		ht.needsGoAtomicPointer ||
 		ht.needsGoAtomicUpdate ||
 		ht.needsGoTypeName ||
@@ -1016,6 +1022,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoOnce {
 		add("GoOnce")
+	}
+	if ht.needsGoCond {
+		add("GoCond", "GoCondLocker", "GoCondLockerHandle")
 	}
 	if ht.needsGoAtomicPointer {
 		add("GoAtomicPointer")

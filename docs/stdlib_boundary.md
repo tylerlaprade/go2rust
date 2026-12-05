@@ -152,8 +152,9 @@ one place.
   functions in the first and one in the second. `runtime/pprof`,
   `runtime/trace`, `runtime/cgo` and the sanitizer packages stay native.
 - **`sync` is native.** Go's `Mutex`, `WaitGroup` and `Pool` are written
-  against runtime semaphores and scheduler internals. The translator already
-  lowers `sync.Mutex` and `sync.Once` to Rust primitives.
+  against runtime semaphores and scheduler internals. The translator lowers
+  `sync.Mutex`, `RWMutex`, `WaitGroup`, `Once` and `Cond` to Rust
+  primitives.
 - **`time` is source with hooks.** The clock and timers come from the runtime
   (seven or eight functions). Formatting, parsing, durations and calendar
   arithmetic are a few thousand lines of ordinary Go that are easy to get

@@ -1328,6 +1328,9 @@ func goTypeToRustBase(expr ast.Expr) string {
 				case "Once":
 					NeedGoOnce()
 					return "GoOnce"
+				case "Cond":
+					NeedGoCond()
+					return "GoCond"
 				}
 			}
 			if ident.Name == "strings" && t.Sel.Name == "Builder" {
@@ -1826,7 +1829,7 @@ func typeExprIsAliasToStubBackedExternalInterface(expr ast.Expr) bool {
 }
 
 func isBareSyncTypeName(name string) bool {
-	return name == "WaitGroup" || name == "Mutex" || name == "RWMutex" || name == "Once"
+	return name == "WaitGroup" || name == "Mutex" || name == "RWMutex" || name == "Once" || name == "Cond"
 }
 
 func isGoSyncNamedType(typ types.Type) bool {
@@ -2236,6 +2239,9 @@ func goTypesKnownStdlibNamedTypeToRust(t types.Type) (string, bool) {
 		case "Once":
 			NeedGoOnce()
 			return "GoOnce", true
+		case "Cond":
+			NeedGoCond()
+			return "GoCond", true
 		}
 	case "sync/atomic":
 		if obj.Name() == "Pointer" {
