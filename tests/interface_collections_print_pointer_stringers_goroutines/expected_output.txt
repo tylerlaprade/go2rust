@@ -1,0 +1,8 @@
+[Rect 1x1 Circle 2]
+[Rect 1x2 Circle 3]
+[Rect 2x2 Circle 4]
+[Rect 3x3 Circle 5]
+[Rect 1x1 Circle 2] [Rect 1x2 Circle 3]
+Rect 9x9 Rect 1x1
+map[r:Rect 1x3]
+[Circle 6 Circle 7] 2

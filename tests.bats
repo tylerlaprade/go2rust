@@ -3312,6 +3312,14 @@ run_xfail_test() {
     run_test "tests/interface_basic"
 }
 
+@test "interface_collections_print_pointer_stringers" {
+    run_test "tests/interface_collections_print_pointer_stringers"
+}
+
+@test "interface_collections_print_pointer_stringers_goroutines" {
+    run_test "tests/interface_collections_print_pointer_stringers_goroutines"
+}
+
 @test "interface_compare_adapted_and_redeclared" {
     run_test "tests/interface_compare_adapted_and_redeclared"
 }

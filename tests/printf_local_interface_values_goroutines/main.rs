@@ -1548,7 +1548,7 @@ pub struct PetPtr(pub Arc<GoCell<Option<Pet>>>);
 impl std::fmt::Display for PetPtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => write!(f, "{:p}", __v as *const _), None => write!(f, "<nil>") }
+        match __guard.as_ref() { Some(__v) => write!(f, "{}", format!("{}", __v)), None => write!(f, "<nil>") }
     }
 }
 
@@ -1612,7 +1612,7 @@ pub struct RobotPtr(pub Arc<GoCell<Option<Robot>>>);
 impl std::fmt::Display for RobotPtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => write!(f, "{:p}", __v as *const _), None => write!(f, "<nil>") }
+        match __guard.as_ref() { Some(__v) => write!(f, "{}", __v.__go_pointer_text()), None => write!(f, "<nil>") }
     }
 }
 

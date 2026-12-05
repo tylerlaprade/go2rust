@@ -565,6 +565,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ `fmt.Sprintf` | ✅ |
 | └ `fmt.Sprintf("%v", selectorSlice)` | ✅ |
 | └ `fmt.Sprintf("%s", []*T)` when `T` implements `String() string` | ✅ |
+| └ Slices and maps of an interface holding `*T` values whose `String` the program declares | ✅ |
 | └ `fmt.Errorf` | ✅ |
 | └ `fmt.Fprintln` | ✅ |
 | └ `fmt.Fprintf` | ✅ |

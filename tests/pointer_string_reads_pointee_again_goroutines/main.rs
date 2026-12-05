@@ -1678,7 +1678,7 @@ pub struct MeterPtr(pub Arc<GoCell<Option<Meter>>>);
 impl std::fmt::Display for MeterPtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => write!(f, "{:p}", __v as *const _), None => write!(f, "<nil>") }
+        match __guard.as_ref() { Some(__v) => write!(f, "{}", format!("{}", __v)), None => write!(f, "<nil>") }
     }
 }
 
@@ -1739,7 +1739,7 @@ pub struct GaugePtr(pub Arc<GoCell<Option<Gauge>>>);
 impl std::fmt::Display for GaugePtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => write!(f, "{:p}", __v as *const _), None => write!(f, "<nil>") }
+        match __guard.as_ref() { Some(__v) => write!(f, "{}", __v.__go_pointer_text()), None => write!(f, "<nil>") }
     }
 }
 
@@ -1813,7 +1813,7 @@ pub struct LabelsPtr(pub Arc<GoCell<Option<Labels>>>);
 impl std::fmt::Display for LabelsPtr {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __guard = self.0.lock().unwrap();
-        match __guard.as_ref() { Some(__v) => write!(f, "{:p}", __v as *const _), None => write!(f, "<nil>") }
+        match __guard.as_ref() { Some(__v) => write!(f, "{}", format!("{}", __v)), None => write!(f, "<nil>") }
     }
 }
 

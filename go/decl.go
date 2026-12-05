@@ -4726,6 +4726,32 @@ func pointerLocalInterfaceWrapperNameForUse(typeName, ifaceName string) string {
 	return "crate::" + moduleName + "::" + wrapperName
 }
 
+// pointerWrapperStringerText is the text fmt prints for the pointee value
+// of a *T whose method set has String() string: T's Display, which calls a
+// value receiver's String, or __go_pointer_text for a pointer receiver's.
+// An error type is left to its own printing.
+func pointerWrapperStringerText(typeName string, value string) (string, bool) {
+	if shadowedPackageTypeNames[typeName] > 0 || IsErrorImplType(typeName) {
+		return "", false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
+		return "", false
+	}
+	obj, ok := typeInfo.pkg.Scope().Lookup(typeName).(*types.TypeName)
+	if !ok {
+		return "", false
+	}
+	pointer := types.NewPointer(obj.Type())
+	if !typeIsFmtStringer(pointer) || isConcreteGoErrorValue(pointer) {
+		return "", false
+	}
+	if namedTypeStringIsPointerOnly(typeName) {
+		return value + ".__go_pointer_text()", true
+	}
+	return "format!(\"{}\", " + value + ")", true
+}
+
 func writePointerLocalInterfaceWrapper(out *strings.Builder, typeName, ifaceName string, ifaceType *types.Interface, emitStruct bool) {
 	trackWrapperImports()
 	rustTypeName := RustTypeNameForUse(typeName)
@@ -4747,7 +4773,13 @@ func writePointerLocalInterfaceWrapper(out *strings.Builder, typeName, ifaceName
 		out.WriteString("        let __guard = self.0")
 		WriteBorrowMethod(out, false)
 		out.WriteString(";\n")
-		out.WriteString("        match __guard.as_ref() { Some(__v) => write!(f, \"{:p}\", __v as *const _), None => write!(f, \"<nil>\") }\n")
+		if text, ok := pointerWrapperStringerText(typeName, "__v"); ok {
+			// fmt prints a *T with String() string through String, as
+			// an element of a slice or map of interfaces too.
+			out.WriteString("        match __guard.as_ref() { Some(__v) => write!(f, \"{}\", " + text + "), None => write!(f, \"<nil>\") }\n")
+		} else {
+			out.WriteString("        match __guard.as_ref() { Some(__v) => write!(f, \"{:p}\", __v as *const _), None => write!(f, \"<nil>\") }\n")
+		}
 		out.WriteString("    }\n")
 		out.WriteString("}\n\n")
 	}
