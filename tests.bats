@@ -7844,6 +7844,14 @@ run_xfail_test() {
     run_test "tests/value_receiver_address_builders_goroutines"
 }
 
+@test "value_receivers_compared_as_values" {
+    run_test "tests/value_receivers_compared_as_values"
+}
+
+@test "value_receivers_compared_as_values_goroutines" {
+    run_test "tests/value_receivers_compared_as_values_goroutines"
+}
+
 @test "values_basic" {
     run_test "tests/values_basic"
 }

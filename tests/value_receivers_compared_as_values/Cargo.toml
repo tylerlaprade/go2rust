@@ -1,0 +1,11 @@
+[package]
+name = "value_receivers_compared_as_values"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "value_receivers_compared_as_values"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
