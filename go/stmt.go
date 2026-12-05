@@ -12608,12 +12608,39 @@ func writeParallelAssignmentTempValueForTarget(out *strings.Builder, lhs ast.Exp
 		writeInterfaceBoxedValue(out, rhs)
 		return
 	}
+	if parallelTempStoresBareAnyElement(lhs, rhs) && writeExistingAnyBoxClone(out, rhs) {
+		// s[i], s[j] = s[j], s[i] for a []any: the element is the box
+		// itself, so the temporary is Go's copy of the boxed value, which
+		// the element takes (writeParallelIndexedTargetStore).
+		return
+	}
 	if parallelTempCopiesEmptyInterface(lhs, rhs) && writeEmptyInterfaceHandleClone(out, rhs) {
 		// a, b = b, a for interface{} variables: a cell of its own holding
 		// Go's copy of the value, which the target takes.
 		return
 	}
 	writeParallelAssignmentTempValue(out, rhs)
+}
+
+// parallelTempStoresBareAnyElement reports whether lhs = rhs in a parallel
+// assignment stores an interface{} value into an element of a slice or
+// array of interface{}, which holds the box itself rather than a cell.
+func parallelTempStoresBareAnyElement(lhs ast.Expr, rhs ast.Expr) bool {
+	indexExpr, ok := unwrapParens(lhs).(*ast.IndexExpr)
+	if !ok || !isEmptyInterfaceValueExpr(rhs) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	switch coreUnderlyingType(typeInfo.GetType(indexExpr.X)).(type) {
+	case *types.Slice, *types.Array:
+	default:
+		return false
+	}
+	elemType := indexedSequenceElementAssignmentType(typeInfo, indexExpr)
+	return elemType != nil && isEmptyInterfaceType(elemType) && indexedSequenceElementKeepsHandle(elemType)
 }
 
 // parallelTempCopiesEmptyInterface reports whether lhs = rhs in a parallel
