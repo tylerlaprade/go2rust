@@ -1857,7 +1857,7 @@ fn main() {
 
     let mut a = Rc::new(RefCell::new(Some(A { base: Rc::new(RefCell::new(Some(Base { i_d: Rc::new(RefCell::new(Some(1))), ..Default::default() }))), r#in: Rc::new(RefCell::new(Some(Inner { n: Rc::new(RefCell::new(Some(vec![1i64, 2i64]))), ..Default::default() }))), name: Rc::new(RefCell::new(Some("a".to_string()))), ..Default::default() })));
     let mut b = Rc::new(RefCell::new(Some({ let __go_converted = (*a.borrow().as_ref().unwrap()).__go_value_clone(); B { base: __go_converted.base, r#in: __go_converted.r#in, name: __go_converted.name, ..Default::default() } })));
-    { let new_val = 2; *(*(*b.borrow_mut().as_mut().unwrap()).base.borrow_mut().as_mut().unwrap()).i_d.borrow_mut() = Some(new_val); };
+    { let new_val = 2; *(*(*b.borrow().as_ref().unwrap()).base.borrow().as_ref().unwrap()).i_d.borrow_mut() = Some(new_val); };
     { let new_val = "b".to_string(); *(*b.borrow().as_ref().unwrap()).name.borrow_mut() = Some(new_val); };
     { let __idx = (0) as usize; let __rhs = 100; (*(*(*b.borrow().as_ref().unwrap()).r#in.borrow().as_ref().unwrap()).n.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*(*b.borrow().as_ref().unwrap()).r#in.borrow().as_ref().unwrap()).n.clone(); let __append_value = 3; let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *(*(*b.borrow().as_ref().unwrap()).r#in.borrow().as_ref().unwrap()).n.borrow_mut() = __slice_header; };

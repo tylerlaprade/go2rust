@@ -1,0 +1,14 @@
+0: posted tx1 large=false tags=[]
+1: posted tx2 large=true tags=[large]
+2: rejected (unbalanced transaction: off by $9.99)
+3: bad account "savings": savings: no such account
+4: error post failed: zero amount on "cash" (tx nil: true)
+5: posted tx3 large=false tags=[]
+bank          $150.00
+cash         -$129.50
+expenses        $4.50
+revenue       -$25.00
+audit: tx1/2 tx2/2 tx3/2 big: 1
+{Account:expenses Amount:$4.50 Memo:coffee}
+{3 []} 3
+volume $179.50 -$0.07

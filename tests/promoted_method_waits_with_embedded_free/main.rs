@@ -407,7 +407,7 @@ fn main() {
         go_register_embedded_owner(__embedded_key, __owner.clone());
         __owner
     };
-    let __mutex_guard_source_255 = (*(*p.lock().unwrap().as_mut().unwrap()).counter.lock().unwrap().as_mut().unwrap()).mu.clone(); let __mutex_guard_255 = __mutex_guard_source_255.guard();
+    let __mutex_guard_source_255 = (*(*p.lock().unwrap().as_ref().unwrap()).counter.lock().unwrap().as_ref().unwrap()).mu.clone(); let __mutex_guard_255 = __mutex_guard_source_255.guard();
     let got_thread = got.clone(); let p_thread = p.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         { let __send_chan = &got_thread; let __send_value = { let __recv = p_thread.clone(); let __recv_ptr: *const plainService = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const plainService }; let __result = unsafe { &*__recv_ptr }.value(); __result }; __send_chan.send(__send_value); };;

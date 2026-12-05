@@ -1302,7 +1302,7 @@ impl Animal {
 
 impl Dog {
     pub fn speak(&self) -> Arc<GoCell<Option<String>>> {
-        return Arc::new(GoCell::new(Some(format!("{}{}", (*(*self.animal.lock().unwrap().as_ref().unwrap()).name.clone().lock().unwrap().as_ref().unwrap()), " barks".to_string()))));
+        return Arc::new(GoCell::new(Some(format!("{}{}", (*(*self.animal.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone(), " barks".to_string()))));
     }
 
     pub fn intro(&self) -> Arc<GoCell<Option<String>>> {

@@ -145,6 +145,7 @@ func renameReservedPrefixBindings(info *types.Info, files []*ast.File) {
 func normalizeProgramSyntax(info *types.Info, files []*ast.File) {
 	renameReservedPrefixBindings(info, files)
 	dropBlankTypeSpecs(files)
+	desugarPromotedFields(info, files)
 }
 
 // dropBlankTypeSpecs removes each `type _ T`: it declares no type a program

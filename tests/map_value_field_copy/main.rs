@@ -1092,10 +1092,10 @@ fn main() {
     { let __idx = (0) as usize; let __rhs = 9; (*(*o.borrow().as_ref().unwrap()).arr.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     let mut names = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<String>>>>::from([]))));
     { let __map_key = "n".to_string(); let __map_value = Rc::new(RefCell::new((*o.borrow().as_ref().unwrap()).name.borrow().as_ref().map(|__go_field| __go_field.clone()))); (*names.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    { let __map_key = "id".to_string(); let __map_value = Rc::new(RefCell::new((*(*o.borrow_mut().as_mut().unwrap()).base.borrow_mut().as_mut().unwrap()).id.borrow().as_ref().map(|__go_field| __go_field.clone()))); (*names.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = "id".to_string(); let __map_value = Rc::new(RefCell::new((*(*o.borrow().as_ref().unwrap()).base.borrow().as_ref().unwrap()).id.borrow().as_ref().map(|__go_field| __go_field.clone()))); (*names.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let __map_key = "id2".to_string(); let __map_value = Rc::new(RefCell::new((*(*o.borrow().as_ref().unwrap()).base.borrow().as_ref().unwrap()).id.borrow().as_ref().map(|__go_field| __go_field.clone()))); (*names.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let new_val = "n2".to_string(); *(*o.borrow().as_ref().unwrap()).name.borrow_mut() = Some(new_val); };
-    { let new_val = "b2".to_string(); *(*(*o.borrow_mut().as_mut().unwrap()).base.borrow_mut().as_mut().unwrap()).id.borrow_mut() = Some(new_val); };
+    { let new_val = "b2".to_string(); *(*(*o.borrow().as_ref().unwrap()).base.borrow().as_ref().unwrap()).id.borrow_mut() = Some(new_val); };
     let mut nested = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([]))));
     { let __map_key = "n".to_string(); let __map_value = Rc::new(RefCell::new((*(*o.borrow().as_ref().unwrap()).r#in.borrow().as_ref().unwrap()).n.borrow().as_ref().map(|__go_field| __go_field.clone()))); (*nested.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     { let new_val = 10; *(*(*o.borrow().as_ref().unwrap()).r#in.borrow().as_ref().unwrap()).n.borrow_mut() = Some(new_val); };

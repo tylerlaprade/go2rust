@@ -806,7 +806,7 @@ fn main() {
     go_install_panic_exit();
     __go_init_all();
     println!("{} {}", format!("{}", (*(*(*holder.borrow().as_ref().unwrap()).payload.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())), format!("{}", (*(*holder.borrow().as_ref().unwrap()).version.borrow().as_ref().unwrap())));
-    { let new_val = 7; *(*(*holder.borrow_mut().as_mut().unwrap()).payload.borrow_mut().as_mut().unwrap()).n.borrow_mut() = Some(new_val); };
+    { let new_val = 7; *(*(*holder.borrow().as_ref().unwrap()).payload.borrow().as_ref().unwrap()).n.borrow_mut() = Some(new_val); };
     { let new_val = 2; *(*holder.borrow().as_ref().unwrap()).version.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", (*(*(*holder.borrow().as_ref().unwrap()).payload.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())), format!("{}", (*(*holder.borrow().as_ref().unwrap()).version.borrow().as_ref().unwrap())));
 }

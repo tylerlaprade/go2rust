@@ -4976,6 +4976,10 @@ run_xfail_test() {
     run_test "tests/nil_slice_fields_goroutines"
 }
 
+@test "nil_slice_fields_printed_with_verbs" {
+    run_test "tests/nil_slice_fields_printed_with_verbs"
+}
+
 @test "nil_slices_read_from_containers" {
     run_test "tests/nil_slices_read_from_containers"
 }
@@ -5936,6 +5940,14 @@ run_xfail_test() {
     run_test "tests/printf_width_decimal"
 }
 
+@test "promoted_fields_read_in_one_expression" {
+    run_test "tests/promoted_fields_read_in_one_expression"
+}
+
+@test "promoted_fields_read_in_one_expression_goroutines" {
+    run_test "tests/promoted_fields_read_in_one_expression_goroutines"
+}
+
 @test "promoted_interface_methods" {
     run_test "tests/promoted_interface_methods"
 }
@@ -6322,6 +6334,10 @@ run_xfail_test() {
 
 @test "realistic_json_parser" {
     run_test "tests/realistic_json_parser"
+}
+
+@test "realistic_ledger_with_recover" {
+    run_test "tests/realistic_ledger_with_recover"
 }
 
 @test "realistic_library_loans" {

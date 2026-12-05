@@ -1506,9 +1506,9 @@ fn main() {
         go_register_embedded_owner(__embedded_key, __owner.clone());
         __owner
     };
-    { let new_val = Arc::new(GoCell::new(Some(Employee { name: Arc::new(GoCell::new(Some("dan".to_string()))), dept: (*team.lock().unwrap().as_ref().unwrap()).dept.clone().clone(), ..Default::default() }))).clone(); (*(*team.lock().unwrap().as_mut().unwrap()).dept.lock().unwrap().as_mut().unwrap()).lead = new_val; };
-    { let new_val = Dept { name: Arc::new(GoCell::new(Some("ops2".to_string()))), ..Default::default() }; let __deref_target = (*{ let __base = (*(*team.lock().unwrap().as_mut().unwrap()).dept.lock().unwrap().as_mut().unwrap()).lead.clone(); __base }.lock().unwrap().as_ref().unwrap()).dept.clone(); *__deref_target.lock().unwrap() = Some(new_val); };
-    println!("{} {}", format!("{}", (*(*(*team.lock().unwrap().as_ref().unwrap()).dept.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __nil_target = (*(*team.lock().unwrap().as_mut().unwrap()).dept.lock().unwrap().as_mut().unwrap()).lead.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }));
+    { let new_val = Arc::new(GoCell::new(Some(Employee { name: Arc::new(GoCell::new(Some("dan".to_string()))), dept: (*team.lock().unwrap().as_ref().unwrap()).dept.clone().clone(), ..Default::default() }))).clone(); (*(*team.lock().unwrap().as_ref().unwrap()).dept.lock().unwrap().as_mut().unwrap()).lead = new_val; };
+    { let new_val = Dept { name: Arc::new(GoCell::new(Some("ops2".to_string()))), ..Default::default() }; let __deref_target = (*{ let __base = (*(*team.lock().unwrap().as_ref().unwrap()).dept.lock().unwrap().as_ref().unwrap()).lead.clone(); __base }.lock().unwrap().as_ref().unwrap()).dept.clone(); *__deref_target.lock().unwrap() = Some(new_val); };
+    println!("{} {}", format!("{}", (*(*(*team.lock().unwrap().as_ref().unwrap()).dept.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __nil_target = (*(*team.lock().unwrap().as_ref().unwrap()).dept.lock().unwrap().as_ref().unwrap()).lead.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }));
 
     let mut d = Arc::new(GoCell::new(Some(Dept { name: Arc::new(GoCell::new(Some("a".to_string()))), ..Default::default() })));
     { let new_val = Arc::new(GoCell::new(Some(Employee { name: Arc::new(GoCell::new(Some("e".to_string()))), dept: d.clone(), ..Default::default() }))).clone(); (*d.lock().unwrap().as_mut().unwrap()).lead = new_val; };

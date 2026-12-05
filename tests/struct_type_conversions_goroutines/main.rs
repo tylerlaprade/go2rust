@@ -2491,7 +2491,7 @@ fn main() {
         ..Default::default()
     })));
     let mut b = Arc::new(GoCell::new(Some({ let __go_converted = { let __v = (*a.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }; B { base: __go_converted.base, r#in: __go_converted.r#in, name: __go_converted.name, ..Default::default() } })));
-    { let new_val = 2; *(*(*b.lock().unwrap().as_mut().unwrap()).base.lock().unwrap().as_mut().unwrap()).i_d.lock().unwrap() = Some(new_val); };
+    { let new_val = 2; *(*(*b.lock().unwrap().as_ref().unwrap()).base.lock().unwrap().as_ref().unwrap()).i_d.lock().unwrap() = Some(new_val); };
     { let new_val = "b".to_string(); *(*b.lock().unwrap().as_ref().unwrap()).name.lock().unwrap() = Some(new_val); };
     { let __idx = (0) as usize; let __rhs = 100; (*(*(*b.lock().unwrap().as_ref().unwrap()).r#in.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*(*b.lock().unwrap().as_ref().unwrap()).r#in.lock().unwrap().as_ref().unwrap()).n.clone(); let __append_value = 3; let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *(*(*b.lock().unwrap().as_ref().unwrap()).r#in.lock().unwrap().as_ref().unwrap()).n.lock().unwrap() = __slice_header; };

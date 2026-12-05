@@ -2281,7 +2281,7 @@ fn main() {
         let mut m = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Book>>>>::from([("x".to_string(), b.clone())]))));
         let mut mapLabel = Rc::new(RefCell::new(Some({ let mut __recv = { let __selector_holder = (*{ let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap()).item.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = __selector_guard.as_ref().unwrap().__go_value_clone(); std::mem::drop(__selector_guard); __cloned }; Rc::new(move || -> Rc<RefCell<Option<String>>> { let mut __recv = __recv.clone(); __recv.label() }) as Rc<dyn Fn() -> Rc<RefCell<Option<String>>>> })));
 
-        { let new_val = "Renamed".to_string(); *(*(*b.borrow_mut().as_mut().unwrap()).item.borrow_mut().as_mut().unwrap()).title.borrow_mut() = Some(new_val); };
+        { let new_val = "Renamed".to_string(); *(*(*b.borrow().as_ref().unwrap()).item.borrow().as_ref().unwrap()).title.borrow_mut() = Some(new_val); };
         { let new_val = 1; *(*b.borrow().as_ref().unwrap()).pages.borrow_mut() = Some(new_val); };
         { let new_val = 9; *(*(*books.borrow().as_ref().unwrap())[(1) as usize].clone().borrow().as_ref().unwrap()).pages.borrow_mut() = Some(new_val); };
         { let new_val = 0; *(*values.borrow().as_ref().unwrap())[(0) as usize].clone().pages.borrow_mut() = Some(new_val); };

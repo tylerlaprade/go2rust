@@ -1527,7 +1527,11 @@ impl Basic {
 
 impl Savings {
     pub fn add_interest(&mut self) {
-        { let __method_arg0 = Arc::new(GoCell::new(Some({ let __tmp_x = (*(*self.basic.lock().unwrap().as_ref().unwrap()).balance.lock().unwrap().as_ref().unwrap()); let __tmp_y = (*self.rate.lock().unwrap().as_ref().unwrap()); __tmp_x * __tmp_y }))); self.deposit(__method_arg0) };
+        { let __method_arg0 = Arc::new(GoCell::new(Some({
+            let __tmp_x = (*(*self.basic.lock().unwrap().as_ref().unwrap()).balance.lock().unwrap().as_ref().unwrap());
+            let __tmp_y = (*self.rate.lock().unwrap().as_ref().unwrap());
+            __tmp_x * __tmp_y
+        }))); self.deposit(__method_arg0) };
     }
 
     pub fn deposit(&mut self, a: Arc<GoCell<Option<f64>>>) {
@@ -1581,7 +1585,7 @@ fn main() {
     };
     { let __recv = s.clone(); let __recv_ptr: *mut Savings = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Savings }; let __result = unsafe { &mut *__recv_ptr }.deposit(Arc::new(GoCell::new(Some(100.0)))); __result };
     { let __recv = s.clone(); let __recv_ptr: *mut Savings = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Savings }; let __result = unsafe { &mut *__recv_ptr }.add_interest(); __result };
-    println!("{} {} {}", format!("{}", (*(*(*s.lock().unwrap().as_ref().unwrap()).basic.lock().unwrap().as_ref().unwrap()).id.lock().unwrap().as_ref().unwrap()).clone()), { let __text = go_float_string(((*(*(*s.lock().unwrap().as_ref().unwrap()).basic.lock().unwrap().as_ref().unwrap()).balance.lock().unwrap().as_ref().unwrap())) as f64, false); __text }, format!("{}", format_slice_values(&(*(*(*s.lock().unwrap().as_ref().unwrap()).basic.lock().unwrap().as_ref().unwrap()).history.lock().unwrap().as_ref().unwrap()).clone())));
+    println!("{} {} {}", format!("{}", (*(*(*s.lock().unwrap().as_ref().unwrap()).basic.lock().unwrap().as_ref().unwrap()).id.lock().unwrap().as_ref().unwrap()).clone()), { let __text = go_float_string(((*(*(*s.lock().unwrap().as_ref().unwrap()).basic.lock().unwrap().as_ref().unwrap()).balance.lock().unwrap().as_ref().unwrap())) as f64, false); __text }, format!("{}", { let __slice_field = (*(*s.lock().unwrap().as_ref().unwrap()).basic.lock().unwrap().as_ref().unwrap()).history.clone(); if __slice_field.lock().unwrap().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*(*s.lock().unwrap().as_ref().unwrap()).basic.lock().unwrap().as_ref().unwrap()).history.lock().unwrap().as_ref().unwrap()).clone())) } }));
     let mut p = {
         let __owner = Arc::new(GoCell::new(Some(Premium {
             savings: {
