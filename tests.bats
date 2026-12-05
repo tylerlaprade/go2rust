@@ -1360,6 +1360,14 @@ run_xfail_test() {
     run_test "tests/byte_slice_from_global_array_field"
 }
 
+@test "byte_slices_of_receiver_string_fields" {
+    run_test "tests/byte_slices_of_receiver_string_fields"
+}
+
+@test "byte_slices_of_receiver_string_fields_goroutines" {
+    run_test "tests/byte_slices_of_receiver_string_fields_goroutines"
+}
+
 @test "byte_tables_and_named_byte_slices" {
     run_test "tests/byte_tables_and_named_byte_slices"
 }

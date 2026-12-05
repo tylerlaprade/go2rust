@@ -23764,6 +23764,14 @@ func writeStringConversionSource(out *strings.Builder, arg ast.Expr) {
 			return
 		}
 	}
+	// []byte(w.prefix) in a method of w: a field read through the
+	// receiver is the field's cell, whose String is read out of it.
+	if isStructFieldSelection(arg) {
+		if root := methodReceiverRootIdent(unwrapParens(arg).(*ast.SelectorExpr)); root != nil && isCurrentReceiverIdent(root) {
+			writeClonedWrappedExpression(out, arg, "__selector_holder", "__selector_guard")
+			return
+		}
+	}
 
 	out.WriteString("(")
 	TranspileExpression(out, arg)
