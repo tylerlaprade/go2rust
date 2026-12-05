@@ -1101,7 +1101,7 @@ pub fn each(e: Arc<GoCell<Option<entry>>>, f: Arc<GoCell<Option<Arc<dyn Fn(Arc<G
     {
         let __f: Arc<dyn Fn(Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> () + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
-            go_any_handle_copy(&(*e.lock().unwrap().as_ref().unwrap()).value)
+            { let __field = go_any_handle_copy(&(*e.lock().unwrap().as_ref().unwrap()).value); __field }
         )
     };
 }

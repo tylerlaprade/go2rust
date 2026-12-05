@@ -1,0 +1,11 @@
+[package]
+name = "any_fields_read_through_pointers_into_calls"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "any_fields_read_through_pointers_into_calls"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -1,0 +1,11 @@
+nil
+3.6288e+06
+nil
+nil
+42
+(1 (2 3) 2.5)
+error: undefined: undefined
+error: expected numbers, got [1 []]
+parse error: missing )
+<lambda/1>
+error: not a function: 1

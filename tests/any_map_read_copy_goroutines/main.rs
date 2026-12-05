@@ -1474,7 +1474,7 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __text = match z.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", found), format!("{}", { let __text = match ({ let __map = { let __map_holder = vals.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
 
     let mut s = Arc::new(GoCell::new(Some(S { v: Arc::new(GoCell::new(Some(Box::new(1i64) as Box<dyn Any + Send + Sync>))), ..Default::default() })));
-    let mut q = go_any_handle_copy(&(*s.lock().unwrap().as_ref().unwrap()).v);
+    let mut q = { let __field = go_any_handle_copy(&(*s.lock().unwrap().as_ref().unwrap()).v); __field };
     { let new_val = Box::new(9i64) as Box<dyn Any + Send + Sync>; *q.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", { let __text = match q.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match (*s.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
 

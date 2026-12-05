@@ -848,6 +848,14 @@ run_xfail_test() {
     run_test "tests/any_field_handle_reuse"
 }
 
+@test "any_fields_read_through_pointers_into_calls" {
+    run_test "tests/any_fields_read_through_pointers_into_calls"
+}
+
+@test "any_fields_read_through_pointers_into_calls_goroutines" {
+    run_test "tests/any_fields_read_through_pointers_into_calls_goroutines"
+}
+
 @test "any_fixed_array_copy" {
     run_test "tests/any_fixed_array_copy"
 }
@@ -6254,6 +6262,10 @@ run_xfail_test() {
 
 @test "realistic_life_flags_and_numbers" {
     run_test "tests/realistic_life_flags_and_numbers"
+}
+
+@test "realistic_lisp_interpreter" {
+    run_test "tests/realistic_lisp_interpreter"
 }
 
 @test "realistic_lru_errors_and_states" {

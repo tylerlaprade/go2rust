@@ -12438,6 +12438,13 @@ func writeEmptyInterfaceHandle(out *strings.Builder, expr ast.Expr, shareOnly bo
 	if writeEmptyInterfacePointerConversionDerefHandle(out, expr) {
 		return true
 	}
+	// A field read through its struct's cell, as fn.body of a *Lambda, ends
+	// in a block, so the struct's guard drops before a call the handle goes
+	// to runs: eval(fn.body, inner) may read fn again.
+	isField := isStructFieldSelection(expr)
+	if isField {
+		out.WriteString("{ let __field = ")
+	}
 	if interfaceValueIsStoredInPlace(expr) && !shareOnly {
 		// Go copies the interface value: the copy must not share the cell
 		// that a later assignment to the source overwrites.
@@ -12445,10 +12452,13 @@ func writeEmptyInterfaceHandle(out *strings.Builder, expr ast.Expr, shareOnly bo
 		out.WriteString("go_any_handle_copy(&")
 		TranspileExpressionContext(out, expr, LValue)
 		out.WriteString(")")
-		return true
+	} else {
+		TranspileExpressionContext(out, expr, LValue)
+		out.WriteString(".clone()")
 	}
-	TranspileExpressionContext(out, expr, LValue)
-	out.WriteString(".clone()")
+	if isField {
+		out.WriteString("; __field }")
+	}
 	return true
 }
 

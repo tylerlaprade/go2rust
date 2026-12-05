@@ -1094,7 +1094,7 @@ impl std::fmt::Display for entry {
 
 
 pub fn get(e: Arc<GoCell<Option<entry>>>) -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> {
-    go_any_handle_copy(&(*e.lock().unwrap().as_ref().unwrap()).value)
+    { let __field = go_any_handle_copy(&(*e.lock().unwrap().as_ref().unwrap()).value); __field }
 }
 
 fn main() {

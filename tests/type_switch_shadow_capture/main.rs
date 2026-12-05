@@ -964,7 +964,7 @@ impl node {
 
 impl holder {
     pub fn current(&self) -> Rc<RefCell<Option<Box<dyn Any>>>> {
-        go_any_handle_copy(&self.value)
+        { let __field = go_any_handle_copy(&self.value); __field }
     }
 }
 

@@ -1577,7 +1577,7 @@ fn main() {
     println!("{} {}", format!("{}", { let __text = match arg.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match out.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
 
     let mut holder = Arc::new(GoCell::new(Some(AnonymousStruct1 { v: Arc::new(GoCell::new(Some(Box::new("held".to_string()) as Box<dyn Any + Send + Sync>))) })));
-    let mut copied = go_any_handle_copy(&(*holder.lock().unwrap().as_ref().unwrap()).v);
+    let mut copied = { let __field = go_any_handle_copy(&(*holder.lock().unwrap().as_ref().unwrap()).v); __field };
     { let new_val = Box::new(42i64) as Box<dyn Any + Send + Sync>; *(*holder.lock().unwrap().as_ref().unwrap()).v.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", { let __text = match (*holder.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match copied.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
 

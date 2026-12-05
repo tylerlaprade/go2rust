@@ -1056,7 +1056,7 @@ fn main() {
     println!("{} {}", format!("{}", match arg.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match out.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 
     let mut holder = Rc::new(RefCell::new(Some(AnonymousStruct1 { v: Rc::new(RefCell::new(Some(Box::new("held".to_string()) as Box<dyn Any>))) })));
-    let mut copied = go_any_handle_copy(&(*holder.borrow().as_ref().unwrap()).v);
+    let mut copied = { let __field = go_any_handle_copy(&(*holder.borrow().as_ref().unwrap()).v); __field };
     { let new_val = Box::new(42i64) as Box<dyn Any>; *(*holder.borrow().as_ref().unwrap()).v.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", match (*holder.borrow().as_ref().unwrap()).v.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match copied.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 

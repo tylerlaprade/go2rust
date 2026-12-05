@@ -986,7 +986,7 @@ fn main() {
     println!("{} {} {}", format!("{}", match z.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", found), format!("{}", match ({ let __map_holder = vals.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 
     let mut s = Rc::new(RefCell::new(Some(S { v: Rc::new(RefCell::new(Some(Box::new(1i64) as Box<dyn Any>))), ..Default::default() })));
-    let mut q = go_any_handle_copy(&(*s.borrow().as_ref().unwrap()).v);
+    let mut q = { let __field = go_any_handle_copy(&(*s.borrow().as_ref().unwrap()).v); __field };
     { let new_val = Box::new(9i64) as Box<dyn Any>; *q.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", match q.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", match (*s.borrow().as_ref().unwrap()).v.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 

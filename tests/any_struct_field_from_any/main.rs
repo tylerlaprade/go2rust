@@ -1111,7 +1111,7 @@ fn main() {
 
     let mut value: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new("new".to_string()) as Box<dyn Any + Send + Sync>)));
     let mut e = make_entry(go_any_handle_copy(&value));
-    let mut prev = go_any_handle_copy(&(*e.lock().unwrap().as_ref().unwrap()).value);
+    let mut prev = { let __field = go_any_handle_copy(&(*e.lock().unwrap().as_ref().unwrap()).value); __field };
 
     println!("{}", format!("{}", { let __text = match (*e.lock().unwrap().as_ref().unwrap()).value.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
     println!("{}", format!("{}", { let __text = match prev.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
