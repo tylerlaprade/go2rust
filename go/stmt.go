@@ -8061,6 +8061,29 @@ func varDeclConvertsToOtherType(declType ast.Expr, value ast.Expr) bool {
 	return declared != nil && valueType != nil && !types.Identical(declared, valueType)
 }
 
+// funcValueIndexKeepsHandle reports whether value, the initializer of a
+// var of declType, reads a func value out of an array or slice element,
+// which is the func value's handle: var g Op = fs[1], or var g func(int)
+// int = fs[1] for a []Op, whose func types are one in Rust.
+func funcValueIndexKeepsHandle(declType ast.Expr, value ast.Expr) bool {
+	indexExpr, ok := unwrapParens(value).(*ast.IndexExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || typeInfo.IsMap(indexExpr.X) {
+		return false
+	}
+	valueType := typeInfo.GetType(value)
+	if valueType == nil || !isFunctionSignatureType(valueType) {
+		return false
+	}
+	if declType != nil {
+		declared := typeInfo.GetType(declType)
+		if declared == nil || !types.Identical(declared.Underlying(), valueType.Underlying()) {
+			return false
+		}
+	}
+	return indexExpressionResultKeepsHandle(indexExpr, typeInfo)
+}
+
 // mapIndexExpressionKeepsHandle reports whether expr reads a handle out of
 // a collection: a map value that is a map, slice, pointer or the like, or an
 // element of an array or slice of an unnamed map type, which is the map's
@@ -18473,6 +18496,18 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									// var c Counts = s[0]: the defined map shares the element's map.
 								} else if mapIndexExpressionKeepsHandle(valueSpec.Values[i]) && !varDeclConvertsToOtherType(valueSpec.Type, valueSpec.Values[i]) {
 									// Map values that are maps/slices/pointers/etc. already return cloneable handles.
+									TranspileExpression(out, valueSpec.Values[i])
+								} else if funcValueIndexKeepsHandle(valueSpec.Type, valueSpec.Values[i]) {
+									// var g Op = fs[1]: the element is a func value's
+									// handle, which the definition takes as g := fs[1]
+									// does; a cell of g's own follows it.
+									if vt := GetVarTable(); vt != nil && valueSpec.Type == nil {
+										vt.Register(name.Name, &VarInfo{
+											WrapLevel: WrapFull,
+											RustType:  goTypesTypeToRust(GetTypeInfo().GetType(valueSpec.Values[i])),
+											Source:    SourceLocal,
+										})
+									}
 									TranspileExpression(out, valueSpec.Values[i])
 								} else if writeConcurrentMapSelectorHandleClone(out, valueSpec.Values[i]) {
 									// Concurrent map fields are map handles; clone the handle.

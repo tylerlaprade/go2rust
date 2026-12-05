@@ -2984,6 +2984,10 @@ run_xfail_test() {
     run_test "tests/func_values_are_copied_goroutines"
 }
 
+@test "func_vars_declared_from_slice_elements" {
+    run_test "tests/func_vars_declared_from_slice_elements"
+}
+
 @test "function_field_calls" {
     run_test "tests/function_field_calls"
 }
