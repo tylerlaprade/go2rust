@@ -1942,7 +1942,7 @@ let wg2_defer_captured = wg2_thread.clone(); __defer_stack.push(Box::new(move ||
             let mut j = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 100; __tmp_x < __tmp_y } {
         Arc::new(GoCell::new(Some({ let __target = counter_thread.clone(); let __delta = (1) as i64; __target.atomic_update(|__value| { *__value = __value.wrapping_add(__delta); *__value }) })));
-        mu_thread.lock();
+        { let __mutex = mu_thread.clone(); __mutex.lock(); }
         { let __rhs = (*w.lock().unwrap().as_ref().unwrap()); let mut guard = total_thread.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         mu_thread.unlock();
         { let mut guard = j.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }

@@ -13651,8 +13651,12 @@ func writeMutexLockStatement(out *strings.Builder, expr ast.Expr) bool {
 		return true
 	}
 	if currentLoopDepth > 0 {
-		writeMutexReceiverRef(out, receiver)
-		out.WriteString(".lock();")
+		// The mutex is taken out of its owner's cell before it is locked:
+		// locking it while the cell is held waits on any goroutine that
+		// holds the mutex and reads the owner, as Unlock's does.
+		out.WriteString("{ let __mutex = ")
+		writeMutexReceiverCloneValue(out, receiver)
+		out.WriteString("; __mutex.lock(); }")
 		return true
 	}
 	id := stableStatementPosID(expr.Pos())

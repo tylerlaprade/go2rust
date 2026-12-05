@@ -691,7 +691,7 @@ let final_defer_captured = final_thread.clone(); __defer_stack.push(Box::new(mov
     }));
         let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1000; __tmp_x < __tmp_y } {
-        mutex_closure_clone.lock();
+        { let __mutex = mutex_closure_clone.clone(); __mutex.lock(); }
         { let mut guard = counter_closure_clone.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         mutex_closure_clone.unlock();
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }

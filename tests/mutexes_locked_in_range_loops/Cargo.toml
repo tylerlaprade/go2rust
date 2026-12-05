@@ -1,0 +1,11 @@
+[package]
+name = "mutexes_locked_in_range_loops"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "mutexes_locked_in_range_loops"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -474,7 +474,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
             for (_, r) in { let __range_string = (*word.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        mu_thread.lock();
+        { let __mutex = mu_thread.clone(); __mutex.lock(); }
         { let __map_holder = counts_thread.clone(); let __key = r as i32; let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(GoCell::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
         mu_thread.unlock();
     };

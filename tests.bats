@@ -4568,6 +4568,10 @@ run_xfail_test() {
     run_test "tests/mutex_unlock_in_terminating_branch"
 }
 
+@test "mutexes_locked_in_range_loops" {
+    run_test "tests/mutexes_locked_in_range_loops"
+}
+
 @test "named_array_literals_and_equality" {
     run_test "tests/named_array_literals_and_equality"
 }
@@ -6342,6 +6346,10 @@ run_xfail_test() {
 
 @test "realistic_closures_and_control_flow" {
     run_test "tests/realistic_closures_and_control_flow"
+}
+
+@test "realistic_concurrent_bank" {
+    run_test "tests/realistic_concurrent_bank"
 }
 
 @test "realistic_concurrent_crawler" {
