@@ -742,6 +742,7 @@ pub trait Object: std::fmt::Display + Any {
     fn __go_clone_box_object(&self) -> Box<dyn Object>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_key_text(&self) -> String { format!("{}", self) }
     fn __go_eq_object(&self, other: &dyn Object) -> bool;
     fn name(&self) -> Rc<RefCell<Option<String>>>;
 }
@@ -766,7 +767,7 @@ impl GoObjectInterfaceKey {
             Some(__v) => {
                 let mut __hasher = std::collections::hash_map::DefaultHasher::new();
                 std::hash::Hash::hash(&__v.as_ref().__go_as_any().type_id(), &mut __hasher);
-                (std::hash::Hasher::finish(&__hasher), format!("{}", __v))
+                (std::hash::Hasher::finish(&__hasher), __v.as_ref().__go_key_text())
             }
         }
     }
@@ -796,10 +797,16 @@ impl Ord for GoObjectInterfaceKey {
     }
 }
 impl std::fmt::Debug for GoObjectInterfaceKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.identity().1) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let __value = self.0.borrow().as_ref().map(|__v| format!("{}", __v)).unwrap_or_default();
+        write!(f, "{}", __value)
+    }
 }
 impl std::fmt::Display for GoObjectInterfaceKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.identity().1) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let __value = self.0.borrow().as_ref().map(|__v| format!("{}", __v)).unwrap_or_default();
+        write!(f, "{}", __value)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -916,6 +923,10 @@ impl Object for VarPtr {
     fn __go_print(&self, plus: bool) -> String {
         let __pointee = (*self.0.borrow()).clone();
         match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+    }
+    fn __go_key_text(&self) -> String {
+        let __guard = self.0.borrow();
+        match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() }
     }
     fn __go_eq_object(&self, other: &dyn Object) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<VarPtr>() {

@@ -101,6 +101,15 @@ func goAsAnyCall(qualifyingTrait string, methodRecv string, refRecv string) stri
 	return rustInterfaceTraitName(qualifyingTrait) + "::__go_as_any(" + refRecv + ")"
 }
 
+// goKeyTextCall is goAsAnyCall for `__go_key_text`, which the same trait
+// declares.
+func goKeyTextCall(qualifyingTrait string, methodRecv string, refRecv string) string {
+	if qualifyingTrait == "" {
+		return methodRecv + ".__go_key_text()"
+	}
+	return rustInterfaceTraitName(qualifyingTrait) + "::__go_key_text(" + refRecv + ")"
+}
+
 // localInterfaceSupportQualifyingTrait picks the qualifying trait for an
 // interface support impl, which may know the interface only by name.
 func localInterfaceSupportQualifyingTrait(ifaceName string, ifaceType *types.Interface) string {

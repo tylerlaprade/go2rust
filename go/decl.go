@@ -3893,7 +3893,7 @@ func writeLocalInterfaceMapKeyType(out *strings.Builder, ifaceName, traitSnake s
 		out.WriteString("                std::hash::Hash::hash(&")
 		out.WriteString(goAsAnyCall(goAsAnyQualifyingTraitByName(ifaceName), "__v.as_ref()", "__v.as_ref()"))
 		out.WriteString(".type_id(), &mut __hasher);\n")
-		out.WriteString("                (std::hash::Hasher::finish(&__hasher), format!(\"{}\", __v))\n")
+		out.WriteString("                (std::hash::Hasher::finish(&__hasher), " + goKeyTextCall(goAsAnyQualifyingTraitByName(ifaceName), "__v.as_ref()", "__v.as_ref()") + ")\n")
 		out.WriteString("            }\n")
 		out.WriteString("        }\n")
 		out.WriteString("    }\n")
@@ -3928,7 +3928,7 @@ func writeLocalInterfaceMapKeyType(out *strings.Builder, ifaceName, traitSnake s
 		out.WriteString("                std::hash::Hash::hash(&")
 		out.WriteString(goAsAnyCall(goAsAnyQualifyingTraitByName(ifaceName), "__v.as_ref()", "__v.as_ref()"))
 		out.WriteString(".type_id(), &mut __hasher);\n")
-		out.WriteString("                (std::hash::Hasher::finish(&__hasher), format!(\"{}\", __v))\n")
+		out.WriteString("                (std::hash::Hasher::finish(&__hasher), " + goKeyTextCall(goAsAnyQualifyingTraitByName(ifaceName), "__v.as_ref()", "__v.as_ref()") + ")\n")
 		out.WriteString("            }\n")
 		out.WriteString("        }\n")
 		out.WriteString("    }\n")
@@ -3976,13 +3976,25 @@ func writeLocalInterfaceMapKeyType(out *strings.Builder, ifaceName, traitSnake s
 	out.WriteString("impl std::fmt::Debug for ")
 	out.WriteString(keyType)
 	out.WriteString(" {\n")
-	out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, \"{}\", self.identity().1) }\n")
+	writeLocalInterfaceMapKeyFmt(out)
 	out.WriteString("}\n")
 	out.WriteString("impl std::fmt::Display for ")
 	out.WriteString(keyType)
 	out.WriteString(" {\n")
-	out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, \"{}\", self.identity().1) }\n")
+	writeLocalInterfaceMapKeyFmt(out)
 	out.WriteString("}")
+}
+
+// writeLocalInterfaceMapKeyFmt writes the fmt of an interface map key: the
+// Display of the value it holds, which prints a *T through its String, as
+// fmt prints a map's keys.
+func writeLocalInterfaceMapKeyFmt(out *strings.Builder) {
+	out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n")
+	out.WriteString("        let __value = self.0")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().map(|__v| format!(\"{}\", __v)).unwrap_or_default();\n")
+	out.WriteString("        write!(f, \"{}\", __value)\n")
+	out.WriteString("    }\n")
 }
 
 func writeAssignableInterfaceObjectAdapters(out *strings.Builder, ifaceName string) {
@@ -4953,6 +4965,7 @@ func writePointerLocalInterfaceSupportImpl(out *strings.Builder, typeName, iface
 		out.WriteString("        self\n")
 		out.WriteString("    }\n")
 		writePointerWrapperGoPrintMethod(out, typeName)
+		writePointerWrapperGoKeyTextMethod(out, ifaceName)
 	}
 	out.WriteString("    fn __go_eq_")
 	out.WriteString(traitSnake)

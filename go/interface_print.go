@@ -14,14 +14,50 @@ import (
 // a *T held in an interface as T's String() or Error() when it has one, and a
 // pointer to a struct as &{...}.
 //
-// The wrapper's Display stays the pointer's address. That is what Go prints
-// for a pointer nested inside another value, and interface-keyed maps order
-// their keys by Display, so it must not call String() on the pointee.
+// The wrapper's Display is what Go prints for the pointer nested inside a
+// slice or map of the interface: the pointee's String() or Error() when *T
+// has one, and the pointer's address otherwise.
+//
+// A map keyed by the interface orders its keys by `__go_key_text`, which
+// must not run the program's code: the map can be in the middle of a write
+// that String() reads, and two pointers whose String() agree are still two
+// keys. Its default is the value's Display; the pointer wrapper's is the
+// pointer's address. It is declared only in a package with such a map.
 
 // writeGoPrintTraitMethod writes the default `__go_print` of a trait that
-// declares `__go_as_any`.
+// declares `__go_as_any`, and its `__go_key_text`.
 func writeGoPrintTraitMethod(out *strings.Builder) {
 	out.WriteString("    fn __go_print(&self, plus: bool) -> String { if plus { format!(\"{:#}\", self) } else { format!(\"{}\", self) } }\n")
+	if packageHasLocalInterfaceMapKeys() {
+		out.WriteString("    fn __go_key_text(&self) -> String { format!(\"{}\", self) }\n")
+	}
+}
+
+// packageHasLocalInterfaceMapKeys reports whether the package being written
+// keys a map by one of its interfaces.
+func packageHasLocalInterfaceMapKeys() bool {
+	ctx := GetTranspileContext()
+	return ctx != nil && ctx.Package != nil && len(ctx.Package.LocalInterfaceMapKeyTypes) > 0
+}
+
+// writePointerWrapperGoKeyTextMethod writes the pointer wrapper's
+// `__go_key_text` in its impl of the trait of ifaceName: the pointer's
+// address, which two keys share exactly when they are the same pointer. A
+// trait of another package has the method only when that package keys a map
+// by an interface, so the wrapper keeps the default there.
+func writePointerWrapperGoKeyTextMethod(out *strings.Builder, ifaceName string) {
+	if !packageHasLocalInterfaceMapKeys() || strings.Contains(rustInterfaceTraitName(ifaceName), "::") {
+		return
+	}
+	if named, _ := localInterfaceNamedTypeByName(ifaceName); named == nil {
+		return
+	}
+	out.WriteString("    fn __go_key_text(&self) -> String {\n")
+	out.WriteString("        let __guard = self.0")
+	WriteBorrowMethod(out, false)
+	out.WriteString(";\n")
+	out.WriteString("        match __guard.as_ref() { Some(__v) => format!(\"{:p}\", __v as *const _), None => \"<nil>\".to_string() }\n")
+	out.WriteString("    }\n")
 }
 
 // writePointerWrapperGoPrintMethod writes the `__go_print` override of the

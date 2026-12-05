@@ -3416,6 +3416,14 @@ run_xfail_test() {
     run_test "tests/interface_literal_element_releases_variable_goroutines"
 }
 
+@test "interface_map_keys_with_stringers" {
+    run_test "tests/interface_map_keys_with_stringers"
+}
+
+@test "interface_map_keys_with_stringers_goroutines" {
+    run_test "tests/interface_map_keys_with_stringers_goroutines"
+}
+
 @test "interface_map_literal_assignment" {
     run_test "tests/interface_map_literal_assignment"
 }

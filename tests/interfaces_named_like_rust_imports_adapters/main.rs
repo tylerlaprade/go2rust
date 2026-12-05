@@ -895,6 +895,7 @@ pub trait Display_: std::fmt::Display + Any {
     fn __go_clone_box_display(&self) -> Box<dyn Display_>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_key_text(&self) -> String { format!("{}", self) }
     fn __go_eq_display(&self, other: &dyn Display_) -> bool;
     fn show(&self) -> Rc<RefCell<Option<String>>>;
     fn extra(&self);
@@ -920,7 +921,7 @@ impl GoDisplayInterfaceKey {
             Some(__v) => {
                 let mut __hasher = std::collections::hash_map::DefaultHasher::new();
                 std::hash::Hash::hash(&__v.as_ref().__go_as_any().type_id(), &mut __hasher);
-                (std::hash::Hasher::finish(&__hasher), format!("{}", __v))
+                (std::hash::Hasher::finish(&__hasher), __v.as_ref().__go_key_text())
             }
         }
     }
@@ -950,10 +951,16 @@ impl Ord for GoDisplayInterfaceKey {
     }
 }
 impl std::fmt::Debug for GoDisplayInterfaceKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.identity().1) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let __value = self.0.borrow().as_ref().map(|__v| format!("{}", __v)).unwrap_or_default();
+        write!(f, "{}", __value)
+    }
 }
 impl std::fmt::Display for GoDisplayInterfaceKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.identity().1) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let __value = self.0.borrow().as_ref().map(|__v| format!("{}", __v)).unwrap_or_default();
+        write!(f, "{}", __value)
+    }
 }
 
 #[derive(Clone)]
@@ -1001,6 +1008,7 @@ pub trait Viewer: std::fmt::Display + Any {
     fn __go_clone_box_viewer(&self) -> Box<dyn Viewer>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_key_text(&self) -> String { format!("{}", self) }
     fn __go_adapted(&self) -> Option<&dyn Any> { None }
     fn __go_eq_viewer(&self, other: &dyn Viewer) -> bool;
     fn show(&self) -> Rc<RefCell<Option<String>>>;
@@ -1049,6 +1057,7 @@ pub trait Inner: std::fmt::Display + Any {
     fn __go_clone_box_inner(&self) -> Box<dyn Inner>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
+    fn __go_key_text(&self) -> String { format!("{}", self) }
     fn __go_adapted(&self) -> Option<&dyn Any> { None }
     fn __go_eq_inner(&self, other: &dyn Inner) -> bool;
     fn less(&self, other: Rc<RefCell<Option<Box<dyn Inner>>>>) -> bool;
@@ -1543,6 +1552,10 @@ impl Display_ for itemPtr {
         let __pointee = (*self.0.borrow()).clone();
         match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
+    fn __go_key_text(&self) -> String {
+        let __guard = self.0.borrow();
+        match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() }
+    }
     fn __go_eq_display(&self, other: &dyn Display_) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<itemPtr>() {
             Rc::ptr_eq(&self.0, &__other.0)
@@ -1586,6 +1599,10 @@ impl Viewer for itemPtr {
     fn __go_print(&self, plus: bool) -> String {
         let __pointee = (*self.0.borrow()).clone();
         match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
+    }
+    fn __go_key_text(&self) -> String {
+        let __guard = self.0.borrow();
+        match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() }
     }
     fn __go_eq_viewer(&self, other: &dyn Viewer) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<itemPtr>() {
@@ -1654,6 +1671,10 @@ impl Inner for numPtr {
     }
     fn __go_as_any(&self) -> &dyn Any {
         self
+    }
+    fn __go_key_text(&self) -> String {
+        let __guard = self.0.borrow();
+        match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() }
     }
     fn __go_eq_inner(&self, other: &dyn Inner) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<numPtr>() {
