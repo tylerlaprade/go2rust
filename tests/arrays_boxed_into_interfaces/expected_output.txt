@@ -1,0 +1,9 @@
+[1 2] true true
+f 2.5
+u 7
+g 3
+s a
+i [0 0]
+[1 2.5 0] [2]uint8
+zeros pair pair 5
+4 true

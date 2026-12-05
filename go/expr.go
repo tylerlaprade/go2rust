@@ -10043,6 +10043,33 @@ func writeBareFixedArrayCompositeLiteral(out *strings.Builder, expr ast.Expr, ex
 	return true
 }
 
+// writeBoxedArrayLiteralValue writes the value an interface boxes for an
+// array literal of an unnamed array type, [2]int{} in m[[2]int{}] or
+// []any{[3]float64{1, 2.5}}: the bare array, in a let of its Rust type, so
+// [0, 0] is the [i64; 2] that x.([2]int) asserts and a map[any] key
+// orders, not an [i32; 2] Rust would infer.
+func writeBoxedArrayLiteralValue(out *strings.Builder, expr ast.Expr) bool {
+	lit, ok := unwrapParens(expr).(*ast.CompositeLit)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(lit)
+	if _, isArray := types.Unalias(typ).(*types.Array); !isArray || typeMentionsTypeParam(typ) {
+		return false
+	}
+	var bare strings.Builder
+	if !writeBareFixedArrayCompositeLiteral(&bare, lit, typ) {
+		return false
+	}
+	out.WriteString("{ let __array: ")
+	out.WriteString(goTypesTypeToRust(typ))
+	out.WriteString(" = ")
+	out.WriteString(bare.String())
+	out.WriteString("; __array }")
+	return true
+}
+
 func fixedArrayLiteralShouldUseMultiline(values []ast.Expr) bool {
 	return compositeLiteralValuesShouldUseMultiline(values)
 }
@@ -10304,6 +10331,8 @@ func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, el
 		// A call or a conversion returns its value in a cell; the box
 		// holds the value, as var x any = f() does (#371).
 		writeAnyBoxInnerValue(out, call)
+	} else if isEmptyInterfaceType(elemType) && writeBoxedArrayLiteralValue(out, elt) {
+		// An array goes in as its value, not in a cell of its own.
 	} else {
 		TranspileExpression(out, elt)
 	}
@@ -11154,6 +11183,7 @@ func writeInterfaceBoxedValueRaw(out *strings.Builder, expr ast.Expr) {
 		} else if !writeOwnedExpressionValue(out, expr) {
 			writeMaybeUnwrappedExpression(out, expr)
 		}
+	} else if writeBoxedArrayLiteralValue(out, expr) {
 	} else if writeAnyHandleBoxInnerValue(out, expr) {
 	} else if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsPointer(expr) {
 		TranspileExpressionContext(out, expr, LValue)

@@ -1168,6 +1168,10 @@ run_xfail_test() {
     run_test "tests/arrays_basic"
 }
 
+@test "arrays_boxed_into_interfaces" {
+    run_test "tests/arrays_boxed_into_interfaces"
+}
+
 @test "asserted_collections_shared" {
     run_test "tests/asserted_collections_shared"
 }

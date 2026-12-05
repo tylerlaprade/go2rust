@@ -4949,7 +4949,9 @@ func makeAny() any {
 	if strings.Contains(rust, "[Default::default()]") {
 		t.Fatalf("unsafe.Pointer array literal zero should not emit trait-level Default::default():\n%s", rust)
 	}
-	if !strings.Contains(rust, "Box::new([0])") {
+	// A boxed array literal is written with its Rust type, which types
+	// the nil pointer's 0 (writeBoxedArrayLiteralValue).
+	if !strings.Contains(rust, "let __array: [usize; 1] = [0]; __array") {
 		t.Fatalf("unsafe.Pointer array literal zero should emit a typed nil pointer value:\n%s", rust)
 	}
 }

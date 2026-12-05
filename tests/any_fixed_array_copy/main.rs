@@ -138,12 +138,12 @@ fn main() {
     go_install_panic_exit();
     ::example_com_anyfixedarraycopy_check::__go_init_all();
 
-    let mut original: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new([1i64, 2i64]) as Box<dyn Any>)));
+    let mut original: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [1i64, 2i64]; __array }) as Box<dyn Any>)));
     println!("{} {}", format!("{}", example_com_anyfixedarraycopy_check::preserved(go_any_handle_copy(&original))), format!("{}", { let __nil_result = (*original.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
     let mut copied = go_any_handle_copy(&original);
     *original.borrow_mut() = None;
     println!("{} {}", format!("{}", { let __nil_result = (*original.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __nil_result = (*copied.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
-    let mut nested: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new([[3i64, 4i64]]) as Box<dyn Any>)));
+    let mut nested: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __array: [[i64; 2]; 1] = [[3i64, 4i64]]; __array }) as Box<dyn Any>)));
     let mut nestedCopy = go_any_handle_copy(&nested);
     *nested.borrow_mut() = None;
     println!("{} {}", format!("{}", { let __nil_result = (*nested.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }), format!("{}", { let __nil_result = (*nestedCopy.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()); __nil_result }));
