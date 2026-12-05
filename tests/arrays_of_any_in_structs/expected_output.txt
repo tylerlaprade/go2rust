@@ -1,0 +1,6 @@
+[<nil> x <nil>] [1 x <nil>] 3
+[<nil> <nil> 1.5] [x <nil> 1.5]
+{[<nil> <nil> 1.5] g} {[x <nil> 1.5] g}
+{[<nil> <nil> 1.5] g} {cells:[x <nil> 1.5] name:g}
+{[<nil> <nil> 1.5] g} g
+0:x 1:<nil> 2:1.5 changed

@@ -123,6 +123,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		funcSlice   bool
 		chanSlice   bool
 		anySlice    bool
+		anyArray    bool
 		hasTrait    bool
 		mapOpaque   bool
 		// sliceOfMaps says a slice or array field holds unnamed maps, which
@@ -186,6 +187,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 		funcSlice := arrayFieldContainsFunction(field.Type)
 		chanSlice := arrayFieldContainsChannel(field.Type)
 		anySlice := sliceFieldContainsEmptyInterface(field.Type)
+		anyArray := arrayFieldContainsEmptyInterface(field.Type)
 		isChannel := isChannelTypeExpr(field.Type)
 		hasTrait := typeHasTraitField(field.Type)
 		mapOpaque := mapFieldNeedsOpaqueDisplay(field.Type)
@@ -272,6 +274,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 					funcSlice:                 funcSlice,
 					chanSlice:                 chanSlice,
 					anySlice:                  anySlice,
+					anyArray:                  anyArray,
 					hasTrait:                  hasTrait,
 					mapOpaque:                 mapOpaque,
 					mapArrayFormatter:         mapArrayFormatter,
@@ -316,6 +319,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 				funcSlice:                 funcSlice,
 				chanSlice:                 chanSlice,
 				anySlice:                  anySlice,
+				anyArray:                  anyArray,
 				hasTrait:                  hasTrait,
 				mapOpaque:                 mapOpaque,
 				mapArrayFormatter:         mapArrayFormatter,
@@ -450,6 +454,13 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			out.WriteString("format_slice_wrapped(&self.")
 			out.WriteString(f.name)
 			out.WriteString(")")
+		} else if f.anyArray {
+			// An [N]any prints each element as the value it holds (#616).
+			NeedFormatAny()
+			out.WriteString("{ let __guard = self.")
+			out.WriteString(f.name)
+			WriteBorrowMethod(out, false)
+			out.WriteString("; match __guard.as_ref() { Some(__v) => format!(\"[{}]\", __v.iter().map(|__e| format_any(__e.as_ref())).collect::<Vec<_>>().join(\" \")), None => \"[]\".to_string() } }")
 		} else if f.anySlice {
 			NeedFormatAnySlice()
 			out.WriteString("format_any_slice(&self.")
@@ -530,7 +541,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			// format_any learns from the flag (#330). Any other field is
 			// printed in the struct's own scope, so a %v of the struct sets
 			// the flag off for what its fields hold.
-			if f.isInterface || f.anySlice {
+			if f.isInterface || f.anySlice || f.anyArray {
 				NeedFormatAny()
 			}
 			NeedFormatPlusFlag()
@@ -950,6 +961,17 @@ func sliceFieldContainsEmptyInterface(expr ast.Expr) bool {
 	}
 	slice, ok := types.Unalias(typ).Underlying().(*types.Slice)
 	return ok && isEmptyInterfaceType(slice.Elem())
+}
+
+// arrayFieldContainsEmptyInterface reports whether expr is an array type
+// of any, [3]any or a type defined as one.
+func arrayFieldContainsEmptyInterface(expr ast.Expr) bool {
+	typ, ok := typeInfoTypeForTypeExpr(expr)
+	if !ok {
+		return false
+	}
+	array, ok := types.Unalias(typ).Underlying().(*types.Array)
+	return ok && isEmptyInterfaceType(array.Elem())
 }
 
 func arrayFieldContainsLocalInterface(expr ast.Expr) bool {

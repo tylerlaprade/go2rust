@@ -1172,6 +1172,10 @@ run_xfail_test() {
     run_test "tests/arrays_boxed_into_interfaces"
 }
 
+@test "arrays_of_any_in_structs" {
+    run_test "tests/arrays_of_any_in_structs"
+}
+
 @test "asserted_collections_shared" {
     run_test "tests/asserted_collections_shared"
 }

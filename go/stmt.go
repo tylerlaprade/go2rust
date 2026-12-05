@@ -9438,6 +9438,17 @@ func rangeSliceElementIsEmptyInterface(rangeExpr ast.Expr) bool {
 // indexed slot, move the element out of the slice. Otherwise retain the
 // original length and reread each element when its iteration begins, matching
 // Go slice-range semantics when the loop mutates a later backing-array slot.
+// rangeArrayElementIsEmptyInterface reports whether rangeExpr is an array
+// of any, [3]any or a type defined as one.
+func rangeArrayElementIsEmptyInterface(rangeExpr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	array, ok := types.Unalias(typeInfo.GetType(rangeExpr)).Underlying().(*types.Array)
+	return ok && isEmptyInterfaceType(array.Elem())
+}
+
 func writeRangeValuesMaterialization(out *strings.Builder, rangeExpr ast.Expr, moveEmptyInterfaceValues bool) {
 	if rangeSliceElementIsEmptyInterface(rangeExpr) {
 		if moveEmptyInterfaceValues {
@@ -9457,6 +9468,13 @@ func writeRangeValuesMaterialization(out *strings.Builder, rangeExpr ast.Expr, m
 		out.WriteString("; let __range_values: Vec<()> = ")
 		out.WriteString(goValueCopyNeedsTypeInfo)
 		out.WriteString("; std::mem::drop(__range_guard); ")
+		return
+	}
+	if rangeExprIsArrayValue(rangeExpr) && rangeArrayElementIsEmptyInterface(rangeExpr) {
+		// An [N]any is copied too, each element as an interface value is,
+		// since a Box<dyn Any> has no Clone (#616).
+		NeedAnyClone()
+		out.WriteString("; let __range_values = __range_guard.as_ref().map(|__v| __v.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>()).unwrap_or_default(); std::mem::drop(__range_guard); ")
 		return
 	}
 	if copyCall != ".clone()" && rangeExprIsArrayValue(rangeExpr) {

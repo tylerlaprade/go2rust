@@ -206,13 +206,19 @@ func writeNamedArrayValueClone(out *strings.Builder, typeSpec *ast.TypeSpec, rus
 // Go type to get Go's copy of it.
 //
 // An array is copied element by element when its elements need the struct
-// copy; the array's own Clone would clone each element's handles.
+// copy; the array's own Clone would clone each element's handles. An
+// element of an [N]any is a Box<dyn Any>, which has no Clone: it is copied
+// as every interface value is (#616).
 func goValueCopyCallForType(typ types.Type) string {
 	if typeNeedsGoValueClone(typ) {
 		return goStructValueCopyCall
 	}
 	if typ != nil {
 		if array, ok := types.Unalias(typ).(*types.Array); ok {
+			if isEmptyInterfaceType(array.Elem()) {
+				NeedAnyClone()
+				return ".each_ref().map(|__go_elem| go_any_clone(__go_elem.as_ref()))"
+			}
 			if elem := goValueCopyCallForType(array.Elem()); elem != ".clone()" {
 				return ".each_ref().map(|__go_elem| __go_elem" + elem + ")"
 			}
