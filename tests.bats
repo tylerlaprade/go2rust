@@ -4452,6 +4452,10 @@ run_xfail_test() {
     run_test "tests/mutex_guard_method_call"
 }
 
+@test "mutex_locked_in_a_block_until_return" {
+    run_test "tests/mutex_locked_in_a_block_until_return"
+}
+
 @test "mutex_unlock_in_terminating_branch" {
     run_test "tests/mutex_unlock_in_terminating_branch"
 }

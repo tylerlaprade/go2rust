@@ -13560,6 +13560,25 @@ func mutexUnlockDeferHasGuard(call *ast.CallExpr) bool {
 	return guarded
 }
 
+// takeMutexUnlockDeferGuard gives the name of the guard still held for the
+// mutex call unlocks, which no longer counts as held after this.
+func takeMutexUnlockDeferGuard(call *ast.CallExpr) (string, bool) {
+	receiver, ok := syncMutexMethodReceiver(call, "Unlock")
+	if !ok {
+		return "", false
+	}
+	key, ok := mutexReceiverKey(receiver)
+	if !ok {
+		return "", false
+	}
+	guardName, guarded := activeMutexGuards[key]
+	if !guarded {
+		return "", false
+	}
+	delete(activeMutexGuards, key)
+	return guardName, true
+}
+
 func isMutexUnlockDefer(call *ast.CallExpr) bool {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok || sel.Sel.Name != "Unlock" {
@@ -20733,6 +20752,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		// Check if this is defer mu.Unlock() — suppress it (RAII guard handles
 		// unlock). With no guard for the mutex, a function that has a defer
 		// stack runs the Unlock from it.
+		if isMutexUnlockDefer(s.Call) && nestedMutexUnlockDefers[s] && currentFunctionHasDefer {
+			// In an if or another block, the guard the block's Lock took
+			// goes on the function's defer stack, so the mutex is unlocked
+			// when the function returns, not at the block's end.
+			if guardName, ok := takeMutexUnlockDeferGuard(s.Call); ok {
+				out.WriteString("__defer_stack.push(Box::new(move || { std::mem::drop(")
+				out.WriteString(guardName)
+				out.WriteString("); }));")
+				break
+			}
+		}
 		if isMutexUnlockDefer(s.Call) && (!currentFunctionHasDefer || mutexUnlockDeferHasGuard(s.Call)) {
 			out.WriteString("// mu.Unlock() handled by RAII guard")
 			break

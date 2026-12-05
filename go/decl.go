@@ -2708,31 +2708,55 @@ func typeHasTraitFieldSeen(expr ast.Expr, seen map[string]bool) bool {
 
 // Helper to check if a function body contains defer statements
 func checkHasDefer(stmts []ast.Stmt) bool {
+	return checkHasDeferIn(stmts, false)
+}
+
+// nestedMutexUnlockDefers are the statements defer mu.Unlock() inside a
+// block of their function, an if's say. The guard the block's mu.Lock()
+// took is handed to the function's defer stack there, so the mutex stays
+// locked until the function returns, as Go's deferred Unlock keeps it; a
+// guard left in the block would unlock it at the block's end.
+var nestedMutexUnlockDefers = map[*ast.DeferStmt]bool{}
+
+func checkHasDeferIn(stmts []ast.Stmt, nested bool) bool {
+	found := false
 	for _, stmt := range stmts {
-		if checkStmtHasDefer(stmt) {
-			return true
+		if checkStmtHasDeferIn(stmt, nested) {
+			found = true
 		}
 	}
-	return false
+	return found
 }
 
 func checkStmtHasDefer(stmt ast.Stmt) bool {
+	return checkStmtHasDeferIn(stmt, false)
+}
+
+func checkStmtHasDeferIn(stmt ast.Stmt, nested bool) bool {
 	switch s := stmt.(type) {
 	case *ast.DeferStmt:
-		return !isMutexUnlockDefer(s.Call)
+		if !isMutexUnlockDefer(s.Call) {
+			return true
+		}
+		if nested {
+			nestedMutexUnlockDefers[s] = true
+			return true
+		}
+		return false
 	case *ast.BlockStmt:
-		return checkHasDefer(s.List)
+		return checkHasDeferIn(s.List, true)
 	case *ast.IfStmt:
-		return checkHasDefer(s.Body.List) || checkStmtHasDefer(s.Else)
+		body := checkHasDeferIn(s.Body.List, true)
+		return checkStmtHasDeferIn(s.Else, true) || body
 	case *ast.ForStmt:
-		return s.Body != nil && checkHasDefer(s.Body.List)
+		return s.Body != nil && checkHasDeferIn(s.Body.List, true)
 	case *ast.RangeStmt:
 		// A range over a function defers the running of its body's defers,
 		// an unlock among them, on the function's own stack (range_func.go).
 		if s.Body != nil && rangeOverFuncBodyDefers(s) {
 			return true
 		}
-		return s.Body != nil && checkHasDefer(s.Body.List)
+		return s.Body != nil && checkHasDeferIn(s.Body.List, true)
 	case *ast.SwitchStmt:
 		return checkHasDeferClauses(s.Body)
 	case *ast.TypeSwitchStmt:
@@ -2740,7 +2764,7 @@ func checkStmtHasDefer(stmt ast.Stmt) bool {
 	case *ast.SelectStmt:
 		return checkHasDeferClauses(s.Body)
 	case *ast.LabeledStmt:
-		return checkStmtHasDefer(s.Stmt)
+		return checkStmtHasDeferIn(s.Stmt, nested)
 	default:
 		return false
 	}
@@ -2750,19 +2774,20 @@ func checkHasDeferClauses(body *ast.BlockStmt) bool {
 	if body == nil {
 		return false
 	}
+	found := false
 	for _, stmt := range body.List {
 		switch clause := stmt.(type) {
 		case *ast.CaseClause:
-			if checkHasDefer(clause.Body) {
-				return true
+			if checkHasDeferIn(clause.Body, true) {
+				found = true
 			}
 		case *ast.CommClause:
-			if checkHasDefer(clause.Body) {
-				return true
+			if checkHasDeferIn(clause.Body, true) {
+				found = true
 			}
 		}
 	}
-	return false
+	return found
 }
 
 func writeFunctionTypeParams(out *strings.Builder, fnType *ast.FuncType) {
