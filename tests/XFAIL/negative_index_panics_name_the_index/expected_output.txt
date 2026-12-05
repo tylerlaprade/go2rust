@@ -1,0 +1,7 @@
+20 <nil>
+0 runtime error: index out of range [-1]
+0 runtime error: index out of range [3] with length 3
+0 runtime error: index out of range [-7]
+ runtime error: index out of range [-1]
+a 
+runtime error: index out of range [-1]

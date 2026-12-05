@@ -1,0 +1,11 @@
+[package]
+name = "negative_index_panics_name_the_index"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "negative_index_panics_name_the_index"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

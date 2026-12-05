@@ -8396,6 +8396,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/named_complex_values_goroutines"
 }
 
+@test "XFAIL: negative_index_panics_name_the_index" {
+    run_xfail_test "tests/XFAIL/negative_index_panics_name_the_index"
+}
+
 @test "XFAIL: nil_guarded_slice_element_field" {
     run_xfail_test "tests/XFAIL/nil_guarded_slice_element_field"
 }
