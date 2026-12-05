@@ -1429,14 +1429,14 @@ func writeArraySliceElementAssignmentValue(out *strings.Builder, rhs ast.Expr, e
 		if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && varType == "usize" {
 			if expected != nil {
 				if basic, ok := types.Unalias(expected).Underlying().(*types.Basic); ok && basic.Kind() == types.Int {
-					out.WriteString(RustLocalIdent(ident.Name))
+					out.WriteString(rustIdentForUseWithCapture(ident))
 					out.WriteString(" as " + rustIntType())
 					return
 				}
 			}
 		}
 		if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && strings.HasPrefix(varType, "&") {
-			out.WriteString(RustLocalIdent(ident.Name))
+			out.WriteString(rustIdentForUseWithCapture(ident))
 			out.WriteString(".clone()")
 			return
 		}

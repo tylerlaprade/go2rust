@@ -3208,6 +3208,10 @@ run_xfail_test() {
     run_test "tests/goroutines_basic"
 }
 
+@test "goroutines_pass_range_values_to_another_package" {
+    run_test "tests/goroutines_pass_range_values_to_another_package"
+}
+
 @test "goroutines_share_captured_variables" {
     run_test "tests/goroutines_share_captured_variables"
 }

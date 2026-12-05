@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_rangevaluespkg_stats",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "goroutines_pass_range_values_to_another_package"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "goroutines_pass_range_values_to_another_package"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_rangevaluespkg_stats = { path = "vendor/example_com_rangevaluespkg_stats" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

@@ -1924,7 +1924,7 @@ func writeBareRangeSliceArgument(out *strings.Builder, arg ast.Expr, expected ty
 		return false
 	}
 	WriteWrapperPrefix(out)
-	out.WriteString(RustLocalIdent(ident.Name))
+	out.WriteString(rustIdentForUseWithCapture(ident))
 	out.WriteString(".clone()")
 	WriteWrapperSuffix(out)
 	return true
@@ -9090,7 +9090,7 @@ func writeRangeSliceElemPtrSequenceHandle(out *strings.Builder, expr ast.Expr) b
 	}
 	WriteWrapperPrefix(out)
 	out.WriteString("(*")
-	out.WriteString(RustLocalIdent(ident.Name))
+	out.WriteString(rustIdentForUseWithCapture(ident))
 	out.WriteString(").clone()")
 	WriteWrapperSuffix(out)
 	return true
@@ -10470,7 +10470,7 @@ func writeArraySliceLiteralElementValue(out *strings.Builder, expr ast.Expr, ele
 		if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && varType == "usize" {
 			if elemType != nil {
 				if basic, ok := types.Unalias(elemType).Underlying().(*types.Basic); ok && basic.Kind() == types.Int {
-					out.WriteString(RustLocalIdent(ident.Name))
+					out.WriteString(rustIdentForUseWithCapture(ident))
 					out.WriteString(" as " + rustIntType())
 					return true
 				}
