@@ -19993,10 +19993,15 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				out.WriteString("_ in ")
 				if rangeValuesVar != "" {
 					out.WriteString(rangeValuesVar)
+					// The values of a []any are its index range, which is
+					// iterated as it is (see writeRangeValuesMaterialization).
+					if !rangeSliceElementIsEmptyInterface(s.X) || moveEmptyInterfaceRangeValues {
+						out.WriteString(".iter()")
+					}
 				} else {
 					writeUnwrappedRangeTarget(out, s.X)
+					out.WriteString(".iter()")
 				}
-				out.WriteString(".iter()")
 			}
 		}
 		out.WriteString(" {\n")
