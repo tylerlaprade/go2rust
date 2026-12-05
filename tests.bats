@@ -4784,6 +4784,10 @@ run_xfail_test() {
     run_test "tests/nil_pointer_receiver_methods_goroutines"
 }
 
+@test "nil_receiver_handed_to_nil_aware_methods" {
+    run_test "tests/nil_receiver_handed_to_nil_aware_methods"
+}
+
 @test "nil_receiver_method_in_other_file" {
     run_test "tests/nil_receiver_method_in_other_file"
 }
@@ -7452,6 +7456,10 @@ run_xfail_test() {
     run_test "tests/time_from_source"
 }
 
+@test "time_local_zone_and_files" {
+    run_test "tests/time_local_zone_and_files"
+}
+
 @test "time_operations" {
     run_test "tests/time_operations"
 }
@@ -7466,6 +7474,10 @@ run_xfail_test() {
 
 @test "time_source_shapes_goroutines" {
     run_test "tests/time_source_shapes_goroutines"
+}
+
+@test "time_zone_lookups" {
+    run_test "tests/time_zone_lookups"
 }
 
 @test "timeouts_basic" {

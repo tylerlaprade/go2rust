@@ -1529,7 +1529,7 @@ fn main() {
     })));
     let mut vals: Arc<GoCell<Option<Vec<i64>>>> = Arc::new(GoCell::new(None));
     let mut __rf_done_4: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
-    let mut vals_closure_clone = vals.clone(); { let __f_holder = { let __recv = t.clone(); let __recv_ptr: *const Tree = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Tree }; let __result = unsafe { &*__recv_ptr }.walk(); __result }; let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some(Arc::new(move |__rf_param_4_0: Arc<GoCell<Option<i64>>>| -> bool {
+    let mut vals_closure_clone = vals.clone(); { let __f_holder = __go_nil_recv_tree_walk(t.clone()); let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some(Arc::new(move |__rf_param_4_0: Arc<GoCell<Option<i64>>>| -> bool {
         let mut vals_closure_clone = vals_closure_clone.clone();
         let mut v = { let __owned = __rf_param_4_0.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = vals_closure_clone.clone(); let __append_value = ({ let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *vals_closure_clone.lock().unwrap() = __slice_header; };
@@ -1581,4 +1581,10 @@ pub fn __go_nil_recv_tree_all(t: Arc<GoCell<Option<Tree>>>, r#yield: Arc<GoCell<
             Arc::new(GoCell::new(Some({ let __selector_holder = (*t.lock().unwrap().as_ref().unwrap()).val.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))
         )
     } && __go_nil_recv_tree_all({ let __field = (*t.lock().unwrap().as_ref().unwrap()).right.clone(); __field }, Arc::new(GoCell::new({ let __func_value = (*r#yield.lock().unwrap()).clone(); __func_value })))
+}
+
+pub fn __go_nil_recv_tree_walk(t: Arc<GoCell<Option<Tree>>>) -> Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync>>>> {
+    let t_closure_clone = t.clone(); return Arc::new(GoCell::new(Some(Arc::new(move |r#yield: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>| {
+        __go_nil_recv_tree_all(t_closure_clone.clone(), Arc::new(GoCell::new({ let __func_value = (*r#yield.lock().unwrap()).clone(); __func_value })));
+    }) as Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync>)));
 }

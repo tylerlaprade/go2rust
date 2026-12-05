@@ -1,0 +1,10 @@
+19 true true
+2023-12-31T23:59:59+02:00 = 2023-12-31 21:59:59 +0000 UTC 1704059999
+2024-06-01T08:00:00-07:00 = 2024-06-01 15:00:00 +0000 UTC 1717254000
+2024-02-29T12:00:00Z = 2024-02-29 12:00:00 +0000 UTC 1709208000
+error: parsing time "not a time" as "2006-01-02T15:04:05Z07:00": cannot parse "not a time" as "2006"
+2024-07-04 15:00 UTC +0000 UTC
+2024-07-04 20:30 IST +0530 Asia/Kolkata
+2024-07-05 00:30 ACST +0930 Australia/Adelaide
+error: unknown time zone Nowhere/City
+error: time: invalid location name

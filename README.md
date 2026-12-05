@@ -499,6 +499,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Pointers to numbers, strings and bools print as an address, or `<nil>` | ✅ |
 | └ Pointer aliasing | ✅ |
 | └ Pointer receiver nil comparisons and pointer variable call arguments | ✅ |
+| └ Methods called on a nil pointer that hand the receiver to a nil-safe method first, as `l = l.get()` | ✅ |
 | └ Pointer receivers stored in pointer fields | ✅ |
 | └ Pointer receiver dereference assignment (`*p = T{...}`) | ✅ |
 | └ Address-of struct literals in multi-name short declarations | ✅ |

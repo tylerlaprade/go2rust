@@ -22,7 +22,8 @@ func collectNilPointerReceiverMethodHelpers(file *ast.File, typeInfo *TypeInfo, 
 	if file == nil || typeInfo == nil || typeInfo.info == nil {
 		return nil
 	}
-	helpers := otherFileNilAwareMethodHelpers(typeInfo)
+	index := newNilAwareMethodIndex(typeInfo, methods)
+	helpers := otherFileNilAwareMethodHelpers(typeInfo, index)
 	if len(methods) == 0 {
 		return helpers
 	}
@@ -55,7 +56,7 @@ func collectNilPointerReceiverMethodHelpers(file *ast.File, typeInfo *TypeInfo, 
 			if key == "" {
 				continue
 			}
-			if !methodIsWrittenForNilReceiver(method, typeInfo) {
+			if !index.runsForNilReceiver(method) {
 				// A method of the same name translated before, from another
 				// program in this process, says nothing about this one.
 				delete(nilAwareMethodHelpers, key)
@@ -100,7 +101,7 @@ func collectNilPointerReceiverMethodHelpers(file *ast.File, typeInfo *TypeInfo, 
 // helpers of the methods that test their receiver for nil and are declared
 // in another file of the package, as time's (*Location).get is for a call in
 // time.go: the helper is in that file's module.
-func otherFileNilAwareMethodHelpers(typeInfo *TypeInfo) map[string]string {
+func otherFileNilAwareMethodHelpers(typeInfo *TypeInfo, index *nilAwareMethodIndex) map[string]string {
 	ctx := GetTranspileContext()
 	if ctx == nil {
 		return nil
@@ -118,7 +119,7 @@ func otherFileNilAwareMethodHelpers(typeInfo *TypeInfo) map[string]string {
 		if key == "" {
 			continue
 		}
-		if !methodIsWrittenForNilReceiver(decl, typeInfo) {
+		if !index.runsForNilReceiver(decl) {
 			// As in collectNilPointerReceiverMethodHelpers: nothing about a
 			// method of this name from an earlier program carries over.
 			delete(nilAwareMethodHelpers, key)
@@ -209,6 +210,137 @@ func methodIsWrittenForNilReceiver(method *ast.FuncDecl, typeInfo *TypeInfo) boo
 		return !used
 	})
 	return !used || methodComparesReceiverWithNil(method, typeInfo)
+}
+
+// nilAwareMethodIndex decides which methods of a package run for a nil
+// receiver. Besides the methods that test the receiver themselves (see
+// methodIsWrittenForNilReceiver), a method runs for one when it hands the
+// receiver to such a method before anything else reads it: time's
+// (*Location).lookup begins l = l.get(), and its String is
+// return l.get().name, where get turns a nil *Location into UTC.
+type nilAwareMethodIndex struct {
+	typeInfo *TypeInfo
+	decls    map[*types.Func]*ast.FuncDecl
+	decided  map[*ast.FuncDecl]bool
+	deciding map[*ast.FuncDecl]bool
+}
+
+// newNilAwareMethodIndex indexes the methods of the file being written and
+// those of the package's other files.
+func newNilAwareMethodIndex(typeInfo *TypeInfo, methods map[string][]*ast.FuncDecl) *nilAwareMethodIndex {
+	index := &nilAwareMethodIndex{
+		typeInfo: typeInfo,
+		decls:    make(map[*types.Func]*ast.FuncDecl),
+		decided:  make(map[*ast.FuncDecl]bool),
+		deciding: make(map[*ast.FuncDecl]bool),
+	}
+	add := func(decl *ast.FuncDecl) {
+		if fn := methodFuncForDecl(decl, typeInfo); fn != nil {
+			index.decls[fn] = decl
+		}
+	}
+	for _, methodList := range methods {
+		for _, method := range methodList {
+			add(method)
+		}
+	}
+	if ctx := GetTranspileContext(); ctx != nil && ctx.Package != nil {
+		for decl := range ctx.Package.MethodDeclModuleNames {
+			add(decl)
+		}
+	}
+	return index
+}
+
+func (index *nilAwareMethodIndex) runsForNilReceiver(method *ast.FuncDecl) bool {
+	if decided, ok := index.decided[method]; ok {
+		return decided
+	}
+	if index.deciding[method] {
+		// A method that reaches itself before deciding is not shown to run
+		// for nil by that path.
+		return false
+	}
+	index.deciding[method] = true
+	result := methodIsWrittenForNilReceiver(method, index.typeInfo) || index.handsReceiverToNilAwareMethod(method)
+	delete(index.deciding, method)
+	index.decided[method] = result
+	return result
+}
+
+// handsReceiverToNilAwareMethod reports whether the method's body begins
+// recv = recv.M(...), or reads its receiver only to call methods on it, with
+// M and those methods running for a nil receiver.
+func (index *nilAwareMethodIndex) handsReceiverToNilAwareMethod(method *ast.FuncDecl) bool {
+	typeInfo := index.typeInfo
+	if method == nil || method.Body == nil || method.Recv == nil || len(method.Recv.List) != 1 {
+		return false
+	}
+	receiver := method.Recv.List[0]
+	if len(receiver.Names) != 1 || receiver.Names[0] == nil {
+		return false
+	}
+	star, ok := receiver.Type.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	if _, ok := star.X.(*ast.Ident); !ok {
+		return false
+	}
+	receiverObj := typeInfo.info.Defs[receiver.Names[0]]
+	if receiverObj == nil {
+		return false
+	}
+	isReceiver := func(expr ast.Expr) bool {
+		ident, ok := unwrapParens(expr).(*ast.Ident)
+		return ok && typeInfo.info.Uses[ident] == receiverObj
+	}
+	nilAwareCallOnReceiver := func(expr ast.Expr) bool {
+		call, ok := unwrapParens(expr).(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		sel, ok := unwrapParens(call.Fun).(*ast.SelectorExpr)
+		if !ok || !isReceiver(sel.X) {
+			return false
+		}
+		selection, ok := typeInfo.info.Selections[sel]
+		if !ok || selection.Kind() != types.MethodVal || len(selection.Index()) != 1 {
+			return false
+		}
+		fn, ok := selection.Obj().(*types.Func)
+		if !ok || !methodHasPointerReceiver(fn) {
+			return false
+		}
+		decl := index.decls[fn]
+		return decl != nil && index.runsForNilReceiver(decl)
+	}
+	if len(method.Body.List) > 0 {
+		if assign, ok := method.Body.List[0].(*ast.AssignStmt); ok && assign.Tok == token.ASSIGN && len(assign.Lhs) == 1 && len(assign.Rhs) == 1 && isReceiver(assign.Lhs[0]) && nilAwareCallOnReceiver(assign.Rhs[0]) {
+			return true
+		}
+	}
+	// Every read of the receiver is the receiver of a call that runs for
+	// nil.
+	calledOn := make(map[*ast.Ident]bool)
+	ast.Inspect(method.Body, func(node ast.Node) bool {
+		if call, ok := node.(*ast.CallExpr); ok && nilAwareCallOnReceiver(call) {
+			sel := unwrapParens(call.Fun).(*ast.SelectorExpr)
+			calledOn[unwrapParens(sel.X).(*ast.Ident)] = true
+		}
+		return true
+	})
+	if len(calledOn) == 0 {
+		return false
+	}
+	onlyCalls := true
+	ast.Inspect(method.Body, func(node ast.Node) bool {
+		if ident, ok := node.(*ast.Ident); ok && typeInfo.info.Uses[ident] == receiverObj && !calledOn[ident] {
+			onlyCalls = false
+		}
+		return onlyCalls
+	})
+	return onlyCalls
 }
 
 // methodComparesReceiverWithNil reports whether a method with a pointer

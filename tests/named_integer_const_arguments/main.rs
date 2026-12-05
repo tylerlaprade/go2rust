@@ -1979,6 +1979,10 @@ fn main() {
     println!("{}", format!("{}", field_enabled(Rc::new(RefCell::new(Some(Field(Rc::new(RefCell::new(Some(HAS_INIT as i64))))))))));
 }
 
+pub fn __go_nil_recv_encoder_call_sync(e: Rc<RefCell<Option<Encoder>>>) -> i64 {
+    __go_nil_recv_encoder_sync(e.clone(), Rc::new(RefCell::new(Some(SyncMarker(Rc::new(RefCell::new(Some(SYNC_BOOL as i64))))))))
+}
+
 pub fn __go_nil_recv_encoder_sync(__recv: Rc<RefCell<Option<Encoder>>>, m: Rc<RefCell<Option<SyncMarker>>>) -> i64 {
     (*Rc::new(RefCell::new(Some((*(*m.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap())
 }

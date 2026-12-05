@@ -1,0 +1,8 @@
+UTC 0
+MST -25200
+MDT -21600
+UTC true UTC (UTC+0)
+Mars (MST-7) Mars
+UTC true
+0 0
+3 6
