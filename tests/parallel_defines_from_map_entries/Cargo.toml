@@ -1,0 +1,11 @@
+[package]
+name = "parallel_defines_from_map_entries"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "parallel_defines_from_map_entries"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

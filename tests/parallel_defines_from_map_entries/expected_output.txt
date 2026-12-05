@@ -1,0 +1,3 @@
+map[x:true] map[] [a] [] [7 8] [] map[n:1] map[] 0 true true
+map[x:true y:true] [70 8] map[m:2 n:1]
+[a] [a z] [70 8] true map[x:true y:true] true

@@ -1933,6 +1933,34 @@ func shortDeclRhsIsMapElementHandle(rhs ast.Expr) bool {
 	return ok && mapElementIndexExpression(index)
 }
 
+// unnamedMapRead reports whether rhs is m[k] for a map whose values are of
+// an unnamed map type, which the entry's cell is the handle of.
+func unnamedMapRead(rhs ast.Expr) bool {
+	index, ok := unwrapParens(rhs).(*ast.IndexExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || !typeInfo.IsMap(index.X) {
+		return false
+	}
+	return isUnnamedMapType(typeInfo.GetType(rhs))
+}
+
+// mapReadCopiesIntoOwnCell reports whether rhs is m[k] for a map whose
+// values are slices or of a defined map type: the entry's cell holds the
+// slice's header or the newtype, whose copy shares the array or the map.
+func mapReadCopiesIntoOwnCell(rhs ast.Expr) bool {
+	index, ok := unwrapParens(rhs).(*ast.IndexExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || !typeInfo.IsMap(index.X) {
+		return false
+	}
+	valueType := typeInfo.GetType(rhs)
+	if _, isSlice := types.Unalias(valueType).Underlying().(*types.Slice); isSlice {
+		return true
+	}
+	_, _, ok = namedMapTypeFromType(valueType)
+	return ok
+}
+
 func writeMultiRhsShortDeclInitializer(out *strings.Builder, lhs ast.Expr, rhs ast.Expr, newBinding bool) {
 	if newBinding && shortDeclTargetIsEmptyInterface(lhs) && writeEmptyInterfaceHandleClone(out, rhs) {
 		// An interface{} variable is its handle: a, b := <-ch, x gives a
@@ -2000,9 +2028,17 @@ func writeMultiRhsShortDeclInitializer(out *strings.Builder, lhs ast.Expr, rhs a
 		TranspileExpression(out, rhs)
 		return
 	}
-	if newBinding && mapIndexExpressionKeepsHandle(rhs) && isNamedSliceExpression(rhs) {
+	if newBinding && mapIndexExpressionKeepsHandle(rhs) && unnamedMapRead(rhs) {
+		// a, b := m[1], m[2] of a map of maps: each variable takes the
+		// entry's map handle, as a := m[1] does.
+		TranspileExpression(out, rhs)
+		return
+	}
+	if newBinding && mapIndexExpressionKeepsHandle(rhs) && (isNamedSliceExpression(rhs) || mapReadCopiesIntoOwnCell(rhs)) {
 		// Copy the named slice into its own variable slot while retaining its
 		// shared backing storage. Clearing the variable must not clear the map.
+		// A slice and a defined map are copied the same way: the copy shares
+		// the backing array or the map.
 		out.WriteString("{ let __slice = ")
 		TranspileExpression(out, rhs)
 		WriteBorrowMethod(out, false)
