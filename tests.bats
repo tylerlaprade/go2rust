@@ -4568,6 +4568,10 @@ run_xfail_test() {
     run_test "tests/mutex_unlock_in_terminating_branch"
 }
 
+@test "mutexes_locked_in_loops_through_pointers" {
+    run_test "tests/mutexes_locked_in_loops_through_pointers"
+}
+
 @test "mutexes_locked_in_range_loops" {
     run_test "tests/mutexes_locked_in_range_loops"
 }
@@ -7738,6 +7742,14 @@ run_xfail_test() {
 
 @test "sync_map_methods_goroutines" {
     run_test "tests/sync_map_methods_goroutines"
+}
+
+@test "sync_methods_on_fields_of_pointer_elements" {
+    run_test "tests/sync_methods_on_fields_of_pointer_elements"
+}
+
+@test "sync_methods_on_fields_of_pointer_elements_goroutines" {
+    run_test "tests/sync_methods_on_fields_of_pointer_elements_goroutines"
 }
 
 @test "sync_mutex_pointer_local" {

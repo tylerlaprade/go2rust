@@ -551,9 +551,13 @@ func writeSyncFieldMethodCall(out *strings.Builder, sel *ast.SelectorExpr, call 
 		return false
 	}
 	// A field of the method's own receiver is read through self, which
-	// holds no lock.
+	// holds no lock; a field of what the receiver points to, as
+	// b.list[i].rw, is read through that value's cell.
 	root := methodReceiverRootIdent(field)
-	if root == nil || isCurrentReceiverIdent(root) {
+	if root == nil {
+		return false
+	}
+	if owner, ok := unwrapParens(field.X).(*ast.Ident); ok && isCurrentReceiverIdent(owner) {
 		return false
 	}
 	out.WriteString("{ let __sync_value = ")

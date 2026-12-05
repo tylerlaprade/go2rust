@@ -1,0 +1,11 @@
+[package]
+name = "sync_methods_on_fields_of_pointer_elements"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "sync_methods_on_fields_of_pointer_elements"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

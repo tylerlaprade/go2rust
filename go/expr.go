@@ -27783,6 +27783,21 @@ func TranspileCall(out *strings.Builder, call *ast.CallExpr) {
 // transpileCallInOrder writes a call as Rust evaluates it: a method call's
 // receiver before its arguments. TranspileCall reorders that when the
 // arguments read the receiver.
+// syncFieldOwnerIsPointerHandle reports whether x, the owner of a sync
+// field a method is called on, is an element or a call result of pointer
+// type, which is read as the pointer's handle.
+func syncFieldOwnerIsPointerHandle(x ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsPointer(x) {
+		return false
+	}
+	switch e := unwrapParens(x).(type) {
+	case *ast.IndexExpr:
+		return indexContainerHoldsPointerHandles(e)
+	}
+	return false
+}
+
 func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 	if writeInternalABITypeOfMapTypeCall(out, call) {
 		return
@@ -28379,7 +28394,17 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				closeReceiverBlock = true
 			} else if isBareSyncFieldMethodCall && !isLocalSourceMappedSyncMutexFieldSelector(fieldSel) {
 				// sync fields are bare helper types, not wrapped fields.
-				TranspileExpression(out, fieldSel.X)
+				if syncFieldOwnerIsPointerHandle(fieldSel.X) {
+					// accounts[i].rw.RLock() with accounts a []*Account:
+					// the element is the pointer's handle, whose cell
+					// holds the struct.
+					out.WriteString("(*")
+					TranspileExpression(out, fieldSel.X)
+					WriteBorrowMethod(out, false)
+					out.WriteString(".as_ref().unwrap())")
+				} else {
+					TranspileExpression(out, fieldSel.X)
+				}
 				out.WriteString(".")
 				out.WriteString(ToSnakeCase(fieldSel.Sel.Name))
 				out.WriteString(".")
