@@ -5071,6 +5071,13 @@ func writeOwnedStringStdlibArg(out *strings.Builder, arg ast.Expr) {
 			return
 		}
 	}
+	// A channel holds its strings bare, so <-ch is the String itself.
+	if unary, ok := unwrapParens(arg).(*ast.UnaryExpr); ok && unary.Op == token.ARROW {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsString(arg) {
+			TranspileExpression(out, arg)
+			return
+		}
+	}
 
 	out.WriteString("(*")
 	TranspileExpressionContext(out, arg, LValue)

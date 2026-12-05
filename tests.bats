@@ -6212,6 +6212,14 @@ run_xfail_test() {
     run_test "tests/receive_assignments_goroutines"
 }
 
+@test "received_strings_passed_to_stdlib" {
+    run_test "tests/received_strings_passed_to_stdlib"
+}
+
+@test "received_strings_passed_to_stdlib_goroutines" {
+    run_test "tests/received_strings_passed_to_stdlib_goroutines"
+}
+
 @test "receiver_basic_field_argument_value" {
     run_test "tests/receiver_basic_field_argument_value"
 }
