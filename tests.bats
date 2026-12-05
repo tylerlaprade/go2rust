@@ -3716,6 +3716,10 @@ run_xfail_test() {
     run_test "tests/len_in_composite_literals"
 }
 
+@test "len_of_asserted_strings" {
+    run_test "tests/len_of_asserted_strings"
+}
+
 @test "len_of_computed_values" {
     run_test "tests/len_of_computed_values"
 }

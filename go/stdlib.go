@@ -8110,6 +8110,15 @@ func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 			return
 		}
 
+		// len(v.(string)): the assertion gives the String the interface
+		// holds, itself, not a cell.
+		if assertion, ok := unwrapParens(call.Args[0]).(*ast.TypeAssertExpr); ok && typeInfo != nil && typeInfo.IsString(assertion) {
+			out.WriteString("(")
+			TranspileExpression(out, assertion)
+			out.WriteString(").len()")
+			return
+		}
+
 		var namedString strings.Builder
 		if writeNamedStringNewtypeInnerValue(&namedString, call.Args[0]) {
 			out.WriteString("(")
