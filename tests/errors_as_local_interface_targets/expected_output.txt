@@ -1,0 +1,6 @@
+0 <nil> false
+1 temporary: true
+2 temporary: false
+3 wraps: invalid syntax
+4 unexpected EOF true
+true

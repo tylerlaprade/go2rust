@@ -2556,6 +2556,10 @@ run_xfail_test() {
     run_test "tests/errors_as_interface_target_goroutines"
 }
 
+@test "errors_as_local_interface_targets" {
+    run_test "tests/errors_as_local_interface_targets"
+}
+
 @test "errors_custom" {
     run_test "tests/errors_custom"
 }

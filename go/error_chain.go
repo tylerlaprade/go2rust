@@ -768,6 +768,38 @@ func transpileErrorsAs(out *strings.Builder, call *ast.CallExpr) {
 	out.WriteString("true } None => false } }")
 }
 
+// errorsAsLocalInterfaceTarget reports the interface of t in a call
+// errors.As(err, &t), when t is a variable of one of the program's
+// interfaces.
+func errorsAsLocalInterfaceTarget(call *ast.CallExpr) (string, *types.Interface, bool) {
+	key, ok := stdlibCallKey(call.Fun)
+	if !ok || key != "errors.As" || len(call.Args) != 2 {
+		return "", nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return "", nil, false
+	}
+	unary, ok := unwrapParens(call.Args[1]).(*ast.UnaryExpr)
+	if !ok || unary.Op.String() != "&" {
+		return "", nil, false
+	}
+	held := typeInfo.GetType(unary.X)
+	ifaceName, ok := localNamedInterfaceTypeNameFromTypes(held)
+	if !ok {
+		return "", nil, false
+	}
+	named, ok := types.Unalias(held).(*types.Named)
+	if !ok {
+		return "", nil, false
+	}
+	iface, ok := named.Underlying().(*types.Interface)
+	if !ok || iface.NumMethods() == 0 {
+		return "", nil, false
+	}
+	return ifaceName, iface, true
+}
+
 // writeErrorsAsInterfaceTarget writes errors.As(err, &t) for t of one of the
 // program's interfaces, as interface{ Temporary() bool }: the first error in
 // the chain whose type implements it, tried with the candidates err.(T)

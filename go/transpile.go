@@ -219,6 +219,7 @@ type transpileFileAnalysis struct {
 	importedPointerInterfaceImpls map[string]map[string]*types.Interface
 	externalLocalInterfaceArgs    []externalLocalInterfaceArg
 	typeAssertExprs               []*ast.TypeAssertExpr
+	callExprs                     []*ast.CallExpr
 	typeSwitchStmts               []*ast.TypeSwitchStmt
 	comparedAnonymousStructs      []*types.Struct
 }
@@ -305,6 +306,7 @@ func (analysis *transpileFileAnalysis) inspect(file *ast.File, typeInfo *TypeInf
 			analysis.inspectMapType(n, typeInfo, mapKeyTypeInfo)
 		case *ast.CallExpr:
 			analysis.inspectCallExpr(n, typeInfo)
+			analysis.callExprs = append(analysis.callExprs, n)
 		case *ast.CompositeLit:
 			analysis.inspectCompositeLit(n, typeInfo)
 		case *ast.ReturnStmt:
@@ -822,6 +824,21 @@ func (analysis *transpileFileAnalysis) externalLocalInterfaceImpls(interfaces ma
 	}
 	for _, node := range analysis.typeSwitchStmts {
 		analysis.recordExternalLocalInterfaceTypeSwitchImpls(node, record)
+	}
+	// errors.As(err, &t) with t of one of the program's interfaces tries
+	// the same candidates as err.(T) (writeErrorsAsInterfaceTarget), such
+	// as *strconv.NumError for interface{ error; Unwrap() error }: each
+	// needs the impl of the interface's trait.
+	for _, call := range analysis.callExprs {
+		ifaceName, ifaceType, ok := errorsAsLocalInterfaceTarget(call)
+		if !ok {
+			continue
+		}
+		for _, candidate := range localInterfaceAssertionCandidates(ifaceType, types.Universe.Lookup("error").Type()) {
+			if candidate.external {
+				record(ifaceName, ifaceType, candidate.typ)
+			}
+		}
 	}
 	return impls
 }
