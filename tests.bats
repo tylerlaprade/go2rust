@@ -3412,6 +3412,14 @@ run_xfail_test() {
     run_test "tests/interface_map_literal_assignment_goroutines"
 }
 
+@test "interface_map_values_print_type" {
+    run_test "tests/interface_map_values_print_type"
+}
+
+@test "interface_map_values_print_type_goroutines" {
+    run_test "tests/interface_map_values_print_type_goroutines"
+}
+
 @test "interface_method_nil_argument" {
     run_test "tests/interface_method_nil_argument"
 }

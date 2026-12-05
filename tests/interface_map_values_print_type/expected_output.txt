@@ -1,0 +1,7 @@
+name     probe      string
+ratio    0.75       float64
+retries  3          int
+tags     [a          b         ] []string
+temp     21.5       main.celsius
+unset    <nil>      <nil>
+map[<nil>:1 []string:1 float64:1 int:1 main.celsius:1 string:1]

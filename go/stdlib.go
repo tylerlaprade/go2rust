@@ -2394,7 +2394,10 @@ func writeTypeNameFormatArg(out *strings.Builder, arg ast.Expr) {
 	if writeFmtStringerTypeName(out, arg) {
 		return
 	}
-	if ident, ok := arg.(*ast.Ident); ok && !isVarBare(ident.Name) {
+	// An interface{} variable that is not the payload itself (see
+	// writeBareAnyPayloadRef) is the interface's cell, even when it is
+	// bound bare, as a map range's value is; %v reads it the same way.
+	if ident, ok := arg.(*ast.Ident); ok {
 		if typeInfo := GetTypeInfo(); typeInfo != nil {
 			if typ := typeInfo.GetType(ident); typ != nil {
 				if intf, ok := typ.Underlying().(*types.Interface); ok && intf.NumMethods() == 0 {
