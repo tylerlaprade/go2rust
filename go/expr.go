@@ -4171,6 +4171,18 @@ func writeRangeStringCallArgumentValue(out *strings.Builder, arg ast.Expr, expec
 	return writeRangeStringValue(out, arg)
 }
 
+// isNamedStringNewtype reports whether typ is a type defined over string
+// that is written as a newtype of its own, type Color string as Color: a
+// field of it holds the Color, not the string inside.
+func isNamedStringNewtype(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok {
+		return false
+	}
+	basic, ok := named.Underlying().(*types.Basic)
+	return ok && basic.Kind() == types.String && goTypesTypeToRust(named) != "String"
+}
+
 func expectsGoString(fieldExpr ast.Expr, fieldType types.Type) bool {
 	if fieldType != nil {
 		basic, ok := types.Unalias(fieldType).Underlying().(*types.Basic)
@@ -12991,7 +13003,7 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 			WriteWrapperPrefix(out)
 			if writeLenCapCallArgumentForExpectedType(out, value, expectedFieldType) {
 				// len/cap return Rust usize, but Go int fields store i32.
-			} else if expectsGoString(fieldExpr, expectedFieldType) {
+			} else if expectsGoString(fieldExpr, expectedFieldType) && !isNamedStringNewtype(expectedFieldType) {
 				writeStringSequenceValue(out, value)
 			} else if isConstantExpression(value) && (writeExpressionForExpectedType(out, value, fieldExpr) || writeExpressionForExpectedTypesType(out, value, fieldType)) {
 				// Constant emitted in the field's expected representation.
@@ -13007,7 +13019,7 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 		WriteWrapperPrefix(out)
 		if isConstantExpression(value) && (writeExpressionForExpectedType(out, value, fieldExpr) || writeExpressionForExpectedTypesType(out, value, fieldType)) {
 			// Constant emitted in the field's expected representation.
-		} else if expectsGoString(fieldExpr, expectedFieldType) {
+		} else if expectsGoString(fieldExpr, expectedFieldType) && !isNamedStringNewtype(expectedFieldType) {
 			writeStringSequenceValue(out, value)
 		} else if !isCopyTypeExpression(value) && writeOwnedExpressionValue(out, value) {
 			// Owned non-copy value emitted above.

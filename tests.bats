@@ -2296,6 +2296,14 @@ run_xfail_test() {
     run_test "tests/defined_string_conversion_of_fields_goroutines"
 }
 
+@test "defined_string_fields_from_elements" {
+    run_test "tests/defined_string_fields_from_elements"
+}
+
+@test "defined_string_fields_from_elements_goroutines" {
+    run_test "tests/defined_string_fields_from_elements_goroutines"
+}
+
 @test "defined_type_method_call_releases_cell" {
     run_test "tests/defined_type_method_call_releases_cell"
 }
@@ -6358,6 +6366,10 @@ run_xfail_test() {
 
 @test "realistic_generic_tree_and_groups" {
     run_test "tests/realistic_generic_tree_and_groups"
+}
+
+@test "realistic_generic_tree_and_shapes" {
+    run_test "tests/realistic_generic_tree_and_shapes"
 }
 
 @test "realistic_generics_errors_and_shapes" {

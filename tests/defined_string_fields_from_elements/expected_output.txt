@@ -1,0 +1,3 @@
+{a blue} {b azure} {c red} {d gold} {e PLAIN} [{0 red} {1 blue}]
+{changed} {gold} {blue}
+blue "azure" red

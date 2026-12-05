@@ -1,0 +1,9 @@
+1,3,4,5,7,8,9 7 3
+apple fig pear 3
+{3 4} <nil>
+circle 12
+no shapes
+RED+BLUE A
+3 3.75
+[{1 a} {2 b}]
+[{First:x Second:true}]
