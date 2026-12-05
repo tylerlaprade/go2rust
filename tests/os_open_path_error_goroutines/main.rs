@@ -915,6 +915,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+struct GoPointerError<T> {
+    handle: Arc<GoCell<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Arc<GoCell<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.lock().unwrap();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + Send + Sync + 'static> std::error::Error for GoPointerError<T> {}
+
 struct GoChannelState<T> {
     // The values a receive can take: a buffered channel's values, and the
     // values of unbuffered sends blocked until a receiver takes them, each
@@ -1860,7 +1886,7 @@ pub(crate) const MISSING_PATH: &'static str = "/definitely/missing/go2rust";
 pub fn inspect(done: GoChannel<AnonymousStruct1>) {
     let (_, mut err) = os::open("/definitely/missing/go2rust".to_string());
     let mut pathErr: Arc<GoCell<Option<fs_PathError>>> = Arc::new(GoCell::new(None));
-    println!("{}", format!("{}", (*Arc::new(GoCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(__as_value) = __as_err.downcast_ref::<fs_PathError>() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { let new_val = Arc::new(GoCell::new(Some(__as_value))); pathErr = new_val; true } None => false } }))).lock().unwrap().as_ref().unwrap())));
+    println!("{}", format!("{}", (*Arc::new(GoCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(__as_pointer) = __as_err.downcast_ref::<GoPointerError<fs_PathError>>() { __as_found = Some(__as_pointer.handle.clone()); break; } if let Some(__as_value) = __as_err.downcast_ref::<fs_PathError>() { __as_found = Some(Arc::new(GoCell::new(Some(__as_value.clone())))); break; } } match __as_found { Some(new_val) => { pathErr = new_val; true } None => false } }))).lock().unwrap().as_ref().unwrap())));
     if { let __nil_result = (*pathErr.lock().unwrap()).is_some(); __nil_result } {
         println!("{}", format!("{}", (*{ let __field = (*pathErr.lock().unwrap().as_ref().unwrap()).op.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));
         println!("{}", format!("{}", (*{ let __field = (*pathErr.lock().unwrap().as_ref().unwrap()).path.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()));

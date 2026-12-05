@@ -915,6 +915,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+struct GoPointerError<T> {
+    handle: Arc<GoCell<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Arc<GoCell<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.lock().unwrap();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + Send + Sync + 'static> std::error::Error for GoPointerError<T> {}
+
 struct GoChannelState<T> {
     // The values a receive can take: a buffered channel's values, and the
     // values of unbuffered sends blocked until a receiver takes them, each
@@ -1304,7 +1330,13 @@ fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc
 // Code int, are equal when their values are, as == compares them in Go.
 fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<Code>(), target.downcast_ref::<Code>()) { return Arc::ptr_eq(&__a.code, &__b.code); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<Code>>(), target.downcast_ref::<GoPointerError<Code>>()) { return Arc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<Code>>(), target.downcast_ref::<Code>()) { return __a.handle.lock().unwrap().as_ref().map_or(false, |__a| Arc::ptr_eq(&__a.code, &__b.code)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<Code>(), target.downcast_ref::<GoPointerError<Code>>()) { return __b.handle.lock().unwrap().as_ref().map_or(false, |__b| Arc::ptr_eq(&__a.code, &__b.code)); }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<P>(), target.downcast_ref::<P>()) { return Arc::ptr_eq(&__a.msg, &__b.msg); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<P>>(), target.downcast_ref::<GoPointerError<P>>()) { return Arc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<P>>(), target.downcast_ref::<P>()) { return __a.handle.lock().unwrap().as_ref().map_or(false, |__a| Arc::ptr_eq(&__a.msg, &__b.msg)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<P>(), target.downcast_ref::<GoPointerError<P>>()) { return __b.handle.lock().unwrap().as_ref().map_or(false, |__b| Arc::ptr_eq(&__a.msg, &__b.msg)); }
     false
 }
 
@@ -1438,7 +1470,7 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __left = a.clone(); let __right = b.clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }), format!("{}", same(Arc::new(GoCell::new(Some({ let __arg_value = Arc::new((*shared.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>; __arg_value }))), Arc::new(GoCell::new(Some({ let __arg_value = Arc::new((*shared.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>; __arg_value }))))), format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = a.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = Arc::new(GoCell::new(Some(Arc::new((*shared.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())));
     println!("{} {} {} {}", format!("{}", { let __left = get(Arc::new(GoCell::new(Some(0)))).clone(); let __right = (Arc::new(GoCell::new(Some(Arc::new((*{ let __global_ptr = (*ErrP.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)))).clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }), format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = get(Arc::new(GoCell::new(Some(1)))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = Arc::new(GoCell::new(Some(Arc::new((*{ let __global_ptr = (*ErrP.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __left = get(Arc::new(GoCell::new(Some(2)))).clone(); let __right = (Arc::new(GoCell::new(Some(Arc::new((*{ let __global_ptr = (*ErrP.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>)))).clone(); let __same_handle = Arc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.lock().unwrap(); let __right_guard = __right.lock().unwrap(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }), format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = get(Arc::new(GoCell::new(Some(2)))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = Arc::new(GoCell::new(Some(Arc::new((*{ let __global_ptr = (*ErrP.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }.lock().unwrap().as_ref().unwrap()).clone()) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())));
     let mut target: Arc<GoCell<Option<P>>> = Arc::new(GoCell::new(None));
-    println!("{} {} {}", format!("{}", (*Arc::new(GoCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = get(Arc::new(GoCell::new(Some(1)))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(__as_value) = __as_err.downcast_ref::<P>() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { let new_val = Arc::new(GoCell::new(Some(__as_value))); target = new_val; true } None => false } }))).lock().unwrap().as_ref().unwrap())), format!("{}", {
+    println!("{} {} {}", format!("{}", (*Arc::new(GoCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = get(Arc::new(GoCell::new(Some(1)))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(__as_pointer) = __as_err.downcast_ref::<GoPointerError<P>>() { __as_found = Some(__as_pointer.handle.clone()); break; } if let Some(__as_value) = __as_err.downcast_ref::<P>() { __as_found = Some(Arc::new(GoCell::new(Some(__as_value.clone())))); break; } } match __as_found { Some(new_val) => { target = new_val; true } None => false } }))).lock().unwrap().as_ref().unwrap())), format!("{}", {
         let __left = target.clone();
         let __right = { let __global_ptr = (*ErrP.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();

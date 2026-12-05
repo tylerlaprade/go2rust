@@ -207,8 +207,50 @@ func errorValueEqualityArms() string {
 		arms.WriteString(", &__b.")
 		arms.WriteString(identity.field)
 		arms.WriteString("); }\n")
+		if goPointerErrorGenerated() {
+			// A *T converted to error from an interface value holds the
+			// pointer itself (GoPointerError): it is the same error as a
+			// copy of the T it points to, or as another such conversion of
+			// that pointer.
+			pointerType := "GoPointerError<" + identity.rustType + ">"
+			pointee := func(side string) string {
+				var b strings.Builder
+				b.WriteString(side)
+				b.WriteString(".handle")
+				WriteBorrowMethod(&b, false)
+				return b.String()
+			}
+			arms.WriteString("    if let (Some(__a), Some(__b)) = (e.downcast_ref::<")
+			arms.WriteString(pointerType)
+			arms.WriteString(">(), target.downcast_ref::<")
+			arms.WriteString(pointerType)
+			arms.WriteString(">()) { return ")
+			arms.WriteString(GetOuterWrapperType())
+			arms.WriteString("::ptr_eq(&__a.handle, &__b.handle); }\n")
+			arms.WriteString("    if let (Some(__a), Some(__b)) = (e.downcast_ref::<")
+			arms.WriteString(pointerType)
+			arms.WriteString(">(), target.downcast_ref::<")
+			arms.WriteString(identity.rustType)
+			arms.WriteString(">()) { return " + pointee("__a") + ".as_ref().map_or(false, |__a| ")
+			arms.WriteString(GetOuterWrapperType())
+			arms.WriteString("::ptr_eq(&__a." + identity.field + ", &__b." + identity.field + ")); }\n")
+			arms.WriteString("    if let (Some(__a), Some(__b)) = (e.downcast_ref::<")
+			arms.WriteString(identity.rustType)
+			arms.WriteString(">(), target.downcast_ref::<")
+			arms.WriteString(pointerType)
+			arms.WriteString(">()) { return " + pointee("__b") + ".as_ref().map_or(false, |__b| ")
+			arms.WriteString(GetOuterWrapperType())
+			arms.WriteString("::ptr_eq(&__a." + identity.field + ", &__b." + identity.field + ")); }\n")
+		}
 	}
 	return arms.String()
+}
+
+// goPointerErrorGenerated reports whether the program has GoPointerError,
+// the error a *T converted from an interface value is.
+func goPointerErrorGenerated() bool {
+	helpers := activeHelperTracker()
+	return helpers != nil && helpers.needsGoPointerError
 }
 
 type pointerIdentityErrorType struct {
@@ -766,7 +808,8 @@ func transpileErrorsJoin(out *strings.Builder, call *ast.CallExpr) {
 
 // errors.As(err, &target) finds the first error in err's chain that holds
 // target's type, sets target to it and reports whether there was one. A
-// pointer type is found by its pointee, which is how such an error holds it.
+// pointer type is found as the pointer an error made from an interface
+// value holds, or by its pointee, which is how any other error holds it.
 func transpileErrorsAs(out *strings.Builder, call *ast.CallExpr) {
 	typeInfo := GetTypeInfo()
 	unsupported := func(why string) {
@@ -815,27 +858,36 @@ func transpileErrorsAs(out *strings.Builder, call *ast.CallExpr) {
 	heldRust := goTypesTypeToRust(held)
 	WriteWrapperPrefix(out)
 	defer WriteWrapperSuffix(out)
+	name := rustIdentForUseWithCapture(target)
+	if isPointer {
+		// An error made from a *T in an interface value, as
+		// recover().(error) after panic(&T{...}) is, holds the pointer
+		// itself (GoPointerError); the target takes that pointer. Any
+		// other holds the pointee, which goes into a pointer of its own.
+		NeedGoPointerError()
+		out.WriteString("{ let mut __as_found = None; for __as_err in go_error_chain(")
+		out.WriteString(err.String())
+		out.WriteString(") { if let Some(__as_pointer) = __as_err.downcast_ref::<GoPointerError<")
+		out.WriteString(heldRust)
+		out.WriteString(">>() { __as_found = Some(__as_pointer.handle.clone()); break; } if let Some(__as_value) = __as_err.downcast_ref::<")
+		out.WriteString(heldRust)
+		out.WriteString(">() { __as_found = Some(")
+		WriteWrapperPrefix(out)
+		out.WriteString("__as_value.clone()")
+		WriteWrapperSuffix(out)
+		out.WriteString("); break; } } match __as_found { Some(new_val) => { ")
+		out.WriteString(name)
+		out.WriteString(" = new_val; true } None => false } }")
+		return
+	}
 	out.WriteString("{ let mut __as_found = None; for __as_err in go_error_chain(")
 	out.WriteString(err.String())
 	out.WriteString(") { if let Some(__as_value) = __as_err.downcast_ref::<")
 	out.WriteString(heldRust)
-	out.WriteString(">() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { ")
-	name := rustIdentForUseWithCapture(target)
-	if isPointer {
-		out.WriteString("let new_val = ")
-		WriteWrapperPrefix(out)
-		out.WriteString("__as_value")
-		WriteWrapperSuffix(out)
-		out.WriteString("; ")
-		out.WriteString(name)
-		out.WriteString(" = new_val; ")
-	} else {
-		out.WriteString("*")
-		out.WriteString(name)
-		WriteBorrowMethod(out, true)
-		out.WriteString(" = Some(__as_value); ")
-	}
-	out.WriteString("true } None => false } }")
+	out.WriteString(">() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { *")
+	out.WriteString(name)
+	WriteBorrowMethod(out, true)
+	out.WriteString(" = Some(__as_value); true } None => false } }")
 }
 
 // errorsAsLocalInterfaceTarget reports the interface of t in a call

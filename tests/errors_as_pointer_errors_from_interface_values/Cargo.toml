@@ -1,0 +1,11 @@
+[package]
+name = "errors_as_pointer_errors_from_interface_values"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "errors_as_pointer_errors_from_interface_values"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -908,6 +908,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+struct GoPointerError<T> {
+    handle: Arc<GoCell<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Arc<GoCell<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.lock().unwrap();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + Send + Sync + 'static> std::error::Error for GoPointerError<T> {}
+
 struct GoChannelState<T> {
     // The values a receive can take: a buffered channel's values, and the
     // values of unbuffered sends blocked until a receiver takes them, each
@@ -1358,5 +1384,8 @@ fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdEr
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerFieldError>(), target.downcast_ref::<pointerFieldError>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<valueError>(), target.downcast_ref::<valueError>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerError>(), target.downcast_ref::<pointerError>()) { return Arc::ptr_eq(&__a.n, &__b.n); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<pointerError>>(), target.downcast_ref::<GoPointerError<pointerError>>()) { return Arc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<pointerError>>(), target.downcast_ref::<pointerError>()) { return __a.handle.lock().unwrap().as_ref().map_or(false, |__a| Arc::ptr_eq(&__a.n, &__b.n)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerError>(), target.downcast_ref::<GoPointerError<pointerError>>()) { return __b.handle.lock().unwrap().as_ref().map_or(false, |__b| Arc::ptr_eq(&__a.n, &__b.n)); }
     false
 }

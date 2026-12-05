@@ -737,6 +737,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+struct GoPointerError<T> {
+    handle: Rc<RefCell<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Rc<RefCell<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.borrow();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + 'static> std::error::Error for GoPointerError<T> {}
+
 // An error that wraps others: fmt.Errorf with %w, or errors.Join. many is
 // true when it wraps more than one, and then errors.Unwrap does not see it.
 #[derive(Debug)]
@@ -1367,7 +1393,7 @@ fn main() {
     go_install_panic_exit();
     let (_, mut err) = os::open("/definitely/missing/go2rust".to_string());
     let mut pathErr: Rc<RefCell<Option<fs_PathError>>> = Rc::new(RefCell::new(None));
-    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }) { if let Some(__as_value) = __as_err.downcast_ref::<fs_PathError>() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { let new_val = Rc::new(RefCell::new(Some(__as_value))); pathErr = new_val; true } None => false } }))).borrow().as_ref().unwrap())));
+    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }) { if let Some(__as_pointer) = __as_err.downcast_ref::<GoPointerError<fs_PathError>>() { __as_found = Some(__as_pointer.handle.clone()); break; } if let Some(__as_value) = __as_err.downcast_ref::<fs_PathError>() { __as_found = Some(Rc::new(RefCell::new(Some(__as_value.clone())))); break; } } match __as_found { Some(new_val) => { pathErr = new_val; true } None => false } }))).borrow().as_ref().unwrap())));
     if { let __nil_result = (*pathErr.borrow()).is_some(); __nil_result } {
         println!("{}", format!("{}", (*(*pathErr.borrow().as_ref().unwrap()).op.borrow().as_ref().unwrap()).clone()));
         println!("{}", format!("{}", (*(*pathErr.borrow().as_ref().unwrap()).path.borrow().as_ref().unwrap()).clone()));

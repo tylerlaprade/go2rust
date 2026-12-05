@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::cell::{RefCell};
 use std::error::Error as StdError;
 use std::rc::{Rc};
 
@@ -730,6 +731,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+struct GoPointerError<T> {
+    handle: Rc<RefCell<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Rc<RefCell<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.borrow();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + 'static> std::error::Error for GoPointerError<T> {}
+
 // An error that wraps others: fmt.Errorf with %w, or errors.Join. many is
 // true when it wraps more than one, and then errors.Unwrap does not see it.
 #[derive(Debug)]
@@ -809,5 +836,8 @@ fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerFieldError>(), target.downcast_ref::<pointerFieldError>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<valueError>(), target.downcast_ref::<valueError>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerError>(), target.downcast_ref::<pointerError>()) { return Rc::ptr_eq(&__a.n, &__b.n); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<pointerError>>(), target.downcast_ref::<GoPointerError<pointerError>>()) { return Rc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<pointerError>>(), target.downcast_ref::<pointerError>()) { return __a.handle.borrow().as_ref().map_or(false, |__a| Rc::ptr_eq(&__a.n, &__b.n)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<pointerError>(), target.downcast_ref::<GoPointerError<pointerError>>()) { return __b.handle.borrow().as_ref().map_or(false, |__b| Rc::ptr_eq(&__a.n, &__b.n)); }
     false
 }

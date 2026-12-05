@@ -776,6 +776,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+struct GoPointerError<T> {
+    handle: Rc<RefCell<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Rc<RefCell<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.borrow();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + 'static> std::error::Error for GoPointerError<T> {}
+
 fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<i64>() { return "int" }
     if val.is::<i32>() { return "int32" }
@@ -930,7 +956,13 @@ fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>)
 fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<NotFoundError>(), target.downcast_ref::<NotFoundError>()) { return __a == __b; }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<HTTPError>(), target.downcast_ref::<HTTPError>()) { return Rc::ptr_eq(&__a.code, &__b.code); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<HTTPError>>(), target.downcast_ref::<GoPointerError<HTTPError>>()) { return Rc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<HTTPError>>(), target.downcast_ref::<HTTPError>()) { return __a.handle.borrow().as_ref().map_or(false, |__a| Rc::ptr_eq(&__a.code, &__b.code)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<HTTPError>(), target.downcast_ref::<GoPointerError<HTTPError>>()) { return __b.handle.borrow().as_ref().map_or(false, |__b| Rc::ptr_eq(&__a.code, &__b.code)); }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<RetryError>(), target.downcast_ref::<RetryError>()) { return Rc::ptr_eq(&__a.attempts, &__b.attempts); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<RetryError>>(), target.downcast_ref::<GoPointerError<RetryError>>()) { return Rc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<RetryError>>(), target.downcast_ref::<RetryError>()) { return __a.handle.borrow().as_ref().map_or(false, |__a| Rc::ptr_eq(&__a.attempts, &__b.attempts)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<RetryError>(), target.downcast_ref::<GoPointerError<RetryError>>()) { return __b.handle.borrow().as_ref().map_or(false, |__b| Rc::ptr_eq(&__a.attempts, &__b.attempts)); }
     false
 }
 
@@ -1871,7 +1903,7 @@ fn main() {
     let mut joined = Rc::new(RefCell::new(go_errors_join(vec![{ let __err_handle = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("first".to_string()))))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = fetch(Rc::new(RefCell::new(Some("/key".to_string())))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }])));
     println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = joined.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new(NotFoundError { key: Rc::new(RefCell::new(Some("zz".to_string()))), ..Default::default() }) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = joined.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = ErrClient.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())));
     let mut he: Rc<RefCell<Option<HTTPError>>> = Rc::new(RefCell::new(None));
-    println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }) { if let Some(__as_value) = __as_err.downcast_ref::<HTTPError>() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { let new_val = Rc::new(RefCell::new(Some(__as_value))); he = new_val; true } None => false } }))).borrow().as_ref().unwrap())), format!("{}", (*(*he.borrow().as_ref().unwrap()).code.borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = wrapped.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }) { if let Some(__as_pointer) = __as_err.downcast_ref::<GoPointerError<HTTPError>>() { __as_found = Some(__as_pointer.handle.clone()); break; } if let Some(__as_value) = __as_err.downcast_ref::<HTTPError>() { __as_found = Some(Rc::new(RefCell::new(Some(__as_value.clone())))); break; } } match __as_found { Some(new_val) => { he = new_val; true } None => false } }))).borrow().as_ref().unwrap())), format!("{}", (*(*he.borrow().as_ref().unwrap()).code.borrow().as_ref().unwrap())));
 }
 
 pub(crate) fn __go_init_all() {

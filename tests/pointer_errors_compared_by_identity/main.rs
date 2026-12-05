@@ -738,6 +738,32 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+struct GoPointerError<T> {
+    handle: Rc<RefCell<Option<T>>>,
+}
+
+impl<T> GoPointerError<T> {
+    fn new(handle: Rc<RefCell<Option<T>>>) -> Self { Self { handle } }
+}
+
+impl<T: std::fmt::Display> std::fmt::Display for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let guard = self.handle.borrow();
+        match guard.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<T: std::fmt::Display> std::fmt::Debug for GoPointerError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl<T: std::fmt::Display + 'static> std::error::Error for GoPointerError<T> {}
+
 // An error that wraps others: fmt.Errorf with %w, or errors.Join. many is
 // true when it wraps more than one, and then errors.Unwrap does not see it.
 #[derive(Debug)]
@@ -807,7 +833,13 @@ fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>)
 // Code int, are equal when their values are, as == compares them in Go.
 fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<Code>(), target.downcast_ref::<Code>()) { return Rc::ptr_eq(&__a.code, &__b.code); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<Code>>(), target.downcast_ref::<GoPointerError<Code>>()) { return Rc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<Code>>(), target.downcast_ref::<Code>()) { return __a.handle.borrow().as_ref().map_or(false, |__a| Rc::ptr_eq(&__a.code, &__b.code)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<Code>(), target.downcast_ref::<GoPointerError<Code>>()) { return __b.handle.borrow().as_ref().map_or(false, |__b| Rc::ptr_eq(&__a.code, &__b.code)); }
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<P>(), target.downcast_ref::<P>()) { return Rc::ptr_eq(&__a.msg, &__b.msg); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<P>>(), target.downcast_ref::<GoPointerError<P>>()) { return Rc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<P>>(), target.downcast_ref::<P>()) { return __a.handle.borrow().as_ref().map_or(false, |__a| Rc::ptr_eq(&__a.msg, &__b.msg)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<P>(), target.downcast_ref::<GoPointerError<P>>()) { return __b.handle.borrow().as_ref().map_or(false, |__b| Rc::ptr_eq(&__a.msg, &__b.msg)); }
     false
 }
 
@@ -955,7 +987,7 @@ fn main() {
     println!("{} {} {}", format!("{}", { let __left = a.clone(); let __right = b.clone(); let __same_handle = Rc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.borrow(); let __right_guard = __right.borrow(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }), format!("{}", same(Rc::new(RefCell::new(Some({ let __arg_value = Rc::new((*shared.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>; __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = Rc::new((*shared.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>; __arg_value }))))), format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = a.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new((*shared.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())));
     println!("{} {} {} {}", format!("{}", { let __left = get(Rc::new(RefCell::new(Some(0)))).clone(); let __right = (Rc::new(RefCell::new(Some(Rc::new((*{ let __global_ptr = (*ErrP.borrow().as_ref().unwrap()).clone(); __global_ptr }.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>)))).clone(); let __same_handle = Rc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.borrow(); let __right_guard = __right.borrow(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }), format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = get(Rc::new(RefCell::new(Some(1)))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new((*{ let __global_ptr = (*ErrP.borrow().as_ref().unwrap()).clone(); __global_ptr }.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", { let __left = get(Rc::new(RefCell::new(Some(2)))).clone(); let __right = (Rc::new(RefCell::new(Some(Rc::new((*{ let __global_ptr = (*ErrP.borrow().as_ref().unwrap()).clone(); __global_ptr }.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>)))).clone(); let __same_handle = Rc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.borrow(); let __right_guard = __right.borrow(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r) || go_error_value_eq(__l, __r), (None, None) => true, _ => false } }; __eq }), format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = get(Rc::new(RefCell::new(Some(2)))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = Rc::new(RefCell::new(Some(Rc::new((*{ let __global_ptr = (*ErrP.borrow().as_ref().unwrap()).clone(); __global_ptr }.borrow().as_ref().unwrap()).clone()) as Rc<dyn StdError>))); let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())));
     let mut target: Rc<RefCell<Option<P>>> = Rc::new(RefCell::new(None));
-    println!("{} {} {}", format!("{}", (*Rc::new(RefCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = get(Rc::new(RefCell::new(Some(1)))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }) { if let Some(__as_value) = __as_err.downcast_ref::<P>() { __as_found = Some(__as_value.clone()); break; } } match __as_found { Some(__as_value) => { let new_val = Rc::new(RefCell::new(Some(__as_value))); target = new_val; true } None => false } }))).borrow().as_ref().unwrap())), format!("{}", { let __left = target.clone(); let __right = { let __global_ptr = (*ErrP.borrow().as_ref().unwrap()).clone(); __global_ptr }; let __both_nil = (*__left.borrow()).is_none() && (*__right.borrow()).is_none(); let __eq = __both_nil || Rc::ptr_eq(&__left, &__right) || { let __left_id = __left.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.msg) as *const () as usize); let __right_id = __right.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.msg) as *const () as usize); __left_id.is_some() && __left_id == __right_id }; __eq }), format!("{}", (*(*target.borrow().as_ref().unwrap()).msg.borrow().as_ref().unwrap()).clone()));
+    println!("{} {} {}", format!("{}", (*Rc::new(RefCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = get(Rc::new(RefCell::new(Some(1)))); let __err_value = (*__err_handle.borrow()).clone(); __err_value }) { if let Some(__as_pointer) = __as_err.downcast_ref::<GoPointerError<P>>() { __as_found = Some(__as_pointer.handle.clone()); break; } if let Some(__as_value) = __as_err.downcast_ref::<P>() { __as_found = Some(Rc::new(RefCell::new(Some(__as_value.clone())))); break; } } match __as_found { Some(new_val) => { target = new_val; true } None => false } }))).borrow().as_ref().unwrap())), format!("{}", { let __left = target.clone(); let __right = { let __global_ptr = (*ErrP.borrow().as_ref().unwrap()).clone(); __global_ptr }; let __both_nil = (*__left.borrow()).is_none() && (*__right.borrow()).is_none(); let __eq = __both_nil || Rc::ptr_eq(&__left, &__right) || { let __left_id = __left.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.msg) as *const () as usize); let __right_id = __right.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.msg) as *const () as usize); __left_id.is_some() && __left_id == __right_id }; __eq }), format!("{}", (*(*target.borrow().as_ref().unwrap()).msg.borrow().as_ref().unwrap()).clone()));
     { let new_val = "changed".to_string(); *(*shared.borrow().as_ref().unwrap()).msg.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", { let __text = match a.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", { let __text = match b.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let (mut c1, mut c2) = (Rc::new(RefCell::new(Some(Code { code: Rc::new(RefCell::new(Some(1))), ..Default::default() }))), Rc::new(RefCell::new(Some(Code { code: Rc::new(RefCell::new(Some(1))), ..Default::default() }))));

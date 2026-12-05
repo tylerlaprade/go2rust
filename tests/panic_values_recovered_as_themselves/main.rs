@@ -1249,6 +1249,9 @@ fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>)
 // Code int, are equal when their values are, as == compares them in Go.
 fn go_error_value_eq(e: &Rc<dyn StdError>, target: &Rc<dyn StdError>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<ParseError>(), target.downcast_ref::<ParseError>()) { return Rc::ptr_eq(&__a.line, &__b.line); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<ParseError>>(), target.downcast_ref::<GoPointerError<ParseError>>()) { return Rc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<ParseError>>(), target.downcast_ref::<ParseError>()) { return __a.handle.borrow().as_ref().map_or(false, |__a| Rc::ptr_eq(&__a.line, &__b.line)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<ParseError>(), target.downcast_ref::<GoPointerError<ParseError>>()) { return __b.handle.borrow().as_ref().map_or(false, |__b| Rc::ptr_eq(&__a.line, &__b.line)); }
     false
 }
 

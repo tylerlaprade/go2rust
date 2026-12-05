@@ -2596,6 +2596,14 @@ run_xfail_test() {
     run_test "tests/errors_as_local_interface_targets"
 }
 
+@test "errors_as_pointer_errors_from_interface_values" {
+    run_test "tests/errors_as_pointer_errors_from_interface_values"
+}
+
+@test "errors_as_pointer_errors_from_interface_values_goroutines" {
+    run_test "tests/errors_as_pointer_errors_from_interface_values_goroutines"
+}
+
 @test "errors_custom" {
     run_test "tests/errors_custom"
 }
@@ -6598,6 +6606,10 @@ run_xfail_test() {
 
 @test "rune_map_keys_from_string_range_goroutines" {
     run_test "tests/rune_map_keys_from_string_range_goroutines"
+}
+
+@test "runtime_errors_recovered_as_error_values" {
+    run_test "tests/runtime_errors_recovered_as_error_values"
 }
 
 @test "runtime_format_structs_and_arrays" {

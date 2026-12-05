@@ -1,4 +1,5 @@
 use crate::{
+    GoPointerError,
     GoSlice,
     GoSliceAppendBoxed,
     GoSliceFromSlice,

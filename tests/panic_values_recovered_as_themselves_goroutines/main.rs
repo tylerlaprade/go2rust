@@ -1706,6 +1706,9 @@ fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc
 // Code int, are equal when their values are, as == compares them in Go.
 fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<ParseError>(), target.downcast_ref::<ParseError>()) { return Arc::ptr_eq(&__a.line, &__b.line); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<ParseError>>(), target.downcast_ref::<GoPointerError<ParseError>>()) { return Arc::ptr_eq(&__a.handle, &__b.handle); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<GoPointerError<ParseError>>(), target.downcast_ref::<ParseError>()) { return __a.handle.lock().unwrap().as_ref().map_or(false, |__a| Arc::ptr_eq(&__a.line, &__b.line)); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<ParseError>(), target.downcast_ref::<GoPointerError<ParseError>>()) { return __b.handle.lock().unwrap().as_ref().map_or(false, |__b| Arc::ptr_eq(&__a.line, &__b.line)); }
     false
 }
 

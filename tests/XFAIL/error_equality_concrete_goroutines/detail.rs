@@ -2,6 +2,7 @@ use crate::{
     GoCell,
     GoCellGuard,
     GoChannel,
+    GoPointerError,
     GoSlice,
     GoSliceAppendBoxed,
     GoSliceFromSlice,

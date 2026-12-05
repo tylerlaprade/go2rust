@@ -1,0 +1,16 @@
+index error: runtime error: index out of range [5] with length 3
+nilmap error: assignment to entry in nil map
+nilptr error: runtime error: invalid memory address or nil pointer dereference
+divide error: runtime error: integer divide by zero
+custom validation: age
+wrapped validation: name
+string panic: plain message
+int panic: 42
+fine ok
+first
+invalid x: 1.5
+true 1.5
+true ParseInt true
+[1 0 0 0] 3
+deferred before exit
+panic: fatal: 3
