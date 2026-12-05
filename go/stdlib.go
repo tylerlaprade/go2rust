@@ -13,12 +13,22 @@ import (
 
 type StdlibHandler func(*strings.Builder, *ast.CallExpr)
 
+// statementLevelCalls are the calls a statement makes for their effect
+// alone: an expression statement's, a defer's and a go statement's. Any
+// other call's results are used.
+var statementLevelCalls = map[*ast.CallExpr]bool{}
+
 func GetStdlibHandler(call *ast.CallExpr) StdlibHandler {
 	// Handle selector expressions like fmt.Println
 	if key, ok := stdlibCallKey(call.Fun); ok {
 		if handler, exists := stdlibMappings[key]; exists &&
 			(!stdlibCallUsesSourceMappedPackage(call.Fun) || sourceMappedStdlibCallUsesHandler(key)) &&
 			(stdlibHandlerGuards[key] == nil || stdlibHandlerGuards[key](call)) {
+			if !statementLevelCalls[call] && fmtPrintToTerminalResultUsed(key, call) {
+				return func(out *strings.Builder, call *ast.CallExpr) {
+					writeFmtPrintResultTuple(out, key, call)
+				}
+			}
 			return handler
 		}
 	}
@@ -31,6 +41,83 @@ func GetStdlibHandler(call *ast.CallExpr) StdlibHandler {
 	}
 
 	return nil
+}
+
+// fmtPrintToTerminalResultUsed reports whether call prints to the
+// terminal, as fmt.Println or fmt.Fprintf(os.Stderr, ...) does, in a place
+// that uses its results: n, err := fmt.Println(...).
+func fmtPrintToTerminalResultUsed(key string, call *ast.CallExpr) bool {
+	switch key {
+	case "fmt.Println", "fmt.Print", "fmt.Printf":
+		return true
+	case "fmt.Fprintln", "fmt.Fprint", "fmt.Fprintf":
+		if len(call.Args) == 0 || (key == "fmt.Fprintf" && len(call.Args) < 2) {
+			return false
+		}
+		target := call.Args[0]
+		return !fmtFprintfTargetIsStringsBuilder(target) && !fmtFprintfTargetIsByteWriter(target) && !fmtFprintfTargetHasUserWriteMethod(target)
+	}
+	return false
+}
+
+// writeFmtPrintResultTuple prints what call prints and gives its results,
+// the number of bytes written and a nil error, for a call whose results the
+// program uses: if _, err := fmt.Fprintf(os.Stdout, ...); err != nil.
+func writeFmtPrintResultTuple(out *strings.Builder, key string, call *ast.CallExpr) {
+	var text strings.Builder
+	unwrap := false
+	switch key {
+	case "fmt.Println":
+		transpileFmtSprintln(&text, call)
+		unwrap = true
+	case "fmt.Print":
+		transpileFmtSprint(&text, call)
+		unwrap = true
+	case "fmt.Printf":
+		writeFmtMacroCall(&text, "format!", call, 0)
+	case "fmt.Fprintln":
+		writeFmtFprintlnFormatCall(&text, call)
+	case "fmt.Fprint":
+		writeFmtFprintTextFormat(&text, call)
+	case "fmt.Fprintf":
+		writeFmtMacroCall(&text, "format!", call, 1)
+	}
+	out.WriteString("{ let __go_print_text: String = ")
+	if unwrap {
+		out.WriteString("(*")
+		out.WriteString(text.String())
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()).clone()")
+	} else {
+		out.WriteString(text.String())
+	}
+	out.WriteString("; ")
+	if strings.HasPrefix(key, "fmt.F") && isOsStderr(call.Args[0]) {
+		out.WriteString("eprint!")
+	} else {
+		out.WriteString("print!")
+	}
+	// The count is a bare int, as the int result of every call the
+	// stdlib lowers is.
+	out.WriteString("(\"{}\", __go_print_text); (__go_print_text.len() as ")
+	out.WriteString(rustIntType())
+	out.WriteString(", ")
+	out.WriteString(rustEmptyErrorHandleValue())
+	out.WriteString(") }")
+}
+
+// writeFmtFprintTextFormat writes the text fmt.Fprint(w, ...) writes.
+func writeFmtFprintTextFormat(out *strings.Builder, call *ast.CallExpr) {
+	out.WriteString("format!(")
+	if fmtFprintSpreadsAnySlice(call) {
+		out.WriteString("\"{}\", ")
+		writeSprintVariadicAny(out, call.Args[1])
+	} else if len(call.Args) > 1 {
+		writePrintOperandsFormat(out, call.Args[1:], false)
+	} else {
+		out.WriteString("\"\"")
+	}
+	out.WriteString(")")
 }
 
 func sourceMappedStdlibCallUsesHandler(key string) bool {

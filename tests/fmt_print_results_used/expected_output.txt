@@ -1,0 +1,9 @@
+count 3
+8 <nil>
+hello
+6 <nil>
+x=7
+to stdout
+4 <nil> 4 <nil> abc1
+check true
+a bb 5

@@ -15622,6 +15622,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		out.WriteString("; __send_chan.send(__send_value); }")
 
 	case *ast.ExprStmt:
+		if call, ok := unwrapParens(s.X).(*ast.CallExpr); ok {
+			statementLevelCalls[call] = true
+		}
 		// Check if this is a mutex Lock() call — needs guard binding
 		if writeMutexLockStatement(out, s.X) {
 			break
@@ -20873,6 +20876,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 		// Go evaluates the call's arguments at the defer statement.
 		s = &ast.DeferStmt{Defer: s.Defer, Call: hoistStatementCallArguments(out, s.Call, fnType, fileSet)}
+		statementLevelCalls[s.Call] = true
 
 		// Check if the defer contains a closure that captures variables
 		captured := findCapturedInCall(s.Call)
@@ -21009,6 +21013,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		TrackImport("thread")
 		// Go evaluates the call's arguments at the go statement.
 		s = &ast.GoStmt{Go: s.Go, Call: hoistStatementCallArguments(out, s.Call, fnType, fileSet)}
+		statementLevelCalls[s.Call] = true
 
 		// Check if the go statement contains a closure that captures variables
 		captured := findCapturedInCall(s.Call)

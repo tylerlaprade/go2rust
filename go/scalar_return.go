@@ -583,6 +583,11 @@ func stdlibHandlerResultUsesBareScalar(call *ast.CallExpr, index int) bool {
 		return index == 0
 	case "sort.Find":
 		return index == 0 || index == 1
+	case "fmt.Println", "fmt.Print", "fmt.Printf", "fmt.Fprintln", "fmt.Fprint", "fmt.Fprintf":
+		// The byte count: of a print to the terminal
+		// (writeFmtPrintResultTuple), or the one the writer's Write or
+		// WriteString returns.
+		return index == 0
 	default:
 		return false
 	}

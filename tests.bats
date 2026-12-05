@@ -2848,6 +2848,14 @@ run_xfail_test() {
     run_test "tests/fmt_pointer_slice_stringer"
 }
 
+@test "fmt_print_results_assigned" {
+    run_test "tests/fmt_print_results_assigned"
+}
+
+@test "fmt_print_results_used" {
+    run_test "tests/fmt_print_results_used"
+}
+
 @test "fmt_println" {
     run_test "tests/fmt_println"
 }

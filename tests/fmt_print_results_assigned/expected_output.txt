@@ -1,0 +1,16 @@
+a
+2 <nil>
+12
+3 <nil>
+xyz
+4 <nil>
+out
+4 <nil>
+err
+4 <nil>
+3 <nil> 1-2
+1 <nil> 1-2q
+11 <nil> 11
+5 <nil> 5
+3 <nil> 1-2q<e>
+0 1 4 <nil>
