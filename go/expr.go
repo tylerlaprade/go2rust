@@ -21375,6 +21375,21 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 					WriteWrapperSuffix(out)
 					return
 				}
+				if typeInfo := GetTypeInfo(); typeInfo != nil {
+					if slice, ok := types.Unalias(typeInfo.GetType(call.Args[0])).Underlying().(*types.Slice); ok {
+						if elem, ok := types.Unalias(slice.Elem()).Underlying().(*types.Basic); ok && elem.Kind() == types.Byte {
+							// []byte(b) of a []byte is b's slice itself, in a
+							// cell of its own, as a copy of b would be; a
+							// generic function's []byte(s) of B []byte | string
+							// is one once it is instantiated with []byte.
+							out.WriteString(GetOuterWrapperType() + "::new(" + GetInnerWrapperType() + "::new((*")
+							TranspileExpressionContext(out, call.Args[0], LValue)
+							WriteBorrowMethod(out, false)
+							out.WriteString(").clone()))")
+							return
+						}
+					}
+				}
 				// []byte(string) conversion
 				WriteWrapperPrefix(out)
 				writeStringConversionSource(out, call.Args[0])

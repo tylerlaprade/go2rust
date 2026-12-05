@@ -1256,7 +1256,7 @@ pub fn output(env: Arc<GoCell<Option<Vec<String>>>>, script: Arc<GoCell<Option<S
     { let new_val = env.clone(); (*cmd.lock().unwrap().as_mut().unwrap()).env = new_val; };
     let (mut out, mut err) = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.output(); __result };
     let mut out = { let __slice_header = GoSliceHeader::go_slice_header(&out); Arc::new(GoCell::new(__slice_header)) };
-    println!("{} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", format_slice(&Arc::new(GoCell::new(Some(({ let __v = (*out.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))))));
+    println!("{} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", format_slice(&Arc::new(GoCell::new((*out.lock().unwrap()).clone())))));
 }
 
 fn main() {
@@ -1294,5 +1294,5 @@ fn main() {
     { let new_val = exec::command("/bin/sh".to_string(), ("-c".to_string(), "printf fail; exit 7".to_string())).clone(); cmd = new_val; };
     { let new_val = Arc::new(GoCell::new(Some(Vec::<String>::new()))); (*cmd.lock().unwrap().as_mut().unwrap()).env = new_val; };
     { let (__tmp_0, __tmp_1) = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.output(); __result }; let __moved_tmp_0 = (*__tmp_0.lock().unwrap()).clone(); *out.lock().unwrap() = __moved_tmp_0; let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1; };
-    println!("{} {}", format!("{}", format_slice(&Arc::new(GoCell::new(Some(({ let __v = (*out.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))))), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result }));
+    println!("{} {}", format!("{}", format_slice(&Arc::new(GoCell::new((*out.lock().unwrap()).clone())))), format!("{}", { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result }));
 }

@@ -1352,6 +1352,10 @@ run_xfail_test() {
     run_test "tests/byte_slice_char_assign"
 }
 
+@test "byte_slice_conversions_of_byte_slices" {
+    run_test "tests/byte_slice_conversions_of_byte_slices"
+}
+
 @test "byte_slice_from_global_array_field" {
     run_test "tests/byte_slice_from_global_array_field"
 }
