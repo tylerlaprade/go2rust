@@ -7332,6 +7332,10 @@ run_xfail_test() {
     run_test "tests/string_range_var_repeated_index"
 }
 
+@test "stringer_arrays_printed_from_maps" {
+    run_test "tests/stringer_arrays_printed_from_maps"
+}
+
 @test "strings_case_nested" {
     run_test "tests/strings_case_nested"
 }

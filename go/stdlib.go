@@ -3598,9 +3598,32 @@ func writeNamedCollectionStringerPrintArg(out *strings.Builder, arg ast.Expr, ar
 	}
 	TrackImport("Display")
 	out.WriteString("format!(\"{}\", ")
-	writeUnwrappedForFormat(out, arg)
+	if mapIndexReadsNamedArrayValue(arg) {
+		// m[k] of a defined array is Go's copy of the entry's array,
+		// the newtype itself, not a cell.
+		TranspileExpression(out, arg)
+	} else {
+		writeUnwrappedForFormat(out, arg)
+	}
 	out.WriteString(")")
 	return true
+}
+
+// mapIndexReadsNamedArrayValue reports whether arg is m[k] for a map whose
+// values are of a defined array type, as map[string]IPAddr for type IPAddr
+// [4]byte: the read is a copy of the array's newtype.
+func mapIndexReadsNamedArrayValue(arg ast.Expr) bool {
+	index, ok := unwrapParens(arg).(*ast.IndexExpr)
+	typeInfo := GetTypeInfo()
+	if !ok || typeInfo == nil || !typeInfo.IsMap(index.X) {
+		return false
+	}
+	named, ok := types.Unalias(typeInfo.GetType(arg)).(*types.Named)
+	if !ok {
+		return false
+	}
+	_, isArray := named.Underlying().(*types.Array)
+	return isArray
 }
 
 func writeNamedSlicePrintArg(out *strings.Builder, arg ast.Expr, argType types.Type) bool {
