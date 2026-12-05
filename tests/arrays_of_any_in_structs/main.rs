@@ -972,6 +972,7 @@ fn main() {
     println!("{}", format_any_variadic(&xs));
     { let __range_holder = (*h.borrow().as_ref().unwrap()).cells.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().map(|__v| __v.iter().map(|__e| go_any_clone(__e.as_ref())).collect::<Vec<_>>()).unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, v) in __range_values.iter().enumerate() {
         let i = __range_index as i64;
+        let v = &v.clone();
         { let __idx = (2) as usize; let __rhs = Box::new("changed".to_string()) as Box<dyn Any>; (*(*h.borrow().as_ref().unwrap()).cells.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
         print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), go_format_plus(false, || format!("{}", format_any(v.as_ref()))), format!("{}", " ".to_string()));
     } }

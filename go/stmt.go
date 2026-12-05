@@ -9565,7 +9565,14 @@ func writeRangeValueIterationCopy(out *strings.Builder, rangeExpr ast.Expr, valu
 		return
 	}
 	copyCall, known := elementGoValueCopyCall(rangeExpr)
-	if !known || copyCall == ".clone()" {
+	if !known {
+		return
+	}
+	if copyCall == ".clone()" && !rangeBodyWritesRangedSequence(body, rangeExpr) {
+		// The variable reads the element where the slice holds it, which
+		// is its value for the whole iteration unless the body writes the
+		// slice: r.items = append(r.items[:i], r.items[i+1:]...) moves the
+		// next element into it.
 		return
 	}
 	name := RustLocalIdent(ident.Name)
@@ -9581,6 +9588,71 @@ func writeRangeValueIterationCopy(out *strings.Builder, rangeExpr ast.Expr, valu
 	out.WriteString(name)
 	out.WriteString(copyCall)
 	out.WriteString(";\n")
+}
+
+// rangeBodyWritesRangedSequence reports whether body writes through the
+// variable the range expression is read from: an assignment to it or to an
+// element or field of it, or an append or a copy into it.
+func rangeBodyWritesRangedSequence(body *ast.BlockStmt, rangeExpr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if body == nil || typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	root := rangeRootObject(typeInfo, rangeExpr)
+	if root == nil {
+		return false
+	}
+	writes := func(expr ast.Expr) bool {
+		return rangeRootObject(typeInfo, expr) == root
+	}
+	found := false
+	ast.Inspect(body, func(node ast.Node) bool {
+		if found {
+			return false
+		}
+		switch n := node.(type) {
+		case *ast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				if writes(lhs) {
+					found = true
+				}
+			}
+		case *ast.IncDecStmt:
+			found = writes(n.X)
+		case *ast.CallExpr:
+			if ident, ok := unwrapParens(n.Fun).(*ast.Ident); ok && (ident.Name == "append" || ident.Name == "copy") && len(n.Args) > 0 {
+				if _, builtin := typeInfo.info.Uses[ident].(*types.Builtin); builtin && writes(n.Args[0]) {
+					found = true
+				}
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// rangeRootObject is the variable expr reads from: v for v, v.items, v[i]
+// and *v, or nil for anything else.
+func rangeRootObject(typeInfo *TypeInfo, expr ast.Expr) types.Object {
+	for {
+		switch e := unwrapParens(expr).(type) {
+		case *ast.Ident:
+			if e.Name == "_" {
+				return nil
+			}
+			return typeInfo.info.Uses[e]
+		case *ast.SelectorExpr:
+			expr = e.X
+		case *ast.IndexExpr:
+			expr = e.X
+		case *ast.SliceExpr:
+			expr = e.X
+		case *ast.StarExpr:
+			expr = e.X
+		default:
+			return nil
+		}
+	}
 }
 
 // rangeBodyCallsPointerMethodOn reports whether body calls a method with a

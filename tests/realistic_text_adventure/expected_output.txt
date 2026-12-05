@@ -1,0 +1,15 @@
+1> Hall: exits [east north], you see lamp, coin
+2> taken lamp
+3> take needs more: no "sword" here
+4> Library. Dusty books.
+5> taken coin
+6> taken book
+8> blocked: go west: you can't go that way
+9> Hall. A long hall.
+10> Cellar. It is dark. (health 90)
+11> taken coin
+12> take needs more: what?
+13> unknown command "dance"
+14> book, coin x2, lamp
+15> Cellar: exits [west], you see nothing
+moves=3 health=90 log=13 last=look

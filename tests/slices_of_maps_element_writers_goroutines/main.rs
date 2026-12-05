@@ -1629,6 +1629,7 @@ pub fn ms2() -> Arc<GoCell<Option<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoC
     let mut rs = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("a".to_string(), Arc::new(GoCell::new(Some(1i64))))])))), Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("b".to_string(), Arc::new(GoCell::new(Some(2i64))))]))))])));
     { let __range_holder = rs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, r) in __range_values.iter().enumerate() {
         let i = __range_index as i64;
+        let r = &r.clone();
         if { let __tmp_x = i; let __tmp_y = 0; __tmp_x == __tmp_y } {
         { let __idx = (1) as usize; let __rhs = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("x".to_string(), Arc::new(GoCell::new(Some(9i64))))])))); (*rs.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }

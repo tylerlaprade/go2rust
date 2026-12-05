@@ -334,6 +334,7 @@ fn main() {
         __seq.reslice3_zeroed(__low, __high, __max)
     }.iter().enumerate() {
         let i = __range_index as i64;
+        let w = &w.clone();
         { let __map_key = (*w).clone(); let __map_value = Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = { let __v = (*drop.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x + __tmp_y }))); (*(*q.lock().unwrap().as_ref().unwrap()).seen.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
     let mut keys = Arc::new(GoCell::new(Some(Vec::<String>::with_capacity(0))));

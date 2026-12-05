@@ -6288,6 +6288,14 @@ run_xfail_test() {
     run_test "tests/range_string_values_goroutines"
 }
 
+@test "range_values_kept_while_the_slice_changes" {
+    run_test "tests/range_values_kept_while_the_slice_changes"
+}
+
+@test "range_values_kept_while_the_slice_changes_goroutines" {
+    run_test "tests/range_values_kept_while_the_slice_changes_goroutines"
+}
+
 @test "range_variable_in_interface" {
     run_test "tests/range_variable_in_interface"
 }
@@ -6422,6 +6430,10 @@ run_xfail_test() {
 
 @test "realistic_task_scheduler_heap" {
     run_test "tests/realistic_task_scheduler_heap"
+}
+
+@test "realistic_text_adventure" {
+    run_test "tests/realistic_text_adventure"
 }
 
 @test "realistic_time_schedule" {

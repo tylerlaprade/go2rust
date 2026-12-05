@@ -1,0 +1,15 @@
+look
+take lamp
+take sword
+go north
+take coin
+take book
+
+go west
+go south
+go east
+take coin
+take
+dance
+inv
+look

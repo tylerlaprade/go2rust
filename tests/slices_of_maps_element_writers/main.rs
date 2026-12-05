@@ -1115,6 +1115,7 @@ pub fn ms2() -> Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefC
     let mut rs = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(1i64))))])))), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("b".to_string(), Rc::new(RefCell::new(Some(2i64))))]))))])));
     { let __range_holder = rs.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, r) in __range_values.iter().enumerate() {
         let i = __range_index as i64;
+        let r = &r.clone();
         if i == 0 {
         { let __idx = (1) as usize; let __rhs = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(9i64))))])))); (*rs.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
