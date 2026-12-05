@@ -1511,16 +1511,14 @@ func structComparableBareSyncPointerHelper(field structComparableField, typ type
 	if !ok {
 		return "", false
 	}
-	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
-	if !ok || !isGoSyncNamedType(named) || isSourceMappedGoSyncNamedType(named) || named.Obj() == nil {
+	if _, ok := ptr.Elem().(*types.Named); !ok {
 		return "", false
 	}
-	switch named.Obj().Name() {
-	case "Mutex":
-		return "GoMutex", true
-	default:
-		return "", false
+	helper, ok := bareSyncPointerHelper(ptr)
+	if ok {
+		noteSyncPointerNilHelper(helper)
 	}
+	return helper, ok
 }
 
 func writeStructComparablePointerFieldEq(out *strings.Builder, field structComparableField, typ types.Type) {
@@ -1589,12 +1587,13 @@ func writeStructComparablePointerFieldOrd(out *strings.Builder, field structComp
 	out.WriteString("            }\n")
 }
 
-// writeStructComparableBareMutexFieldOrd orders a *sync.Mutex field held as
-// a bare GoMutex the way GoMutex::go_ptr_eq tells two apart: nil first,
-// then by the address of the mutex's shared state.
-func writeStructComparableBareMutexFieldOrd(out *strings.Builder, field structComparableField) {
+// writeStructComparableBareSyncFieldOrd orders a *sync.Mutex field held as
+// a bare GoMutex, or another of sync's pointers held as its helper, the way
+// go_ptr_eq tells two apart: nil first, then by the address of the shared
+// state.
+func writeStructComparableBareSyncFieldOrd(out *strings.Builder, field structComparableField, helper string) {
 	key := func(side string) string {
-		return "(!" + side + "." + field.name + ".is_nil, if " + side + "." + field.name + ".is_nil { 0 } else { std::sync::Arc::as_ptr(&" + side + "." + field.name + ".inner) as *const () as usize })"
+		return bareSyncPointerOrderKey(helper, side+"."+field.name)
 	}
 	out.WriteString("            match ")
 	out.WriteString(key("self"))
@@ -1738,8 +1737,8 @@ func writeStructComparableFieldOrd(out *strings.Builder, structName string, fiel
 	if isPointerType(typ) {
 		if structComparableFieldIsGeneratedGoPtr(structName, field) {
 			writeStructComparableGoPtrFieldOrd(out, field)
-		} else if _, ok := structComparableBareSyncPointerHelper(field, typ); ok {
-			writeStructComparableBareMutexFieldOrd(out, field)
+		} else if helper, ok := structComparableBareSyncPointerHelper(field, typ); ok {
+			writeStructComparableBareSyncFieldOrd(out, field, helper)
 		} else {
 			writeStructComparablePointerFieldOrd(out, field)
 		}
@@ -2222,11 +2221,12 @@ func writeStructDefaultValue(out *strings.Builder, fieldType ast.Expr) {
 			out.WriteString("Default::default()")
 			return
 		}
-		out.WriteString(goTypeToRustBase(fieldType))
+		helper := goTypeToRustBase(fieldType)
 		if _, isPointer := fieldType.(*ast.StarExpr); isPointer {
-			out.WriteString("::nil()")
+			out.WriteString(bareSyncPointerNil(helper))
 			return
 		}
+		out.WriteString(helper)
 		out.WriteString("::new()")
 		return
 	}
@@ -2660,6 +2660,11 @@ func mapValueCanUseDisplay(expr ast.Expr) bool {
 		return false
 	}
 	if isFunctionSignatureTypeExpr(expr) {
+		return false
+	}
+	// A *sync.Mutex value is the bare helper, which Go prints as an
+	// address.
+	if isSyncParam(expr) {
 		return false
 	}
 	switch expr.(type) {
@@ -8966,7 +8971,7 @@ func definedArrayPointerCells(named *types.Named) (int, bool) {
 		}
 		elem, depth = inner.Elem(), depth+1
 	}
-	if _, ok := types.Unalias(elem).(*types.Pointer); !ok || bareMutexPointerType(elem) {
+	if _, ok := types.Unalias(elem).(*types.Pointer); !ok || bareSyncPointerType(elem) {
 		return 0, false
 	}
 	if rust := goTypesTypeToRust(elem); !strings.HasPrefix(rust, GetOuterWrapperType()+"<") {

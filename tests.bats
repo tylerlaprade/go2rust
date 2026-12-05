@@ -7440,6 +7440,10 @@ run_xfail_test() {
     run_test "tests/switch_strings"
 }
 
+@test "sync_cond_lockers_and_barriers" {
+    run_test "tests/sync_cond_lockers_and_barriers"
+}
+
 @test "sync_cond_wakes_waiters" {
     run_test "tests/sync_cond_wakes_waiters"
 }
@@ -7478,6 +7482,10 @@ run_xfail_test() {
 
 @test "sync_once_receiver_init" {
     run_test "tests/sync_once_receiver_init"
+}
+
+@test "sync_pointers_in_fields_and_collections" {
+    run_test "tests/sync_pointers_in_fields_and_collections"
 }
 
 @test "sync_pool_get_put" {

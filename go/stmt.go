@@ -2581,10 +2581,11 @@ func writeNilZeroValueInitializerFromTypeInfo(out *strings.Builder, typeExpr ast
 	if typ == nil {
 		return false
 	}
-	if bareMutexPointerType(typ) {
+	if helper, ok := bareSyncPointerHelper(typ); ok {
 		// A *sync.Mutex is a bare GoMutex, whose nil is GoMutex::nil(),
-		// not a nil cell (#377).
-		out.WriteString(" = GoMutex::nil()")
+		// not a nil cell (#377), and so are sync's other pointers.
+		out.WriteString(" = ")
+		out.WriteString(bareSyncPointerNil(helper))
 		return true
 	}
 	if named, ok := types.Unalias(typ).(*types.Named); ok {
@@ -10471,7 +10472,11 @@ func writeBareMutexNilAssignment(out *strings.Builder, s *ast.AssignStmt) bool {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(s.Lhs[0])) {
+	if typeInfo == nil {
+		return false
+	}
+	helper, ok := bareSyncPointerHelper(typeInfo.GetType(s.Lhs[0]))
+	if !ok {
 		return false
 	}
 	switch lhs := unwrapParens(s.Lhs[0]).(type) {
@@ -10481,7 +10486,7 @@ func writeBareMutexNilAssignment(out *strings.Builder, s *ast.AssignStmt) bool {
 		}
 		out.WriteString("{ ")
 		out.WriteString(RustIdentForUse(lhs))
-		out.WriteString(" = GoMutex::nil(); }")
+		out.WriteString(" = " + bareSyncPointerNil(helper) + "; }")
 		return true
 	case *ast.SelectorExpr:
 		owner, ok := unwrapParens(lhs.X).(*ast.Ident)
@@ -10496,7 +10501,7 @@ func writeBareMutexNilAssignment(out *strings.Builder, s *ast.AssignStmt) bool {
 		WriteBorrowMethod(out, true)
 		out.WriteString(".as_mut().unwrap()).")
 		out.WriteString(ToSnakeCase(lhs.Sel.Name))
-		out.WriteString(" = GoMutex::nil(); }")
+		out.WriteString(" = " + bareSyncPointerNil(helper) + "; }")
 		return true
 	}
 	return false
@@ -13271,9 +13276,10 @@ func mutexReceiverIsWrappedIdent(receiver mutexReceiverInfo) bool {
 	if len(receiver.fields) != 0 {
 		return false
 	}
-	// A local "var mu sync.Mutex" is a bare GoMutex, not a cell.
+	// A local "var mu sync.Mutex" is a bare GoMutex, not a cell, and so
+	// is a *sync.Mutex variable.
 	ident, ok := receiver.expr.(*ast.Ident)
-	return ok && !isVarBare(ident.Name)
+	return ok && !isVarBare(ident.Name) && !exprIsBareSyncPointer(ident)
 }
 
 func writeMutexReceiverRef(out *strings.Builder, receiver mutexReceiverInfo) {
@@ -17881,6 +17887,15 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 												if len(s.Lhs) == 1 && callReturnsBareScalar(callExpr) {
 													registerBareShortDecl(s.Lhs[0])
 													TranspileExpression(out, callExpr)
+													continue
+												}
+												// c := sync.NewCond(&mu), or new(sync.Mutex): a
+												// pointer to one of sync's types is its bare helper.
+												if len(s.Lhs) == 1 && callReturnsBareSyncPointer(callExpr) {
+													registerBareShortDecl(s.Lhs[0])
+													withShortDeclOuterRhsBindings(s.Lhs, rhs, func() {
+														writeCallExpressionForInitializer(out, callExpr)
+													})
 													continue
 												}
 												// w := g(v) with g's result of a

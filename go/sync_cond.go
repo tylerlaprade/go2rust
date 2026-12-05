@@ -238,3 +238,22 @@ func writeSyncCondCompositeLiteral(out *strings.Builder, lit *ast.CompositeLit) 
 	out.WriteString("GoCond::new()")
 	return true
 }
+
+// isSyncCondLockerSelector reports whether sel is c.L of a sync.Cond or a
+// *sync.Cond: the GoCond's locker handle, c.l, whose Lock and Unlock are
+// the lock's own.
+func isSyncCondLockerSelector(sel *ast.SelectorExpr) bool {
+	if sel.Sel.Name != "L" {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(sel.X)
+	if helper, ok := bareSyncPointerHelper(typ); ok {
+		return helper == "GoCond"
+	}
+	named, ok := types.Unalias(typ).(*types.Named)
+	return ok && isGoSyncNamedType(named) && !isSourceMappedGoSyncNamedType(named) && named.Obj().Name() == "Cond"
+}

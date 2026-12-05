@@ -2308,6 +2308,9 @@ func methodCallUsesBareArguments(sel *ast.SelectorExpr) bool {
 		return false
 	}
 	if ident, ok := sel.X.(*ast.Ident); ok {
+		if exprIsBareSyncPointer(ident) {
+			return true
+		}
 		_, isRangeVar := rangeLoopVars[ident.Name]
 		if isRangeVar {
 			return false
@@ -2320,7 +2323,7 @@ func methodCallUsesBareArguments(sel *ast.SelectorExpr) bool {
 	}
 	if fieldSel, ok := sel.X.(*ast.SelectorExpr); ok {
 		typ := typeInfo.GetType(fieldSel)
-		return isGoSyncNamedType(typ) && !isSourceMappedGoSyncNamedType(typ)
+		return (isGoSyncNamedType(typ) && !isSourceMappedGoSyncNamedType(typ)) || bareSyncPointerType(typ)
 	}
 	return false
 }
@@ -7811,21 +7814,6 @@ func writeBareStdlibInterfaceNilComparison(out *strings.Builder, expr ast.Expr, 
 	return true
 }
 
-// bareMutexPointerType reports whether typ is *sync.Mutex held as a bare
-// GoMutex, which has a nil of its own: GoMutex::nil(). A pointer to an
-// alias of sync.Mutex is a cell (#383), and keeps the cell's paths.
-func bareMutexPointerType(typ types.Type) bool {
-	ptr, ok := types.Unalias(typ).(*types.Pointer)
-	if !ok {
-		return false
-	}
-	if _, isAlias := ptr.Elem().(*types.Alias); isAlias {
-		return false
-	}
-	named, ok := ptr.Elem().(*types.Named)
-	return ok && isGoSyncNamedType(named) && !isSourceMappedGoSyncNamedType(named) && named.Obj() != nil && named.Obj().Name() == "Mutex"
-}
-
 // writeBareMutexNilComparison writes mu == nil for a *sync.Mutex held as a
 // bare GoMutex: its is_nil. The cell paths read it as an Option, which a
 // GoMutex is not (#377).
@@ -7834,7 +7822,11 @@ func writeBareMutexNilComparison(out *strings.Builder, expr ast.Expr, op token.T
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(expr)) {
+	if typeInfo == nil {
+		return false
+	}
+	helper, ok := bareSyncPointerHelper(typeInfo.GetType(expr))
+	if !ok {
 		return false
 	}
 	out.WriteString("{ let __mutex = ")
@@ -7843,7 +7835,8 @@ func writeBareMutexNilComparison(out *strings.Builder, expr ast.Expr, op token.T
 	if op == token.NEQ {
 		out.WriteString("!")
 	}
-	out.WriteString("__mutex.is_nil }")
+	out.WriteString(bareSyncPointerIsNil(helper, "__mutex"))
+	out.WriteString(" }")
 	return true
 }
 
@@ -7853,9 +7846,14 @@ func writeBareMutexNilComparison(out *strings.Builder, expr ast.Expr, op token.T
 // as cells, which a GoMutex is not (#377).
 func writeBareMutexPointerEquality(out *strings.Builder, expr *ast.BinaryExpr) bool {
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || !bareMutexPointerType(typeInfo.GetType(expr.X)) || !bareMutexPointerType(typeInfo.GetType(expr.Y)) {
+	if typeInfo == nil {
 		return false
 	}
+	helper, ok := bareSyncPointerHelper(typeInfo.GetType(expr.X))
+	if right, rightOK := bareSyncPointerHelper(typeInfo.GetType(expr.Y)); !ok || !rightOK || right != helper {
+		return false
+	}
+	noteSyncPointerNilHelper(helper)
 	out.WriteString("{ let __left = ")
 	TranspileExpressionContext(out, expr.X, LValue)
 	out.WriteString(".clone(); let __right = ")
@@ -7864,7 +7862,8 @@ func writeBareMutexPointerEquality(out *strings.Builder, expr *ast.BinaryExpr) b
 	if expr.Op == token.NEQ {
 		out.WriteString("!")
 	}
-	out.WriteString("GoMutex::go_ptr_eq(&__left, &__right) }")
+	out.WriteString(helper)
+	out.WriteString("::go_ptr_eq(&__left, &__right) }")
 	return true
 }
 
@@ -12597,8 +12596,8 @@ func writeWrappedStructFieldValueWithOwnerPackage(out *strings.Builder, value as
 		if ident, ok := value.(*ast.Ident); ok && ident.Name == "nil" {
 			// A *sync.Mutex field is a bare GoMutex, whose Default is a
 			// usable mutex rather than nil (#377).
-			if bareMutexPointerType(expectedFieldType) && (fieldExpr == nil || isSyncParam(fieldExpr)) {
-				out.WriteString("GoMutex::nil()")
+			if helper, ok := bareSyncPointerHelper(expectedFieldType); ok && (fieldExpr == nil || isSyncParam(fieldExpr)) {
+				out.WriteString(bareSyncPointerNil(helper))
 				return
 			}
 			out.WriteString("Default::default()")
@@ -19643,6 +19642,11 @@ func writePointerMethodValueBox(out *strings.Builder, sel *ast.SelectorExpr, sig
 	goPtrReceiverNeedsMut := goPtrReceiver && methodCallNeedsMutableReceiver(sel)
 	receiverCallSuffix := ""
 	forwardedMutex := isForwardedRWMutexMethodCall(sel)
+	// A *sync.WaitGroup's done, say: the closure holds the helper itself.
+	bareSync := !rawReceiver && !forwardedMutex && exprIsBareSyncPointer(sel.X)
+	if bareSync {
+		goPtrReceiver, goPtrReceiverNeedsMut = false, false
+	}
 	out.WriteString("{ let ")
 	if rawReceiver && !forwardedMutex {
 		out.WriteString("mut ")
@@ -19682,7 +19686,7 @@ func writePointerMethodValueBox(out *strings.Builder, sel *ast.SelectorExpr, sig
 		}
 	}
 
-	if forwardedMutex {
+	if forwardedMutex || bareSync {
 		out.WriteString(" { __recv.")
 	} else if rawReceiver {
 		// The closure is Fn: it calls the method on a copy of the
@@ -27956,7 +27960,11 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 			} else {
 				// Check if this variable is wrapped (not a range var, not a constant, not bare)
 				typeInfo := GetTypeInfo()
-				if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
+				if exprIsBareSyncPointer(ident) {
+					// A *sync.Mutex, *sync.WaitGroup... variable is the
+					// helper itself.
+					needsUnwrap = false
+				} else if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
 					// Map range values live in cells. A channel range
 					// can yield a pointer handle without the cell marker.
 					needsUnwrap = isWrappedRangeVarType(varType) || (typeInfo != nil && typeInfo.IsPointer(ident))
@@ -28093,7 +28101,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				if ptr, ok := types.Unalias(fieldType).(*types.Pointer); ok {
 					fieldType = types.Unalias(ptr.Elem())
 				}
-				isBareSyncFieldMethodCall = isGoSyncNamedType(fieldType)
+				isBareSyncFieldMethodCall = isGoSyncNamedType(fieldType) || isSyncCondLockerSelector(fieldSel)
 			}
 			if typeInfo != nil && isDefinedFunctionType(typeInfo.GetType(fieldSel)) {
 				// srv.handle.Serve(s) with "type Handler func(string)

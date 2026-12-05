@@ -1,0 +1,17 @@
+true true true true
+true true true false
+9 true 5
+count 1
+true
+false true false
+true
+true
+true
+true
+true
+true true
+true
+map[a:6 b:9] 2 true false
+[3 3 3] true
+5
+[0 1]

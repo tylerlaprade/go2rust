@@ -201,6 +201,7 @@ type HelperTracker struct {
 	needsWaitGroup               bool
 	needsGoMutex                 bool
 	needsGoCond                  bool
+	needsSyncPointerNil          bool // a nil *sync.WaitGroup, *sync.RWMutex or *sync.Once
 	needsGoRWMutex               bool
 	needsGoOnce                  bool
 	needsGoAtomicPointer         bool
@@ -619,6 +620,9 @@ func (ht *HelperTracker) GenerateHelpers() string {
 
 	if ht.needsWaitGroup {
 		generateWaitGroupHelper(&result)
+		if ht.needsSyncPointerNil {
+			generateSyncPointerNilHelper(&result, "WaitGroup", true)
+		}
 	}
 
 	if ht.needsGoMutex {
@@ -627,10 +631,16 @@ func (ht *HelperTracker) GenerateHelpers() string {
 
 	if ht.needsGoRWMutex {
 		generateGoRWMutexHelper(&result)
+		if ht.needsSyncPointerNil {
+			generateSyncPointerNilHelper(&result, "GoRWMutex", true)
+		}
 	}
 
 	if ht.needsGoOnce {
 		generateGoOnceHelper(&result)
+		if ht.needsSyncPointerNil {
+			generateSyncPointerNilHelper(&result, "GoOnce", NeedsConcurrentWrapper())
+		}
 	}
 
 	if ht.needsGoCond {

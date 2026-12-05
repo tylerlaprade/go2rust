@@ -9197,6 +9197,14 @@ func transpileNew(out *strings.Builder, call *ast.CallExpr) {
 			WriteWrappedNone(out)
 			return
 		}
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			if _, ok := bareSyncPointerHelper(typeInfo.GetType(call)); ok {
+				// new(sync.Mutex) is a new helper, which is the pointer.
+				out.WriteString(goTypeToRustBase(call.Args[0]))
+				out.WriteString("::new()")
+				return
+			}
+		}
 		WriteWrapperPrefix(out)
 		if typ, ok := newCallUnnamedArrayType(call); ok {
 			// [T; N] has no path for ::default(), and no Default past 32.

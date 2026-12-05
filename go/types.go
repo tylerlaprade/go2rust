@@ -1657,8 +1657,8 @@ func zeroValueForTypesType(typ types.Type) string {
 		TrackImport("BTreeMap")
 		return "BTreeMap::new()"
 	case *types.Pointer:
-		if bareMutexPointerType(typ) {
-			return "GoMutex::nil()"
+		if helper, ok := bareSyncPointerHelper(typ); ok {
+			return bareSyncPointerNil(helper)
 		}
 		trackWrapperImports()
 		return GetOuterWrapperType() + "::new(" + GetInnerWrapperType() + "::new(None))"
@@ -1982,6 +1982,10 @@ func goTypesTypeToRust(t types.Type) string {
 	case *types.Pointer:
 		if isGoErrorType(ut.Elem()) {
 			return rustGoErrorHandleType()
+		}
+		// A pointer to one of sync's types is the helper itself.
+		if bareSyncPointerType(t) {
+			return goTypesTypeToRust(ut.Elem())
 		}
 		outerWrapper := GetOuterWrapperType()
 		innerWrapper := GetInnerWrapperType()
