@@ -48,6 +48,14 @@ func writeBareSliceElementNilComparison(out *strings.Builder, expr ast.Expr, op 
 	}
 	out.WriteString("{ let __nil_element = ")
 	TranspileExpression(out, index)
+	if _, named := types.Unalias(elemType).(*types.Named); named {
+		// A defined slice type's element is its newtype, whose cell holds
+		// nothing for a nil slice.
+		out.WriteString("; let __nil_cell = __nil_element.0")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __nil_cell.is_none() }")
+		return true
+	}
 	if goSliceModeEnabled() {
 		out.WriteString("; __nil_element.is_nil() }")
 	} else {

@@ -1,0 +1,11 @@
+[package]
+name = "defined_slice_elements_compared_with_nil"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defined_slice_elements_compared_with_nil"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

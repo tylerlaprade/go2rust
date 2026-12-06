@@ -2336,6 +2336,14 @@ run_xfail_test() {
     run_test "tests/defined_over_defined_collections"
 }
 
+@test "defined_slice_elements_compared_with_nil" {
+    run_test "tests/defined_slice_elements_compared_with_nil"
+}
+
+@test "defined_slice_elements_compared_with_nil_goroutines" {
+    run_test "tests/defined_slice_elements_compared_with_nil_goroutines"
+}
+
 @test "defined_slice_literals_stored_in_elements" {
     run_test "tests/defined_slice_literals_stored_in_elements"
 }
