@@ -10993,6 +10993,11 @@ func writeMaybeUnwrappedExpression(out *strings.Builder, expr ast.Expr) {
 }
 
 func writeSwitchTagValue(out *strings.Builder, expr ast.Expr) {
+	if binary, ok := unwrapParens(expr).(*ast.BinaryExpr); ok && writeNamedStringConcatValue(out, binary) {
+		// switch n + "!" of a defined string type compares values of
+		// that type, as its cases are.
+		return
+	}
 	if _, isSlice := unwrapParens(expr).(*ast.SliceExpr); isSlice && isExpressionResultBare(unwrapParens(expr)) {
 		// switch k[:3] of a type Key string compares Keys.
 		TranspileExpression(out, expr)
@@ -18060,6 +18065,11 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			return
 		}
 
+		// n + "!" of a defined string type is a value of that type.
+		if writeNamedStringConcatValue(out, e) {
+			return
+		}
+
 		// Special handling for string concatenation
 		if e.Op == token.ADD {
 			// Check if this might be string concatenation
@@ -23945,6 +23955,14 @@ func writeNamedStringConversionValue(out *strings.Builder, arg ast.Expr, argType
 }
 
 func writeNamedStringUnderlyingClone(out *strings.Builder, arg ast.Expr, named *types.Named) {
+	if binary, ok := unwrapParens(arg).(*ast.BinaryExpr); ok && binary.Op == token.ADD {
+		// n + "!": the String the concatenation makes.
+		var joined strings.Builder
+		if writeNamedStringConcatInnerValue(&joined, binary) {
+			out.WriteString(joined.String())
+			return
+		}
+	}
 	var receiverValue strings.Builder
 	if writeNamedScalarCurrentReceiverDerefUnderlyingValue(&receiverValue, arg, named) {
 		out.WriteString(receiverValue.String())

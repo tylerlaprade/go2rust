@@ -2384,6 +2384,14 @@ run_xfail_test() {
     run_test "tests/defined_string_types_sliced_goroutines"
 }
 
+@test "defined_strings_concatenated" {
+    run_test "tests/defined_strings_concatenated"
+}
+
+@test "defined_strings_concatenated_goroutines" {
+    run_test "tests/defined_strings_concatenated_goroutines"
+}
+
 @test "defined_type_method_call_releases_cell" {
     run_test "tests/defined_type_method_call_releases_cell"
 }

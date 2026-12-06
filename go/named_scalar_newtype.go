@@ -260,7 +260,77 @@ func writeNamedStringNewtypeInnerValue(out *strings.Builder, expr ast.Expr) bool
 		out.WriteString(".to_string()")
 		return true
 	}
+	if binary, ok := unwrapParens(expr).(*ast.BinaryExpr); ok && binary.Op == token.ADD {
+		return writeNamedStringConcatInnerValue(out, binary)
+	}
 	writeNamedStringUnderlyingClone(out, expr, named)
+	return true
+}
+
+// writeNamedStringConcatInnerValue writes the String that n + "!" makes for
+// n of a string type the package defines: the Strings its operands hold,
+// joined.
+func writeNamedStringConcatInnerValue(out *strings.Builder, binary *ast.BinaryExpr) bool {
+	var operands []ast.Expr
+	var collect func(expr ast.Expr)
+	collect = func(expr ast.Expr) {
+		if inner, ok := unwrapParens(expr).(*ast.BinaryExpr); ok && inner.Op == token.ADD && !isConstantExpression(inner) {
+			collect(inner.X)
+			collect(inner.Y)
+			return
+		}
+		operands = append(operands, expr)
+	}
+	collect(binary)
+	values := make([]string, 0, len(operands))
+	for _, operand := range operands {
+		var value strings.Builder
+		if !writeNamedStringNewtypeInnerValue(&value, operand) {
+			return false
+		}
+		// Each operand's read ends before the next one's: a lock taken
+		// by a temporary would last until the statement ends, and n + n
+		// reads the same cell twice.
+		if strings.Contains(value.String(), ".lock()") {
+			values = append(values, "{ let __v = "+value.String()+"; __v }")
+			continue
+		}
+		values = append(values, value.String())
+	}
+	out.WriteString("format!(\"")
+	out.WriteString(strings.Repeat("{}", len(values)))
+	out.WriteString("\"")
+	for _, value := range values {
+		out.WriteString(", ")
+		out.WriteString(value)
+	}
+	out.WriteString(")")
+	return true
+}
+
+// writeNamedStringConcatValue writes n + "!" for n of a string type the
+// package defines as a value of that type, as Go types it, so it can be
+// stored in a slot of the type or passed where one is expected.
+func writeNamedStringConcatValue(out *strings.Builder, binary *ast.BinaryExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || binary == nil || binary.Op != token.ADD {
+		return false
+	}
+	typ := typeInfo.GetType(binary)
+	if !anyFormatTypeIsLocalNamedBasic(typ) || !isNamedStringNewtype(typ) {
+		return false
+	}
+	named := types.Unalias(typ).(*types.Named)
+	var inner strings.Builder
+	if !writeNamedStringNewtypeInnerValue(&inner, binary) {
+		return false
+	}
+	out.WriteString(goTypesNamedTypeToRust(named))
+	out.WriteString("(")
+	WriteWrapperPrefix(out)
+	out.WriteString(inner.String())
+	WriteWrapperSuffix(out)
+	out.WriteString(")")
 	return true
 }
 

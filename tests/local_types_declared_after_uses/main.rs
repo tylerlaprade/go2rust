@@ -2947,7 +2947,7 @@ pub fn in_switch(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) {
     }
     }
     let mut s: Arc<GoCell<Option<step_>>> = Arc::new(GoCell::new(Some(step_(Arc::new(GoCell::new(Some("after".to_string())))))));
-    println!("{}", format!("{}", format!("{}{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }, step_(Arc::new(GoCell::new(Some("!".to_string())))))));
+    println!("{}", format!("{}", step_(Arc::new(GoCell::new(Some(format!("{}{}", { let __v = (*(*s.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone(); __v }, "!".to_string())))))));
 }
 
 pub fn in_select() {
