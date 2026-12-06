@@ -98,7 +98,8 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // mode switch, off unless GODEBUG asks for it. math/big is Go's integers,
 // rationals and floats, with the Go versions of its arithmetic kernels in
 // place of the assembly (stdlibNoAsmOverlays); its stub's Int.Cmp did not
-// build.
+// build. net/url replaces a parser that split the string at "://" and "?"
+// and had no other function.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                                   true,
 	"container/list":                        true,
@@ -148,6 +149,7 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"crypto/internal/fips140deps/byteorder": true,
 	"crypto/internal/fips140deps/godebug":   true,
 	"math/big":                              true,
+	"net/url":                               true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

@@ -4948,6 +4948,14 @@ run_xfail_test() {
     run_test "tests/nested_structures"
 }
 
+@test "net_url_from_source" {
+    run_test "tests/net_url_from_source"
+}
+
+@test "net_url_from_source_goroutines" {
+    run_test "tests/net_url_from_source_goroutines"
+}
+
 @test "nil_any_elements" {
     run_test "tests/nil_any_elements"
 }

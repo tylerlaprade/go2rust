@@ -222,7 +222,6 @@ type HelperTracker struct {
 	needsBase64                  bool
 	needsHexFormat               bool
 	needsStrconvFormat           bool
-	needsUrl                     bool
 	needsJsonEscape              bool
 	needsGoNilAny                bool
 	needsGoSliceAppendCopying    bool
@@ -699,10 +698,6 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateStrconvFormatHelper(&result)
 	}
 
-	if ht.needsUrl {
-		generateUrlHelper(&result)
-	}
-
 	if ht.needsJsonEscape {
 		generateJsonEscapeHelper(&result)
 	}
@@ -811,7 +806,6 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsBase64 ||
 		ht.needsHexFormat ||
 		ht.needsStrconvFormat ||
-		ht.needsUrl ||
 		ht.needsJsonEscape ||
 		ht.needsGoNilAny ||
 		ht.needsGoSliceAppendCopying ||
@@ -1085,9 +1079,6 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsStrconvFormat {
 		add("go_strconv_format_int", "go_strconv_format_float")
-	}
-	if ht.needsUrl {
-		add("GoUrl", "go_url_parse")
 	}
 	if ht.needsJsonEscape {
 		add("go_json_escape")
@@ -4521,63 +4512,6 @@ fn go_format_hex_bytes(data: &[u8], upper: bool) -> String {
         out.push(table[(b & 0x0f) as usize] as char);
     }
     out
-}
-`)
-}
-
-func generateUrlHelper(out *strings.Builder) {
-	if NeedsConcurrentWrapper() {
-		TrackImport("Arc")
-		TrackImport("Mutex")
-		out.WriteString(`
-#[derive(Debug, Clone, Default)]
-struct GoUrl {
-    scheme: Arc<GoCell<Option<String>>>,
-    host: Arc<GoCell<Option<String>>>,
-    path: Arc<GoCell<Option<String>>>,
-    raw_query: Arc<GoCell<Option<String>>>,
-}
-
-fn go_url_parse(input: &str) -> GoUrl {
-    let (scheme, rest) = input.split_once("://").unwrap_or(("", input));
-    let (before_query, raw_query) = rest.split_once('?').unwrap_or((rest, ""));
-    let slash = before_query.find('/').unwrap_or(before_query.len());
-    let host = &before_query[..slash];
-    let path = if slash < before_query.len() { &before_query[slash..] } else { "" };
-    GoUrl {
-        scheme: Arc::new(GoCell::new(Some(scheme.to_string()))),
-        host: Arc::new(GoCell::new(Some(host.to_string()))),
-        path: Arc::new(GoCell::new(Some(path.to_string()))),
-        raw_query: Arc::new(GoCell::new(Some(raw_query.to_string()))),
-    }
-}
-`)
-		return
-	}
-
-	TrackImport("Rc")
-	TrackImport("RefCell")
-	out.WriteString(`
-#[derive(Debug, Clone, Default)]
-struct GoUrl {
-    scheme: Rc<RefCell<Option<String>>>,
-    host: Rc<RefCell<Option<String>>>,
-    path: Rc<RefCell<Option<String>>>,
-    raw_query: Rc<RefCell<Option<String>>>,
-}
-
-fn go_url_parse(input: &str) -> GoUrl {
-    let (scheme, rest) = input.split_once("://").unwrap_or(("", input));
-    let (before_query, raw_query) = rest.split_once('?').unwrap_or((rest, ""));
-    let slash = before_query.find('/').unwrap_or(before_query.len());
-    let host = &before_query[..slash];
-    let path = if slash < before_query.len() { &before_query[slash..] } else { "" };
-    GoUrl {
-        scheme: Rc::new(RefCell::new(Some(scheme.to_string()))),
-        host: Rc::new(RefCell::new(Some(host.to_string()))),
-        path: Rc::new(RefCell::new(Some(path.to_string()))),
-        raw_query: Rc::new(RefCell::new(Some(raw_query.to_string()))),
-    }
 }
 `)
 }

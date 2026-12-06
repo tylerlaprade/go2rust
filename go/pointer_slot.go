@@ -176,14 +176,52 @@ func fileHasDirectiveComments(file *ast.File) bool {
 	return false
 }
 
+// topLevelDirectiveComments returns the //go: directives of file that
+// stand between its declarations, each alone in a group: a rewrite that
+// prints the file again without its comments, which the printer places by
+// position, keeps these. //go:build and //go:generate are left out, as
+// neither matters once the file is in the build. ok is false when the file
+// has a directive that cannot be kept so: a //line directive, a //go:
+// directive inside a declaration, or cgo.
+func topLevelDirectiveComments(file *ast.File) (directives []*ast.CommentGroup, ok bool) {
+	for _, spec := range file.Imports {
+		if spec.Path != nil && spec.Path.Value == `"C"` {
+			return nil, false
+		}
+	}
+	for _, group := range file.Comments {
+		for _, comment := range group.List {
+			if strings.HasPrefix(comment.Text, "//line ") {
+				return nil, false
+			}
+			if !strings.HasPrefix(comment.Text, "//go:") || strings.HasPrefix(comment.Text, "//go:build") || strings.HasPrefix(comment.Text, "//go:generate") {
+				continue
+			}
+			for _, decl := range file.Decls {
+				if decl.Pos() <= comment.Pos() && comment.Pos() < decl.End() {
+					return nil, false
+				}
+			}
+			directives = append(directives, &ast.CommentGroup{List: []*ast.Comment{comment}})
+		}
+	}
+	return directives, true
+}
+
 // reparseGoFiles prints each file and parses it again into fset, under the
-// file's own name.
+// file's own name. A file printed without its comments keeps its top-level
+// directives (topLevelDirectiveComments).
 func reparseGoFiles(files []*ast.File, fset *token.FileSet, comments bool) ([]*ast.File, bool) {
 	out := make([]*ast.File, 0, len(files))
 	for _, file := range files {
 		name := fset.Position(file.Package).Filename
+		keptDirectives := false
 		if !comments {
-			file.Comments = nil
+			// The //go: directives between the declarations, such as the
+			// //go:linkname of a function declared without a body, are
+			// the comments the file cannot lose.
+			file.Comments, _ = topLevelDirectiveComments(file)
+			keptDirectives = len(file.Comments) > 0
 		}
 		var buf bytes.Buffer
 		cfg := printer.Config{Mode: printer.UseSpaces | printer.TabIndent, Tabwidth: 8}
@@ -195,7 +233,7 @@ func reparseGoFiles(files []*ast.File, fset *token.FileSet, comments bool) ([]*a
 			fmt.Fprintf(os.Stderr, "// %s after the **T rewrite\n%s\n", name, buf.String())
 		}
 		mode := parser.SkipObjectResolution
-		if comments {
+		if comments || keptDirectives {
 			mode |= parser.ParseComments
 		}
 		parsed, err := parser.ParseFile(fset, name, buf.Bytes(), mode)

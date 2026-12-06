@@ -2067,13 +2067,6 @@ func NeedStrconvFormat() {
 	}
 }
 
-// NeedUrl marks that we need URL parsing helpers
-func NeedUrl() {
-	if helpers := activeHelperTracker(); helpers != nil {
-		helpers.needsUrl = true
-	}
-}
-
 // NeedJsonEscape marks that we need JSON string escaping helpers
 func NeedJsonEscape() {
 	if helpers := activeHelperTracker(); helpers != nil {

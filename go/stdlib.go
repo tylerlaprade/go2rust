@@ -289,7 +289,6 @@ func init() {
 		"math/rand.Seed":                             transpileRandSeed,
 		"math/rand.Intn":                             transpileRandIntn,
 		"math/rand.Float64":                          transpileRandFloat64,
-		"net/url.Parse":                              transpileUrlParse,
 	}
 
 	builtinMappings = map[string]StdlibHandler{
@@ -7286,23 +7285,6 @@ func writeTypedErrorNone(out *strings.Builder) {
 	TrackImport("Rc")
 	TrackImport("RefCell")
 	out.WriteString("Rc::new(RefCell::new(" + rustNoErrorPayload() + "))")
-}
-
-func transpileUrlParse(out *strings.Builder, call *ast.CallExpr) {
-	NeedUrl()
-	out.WriteString("{ let __url_input = ")
-	if len(call.Args) > 0 {
-		writeOwnedStringStdlibArg(out, call.Args[0])
-	} else {
-		out.WriteString("String::new()")
-	}
-	out.WriteString("; (")
-	WriteWrapperPrefix(out)
-	out.WriteString("go_url_parse(&__url_input)")
-	WriteWrapperSuffix(out)
-	out.WriteString(", ")
-	writeTypedErrorNone(out)
-	out.WriteString(") }")
 }
 
 func appendExpandsStringIntoByteSlice(call *ast.CallExpr) bool {

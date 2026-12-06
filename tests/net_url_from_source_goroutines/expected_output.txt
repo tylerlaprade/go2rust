@@ -1,0 +1,29 @@
+https example.com:8443 example.com 8443
+/a/b c/../d  /a/b%20c/../d
+x=1&y=two&x=3 frag
+alice
+s3cret true
+https://alice:s3cret@example.com:8443/a/b%20c/../d?x=1&y=two&x=3#frag
+https://alice:xxxxx@example.com:8443/a/b%20c/../d?x=1&y=two&x=3#frag
+x [1 3] 1
+y [two] two
+x=1&x=3&x=5&z=a+b%26c false
+http://example.com/dir/other.html
+http://example.com/up
+http://example.com/root
+http://example.com/dir/page.html?q=1
+http://cdn.example.org/x
+a+b%2Fc%3Fd%3De%26f a%20b%2Fc%3Fd
+a b c/ <nil>
+invalid URL escape "%zz"
+true %zz
+parse "http://[::1": missing ']' in host
+parse http://[::1
+[1 3] 2 true <nil>
+https://go.dev/doc/a%20b?k=v+1&k=v2
+/doc/a%20b?k=v+1&k=v2 true https://go.dev/doc/a%20b/y?k=v+1&k=v2
+mailto someone@example.com true
+bob:p%40ss
+http://example.com/dir/a?x=1 x=1
+http://example.com/b#f 
+http://example.com/c?y=2&y=3 y=2&y=3

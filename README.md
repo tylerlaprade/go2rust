@@ -636,7 +636,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`math/big` package** | |
 | └ Translated from source: `Int` arithmetic, `Exp`, `ModInverse`, `GCD`, `ProbablyPrime`, `SetString`/`Text` in any base, and `Rat` | ✅ |
 | **`net/url` package** | |
-| └ `url.Parse` | ✅ |
+| └ Translated from source: `url.Parse` with user info, ports and fragments, `Query`, `Values`, `QueryEscape`/`PathEscape`, `ResolveReference`, `JoinPath`, `*url.Error` | ✅ |
 | **`regexp` package** | |
 | └ `regexp.MustCompile` + basic `FindAllString` (`\d+` and literal matches) | ✅ |
 | └ Alternations with literal branches, `ab\|cd`, `(GET\|POST)`, `("[^"]*"\|\S+)` | ✅ |

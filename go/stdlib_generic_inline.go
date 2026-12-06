@@ -168,6 +168,10 @@ func inlineGenericCopies(pkg *packages.Package, fset *token.FileSet, imp types.I
 		copied:    map[ast.Decl]bool{},
 	}
 
+	// The file is printed again with no comments but its top-level
+	// directives, so it is one with none if the package has one, and
+	// otherwise one whose directives are all kept, as net/url's one file
+	// with its //go:linkname is.
 	targetIndex := -1
 	for i, file := range pkg.Syntax {
 		if !fileHasDirectiveComments(file) {
@@ -175,8 +179,16 @@ func inlineGenericCopies(pkg *packages.Package, fset *token.FileSet, imp types.I
 			break
 		}
 	}
+	for i, file := range pkg.Syntax {
+		if targetIndex >= 0 {
+			break
+		}
+		if _, ok := topLevelDirectiveComments(file); ok {
+			targetIndex = i
+		}
+	}
 	if targetIndex < 0 {
-		stdlibInlineDebugf("every file has //go: directives")
+		stdlibInlineDebugf("every file has //go: directives that printing it again would lose")
 		return nil, nil, false
 	}
 	// The file the copies go in is known before the calls are rewritten,
@@ -796,7 +808,7 @@ func stdlibPackagesWithGenericCopies(main *packages.Package) map[string][]byte {
 			if i >= len(pkg.Syntax) || i >= len(pkg.CompiledGoFiles) || (!ownGenerics && !fileCallsCopies(file)) {
 				continue
 			}
-			if fileHasCompileDirectives(pkg.Syntax[i]) {
+			if _, ok := topLevelDirectiveComments(pkg.Syntax[i]); !ok {
 				sources = nil
 				break
 			}
@@ -817,7 +829,7 @@ func stdlibPackagesWithGenericCopies(main *packages.Package) map[string][]byte {
 			if buf.Len() > 0 {
 				buf.WriteString("\n")
 			}
-			file.Comments = nil
+			file.Comments, _ = topLevelDirectiveComments(file)
 			cfg := printer.Config{Mode: printer.UseSpaces | printer.TabIndent, Tabwidth: 8}
 			if err := cfg.Fprint(&buf, pkg.Fset, file); err != nil {
 				sources = nil
@@ -1061,29 +1073,6 @@ func fileCallsCopies(file *ast.File) bool {
 		return !found
 	})
 	return found
-}
-
-// fileHasCompileDirectives reports whether file has a directive that
-// printing it again without comments would lose: //go:linkname,
-// //go:embed, //line or cgo. //go:build and //go:generate do not matter
-// once the file is in the build.
-func fileHasCompileDirectives(file *ast.File) bool {
-	for _, group := range file.Comments {
-		for _, comment := range group.List {
-			if strings.HasPrefix(comment.Text, "//go:") && !strings.HasPrefix(comment.Text, "//go:build") && !strings.HasPrefix(comment.Text, "//go:generate") {
-				return true
-			}
-			if strings.HasPrefix(comment.Text, "//line ") {
-				return true
-			}
-		}
-	}
-	for _, spec := range file.Imports {
-		if spec.Path != nil && spec.Path.Value == `"C"` {
-			return true
-		}
-	}
-	return false
 }
 
 // loadedPackagesImporter resolves imports to the packages of one load.

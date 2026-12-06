@@ -1040,8 +1040,6 @@ func isKnownStdlibHelperType(pkgPath string, name string) bool {
 	switch pkgPath {
 	case "context":
 		return name == "Context" || name == "CancelFunc" || name == "CancelCauseFunc"
-	case "net/url":
-		return name == "URL"
 	case "os":
 		return name == "File"
 	case "reflect":
@@ -1475,7 +1473,6 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsBase64 = dst.needsBase64 || src.needsBase64
 	dst.needsHexFormat = dst.needsHexFormat || src.needsHexFormat
 	dst.needsStrconvFormat = dst.needsStrconvFormat || src.needsStrconvFormat
-	dst.needsUrl = dst.needsUrl || src.needsUrl
 	dst.needsJsonEscape = dst.needsJsonEscape || src.needsJsonEscape
 	dst.needsGoNilAny = dst.needsGoNilAny || src.needsGoNilAny
 	dst.needsGoSliceAppendCopying = dst.needsGoSliceAppendCopying || src.needsGoSliceAppendCopying
