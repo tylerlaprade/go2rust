@@ -8178,6 +8178,12 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 		if named, ok := types.Unalias(sliceType.Elem()).(*types.Named); ok && writeNamedIntegerValueForExpected(out, expr, named) {
 			return
 		}
+		// An element of a defined slice type, append(g, Row{1}, nil, r),
+		// is the newtype, as an element of a literal is.
+		if _, _, ok := namedSliceTypeFromType(sliceType.Elem()); ok {
+			writeArraySliceLiteralElementValue(out, expr, sliceType.Elem())
+			return
+		}
 		// A row of "type rows [][]string" is the row's own slice, not a
 		// handle to it, as the literal rows{{"a"}} writes it (#588).
 		// Most expressions are written as their value, below: rows[i],

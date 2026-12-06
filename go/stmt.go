@@ -1389,6 +1389,14 @@ func writeArraySliceElementAssignmentValue(out *strings.Builder, rhs ast.Expr, e
 	if writeGoSliceElementHeaderFromVariable(out, rhs, expected) {
 		return
 	}
+	// arr[i] = Row{5} for a defined slice type: the element is the
+	// literal's newtype, as an element of a literal is.
+	if _, _, ok := namedSliceTypeFromType(expected); ok {
+		if _, isLit := unwrapParens(rhs).(*ast.CompositeLit); isLit {
+			writeArraySliceLiteralElementValue(out, rhs, expected)
+			return
+		}
+	}
 	// s[i] = m for a []map: the element is m's handle (#318).
 	if writeMapHandleElementValue(out, rhs, expected) {
 		return
