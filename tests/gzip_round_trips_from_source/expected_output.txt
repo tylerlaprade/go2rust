@@ -1,0 +1,14 @@
+gzip: 1800 bytes in, 102 bytes out, magic 1f8b
+header: name="notes.txt" comment="a comment"
+same: true len: 1800
+gzip: 0 bytes in, 43 bytes out, magic 1f8b
+header: name="notes.txt" comment="a comment"
+same: true len: 0
+level 0: 1810 bytes, round trip ok=true err=<nil>
+level 1: 74 bytes, round trip ok=true err=<nil>
+level -1: 64 bytes, round trip ok=true err=<nil>
+level 9: 64 bytes, round trip ok=true err=<nil>
+level -2: 1037 bytes, round trip ok=true err=<nil>
+bad level: flate: invalid compression level 42: want value in range [-2, 9]
+corrupt header: gzip: invalid header
+truncated body: unexpected EOF

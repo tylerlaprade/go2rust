@@ -3480,6 +3480,14 @@ run_xfail_test() {
     run_test "tests/grid_rows_goroutines"
 }
 
+@test "gzip_round_trips_from_source" {
+    run_test "tests/gzip_round_trips_from_source"
+}
+
+@test "gzip_round_trips_from_source_goroutines" {
+    run_test "tests/gzip_round_trips_from_source_goroutines"
+}
+
 @test "hash_crc32_adler32" {
     run_test "tests/hash_crc32_adler32"
 }

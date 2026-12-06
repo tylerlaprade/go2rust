@@ -173,6 +173,8 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"crypto/internal/boring/sig":            true,
 	"crypto/rand":                           true,
 	"crypto/internal/randutil":              true,
+	"compress/flate":                        true,
+	"compress/gzip":                         true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

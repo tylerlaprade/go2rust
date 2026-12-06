@@ -1,0 +1,14 @@
+part 0: 53 bytes compressed
+part 1: 52 bytes compressed
+part 2: 36 bytes compressed
+part 3: 30 bytes compressed
+part 0: name=part-0 ok=true err=<nil>
+part 1: name=part-1 ok=true err=<nil>
+part 2: name=part-2 ok=true err=<nil>
+part 3: name=part-3 ok=true err=<nil>
+line 0 of the streamed file
+line 1 of the streamed file
+line 2 of the streamed file
+line 3 of the streamed file
+line 4 of the streamed file
+stream err: <nil>

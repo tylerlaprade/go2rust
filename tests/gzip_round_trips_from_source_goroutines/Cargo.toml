@@ -1,0 +1,65 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bufio",
+    "vendor/bytes",
+    "vendor/compress_flate",
+    "vendor/compress_gzip",
+    "vendor/encoding_binary",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/hash",
+    "vendor/hash_crc32",
+    "vendor/internal_bisect",
+    "vendor/internal_bytealg",
+    "vendor/internal_byteorder",
+    "vendor/internal_godebug",
+    "vendor/internal_godebugs",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/sort",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/time",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "gzip_round_trips_from_source_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "gzip_round_trips_from_source_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+bufio = { path = "vendor/bufio" }
+bytes = { path = "vendor/bytes" }
+compress_flate = { path = "vendor/compress_flate" }
+compress_gzip = { path = "vendor/compress_gzip" }
+encoding_binary = { path = "vendor/encoding_binary" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+hash = { path = "vendor/hash" }
+hash_crc32 = { path = "vendor/hash_crc32" }
+internal_bisect = { path = "vendor/internal_bisect" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_byteorder = { path = "vendor/internal_byteorder" }
+internal_godebug = { path = "vendor/internal_godebug" }
+internal_godebugs = { path = "vendor/internal_godebugs" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+time = { path = "vendor/time" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

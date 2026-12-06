@@ -642,6 +642,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ `crypto/hmac` | ❌ |
 | **`crypto/rand` package** | |
 | └ Translated from source over the system's randomness: `Read`, `Reader`, `Text`, `Int`, `Prime` | ✅ |
+| **`compress/gzip` and `compress/flate` packages** | |
+| └ Translated from source: `gzip.NewWriter`/`NewWriterLevel` with header `Name` and `Comment`, `gzip.NewReader` with its header and checksum errors, `flate.NewWriter` at every level, `flate.NewReader` | ✅ |
 | **`math/big` package** | |
 | └ Translated from source: `Int` arithmetic, `Exp`, `ModInverse`, `GCD`, `ProbablyPrime`, `SetString`/`Text` in any base, and `Rat` | ✅ |
 | **`log` package** | |
