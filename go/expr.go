@@ -19811,6 +19811,47 @@ func selectorFunctionValueSignature(expr ast.Expr) (*types.Signature, bool) {
 	return sig, ok
 }
 
+// writeBareFunctionValueBox writes the closure that a named function or a
+// function or method selector stands for as a value, without a cell around
+// it, and reports whether expr is one.
+func writeBareFunctionValueBox(out *strings.Builder, expr ast.Expr) bool {
+	switch e := unwrapParens(expr).(type) {
+	case *ast.Ident:
+		if sig, ok := functionValueSignature(e); ok {
+			writeFunctionValueBox(out, e, sig)
+			return true
+		}
+	case *ast.SelectorExpr:
+		if sig, ok := methodExpressionSignature(e); ok {
+			writeMethodExpressionValueBox(out, e, sig)
+			return true
+		}
+		if sig, ok := pointerMethodValueSignature(e); ok {
+			writePointerMethodValueBox(out, e, sig)
+			return true
+		}
+		if sig, ok := selectorFunctionValueSignature(e); ok {
+			writeFunctionValueExpressionBox(out, e, sig)
+			return true
+		}
+	}
+	return false
+}
+
+// selectorIsFunctionValue reports whether sel names a function or method
+// as a value: a package function, a method value or a method expression,
+// which writeFunctionValueHandle boxes as a closure.
+func selectorIsFunctionValue(sel *ast.SelectorExpr) bool {
+	if _, ok := methodExpressionSignature(sel); ok {
+		return true
+	}
+	if _, ok := pointerMethodValueSignature(sel); ok {
+		return true
+	}
+	_, ok := selectorFunctionValueSignature(sel)
+	return ok
+}
+
 func isTypedMethodValueSelector(sel *ast.SelectorExpr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil || sel == nil {

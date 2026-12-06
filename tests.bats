@@ -3052,6 +3052,14 @@ run_xfail_test() {
     run_test "tests/func_values_are_copied_goroutines"
 }
 
+@test "func_values_stored_in_elements" {
+    run_test "tests/func_values_stored_in_elements"
+}
+
+@test "func_values_stored_in_elements_goroutines" {
+    run_test "tests/func_values_stored_in_elements_goroutines"
+}
+
 @test "func_vars_declared_from_slice_elements" {
     run_test "tests/func_vars_declared_from_slice_elements"
 }
@@ -5202,6 +5210,10 @@ run_xfail_test() {
 
 @test "package_function_value_method_call" {
     run_test "tests/package_function_value_method_call"
+}
+
+@test "package_function_values_assigned" {
+    run_test "tests/package_function_values_assigned"
 }
 
 @test "package_generic_scalar_results" {

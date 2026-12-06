@@ -1,0 +1,10 @@
+a b! C d#3 e
+a B c d
+E f
+g#9
+AB
+Ab!
+true z
+Ab#1
+Q
+Q!

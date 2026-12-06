@@ -1,0 +1,11 @@
+0 X
+1 nil
+2 pre-x
+3 x7
+4 x!
+5 pre-x
+Z
+6 true 6
+h:A b true
+maker 0 a
+maker 2 c

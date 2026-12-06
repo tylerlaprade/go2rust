@@ -1391,6 +1391,13 @@ func writeArraySliceElementAssignmentValue(out *strings.Builder, rhs ast.Expr, e
 			return
 		}
 	}
+	if expected != nil && isFunctionSignatureType(expected) {
+		// fs[i] = f: an element of a []func holds a cell of its own with a
+		// copy of the func value, as the elements of a literal and of
+		// append do, so a later assignment to f does not reach it.
+		writeFuncValueFreshCellForExpected(out, rhs, expected)
+		return
+	}
 	if ident, ok := rhs.(*ast.Ident); ok && ident.Name == "nil" && arraySliceElementExpectedStoresBareCollection(expected) {
 		out.WriteString(zeroValueForTypesType(expected))
 		return
@@ -1674,6 +1681,10 @@ func writePointerDerefAssignmentValue(out *strings.Builder, rhs ast.Expr, expect
 			writeBareAnyBox(out, rhs)
 			return true
 		}
+	}
+	if expected != nil && isFunctionSignatureType(expected) && writeBareFunctionValueBox(out, rhs) {
+		// *p = strings.TrimSpace: the pointee cell holds the closure.
+		return true
 	}
 	if call, ok := rhs.(*ast.CallExpr); ok {
 		typeInfo := GetTypeInfo()
@@ -6393,6 +6404,25 @@ func writeFunctionSelectorHandleAssignment(out *strings.Builder, lhs ast.Expr, r
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || !isFunctionSignatureType(typeInfo.GetType(lhs)) || !isFunctionSignatureType(typeInfo.GetType(rhs)) {
 		return false
+	}
+	if ident, ok := unwrapParens(lhs).(*ast.Ident); ok && (isPackageGlobalIdent(ident) || funcValueExprIsStorage(ident)) {
+		// h = strings.ToUpper stores the closure in h's cell, as h = f
+		// does for a named function f: a closure that captured h sees
+		// the new value, and a package-level h's cell is fixed.
+		out.WriteString("{ let new_val = ")
+		if !writeBareFunctionValueBox(out, rhsSel) {
+			writeFuncValueOption(out, rhsSel)
+			out.WriteString("; *")
+			TranspileExpressionContext(out, lhs, LValue)
+			WriteBorrowMethod(out, true)
+			out.WriteString(" = new_val; }")
+			return true
+		}
+		out.WriteString("; *")
+		TranspileExpressionContext(out, lhs, LValue)
+		WriteBorrowMethod(out, true)
+		out.WriteString(" = Some(new_val); }")
+		return true
 	}
 	out.WriteString("{ let new_val = ")
 	if sig, ok := pointerMethodValueSignature(rhsSel); ok {
@@ -18750,6 +18780,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 											WriteWrapperSuffix(out)
 										}
 									}
+								} else if sel, ok := valueSpec.Values[i].(*ast.SelectorExpr); ok && isFunctionSignatureType(declaredVarType(valueSpec, i)) && selectorIsFunctionValue(sel) {
+									// var h Handler = strings.ToLower: the variable's cell
+									// holds the function or method value boxed as a
+									// closure, as h := strings.ToLower makes.
+									writeFunctionValueHandle(out, sel)
 								} else {
 									// Check if the target type is interface{}
 									isInterface := false
