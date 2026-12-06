@@ -105,7 +105,9 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // internal/chacha8rand has one hook (chacha8_block_hook.go). crypto/md5,
 // crypto/sha1 and crypto/sha512 hash with their generic Go under purego, and
 // crypto/internal/fips140only stays a stub: its Enabled is false, as it is
-// unless GODEBUG asks for FIPS 140-only mode.
+// unless GODEBUG asks for FIPS 140-only mode. crypto/rand reads the
+// system's randomness through crypto/internal/sysrand, which is native
+// (transpileSysrandRead).
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                                   true,
 	"container/list":                        true,
@@ -169,6 +171,8 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"crypto/internal/fips140/alias":         true,
 	"crypto/internal/impl":                  true,
 	"crypto/internal/boring/sig":            true,
+	"crypto/rand":                           true,
+	"crypto/internal/randutil":              true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

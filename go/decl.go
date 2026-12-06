@@ -6124,6 +6124,23 @@ func writeRuntimeLinkedFunctionBody(out *strings.Builder, fn *ast.FuncDecl, inde
 		if writeFips140RuntimeHookBody(out, fn, indent) {
 			return true
 		}
+	case "crypto/rand":
+		if fn.Name.Name == "fatal" {
+			// runtime.fatal ends the program; a read of the system's
+			// randomness that fails is the only caller.
+			paramName := RustLocalIdent(functionParamName(fn, 0, "__arg0"))
+			out.WriteString(indent)
+			out.WriteString("let __message = { let __arg_holder = ")
+			out.WriteString(paramName)
+			out.WriteString(".clone(); let __arg_guard = __arg_holder")
+			WriteBorrowMethod(out, false)
+			out.WriteString("; (*__arg_guard.as_ref().unwrap()).clone() };\n")
+			out.WriteString(indent)
+			out.WriteString("eprintln!(\"fatal error: {}\", __message);\n")
+			out.WriteString(indent)
+			out.WriteString("std::process::exit(2);\n")
+			return true
+		}
 	case "internal/chacha8rand":
 		if fn.Name.Name == "block" {
 			writeChacha8BlockHookBody(out, fn, indent)

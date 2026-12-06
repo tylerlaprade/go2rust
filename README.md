@@ -640,6 +640,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`crypto/md5`, `crypto/sha1`, `crypto/sha512` and `crypto/subtle` packages** | |
 | └ Translated from source: `md5.Sum`, `sha1.Sum`, `sha512.Sum512`/`Sum384`/`Sum512_256`, each `New` as a `hash.Hash`, `subtle.ConstantTimeCompare` | ✅ |
 | └ `crypto/hmac` | ❌ |
+| **`crypto/rand` package** | |
+| └ Translated from source over the system's randomness: `Read`, `Reader`, `Text`, `Int`, `Prime` | ✅ |
 | **`math/big` package** | |
 | └ Translated from source: `Int` arithmetic, `Exp`, `ModInverse`, `GCD`, `ProbablyPrime`, `SetString`/`Text` in any base, and `Rat` | ✅ |
 | **`log` package** | |
