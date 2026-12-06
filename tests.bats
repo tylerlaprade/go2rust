@@ -2716,6 +2716,14 @@ run_xfail_test() {
     run_test "tests/errors_new_string_from_byte_field"
 }
 
+@test "errors_received_from_channels" {
+    run_test "tests/errors_received_from_channels"
+}
+
+@test "errors_received_from_channels_goroutines" {
+    run_test "tests/errors_received_from_channels_goroutines"
+}
+
 @test "errors_wrap_is_as_unwrap" {
     run_test "tests/errors_wrap_is_as_unwrap"
 }

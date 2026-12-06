@@ -10268,6 +10268,14 @@ func writeGoErrorHandleValue(out *strings.Builder, expr ast.Expr) bool {
 	}
 	typ := typeInfo.GetType(expr)
 	if isGoErrorType(typ) {
+		if recv, ok := unwrapParens(expr).(*ast.UnaryExpr); ok && recv.Op == token.ARROW {
+			// A channel of errors carries the error itself, not a
+			// variable's cell: <-errs gets a cell of its own.
+			var received strings.Builder
+			TranspileExpression(&received, recv)
+			writeGoErrorHandleFromOption(out, received.String())
+			return true
+		}
 		if errorObj := types.Universe.Lookup("error"); errorObj != nil {
 			if writeGoErrorCallArgument(out, expr, errorObj.Type()) {
 				return true
