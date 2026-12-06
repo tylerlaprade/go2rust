@@ -4400,6 +4400,11 @@ func writeTypeSwitchCaseCondition(out *strings.Builder, typeInfo *TypeInfo, type
 		out.WriteString("_ts_is_nil")
 		return
 	}
+	if caseType := typeSwitchCaseResolvedType(typeInfo, typeExpr); caseType != nil && isEmptyInterfaceType(caseType) {
+		// case any: matches every value but nil.
+		out.WriteString("(!_ts_is_nil && _ts_val.is_some())")
+		return
+	}
 	if wrapperType, ok := typeSwitchCasePointerWrapper(typeInfo, typeExpr, subjectType); ok {
 		out.WriteString("_ts_val.and_then(|__v| __v.downcast_ref::<")
 		out.WriteString(wrapperType)
@@ -21835,6 +21840,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 					// Create typed variable if needed
 					if varName != "" && isNil {
+						writeTypeSwitchOriginalBinding(out, varName, expr, originalBindingSubject, isRangeVar, isStdlibRangeRef, caseVarAssigned)
+					} else if caseType := typeSwitchCaseResolvedType(typeInfo, caseClause.List[0]); varName != "" && caseType != nil && isEmptyInterfaceType(caseType) && isEmptyInterfaceType(typeSwitchSubjectType) {
+						// case any: v is the interface value itself.
 						writeTypeSwitchOriginalBinding(out, varName, expr, originalBindingSubject, isRangeVar, isStdlibRangeRef, caseVarAssigned)
 					} else if varName != "" && writeTypeSwitchInterfaceCaseBinding(out, typeInfo, varName, caseClause.List[0], typeSwitchSubjectType, caseVarAssigned, typeSwitchCanRewrapInterfaceSubject) {
 						// interface case (named or anonymous): binding handled by the interface case path

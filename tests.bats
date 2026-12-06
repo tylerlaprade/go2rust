@@ -8212,6 +8212,14 @@ run_xfail_test() {
     run_test "tests/type_switch_bindings_named_like_rust_keywords"
 }
 
+@test "type_switch_case_any" {
+    run_test "tests/type_switch_case_any"
+}
+
+@test "type_switch_case_any_goroutines" {
+    run_test "tests/type_switch_case_any_goroutines"
+}
+
 @test "type_switch_default_first" {
     run_test "tests/type_switch_default_first"
 }
