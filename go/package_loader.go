@@ -301,6 +301,7 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 		}
 	}
 	pl.rewriteMainLogFormatCalls()
+	pl.rewriteMainGenericUnderlyingCalls()
 	pl.rewriteMainGoSyntaxVerbs()
 	pl.rewriteMainPointerSlots()
 	pl.boxCapturedReboundVariables()
@@ -402,6 +403,27 @@ func (pl *PackageLoader) rewriteMainLogFormatCalls() {
 		fileSet = pl.fileSet
 	}
 	files, ti, ok := rewriteLogFormatCalls(pkg.PkgPath, pkg.Syntax, fileSet, pkg.TypesInfo, pl.projectImporter())
+	if !ok {
+		return
+	}
+	pkg.Syntax = files
+	pkg.Types = ti.pkg
+	pkg.TypesInfo = ti.info
+}
+
+// rewriteMainGenericUnderlyingCalls calls the instance of the underlying
+// type of a generic library function that stays a Rust generic, for a
+// defined integer type argument; see generic_underlying_calls.go.
+func (pl *PackageLoader) rewriteMainGenericUnderlyingCalls() {
+	pkg := pl.mainPkg
+	if pkg == nil || pkg.Types == nil || pkg.TypesInfo == nil || len(pkg.Syntax) == 0 {
+		return
+	}
+	fileSet := pkg.Fset
+	if fileSet == nil {
+		fileSet = pl.fileSet
+	}
+	files, ti, ok := rewriteGenericUnderlyingCalls(pkg.PkgPath, pkg.Syntax, fileSet, pkg.TypesInfo, pkg.Types, loadedPackagesByPath(pkg), pl.isSourceStdlibPackage, pl.projectImporter())
 	if !ok {
 		return
 	}

@@ -6160,6 +6160,14 @@ run_xfail_test() {
     run_test "tests/query_builder_and_any_arguments_goroutines"
 }
 
+@test "rand_n_of_defined_integer_types" {
+    run_test "tests/rand_n_of_defined_integer_types"
+}
+
+@test "rand_n_of_defined_integer_types_goroutines" {
+    run_test "tests/rand_n_of_defined_integer_types_goroutines"
+}
+
 @test "random_numbers" {
     run_test "tests/random_numbers"
 }
