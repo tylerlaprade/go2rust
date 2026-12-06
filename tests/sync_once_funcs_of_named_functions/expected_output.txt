@@ -1,0 +1,12 @@
+building tables, build 1
+builds: 1
+loading config
+debug=true debug=true
+parsing port
+8080 <nil>
+8080 <nil>
+parsing bad
+strconv.Atoi: parsing "eighty": invalid syntax
+strconv.Atoi: parsing "eighty": invalid syntax
+building tables, build 2
+builds: 2

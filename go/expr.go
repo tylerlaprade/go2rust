@@ -4387,6 +4387,14 @@ func writeExternalStubCallArgument(out *strings.Builder, arg ast.Expr, expected 
 			return
 		}
 	}
+	// A named function passed as a func value, sync.OnceFunc(build), is
+	// the closure in a cell, as a func variable holds it.
+	if ident, ok := unwrapParens(arg).(*ast.Ident); ok && expected != nil && isFunctionSignatureType(expected) {
+		if sig, ok := functionValueSignature(ident); ok {
+			writeWrappedFunctionValueBox(out, ident, sig)
+			return
+		}
+	}
 	if externalStubCallArgumentNeedsTemp(arg) {
 		var inner strings.Builder
 		writeExternalStubCallArgumentDirect(&inner, arg)

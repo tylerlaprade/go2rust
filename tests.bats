@@ -7968,6 +7968,14 @@ run_xfail_test() {
     run_test "tests/sync_once_func_value_values_goroutines"
 }
 
+@test "sync_once_funcs_of_named_functions" {
+    run_test "tests/sync_once_funcs_of_named_functions"
+}
+
+@test "sync_once_funcs_of_named_functions_goroutines" {
+    run_test "tests/sync_once_funcs_of_named_functions_goroutines"
+}
+
 @test "sync_once_method_value" {
     run_test "tests/sync_once_method_value"
 }
@@ -9058,6 +9066,10 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_utf8_invalid_string" {
     run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
+}
+
+@test "XFAIL: sync_once_values_results_reassigned" {
+    run_xfail_test "tests/XFAIL/sync_once_values_results_reassigned"
 }
 
 @test "XFAIL: typed_nil_error_panic_recovery_goroutines" {

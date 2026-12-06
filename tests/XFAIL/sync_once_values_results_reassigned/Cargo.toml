@@ -1,0 +1,11 @@
+[package]
+name = "sync_once_values_results_reassigned"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "sync_once_values_results_reassigned"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
