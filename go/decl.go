@@ -1326,8 +1326,9 @@ func typeHasGoStringMethod(typ types.Type) bool {
 	if sig.Params().Len() != 0 || sig.Results().Len() != 1 {
 		return false
 	}
-	basic, ok := types.Unalias(sig.Results().At(0).Type()).Underlying().(*types.Basic)
-	return ok && basic.Kind() == types.String
+	// fmt calls String only for fmt.Stringer's String() string: one that
+	// returns a defined string type, String() Label, is not called (#600).
+	return types.Identical(sig.Results().At(0).Type(), types.Typ[types.String])
 }
 
 func isPointerType(typ types.Type) bool {

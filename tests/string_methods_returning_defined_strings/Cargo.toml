@@ -1,0 +1,11 @@
+[package]
+name = "string_methods_returning_defined_strings"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "string_methods_returning_defined_strings"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

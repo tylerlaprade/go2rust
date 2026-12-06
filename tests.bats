@@ -7716,6 +7716,14 @@ run_xfail_test() {
     run_test "tests/string_map_parameter_keys"
 }
 
+@test "string_methods_returning_defined_strings" {
+    run_test "tests/string_methods_returning_defined_strings"
+}
+
+@test "string_methods_returning_defined_strings_goroutines" {
+    run_test "tests/string_methods_returning_defined_strings_goroutines"
+}
+
 @test "string_of_integer_code_points" {
     run_test "tests/string_of_integer_code_points"
 }
