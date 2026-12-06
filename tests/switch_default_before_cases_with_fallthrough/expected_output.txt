@@ -1,0 +1,10 @@
+01020304 01020300 01020000 01000000 
+"neg default zero" "zero" "default zero" 
+b
+c
+[tag a b]
+a\tb "a\tb"
+\x41+ "AAA"
+\101 "A"
+\n$ "\n"
+\.\* ".*"

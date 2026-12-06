@@ -20597,39 +20597,78 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			out.WriteString("        let mut _fallthrough = false;\n")
 			out.WriteString("        let mut _matched = false;\n")
 
+			writeCaseCondition := func(caseClause *ast.CaseClause) {
+				for i, expr := range caseClause.List {
+					if i > 0 {
+						out.WriteString(" || ")
+					}
+					if s.Tag != nil {
+						if switchTagIsEmptyInterface {
+							writeSwitchEmptyInterfaceCaseComparison(out, switchVal, expr)
+						} else if switchTagIsInterface {
+							writeSwitchInterfaceCaseComparison(out, switchVal, expr, switchTagInterfaceType, switchTagInterfaceName)
+						} else if switchTagIsGoError {
+							writeSwitchGoErrorCaseComparison(out, switchVal, expr)
+						} else if switchTagIsGoPtr {
+							writeSwitchGoPtrCaseComparisonForInfo(out, switchVal, expr, switchTagGoPtrInfo)
+						} else if switchTagIsPointer {
+							writeSwitchPointerCaseComparison(out, switchVal, expr)
+						} else {
+							out.WriteString(switchVal + " == ")
+							writeSwitchCaseValueForTag(out, expr, s.Tag)
+						}
+					} else {
+						writeSwitchCaseValue(out, expr)
+					}
+				}
+			}
+			// A default clause before other clauses runs only when no case
+			// matches, and a fallthrough into or out of it follows the
+			// clauses' order: the clause is chosen first, evaluating the
+			// cases in order up to the first that matches, as Go does.
+			defaultIndex, clauseCount := -1, 0
+			for _, stmt := range s.Body.List {
+				if caseClause, ok := stmt.(*ast.CaseClause); ok {
+					if len(caseClause.List) == 0 {
+						defaultIndex = clauseCount
+					}
+					clauseCount++
+				}
+			}
+			chooseFirst := defaultIndex >= 0 && defaultIndex != clauseCount-1
+			if chooseFirst {
+				out.WriteString("        let _case: usize = ")
+				index := 0
+				for _, stmt := range s.Body.List {
+					caseClause, ok := stmt.(*ast.CaseClause)
+					if !ok {
+						continue
+					}
+					if len(caseClause.List) > 0 {
+						out.WriteString("if ")
+						writeCaseCondition(caseClause)
+						out.WriteString(fmt.Sprintf(" { %d } else ", index))
+					}
+					index++
+				}
+				out.WriteString(fmt.Sprintf("{ %d };\n", defaultIndex))
+			}
+
+			clauseIndex := 0
 			for _, stmt := range s.Body.List {
 				if caseClause, ok := stmt.(*ast.CaseClause); ok {
 					out.WriteString("        ")
-					if len(caseClause.List) == 0 {
+					if chooseFirst {
+						out.WriteString(fmt.Sprintf("if _case == %d || _fallthrough {\n", clauseIndex))
+					} else if len(caseClause.List) == 0 {
 						// default case
 						out.WriteString("if !_matched || _fallthrough {\n")
 					} else {
 						out.WriteString("if !_matched && (")
-						for i, expr := range caseClause.List {
-							if i > 0 {
-								out.WriteString(" || ")
-							}
-							if s.Tag != nil {
-								if switchTagIsEmptyInterface {
-									writeSwitchEmptyInterfaceCaseComparison(out, switchVal, expr)
-								} else if switchTagIsInterface {
-									writeSwitchInterfaceCaseComparison(out, switchVal, expr, switchTagInterfaceType, switchTagInterfaceName)
-								} else if switchTagIsGoError {
-									writeSwitchGoErrorCaseComparison(out, switchVal, expr)
-								} else if switchTagIsGoPtr {
-									writeSwitchGoPtrCaseComparisonForInfo(out, switchVal, expr, switchTagGoPtrInfo)
-								} else if switchTagIsPointer {
-									writeSwitchPointerCaseComparison(out, switchVal, expr)
-								} else {
-									out.WriteString(switchVal + " == ")
-									writeSwitchCaseValueForTag(out, expr, s.Tag)
-								}
-							} else {
-								writeSwitchCaseValue(out, expr)
-							}
-						}
+						writeCaseCondition(caseClause)
 						out.WriteString(") || _fallthrough {\n")
 					}
+					clauseIndex++
 
 					out.WriteString("            _matched = true;\n")
 					out.WriteString("            _fallthrough = false;\n")

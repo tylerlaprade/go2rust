@@ -7932,6 +7932,14 @@ run_xfail_test() {
     run_test "tests/switch_break_statements"
 }
 
+@test "switch_default_before_cases_with_fallthrough" {
+    run_test "tests/switch_default_before_cases_with_fallthrough"
+}
+
+@test "switch_default_before_cases_with_fallthrough_goroutines" {
+    run_test "tests/switch_default_before_cases_with_fallthrough_goroutines"
+}
+
 @test "switch_init_statement" {
     run_test "tests/switch_init_statement"
 }
