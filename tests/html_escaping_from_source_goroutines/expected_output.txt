@@ -1,0 +1,4 @@
+été © 2024 | été © 2024
+<b>bold</b> & "quoted" | &lt;b&gt;bold&lt;/b&gt; &amp; &#34;quoted&#34;
+😀 ☺ ♥ | 😀 ☺ ♥
+≂̸ &unknown; | ≂̸ &amp;unknown;

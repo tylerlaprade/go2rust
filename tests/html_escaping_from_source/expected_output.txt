@@ -1,0 +1,11 @@
+&lt;a href=&#34;x&#34;&gt;&amp;&#39;&lt;/a&gt;
+true
+plain text
+true
+Tom &amp; Jerry&#39;s &#34;cartoon&#34; &lt;b&gt;
+true
+<p> &amp; "q" 's'
+été © 2024 — €5 …
+ABC 😀 &#xZZ; &unknown; &
+≂̸ ∾̳ <
+no entities here

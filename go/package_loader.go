@@ -178,6 +178,7 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"compress/zlib":                         true,
 	"encoding/base32":                       true,
 	"encoding/pem":                          true,
+	"html":                                  true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

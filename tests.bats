@@ -3508,6 +3508,14 @@ run_xfail_test() {
     run_test "tests/helper_binding_global_names_goroutines"
 }
 
+@test "html_escaping_from_source" {
+    run_test "tests/html_escaping_from_source"
+}
+
+@test "html_escaping_from_source_goroutines" {
+    run_test "tests/html_escaping_from_source_goroutines"
+}
+
 @test "if_else_basic" {
     run_test "tests/if_else_basic"
 }

@@ -646,6 +646,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Translated from source: `gzip.NewWriter`/`NewWriterLevel` with header `Name` and `Comment`, `gzip.NewReader` with its header and checksum errors, `flate.NewWriter` at every level, `flate.NewReader` | ✅ |
 | **`compress/zlib`, `encoding/base32` and `encoding/pem` packages** | |
 | └ Translated from source: `zlib.NewWriterLevel`/`NewReader` with checksum and header errors, `base32.StdEncoding`/`HexEncoding`/`NewEncoding` with or without padding, `pem.Encode`/`EncodeToMemory`/`Decode` with headers | ✅ |
+| **`html` package** | |
+| └ Translated from source: `html.EscapeString`, `UnescapeString` with named, decimal and hex entities | ✅ |
 | **`math/big` package** | |
 | └ Translated from source: `Int` arithmetic, `Exp`, `ModInverse`, `GCD`, `ProbablyPrime`, `SetString`/`Text` in any base, and `Rat` | ✅ |
 | **`log` package** | |
