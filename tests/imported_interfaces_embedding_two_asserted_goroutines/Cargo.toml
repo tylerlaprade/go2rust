@@ -1,0 +1,25 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_embedtwoassertedgo_inv",
+    "vendor/example_com_embedtwoassertedgo_shapes",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "imported_interfaces_embedding_two_asserted_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "imported_interfaces_embedding_two_asserted_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_embedtwoassertedgo_inv = { path = "vendor/example_com_embedtwoassertedgo_inv" }
+example_com_embedtwoassertedgo_shapes = { path = "vendor/example_com_embedtwoassertedgo_shapes" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

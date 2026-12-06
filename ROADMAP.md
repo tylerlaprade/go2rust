@@ -381,6 +381,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Package-level array globals - go/types arrays emit fixed Rust array types for explicit `[N]T`, inferred `[...]T`, and inferred arrays of anonymous structs at package scope (global_fixed_array and global_inferred_array added, 2026-05-07; package_global_anonymous_struct_array added, 2026-05-10)
 - ✅ Single-file package initialization - package-level variables use Go type-checker init order and multiple init functions run before main (init_functions, init_order_complex promoted, 2026-05-06)
 - ✅ Import aliases - aliased stdlib package selectors resolve through the import map (import_aliases promoted, 2026-05-06)
+- ✅ Assertions from imported interfaces that embed two - `it.(Pricer)` for `it` of another package's `interface{ Named; Sized }`, whose trait reaches `__go_as_any` through both supertraits, names one of them, as for the package's own interfaces (imported_interfaces_embedding_two_asserted added, 2026-12-06)
 - Import side effects (blank_imports_side_effects)
 - Standard library imports (stdlib_imports)
 

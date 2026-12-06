@@ -3512,6 +3512,14 @@ run_xfail_test() {
     run_test "tests/imported_embedded_method_promotion"
 }
 
+@test "imported_interfaces_embedding_two_asserted" {
+    run_test "tests/imported_interfaces_embedding_two_asserted"
+}
+
+@test "imported_interfaces_embedding_two_asserted_goroutines" {
+    run_test "tests/imported_interfaces_embedding_two_asserted_goroutines"
+}
+
 @test "infinite_loop_tuple_return" {
     run_test "tests/infinite_loop_tuple_return"
 }

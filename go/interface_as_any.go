@@ -1,6 +1,9 @@
 package main
 
-import "go/types"
+import (
+	"go/types"
+	"strings"
+)
 
 // An interface that embeds no other interface becomes a Rust trait that
 // declares `__go_as_any`. An interface that embeds others inherits the method
@@ -85,9 +88,48 @@ func goAsAnyQualifyingTraitFor(traitName string, iface *types.Interface) string 
 func goAsAnyQualifyingTraitByName(ifaceName string) string {
 	named, _ := localInterfaceNamedTypeByName(ifaceName)
 	if named == nil {
+		named = importedInterfaceNamedTypeByRustName(ifaceName)
+	}
+	if named == nil {
 		return ""
 	}
 	return goAsAnyQualifyingTrait(named)
+}
+
+// importedInterfaceNamedTypeByRustName finds the interface of a package the
+// current one imports whose trait has the path rustName, as
+// io::r#mod::ReadCloser for io.ReadCloser, which embeds two traits that
+// declare `__go_as_any`.
+func importedInterfaceNamedTypeByRustName(rustName string) *types.Named {
+	if !strings.Contains(rustName, "::") {
+		return nil
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return nil
+	}
+	for _, pkg := range typeInfo.pkg.Imports() {
+		if pkg == nil || pkg.Scope() == nil {
+			continue
+		}
+		for _, name := range pkg.Scope().Names() {
+			obj, ok := pkg.Scope().Lookup(name).(*types.TypeName)
+			if !ok {
+				continue
+			}
+			named, ok := types.Unalias(obj.Type()).(*types.Named)
+			if !ok {
+				continue
+			}
+			if _, ok := named.Underlying().(*types.Interface); !ok {
+				continue
+			}
+			if traitName, ok := transpiledNamedInterfaceTypeNameFromTypes(named); ok && traitName == rustName {
+				return named
+			}
+		}
+	}
+	return nil
 }
 
 // goAsAnyCall returns a Rust expression of type &dyn Any for a trait object of

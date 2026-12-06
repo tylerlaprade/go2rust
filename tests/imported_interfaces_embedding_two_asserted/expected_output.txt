@@ -1,0 +1,7 @@
+small (size 4) costs 5
+tote (size 1) has no price
+large (size 16) costs 12
+total: 17
+box small
+bag tote
+box large
