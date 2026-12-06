@@ -1049,7 +1049,7 @@ func isKnownStdlibHelperType(pkgPath string, name string) bool {
 	case "strings":
 		return name == "Builder"
 	case "sync":
-		return name == "WaitGroup" || name == "Mutex" || name == "RWMutex" || name == "Once"
+		return name == "WaitGroup" || name == "Mutex" || name == "RWMutex" || name == "Once" || name == "Cond"
 	case "sync/atomic":
 		return name == "Pointer"
 	case "time":

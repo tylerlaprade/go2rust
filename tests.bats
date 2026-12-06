@@ -8088,6 +8088,14 @@ run_xfail_test() {
     run_test "tests/sync_cond_wakes_waiters"
 }
 
+@test "sync_helper_fields_of_local_pointers" {
+    run_test "tests/sync_helper_fields_of_local_pointers"
+}
+
+@test "sync_helper_fields_of_local_pointers_goroutines" {
+    run_test "tests/sync_helper_fields_of_local_pointers_goroutines"
+}
+
 @test "sync_map_methods" {
     run_test "tests/sync_map_methods"
 }

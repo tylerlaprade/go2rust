@@ -28722,20 +28722,34 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				closeReceiverBlock = true
 			} else if isBareSyncFieldMethodCall && !isLocalSourceMappedSyncMutexFieldSelector(fieldSel) {
 				// sync fields are bare helper types, not wrapped fields.
+				var owner strings.Builder
 				if syncFieldOwnerIsPointerHandle(fieldSel.X) {
 					// accounts[i].rw.RLock() with accounts a []*Account:
 					// the element is the pointer's handle, whose cell
 					// holds the struct.
-					out.WriteString("(*")
-					TranspileExpression(out, fieldSel.X)
-					WriteBorrowMethod(out, false)
-					out.WriteString(".as_ref().unwrap())")
+					owner.WriteString("(*")
+					TranspileExpression(&owner, fieldSel.X)
+					WriteBorrowMethod(&owner, false)
+					owner.WriteString(".as_ref().unwrap())")
 				} else {
-					TranspileExpression(out, fieldSel.X)
+					TranspileExpression(&owner, fieldSel.X)
 				}
-				out.WriteString(".")
-				out.WriteString(ToSnakeCase(fieldSel.Sel.Name))
-				out.WriteString(".")
+				owner.WriteString(".")
+				owner.WriteString(ToSnakeCase(fieldSel.Sel.Name))
+				if strings.Contains(owner.String(), ".lock()") || strings.Contains(owner.String(), ".borrow()") {
+					// The struct is read out of a cell, l of l :=
+					// &Ledger{}: the helper is taken out of it first, a
+					// clone that shares its state, so no guard on the
+					// struct is held while l.cond.Wait() or l.wg.Wait()
+					// waits (docs/core_model.md).
+					out.WriteString("{ let __sync_helper = ")
+					out.WriteString(owner.String())
+					out.WriteString(".clone(); let __result = __sync_helper.")
+					closeReceiverBlock = true
+				} else {
+					out.WriteString(owner.String())
+					out.WriteString(".")
+				}
 			} else if isForwardedRWMutexMethodCall(sel) {
 				// A pointer field holds its pointee's handle, as a struct
 				// field holds its cell: either way the mutex is taken out
