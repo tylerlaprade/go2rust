@@ -685,6 +685,15 @@ func statementBuiltConcurrentBinaryCanBuildNode(typeInfo *TypeInfo, expr *ast.Bi
 	if expr.Op == token.LAND || expr.Op == token.LOR {
 		return false
 	}
+	// A shift and a signed division have Go's own lowering, which a
+	// plain Rust operator between two temporaries is not: lo >> (64-s)
+	// with s 0 is 0 in Go, and Rust's >> takes the count modulo 64.
+	if expr.Op == token.SHL || expr.Op == token.SHR {
+		return false
+	}
+	if _, _, ok := signedDivisionWrap(expr); ok {
+		return false
+	}
 	return isUnwrappedBasicIntegerType(typeInfo.GetType(expr))
 }
 

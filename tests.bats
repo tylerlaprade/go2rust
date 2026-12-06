@@ -4088,6 +4088,10 @@ run_xfail_test() {
     run_test "tests/logical_short_circuit_return"
 }
 
+@test "long_integer_expressions_goroutines" {
+    run_test "tests/long_integer_expressions_goroutines"
+}
+
 @test "loop_and_switch_init_scopes" {
     run_test "tests/loop_and_switch_init_scopes"
 }

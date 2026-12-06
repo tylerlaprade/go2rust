@@ -1249,37 +1249,11 @@ fn main() {
     let (mut a, mut b, mut c) = (Arc::new(GoCell::new(Some(10i64))), Arc::new(GoCell::new(Some(20i64))), Arc::new(GoCell::new(Some(30i64))));
 
         // Nested arithmetic
-    let __go_binary_0 = (*a.lock().unwrap().as_ref().unwrap());
-let __go_binary_1 = (*b.lock().unwrap().as_ref().unwrap());
-let __go_binary_2 = __go_binary_0 + __go_binary_1;
-let __go_binary_3 = (*c.lock().unwrap().as_ref().unwrap());
-let __go_binary_4 = __go_binary_2 * __go_binary_3;
-let __go_binary_5 = (*a.lock().unwrap().as_ref().unwrap());
-let __go_binary_6 = (*b.lock().unwrap().as_ref().unwrap());
-let __go_binary_7 = __go_binary_5 * __go_binary_6;
-let __go_binary_8 = (*c.lock().unwrap().as_ref().unwrap());
-let __go_binary_9 = (*a.lock().unwrap().as_ref().unwrap());
-let __go_binary_10 = __go_binary_8 - __go_binary_9;
-let __go_binary_11 = __go_binary_7 / __go_binary_10;
-let __go_binary_12 = __go_binary_4 - __go_binary_11;
-let mut result1 = Arc::new(GoCell::new(Some(__go_binary_12)));
+    let mut result1 = Arc::new(GoCell::new(Some({ let __tmp_x = { let __tmp_x = ({ let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x + __tmp_y }); let __tmp_y = { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x * __tmp_y }; let __tmp_y = { let __tmp_x = ({ let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x * __tmp_y }); let __tmp_y = ({ let __tmp_x = { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x - __tmp_y }); i64::wrapping_div(__tmp_x, __tmp_y) }; __tmp_x - __tmp_y })));
     print!("(a + b) * c - (a * b) / (c - a) = {}\n", { let __v = (*result1.lock().unwrap().as_ref().unwrap()).clone(); __v });
 
         // Mixed operations with precedence
-    let __go_binary_0 = (*a.lock().unwrap().as_ref().unwrap());
-let __go_binary_1 = (*b.lock().unwrap().as_ref().unwrap());
-let __go_binary_2 = (*c.lock().unwrap().as_ref().unwrap());
-let __go_binary_3 = __go_binary_1 * __go_binary_2;
-let __go_binary_4 = (*a.lock().unwrap().as_ref().unwrap());
-let __go_binary_5 = 5;
-let __go_binary_6 = __go_binary_4 - __go_binary_5;
-let __go_binary_7 = __go_binary_3 / __go_binary_6;
-let __go_binary_8 = __go_binary_0 + __go_binary_7;
-let __go_binary_9 = (*c.lock().unwrap().as_ref().unwrap());
-let __go_binary_10 = (*b.lock().unwrap().as_ref().unwrap());
-let __go_binary_11 = __go_binary_9 % __go_binary_10;
-let __go_binary_12 = __go_binary_8 + __go_binary_11;
-let mut result2 = Arc::new(GoCell::new(Some(__go_binary_12)));
+    let mut result2 = Arc::new(GoCell::new(Some({ let __tmp_x = { let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __tmp_x = { let __tmp_x = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x * __tmp_y }; let __tmp_y = ({ let __tmp_x = { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 5; __tmp_x - __tmp_y }); i64::wrapping_div(__tmp_x, __tmp_y) }; __tmp_x + __tmp_y }; let __tmp_y = { let __tmp_x = { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_rem(__tmp_x, __tmp_y) }; __tmp_x + __tmp_y })));
     print!("a + b * c / (a - 5) + c % b = {}\n", { let __v = (*result2.lock().unwrap().as_ref().unwrap()).clone(); __v });
 
         // Boolean expressions
@@ -1323,16 +1297,7 @@ let mut result2 = Arc::new(GoCell::new(Some(__go_binary_12)));
 
     let (mut bits1, mut bits2) = (Arc::new(GoCell::new(Some(10i64))), Arc::new(GoCell::new(Some(12i64))));
 
-    let __go_binary_0 = (*bits1.lock().unwrap().as_ref().unwrap());
-let __go_binary_1 = (*bits2.lock().unwrap().as_ref().unwrap());
-let __go_binary_2 = __go_binary_0 & __go_binary_1;
-let __go_binary_3 = (*bits1.lock().unwrap().as_ref().unwrap());
-let __go_binary_4 = (*bits2.lock().unwrap().as_ref().unwrap());
-let __go_binary_5 = __go_binary_3 ^ __go_binary_4;
-let __go_binary_6 = 1;
-let __go_binary_7 = __go_binary_5 << __go_binary_6;
-let __go_binary_8 = __go_binary_2 | __go_binary_7;
-let mut bitwiseResult = Arc::new(GoCell::new(Some(__go_binary_8)));
+    let mut bitwiseResult = Arc::new(GoCell::new(Some({ let __tmp_x = ({ let __tmp_x = { let __v = (*bits1.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*bits2.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x & __tmp_y }); let __tmp_y = { let __tmp_x = ({ let __tmp_x = { let __v = (*bits1.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*bits2.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x ^ __tmp_y }); let __tmp_y = 1; __tmp_x << __tmp_y }; __tmp_x | __tmp_y })));
     print!("(bits1 & bits2) | (bits1 ^ bits2) << 1 = {} ({})\n", format!("{:b}", { let __v = (*bitwiseResult.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*bitwiseResult.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 
         // Function calls in expressions
