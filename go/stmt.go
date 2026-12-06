@@ -18808,6 +18808,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 										// A copy of a local slice or map variable.
 									} else if writeChannelCopyFromIdent(out, ident, declaredVarType(valueSpec, i)) {
 										// A channel variable: share the channel.
+									} else if globalIdent, ok := packageGlobalPointerIdent(ident); ok {
+										// var enc = fixedEncoding of a package-level pointer: a
+										// pointer variable is the handle, with no cell of its own,
+										// as enc := fixedEncoding and var enc *T = fixedEncoding are.
+										writePackageGlobalPointerHandleClone(out, globalIdent)
 									} else {
 										if valueSpec.Type != nil {
 											if typeIdent, ok := valueSpec.Type.(*ast.Ident); ok {

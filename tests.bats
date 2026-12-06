@@ -8408,6 +8408,14 @@ run_xfail_test() {
     run_test "tests/variadic_tuple_result_goroutines"
 }
 
+@test "vars_declared_from_global_pointers" {
+    run_test "tests/vars_declared_from_global_pointers"
+}
+
+@test "vars_declared_from_global_pointers_goroutines" {
+    run_test "tests/vars_declared_from_global_pointers_goroutines"
+}
+
 @test "waitgroup_sync" {
     run_test "tests/waitgroup_sync"
 }
