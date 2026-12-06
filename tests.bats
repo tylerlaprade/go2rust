@@ -2904,6 +2904,14 @@ run_xfail_test() {
     run_test "tests/float_struct_map_keys_goroutines"
 }
 
+@test "fmt_append_functions" {
+    run_test "tests/fmt_append_functions"
+}
+
+@test "fmt_append_functions_goroutines" {
+    run_test "tests/fmt_append_functions_goroutines"
+}
+
 @test "fmt_errorf_interface_field" {
     run_test "tests/fmt_errorf_interface_field"
 }

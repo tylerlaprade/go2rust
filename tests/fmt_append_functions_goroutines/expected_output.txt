@@ -1,0 +1,9 @@
+true true
+"x=1 true 003.1|ab  |[1 2] tail 99\n"
+pre: pre:42 4 6 32
+> line 2
+a-3 plain
+1 2s3
+worker 0: 0
+worker 1: 1
+worker 2: 4

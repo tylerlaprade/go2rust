@@ -1,0 +1,11 @@
+[package]
+name = "fmt_append_functions"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "fmt_append_functions"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -187,6 +187,9 @@ func init() {
 		"fmt.Sprintf":              transpileFmtSprintf,
 		"fmt.Sprint":               transpileFmtSprint,
 		"fmt.Sprintln":             transpileFmtSprintln,
+		"fmt.Append":               transpileFmtAppend,
+		"fmt.Appendf":              transpileFmtAppendf,
+		"fmt.Appendln":             transpileFmtAppendln,
 		"fmt.Fprintln":             transpileFmtFprintln,
 		"fmt.Fprint":               transpileFmtFprint,
 		"fmt.Fprintf":              transpileFmtFprintf,
@@ -396,6 +399,54 @@ func transpileFmtSprintln(out *strings.Builder, call *ast.CallExpr) {
 		out.WriteString(")")
 	}
 	WriteWrapperSuffix(out)
+}
+
+// fmt.Append, Appendf and Appendln append to a []byte what Sprint, Sprintf
+// and Sprintln format; log's Logger formats each line with them.
+func transpileFmtAppend(out *strings.Builder, call *ast.CallExpr) {
+	writeFmtAppend(out, call, transpileFmtSprint)
+}
+
+func transpileFmtAppendf(out *strings.Builder, call *ast.CallExpr) {
+	writeFmtAppend(out, call, transpileFmtSprintf)
+}
+
+func transpileFmtAppendln(out *strings.Builder, call *ast.CallExpr) {
+	writeFmtAppend(out, call, transpileFmtSprintln)
+}
+
+// writeFmtAppend writes fmt.AppendX(b, args...) as append(b, the bytes of
+// fmt.SprintX(args...)...): b is evaluated first, and stays nil when
+// nothing is formatted.
+func writeFmtAppend(out *strings.Builder, call *ast.CallExpr, format StdlibHandler) {
+	if len(call.Args) == 0 {
+		return
+	}
+	dst := call.Args[0]
+	out.WriteString("{ let mut __fmt_bytes = ")
+	switch {
+	case isNamedSliceExpression(dst):
+		out.WriteString("{ let __slice_holder = ")
+		writeNamedSliceInnerHandleClone(out, dst)
+		out.WriteString("; let __slice_guard = __slice_holder")
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }")
+	case isExpressionResultBare(dst):
+		out.WriteString("(")
+		TranspileExpression(out, dst)
+		out.WriteString(").clone()")
+	default:
+		writeSliceCloneOrEmpty(out, dst)
+	}
+	out.WriteString("; let __fmt_text = { let __fmt_cell = ")
+	format(out, &ast.CallExpr{Fun: call.Fun, Lparen: call.Lparen, Args: call.Args[1:], Ellipsis: call.Ellipsis, Rparen: call.Rparen})
+	out.WriteString("; let __fmt_guard = __fmt_cell")
+	WriteBorrowMethod(out, false)
+	out.WriteString("; __fmt_guard.as_ref().unwrap().clone() }; __fmt_bytes.extend(__fmt_text.as_bytes().iter().cloned()); ")
+	WriteWrapperPrefix(out)
+	out.WriteString("__fmt_bytes")
+	WriteWrapperSuffix(out)
+	out.WriteString(" }")
 }
 
 func writeSprintVariadicSlice(out *strings.Builder, arg ast.Expr) {
