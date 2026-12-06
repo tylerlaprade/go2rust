@@ -1346,7 +1346,7 @@ fn main() {
     { let __recv = team.clone(); let __recv_ptr: *mut Team = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Team }; let __result = unsafe { &mut *__recv_ptr }.hire(Arc::new(GoCell::new(Some(Employee { name: Arc::new(GoCell::new(Some("dan".to_string()))), ..Default::default() })))); __result };
     println!("{} {}", format!("{}", (*(*{ let __base = (*{ let __recv = team.clone(); let __recv_ptr: *mut Team = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Team }; let __result = unsafe { &mut *__recv_ptr }.promote(); __result }.lock().unwrap().as_ref().unwrap()).lead.clone(); __base }.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", {
         let __left = (*{ let __base = (*(*team.lock().unwrap().as_ref().unwrap()).dept.lock().unwrap().as_ref().unwrap()).lead.clone(); __base }.lock().unwrap().as_ref().unwrap()).dept.clone();
-        let __right = (*team.lock().unwrap().as_ref().unwrap()).dept.clone();
+        let __right = { let __field_address = (*team.lock().unwrap().as_ref().unwrap()).dept.clone(); __field_address };
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right) || { let __left_id = __left.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); let __right_id = __right.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.name) as *const () as usize); __left_id.is_some() && __left_id == __right_id };
         __eq

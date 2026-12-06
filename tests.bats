@@ -2772,6 +2772,10 @@ run_xfail_test() {
     run_test "tests/fallthrough_switch"
 }
 
+@test "field_addresses_passed_together_goroutines" {
+    run_test "tests/field_addresses_passed_together_goroutines"
+}
+
 @test "field_writes_through_element_pointer_results" {
     run_test "tests/field_writes_through_element_pointer_results"
 }

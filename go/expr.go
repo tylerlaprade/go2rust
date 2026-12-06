@@ -17524,8 +17524,20 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				}
 			} else {
 				// Taking address of existing value just clones the Arc
-				TranspileExpressionContext(out, e.X, AddressOf)
-				out.WriteString(".clone()")
+				var address strings.Builder
+				TranspileExpressionContext(&address, e.X, AddressOf)
+				address.WriteString(".clone()")
+				if NeedsConcurrentWrapper() && strings.Contains(address.String(), ".lock()") {
+					// &r.a reads r's cell to reach a's, and a lock
+					// taken by a temporary lasts until the statement
+					// ends: sum(&r.a, &r.b) would lock r twice. The
+					// address is taken in a block that lets r go.
+					out.WriteString("{ let __field_address = ")
+					out.WriteString(address.String())
+					out.WriteString("; __field_address }")
+				} else {
+					out.WriteString(address.String())
+				}
 			}
 		case token.MUL: // * - dereference
 			if ident, ok := e.X.(*ast.Ident); ok && isSliceElemPtrVar(ident.Name) {

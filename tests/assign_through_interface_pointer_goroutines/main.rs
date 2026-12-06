@@ -1530,7 +1530,7 @@ fn main() {
     println!("{}", format!("{}", (*describe(a.clone()).lock().unwrap().as_ref().unwrap())));
 
     let mut h = Arc::new(GoCell::new(Some(holder { s: Arc::new(GoCell::new(Some(Box::new(sq { n: Arc::new(GoCell::new(Some(5))), ..Default::default() }) as Box<dyn Shape + Send + Sync>))), ..Default::default() })));
-    let mut q = (*h.lock().unwrap().as_ref().unwrap()).s.clone();
+    let mut q = { let __field_address = (*h.lock().unwrap().as_ref().unwrap()).s.clone(); __field_address };
     { let new_val = { let __iface_handle = a.clone(); let __iface_value = (*__iface_handle.lock().unwrap()).clone(); __iface_value }; *q.lock().unwrap() = new_val; };
     println!("{} {}", format!("{}", (*describe({ let __field = (*h.lock().unwrap().as_ref().unwrap()).s.clone(); __field }).lock().unwrap().as_ref().unwrap())), format!("{}", { let __left_value = { let __holder = (*h.lock().unwrap().as_ref().unwrap()).s.clone(); let __value = (*__holder.lock().unwrap()).clone(); __value }; let __left_opt: Option<&(dyn Shape + Send + Sync)> = __left_value.as_ref().map(|__v| __v.as_ref()); let __right_value = { let __holder = a.clone(); let __value = (*__holder.lock().unwrap()).clone(); __value }; let __right_opt: Option<&(dyn Shape + Send + Sync)> = __right_value.as_ref().map(|__v| __v.as_ref()); let __eq = match (__left_opt, __right_opt) { (None, None) => true, (Some(__left), Some(__right)) => __left.__go_eq_shape(__right), _ => false }; __eq }));
 }

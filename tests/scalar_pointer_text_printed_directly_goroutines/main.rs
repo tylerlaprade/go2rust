@@ -3096,7 +3096,7 @@ fn main() {
     let mut f = Arc::new(GoCell::new(Some(flag_(Arc::new(GoCell::new(Some(true)))))));
     println!("{}", format!("{}", { let __pointer = f.clone(); let v = &__pointer; { let __pointee = (*v.lock().unwrap()).clone(); match __pointee { Some(mut __receiver) => (*__receiver.string().lock().unwrap().as_ref().unwrap()).clone(), None => "<nil>".to_string() } } }));
     let mut b = Arc::new(GoCell::new(Some(r#box { n: Arc::new(GoCell::new(Some(counter(Arc::new(GoCell::new(Some(9 as i64))))))), ..Default::default() })));
-    println!("{}", format!("{}", { let __pointer = (*b.lock().unwrap().as_ref().unwrap()).n.clone(); let v = &__pointer; { let __pointee = (*v.lock().unwrap()).as_ref().map(|__n| { let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); match __pointee { Some(mut __receiver) => (*__receiver.string().lock().unwrap().as_ref().unwrap()).clone(), None => "<nil>".to_string() } } }));
+    println!("{}", format!("{}", { let __pointer = { let __field_address = (*b.lock().unwrap().as_ref().unwrap()).n.clone(); __field_address }; let v = &__pointer; { let __pointee = (*v.lock().unwrap()).as_ref().map(|__n| { let mut __shared = __n.clone(); __shared.0 = __n.0.clone(); __shared }); match __pointee { Some(mut __receiver) => (*__receiver.string().lock().unwrap().as_ref().unwrap()).clone(), None => "<nil>".to_string() } } }));
     println!("{}", format!("{}", (*Arc::new(GoCell::new(Some({ let __named_value = (*(*(*b.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap())));
 }
 

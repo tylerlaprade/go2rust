@@ -288,7 +288,7 @@ fn main() {
     let mut none: Arc<GoCell<Option<code_>>> = Arc::new(GoCell::new(None));
     println!("{}", format!("{}", (*__go_nil_recv_code__text(none.clone()).lock().unwrap().as_ref().unwrap())));
     let mut it = Arc::new(GoCell::new(Some(item { name: Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some("field".to_string()))))))), ..Default::default() })));
-    let mut q = (*it.lock().unwrap().as_ref().unwrap()).name.clone();
+    let mut q = { let __field_address = (*it.lock().unwrap().as_ref().unwrap()).name.clone(); __field_address };
     println!("{} {}", format!("{}", (*Arc::new(GoCell::new(Some((*(*q.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __seq = { let __seq_holder = Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some((*(*q.clone().lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()))).lock().unwrap().as_ref().unwrap()).as_bytes().to_go_slice()))).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }));
     let mut g = Arc::new(GoCell::new(Some(code_(Arc::new(GoCell::new(Some("global".to_string())))))));
     { let new_val = g.clone().clone(); *current_1.lock().unwrap() = Some(new_val); };

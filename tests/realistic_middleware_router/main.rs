@@ -614,7 +614,7 @@ impl Router {
 impl counter {
     pub fn serve(&mut self, w: Arc<GoCell<Option<Response>>>, r: Arc<GoCell<Option<Request>>>) {
         { let __target = self.n.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        (*(*w.lock().unwrap().as_ref().unwrap()).body.clone().lock().unwrap().as_mut().unwrap()).write_string(Arc::new(GoCell::new(Some(format!("count={}", (*self.n.lock().unwrap().as_ref().unwrap()))))));
+        (*{ let __field_address = (*w.lock().unwrap().as_ref().unwrap()).body.clone(); __field_address }.lock().unwrap().as_mut().unwrap()).write_string(Arc::new(GoCell::new(Some(format!("count={}", (*self.n.lock().unwrap().as_ref().unwrap()))))));
     }
 }
 

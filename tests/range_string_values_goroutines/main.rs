@@ -1365,7 +1365,7 @@ fn main() {
     for (_, r) in { let __range_string = (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((bs.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 17))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    let mut ps = (*j.lock().unwrap().as_ref().unwrap()).data.clone();
+    let mut ps = { let __field_address = (*j.lock().unwrap().as_ref().unwrap()).data.clone(); __field_address };
     let mut v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new("any".to_string()) as Box<dyn Any + Send + Sync>)));
     for (_, r) in { let __range_string: String = { let __v = (*ps.lock().unwrap().as_ref().unwrap()).clone(); __v }; __range_string }.char_indices() {
         { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 19))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };

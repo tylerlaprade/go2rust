@@ -888,7 +888,7 @@ impl pkgReader {
     }
 
     pub fn retire_reader(&self, r: Arc<GoCell<Option<Reader>>>) {
-        { let __promoted_recv = self.pkg_decoder.clone(); let __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_ref().unwrap(); let __result = __promoted_ref.retire_decoder((*r.lock().unwrap().as_ref().unwrap()).decoder.clone()); __result };
+        { let __promoted_recv = self.pkg_decoder.clone(); let __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_ref().unwrap(); let __result = __promoted_ref.retire_decoder({ let __field_address = (*r.lock().unwrap().as_ref().unwrap()).decoder.clone(); __field_address }); __result };
     }
 
     pub fn new_decoder(&self, _arg0: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>> {

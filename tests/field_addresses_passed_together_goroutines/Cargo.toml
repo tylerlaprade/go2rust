@@ -1,0 +1,11 @@
+[package]
+name = "field_addresses_passed_together_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "field_addresses_passed_together_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
