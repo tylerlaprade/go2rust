@@ -8979,7 +8979,9 @@ func writeClearSliceExpr(out *strings.Builder, slice *ast.SliceExpr, zeroValue s
 	writeClearSliceHandle(out, slice.X)
 	out.WriteString("; let mut __clear_guard = __clear_holder")
 	WriteBorrowMethod(out, true)
-	if goSliceModeEnabled() {
+	// a[lo:hi] of an array clears the array's own elements, as
+	// compress/flate's clear(d.hashHead[:]) does.
+	if goSliceModeEnabled() && !sliceExprSubjectIsArray(slice) {
 		// s[lo:hi] reaches up to cap(s), as in Delete's clear(s[len(s):oldlen]);
 		// the window shares s's backing array.
 		out.WriteString("; if let Some(__clear_seq) = __clear_guard.as_mut() { let __clear_cap = __clear_seq.capacity(); let mut __clear_window = __clear_seq.reslice3_zeroed(__clear_start, __clear_end, __clear_cap); for __clear_elem in __clear_window.as_mut_slice().iter_mut() { *__clear_elem = ")
@@ -8990,6 +8992,25 @@ func writeClearSliceExpr(out *strings.Builder, slice *ast.SliceExpr, zeroValue s
 	out.WriteString("; if let Some(__clear_seq) = __clear_guard.as_mut() { assert!(__clear_start <= __clear_end && __clear_end <= __clear_seq.len()); for __clear_i in __clear_start..__clear_end { __clear_seq[__clear_i] = ")
 	out.WriteString(zeroValue)
 	out.WriteString("; } } }")
+}
+
+// sliceExprSubjectIsArray reports whether slice slices an array, or the
+// array a pointer points at.
+func sliceExprSubjectIsArray(slice *ast.SliceExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	t := typeInfo.GetType(slice.X)
+	if t == nil {
+		return false
+	}
+	t = t.Underlying()
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = ptr.Elem().Underlying()
+	}
+	_, ok := t.(*types.Array)
+	return ok
 }
 
 func writeClearSliceHandle(out *strings.Builder, expr ast.Expr) {

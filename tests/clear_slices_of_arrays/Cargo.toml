@@ -1,0 +1,11 @@
+[package]
+name = "clear_slices_of_arrays"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "clear_slices_of_arrays"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

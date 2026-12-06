@@ -1612,6 +1612,14 @@ run_xfail_test() {
     run_test "tests/channels_stored_in_slices_and_arrays"
 }
 
+@test "clear_slices_of_arrays" {
+    run_test "tests/clear_slices_of_arrays"
+}
+
+@test "clear_slices_of_arrays_goroutines" {
+    run_test "tests/clear_slices_of_arrays_goroutines"
+}
+
 @test "closure_append_pointer_capture" {
     run_test "tests/closure_append_pointer_capture"
 }
