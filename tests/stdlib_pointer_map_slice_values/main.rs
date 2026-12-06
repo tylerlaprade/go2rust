@@ -251,8 +251,9 @@ pub fn remember(m: Arc<GoCell<Option<BTreeMap<GoPtrKey<types_Package>, Arc<GoCel
         ..Default::default()
     })));
     let mut pkgs: Arc<GoCell<Option<Vec<Arc<GoCell<Option<types_Package>>>>>>> = Arc::new(GoCell::new(None));
-    for (__range_key, objs) in { let __range_holder = m.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+    for (__range_key, __range_copy_objs) in { let __range_holder = m.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let p = __range_key.value();
+        let mut objs = Arc::new(GoCell::new(__range_copy_objs.lock().unwrap().clone()));
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = pkgs.clone(); let __append_value = p.clone(); let mut __appended: Vec<Arc<GoCell<Option<types_Package>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *pkgs.lock().unwrap() = __slice_header; };
         let objs_closure_clone = objs.clone(); { let __sort_target = objs_closure_clone.clone(); let __sort_less = Arc::new(GoCell::new(Some({ let objs_closure_clone_closure_clone = objs_closure_clone.clone(); Arc::new(move |i: Arc<GoCell<Option<i64>>>, j: Arc<GoCell<Option<i64>>>| -> bool {
         return {

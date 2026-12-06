@@ -875,7 +875,8 @@ fn main() {
     }
 
     let mut lists = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Vec<i64>>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(vec![1i64]))))]))));
-    for (_, list) in { let __range_holder = lists.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+    for (_, __range_copy_list) in { let __range_holder = lists.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let mut list = Rc::new(RefCell::new(__range_copy_list.borrow().clone()));
         { let __idx = (0) as usize; let __rhs = 2; (*list.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }
     println!("{} {}", format!("{}", "slice".to_string()), format!("{}", (*{ let __map_holder = lists.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.borrow().as_ref().unwrap())[(0) as usize].clone()));

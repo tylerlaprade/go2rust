@@ -4516,6 +4516,14 @@ run_xfail_test() {
     run_test "tests/map_range_nested_assignment_key"
 }
 
+@test "map_range_slice_values" {
+    run_test "tests/map_range_slice_values"
+}
+
+@test "map_range_slice_values_goroutines" {
+    run_test "tests/map_range_slice_values_goroutines"
+}
+
 @test "map_range_string_key_call_reuse" {
     run_test "tests/map_range_string_key_call_reuse"
 }

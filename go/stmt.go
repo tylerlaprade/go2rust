@@ -3494,7 +3494,13 @@ func rangeAssignedSliceValueRewrite(s *ast.RangeStmt) (*ast.RangeStmt, bool) {
 		return nil, false
 	}
 	obj, ok := typeInfo.info.Defs[ident].(*types.Var)
-	if !ok || !isUnnamedSliceType(obj.Type()) || !rangeLoopIdentAssigned(s.Body, ident.Name) {
+	if !ok || !isUnnamedSliceType(obj.Type()) {
+		return nil, false
+	}
+	// A range over a map binds the entry's cell, which holds None for a
+	// nil slice: the value is always a variable of its own, a copy of the
+	// header in the cell, so that every use reads it as a slice variable.
+	if !rangeOverMap(s) && !rangeLoopIdentAssigned(s.Body, ident.Name) {
 		return nil, false
 	}
 	name := "__range_copy_" + ident.Name
@@ -3510,6 +3516,39 @@ func rangeAssignedSliceValueRewrite(s *ast.RangeStmt) (*ast.RangeStmt, bool) {
 	rewritten.Value = def
 	rewritten.Body = body
 	return &rewritten, true
+}
+
+// rangeOverMap reports whether s ranges over a map.
+func rangeOverMap(s *ast.RangeStmt) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || s == nil {
+		return false
+	}
+	typ := typeInfo.GetType(s.X)
+	if typ == nil {
+		return false
+	}
+	_, ok := types.Unalias(typ).Underlying().(*types.Map)
+	return ok
+}
+
+// markMapRangeSliceValueCell records the variable a rewritten range over a
+// map of slices binds as an entry's cell for the range statement, and
+// returns what restores the record.
+func markMapRangeSliceValueCell(s *ast.RangeStmt) func() {
+	ident, ok := s.Value.(*ast.Ident)
+	if !ok || !rangeOverMap(s) {
+		return func() {}
+	}
+	prev, had := goSliceCellTemps[ident.Name]
+	goSliceCellTemps[ident.Name] = true
+	return func() {
+		if had {
+			goSliceCellTemps[ident.Name] = prev
+		} else {
+			delete(goSliceCellTemps, ident.Name)
+		}
+	}
 }
 
 func rangeLoopIdentAssigned(body *ast.BlockStmt, name string) bool {
@@ -5790,6 +5829,11 @@ func isChannelDirectionConversion(to, from types.Type) bool {
 func localCollectionIdentNeedsClone(ident *ast.Ident) bool {
 	if ident == nil || ident.Name == "_" || ident.Name == "nil" {
 		return false
+	}
+	// A map entry's cell a range binds is copied as a variable's is.
+	if goSliceCellTemps[ident.Name] {
+		typeInfo := GetTypeInfo()
+		return typeInfo != nil && isUnnamedSliceType(typeInfo.GetType(ident))
 	}
 	if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
 		return false
@@ -18191,6 +18235,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 												}
 											} else if ident, ok := rhs.(*ast.Ident); ok && ident.Name == "nil" {
 												WriteWrappedNone(out)
+											} else if ident, ok := rhs.(*ast.Ident); ok && goSliceCellTemps[ident.Name] && writeWrappedCollectionCopyFromIdent(out, ident, nil) {
+												// v := e, e the cell of a map entry a range binds: v
+												// is a slice variable holding a copy of the header.
 											} else if unary, ok := rhs.(*ast.UnaryExpr); ok && unary.Op == token.AND {
 												if isSliceElemPtrShortDecl && i == 0 {
 													out.WriteString("Some(")
@@ -19386,6 +19433,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		// of its own, declared from the element at the top of the body.
 		if rewritten, ok := rangeAssignedSliceValueRewrite(s); ok {
 			s = rewritten
+			defer markMapRangeSliceValueCell(s)()
 		}
 		// A range over a function is told by the Go type of s.X, before
 		// any name-keyed collection kind: an inner seq of func type can

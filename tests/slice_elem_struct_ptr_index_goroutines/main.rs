@@ -1309,7 +1309,8 @@ fn main() {
         println!("{} {} {}", format!("{}", (*e.name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*e.dept.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*e.salary.lock().unwrap().as_ref().unwrap())));
     } }
     let mut depts = Arc::new(GoCell::new(Some(Vec::<String>::new())));
-    for (d, es) in { let __range_holder = (*r.lock().unwrap().as_ref().unwrap()).by_dept.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+    for (d, __range_copy_es) in { let __range_holder = (*r.lock().unwrap().as_ref().unwrap()).by_dept.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let mut es = Arc::new(GoCell::new(__range_copy_es.lock().unwrap().clone()));
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = depts.clone(); let __append_value = (*Arc::new(GoCell::new(Some(format!("{}:{}", format!("{}", d), format!("{}", ({ let __len = (*es.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })))))).lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *depts.lock().unwrap() = __slice_header; };
     }
     sort::strings(depts.clone());

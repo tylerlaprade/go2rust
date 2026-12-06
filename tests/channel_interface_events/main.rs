@@ -774,7 +774,8 @@ impl Bus {
     pub fn close(&self) {
         let __mutex_guard_source_3 = self.mu.clone(); let __mutex_guard_3 = __mutex_guard_source_3.guard();
         // mu.Unlock() handled by RAII guard
-        for (_, chans) in { let __range_holder = self.handlers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        for (_, __range_copy_chans) in { let __range_holder = self.handlers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let mut chans = Arc::new(GoCell::new(__range_copy_chans.lock().unwrap().clone()));
         { let __range_holder = chans.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for ch in __range_values.iter() {
         ch.close();
     } }

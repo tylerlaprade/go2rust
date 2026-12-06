@@ -961,7 +961,8 @@ fn main() {
 
     let mut table = Arc::new(GoCell::new(Some(BTreeMap::<i64, Arc<GoCell<Option<Vec<entry>>>>>::from([(1i64, Arc::new(GoCell::new(Some(vec![entry { key: Arc::new(GoCell::new(Some(1))), ..Default::default() }, entry { key: Arc::new(GoCell::new(Some(2))), ..Default::default() }]))))]))));
 
-    for (_, bucket) in { let __range_holder = table.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+    for (_, __range_copy_bucket) in { let __range_holder = table.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let mut bucket = Arc::new(GoCell::new(__range_copy_bucket.lock().unwrap().clone()));
         { let __range_holder = bucket.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for e in __range_values.iter() {
         let e = &e.__go_value_clone();
         println!("{}", format!("{}", (*e.key.lock().unwrap().as_ref().unwrap())));

@@ -1407,7 +1407,8 @@ fn main() {
     }
 
     let mut lists = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Vec<i64>>>>>::from([("a".to_string(), Arc::new(GoCell::new(Some(vec![1i64]))))]))));
-    for (_, list) in { let __range_holder = lists.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+    for (_, __range_copy_list) in { let __range_holder = lists.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let mut list = Arc::new(GoCell::new(__range_copy_list.lock().unwrap().clone()));
         { let __idx = (0) as usize; let __rhs = 2; (*list.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     println!("{} {}", format!("{}", "slice".to_string()), format!("{}", { let __seq = { let __seq_holder = { let __map = { let __map_holder = lists.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }));

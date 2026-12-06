@@ -953,7 +953,8 @@ impl Lists {
 impl Other {
     pub fn total(&self) -> i64 {
         let mut n = Rc::new(RefCell::new(Some(0i64)));
-        for (_, v) in { let __range_holder = self.0.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        for (_, __range_copy_v) in { let __range_holder = self.0.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let mut v = Rc::new(RefCell::new(__range_copy_v.borrow().clone()));
         { let __range_holder = v.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
         { let __rhs = x; let mut guard = n.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }

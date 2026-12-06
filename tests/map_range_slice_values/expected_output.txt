@@ -1,0 +1,4 @@
+[bluetrue 0 true redfalse 2 false] [{blue []} {red [ann bob]}] 2
+[ann bob] true 2
+[ANN bob]
+2

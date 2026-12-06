@@ -510,8 +510,9 @@ fn main() {
     } }
     type kv = AnonymousStruct1;
     let mut links: Arc<GoCell<Option<Vec<kv>>>> = Arc::new(GoCell::new(None));
-    for (k, v) in { let __range_holder = (*d.lock().unwrap().as_ref().unwrap()).links.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = links.clone(); let __append_value = kv { k: Arc::new(GoCell::new(Some(k.clone()))), v: Arc::new(GoCell::new(Some((*v.lock().unwrap().as_mut().unwrap()).clone()))), ..Default::default() }; let mut __appended: Vec<kv> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(GoCell::new(Some(__appended))) })); *links.lock().unwrap() = __slice_header; };
+    for (k, __range_copy_v) in { let __range_holder = (*d.lock().unwrap().as_ref().unwrap()).links.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let mut v = Arc::new(GoCell::new(__range_copy_v.lock().unwrap().clone()));
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = links.clone(); let __append_value = kv { k: Arc::new(GoCell::new(Some(k.clone()))), v: { let __slice_header = GoSliceHeader::go_slice_header(&v); Arc::new(GoCell::new(__slice_header)) }, ..Default::default() }; let mut __appended: Vec<kv> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(GoCell::new(Some(__appended))) })); *links.lock().unwrap() = __slice_header; };
     }
     let mut i = Arc::new(GoCell::new(Some(1i64)));
     while { let __tmp_x = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v } as i64); let __tmp_y = (({ let __len = (*links.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x < __tmp_y } {

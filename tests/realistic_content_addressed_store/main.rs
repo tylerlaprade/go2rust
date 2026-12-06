@@ -1322,7 +1322,8 @@ impl Store {
 
     pub fn verify(&self) -> Arc<GoCell<Option<Vec<Key>>>> {
         let mut bad: Arc<GoCell<Option<Vec<Key>>>> = Arc::new(GoCell::new(None));
-        for (k, data) in { let __range_holder = self.blobs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        for (k, __range_copy_data) in { let __range_holder = self.blobs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let mut data = Arc::new(GoCell::new(__range_copy_data.lock().unwrap().clone()));
         if { let __tmp_x = (*key_of(data.clone()).lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = k.clone(); __tmp_x != __tmp_y } {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = bad.clone(); let __append_value = k.clone(); let mut __appended: Vec<Key> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *bad.lock().unwrap() = __slice_header; };
     }

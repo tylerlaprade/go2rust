@@ -327,7 +327,8 @@ fn main() {
         println!("{} {} {}", format!("{}", i), format!("{}", sum(Arc::new(GoCell::new(Some(g.clone()))))), format!("{}", { let __recv = a.clone(); let __recv_ptr: *mut acc = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut acc }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(GoCell::new(Some(g.clone())))); __result }));
     } }
     let mut byName = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Vec<i64>>>>>::from([("x".to_string(), Arc::new(GoCell::new(Some(vec![7i64, 8i64]))))]))));
-    for (k, v) in { let __range_holder = byName.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+    for (k, __range_copy_v) in { let __range_holder = byName.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
+        let mut v = Arc::new(GoCell::new(__range_copy_v.lock().unwrap().clone()));
         println!("{} {} {}", format!("{}", k), format!("{}", sum(v.clone())), format!("{}", { let __recv = a.clone(); let __recv_ptr: *mut acc = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut acc }; let __result = unsafe { &mut *__recv_ptr }.add(v.clone()); __result }));
     }
     println!("{} {} {} {}", format!("{}", sum(Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = groups.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(3) as usize].clone() }))))), format!("{}", sum(Arc::new(GoCell::new(Some({
