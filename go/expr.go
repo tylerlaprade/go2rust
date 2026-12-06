@@ -1948,6 +1948,23 @@ func writeBareRangeSliceArgument(out *strings.Builder, arg ast.Expr, expected ty
 	return true
 }
 
+// writeNilCallArgument writes nil passed for a parameter of type expected:
+// for a defined slice or map type, such as nat, the type's value over a
+// nil slice or map, as var z nat holds, so a method called on the
+// parameter has a receiver; otherwise a nil cell.
+func writeNilCallArgument(out *strings.Builder, expected types.Type) {
+	if named, ok := types.Unalias(expected).(*types.Named); ok {
+		switch types.Unalias(named.Underlying()).(type) {
+		case *types.Slice, *types.Map:
+			WriteWrapperPrefix(out)
+			out.WriteString(zeroValueForTypesType(expected))
+			WriteWrapperSuffix(out)
+			return
+		}
+	}
+	WriteWrappedNone(out)
+}
+
 func writeRegularMethodCallArgument(out *strings.Builder, sel *ast.SelectorExpr, call *ast.CallExpr, arg ast.Expr, index int) {
 	typeInfo := GetTypeInfo()
 	expectedArgType := selectedMethodParamType(sel, index)
@@ -1990,7 +2007,7 @@ func writeRegularMethodCallArgument(out *strings.Builder, sel *ast.SelectorExpr,
 		return
 	}
 	if ident, ok := arg.(*ast.Ident); ok && ident.Name == "nil" {
-		WriteWrappedNone(out)
+		writeNilCallArgument(out, expectedArgType)
 		return
 	}
 	if expectedArgType == nil && isFunctionSignatureTypeExpr(expectedArgExpr) && writeFunctionValueHandle(out, arg) {
@@ -28220,7 +28237,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					continue
 				}
 				if ident, ok := arg.(*ast.Ident); ok && ident.Name == "nil" {
-					WriteWrappedNone(out)
+					writeNilCallArgument(out, expectedArgType)
 					continue
 				}
 				if writeOrderedTypeParamValueClone(out, arg) {
@@ -29466,7 +29483,7 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				}
 			} else if ident, ok := arg.(*ast.Ident); ok && ident.Name == "nil" {
 				// nil literal — wrap as None (not Some(None))
-				WriteWrappedNone(out)
+				writeNilCallArgument(out, expectedArgType)
 			} else if unary, isUnary := arg.(*ast.UnaryExpr); isUnary && unary.Op == token.AND {
 				// Address-of (&var) — produces a clone of the Rc, already wrapped
 				TranspileExpression(out, arg)

@@ -1,0 +1,11 @@
+[package]
+name = "nil_passed_for_defined_collections"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "nil_passed_for_defined_collections"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
