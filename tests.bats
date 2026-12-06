@@ -8028,6 +8028,18 @@ run_xfail_test() {
     run_test "tests/sync_once_receiver_init"
 }
 
+@test "sync_once_value_results_are_copies" {
+    run_test "tests/sync_once_value_results_are_copies"
+}
+
+@test "sync_once_value_results_are_copies_goroutines" {
+    run_test "tests/sync_once_value_results_are_copies_goroutines"
+}
+
+@test "sync_once_values_results_reassigned" {
+    run_test "tests/sync_once_values_results_reassigned"
+}
+
 @test "sync_pointers_in_fields_and_collections" {
     run_test "tests/sync_pointers_in_fields_and_collections"
 }
@@ -9114,10 +9126,6 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_utf8_invalid_string" {
     run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
-}
-
-@test "XFAIL: sync_once_values_results_reassigned" {
-    run_xfail_test "tests/XFAIL/sync_once_values_results_reassigned"
 }
 
 @test "XFAIL: typed_nil_error_panic_recovery_goroutines" {

@@ -7,9 +7,11 @@ import (
 	"testing"
 )
 
-// sync.OnceFunc, OnceValue and OnceValues are written in the stub crate
-// with sync's hand-written tier: each returns a func value that calls the
-// program's func once and gives every call its first result.
+// sync.OnceFunc is written in the stub crate with sync's hand-written tier:
+// it returns a func value that calls the program's func once. The main
+// package's OnceValue and OnceValues are copied from sync's Go source
+// instead (stdlib_generic_inline.go), so each call returns its own copy of
+// the first result.
 func TestSyncOnceFuncsCallTheirFuncOnce(t *testing.T) {
 	dir := generateSourceIoProject(t, "example.com/sync-once", `package main
 
@@ -33,7 +35,16 @@ func main() {
 	if crate, err := os.ReadFile(filepath.Join(dir, "vendor", "go2rust_stdlib_stubs", "lib.rs")); err == nil {
 		stubs += string(crate)
 	}
-	for _, name := range []string{"once_func", "once_value", "once_values"} {
+	mainRS := mustReadFile(t, filepath.Join(dir, "main.rs"))
+	for _, name := range []string{"__sync__once_value__int", "__sync__once_values__string__error"} {
+		if !strings.Contains(mainRS, "fn "+name+"(") {
+			t.Fatalf("expected the copy %s of sync's Go source in main.rs:\n%s", name, mainRS)
+		}
+	}
+	if strings.Contains(mainRS, "sync::once_value") {
+		t.Fatalf("the main package should not call the once_value stubs:\n%s", mainRS)
+	}
+	for _, name := range []string{"once_func"} {
 		start := strings.Index(stubs, "pub fn "+name+"<R: Clone")
 		if start < 0 {
 			t.Fatalf("expected a generic %s in the stub crate:\n%s", name, stubs)

@@ -8,10 +8,15 @@ import "strings"
 // too. Each takes the program's func value and returns one that calls it
 // the first time and gives every call that first result.
 //
-// The result is cloned for each call: a number or a string is its own, and
-// a map, slice or pointer shares what the first call made, as in Go. A
-// struct comes back in the first call's cell, so a write to a field of one
-// call's result is seen by the next; Go gives each call a copy.
+// The main package's calls of OnceValue and OnceValues do not reach these:
+// their Go source is copied into the program (stdlib_generic_inline.go),
+// whose closures return each call's own copy of the result. A package
+// translated from source, as html for its entity tables, still calls the
+// stub. There the result is cloned for each call: a number or a string is
+// its own, and a map, slice or pointer shares what the first call made, as
+// in Go. A struct or an error comes back in the first call's cell, so a
+// write to one call's result is seen by the next (#660); Go gives each call
+// a copy.
 
 // writeSyncOnceFuncStub writes sync's once_func, once_value or once_values
 // into the stub crate, generic over the func value's result.

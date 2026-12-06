@@ -205,8 +205,10 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 				break
 			}
 			if _, copied := stdlibGenericInlinePrefixes[path]; copied && pg.externalMode == ModeTranspile && os.Getenv("GO2RUST_GENERIC_RUST") != "1" {
-				needsPackageLoader = true
-				break
+				if !stdlibGenericInlineOnlyGeneric[path] || filesCallStdlibGenericCopy(astFiles, path) {
+					needsPackageLoader = true
+					break
+				}
 			}
 		}
 		if needsPackageLoader {

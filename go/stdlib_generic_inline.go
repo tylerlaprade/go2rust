@@ -45,6 +45,63 @@ var stdlibGenericInlinePrefixes = map[string]string{
 	"slices": "__slices_",
 	"maps":   "__maps_",
 	"cmp":    "__cmp_",
+	"sync":   "__sync_",
+}
+
+// stdlibGenericInlineOnlyGeneric are the packages of
+// stdlibGenericInlinePrefixes whose generic functions alone are copied:
+// sync's OnceValue and OnceValues are Go code over sync.Once, and each call
+// gets its own result as the copy returns it, while the rest of sync is
+// hand-written.
+var stdlibGenericInlineOnlyGeneric = map[string]bool{
+	"sync": true,
+}
+
+// stdlibGenericInlineOnlyGenericFuncs names the generic functions of the
+// packages of stdlibGenericInlineOnlyGeneric. A program that calls none of
+// them is translated as it was without the copies: importing sync for a
+// Mutex does not load the program's packages again.
+var stdlibGenericInlineOnlyGenericFuncs = map[string]map[string]bool{
+	"sync": {"OnceValue": true, "OnceValues": true},
+}
+
+// filesCallStdlibGenericCopy reports whether files name one of the
+// functions of stdlibGenericInlineOnlyGenericFuncs of the package at path,
+// by the name each file imports it under.
+func filesCallStdlibGenericCopy(files []*ast.File, path string) bool {
+	funcs := stdlibGenericInlineOnlyGenericFuncs[path]
+	for _, file := range files {
+		names := map[string]bool{}
+		for _, spec := range file.Imports {
+			if strings.Trim(spec.Path.Value, `"`) != path {
+				continue
+			}
+			name := importPathBase(path)
+			if spec.Name != nil {
+				name = spec.Name.Name
+			}
+			names[name] = true
+		}
+		if len(names) == 0 {
+			continue
+		}
+		found := false
+		ast.Inspect(file, func(n ast.Node) bool {
+			if found {
+				return false
+			}
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if x, ok := sel.X.(*ast.Ident); ok && names[x.Name] && funcs[sel.Sel.Name] {
+					found = true
+				}
+			}
+			return true
+		})
+		if found {
+			return true
+		}
+	}
+	return false
 }
 
 // stdlibGenericOverrides replace a declaration whose Go source cannot be
@@ -295,6 +352,9 @@ func (in *stdlibInliner) rewriteMainExpr(e ast.Expr) (ast.Expr, bool) {
 	}
 	prefix, ok := in.prefixes[fn.Pkg().Path()]
 	if !ok || (in.program[fn.Pkg().Path()] && (!isGenericFunc(fn) || !in.copyable(fn))) {
+		return nil, false
+	}
+	if stdlibGenericInlineOnlyGeneric[fn.Pkg().Path()] && (!isGenericFunc(fn) || !in.copyable(fn)) {
 		return nil, false
 	}
 	in.enqueue(fn)
@@ -573,7 +633,7 @@ func isGenericFunc(fn *types.Func) bool {
 
 // genericCopyPrefixes holds every prefix a copy's name has been given in
 // this process: the standard library's and those of the program's packages.
-var genericCopyPrefixes = map[string]bool{"__slices_": true, "__maps_": true, "__cmp_": true}
+var genericCopyPrefixes = map[string]bool{"__slices_": true, "__maps_": true, "__cmp_": true, "__sync_": true}
 
 // programGenericCopyPrefixes names a prefix for each package of the program
 // under pkg other than pkg, whose generic functions pkg's calls copy: the
