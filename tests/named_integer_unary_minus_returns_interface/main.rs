@@ -1212,6 +1212,6 @@ pub fn negate(y: Rc<RefCell<Option<int64Val>>>) -> Rc<RefCell<Option<Box<dyn Val
 
 fn main() {
     go_install_panic_exit();
-    println!("{}", format!("{}", { let __recv = negate(Rc::new(RefCell::new(Some(int64Val(Rc::new(RefCell::new(Some(5 as i64)))))))); let __result = (*__recv.borrow().as_ref().unwrap()).tag(); __result }));
-    println!("{}", format!("{}", { let __recv = negate(Rc::new(RefCell::new(Some(int64Val(Rc::new(RefCell::new(Some(-3 as i64)))))))); let __result = (*__recv.borrow().as_ref().unwrap()).tag(); __result }));
+    println!("{}", format!("{}", { let __recv = negate(Rc::new(RefCell::new(Some(int64Val(Rc::new(RefCell::new(Some(5 as i64)))))))); let mut __recv = (*__recv.borrow().as_ref().unwrap()).clone(); let __result = __recv.tag(); __result }));
+    println!("{}", format!("{}", { let __recv = negate(Rc::new(RefCell::new(Some(int64Val(Rc::new(RefCell::new(Some(-3 as i64)))))))); let mut __recv = (*__recv.borrow().as_ref().unwrap()).clone(); let __result = __recv.tag(); __result }));
 }

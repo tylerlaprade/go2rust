@@ -16,6 +16,7 @@ Every Go variable, field and pointee whose address can be taken is held in a cel
 What the rule means for the emitters:
 
 - **A method call** takes the receiver's struct under the cell's lock as a pointer and releases the lock before the method runs. This applies to a method promoted from an embedded field too: its forwarder releases the embedded struct's cell the same way. The raw pointer is a stopgap; the receiver becomes a handle copy in step 2 below.
+- **A method called through an interface value** copies the value out of its cell, a clone of the boxed trait object as Go copies an interface value, before the method runs, whether the value comes from a variable, a field, an element or a call. A recursive evaluator's `kids[i].Eval(e)` can then reach the same element again.
 - **A function value** is taken out of its cell, an `Arc<dyn Fn>` clone, before it is called.
 - **A channel send** evaluates the channel and the value first, each in a statement of its own, then sends.
 - **An argument or operand** that reads a cell is evaluated into a temporary before the call or the operation that uses it.

@@ -1386,7 +1386,7 @@ fn main() {
     { let __send_chan = &c; let __send_value = { let __iface_handle = Arc::new(GoCell::new(Some(Box::new(TPtr(Arc::new(GoCell::new(Some(T { n: Arc::new(GoCell::new(Some(1))), ..Default::default() }))).clone())) as Box<dyn AnonymousInterface1 + Send + Sync>))); let __iface_value = (*__iface_handle.lock().unwrap()).clone(); __iface_value }; __send_chan.send(__send_value); }
     let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x < __tmp_y } {
-        println!("{}", format!("{}", (*{ let __recv = (Arc::new(GoCell::new(c.recv().unwrap_or_default()))); let __result = (*__recv.lock().unwrap().as_ref().unwrap()).name(); __result }.lock().unwrap().as_ref().unwrap())));
+        println!("{}", format!("{}", (*{ let __recv = (Arc::new(GoCell::new(c.recv().unwrap_or_default()))); let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())));
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     let mut v: Arc<GoCell<Option<Box<dyn AnonymousInterface2 + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(TPtr(Arc::new(GoCell::new(Some(T { n: Arc::new(GoCell::new(Some(5))), ..Default::default() }))).clone())) as Box<dyn AnonymousInterface2 + Send + Sync>)));
@@ -1399,7 +1399,8 @@ fn main() {
     let mut none: Arc<GoCell<Option<Box<dyn AnonymousInterface1 + Send + Sync>>>> = Arc::new(GoCell::new(None));
     println!("{} {} {}", format!("{}", { let __nil_result = (*none.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*describe(pick(Arc::new(GoCell::new(Some(true)))).clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*{
         let __recv = pick(Arc::new(GoCell::new(Some(false))));
-        let __result = (*__recv.lock().unwrap().as_ref().unwrap()).name();
+        let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone();
+        let __result = __recv.name();
         __result
     }.lock().unwrap().as_ref().unwrap())));
     let mut h = Arc::new(GoCell::new(Some(holder { item: Arc::new(GoCell::new(Some(Box::new(S(Arc::new(GoCell::new(Some("field".to_string()))))) as Box<dyn AnonymousInterface1 + Send + Sync>))), ..Default::default() })));
@@ -1409,7 +1410,7 @@ fn main() {
     { let __range_holder = items.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for it in __range_values.iter() {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = parts.clone(); let __append_value = (*{ let __recv = (*it.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *parts.lock().unwrap() = __slice_header; };
     } }
-    println!("{} {} {}", format!("{}", (*{ let mut __recv = (*(*h.lock().unwrap().as_ref().unwrap()).item.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::join(parts.clone(), Arc::new(GoCell::new(Some(",".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = { let __map = { let __map_holder = byKey.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __result = (*__recv.lock().unwrap().as_ref().unwrap()).name(); __result }.lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", (*{ let mut __recv = (*(*h.lock().unwrap().as_ref().unwrap()).item.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*strings::join(parts.clone(), Arc::new(GoCell::new(Some(",".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = { let __map = { let __map_holder = byKey.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())));
     let mut anything: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(T { n: Arc::new(GoCell::new(Some(3))), ..Default::default() }))).clone()) as Box<dyn Any + Send + Sync>)));
     {
         let (mut b, mut ok) = ({

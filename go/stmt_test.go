@@ -10062,7 +10062,9 @@ func useAnyDirect(x any) string {
 	if strings.Contains(rust, "}).string()") {
 		t.Fatalf("method call on named-interface assertion should not dispatch on the wrapper handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __recv = ({") || !strings.Contains(rust, "let __result = (*__recv.borrow().as_ref().unwrap()).string(); __result }") {
+	// The asserted value is copied out of its cell before the method runs,
+	// as every interface receiver is (docs/core_model.md).
+	if !strings.Contains(rust, "let __recv = ({") || !strings.Contains(rust, "let mut __recv = (*__recv.borrow().as_ref().unwrap()).clone(); let __result = __recv.string(); __result }") {
 		t.Fatalf("method call on named-interface assertion should unwrap the asserted trait object receiver:\n%s", rust)
 	}
 	if !strings.Contains(rust, "fn __go_as_any(&self) -> &dyn std::any::Any {\n        &self.0\n    }") {

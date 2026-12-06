@@ -1420,7 +1420,8 @@ fn main() {
     println!("{}", format!("{}", { let __nil_result = (*get_counter().lock().unwrap()).is_none(); __nil_result }));
     println!("{}", format!("{}", {
         let __recv = get_fallback();
-        let __result = (*__recv.lock().unwrap().as_ref().unwrap()).value();
+        let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone();
+        let __result = __recv.value();
         __result
     }));
 }

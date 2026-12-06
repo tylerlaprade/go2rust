@@ -1527,7 +1527,8 @@ fn main() {
     { let __recv = rw.clone(); let __recv_ptr: *mut Box<dyn RW + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn RW + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.w(); __result };
     println!("{} {} {}", format!("{}", (*{ let __recv = (*r.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.r(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", is_nil({ let __inner: Option<Box<dyn R + Send + Sync>> = (*rw.lock().unwrap()).clone().map(|__v| -> Box<dyn R + Send + Sync> { Box::new(RWAsR(__v)) as Box<dyn R + Send + Sync> }); Arc::new(GoCell::new(__inner)) })), format!("{}", (*{
         let __recv = as_r(rw.clone());
-        let __result = (*__recv.lock().unwrap().as_ref().unwrap()).r();
+        let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone();
+        let __result = __recv.r();
         __result
     }.lock().unwrap().as_ref().unwrap())));
     let (mut t, mut ok) = ({

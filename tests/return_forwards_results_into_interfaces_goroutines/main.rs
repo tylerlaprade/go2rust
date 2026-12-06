@@ -1814,5 +1814,5 @@ return (Arc::new(GoCell::new(Some(Box::new({ let __arg_holder = __go_mv_3_0.clon
         std::process::exit(2);
     }
     });
-    println!("{}", { let __text = go_float_string(({ let __recv = (Arc::new(GoCell::new(shapes.recv().unwrap_or_default()))); let __result = (*__recv.lock().unwrap().as_ref().unwrap()).area(); __result }) as f64, false); __text });
+    println!("{}", { let __text = go_float_string(({ let __recv = (Arc::new(GoCell::new(shapes.recv().unwrap_or_default()))); let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.area(); __result }) as f64, false); __text });
 }

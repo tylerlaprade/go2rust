@@ -3688,6 +3688,14 @@ run_xfail_test() {
     run_test "tests/interface_compares_with_itself_goroutines"
 }
 
+@test "interface_elements_called_recursively" {
+    run_test "tests/interface_elements_called_recursively"
+}
+
+@test "interface_elements_called_recursively_goroutines" {
+    run_test "tests/interface_elements_called_recursively_goroutines"
+}
+
 @test "interface_embed_upcast" {
     run_test "tests/interface_embed_upcast"
 }

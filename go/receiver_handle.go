@@ -831,3 +831,36 @@ func writeReceiverPointerTempTarget(out *strings.Builder, recvType string, needs
 	}
 	out.WriteString(" }.")
 }
+
+// receiverIsTranspiledInterfaceValue reports whether expr is a value of an
+// interface this program declares, which a cell holds as a boxed trait
+// object.
+func receiverIsTranspiledInterfaceValue(expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil || !types.IsInterface(typ) {
+		return false
+	}
+	_, ok := transpiledNamedInterfaceTypeNameFromTypes(typ)
+	return ok
+}
+
+// writeInterfaceReceiverTempCopy writes, after "let __recv = <handle>" of an
+// interface value an expression yields, l[i].Eval(e) or next().Run(), a
+// copy of the value in __recv's cell, as Go copies an interface value, and
+// the start of the call on it. The method runs with the cell free, so it
+// can reach the same element again, as a recursive evaluator calls Eval on
+// the node it is evaluating (docs/core_model.md). lineBreak separates the
+// statements of a multiline receiver block.
+func writeInterfaceReceiverTempCopy(out *strings.Builder, lineBreak string) {
+	out.WriteString(";")
+	out.WriteString(lineBreak)
+	out.WriteString("let mut __recv = (*__recv")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap()).clone();")
+	out.WriteString(lineBreak)
+	out.WriteString("let __result = __recv.")
+}

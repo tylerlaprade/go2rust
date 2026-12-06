@@ -1545,7 +1545,7 @@ fn main() {
         } else {
             panic!("type assertion on nil interface")
         }
-    }); let __result = (*__recv.lock().unwrap().as_ref().unwrap()).name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = ({
+    }); let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = ({
         let val = a.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
@@ -1561,7 +1561,7 @@ fn main() {
         } else {
             panic!("type assertion on nil interface")
         }
-    }); let __result = (*__recv.lock().unwrap().as_ref().unwrap()).name(); __result }.lock().unwrap().as_ref().unwrap())));
+    }); let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.name(); __result }.lock().unwrap().as_ref().unwrap())));
     {
     let _ts_subject = s.clone();
     let _ts_guard = _ts_subject.lock().unwrap();

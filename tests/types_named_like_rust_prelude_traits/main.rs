@@ -1696,7 +1696,8 @@ fn main() {
     let mut c: Arc<GoCell<Option<Box<dyn Clone_ + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(Sheep { name: Arc::new(GoCell::new(Some("dolly".to_string()))), ..Default::default() }) as Box<dyn Clone_ + Send + Sync>)));
     let mut c2 = {
         let __recv = { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.copy(); __result };
-        let __result = (*__recv.lock().unwrap().as_ref().unwrap()).copy();
+        let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone();
+        let __result = __recv.copy();
         __result
     };
     println!("{} {}", format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.label(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = (*c2.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.label(); __result }.lock().unwrap().as_ref().unwrap())));

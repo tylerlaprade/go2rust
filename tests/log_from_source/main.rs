@@ -1509,7 +1509,8 @@ fn main() {
         { let __recv = s.clone(); let __recv_ptr: *const server = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const server }; let __result = unsafe { &*__recv_ptr }.handle(Arc::new(GoCell::new(Some("/users".to_string())))); __result };
         {
             let __recv = { let __recv = (*s.lock().unwrap().as_ref().unwrap()).logger.clone(); let __recv_ptr: *const log::r#mod::Logger = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const log::r#mod::Logger }; let __result = unsafe { &*__recv_ptr }.writer(); __result };
-            let __result = (*__recv.lock().unwrap().as_mut().unwrap()).write(
+            let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone();
+            let __result = __recv.write(
                 Arc::new(GoCell::new(Some(("raw write\n".to_string()).as_bytes().to_go_slice()))),
             );
             __result

@@ -1031,7 +1031,7 @@ impl Assign {
     /// Mirrors ast.AssignStmt.Pos(): method body indexes the wrapped
     /// interface slice field and calls a trait method on the result.
     pub fn first_pos(&self) -> i64 {
-        { let __recv = (*self.lhs.borrow().as_ref().unwrap())[(0) as usize].clone(); let __result = (*__recv.borrow().as_ref().unwrap()).pos(); __result }
+        { let __recv = (*self.lhs.borrow().as_ref().unwrap())[(0) as usize].clone(); let mut __recv = (*__recv.borrow().as_ref().unwrap()).clone(); let __result = __recv.pos(); __result }
     }
 }
 

@@ -28832,6 +28832,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 						lineBreak = "\n" + receiverBlockIndent + "    "
 					}
 					writeReceiverPointerTempTarget(out, recvType, needsMut, lineBreak)
+				} else if receiverIsTranspiledInterfaceValue(sel.X) {
+					lineBreak := " "
+					if multilineReceiverBlock {
+						lineBreak = "\n" + receiverBlockIndent + "    "
+					}
+					writeInterfaceReceiverTempCopy(out, lineBreak)
 				} else {
 					if multilineReceiverBlock {
 						out.WriteString(";\n")
@@ -28888,6 +28894,12 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 					lineBreak = "\n" + receiverBlockIndent + "    "
 				}
 				writeReceiverPointerTempTarget(out, recvType, needsMut, lineBreak)
+			} else if receiverIsTranspiledInterfaceValue(sel.X) {
+				lineBreak := " "
+				if multilineReceiverBlock {
+					lineBreak = "\n" + receiverBlockIndent + "    "
+				}
+				writeInterfaceReceiverTempCopy(out, lineBreak)
 			} else {
 				if multilineReceiverBlock {
 					out.WriteString(";\n")

@@ -1581,7 +1581,8 @@ fn main() {
                     let __seq = { let __seq_holder = shapes_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned };
                     __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone()
                 };
-                let __result = (*__recv.lock().unwrap().as_ref().unwrap()).perimeter();
+                let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone();
+                let __result = __recv.perimeter();
                 __result
             };
             let __tmp_y = {
@@ -1589,7 +1590,8 @@ fn main() {
                     let __seq = { let __seq_holder = shapes_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned };
                     __seq[({ let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone()
                 };
-                let __result = (*__recv.lock().unwrap().as_ref().unwrap()).perimeter();
+                let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone();
+                let __result = __recv.perimeter();
                 __result
             };
             __tmp_x < __tmp_y

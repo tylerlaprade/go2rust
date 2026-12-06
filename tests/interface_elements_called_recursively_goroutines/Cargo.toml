@@ -1,0 +1,11 @@
+[package]
+name = "interface_elements_called_recursively_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "interface_elements_called_recursively_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
