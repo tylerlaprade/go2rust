@@ -1144,6 +1144,14 @@ run_xfail_test() {
     run_test "tests/array_pointer_deref_slice_goroutines"
 }
 
+@test "array_rows_assigned_and_copied" {
+    run_test "tests/array_rows_assigned_and_copied"
+}
+
+@test "array_rows_assigned_and_copied_goroutines" {
+    run_test "tests/array_rows_assigned_and_copied_goroutines"
+}
+
 @test "array_slice_function_result_goroutines" {
     run_test "tests/array_slice_function_result_goroutines"
 }

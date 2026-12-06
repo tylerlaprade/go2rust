@@ -9084,6 +9084,17 @@ func transpileCopy(out *strings.Builder, call *ast.CallExpr) {
 			out.WriteString(";\n")
 			writeCopyCountLine(out, innerIndent, "_dst_len")
 			writeCopyLoop(out, innerIndent, copySourceElementCopy(call.Args[1], srcIsString), func() {
+				// copy(grid[i][:n], ...) writes into the row grid[i], an
+				// array held in grid's own cell, not into a copy of it.
+				if row, ok := copyDestinationArrayRow(dstSlice); ok {
+					out.WriteString("(*")
+					TranspileExpressionContext(out, row.X, LValue)
+					WriteBorrowMethod(out, true)
+					out.WriteString(".as_mut().unwrap())[")
+					writeExpressionAsUsize(out, row.Index)
+					out.WriteString("][_dst_start + _i]")
+					return
+				}
 				out.WriteString("(*")
 				TranspileExpressionContext(out, dstSlice.X, LValue)
 				WriteBorrowMethod(out, true)
@@ -9127,6 +9138,44 @@ func transpileCopy(out *strings.Builder, call *ast.CallExpr) {
 		})
 		finishCopyBlock(out, indent, innerIndent)
 	}
+}
+
+// copyDestinationArrayRow returns grid[i] of a copy destination grid[i][lo:hi]
+// whose row is an array held bare in grid, an array or slice in a cell of
+// its own: compress/flate's copy(leafCounts[level][:level], ...).
+func copyDestinationArrayRow(dst *ast.SliceExpr) (*ast.IndexExpr, bool) {
+	row, ok := unwrapParens(dst.X).(*ast.IndexExpr)
+	if !ok {
+		return nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return nil, false
+	}
+	rowType := typeInfo.GetType(row)
+	if rowType == nil {
+		return nil, false
+	}
+	if _, ok := types.Unalias(rowType).(*types.Array); !ok {
+		return nil, false
+	}
+	switch unwrapParens(row.X).(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+	default:
+		return nil, false
+	}
+	if isExpressionResultBare(row.X) {
+		return nil, false
+	}
+	holderType := typeInfo.GetType(row.X)
+	if holderType == nil {
+		return nil, false
+	}
+	switch types.Unalias(holderType).(type) {
+	case *types.Array, *types.Slice:
+		return row, true
+	}
+	return nil, false
 }
 
 func writeCopyNamedSliceDestinationSlice(out *strings.Builder, dstSlice *ast.SliceExpr, src ast.Expr, srcIsString bool) bool {
@@ -9405,6 +9454,10 @@ func writeCopySliceLen(out *strings.Builder, slice *ast.SliceExpr) {
 		out.WriteString("(")
 		writeExpressionAsUsize(out, slice.High)
 		out.WriteString(") - _dst_start")
+	} else if row, ok := copyDestinationArrayRow(slice); ok {
+		// The row of grid[i][lo:] is an array, whose length is its type's.
+		array := types.Unalias(GetTypeInfo().GetType(row)).(*types.Array)
+		out.WriteString("(" + strconv.FormatInt(array.Len(), 10) + "usize) - _dst_start")
 	} else {
 		out.WriteString("(*")
 		TranspileExpressionContext(out, slice.X, LValue)

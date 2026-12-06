@@ -1545,9 +1545,10 @@ func arraySliceElementExpectedStoresBareCollection(expected types.Type) bool {
 	switch types.Unalias(expected).Underlying().(type) {
 	case *types.Slice, *types.Map:
 		return true
-	default:
-		return false
 	}
+	// A row of a [3][4]int32 is a bare [i32; 4]: grid[0] = [4]int32{...}.
+	_, isArray := types.Unalias(expected).(*types.Array)
+	return isArray
 }
 
 func writeTypeParamArraySliceElementAssignmentValue(out *strings.Builder, rhs ast.Expr, expected types.Type) bool {
