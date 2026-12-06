@@ -7629,7 +7629,10 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 		}
 		writeEmbeddedTraitObjectAdapters(out, metaName, embeddedTraits)
 		writeAssignableInterfaceObjectAdapters(out, metaName)
-		if iface := localInterfaceTypesByName(typeSpec.Name.Name); interfaceEmbedsOnlyOrderedTerms(iface) {
+		// A constraint of ordered types alone, cmp.Ordered, is met by the
+		// primitives. One with a method too, interface{ ~float64;
+		// String() string }, is met only by defined types with it.
+		if iface := localInterfaceTypesByName(typeSpec.Name.Name); interfaceEmbedsOnlyOrderedTerms(iface) && iface.NumMethods() == 0 {
 			writeOrderedPrimitiveInterfaceImpls(out, rustTypeName)
 		}
 

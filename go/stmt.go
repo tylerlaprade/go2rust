@@ -11366,6 +11366,12 @@ func writeBareCompoundAssignValueForOp(out *strings.Builder, expr ast.Expr, expe
 				}
 			}
 			out.WriteString(varName)
+			if !isCopyTypeExpression(expr) && isCloneableNonPointerExpr(expr) {
+				// A bare value of a type that is not Copy, such as the
+				// Celsius a generic Sum ranges over, is read again after
+				// t += x.
+				out.WriteString(".clone()")
+			}
 			return
 		}
 		// A local that shadows a range variable, such as v := 100 in a

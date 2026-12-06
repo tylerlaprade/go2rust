@@ -1,0 +1,11 @@
+[package]
+name = "generic_sums_of_defined_floats"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_sums_of_defined_floats"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

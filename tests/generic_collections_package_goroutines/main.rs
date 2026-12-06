@@ -783,7 +783,7 @@ pub fn __coll__sum___temp(xs: Arc<GoCell<Option<Vec<Temp>>>>) -> Arc<GoCell<Opti
     let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut t: Arc<GoCell<Option<Temp>>> = Arc::new(GoCell::new(Some(Temp(Arc::new(GoCell::new(Some(0.0)))))));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().cloned() {
-        { let __rhs = x; let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
+        { let __rhs = x.clone(); let mut guard = t.lock().unwrap(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
     } }
     return { let __owned = t.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
 }

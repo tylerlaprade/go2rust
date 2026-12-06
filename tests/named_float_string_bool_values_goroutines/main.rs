@@ -1832,7 +1832,7 @@ pub fn average(xs: Arc<GoCell<Option<Vec<Celsius>>>>) -> Arc<GoCell<Option<Celsi
     let mut xs = Arc::new(GoCell::new((*xs.lock().unwrap()).clone()));
     let mut sum: Arc<GoCell<Option<Celsius>>> = Arc::new(GoCell::new(Some(Celsius(Arc::new(GoCell::new(Some(0.0)))))));
     { let __range_holder = xs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter().cloned() {
-        { let __rhs = x; let mut guard = sum.lock().unwrap(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
+        { let __rhs = x.clone(); let mut guard = sum.lock().unwrap(); *guard = Some(guard.as_ref().unwrap().clone() + __rhs); };
     } }
     return {
             let __tmp_x = ({ let __v = (*sum.lock().unwrap().as_ref().unwrap()).clone(); __v });

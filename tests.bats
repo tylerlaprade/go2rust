@@ -3276,6 +3276,14 @@ run_xfail_test() {
     run_test "tests/generic_struct_pointer_receiver_goroutines"
 }
 
+@test "generic_sums_of_defined_floats" {
+    run_test "tests/generic_sums_of_defined_floats"
+}
+
+@test "generic_sums_of_defined_floats_goroutines" {
+    run_test "tests/generic_sums_of_defined_floats_goroutines"
+}
+
 @test "generic_type_param_method_call" {
     run_test "tests/generic_type_param_method_call"
 }
