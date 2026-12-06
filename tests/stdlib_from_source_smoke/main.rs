@@ -382,8 +382,8 @@ fn main() {
         __seq.reslice3_zeroed(__low, __high, __max)
     })))).lock().unwrap().as_ref().unwrap())));
     let mut buf = Arc::new(GoCell::new(Some(vec![0u8; (8) as usize])));
-    (*encoding_binary::LittleEndian.lock().unwrap().as_ref().unwrap()).put_uint32(buf.clone(), Arc::new(GoCell::new(Some(0xdeadbeef as u32))));
-    (*encoding_binary::BigEndian.lock().unwrap().as_ref().unwrap()).put_uint16(
+    { let mut __recv_value = (*encoding_binary::LittleEndian.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv_value.put_uint32(buf.clone(), Arc::new(GoCell::new(Some(0xdeadbeef as u32)))); __result };
+    { let mut __recv_value = (*encoding_binary::BigEndian.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv_value.put_uint16(
         Arc::new(GoCell::new(Some({
             let __seq_holder = buf.clone();
             let __seq_guard = __seq_holder.lock().unwrap();
@@ -396,8 +396,8 @@ fn main() {
             __seq.reslice3_zeroed(__low, __high, __max)
         }))),
         Arc::new(GoCell::new(Some(0x1234 as u16))),
-    );
-    println!("{} {}", format!("{}", (*encoding_hex::encode_to_string(buf.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*encoding_binary::LittleEndian.lock().unwrap().as_ref().unwrap()).uint32(buf.clone())));
+    ); __result };
+    println!("{} {}", format!("{}", (*encoding_hex::encode_to_string(buf.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", { let mut __recv_value = (*encoding_binary::LittleEndian.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv_value.uint32(buf.clone()); __result }));
     let mut h = hash_fnv::new32a();
     { let __recv = h.clone(); let __recv_ptr: *mut Box<dyn hash::r#mod::Hash32 + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn hash::r#mod::Hash32 + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.write(data.clone()); __result };
     println!("{} {} {}", format!("{}", { let __recv = (*h.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.sum32(); __result }), format!("{}", hash_crc32::checksum_i_e_e_e(data.clone())), format!("{}", hash_adler32::checksum(data.clone())));

@@ -5564,6 +5564,14 @@ run_xfail_test() {
     run_test "tests/package_global_value_arguments_goroutines"
 }
 
+@test "package_global_value_receivers_called_in_arguments" {
+    run_test "tests/package_global_value_receivers_called_in_arguments"
+}
+
+@test "package_global_value_receivers_called_in_arguments_goroutines" {
+    run_test "tests/package_global_value_receivers_called_in_arguments_goroutines"
+}
+
 @test "package_importing_math_rand_v2" {
     run_test "tests/package_importing_math_rand_v2"
 }

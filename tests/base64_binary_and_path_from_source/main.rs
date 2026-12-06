@@ -260,8 +260,8 @@ impl std::fmt::Display for record {
 /// encode writes a record as a length-prefixed binary frame.
 pub fn encode(r: Arc<GoCell<Option<record>>>) -> Arc<GoCell<Option<Vec<u8>>>> {
     let mut buf = Arc::new(GoCell::new(Some({ let mut v: Vec<u8> = (0..(16) as usize).map(|_| 0u8).collect(); v.truncate((6) as usize); v })));
-    (*encoding_binary::BigEndian.lock().unwrap().as_ref().unwrap()).put_uint32(buf.clone(), Arc::new(GoCell::new(Some({ let __selector_holder = (*r.lock().unwrap().as_ref().unwrap()).id.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))));
-    (*encoding_binary::LittleEndian.lock().unwrap().as_ref().unwrap()).put_uint16(
+    { let mut __recv_value = (*encoding_binary::BigEndian.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv_value.put_uint32(buf.clone(), Arc::new(GoCell::new(Some({ let __selector_holder = (*r.lock().unwrap().as_ref().unwrap()).id.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))); __result };
+    { let mut __recv_value = (*encoding_binary::LittleEndian.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv_value.put_uint16(
         Arc::new(GoCell::new(Some({
             let __seq_holder = buf.clone();
             let __seq_guard = __seq_holder.lock().unwrap();
@@ -274,7 +274,7 @@ pub fn encode(r: Arc<GoCell<Option<record>>>) -> Arc<GoCell<Option<Vec<u8>>>> {
             __seq.reslice3_zeroed(__low, __high, __max)
         }))),
         Arc::new(GoCell::new(Some({ let __selector_holder = (*r.lock().unwrap().as_ref().unwrap()).score.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))),
-    );
+    ); __result };
     { let __slice_header = GoSliceHeader::go_slice_header(&(encoding_binary::append_uvarint(buf.clone(), Arc::new(GoCell::new(Some({ let __arg_value = ({ let __len = (*(*r.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).len(); __len }) as u64; __arg_value })))))); *buf.lock().unwrap() = __slice_header; };
     return { let __append_target = buf.clone(); let __append_values: Vec<_> = (*(*r.lock().unwrap().as_ref().unwrap()).name.lock().unwrap().as_ref().unwrap()).clone().as_bytes().iter().cloned().collect(); let mut __appended: Vec<u8> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.lock().unwrap()).is_none(); Arc::new(GoCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) };
 }
@@ -294,8 +294,8 @@ pub fn decode(b: Arc<GoCell<Option<Vec<u8>>>>) -> Arc<GoCell<Option<record>>> {
     }))));
     let mut start = Arc::new(GoCell::new(Some({ let __tmp_x = 6; let __tmp_y = size; __tmp_x + __tmp_y })));
     return Arc::new(GoCell::new(Some(record {
-        id: Arc::new(GoCell::new(Some((*encoding_binary::BigEndian.lock().unwrap().as_ref().unwrap()).uint32(b.clone())))),
-        score: Arc::new(GoCell::new(Some((*encoding_binary::LittleEndian.lock().unwrap().as_ref().unwrap()).uint16(Arc::new(GoCell::new(Some({
+        id: Arc::new(GoCell::new(Some({ let mut __recv_value = (*encoding_binary::BigEndian.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv_value.uint32(b.clone()); __result }))),
+        score: Arc::new(GoCell::new(Some({ let mut __recv_value = (*encoding_binary::LittleEndian.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv_value.uint16(Arc::new(GoCell::new(Some({
             let __seq_holder = b.clone();
             let __seq_guard = __seq_holder.lock().unwrap();
             let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -305,7 +305,7 @@ pub fn decode(b: Arc<GoCell<Option<Vec<u8>>>>) -> Arc<GoCell<Option<record>>> {
             let __high = __seq.len();
             let __max = __source_cap;
             __seq.reslice3_zeroed(__low, __high, __max)
-        }))))))),
+        })))); __result }))),
         name: Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some({
             let __seq_holder = b.clone();
             let __seq_guard = __seq_holder.lock().unwrap();

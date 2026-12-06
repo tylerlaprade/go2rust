@@ -1,0 +1,29 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/encoding_binary",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+]
+
+[package]
+name = "package_global_value_receivers_called_in_arguments_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "package_global_value_receivers_called_in_arguments_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+encoding_binary = { path = "vendor/encoding_binary" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }

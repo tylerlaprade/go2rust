@@ -16793,6 +16793,17 @@ func writePackageGlobalSelectorMethodReceiver(out *strings.Builder, receiver *as
 		}
 		return true, true
 	}
+	if (!isStdlibReceiver || isSourceMappedReceiver) && methodSelectorHasValueReceiver(method) {
+		// binary.LittleEndian.PutUint64(b, binary.LittleEndian.Uint64(a)):
+		// a value receiver is Go's copy of the variable, taken before the
+		// arguments run, so neither they nor the method hold the
+		// variable's cell (docs/core_model.md).
+		out.WriteString("{ let mut __recv_value = (*")
+		TranspileExpressionContext(out, receiver, LValue)
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()).clone(); let __result = __recv_value.")
+		return true, true
+	}
 	out.WriteString("(*")
 	TranspileExpressionContext(out, receiver, LValue)
 	WriteBorrowMethod(out, needsMut)
@@ -16802,6 +16813,32 @@ func writePackageGlobalSelectorMethodReceiver(out *strings.Builder, receiver *as
 		out.WriteString(".as_ref().unwrap()).")
 	}
 	return true, false
+}
+
+// methodSelectorHasValueReceiver reports whether the method sel calls is
+// declared with a value receiver, func (e littleEndian) Uint64(...).
+func methodSelectorHasValueReceiver(sel *ast.SelectorExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || sel == nil {
+		return false
+	}
+	selection := typeInfo.info.Selections[sel]
+	if selection == nil || selection.Kind() != types.MethodVal {
+		return false
+	}
+	fn, ok := selection.Obj().(*types.Func)
+	if !ok {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil {
+		return false
+	}
+	if _, isPointer := types.Unalias(sig.Recv().Type()).(*types.Pointer); isPointer {
+		return false
+	}
+	_, isInterface := types.Unalias(sig.Recv().Type()).Underlying().(*types.Interface)
+	return !isInterface
 }
 
 func writePackageGlobalIdentMethodReceiver(out *strings.Builder, receiver *ast.Ident, method *ast.SelectorExpr) (bool, bool) {
