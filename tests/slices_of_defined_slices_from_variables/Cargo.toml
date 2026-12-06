@@ -1,0 +1,11 @@
+[package]
+name = "slices_of_defined_slices_from_variables"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "slices_of_defined_slices_from_variables"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

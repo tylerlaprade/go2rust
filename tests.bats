@@ -7268,6 +7268,14 @@ run_xfail_test() {
     run_test "tests/slices_maps_in_another_package_goroutines"
 }
 
+@test "slices_of_defined_slices_from_variables" {
+    run_test "tests/slices_of_defined_slices_from_variables"
+}
+
+@test "slices_of_defined_slices_from_variables_goroutines" {
+    run_test "tests/slices_of_defined_slices_from_variables_goroutines"
+}
+
 @test "slices_of_maps_element_writers" {
     run_test "tests/slices_of_maps_element_writers"
 }

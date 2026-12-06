@@ -10824,6 +10824,12 @@ func writeArraySliceLiteralElementValue(out *strings.Builder, expr ast.Expr, ele
 			out.WriteString(goTypesNamedTypeToRust(named) + "::default()")
 		} else {
 			TranspileExpression(out, expr)
+			switch unwrapParens(expr).(type) {
+			case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
+				// A variable, field or element is read in place: the
+				// element is a copy of its newtype, the same handle.
+				out.WriteString(".clone()")
+			}
 		}
 		return true
 	}
