@@ -1,0 +1,11 @@
+[package]
+name = "sync_once_do_of_func_variables"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "sync_once_do_of_func_variables"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

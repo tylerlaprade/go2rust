@@ -2920,7 +2920,13 @@ func writeSyncOnceDoFunctionValueCall(out *strings.Builder, call *ast.CallExpr) 
 	}
 	var arg strings.Builder
 	if !writeBareFunctionValue(&arg, call.Args[0]) {
-		return false
+		typeInfo := GetTypeInfo()
+		if typeInfo == nil || !isFunctionSignatureType(typeInfo.GetType(call.Args[0])) {
+			return false
+		}
+		// once.Do(g) of a func variable calls the closure g holds.
+		TranspileExpression(&arg, call.Args[0])
+		arg.WriteString(".clone()")
 	}
 	out.WriteString("{ let __once = ")
 	writeSyncOnceReceiverClone(out, receiver)

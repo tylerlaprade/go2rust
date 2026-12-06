@@ -7992,6 +7992,14 @@ run_xfail_test() {
     run_test "tests/sync_once"
 }
 
+@test "sync_once_do_of_func_variables" {
+    run_test "tests/sync_once_do_of_func_variables"
+}
+
+@test "sync_once_do_of_func_variables_goroutines" {
+    run_test "tests/sync_once_do_of_func_variables_goroutines"
+}
+
 @test "sync_once_func_value_values" {
     run_test "tests/sync_once_func_value_values"
 }
