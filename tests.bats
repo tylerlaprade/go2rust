@@ -5552,6 +5552,14 @@ run_xfail_test() {
     run_test "tests/parallel_assignment_pointer_targets_goroutines"
 }
 
+@test "parallel_assignment_swaps_slices_and_funcs" {
+    run_test "tests/parallel_assignment_swaps_slices_and_funcs"
+}
+
+@test "parallel_assignment_swaps_slices_and_funcs_goroutines" {
+    run_test "tests/parallel_assignment_swaps_slices_and_funcs_goroutines"
+}
+
 @test "parallel_decl_from_wrapped_fields" {
     run_test "tests/parallel_decl_from_wrapped_fields"
 }

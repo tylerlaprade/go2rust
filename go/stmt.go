@@ -13117,9 +13117,17 @@ func writeParallelHandleTempValue(out *strings.Builder, rhs ast.Expr) bool {
 			writePointerShortDeclRhsValue(out, rhs)
 			return true
 		}
+		if parallelTempTakesCellContent(rhsType) {
+			writeParallelCellCopy(out, func() { TranspileExpressionContext(out, rhs, LValue) })
+			return true
+		}
 		TranspileExpressionContext(out, rhs, LValue)
 		out.WriteString(".clone()")
 	case *ast.SelectorExpr:
+		if parallelTempTakesCellContent(rhsType) {
+			writeParallelCellCopy(out, func() { writeSelectorHandleClone(out, expr) })
+			return true
+		}
 		writeSelectorHandleClone(out, expr)
 	case *ast.IndexExpr, *ast.TypeAssertExpr:
 		TranspileExpression(out, rhs)
@@ -13144,9 +13152,25 @@ func writeParallelNamedCollectionTempValue(out *strings.Builder, rhs ast.Expr, r
 		WriteWrapperSuffix(out)
 		return true
 	}
-	TranspileExpressionContext(out, rhs, LValue)
-	out.WriteString(".clone()")
+	writeParallelCellCopy(out, func() { TranspileExpressionContext(out, rhs, LValue) })
 	return true
+}
+
+// writeParallelCellCopy writes a new cell holding a copy of what the cell
+// handle writes holds. The assignments of a parallel assignment take the
+// value out of each temporary, so a temporary that was the source
+// variable's own cell would empty that variable: x, y = y, x took y's
+// slice into x and then took it again from y's cell for y.
+func writeParallelCellCopy(out *strings.Builder, handle func()) {
+	trackWrapperImports()
+	out.WriteString(GetOuterWrapperType())
+	out.WriteString("::new(")
+	out.WriteString(GetInnerWrapperType())
+	out.WriteString("::new({ let __source = ")
+	handle()
+	out.WriteString(".clone(); let __value = __source")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".clone(); __value }))")
 }
 
 func parallelTempTypeIsNamedCollection(typ types.Type) bool {
@@ -13157,6 +13181,19 @@ func parallelTempTypeIsNamedCollection(typ types.Type) bool {
 		return true
 	}
 	return false
+}
+
+// parallelTempTakesCellContent reports whether a parallel assignment's
+// temporary of typ is a cell whose content its target takes: a slice or a
+// func value, held in a cell of the variable's own, where a pointer or a
+// map is a handle the target shares.
+func parallelTempTakesCellContent(typ types.Type) bool {
+	switch types.Unalias(typ).Underlying().(type) {
+	case *types.Slice, *types.Signature:
+		return true
+	default:
+		return false
+	}
 }
 
 func parallelTempTypeKeepsHandle(typ types.Type) bool {
