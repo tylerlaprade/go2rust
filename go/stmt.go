@@ -16185,9 +16185,12 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							needsWrapping = false
 						}
 
-						// Check if it's a call to a user-defined function (already returns wrapped type)
+						// Check if it's a call to a user-defined function (already returns wrapped type).
+						// A conversion to a type named like a function is
+						// not one: Int(x) in math/rand/v2, which has a
+						// func Int, converts to the type parameter Int.
 						if fnIdent, ok := callExpr.Fun.(*ast.Ident); ok {
-							if GetFunctionSignature(fnIdent.Name) != nil {
+							if GetFunctionSignature(fnIdent.Name) != nil && !identNamesType(fnIdent) {
 								needsWrapping = false
 							}
 						}

@@ -1203,6 +1203,15 @@ func writeConstExpressionForBinaryPeer(out *strings.Builder, expr ast.Expr, othe
 		return false
 	}
 	expected := typeInfo.GetType(other)
+	// A constant beside a value of an integer type parameter, the 0 of
+	// n <= 0 in func N[Int intType](n Int), is a value of that type, which
+	// a Rust generic has no literal for.
+	if param, ok := types.Unalias(expected).(*types.TypeParam); ok && param.Obj() != nil && goTypeParamHasIntegerConstraint(param) {
+		NeedGoInteger()
+		if writeIntegerTypeParamConstantConversion(out, RustTypeNameForUse(param.Obj().Name()), expr, typeInfo) {
+			return true
+		}
+	}
 	if expectedNamed, ok := types.Unalias(expected).(*types.Named); ok && isNamedIntegerType(expectedNamed) {
 		if exprNamed, ok := types.Unalias(typeInfo.GetType(expr)).(*types.Named); ok && sameNamedTypeDefinition(exprNamed, expectedNamed) {
 			if _, ok := externalIntegerRustTypeForNamed(expectedNamed); ok {

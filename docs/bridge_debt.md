@@ -184,6 +184,26 @@ They are kept apart from "## Shims" because
 `TestBridgeDebtRegistryCoversAllShims` counts the rows of that section
 against the `// TEMPORARY:` comments of that one file.
 
+**chacha8rand-block-hook**
+
+- Location: `go/chacha8_block_hook.go`, `writeChacha8BlockHookBody`, with
+  `chacha8_generic.go` left out of `internal/chacha8rand` in
+  `go/stdlib_overlay.go`
+- Go symbol: `internal/chacha8rand.block`
+- Transpiler gap: `block` is assembly on amd64 and arm64, and its Go
+  version, `block_generic`, views its `*[32]uint64` buffer as
+  `*[16][4]uint32` through `unsafe.Pointer`. The translation makes that
+  pointer from the address of the array's cell, not of its elements, and
+  an element assignment through it does not build.
+- Gap fixture: `tests/XFAIL/unsafe_array_viewed_as_another_array_type/`.
+- Bridge regression fixtures: `tests/math_rand_v2_from_source/` checks a
+  ChaCha8 source's values and `Read` against Go's.
+- Removal trigger: an `unsafe.Pointer` conversion between pointers to arrays
+  of integers views the same elements, the gap fixture passes, and
+  `chacha8_generic.go` translates; then drop the overlay entry, the hook and
+  its policy entry.
+- Added: 2026-12-06
+
 **fmt-runtime-format**
 
 - Location: `go/runtime_format.go`, `generateGoSprintf`: the generated Rust

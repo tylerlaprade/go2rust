@@ -612,6 +612,9 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`math/rand` package** | |
 | └ `rand.Seed`, `rand.Intn`, `rand.Float64` | ✅ |
 | └ Translated from source: `rand.New(rand.NewSource(n))` gives Go's own sequence | ✅ |
+| **`math/rand/v2` package** | |
+| └ Translated from source: `rand.New` over `NewPCG` and `NewChaCha8` gives Go's own sequences; `IntN`, `N` of a predeclared integer type, `Perm`, `Shuffle`, the distributions | ✅ |
+| └ `rand.N` of a defined integer type such as `time.Duration` (#658) | ❌ |
 | **`encoding/csv` package** | |
 | └ Translated from source: `csv.NewReader` with quoted, multiline and commented records, `Comma`, `FieldPos`, `*csv.ParseError`; `csv.NewWriter` quoting | ✅ |
 | **`hash/fnv` package** | |

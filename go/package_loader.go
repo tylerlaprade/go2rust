@@ -154,6 +154,8 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"net/url":                               true,
 	"log":                                   true,
 	"log/internal":                          true,
+	"math/rand/v2":                          true,
+	"internal/chacha8rand":                  true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

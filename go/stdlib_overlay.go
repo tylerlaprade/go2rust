@@ -70,6 +70,14 @@ var stdlibNoAsmOverlays = map[string]map[string]string{
 		"arith_decl_s390x.go": "",
 		"arith_amd64.go":      "",
 	},
+	// internal/chacha8rand's block is assembly on amd64 and arm64, and
+	// chacha8_generic.go's Go version of it views the [32]uint64 buffer as
+	// [16][4]uint32 through unsafe.Pointer, which does not translate. The
+	// file is left out and block is a hook (chacha8_block_hook.go; bridge
+	// debt chacha8rand-block-hook).
+	"internal/chacha8rand": {
+		"chacha8_generic.go": "",
+	},
 }
 
 // stdlibOverlayTransforms rewrite a file the host architecture builds

@@ -4480,6 +4480,14 @@ run_xfail_test() {
     run_test "tests/math_rand_seeded_sequences"
 }
 
+@test "math_rand_v2_from_source" {
+    run_test "tests/math_rand_v2_from_source"
+}
+
+@test "math_rand_v2_from_source_goroutines" {
+    run_test "tests/math_rand_v2_from_source_goroutines"
+}
+
 @test "method_address_local_pointer_arg" {
     run_test "tests/method_address_local_pointer_arg"
 }
@@ -8970,6 +8978,10 @@ run_xfail_test() {
 
 @test "XFAIL: typed_nil_error_panic_recovery_goroutines" {
     run_xfail_test "tests/XFAIL/typed_nil_error_panic_recovery_goroutines"
+}
+
+@test "XFAIL: unsafe_array_viewed_as_another_array_type" {
+    run_xfail_test "tests/XFAIL/unsafe_array_viewed_as_another_array_type"
 }
 
 @test "XFAIL: unsafe_pointer_ops" {

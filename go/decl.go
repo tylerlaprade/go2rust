@@ -6124,6 +6124,11 @@ func writeRuntimeLinkedFunctionBody(out *strings.Builder, fn *ast.FuncDecl, inde
 		if writeFips140RuntimeHookBody(out, fn, indent) {
 			return true
 		}
+	case "internal/chacha8rand":
+		if fn.Name.Name == "block" {
+			writeChacha8BlockHookBody(out, fn, indent)
+			return true
+		}
 	case "crypto/internal/boring/sig":
 		switch fn.Name.Name {
 		case "BoringCrypto", "FIPSOnly", "StandardCrypto":

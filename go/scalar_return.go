@@ -800,3 +800,14 @@ func writeBareScalarZeroValue(out *strings.Builder, typeExpr ast.Expr) {
 		}
 	}
 }
+
+// identNamesType reports whether ident, the callee of a call, names a type,
+// so that the call is a conversion whatever function shares the name.
+func identNamesType(ident *ast.Ident) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	_, ok := typeInfo.info.Uses[ident].(*types.TypeName)
+	return ok
+}
