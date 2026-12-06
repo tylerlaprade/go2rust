@@ -2252,6 +2252,10 @@ run_xfail_test() {
     run_test "tests/defined_float_increments_goroutines"
 }
 
+@test "defined_func_types_of_other_packages_as_interfaces" {
+    run_test "tests/defined_func_types_of_other_packages_as_interfaces"
+}
+
 @test "defined_integer_arithmetic_in_interfaces" {
     run_test "tests/defined_integer_arithmetic_in_interfaces"
 }
@@ -6404,6 +6408,10 @@ run_xfail_test() {
     run_test "tests/realistic_csv_report_tabwriter"
 }
 
+@test "realistic_event_bus_packages" {
+    run_test "tests/realistic_event_bus_packages"
+}
+
 @test "realistic_expression_calculator" {
     run_test "tests/realistic_expression_calculator"
 }
@@ -8338,6 +8346,10 @@ run_xfail_test() {
 
 @test "XFAIL: error_equality_concrete_goroutines" {
     run_xfail_test "tests/XFAIL/error_equality_concrete_goroutines"
+}
+
+@test "XFAIL: errors_wrapped_in_another_package" {
+    run_xfail_test "tests/XFAIL/errors_wrapped_in_another_package"
 }
 
 @test "XFAIL: exec_cmd_env_process" {

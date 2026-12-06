@@ -1,0 +1,13 @@
+2
+1
+2
+0
+0
+map[apples:11 pears:2 plums:4] 3 1
+[count] orders [apples pears]
+[count] orders [apples plums]
+[count] refunds [apples]
+limiter(10): orders total 13: too big
+limiter(10): audit total 11: too big
+[audit orders refunds]
+limiter 10

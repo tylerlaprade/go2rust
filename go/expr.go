@@ -5696,6 +5696,53 @@ func functionTypeAliasNameFromTypes(typ types.Type) (string, bool) {
 	return name, true
 }
 
+// importedFunctionTypeInterfaceWrapper returns the path of the wrapper with
+// which the package of source, a defined func type of another package,
+// implements iface: for an interface of its own package, of a package it
+// imports, or one the program converts it to (crossPackageImplWritten).
+func importedFunctionTypeInterfaceWrapper(source types.Type, iface *types.Named) (string, bool) {
+	named, ok := types.Unalias(source).(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || iface == nil || iface.Obj() == nil || iface.Obj().Pkg() == nil {
+		return "", false
+	}
+	if _, isSig := named.Underlying().(*types.Signature); !isSig || named.TypeArgs().Len() > 0 {
+		return "", false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil || named.Obj().Pkg() == typeInfo.pkg || !isSourceMappedPackagePath(named.Obj().Pkg().Path()) {
+		return "", false
+	}
+	funcPkg, ifacePkg := named.Obj().Pkg(), iface.Obj().Pkg()
+	ifaceName := ""
+	switch {
+	case ifacePkg == funcPkg:
+		ifaceName = iface.Obj().Name()
+	case crossPackageImplWritten(named, iface, false):
+		ifaceName = goTypesNamedTypeToRust(iface)
+	default:
+		imported := false
+		for _, pkg := range funcPkg.Imports() {
+			if pkg == ifacePkg {
+				imported = true
+				break
+			}
+		}
+		if !imported {
+			return "", false
+		}
+		if _, _, ok := importedTranspiledInterfaceFromType(iface); !ok {
+			return "", false
+		}
+		ifaceName = goTypesNamedTypeToRust(iface)
+	}
+	path := goTypesNamedTypeToRust(named)
+	idx := strings.LastIndex(path, "::")
+	if idx < 0 {
+		return "", false
+	}
+	return path[:idx+2] + functionTypeInterfaceWrapperName(strings.TrimPrefix(path[idx+2:], "r#"), ifaceName), true
+}
+
 // writeFunctionTypeAliasInnerValue emits the inner expression for the
 // per-interface wrapper construction. For an ident, the wrapped function
 // handle is cloned; for other expressions the value is computed and cloned
@@ -5930,6 +5977,17 @@ func writeLocalInterfaceWrappedConstructionInnerValue(out *strings.Builder, arg 
 					out.WriteString(funcTypeName)
 					out.WriteString("As")
 					out.WriteString(ifaceName)
+					out.WriteString("(")
+					writeFunctionTypeAliasInnerValue(out, arg)
+					out.WriteString(")")
+					return
+				}
+			}
+			if expectedNamed, ok := types.Unalias(expectedIface).(*types.Named); ok {
+				if wrapper, ok := importedFunctionTypeInterfaceWrapper(argType, expectedNamed); ok {
+					// handlers.Func as an events.Handler: the wrapper
+					// handlers writes for it.
+					out.WriteString(wrapper)
 					out.WriteString("(")
 					writeFunctionTypeAliasInnerValue(out, arg)
 					out.WriteString(")")

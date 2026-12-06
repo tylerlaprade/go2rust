@@ -1,0 +1,25 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_funcops_lib",
+    "vendor/example_com_funcops_ops",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "defined_func_types_of_other_packages_as_interfaces"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defined_func_types_of_other_packages_as_interfaces"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_funcops_lib = { path = "vendor/example_com_funcops_lib" }
+example_com_funcops_ops = { path = "vendor/example_com_funcops_ops" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

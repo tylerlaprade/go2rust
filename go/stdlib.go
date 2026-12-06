@@ -7450,6 +7450,13 @@ func writeConcreteLocalInterfaceValue(out *strings.Builder, expr ast.Expr, expec
 		out.WriteString("(")
 		writeFunctionTypeAliasInnerValue(out, expr)
 		out.WriteString(")")
+	} else if wrapper, ok := importedFunctionTypeInterfaceWrapper(sourceType, targetNamed); ok {
+		// A defined func type of another package, handlers.Func: its
+		// package writes the wrapper that implements the interface.
+		out.WriteString(wrapper)
+		out.WriteString("(")
+		writeFunctionTypeAliasInnerValue(out, expr)
+		out.WriteString(")")
 	} else if writePointerLocalInterfaceWrapperValue(out, expr, expected, ifaceName) {
 		// Pointer dynamic values compare by handle identity when stored in an interface.
 	} else if writeCurrentPackagePointerTranspiledInterfaceWrapperValue(out, expr, expected) {
