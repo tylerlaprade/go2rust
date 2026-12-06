@@ -1,0 +1,47 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bytes",
+    "vendor/encoding_ascii85",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/image_color",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/text_scanner",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "text_scanner_ascii85_image_color_from_source_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "text_scanner_ascii85_image_color_from_source_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+bytes = { path = "vendor/bytes" }
+encoding_ascii85 = { path = "vendor/encoding_ascii85" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+image_color = { path = "vendor/image_color" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+text_scanner = { path = "vendor/text_scanner" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

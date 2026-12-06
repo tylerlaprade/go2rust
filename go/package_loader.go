@@ -179,6 +179,9 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"encoding/base32":                       true,
 	"encoding/pem":                          true,
 	"html":                                  true,
+	"image/color":                           true,
+	"text/scanner":                          true,
+	"encoding/ascii85":                      true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

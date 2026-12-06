@@ -648,6 +648,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Translated from source: `zlib.NewWriterLevel`/`NewReader` with checksum and header errors, `base32.StdEncoding`/`HexEncoding`/`NewEncoding` with or without padding, `pem.Encode`/`EncodeToMemory`/`Decode` with headers | ✅ |
 | **`html` package** | |
 | └ Translated from source: `html.EscapeString`, `UnescapeString` with named, decimal and hex entities | ✅ |
+| **`text/scanner`, `encoding/ascii85` and `image/color` packages** | |
+| └ Translated from source: `scanner.Scanner` with `TokenString`, `ascii85.Encode`/`Decode`, `color.RGBA`/`NRGBA` and the color models | ✅ |
 | **`math/big` package** | |
 | └ Translated from source: `Int` arithmetic, `Exp`, `ModInverse`, `GCD`, `ProbablyPrime`, `SetString`/`Text` in any base, and `Rat` | ✅ |
 | **`log` package** | |

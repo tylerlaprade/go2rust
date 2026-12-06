@@ -1,0 +1,7 @@
+&lt;A href&gt; bAnAnA &lt;/A&gt;
+Ident:x ":":: "=":= Float:3.5 "+":+ Ident:foo "(":( String:"str" ")":) 
+BOu!rDZ
+65535 32896 0 65535 151
+0 1 2 3
+3 3
+5 true 3
