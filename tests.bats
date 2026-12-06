@@ -8488,6 +8488,14 @@ run_xfail_test() {
     run_test "tests/wrapped_call_argument"
 }
 
+@test "zlib_base32_pem_from_source" {
+    run_test "tests/zlib_base32_pem_from_source"
+}
+
+@test "zlib_base32_pem_from_source_goroutines" {
+    run_test "tests/zlib_base32_pem_from_source_goroutines"
+}
+
 @test "XFAIL: array_slice_function_result" {
     run_xfail_test "tests/XFAIL/array_slice_function_result"
 }

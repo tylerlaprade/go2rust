@@ -1,0 +1,5 @@
+600 bytes -> 19, same=true err=<nil>
+10 bytes -> 22, same=true err=<nil>
+0 bytes -> 11, same=true err=<nil>
+MZZG63JAMEQGO33SN52XI2LOMU====== from a goroutine <nil>
+NOTE pem in a goroutine

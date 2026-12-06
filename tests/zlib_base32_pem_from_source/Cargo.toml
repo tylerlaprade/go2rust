@@ -1,0 +1,63 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bufio",
+    "vendor/bytes",
+    "vendor/compress_flate",
+    "vendor/compress_zlib",
+    "vendor/encoding_base32",
+    "vendor/encoding_base64",
+    "vendor/encoding_binary",
+    "vendor/encoding_pem",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/hash",
+    "vendor/hash_adler32",
+    "vendor/internal_bytealg",
+    "vendor/internal_byteorder",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/sort",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "zlib_base32_pem_from_source"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "zlib_base32_pem_from_source"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+bufio = { path = "vendor/bufio" }
+bytes = { path = "vendor/bytes" }
+compress_flate = { path = "vendor/compress_flate" }
+compress_zlib = { path = "vendor/compress_zlib" }
+encoding_base32 = { path = "vendor/encoding_base32" }
+encoding_base64 = { path = "vendor/encoding_base64" }
+encoding_binary = { path = "vendor/encoding_binary" }
+encoding_pem = { path = "vendor/encoding_pem" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+hash = { path = "vendor/hash" }
+hash_adler32 = { path = "vendor/hash_adler32" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_byteorder = { path = "vendor/internal_byteorder" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

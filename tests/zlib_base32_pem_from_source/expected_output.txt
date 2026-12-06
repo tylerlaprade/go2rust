@@ -1,0 +1,20 @@
+zlib: 920 -> 67 bytes, header 78da, trailer efc04484
+zlib same: true <nil>
+bad checksum: zlib: invalid checksum
+bad header: zlib: invalid header
+MJQXGZJTGIQG6ZRAONXW2ZJAMJ4XIZLTEE======
+C9GN6P9J68G6UPH0EDNMQP90C9SN8PBJ44======
+MJQXGZJTGIQG6ZRAONXW2ZJAMJ4XIZLTEE
+base32 of some bytes! <nil>
+decode error: illegal base32 data at input byte 3
+xjtgnh5fgc3y
+-----BEGIN TEST DATA-----
+Proc-Type: 4,ENCRYPTED
+Comment: made in a test
+
+AAECA/r7/P0AAQID+vv8/QABAgP6+/z9AAECA/r7/P0AAQID+vv8/QABAgP6+/z9
+AAECA/r7/P0AAQID+vv8/QABAgP6+/z9AAECA/r7/P0=
+-----END TEST DATA-----
+TEST DATA 80 true made in a test trailing text
+
+true no pem here
