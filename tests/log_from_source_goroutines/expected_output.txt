@@ -1,0 +1,15 @@
+12
+w: worker 0 step 0 e0
+w: worker 0 step 1 e1
+w: worker 0 step 2 e2
+w: worker 1 step 0 e0
+w: worker 1 step 1 e1
+w: worker 1 step 2 e2
+w: worker 2 step 0 e0
+w: worker 2 step 1 e1
+w: worker 2 step 2 e2
+w: worker 3 step 0 e0
+w: worker 3 step 1 e1
+w: worker 3 step 2 e2
+from a goroutine
+stopping after 12 lines

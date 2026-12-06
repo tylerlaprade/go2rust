@@ -1,0 +1,17 @@
+to stderr first
+starting 3 workers
+[main] ratio 0.67
+[main] no newline
+[main] failed: loading: code 7 {1 2} [a] map[k:1]
+[main] code 7|{x:3 y:4}|main.point|"q"
+[main] strconv.Atoi: parsing "x": invalid syntax
+[main]  0
+buf: first
+BUF second 2
+32 / / : : . true
+api: handling /users
+raw write
+api: through Output
+[main] bad value "x"
+recovered: bad value "x"
+[main] fatal: bye

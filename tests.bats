@@ -4108,6 +4108,14 @@ run_xfail_test() {
     run_test "tests/locals_spelled_like_functions"
 }
 
+@test "log_from_source" {
+    run_test "tests/log_from_source"
+}
+
+@test "log_from_source_goroutines" {
+    run_test "tests/log_from_source_goroutines"
+}
+
 @test "logical_four_part_condition" {
     run_test "tests/logical_four_part_condition"
 }

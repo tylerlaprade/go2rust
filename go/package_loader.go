@@ -99,7 +99,9 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // rationals and floats, with the Go versions of its arithmetic kernels in
 // place of the assembly (stdlibNoAsmOverlays); its stub's Int.Cmp did not
 // build. net/url replaces a parser that split the string at "://" and "?"
-// and had no other function.
+// and had no other function. log's stub panicked in every function; the
+// print calls of log in the main package format their operands where the
+// call is (log_format_calls.go).
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                                   true,
 	"container/list":                        true,
@@ -150,6 +152,8 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"crypto/internal/fips140deps/godebug":   true,
 	"math/big":                              true,
 	"net/url":                               true,
+	"log":                                   true,
+	"log/internal":                          true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory
@@ -281,6 +285,7 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 			unparenTypeDeclarations(pkg.Syntax)
 		}
 	}
+	pl.rewriteMainLogFormatCalls()
 	pl.rewriteMainGoSyntaxVerbs()
 	pl.rewriteMainPointerSlots()
 	pl.boxCapturedReboundVariables()
@@ -368,6 +373,26 @@ func (pl *PackageLoader) collectFileModeSourcePackage() {
 			pl.collectAllPackagesFrom(fs, false)
 		}
 	}
+}
+
+// rewriteMainLogFormatCalls formats the operands of each print call of log
+// in the main package where the call is; see log_format_calls.go.
+func (pl *PackageLoader) rewriteMainLogFormatCalls() {
+	pkg := pl.mainPkg
+	if pkg == nil || pkg.Types == nil || pkg.TypesInfo == nil || len(pkg.Syntax) == 0 || !pl.isSourceStdlibPackage("log") {
+		return
+	}
+	fileSet := pkg.Fset
+	if fileSet == nil {
+		fileSet = pl.fileSet
+	}
+	files, ti, ok := rewriteLogFormatCalls(pkg.PkgPath, pkg.Syntax, fileSet, pkg.TypesInfo, pl.projectImporter())
+	if !ok {
+		return
+	}
+	pkg.Syntax = files
+	pkg.Types = ti.pkg
+	pkg.TypesInfo = ti.info
 }
 
 // rewriteMainGoSyntaxVerbs writes each %#v of the main package with a
