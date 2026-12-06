@@ -202,6 +202,7 @@ var stdlibBoundaryPolicy = map[string]stdlibBoundaryDecision{
 
 	// Source with hooks: ordinary Go apart from the named declarations.
 	"crypto/fips140":              {tier: stdlibTierSourceWithHooks, hooks: []string{"isBypassed", "setBypass", "unsetBypass"}, reason: "bypass flag supplied by the runtime (Go 1.26+)"},
+	"crypto/internal/fips140":     {tier: stdlibTierSourceWithHooks, hooks: []string{"fatal", "getIndicator", "setIndicator"}, reason: "the service indicator and fatal errors come from the runtime; the self-test registry is ordinary Go"},
 	"crypto/internal/fips140hash": {tier: stdlibTierSourceWithHooks, hooks: []string{"sha3Unwrap"}, reason: "one function implemented in crypto/sha3"},
 	"crypto/rand":                 {tier: stdlibTierSourceWithHooks, hooks: []string{"fatal"}, reason: "runtime fatal error"},
 	"crypto/subtle":               {tier: stdlibTierSourceWithHooks, hooks: []string{"setDITDisabled", "setDITEnabled"}, reason: "data-independent-timing switch supplied by the runtime (Go 1.26+)"},

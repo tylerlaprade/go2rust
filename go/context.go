@@ -1803,6 +1803,14 @@ func NeedGoTimeRuntime() {
 	}
 }
 
+// NeedGoFips140Indicator marks that we need the FIPS 140-3 service
+// indicator crypto/internal/fips140's getIndicator and setIndicator keep.
+func NeedGoFips140Indicator() {
+	if helpers := activeHelperTracker(); helpers != nil {
+		helpers.needsGoFips140Indicator = true
+	}
+}
+
 // NeedGoByteSequence marks that we need the GoByteSequence helper trait.
 func NeedGoByteSequence() {
 	if helpers := activeHelperTracker(); helpers != nil {
@@ -2042,13 +2050,6 @@ func NoteFormatArgIndexLiteral() {
 func NeedBase64() {
 	if helpers := activeHelperTracker(); helpers != nil {
 		helpers.needsBase64 = true
-	}
-}
-
-// NeedSha256 marks that we need the SHA-256 helper function
-func NeedSha256() {
-	if helpers := activeHelperTracker(); helpers != nil {
-		helpers.needsSha256 = true
 	}
 }
 

@@ -1448,6 +1448,7 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	}
 	dst.needsGoByteSequence = dst.needsGoByteSequence || src.needsGoByteSequence
 	dst.needsGoTimeRuntime = dst.needsGoTimeRuntime || src.needsGoTimeRuntime
+	dst.needsGoFips140Indicator = dst.needsGoFips140Indicator || src.needsGoFips140Indicator
 	dst.needsGoChannelIdentity = dst.needsGoChannelIdentity || src.needsGoChannelIdentity
 	dst.needsGoChannel = dst.needsGoChannel || src.needsGoChannel
 	dst.needsGoSelectSend = dst.needsGoSelectSend || src.needsGoSelectSend
@@ -1472,7 +1473,6 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsGoSprintfSpread = dst.needsGoSprintfSpread || src.needsGoSprintfSpread
 	dst.needsGoSprintfArgIndex = dst.needsGoSprintfArgIndex || src.needsGoSprintfArgIndex
 	dst.needsBase64 = dst.needsBase64 || src.needsBase64
-	dst.needsSha256 = dst.needsSha256 || src.needsSha256
 	dst.needsHexFormat = dst.needsHexFormat || src.needsHexFormat
 	dst.needsStrconvFormat = dst.needsStrconvFormat || src.needsStrconvFormat
 	dst.needsUrl = dst.needsUrl || src.needsUrl

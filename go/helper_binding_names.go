@@ -44,7 +44,7 @@ var helperBindingNames = map[string]bool{
 	"go_format_integer": true, "go_index": true, "good_index": true, "guard": true, "h": true,
 	"handle": true, "has_more": true, "has_separator": true, "have": true,
 	"have_digits": true, "held": true, "hex": true, "hh": true, "hi": true,
-	"high": true, "host": true, "hour": true, "i": true, "identity": true,
+	"high": true, "host": true, "hour": true, "i": true, "identity": true, "indicator": true,
 	"in_string": true, "index": true, "inner": true, "inner_guard": true,
 	"input": true, "inputc": true, "io": true, "is_dir": true, "is_nil": true,
 	"item": true, "items": true, "j": true, "k": true, "kept": true,

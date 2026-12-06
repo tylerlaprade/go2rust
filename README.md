@@ -632,7 +632,7 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | **`path` package** | |
 | └ Translated from source: `path.Join`, `Clean`, `Split`, `Base`, `Dir`, `Ext`, `Match` | ✅ |
 | **`crypto/sha256` package** | |
-| └ `sha256.Sum256` | ✅ |
+| └ Translated from source: `sha256.Sum256`, `Sum224`, `New` and `New224` as a `hash.Hash` | ✅ |
 | **`net/url` package** | |
 | └ `url.Parse` | ✅ |
 | **`regexp` package** | |

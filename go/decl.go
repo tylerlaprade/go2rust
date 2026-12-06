@@ -6120,6 +6120,10 @@ func writeRuntimeLinkedFunctionBody(out *strings.Builder, fn *ast.FuncDecl, inde
 			writeInternalSyscallUnixARC4RandomBody(out, fn, indent)
 			return true
 		}
+	case "crypto/internal/fips140":
+		if writeFips140RuntimeHookBody(out, fn, indent) {
+			return true
+		}
 	case "crypto/internal/boring/sig":
 		switch fn.Name.Name {
 		case "BoringCrypto", "FIPSOnly", "StandardCrypto":

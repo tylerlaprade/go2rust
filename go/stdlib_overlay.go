@@ -52,6 +52,15 @@ var stdlibNoAsmOverlays = map[string]map[string]string{
 		"crc32_amd64.go": "crc32_otherarch.go",
 		"crc32_arm64.go": "crc32_otherarch.go",
 	},
+	// crypto/internal/fips140/sha256 picks AVX2, SHA-NI or the other
+	// architectures' assembly for its block function; sha256block_noasm.go
+	// is the file an architecture without assembly builds, whose block is
+	// the generic Go of sha256block.go.
+	"crypto/internal/fips140/sha256": {
+		"sha256block_amd64.go": "sha256block_noasm.go",
+		"sha256block_arm64.go": "sha256block_noasm.go",
+		"sha256block_s390x.go": "sha256block_noasm.go",
+	},
 }
 
 // stdlibOverlayTransforms rewrite a file the host architecture builds

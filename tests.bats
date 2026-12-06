@@ -2008,6 +2008,10 @@ run_xfail_test() {
     run_test "tests/crypto_hash"
 }
 
+@test "crypto_sha256_from_source" {
+    run_test "tests/crypto_sha256_from_source"
+}
+
 @test "current_receiver_selector_pointer_argument" {
     run_test "tests/current_receiver_selector_pointer_argument"
 }

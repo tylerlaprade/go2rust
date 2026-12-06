@@ -273,7 +273,6 @@ func init() {
 		"sync/atomic.StorePointer": transpileAtomicStorePointer,
 		"encoding/base64.StdEncoding.EncodeToString": transpileBase64EncodeToString,
 		"encoding/base64.StdEncoding.DecodeString":   transpileBase64DecodeString,
-		"crypto/sha256.Sum256":                       transpileSha256Sum256,
 		"encoding/json.Marshal":                      transpileJsonMarshal,
 		"math.Sqrt":                                  transpileMathSqrt,
 		"math.Pow":                                   transpileMathPow,
@@ -6317,19 +6316,6 @@ func transpileBase64DecodeString(out *strings.Builder, call *ast.CallExpr) {
 	out.WriteString(rustErrorFromText("e"))
 	WriteWrapperSuffix(out)
 	out.WriteString(") } }")
-}
-
-func transpileSha256Sum256(out *strings.Builder, call *ast.CallExpr) {
-	NeedSha256()
-	WriteWrapperPrefix(out)
-	out.WriteString("go_sha256_sum256(")
-	if len(call.Args) > 0 {
-		writeBorrowedWrappedStdlibArg(out, call.Args[0])
-	} else {
-		out.WriteString("&[]")
-	}
-	out.WriteString(")")
-	WriteWrapperSuffix(out)
 }
 
 type jsonMarshalField struct {
