@@ -1376,6 +1376,7 @@ fn main() {
     ::bytes::__go_init_all();
     ::crypto::__go_init_all();
     ::crypto_internal_boring::__go_init_all();
+    ::crypto_internal_boring_sig::__go_init_all();
     ::crypto_internal_fips140::__go_init_all();
     ::crypto_internal_fips140_sha256::__go_init_all();
     ::crypto_internal_fips140deps_byteorder::__go_init_all();

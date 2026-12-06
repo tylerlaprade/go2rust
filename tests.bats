@@ -2016,6 +2016,14 @@ run_xfail_test() {
     run_test "tests/crypto_hash"
 }
 
+@test "crypto_hashes_from_source" {
+    run_test "tests/crypto_hashes_from_source"
+}
+
+@test "crypto_hashes_from_source_goroutines" {
+    run_test "tests/crypto_hashes_from_source_goroutines"
+}
+
 @test "crypto_sha256_from_source" {
     run_test "tests/crypto_sha256_from_source"
 }

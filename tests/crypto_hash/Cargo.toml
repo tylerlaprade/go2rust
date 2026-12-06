@@ -5,6 +5,7 @@ members = [
     "vendor/bytes",
     "vendor/crypto",
     "vendor/crypto_internal_boring",
+    "vendor/crypto_internal_boring_sig",
     "vendor/crypto_internal_fips140",
     "vendor/crypto_internal_fips140_sha256",
     "vendor/crypto_internal_fips140deps_byteorder",
@@ -43,6 +44,7 @@ overflow-checks = false
 bytes = { path = "vendor/bytes" }
 crypto = { path = "vendor/crypto" }
 crypto_internal_boring = { path = "vendor/crypto_internal_boring" }
+crypto_internal_boring_sig = { path = "vendor/crypto_internal_boring_sig" }
 crypto_internal_fips140 = { path = "vendor/crypto_internal_fips140" }
 crypto_internal_fips140_sha256 = { path = "vendor/crypto_internal_fips140_sha256" }
 crypto_internal_fips140deps_byteorder = { path = "vendor/crypto_internal_fips140deps_byteorder" }

@@ -3280,7 +3280,14 @@ impl GoByteSequence for Vec<u8> {
 
 func generateGoInteger(out *strings.Builder) {
 	out.WriteString(`
-pub trait GoInteger: Copy + Clone + PartialOrd + 'static {
+// The operators Go allows on a type parameter whose type set is integers;
+// overflow wraps, as the generated profile turns overflow checks off.
+pub trait GoInteger: Copy + Clone + PartialOrd + 'static
+    + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self> + std::ops::Mul<Output = Self>
+    + std::ops::Div<Output = Self> + std::ops::Rem<Output = Self>
+    + std::ops::BitAnd<Output = Self> + std::ops::BitOr<Output = Self> + std::ops::BitXor<Output = Self>
+    + std::ops::Not<Output = Self>
+{
     fn go_from_i128(value: i128) -> Self;
     fn go_to_i128(self) -> i128;
 }

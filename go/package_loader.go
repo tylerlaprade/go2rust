@@ -101,7 +101,11 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // build. net/url replaces a parser that split the string at "://" and "?"
 // and had no other function. log's stub panicked in every function; the
 // print calls of log in the main package format their operands where the
-// call is (log_format_calls.go).
+// call is (log_format_calls.go). math/rand/v2's stub had no crate; its
+// internal/chacha8rand has one hook (chacha8_block_hook.go). crypto/md5,
+// crypto/sha1 and crypto/sha512 hash with their generic Go under purego, and
+// crypto/internal/fips140only stays a stub: its Enabled is false, as it is
+// unless GODEBUG asks for FIPS 140-only mode.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                                   true,
 	"container/list":                        true,
@@ -156,6 +160,15 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"log/internal":                          true,
 	"math/rand/v2":                          true,
 	"internal/chacha8rand":                  true,
+	"crypto/md5":                            true,
+	"crypto/sha1":                           true,
+	"crypto/sha512":                         true,
+	"crypto/internal/fips140/sha512":        true,
+	"crypto/subtle":                         true,
+	"crypto/internal/fips140/subtle":        true,
+	"crypto/internal/fips140/alias":         true,
+	"crypto/internal/impl":                  true,
+	"crypto/internal/boring/sig":            true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

@@ -683,6 +683,12 @@ func (ti *TypeInfo) NeedsUnwrapping(expr ast.Expr) bool {
 			if _, ok := exprType.Underlying().(*types.Basic); ok {
 				return false // Basic element type - already a raw value
 			}
+			// An element of a []T in a generic function that stays a Rust
+			// generic, as crypto/internal/fips140/subtle's xorLoop[T] does,
+			// is a bare T of the Vec<T>.
+			if _, ok := types.Unalias(exprType).(*types.TypeParam); ok {
+				return false
+			}
 			// An array or struct element of an array or slice is stored
 			// bare: the row t[0] of a [2][2]int, or ps[0] of a []Point.
 			if sequenceElementIsBareValue(ti, e, exprType) {

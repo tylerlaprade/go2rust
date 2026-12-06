@@ -637,6 +637,9 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Translated from source: `path.Join`, `Clean`, `Split`, `Base`, `Dir`, `Ext`, `Match` | ✅ |
 | **`crypto/sha256` package** | |
 | └ Translated from source: `sha256.Sum256`, `Sum224`, `New` and `New224` as a `hash.Hash` | ✅ |
+| **`crypto/md5`, `crypto/sha1`, `crypto/sha512` and `crypto/subtle` packages** | |
+| └ Translated from source: `md5.Sum`, `sha1.Sum`, `sha512.Sum512`/`Sum384`/`Sum512_256`, each `New` as a `hash.Hash`, `subtle.ConstantTimeCompare` | ✅ |
+| └ `crypto/hmac` | ❌ |
 | **`math/big` package** | |
 | └ Translated from source: `Int` arithmetic, `Exp`, `ModInverse`, `GCD`, `ProbablyPrime`, `SetString`/`Text` in any base, and `Rat` | ✅ |
 | **`log` package** | |
