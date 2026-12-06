@@ -9312,8 +9312,11 @@ func lookup(m map[string]Numbers) (int, bool, bool, int, bool) {
 				strings.Contains(test.rust, "let __nil_result = (*two") {
 				t.Fatalf("named-slice nil comparisons should not inspect the outer map-value cell:\n%s", test.rust)
 			}
-			if strings.Count(test.rust, "let __slice_guard = __slice_holder") < 4 ||
-				strings.Count(test.rust, "(*__slice_guard).is_none()") < 2 {
+			// The inner handle's slice is asked whether it is nil; a
+			// GoSlice made by reslicing is held there and knows itself.
+			nilChecks := strings.Count(test.rust, "(*__slice_guard).is_none()") +
+				strings.Count(test.rust, "(*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil())")
+			if strings.Count(test.rust, "let __slice_guard = __slice_holder") < 4 || nilChecks < 2 {
 				t.Fatalf("named-slice nil comparisons should inspect the inner slice handle:\n%s", test.rust)
 			}
 		})

@@ -4964,6 +4964,10 @@ run_xfail_test() {
     run_test "tests/nil_basic"
 }
 
+@test "nil_defined_slices_resliced" {
+    run_test "tests/nil_defined_slices_resliced"
+}
+
 @test "nil_empty_interface_argument" {
     run_test "tests/nil_empty_interface_argument"
 }

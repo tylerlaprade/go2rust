@@ -3941,7 +3941,7 @@ pub fn __go2rust_gosyntax0_15(v: Arc<GoCell<Option<Celsius>>>) -> Arc<GoCell<Opt
 }
 
 pub fn __go2rust_gosyntax0_16(v: Arc<GoCell<Option<IDs>>>) -> Arc<GoCell<Option<String>>> {
-    if { let __slice_holder = { let __named_slice = v.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); (*__slice_guard).is_none() } {
+    if { let __slice_holder = { let __named_slice = v.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil } {
         return Arc::new(GoCell::new(Some("main.IDs(nil)".to_string())));
     }
     let mut s = Arc::new(GoCell::new(Some("main.IDs{".to_string())));

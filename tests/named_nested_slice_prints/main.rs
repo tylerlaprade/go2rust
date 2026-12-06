@@ -1022,7 +1022,7 @@ fn main() {
     println!("{}", go_format_plus(false, || format!("{}", (*t.borrow().as_ref().unwrap()))));
     print!("{:#}\n", go_format_plus(true, || format!("{:#}", (*t.borrow().as_ref().unwrap()))));
     let mut none: Rc<RefCell<Option<rows_>>> = Rc::new(RefCell::new(Some(Default::default())));
-    println!("{} {}", go_format_plus(false, || format!("{}", match (Rc::new(RefCell::new(Some(Box::new((*none.borrow()).clone().unwrap_or_default()) as Box<dyn Any>)))).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })), format!("{}", { let __slice_holder = { let __named_slice = none.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); (*__slice_guard).is_none() }));
+    println!("{} {}", go_format_plus(false, || format!("{}", match (Rc::new(RefCell::new(Some(Box::new((*none.borrow()).clone().unwrap_or_default()) as Box<dyn Any>)))).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })), format!("{}", { let __slice_holder = { let __named_slice = none.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil }));
     {
         let (mut back, mut ok) = ({
         let val = x.clone();

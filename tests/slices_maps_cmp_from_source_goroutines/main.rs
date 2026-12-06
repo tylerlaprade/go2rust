@@ -3712,7 +3712,7 @@ pub fn __slices__binary_search___i_ds__int(x: Arc<GoCell<Option<IDs>>>, target: 
 }
 
 pub fn __slices__clone___i_ds__int(s: Arc<GoCell<Option<IDs>>>) -> Arc<GoCell<Option<IDs>>> {
-    if { let __slice_holder = { let __named_slice = s.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); (*__slice_guard).is_none() } {
+    if { let __slice_holder = { let __named_slice = s.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil } {
         return Arc::new(GoCell::new(Some(Default::default())));
     }
     { let __base = { let __named_slice = IDs(Arc::new(GoCell::new(Some(Vec::<i64>::new())))); __named_slice.0.clone() }; let __base_guard = __base.lock().unwrap(); let __base_nil = __base_guard.is_none(); let mut __values = __base_guard.as_ref().cloned().unwrap_or_else(Vec::new); std::mem::drop(__base_guard); let __src = { let __named_slice = s.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __src_guard = __src.lock().unwrap(); if let Some(__src_values) = __src_guard.as_ref() { __values.extend(__src_values.iter().cloned()); }; Arc::new(GoCell::new(Some(IDs(if __base_nil && __values.is_empty() { Arc::new(GoCell::new(None)) } else { Arc::new(GoCell::new(Some(__values))) })))) }

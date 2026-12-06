@@ -1091,7 +1091,7 @@ pub fn describe(a: Rc<RefCell<Option<Box<dyn Any>>>>, b: Rc<RefCell<Option<i64>>
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<Values>()).is_some() {
         let v = Rc::new(RefCell::new(Some(_ts_val.and_then(|__v| __v.downcast_ref::<Values>()).unwrap().clone())));
         std::mem::drop(_ts_guard);
-        println!("{} {} {}", format!("{}", "Values".to_string()), format!("{}", { let __slice_holder = { let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); (*__slice_guard).is_none() }), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }));;
+        println!("{} {} {}", format!("{}", "Values".to_string()), format!("{}", { let __slice_holder = { let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil }), format!("{}", { let __v = (*b.borrow().as_ref().unwrap()).clone(); __v }));;
     } else if _ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).is_some() {
         let v = Rc::new(RefCell::new({ let __case_slice = _ts_val.and_then(|__v| __v.downcast_ref::<Vec<Box<dyn Any>>>()).unwrap().clone(); if __case_slice.is_nil() { None } else { Some(__case_slice) } }));
         std::mem::drop(_ts_guard);

@@ -1104,7 +1104,7 @@ fn main() {
         { let new_val = __range_k.clone(); *k.borrow_mut() = Some(new_val); };
         { let new_val = __range_it.clone(); *it.borrow_mut() = Some(new_val); };
     }
-    println!("{} {}", format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __slice_holder = { let __named_slice = it.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); (*__slice_guard).is_none() }));
+    println!("{} {}", format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __slice_holder = { let __named_slice = it.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil }));
 
     let mut inner = Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>::from([("m".to_string(), Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("x".to_string(), Rc::new(RefCell::new(Some(1i64))))])))))]))));
     let mut im: Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>> = Rc::new(RefCell::new(None));

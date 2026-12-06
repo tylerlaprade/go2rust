@@ -1318,7 +1318,7 @@ fn main() {
         *b.lock().unwrap() = __tmp_0.lock().unwrap().take();
         *a.lock().unwrap() = __tmp_1.lock().unwrap().take();
     };
-    println!("{} {} {}", format!("{}", format_slice(&{ let __named_slice = a.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", format_slice(&{ let __named_slice = b.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = a.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); (*__slice_guard).is_none() }));
+    println!("{} {} {}", format!("{}", format_slice(&{ let __named_slice = a.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", format_slice(&{ let __named_slice = b.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = a.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil }));
     let (mut c, mut d) = (Arc::new(GoCell::new(Some(nat(Arc::new(GoCell::new(Some(vec![1i64]))))))), Arc::new(GoCell::new(Some(nat(Arc::new(GoCell::new(Some(vec![2i64, 2i64]))))))));
     {
         let __tmp_0 = Arc::new(GoCell::new({ let __source = d.clone(); let __value = __source.lock().unwrap().clone(); __value }));
@@ -1334,7 +1334,7 @@ fn main() {
         *e.lock().unwrap() = __tmp_0.lock().unwrap().take();
         *f.lock().unwrap() = Some(__tmp_1);
     };
-    println!("{} {} {}", format!("{}", format_slice(&{ let __named_slice = e.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", format_slice(&{ let __named_slice = f.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = e.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); (*__slice_guard).is_none() }));
+    println!("{} {} {}", format!("{}", format_slice(&{ let __named_slice = e.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", format_slice(&{ let __named_slice = f.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", { let __slice_holder = { let __named_slice = e.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil }));
 
     let mut s = Arc::new(GoCell::new(Some(S {
         a: Arc::new(GoCell::new(Some(vec![1i64]))),

@@ -1,0 +1,11 @@
+[package]
+name = "nil_defined_slices_resliced"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "nil_defined_slices_resliced"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

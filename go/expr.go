@@ -7952,6 +7952,16 @@ func writeNamedSliceNilComparison(out *strings.Builder, expr ast.Expr, op token.
 	writeNamedSliceInnerHandleClone(out, expr)
 	out.WriteString("; let __slice_guard = __slice_holder")
 	WriteBorrowMethod(out, false)
+	if goSliceModeEnabled() {
+		// A GoSlice knows whether it is nil, as n[:0] of a nil n is,
+		// though it is held in the cell.
+		out.WriteString("; let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); ")
+		if op == token.NEQ {
+			out.WriteString("!")
+		}
+		out.WriteString("__nil }")
+		return true
+	}
 	out.WriteString("; (*__slice_guard).")
 	if op == token.EQL {
 		out.WriteString("is_none()")
