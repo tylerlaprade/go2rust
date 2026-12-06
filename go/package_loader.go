@@ -95,7 +95,10 @@ const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 // of the assembly (stdlibNoAsmOverlays); its stub's New panicked.
 // crypto/internal/boring is the stand-in of a build without BoringCrypto,
 // whose Enabled is false, and crypto/internal/fips140 is the FIPS 140-3
-// mode switch, off unless GODEBUG asks for it.
+// mode switch, off unless GODEBUG asks for it. math/big is Go's integers,
+// rationals and floats, with the Go versions of its arithmetic kernels in
+// place of the assembly (stdlibNoAsmOverlays); its stub's Int.Cmp did not
+// build.
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                                   true,
 	"container/list":                        true,
@@ -144,6 +147,7 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"crypto/internal/fips140/sha256":        true,
 	"crypto/internal/fips140deps/byteorder": true,
 	"crypto/internal/fips140deps/godebug":   true,
+	"math/big":                              true,
 }
 
 // SetOutputDir writes the vendor crates under dir instead of the directory

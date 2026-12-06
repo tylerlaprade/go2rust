@@ -633,6 +633,8 @@ This ensures semantic correctness for ANY Go program, even edge cases like takin
 | └ Translated from source: `path.Join`, `Clean`, `Split`, `Base`, `Dir`, `Ext`, `Match` | ✅ |
 | **`crypto/sha256` package** | |
 | └ Translated from source: `sha256.Sum256`, `Sum224`, `New` and `New224` as a `hash.Hash` | ✅ |
+| **`math/big` package** | |
+| └ Translated from source: `Int` arithmetic, `Exp`, `ModInverse`, `GCD`, `ProbablyPrime`, `SetString`/`Text` in any base, and `Rat` | ✅ |
 | **`net/url` package** | |
 | └ `url.Parse` | ✅ |
 | **`regexp` package** | |

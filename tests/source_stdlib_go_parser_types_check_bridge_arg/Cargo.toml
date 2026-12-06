@@ -18,7 +18,6 @@ members = [
     "vendor/internal_buildcfg",
     "vendor/internal_bytealg",
     "vendor/internal_byteorder",
-    "vendor/internal_cpu",
     "vendor/internal_filepathlite",
     "vendor/internal_godebug",
     "vendor/internal_godebugs",
@@ -74,7 +73,6 @@ internal_bisect = { path = "vendor/internal_bisect" }
 internal_buildcfg = { path = "vendor/internal_buildcfg" }
 internal_bytealg = { path = "vendor/internal_bytealg" }
 internal_byteorder = { path = "vendor/internal_byteorder" }
-internal_cpu = { path = "vendor/internal_cpu" }
 internal_filepathlite = { path = "vendor/internal_filepathlite" }
 internal_godebug = { path = "vendor/internal_godebug" }
 internal_godebugs = { path = "vendor/internal_godebugs" }

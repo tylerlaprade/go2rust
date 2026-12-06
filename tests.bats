@@ -4444,6 +4444,10 @@ run_xfail_test() {
     run_test "tests/maps_operations"
 }
 
+@test "math_big_from_source" {
+    run_test "tests/math_big_from_source"
+}
+
 @test "math_from_source" {
     run_test "tests/math_from_source"
 }
@@ -6550,6 +6554,10 @@ run_xfail_test() {
 
 @test "realistic_time_schedule" {
     run_test "tests/realistic_time_schedule"
+}
+
+@test "realistic_toy_rsa" {
+    run_test "tests/realistic_toy_rsa"
 }
 
 @test "realistic_values_trees_and_embedding" {

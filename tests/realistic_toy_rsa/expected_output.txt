@@ -1,0 +1,8 @@
+true true 216
+error: e=3 shares a factor with phi
+n has 66 digits; d mod 1000 = 53
+"hi" -> fe04d90b09d7... -> "hi"
+"go to rust" -> fad491c8c60c... -> "go to rust"
+encrypt "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": message too long for key true
+verify: true
+tampered: false

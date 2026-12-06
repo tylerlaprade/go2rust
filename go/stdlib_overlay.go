@@ -56,6 +56,15 @@ var stdlibNoAsmOverlays = map[string]map[string]string{
 	// architectures' assembly for its block function; sha256block_noasm.go
 	// is the file an architecture without assembly builds, whose block is
 	// the generic Go of sha256block.go.
+	// math/big declares its arithmetic kernels without a body, in
+	// assembly on most architectures, unless the math_big_pure_go tag
+	// selects arith_decl_pure.go, which calls the Go versions in
+	// arith.go. arith_amd64.go only reads CPU features for the assembly.
+	"math/big": {
+		"arith_decl.go":       "arith_decl_pure.go",
+		"arith_decl_s390x.go": "",
+		"arith_amd64.go":      "",
+	},
 	"crypto/internal/fips140/sha256": {
 		"sha256block_amd64.go": "sha256block_noasm.go",
 		"sha256block_arm64.go": "sha256block_noasm.go",
