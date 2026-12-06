@@ -7802,7 +7802,9 @@ func transpileAppend(out *strings.Builder, call *ast.CallExpr) {
 					}
 					if _, isNamed := types.Unalias(elemType).(*types.Named); !isNamed {
 						if _, ok := types.Unalias(elemType).Underlying().(*types.Slice); ok {
-							writeUnwrappedSliceClone(out, expr)
+							// append(all, v) with v a nil []T appends a
+							// nil slice, whose cell holds nothing.
+							writeUnwrappedSliceCloneOrEmpty(out, expr)
 							return
 						}
 					}

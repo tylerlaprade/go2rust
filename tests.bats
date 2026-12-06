@@ -5288,6 +5288,14 @@ run_xfail_test() {
     run_test "tests/nil_slice_fields_printed_with_verbs"
 }
 
+@test "nil_slices_appended_as_elements" {
+    run_test "tests/nil_slices_appended_as_elements"
+}
+
+@test "nil_slices_appended_as_elements_goroutines" {
+    run_test "tests/nil_slices_appended_as_elements_goroutines"
+}
+
 @test "nil_slices_read_from_containers" {
     run_test "tests/nil_slices_read_from_containers"
 }

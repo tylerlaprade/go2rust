@@ -942,7 +942,7 @@ fn main() {
     { let new_val = 4; *(*g2.borrow().as_ref().unwrap())[(0) as usize].clone().x.borrow_mut() = Some(new_val); };
     println!("{} {} {}", format!("{}", format_slice(&g)), format!("{}", format_slice(&g2)), format!("{}", (*g.borrow().as_ref().unwrap()).len()));
     let (mut rows, mut cols) = (Rc::new(RefCell::new(Some(vec![vec!["a".to_string()]]))), Rc::new(RefCell::new(Some(Vec::<String>::new()))));
-    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = rows.clone(); let __append_value = (*cols.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<Vec<String>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *rows.borrow_mut() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = rows.clone(); let __append_value = (cols.borrow().as_ref().cloned().unwrap_or_default()); let mut __appended: Vec<Vec<String>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *rows.borrow_mut() = __slice_header; };
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = cols.clone(); let __append_value = "z".to_string(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *cols.borrow_mut() = __slice_header; };
     println!("{} {} {}", format!("{}", format_nested_slice(&rows)), format!("{}", format_slice(&cols)), format!("{}", (*rows.borrow().as_ref().unwrap())[(1) as usize].clone().len()));
 }

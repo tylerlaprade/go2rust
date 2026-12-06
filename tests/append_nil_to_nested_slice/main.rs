@@ -740,7 +740,7 @@ fn main() {
     go_install_panic_exit();
     let mut stack: Rc<RefCell<Option<Vec<Vec<i64>>>>> = Rc::new(RefCell::new(None));
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = stack.clone(); let __append_value = Default::default(); let mut __appended: Vec<Vec<i64>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *stack.borrow_mut() = __slice_header; };
-    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = stack.clone(); let __append_value = (*Rc::new(RefCell::new(Some(vec![1i64, 2i64]))).borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<Vec<i64>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *stack.borrow_mut() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = stack.clone(); let __append_value = (Rc::new(RefCell::new(Some(vec![1i64, 2i64]))).borrow().as_ref().cloned().unwrap_or_default()); let mut __appended: Vec<Vec<i64>> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *stack.borrow_mut() = __slice_header; };
     let mut total = Rc::new(RefCell::new(Some(0i64)));
     { let __range_holder = stack.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for row in __range_values.iter() {
         for v in row.iter().copied() {

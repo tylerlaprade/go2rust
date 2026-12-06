@@ -1,0 +1,2 @@
+[[] [] [x] [z] [] [] [] [] [z]] 9 true false true true
+[[0] [] [2]] true 0

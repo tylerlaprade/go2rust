@@ -406,7 +406,7 @@ fn main() {
     println!("{} {}", format!("{}", format_any_slice(&vals)), format!("{}", format_any_slice(&sub)));
     let mut parts: Arc<GoCell<Option<Vec<Vec<Box<dyn Any + Send + Sync>>>>>> = Arc::new(GoCell::new(None));
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = parts.clone(); let __append_values = vec![
-        (*Arc::new(GoCell::new(Some({
+        (Arc::new(GoCell::new(Some({
             let __seq_holder = l.clone();
             let __seq_guard = __seq_holder.lock().unwrap();
             let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -416,8 +416,8 @@ fn main() {
             let __high = (1) as usize;
             let __max = __source_cap;
             __seq.reslice3(__low, __high, __max)
-        }))).lock().unwrap().as_ref().unwrap()).clone(),
-        (*Arc::new(GoCell::new(Some({
+        }))).lock().unwrap().as_ref().cloned().unwrap_or_default()),
+        (Arc::new(GoCell::new(Some({
             let __seq_holder = l.clone();
             let __seq_guard = __seq_holder.lock().unwrap();
             let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
@@ -427,7 +427,7 @@ fn main() {
             let __high = __seq.len();
             let __max = __source_cap;
             __seq.reslice3(__low, __high, __max)
-        }))).lock().unwrap().as_ref().unwrap()).clone(),
+        }))).lock().unwrap().as_ref().cloned().unwrap_or_default()),
     ]; let mut __appended: Vec<Vec<Box<dyn Any + Send + Sync>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend(__append_values); Arc::new(GoCell::new(Some(__appended))) })); *parts.lock().unwrap() = __slice_header; };
     { let __outer_idx = (1) as usize; let __idx = (0) as usize; let __rhs = Box::new("mid".to_string()) as Box<dyn Any + Send + Sync>; (*parts.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     println!("{} {}", format!("{}", format_any_slice(&l)), format!("{}", { let __any_rows_holder = parts.clone(); let __any_rows_copy = { let __any_rows_guard = __any_rows_holder.lock().unwrap(); __any_rows_guard.as_ref().cloned() }; match __any_rows_copy { Some(__any_rows) => format!("[{}]", __any_rows.iter().map(|__any_row_1| { let __any_row_handle = Arc::new(GoCell::new(Some(__any_row_1.clone()))); format_any_slice(&__any_row_handle) }).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } }));

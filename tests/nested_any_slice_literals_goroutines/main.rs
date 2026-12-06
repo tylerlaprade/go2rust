@@ -1471,7 +1471,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
             let __mutex_guard_source_305 = mu_thread.clone(); let __mutex_guard_305 = __mutex_guard_source_305.guard();;
-            { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = rows_thread.clone(); let __append_value = (*Arc::new(GoCell::new(Some(vec![Box::new({ let __element = (*i.lock().unwrap().as_ref().unwrap()).clone(); __element }) as Box<dyn Any + Send + Sync>]))).lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<Vec<Box<dyn Any + Send + Sync>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *rows_thread.lock().unwrap() = __slice_header; };;
+            { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = rows_thread.clone(); let __append_value = (Arc::new(GoCell::new(Some(vec![Box::new({ let __element = (*i.lock().unwrap().as_ref().unwrap()).clone(); __element }) as Box<dyn Any + Send + Sync>]))).lock().unwrap().as_ref().cloned().unwrap_or_default()); let mut __appended: Vec<Vec<Box<dyn Any + Send + Sync>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *rows_thread.lock().unwrap() = __slice_header; };;
             std::mem::drop(__mutex_guard_305);;
             while let Some(f) = __defer_stack.pop() {
                 f();
