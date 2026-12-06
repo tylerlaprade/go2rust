@@ -5412,6 +5412,10 @@ run_xfail_test() {
     run_test "tests/package_global_value_arguments_goroutines"
 }
 
+@test "package_importing_math_rand_v2" {
+    run_test "tests/package_importing_math_rand_v2"
+}
+
 @test "package_interface_concrete_equality" {
     run_test "tests/package_interface_concrete_equality"
 }

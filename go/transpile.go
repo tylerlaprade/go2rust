@@ -3163,6 +3163,20 @@ func writeExternalLocalInterfaceImpls(out *strings.Builder, first *bool, impls m
 	}
 }
 
+// importedPackageName returns the name the package at path declares, as
+// the package being translated imports it, or the path's last element.
+func importedPackageName(packagePath string) string {
+	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.pkg != nil {
+		for _, imported := range typeInfo.pkg.Imports() {
+			if imported.Path() == packagePath {
+				return imported.Name()
+			}
+		}
+	}
+	parts := strings.Split(packagePath, "/")
+	return parts[len(parts)-1]
+}
+
 // trackGoImport tracks a Go import statement
 func trackGoImport(packagePath string, nameIdent *ast.Ident) {
 	// Determine the alias (if any)
@@ -3174,9 +3188,9 @@ func trackGoImport(packagePath string, nameIdent *ast.Ident) {
 		}
 		alias = nameIdent.Name
 	} else {
-		// Default alias is the last component of the path
-		parts := strings.Split(packagePath, "/")
-		alias = parts[len(parts)-1]
+		// The default name is the package's own: rand for math/rand/v2,
+		// whose path ends in v2.
+		alias = importedPackageName(packagePath)
 	}
 
 	// Track the import
