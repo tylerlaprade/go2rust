@@ -4336,6 +4336,14 @@ run_xfail_test() {
     run_test "tests/map_keys_computed_from_expressions"
 }
 
+@test "map_keys_of_untyped_constants" {
+    run_test "tests/map_keys_of_untyped_constants"
+}
+
+@test "map_keys_of_untyped_constants_goroutines" {
+    run_test "tests/map_keys_of_untyped_constants_goroutines"
+}
+
 @test "map_len_integer_key" {
     run_test "tests/map_len_integer_key"
 }

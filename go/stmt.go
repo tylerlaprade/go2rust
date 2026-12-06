@@ -6854,6 +6854,13 @@ func writeMapKeyExpression(out *strings.Builder, expr ast.Expr) {
 }
 
 func writeMapKeyExpressionWithType(out *strings.Builder, expr ast.Expr, keyType types.Type) {
+	if keyType != nil && untypedConstantKeyNeedsKeyType(expr, keyType) {
+		var key strings.Builder
+		if writeConstExpressionForExpectedGoType(&key, expr, keyType) {
+			out.WriteString(key.String())
+			return
+		}
+	}
 	if keyType != nil && writeStdlibInterfaceComparableConversion(out, expr, keyType) {
 		return
 	}
@@ -6942,6 +6949,13 @@ func writeMapAssignmentKeyExpression(out *strings.Builder, key ast.Expr, keyType
 }
 
 func writeMapAssignmentKeyExpressionWithRustType(out *strings.Builder, key ast.Expr, keyRustType string) bool {
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if keyType := typeInfo.GetType(key); keyType != nil && untypedConstantKeyNeedsKeyType(key, keyType) {
+			// The key's type, not the constant's, writes it
+			// (writeMapKeyExpressionWithType).
+			return false
+		}
+	}
 	keyHelper, ok := mapPointerKeyHelperFromRustType(keyRustType)
 	if !ok {
 		return false

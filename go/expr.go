@@ -15369,6 +15369,9 @@ func mapPointerKeyHelperFromRustType(rustType string) (string, bool) {
 }
 
 func writeMapLookupKeyWithRustType(out *strings.Builder, mapExpr ast.Expr, index ast.Expr, keyRustType string, keyType types.Type) bool {
+	if writeUntypedConstantMapLookupKey(out, index, keyType) {
+		return true
+	}
 	keyHelper, ok := mapPointerKeyHelperFromRustType(keyRustType)
 	if !ok {
 		return false
@@ -15440,7 +15443,27 @@ func writeMapLookupKeyWithType(out *strings.Builder, index ast.Expr, keyType typ
 	writeMapLookupKeyWithMapExpr(out, nil, index, keyType)
 }
 
+// writeUntypedConstantMapLookupKey writes the key of m[EOF] for an
+// untyped constant written differently from the map's key type
+// (untypedConstantKeyNeedsKeyType), as a reference to the typed value.
+func writeUntypedConstantMapLookupKey(out *strings.Builder, index ast.Expr, keyType types.Type) bool {
+	if keyType == nil || !untypedConstantKeyNeedsKeyType(index, keyType) {
+		return false
+	}
+	var key strings.Builder
+	if !writeConstExpressionForExpectedGoType(&key, index, keyType) {
+		return false
+	}
+	out.WriteString("&(")
+	out.WriteString(key.String())
+	out.WriteString(")")
+	return true
+}
+
 func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index ast.Expr, keyType types.Type) {
+	if writeUntypedConstantMapLookupKey(out, index, keyType) {
+		return
+	}
 	if isFloatMapKeyType(keyType) {
 		out.WriteString("&")
 		writeFloatMapKey(out, index, keyType, "lookup")
@@ -15929,12 +15952,44 @@ func writeMapLiteralKeyWithOwnerPackage(out *strings.Builder, key ast.Expr, keyT
 		writePointerKeyFromCell(out, mapPointerKeyHelperForOwnerPackageAndType(goPtrKeyHelperNameForType(typeInfo.GetType(key)), ownerPkgPath, keyType), key)
 		return
 	}
+	if keyType != nil && untypedConstantKeyNeedsKeyType(key, keyType) && writeConstExpressionForExpectedGoType(out, key, keyType) {
+		return
+	}
 	if keyType != nil && writeMapKeyForExpectedType(out, key, keyType) {
 		return
 	}
 	if !writeOwnedMapKeyExpression(out, key) {
 		TranspileExpression(out, key)
 	}
+}
+
+// untypedConstantKeyNeedsKeyType reports whether key names an untyped
+// constant whose default type is written differently from keyType, as
+// text/scanner's EOF, an untyped int, is as a key of its map[rune]string:
+// the constant is i64 in Rust and the key i32.
+func untypedConstantKeyNeedsKeyType(key ast.Expr, keyType types.Type) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	var ident *ast.Ident
+	switch k := unwrapParens(key).(type) {
+	case *ast.Ident:
+		ident = k
+	case *ast.SelectorExpr:
+		ident = k.Sel
+	default:
+		return false
+	}
+	c, ok := typeInfo.info.Uses[ident].(*types.Const)
+	if !ok {
+		return false
+	}
+	basic, ok := c.Type().(*types.Basic)
+	if !ok || basic.Info()&types.IsUntyped == 0 {
+		return false
+	}
+	return goTypesTypeToRust(types.Default(basic)) != goTypesTypeToRust(keyType)
 }
 
 // writePointerKeyFromCell writes a pointer map key of helper's type, made
