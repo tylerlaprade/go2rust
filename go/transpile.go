@@ -3330,6 +3330,22 @@ func collectPromotedMethods(structDef *StructDef, methods map[string][]*ast.Func
 	embeddedType string
 	method       *ast.FuncDecl
 }) {
+	collectPromotedMethodsVisiting(structDef, methods, promoted, map[*StructDef]bool{})
+}
+
+// collectPromotedMethodsVisiting collects the methods structDef's embedded
+// types promote. Structs can embed each other through pointers, type A
+// struct{ *B } and type B struct{ *A }; a struct already being visited
+// promotes nothing more, as its methods are reached less deep already.
+func collectPromotedMethodsVisiting(structDef *StructDef, methods map[string][]*ast.FuncDecl, promoted map[string]struct {
+	embeddedType string
+	method       *ast.FuncDecl
+}, visiting map[*StructDef]bool) {
+	if visiting[structDef] {
+		return
+	}
+	visiting[structDef] = true
+	defer delete(visiting, structDef)
 	// Check direct embedded types
 	for _, embeddedType := range structDef.EmbeddedTypes {
 		// Get methods from the embedded type
@@ -3355,7 +3371,7 @@ func collectPromotedMethods(structDef *StructDef, methods map[string][]*ast.Func
 				embeddedType string
 				method       *ast.FuncDecl
 			})
-			collectPromotedMethods(embeddedDef, methods, embeddedPromoted)
+			collectPromotedMethodsVisiting(embeddedDef, methods, embeddedPromoted, visiting)
 
 			// Add these to our promoted methods (but they're promoted through the embedded type)
 			for methodName, methodInfo := range embeddedPromoted {

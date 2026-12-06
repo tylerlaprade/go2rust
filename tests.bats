@@ -2528,6 +2528,14 @@ run_xfail_test() {
     run_test "tests/embedded_method_promotion"
 }
 
+@test "embedded_pointer_cycles" {
+    run_test "tests/embedded_pointer_cycles"
+}
+
+@test "embedded_pointer_cycles_goroutines" {
+    run_test "tests/embedded_pointer_cycles_goroutines"
+}
+
 @test "embedded_rwmutex" {
     run_test "tests/embedded_rwmutex"
 }
