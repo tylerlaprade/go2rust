@@ -8313,6 +8313,13 @@ func typeDefinitionCustomDefaultValue(typeSpec *ast.TypeSpec) (string, bool) {
 }
 
 func sequenceDisplayFormatter(elem types.Type) (string, bool) {
+	return sequenceDisplayFormatterVisiting(elem, nil)
+}
+
+// sequenceDisplayFormatterVisiting is sequenceDisplayFormatter, with the
+// defined slices whose elements are being asked about: type T []T holds
+// itself, and asking about its elements again would not end.
+func sequenceDisplayFormatterVisiting(elem types.Type, visiting map[*types.Named]bool) (string, bool) {
 	if elem == nil {
 		return "", false
 	}
@@ -8353,9 +8360,20 @@ func sequenceDisplayFormatter(elem types.Type) (string, bool) {
 	}
 	// "type Teams []People" holds a defined slice whose own Display prints
 	// its elements (#583).
+	if named, ok := elem.(*types.Named); ok && visiting[named] {
+		// type T []T: T prints its elements, which are Ts, with the
+		// Display being decided.
+		return "format_slice", true
+	}
 	if named, ok := elem.(*types.Named); ok {
 		if inner, ok := named.Underlying().(*types.Slice); ok {
-			if _, ok := sequenceDisplayFormatter(inner.Elem()); ok {
+			if visiting == nil {
+				visiting = map[*types.Named]bool{}
+			}
+			visiting[named] = true
+			_, ok := sequenceDisplayFormatterVisiting(inner.Elem(), visiting)
+			delete(visiting, named)
+			if ok {
 				return "format_slice", true
 			}
 		}

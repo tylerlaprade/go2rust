@@ -7244,6 +7244,14 @@ run_xfail_test() {
     run_test "tests/slice_shared_with_package_variable_or_element"
 }
 
+@test "slice_types_holding_themselves" {
+    run_test "tests/slice_types_holding_themselves"
+}
+
+@test "slice_types_holding_themselves_goroutines" {
+    run_test "tests/slice_types_holding_themselves_goroutines"
+}
+
 @test "slices_append" {
     run_test "tests/slices_append"
 }
