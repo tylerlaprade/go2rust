@@ -382,6 +382,7 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 - ✅ Single-file package initialization - package-level variables use Go type-checker init order and multiple init functions run before main (init_functions, init_order_complex promoted, 2026-05-06)
 - ✅ Import aliases - aliased stdlib package selectors resolve through the import map (import_aliases promoted, 2026-05-06)
 - ✅ Assertions from imported interfaces that embed two - `it.(Pricer)` for `it` of another package's `interface{ Named; Sized }`, whose trait reaches `__go_as_any` through both supertraits, names one of them, as for the package's own interfaces (imported_interfaces_embedding_two_asserted added, 2026-12-06)
+- ✅ Pointers converted to interfaces of the packages that import their types - `api.NewService(db)` for a `*store.DB` in `main`, with `api` importing `store`, is implemented by `api` for the pointer's newtype, which `store` declares for it, with the interfaces the interface embeds, so the service shares the store as in Go (pointers_converted_to_interfaces_of_importing_packages added, 2026-12-06)
 - Import side effects (blank_imports_side_effects)
 - Standard library imports (stdlib_imports)
 

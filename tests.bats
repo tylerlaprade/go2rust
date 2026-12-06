@@ -5952,6 +5952,14 @@ run_xfail_test() {
     run_test "tests/pointers_basic"
 }
 
+@test "pointers_converted_to_interfaces_of_importing_packages" {
+    run_test "tests/pointers_converted_to_interfaces_of_importing_packages"
+}
+
+@test "pointers_converted_to_interfaces_of_importing_packages_goroutines" {
+    run_test "tests/pointers_converted_to_interfaces_of_importing_packages_goroutines"
+}
+
 @test "pointers_dereference" {
     run_test "tests/pointers_dereference"
 }

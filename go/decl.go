@@ -4822,32 +4822,10 @@ func writePointerLocalInterfaceWrapper(out *strings.Builder, typeName, ifaceName
 	trackWrapperImports()
 	rustTypeName := RustTypeNameForUse(typeName)
 	wrapperName := pointerLocalInterfaceWrapperName(typeName, ifaceName)
-	pointerType := GetOuterWrapperType() + "<" + GetInnerWrapperType() + "<Option<" + rustTypeName + ">>>"
 
 	if emitStruct {
-		out.WriteString("#[derive(Clone)]\n")
-		out.WriteString("pub struct ")
-		out.WriteString(wrapperName)
-		out.WriteString("(pub ")
-		out.WriteString(pointerType)
-		out.WriteString(");\n\n")
-
-		out.WriteString("impl std::fmt::Display for ")
-		out.WriteString(wrapperName)
-		out.WriteString(" {\n")
-		out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
-		out.WriteString("        let __guard = self.0")
-		WriteBorrowMethod(out, false)
-		out.WriteString(";\n")
-		if text, ok := pointerWrapperStringerText(typeName, "__v"); ok {
-			// fmt prints a *T with String() string through String, as
-			// an element of a slice or map of interfaces too.
-			out.WriteString("        match __guard.as_ref() { Some(__v) => write!(f, \"{}\", " + text + "), None => write!(f, \"<nil>\") }\n")
-		} else {
-			out.WriteString("        match __guard.as_ref() { Some(__v) => write!(f, \"{:p}\", __v as *const _), None => write!(f, \"<nil>\") }\n")
-		}
-		out.WriteString("    }\n")
-		out.WriteString("}\n\n")
+		writePointerWrapperStruct(out, typeName)
+		out.WriteString("\n\n")
 	}
 
 	out.WriteString("impl ")
@@ -4859,6 +4837,38 @@ func writePointerLocalInterfaceWrapper(out *strings.Builder, typeName, ifaceName
 		writePointerLocalInterfaceForwardMethodFromTypes(out, method, typeName, rustTypeName, ifaceName)
 	}
 	writePointerLocalInterfaceSupportImpl(out, typeName, ifaceName, wrapperName, ifaceType)
+	out.WriteString("}")
+}
+
+// writePointerWrapperStruct writes the newtype that holds a *typeName in an
+// interface value, and its Display.
+func writePointerWrapperStruct(out *strings.Builder, typeName string) {
+	trackWrapperImports()
+	rustTypeName := RustTypeNameForUse(typeName)
+	wrapperName := pointerLocalInterfaceWrapperName(typeName, "")
+	pointerType := GetOuterWrapperType() + "<" + GetInnerWrapperType() + "<Option<" + rustTypeName + ">>>"
+	out.WriteString("#[derive(Clone)]\n")
+	out.WriteString("pub struct ")
+	out.WriteString(wrapperName)
+	out.WriteString("(pub ")
+	out.WriteString(pointerType)
+	out.WriteString(");\n\n")
+
+	out.WriteString("impl std::fmt::Display for ")
+	out.WriteString(wrapperName)
+	out.WriteString(" {\n")
+	out.WriteString("    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n")
+	out.WriteString("        let __guard = self.0")
+	WriteBorrowMethod(out, false)
+	out.WriteString(";\n")
+	if text, ok := pointerWrapperStringerText(typeName, "__v"); ok {
+		// fmt prints a *T with String() string through String, as
+		// an element of a slice or map of interfaces too.
+		out.WriteString("        match __guard.as_ref() { Some(__v) => write!(f, \"{}\", " + text + "), None => write!(f, \"<nil>\") }\n")
+	} else {
+		out.WriteString("        match __guard.as_ref() { Some(__v) => write!(f, \"{:p}\", __v as *const _), None => write!(f, \"<nil>\") }\n")
+	}
+	out.WriteString("    }\n")
 	out.WriteString("}")
 }
 

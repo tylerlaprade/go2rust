@@ -19,14 +19,14 @@ type PackageLoader struct {
 	workDir                    string
 	outputDir                  string
 	mainPkg                    *packages.Package
-	allPackages                map[string]*packages.Package                 // import path -> package
-	packageMapping             map[string]string                            // Go import -> Rust crate name
-	sourceStdlibPackages       map[string]bool                              // stdlib packages selected for source transpilation
-	sourceStdlibDepsExpanded   map[string]bool                              // selected stdlib packages whose imports were traversed as source deps
-	sourceStdlibReachable      map[types.Object]bool                        // reachable source-stdlib objects computed for pruning
-	crossPackageInterfaceImpls map[string][]crossPackageInterfaceConversion // conversions to interfaces of packages the type's package does not import
-	packageTypeModules         map[string]map[string]string                 // import path -> Go type name -> Rust module name
-	helperBindingTypeRenames   map[string]map[string]string                 // import path -> Go type name -> Rust type name (#335)
+	allPackages                map[string]*packages.Package // import path -> package
+	packageMapping             map[string]string            // Go import -> Rust crate name
+	sourceStdlibPackages       map[string]bool              // stdlib packages selected for source transpilation
+	sourceStdlibDepsExpanded   map[string]bool              // selected stdlib packages whose imports were traversed as source deps
+	sourceStdlibReachable      map[types.Object]bool        // reachable source-stdlib objects computed for pruning
+	crossPackageInterfaceImpls crossPackageInterfaceImplSet // conversions to interfaces of packages the type's package does not import
+	packageTypeModules         map[string]map[string]string // import path -> Go type name -> Rust module name
+	helperBindingTypeRenames   map[string]map[string]string // import path -> Go type name -> Rust type name (#335)
 	// programFormatsWithPlusV says a package of the program formats with
 	// %+v, so every package's structs learn the field-name form (#330).
 	programFormatsWithPlusV     bool

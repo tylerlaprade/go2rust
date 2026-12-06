@@ -1,0 +1,5 @@
+hi there blue <missing>
+main after 3 hits, greeting hi there, DB(main, 2 keys)
+hello
+blue true 5
+same pointer: true

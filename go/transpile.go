@@ -763,7 +763,8 @@ func (analysis *transpileFileAnalysis) externalLocalInterfaceImpls(interfaces ma
 		return nil
 	}
 	impls := make(map[string]map[string]externalLocalInterfaceImpl)
-	record := func(ifaceName string, ifaceType *types.Interface, concrete types.Type) {
+	var record func(ifaceName string, ifaceType *types.Interface, concrete types.Type)
+	record = func(ifaceName string, ifaceType *types.Interface, concrete types.Type) {
 		if ifaceName == "" || ifaceType == nil || concrete == nil {
 			return
 		}
@@ -772,6 +773,18 @@ func (analysis *transpileFileAnalysis) externalLocalInterfaceImpls(interfaces ma
 		}
 		if !types.Implements(concrete, ifaceType) {
 			return
+		}
+		// The trait of an interface embedding others of this package has
+		// theirs as supertraits, which the type implements too.
+		for i := 0; i < ifaceType.NumEmbeddeds(); i++ {
+			embedded, ok := types.Unalias(ifaceType.EmbeddedType(i)).(*types.Named)
+			if !ok || embedded.Obj() == nil || embedded.Obj().Pkg() != typeInfo.pkg {
+				continue
+			}
+			if embeddedIface, ok := embedded.Underlying().(*types.Interface); ok {
+				embeddedIface.Complete()
+				record(embedded.Obj().Name(), embeddedIface, concrete)
+			}
 		}
 		concreteType := concrete
 		sourcePointerWrapper := false
@@ -824,6 +837,16 @@ func (analysis *transpileFileAnalysis) externalLocalInterfaceImpls(interfaces ma
 	}
 	for _, node := range analysis.typeSwitchStmts {
 		analysis.recordExternalLocalInterfaceTypeSwitchImpls(node, record)
+	}
+	// Another package converts a type of a package this one imports to one
+	// of this package's interfaces (crossPackageImplsByInterfacePackage).
+	for _, conversion := range crossPackageImplsByInterfacePackage[typeInfo.pkg.Path()] {
+		ifaceType, ok := conversion.iface.Underlying().(*types.Interface)
+		if !ok {
+			continue
+		}
+		ifaceType.Complete()
+		record(conversion.iface.Obj().Name(), ifaceType, conversion.concrete)
 	}
 	// errors.As(err, &t) with t of one of the program's interfaces tries
 	// the same candidates as err.(T) (writeErrorsAsInterfaceTarget), such
@@ -2337,6 +2360,41 @@ func sourceMappedPointerWrapperAvailable(named *types.Named) bool {
 			return true
 		}
 	}
+	if crossPackagePointerWrapperTypes[pkg.Path()][named.Obj().Name()] {
+		return true
+	}
+	// The package writes the newtype for an interface of a package it
+	// imports that the pointer implements too
+	// (recordImportedInterfaceImplsFromPackageImports), as bufio does for
+	// io.Reader and *bufio.Reader, and for a conversion of the pointer the
+	// program makes to an interface of a package it does not import.
+	if sourceMappedDeclIsPruned(named.Obj()) {
+		return false
+	}
+	for _, imported := range pkg.Imports() {
+		if imported == nil || imported.Scope() == nil {
+			continue
+		}
+		for _, name := range imported.Scope().Names() {
+			obj, ok := imported.Scope().Lookup(name).(*types.TypeName)
+			if !ok {
+				continue
+			}
+			_, iface, ok := importedTranspiledInterfaceFromType(obj.Type())
+			if !ok {
+				continue
+			}
+			iface.Complete()
+			if types.Implements(ptr, iface) {
+				return true
+			}
+		}
+	}
+	for _, conversion := range crossPackageImplsByTypePackage[pkg.Path()] {
+		if convPtr, ok := conversion.concrete.(*types.Pointer); ok && types.Identical(convPtr.Elem(), named) {
+			return true
+		}
+	}
 	return false
 }
 
@@ -2429,6 +2487,9 @@ func sourceMappedPointerWrapperAvailableForInterface(named *types.Named, expecte
 		}
 	}
 	if !importsInterfacePackage {
+		if crossPackageInterfacePackageImplWritten(named, expectedNamed, true) {
+			return sourceMappedPointerWrapperAvailable(named)
+		}
 		return crossPackageImplWritten(named, expectedNamed, true)
 	}
 	iface.Complete()
@@ -5250,6 +5311,14 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 				}
 				body.WriteString("\n\n")
 				writePointerLocalInterfaceWrapper(&body, typeName, ifaceName, ifaceType, !pointerWrapperEmitted)
+				pointerWrapperEmitted = true
+			}
+			// Another package implements its interface for the pointer
+			// (crossPackagePointerWrapperTypes); the newtype is this
+			// package's to write even when it implements nothing itself.
+			if !pointerWrapperEmitted && crossPackagePointerWrapperNeeded(typeInfo, typeName) {
+				body.WriteString("\n\n")
+				writePointerWrapperStruct(&body, typeName)
 				pointerWrapperEmitted = true
 			}
 		}

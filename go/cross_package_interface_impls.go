@@ -23,7 +23,10 @@ import (
 // the interface's crate, as it would if its package imported the
 // interface's. When the interface's package imports the type's package,
 // that dependency would be a cycle, and the conversion is left to the
-// interface's package.
+// interface's package, which writes the impl with those of its own
+// conversions (externalLocalInterfaceImpls): compress/gzip hands a
+// *bufio.Reader to compress/flate as a flate.Reader, and flate imports
+// bufio.
 type crossPackageInterfaceConversion struct {
 	iface    *types.Named
 	concrete types.Type
@@ -33,12 +36,71 @@ type crossPackageInterfaceConversion struct {
 // conversions of its types to interfaces of packages it does not import.
 var crossPackageImplsByTypePackage map[string][]crossPackageInterfaceConversion
 
+// crossPackageImplsByInterfacePackage holds, for each package path, the
+// conversions to its interfaces of types of packages it imports, which it
+// writes the impls for.
+var crossPackageImplsByInterfacePackage map[string][]crossPackageInterfaceConversion
+
+// crossPackagePointerWrapperTypes holds, for each package path, the types
+// whose pointer a package converts to an interface whose impl a package
+// other than the type's writes: one of crossPackageImplsByInterfacePackage,
+// or of the main package's interfaces. The impl is for the pointer's
+// newtype, which only the type's package can declare, so it writes the
+// newtype even when it implements no interface for the pointer itself.
+var crossPackagePointerWrapperTypes map[string]map[string]bool
+
+// crossPackageInterfaceImplSet is what collectCrossPackageInterfaceImpls
+// finds: the conversions by the package that writes their impls.
+type crossPackageInterfaceImplSet struct {
+	byTypePackage       map[string][]crossPackageInterfaceConversion
+	byInterfacePackage  map[string][]crossPackageInterfaceConversion
+	pointerWrapperTypes map[string]map[string]bool
+}
+
 // SetCrossPackageInterfaceImpls installs the program's conversions found by
 // collectCrossPackageInterfaceImpls and returns the previous set.
-func SetCrossPackageInterfaceImpls(byTypePackage map[string][]crossPackageInterfaceConversion) map[string][]crossPackageInterfaceConversion {
-	previous := crossPackageImplsByTypePackage
-	crossPackageImplsByTypePackage = byTypePackage
+func SetCrossPackageInterfaceImpls(set crossPackageInterfaceImplSet) crossPackageInterfaceImplSet {
+	previous := crossPackageInterfaceImplSet{
+		byTypePackage:       crossPackageImplsByTypePackage,
+		byInterfacePackage:  crossPackageImplsByInterfacePackage,
+		pointerWrapperTypes: crossPackagePointerWrapperTypes,
+	}
+	crossPackageImplsByTypePackage = set.byTypePackage
+	crossPackageImplsByInterfacePackage = set.byInterfacePackage
+	crossPackagePointerWrapperTypes = set.pointerWrapperTypes
 	return previous
+}
+
+// crossPackagePointerWrapperNeeded reports whether the package being written
+// declares the pointer newtype of typeName for another package's impl.
+func crossPackagePointerWrapperNeeded(typeInfo *TypeInfo, typeName string) bool {
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return false
+	}
+	return crossPackagePointerWrapperTypes[typeInfo.pkg.Path()][typeName]
+}
+
+// crossPackageInterfacePackageImplWritten reports whether the package of
+// iface writes the impl of iface for named, or for its pointer newtype when
+// pointer is set, because another package converts it to iface.
+func crossPackageInterfacePackageImplWritten(named *types.Named, iface *types.Named, pointer bool) bool {
+	if named == nil || named.Obj() == nil || iface == nil || iface.Obj() == nil || iface.Obj().Pkg() == nil {
+		return false
+	}
+	for _, conversion := range crossPackageImplsByInterfacePackage[iface.Obj().Pkg().Path()] {
+		concrete := conversion.concrete
+		ptr, isPointer := concrete.(*types.Pointer)
+		if isPointer != pointer {
+			continue
+		}
+		if isPointer {
+			concrete = ptr.Elem()
+		}
+		if types.Identical(concrete, named) && types.Identical(conversion.iface, iface) {
+			return true
+		}
+	}
+	return false
 }
 
 // crossPackageImplWritten reports whether the package of named writes the
@@ -94,11 +156,23 @@ func (analysis *transpileFileAnalysis) recordCrossPackageInterfaceImpls(pkgPath 
 
 // collectCrossPackageInterfaceImpls finds the conversions described above
 // in every package of the program, by the package of the converted type.
-func (pl *PackageLoader) collectCrossPackageInterfaceImpls() map[string][]crossPackageInterfaceConversion {
+func (pl *PackageLoader) collectCrossPackageInterfaceImpls() crossPackageInterfaceImplSet {
 	if pl == nil {
-		return nil
+		return crossPackageInterfaceImplSet{}
 	}
 	byTypePackage := map[string][]crossPackageInterfaceConversion{}
+	byInterfacePackage := map[string][]crossPackageInterfaceConversion{}
+	pointerWrapperTypes := map[string]map[string]bool{}
+	needPointerWrapper := func(named *types.Named, concrete types.Type) {
+		if _, isPointer := concrete.(*types.Pointer); !isPointer {
+			return
+		}
+		path := named.Obj().Pkg().Path()
+		if pointerWrapperTypes[path] == nil {
+			pointerWrapperTypes[path] = map[string]bool{}
+		}
+		pointerWrapperTypes[path][named.Obj().Name()] = true
+	}
 	imports := map[*types.Package]map[*types.Package]bool{}
 	var transitiveImports func(pkg *types.Package) map[*types.Package]bool
 	transitiveImports = func(pkg *types.Package) map[*types.Package]bool {
@@ -156,6 +230,9 @@ func (pl *PackageLoader) collectCrossPackageInterfaceImpls() map[string][]crossP
 		if pl.mainPkg != nil && ifacePkg == pl.mainPkg.Types {
 			// Only the main package converts to its own interfaces, and
 			// its analysis writes those impls (externalLocalInterfaceImpls).
+			if types.Implements(concrete, iface) {
+				needPointerWrapper(named, concrete)
+			}
 			return
 		}
 		for _, imported := range typePkg.Imports() {
@@ -164,10 +241,17 @@ func (pl *PackageLoader) collectCrossPackageInterfaceImpls() map[string][]crossP
 				return
 			}
 		}
-		if transitiveImports(ifacePkg)[typePkg] {
+		if !types.Implements(concrete, iface) {
 			return
 		}
-		if !types.Implements(concrete, iface) {
+		if transitiveImports(ifacePkg)[typePkg] {
+			key := "iface\x00" + ifacePkg.Path() + "\x00" + types.TypeString(concrete, nil) + "\x00" + types.TypeString(ifaceNamed, nil)
+			if recorded[key] {
+				return
+			}
+			recorded[key] = true
+			byInterfacePackage[ifacePkg.Path()] = append(byInterfacePackage[ifacePkg.Path()], crossPackageInterfaceConversion{iface: ifaceNamed, concrete: concrete})
+			needPointerWrapper(named, concrete)
 			return
 		}
 		key := typePkg.Path() + "\x00" + types.TypeString(concrete, nil) + "\x00" + types.TypeString(ifaceNamed, nil)
@@ -191,7 +275,7 @@ func (pl *PackageLoader) collectCrossPackageInterfaceImpls() map[string][]crossP
 			collectInterfaceConversions(file, pkg.TypesInfo, record)
 		}
 	}
-	return byTypePackage
+	return crossPackageInterfaceImplSet{byTypePackage: byTypePackage, byInterfacePackage: byInterfacePackage, pointerWrapperTypes: pointerWrapperTypes}
 }
 
 // collectInterfaceConversions calls record with the type each value of file
@@ -366,6 +450,6 @@ func collectInterfaceConversions(file *ast.File, info *types.Info, record func(e
 
 // GetCrossPackageInterfaceImpls returns the conversions TranspileAll found,
 // for the main package's generator.
-func (pl *PackageLoader) GetCrossPackageInterfaceImpls() map[string][]crossPackageInterfaceConversion {
+func (pl *PackageLoader) GetCrossPackageInterfaceImpls() crossPackageInterfaceImplSet {
 	return pl.crossPackageInterfaceImpls
 }
