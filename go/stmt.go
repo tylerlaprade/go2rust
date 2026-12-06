@@ -1483,8 +1483,9 @@ func writeArraySliceElementAssignmentValue(out *strings.Builder, rhs ast.Expr, e
 		// slice/array element slot (e.g. the inner []byte of [][]byte) stores a
 		// raw Vec, so the wrapped slice value must be unwrapped to match it
 		// (E0308 otherwise). The pointer- and interface-element cases are
-		// already handled by the helpers above this point.
-		needsUnwrap = true
+		// already handled by the helpers above this point. A slice of a
+		// defined string type is its bare newtype already.
+		needsUnwrap = !isExpressionResultBare(rhs)
 	} else if _, ok := rhs.(*ast.CompositeLit); ok && arraySliceElementExpectedStoresBareCollection(expected) {
 		needsUnwrap = true
 	} else if call, ok := rhs.(*ast.CallExpr); ok {
@@ -1628,13 +1629,26 @@ func writeNamedSliceSliceExprShortDeclInitializer(out *strings.Builder, rhs ast.
 	if typeInfo == nil {
 		return false
 	}
-	if _, _, ok := namedSliceTypeFromType(typeInfo.GetType(rhs)); !ok {
+	if _, _, ok := namedSliceTypeFromType(typeInfo.GetType(rhs)); !ok && !isNamedStringNewtype(typeInfo.GetType(rhs)) {
 		return false
 	}
 	WriteWrapperPrefix(out)
 	TranspileExpression(out, rhs)
 	WriteWrapperSuffix(out)
 	return true
+}
+
+// writeSliceExprCellValue writes a slice expression as a value in a cell of
+// its own: a plain slice or string slice is one already, and the bare
+// newtype a slice of a defined string type is gets a cell around it.
+func writeSliceExprCellValue(out *strings.Builder, expr ast.Expr) {
+	if isExpressionResultBare(expr) {
+		WriteWrapperPrefix(out)
+		TranspileExpression(out, expr)
+		WriteWrapperSuffix(out)
+		return
+	}
+	TranspileExpression(out, expr)
 }
 
 func writeByteConstAssignmentValue(out *strings.Builder, lhs ast.Expr, rhs ast.Expr) bool {
@@ -6748,7 +6762,7 @@ func writeMapWrappedValue(out *strings.Builder, expr ast.Expr, valueType types.T
 		}
 	}
 	if _, ok := expr.(*ast.SliceExpr); ok {
-		TranspileExpression(out, expr)
+		writeSliceExprCellValue(out, expr)
 		return
 	}
 	// m[k] = <-ch stores the received map's handle (#346).
@@ -7679,7 +7693,7 @@ func writeBlankNamedReturnValue(out *strings.Builder, result ast.Expr, expected 
 		return
 	}
 	if _, ok := result.(*ast.SliceExpr); ok {
-		TranspileExpression(out, result)
+		writeSliceExprCellValue(out, result)
 		return
 	}
 	if selectorExpressionKeepsHandle(result) {
@@ -16275,7 +16289,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						TranspileExpression(out, result)
 					} else if _, ok := result.(*ast.SliceExpr); ok {
 						// Slice expressions already return wrapped values (Arc<GoCell<Option<Vec<T>>>>)
-						TranspileExpression(out, result)
+						writeSliceExprCellValue(out, result)
 					} else if writeDefinedMapFromElementHandle(out, returnResultTypeExpr(fnType, i), result) {
 						// return s[0] from a func returning Counts, a defined
 						// map type: the element's handle in a Counts.
@@ -18799,6 +18813,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 										WriteWrapperSuffix(out)
 									} else if varSpecHasTypeOfValue(valueSpec, i) && writeAnyHandleAssertionHandle(out, valueSpec.Values[i]) {
 										// A slice or map taken out of an interface value shares its data with it.
+									} else if _, isSlice := unwrapParens(valueSpec.Values[i]).(*ast.SliceExpr); isSlice && varSpecHasTypeOfValue(valueSpec, i) && isAssignmentSelfWrappingExpression(valueSpec.Values[i]) {
+										// var t []int = s[1:] and var w string = str[1:]: the
+										// slice expression is already a value in a cell of
+										// its own, as for t := s[1:].
+										TranspileExpression(out, valueSpec.Values[i])
 									} else if isMapHandleChannelReceive(valueSpec.Values[i]) && (valueSpec.Type == nil || returnSlotIsUnnamedMap(valueSpec.Type)) {
 										// var m = <-ch takes the received map's handle (#346).
 										TranspileExpression(out, valueSpec.Values[i])

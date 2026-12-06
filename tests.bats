@@ -2308,6 +2308,14 @@ run_xfail_test() {
     run_test "tests/defined_string_fields_from_elements_goroutines"
 }
 
+@test "defined_string_types_sliced" {
+    run_test "tests/defined_string_types_sliced"
+}
+
+@test "defined_string_types_sliced_goroutines" {
+    run_test "tests/defined_string_types_sliced_goroutines"
+}
+
 @test "defined_type_method_call_releases_cell" {
     run_test "tests/defined_type_method_call_releases_cell"
 }
@@ -6384,6 +6392,10 @@ run_xfail_test() {
     run_test "tests/realistic_concurrent_crawler"
 }
 
+@test "realistic_content_addressed_store" {
+    run_test "tests/realistic_content_addressed_store"
+}
+
 @test "realistic_context_pipeline" {
     run_test "tests/realistic_context_pipeline"
 }
@@ -8026,6 +8038,10 @@ run_xfail_test() {
 
 @test "typed_var_call_initializer_goroutines" {
     run_test "tests/typed_var_call_initializer_goroutines"
+}
+
+@test "typed_vars_initialized_with_slices" {
+    run_test "tests/typed_vars_initialized_with_slices"
 }
 
 @test "types_config_check_bridge" {

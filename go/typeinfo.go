@@ -597,9 +597,10 @@ func (ti *TypeInfo) ReturnsWrappedValue(expr ast.Expr) bool {
 	case *ast.SliceExpr:
 		// Plain slice expressions return a new wrapped slice. Named slice
 		// expressions lower as their named Rust value, which owns the inner
-		// slice handle.
+		// slice handle. A slice of a defined string type is the type's
+		// newtype, bare as a conversion to it is.
 		_, _, isNamedSlice := namedSliceTypeFromType(ti.GetType(e))
-		return !isNamedSlice
+		return !isNamedSlice && !isNamedStringNewtype(ti.GetType(e))
 	case *ast.Ident:
 		// Variables are already wrapped, but accessing them doesn't add another layer
 		// However, in return statements, we need to clone wrapped variables to avoid move errors
@@ -692,7 +693,7 @@ func (ti *TypeInfo) NeedsUnwrapping(expr ast.Expr) bool {
 		return true
 	case *ast.SliceExpr:
 		_, _, isNamedSlice := namedSliceTypeFromType(ti.GetType(e))
-		return !isNamedSlice
+		return !isNamedSlice && !isNamedStringNewtype(ti.GetType(e))
 	case *ast.BasicLit:
 		// Literals don't need unwrapping
 		return false

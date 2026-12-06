@@ -1,0 +1,11 @@
+[package]
+name = "typed_vars_initialized_with_slices"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "typed_vars_initialized_with_slices"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

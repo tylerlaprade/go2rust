@@ -1699,8 +1699,9 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 		return
 	}
 
-	// Slice expressions (e.g. s[:]) emit wrapped values - unwrap for print
-	if _, ok := arg.(*ast.SliceExpr); ok {
+	// Slice expressions (e.g. s[:]) emit wrapped values - unwrap for print.
+	// A slice of a defined string type is its bare newtype.
+	if _, ok := arg.(*ast.SliceExpr); ok && !isExpressionResultBare(arg) {
 		out.WriteString("(*")
 		TranspileExpression(out, arg)
 		WriteBorrowMethod(out, false)
@@ -7729,6 +7730,11 @@ func transpileAppend(out *strings.Builder, call *ast.CallExpr) {
 					}
 					if basic, ok := types.Unalias(elemType).Underlying().(*types.Basic); ok && basic.Kind() == types.String {
 						if sliceExpr, ok := expr.(*ast.SliceExpr); ok && typeInfo.IsString(expr) {
+							if isNamedStringNewtype(typeInfo.GetType(expr)) {
+								// k[1:] of a type Key string is the Key itself.
+								TranspileExpression(out, expr)
+								return
+							}
 							writeStringSliceValue(out, sliceExpr.X, sliceExpr.Low, sliceExpr.High)
 							return
 						}

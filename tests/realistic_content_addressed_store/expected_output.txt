@@ -1,0 +1,13 @@
+new a948904f2f0f (12 bytes)
+blob #1
+new adc37366f403 (4 bytes)
+blob #2
+new 9e59b169be50 (100 bytes)
+blob #3
+blobs: 3 refs of README: 2
+manifest: bc2677dde8cd2f15
+manifest/224: c2d58fa5a619c327
+"MIT\n" <nil>
+get ca3704aa0b06: blob missing true
+bad before: 0
+corrupt: adc37366f403

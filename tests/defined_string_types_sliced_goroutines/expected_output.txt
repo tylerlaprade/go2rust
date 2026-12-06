@@ -1,0 +1,11 @@
+main.Key bcd abc
+bcdef a abef cd 2 [ a] 0 4
+true true true ab!
+b "b" main.Key
+bcd 5 cdef
+cdef1 b
+a bcdef [ a ab ef] [def] a map[x:cd]
+matched
+ab main.Key
+/usr/local/bin /usr/local go .
+[a ab abc abcd]

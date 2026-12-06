@@ -1196,6 +1196,12 @@ func writeIntPeerForLenCapBinaryOperand(out *strings.Builder, expr ast.Expr, oth
 // This is used to avoid adding extra unwrap layers in nested indexing like matrix[1][1].
 func isExpressionResultBare(expr ast.Expr) bool {
 	switch e := expr.(type) {
+	case *ast.SliceExpr:
+		// k[:3] of a type Key string is Key's newtype, written bare.
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			return isNamedStringNewtype(typeInfo.GetType(e))
+		}
+		return false
 	case *ast.IndexExpr:
 		if typeInfo := GetTypeInfo(); typeInfo != nil {
 			if indexExpressionResultKeepsHandle(e, typeInfo) {
@@ -2217,6 +2223,11 @@ func writeStringSliceVariadicElementValue(out *strings.Builder, arg ast.Expr) bo
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || !typeInfo.IsString(arg) {
 		return false
+	}
+	if isNamedStringNewtype(typeInfo.GetType(arg)) {
+		// k[1:] of a type Key string is the Key itself.
+		TranspileExpression(out, arg)
+		return true
 	}
 	writeStringSliceValue(out, slice.X, slice.Low, slice.High)
 	return true
@@ -4683,7 +4694,7 @@ func writeAlreadyWrappedCallArgument(out *strings.Builder, arg ast.Expr) bool {
 		}
 	}
 	if _, ok := arg.(*ast.SliceExpr); ok {
-		TranspileExpression(out, arg)
+		writeSliceExprCellValue(out, arg)
 		return true
 	}
 	// f(<-ch) passes the received map's handle (#346).
@@ -9293,6 +9304,15 @@ func writeNamedStringComparisonValue(out *strings.Builder, expr ast.Expr) bool {
 		out.WriteString(".as_ref().unwrap()).clone()")
 		return true
 	}
+	if _, isSlice := unwrapParens(expr).(*ast.SliceExpr); isSlice && isExpressionResultBare(unwrapParens(expr)) {
+		// k[2:3] is the bare newtype.
+		out.WriteString("(*")
+		TranspileExpression(out, expr)
+		out.WriteString(".0")
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()).clone()")
+		return true
+	}
 	out.WriteString("(*")
 	TranspileExpressionContext(out, expr, LValue)
 	WriteBorrowMethod(out, false)
@@ -10868,6 +10888,11 @@ func writeMaybeUnwrappedExpression(out *strings.Builder, expr ast.Expr) {
 }
 
 func writeSwitchTagValue(out *strings.Builder, expr ast.Expr) {
+	if _, isSlice := unwrapParens(expr).(*ast.SliceExpr); isSlice && isExpressionResultBare(unwrapParens(expr)) {
+		// switch k[:3] of a type Key string compares Keys.
+		TranspileExpression(out, expr)
+		return
+	}
 	if writeSwitchWrappedCallValue(out, expr) {
 		return
 	}
@@ -18524,9 +18549,21 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			}
 			WriteWrapperSuffix(out)
 		} else if isStringSlice {
-			WriteWrapperPrefix(out)
-			writeStringSliceValue(out, e.X, e.Low, e.High)
-			WriteWrapperSuffix(out)
+			// k[:3] of a type Key string is a Key, the newtype over a cell
+			// of the substring, which is written bare as Key(s) is
+			// (ReturnsWrappedValue).
+			if typeInfo := GetTypeInfo(); typeInfo != nil && isNamedStringNewtype(typeInfo.GetType(e)) {
+				out.WriteString(goTypesTypeToRust(typeInfo.GetType(e)))
+				out.WriteString("(")
+				WriteWrapperPrefix(out)
+				writeStringSliceValue(out, e.X, e.Low, e.High)
+				WriteWrapperSuffix(out)
+				out.WriteString(")")
+			} else {
+				WriteWrapperPrefix(out)
+				writeStringSliceValue(out, e.X, e.Low, e.High)
+				WriteWrapperSuffix(out)
+			}
 		} else if writePointerDerefSequenceSliceExpression(out, e) {
 			// Pointer-to-slice/array dereference is represented by the pointee sequence handle.
 		} else if isExpressionResultBare(e.X) {
@@ -29321,8 +29358,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				// Function literal - already wraps itself
 				TranspileExpression(out, arg)
 			} else if _, isSliceExpr := arg.(*ast.SliceExpr); isSliceExpr {
-				// Slice expressions already wrap themselves
-				TranspileExpression(out, arg)
+				// Slice expressions already wrap themselves; a slice of a
+				// defined string type is its bare newtype.
+				writeSliceExprCellValue(out, arg)
 			} else if writeOrderedTypeParamValueClone(out, arg) {
 				// Raw ordered type-parameter value emitted above.
 			} else if callArg, isCallArg := arg.(*ast.CallExpr); isCallArg {
