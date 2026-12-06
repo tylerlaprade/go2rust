@@ -17777,6 +17777,9 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		if writeFoldedFloatConstant(out, e) {
 			return
 		}
+		if writeByteSliceStringComparison(out, e) {
+			return
+		}
 		if binaryNeedsRightOperandFirst(e) {
 			writeBinaryWithRightOperandFirst(out, e, ctx)
 			return
@@ -32105,4 +32108,106 @@ func assertionTargetIsUnnamedSlice(e *ast.TypeAssertExpr) bool {
 	}
 	_, ok := types.Unalias(typeInfo.GetType(e.Type)).(*types.Slice)
 	return ok
+}
+
+// isPlainStringOperand reports whether expr is a value of the predeclared
+// string type, or an untyped string constant.
+func isPlainStringOperand(expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	basic, ok := types.Unalias(typeInfo.GetType(expr)).(*types.Basic)
+	return ok && basic.Info()&types.IsString != 0
+}
+
+// byteSliceStringConversionArg returns b of string(b), for b a []byte.
+func byteSliceStringConversionArg(expr ast.Expr) (ast.Expr, bool) {
+	call, ok := unwrapParens(expr).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || !typeInfo.IsTypeConversion(call) {
+		return nil, false
+	}
+	target, ok := typeInfo.GetType(call).(*types.Basic)
+	if !ok || target.Kind() != types.String {
+		return nil, false
+	}
+	slice, ok := typeInfo.GetType(call.Args[0]).Underlying().(*types.Slice)
+	if !ok {
+		return nil, false
+	}
+	elem, ok := types.Unalias(slice.Elem()).(*types.Basic)
+	if !ok || (elem.Kind() != types.Byte && elem.Kind() != types.Uint8) {
+		return nil, false
+	}
+	return call.Args[0], true
+}
+
+// writeByteSliceStringComparison writes string(a) == string(b), and the
+// other comparisons of a string converted from []byte with another such
+// string or with a string, as a comparison of the bytes, as the Go compiler does without making the strings. bytes
+// and other packages compare []byte that way: bytes.Equal is
+// string(a) == string(b). The bytes need not be UTF-8, which a Rust String
+// must be: a String made of a hash's bytes panicked.
+func writeByteSliceStringComparison(out *strings.Builder, e *ast.BinaryExpr) bool {
+	switch e.Op {
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+	default:
+		return false
+	}
+	left, leftBytes := byteSliceStringConversionArg(e.X)
+	right, rightBytes := byteSliceStringConversionArg(e.Y)
+	if !leftBytes && !rightBytes {
+		return false
+	}
+	// The other side may be a string: string(b) == "quit".
+	if !leftBytes {
+		if !isPlainStringOperand(e.X) {
+			return false
+		}
+		left = e.X
+	}
+	if !rightBytes {
+		if !isPlainStringOperand(e.Y) {
+			return false
+		}
+		right = e.Y
+	}
+	writeBytes := func(name string, arg ast.Expr) {
+		out.WriteString("let ")
+		out.WriteString(name)
+		out.WriteString(": std::vec::Vec<u8> = ")
+		if isPlainStringOperand(arg) {
+			out.WriteString("(")
+			writeOwnedStringStdlibArg(out, arg)
+			out.WriteString(").as_bytes().to_vec(); ")
+			return
+		}
+		if goSliceModeEnabled() {
+			out.WriteString("std::vec::Vec::from(")
+		}
+		if isNamedSliceExpression(arg) {
+			out.WriteString("{ let __bytes = ")
+			writeNamedSliceInnerHandleClone(out, arg)
+			out.WriteString("; let __bytes_guard = __bytes")
+			WriteBorrowMethod(out, false)
+			out.WriteString("; let __bytes_value = __bytes_guard.as_ref().cloned().unwrap_or_default(); __bytes_value }")
+		} else {
+			writeUnwrappedSliceCloneOrEmpty(out, arg)
+		}
+		if goSliceModeEnabled() {
+			out.WriteString(")")
+		}
+		out.WriteString("; ")
+	}
+	out.WriteString("{ ")
+	writeBytes("__bytes_x", left)
+	writeBytes("__bytes_y", right)
+	out.WriteString("__bytes_x ")
+	out.WriteString(e.Op.String())
+	out.WriteString(" __bytes_y }")
+	return true
 }

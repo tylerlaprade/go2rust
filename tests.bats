@@ -1384,6 +1384,14 @@ run_xfail_test() {
     run_test "tests/byte_slice_from_global_array_field"
 }
 
+@test "byte_slices_compared_as_strings" {
+    run_test "tests/byte_slices_compared_as_strings"
+}
+
+@test "byte_slices_compared_as_strings_goroutines" {
+    run_test "tests/byte_slices_compared_as_strings_goroutines"
+}
+
 @test "byte_slices_of_receiver_string_fields" {
     run_test "tests/byte_slices_of_receiver_string_fields"
 }

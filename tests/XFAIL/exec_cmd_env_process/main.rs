@@ -1289,7 +1289,7 @@ fn main() {
     let (mut out, mut err) = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.output(); __result };
     let mut out = { let __slice_header = GoSliceHeader::go_slice_header(&out); Arc::new(GoCell::new(__slice_header)) };
     let (mut wd, _) = os::getwd();
-    println!("{} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __tmp_x = (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((out.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = ({ let __v = (*wd.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x == __tmp_y }));
+    println!("{} {}", format!("{}", { let __nil_result = (*err.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __bytes_x: std::vec::Vec<u8> = std::vec::Vec::from((out.lock().unwrap().as_ref().cloned().unwrap_or_default())); let __bytes_y: std::vec::Vec<u8> = ((*wd.lock().unwrap().as_ref().unwrap()).clone()).as_bytes().to_vec(); __bytes_x == __bytes_y }));
 
     { let new_val = exec::command("/bin/sh".to_string(), ("-c".to_string(), "printf fail; exit 7".to_string())).clone(); cmd = new_val; };
     { let new_val = Arc::new(GoCell::new(Some(Vec::<String>::new()))); (*cmd.lock().unwrap().as_mut().unwrap()).env = new_val; };
