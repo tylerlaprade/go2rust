@@ -513,7 +513,10 @@ fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdEr
 
 fn main() {
     go_install_panic_exit();
+    ::internal_bisect::__go_init_all();
     ::internal_bytealg::__go_init_all();
+    ::internal_godebug::__go_init_all();
+    ::internal_godebugs::__go_init_all();
     ::internal_stringslite::__go_init_all();
     ::io::__go_init_all();
     ::math::__go_init_all();

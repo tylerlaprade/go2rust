@@ -121,7 +121,10 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 
 fn main() {
     go_install_panic_exit();
+    ::internal_bisect::__go_init_all();
     ::internal_bytealg::__go_init_all();
+    ::internal_godebug::__go_init_all();
+    ::internal_godebugs::__go_init_all();
     ::internal_stringslite::__go_init_all();
     ::io::__go_init_all();
     ::math::__go_init_all();
