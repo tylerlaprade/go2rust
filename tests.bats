@@ -2660,6 +2660,14 @@ run_xfail_test() {
     run_test "tests/error_taken_out_of_interface_is_a_copy_goroutines"
 }
 
+@test "error_type_names_of_imported_packages" {
+    run_test "tests/error_type_names_of_imported_packages"
+}
+
+@test "error_type_names_of_imported_packages_goroutines" {
+    run_test "tests/error_type_names_of_imported_packages_goroutines"
+}
+
 @test "error_values_compared_by_value" {
     run_test "tests/error_values_compared_by_value"
 }

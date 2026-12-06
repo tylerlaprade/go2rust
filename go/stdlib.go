@@ -987,34 +987,48 @@ func writeErrorTypeNameFormatArg(out *strings.Builder, arg ast.Expr) bool {
 	}
 	type namedRustType struct{ rust, goName string }
 	var names []namedRustType
-	scope := typeInfo.pkg.Scope()
-	for _, name := range scope.Names() {
-		tn, ok := scope.Lookup(name).(*types.TypeName)
-		if !ok || tn.IsAlias() || types.IsInterface(tn.Type()) || sourceMappedDeclIsPruned(tn) {
+	addErrorTypes := func(pkg *types.Package, exportedOnly bool) {
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			tn, ok := scope.Lookup(name).(*types.TypeName)
+			if !ok || tn.IsAlias() || types.IsInterface(tn.Type()) || sourceMappedDeclIsPruned(tn) {
+				continue
+			}
+			if exportedOnly && !tn.Exported() {
+				continue
+			}
+			if named, ok := tn.Type().(*types.Named); !ok || named.TypeParams().Len() > 0 {
+				continue
+			}
+			if _, isFunc := tn.Type().Underlying().(*types.Signature); isFunc {
+				continue
+			}
+			rustType, ok := anyCloneRustType(tn.Type())
+			if !ok {
+				continue
+			}
+			goType := types.Type(nil)
+			if types.Implements(tn.Type(), errorIface) {
+				goType = tn.Type()
+			} else if types.Implements(types.NewPointer(tn.Type()), errorIface) {
+				goType = types.NewPointer(tn.Type())
+			}
+			if goType == nil {
+				continue
+			}
+			if goName, ok := goDynamicTypeName(goType); ok {
+				names = append(names, namedRustType{rustType, goName})
+			}
+		}
+	}
+	addErrorTypes(typeInfo.pkg, false)
+	// The exported error types of the translated packages this one imports,
+	// as *time.ParseError and *strconv.NumError, are found the same way.
+	for _, imported := range typeInfo.pkg.Imports() {
+		if imported == nil || imported.Scope() == nil || !isSourceMappedPackagePath(imported.Path()) || isStubBackedStdlibPackagePath(imported.Path()) {
 			continue
 		}
-		if named, ok := tn.Type().(*types.Named); !ok || named.TypeParams().Len() > 0 {
-			continue
-		}
-		if _, isFunc := tn.Type().Underlying().(*types.Signature); isFunc {
-			continue
-		}
-		rustType, ok := anyCloneRustType(tn.Type())
-		if !ok {
-			continue
-		}
-		goType := types.Type(nil)
-		if types.Implements(tn.Type(), errorIface) {
-			goType = tn.Type()
-		} else if types.Implements(types.NewPointer(tn.Type()), errorIface) {
-			goType = types.NewPointer(tn.Type())
-		}
-		if goType == nil {
-			continue
-		}
-		if goName, ok := goDynamicTypeName(goType); ok {
-			names = append(names, namedRustType{rustType, goName})
-		}
+		addErrorTypes(imported, true)
 	}
 	slices.SortFunc(names, func(a, b namedRustType) int { return strings.Compare(a.rust, b.rust) })
 	NeedGoErrorChain()

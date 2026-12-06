@@ -1,0 +1,10 @@
+*strconv.NumError
+*strconv.NumError
+*time.ParseError
+*url.Error
+*csv.ParseError
+main.configError
+*fmt.wrapError
+*errors.errorString
+<nil>
+true Atoi 12x
