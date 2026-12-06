@@ -8229,7 +8229,7 @@ func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 			return
 		}
 
-		if writePointerDerefSliceLen(out, call.Args[0]) {
+		if writePointerDerefSliceSize(out, call.Args[0], "len()") {
 			return
 		}
 
@@ -8416,7 +8416,12 @@ func writePointerToArrayLen(out *strings.Builder, expr ast.Expr) bool {
 	return true
 }
 
-func writePointerDerefSliceLen(out *strings.Builder, expr ast.Expr) bool {
+// writePointerDerefSliceSize writes len(*p) or cap(*p), as member says, for
+// p a pointer to a slice: the length or capacity of the slice in p's cell.
+// *p is the slice itself, not a handle of one, so cap(*p) borrowed the
+// slice as a cell and did not build; log's putBuffer asks cap(*p) of its
+// *[]byte.
+func writePointerDerefSliceSize(out *strings.Builder, expr ast.Expr, member string) bool {
 	star, ok := unwrapParens(expr).(*ast.StarExpr)
 	if !ok {
 		return false
@@ -8441,14 +8446,14 @@ func writePointerDerefSliceLen(out *strings.Builder, expr ast.Expr) bool {
 		// len(*line) is the length of that element.
 		out.WriteString("(")
 		writeSliceElemPtrDerefRead(out, ident)
-		out.WriteString(".len() as i64)")
+		out.WriteString("." + member + " as i64)")
 		return true
 	}
 	out.WriteString("{ let __slice_holder = ")
 	TranspileExpressionContext(out, star.X, LValue)
 	out.WriteString(".clone(); let __slice_guard = __slice_holder")
 	WriteBorrowMethod(out, false)
-	out.WriteString("; __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }")
+	out.WriteString("; __slice_guard.as_ref().map(|__v| __v." + member + ").unwrap_or(0) }")
 	return true
 }
 
@@ -8789,6 +8794,10 @@ func transpileCap(out *strings.Builder, call *ast.CallExpr) {
 		}
 
 		if writeNamedSliceCap(out, call.Args[0]) {
+			return
+		}
+
+		if writePointerDerefSliceSize(out, call.Args[0], "capacity()") {
 			return
 		}
 
