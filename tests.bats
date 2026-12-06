@@ -2384,6 +2384,14 @@ run_xfail_test() {
     run_test "tests/defined_string_types_sliced_goroutines"
 }
 
+@test "defined_strings_and_byte_slices_converted" {
+    run_test "tests/defined_strings_and_byte_slices_converted"
+}
+
+@test "defined_strings_and_byte_slices_converted_goroutines" {
+    run_test "tests/defined_strings_and_byte_slices_converted_goroutines"
+}
+
 @test "defined_strings_concatenated" {
     run_test "tests/defined_strings_concatenated"
 }

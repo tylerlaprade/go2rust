@@ -24048,7 +24048,17 @@ func writeStringTypeDefinitionInnerValue(out *strings.Builder, arg ast.Expr) boo
 				switch basic.Kind() {
 				case types.Uint8:
 					out.WriteString(stringFromUTF8Open())
-					writeUnwrappedSliceCloneOrEmpty(out, arg)
+					if isNamedSliceExpression(arg) {
+						// Name(b) of a defined []byte type: the bytes
+						// the newtype holds.
+						out.WriteString("{ let __bytes = ")
+						writeNamedSliceInnerHandleClone(out, arg)
+						out.WriteString("; let __bytes_guard = __bytes")
+						WriteBorrowMethod(out, false)
+						out.WriteString("; let __bytes_value = __bytes_guard.as_ref().cloned().unwrap_or_default(); __bytes_value }")
+					} else {
+						writeUnwrappedSliceCloneOrEmpty(out, arg)
+					}
 					out.WriteString(stringFromUTF8Close())
 					return true
 				case types.Int32:
@@ -24149,6 +24159,16 @@ func writeReflectStructTagConversion(out *strings.Builder, arg ast.Expr) {
 }
 
 func writeStringConversionSource(out *strings.Builder, arg ast.Expr) {
+	// []byte(n) and []rune(n) of a defined string type convert the
+	// String the newtype holds. A slice of it, n[2:4], is written as the
+	// substring already.
+	var inner strings.Builder
+	if _, isSlice := unwrapParens(arg).(*ast.SliceExpr); !isSlice && writeNamedStringNewtypeInnerValue(&inner, arg) {
+		out.WriteString("(")
+		out.WriteString(inner.String())
+		out.WriteString(")")
+		return
+	}
 	// []byte(s[i:j]) and []rune(s[i:j]) convert the substring itself, not
 	// the cell a slice expression is written into as a value (#639).
 	if slice, ok := unwrapParens(arg).(*ast.SliceExpr); ok && !slice.Slice3 {
