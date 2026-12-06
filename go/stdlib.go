@@ -9090,6 +9090,10 @@ func transpileCopy(out *strings.Builder, call *ast.CallExpr) {
 			return
 		}
 
+		if dstSlice, ok := call.Args[0].(*ast.SliceExpr); ok && writeCopyDefinedArrayDestination(out, dstSlice, call.Args[1], srcIsString) {
+			return
+		}
+
 		if dstSlice, ok := call.Args[0].(*ast.SliceExpr); ok {
 			indent, innerIndent := startCopyBlock(out)
 			out.WriteString(innerIndent)
@@ -9233,6 +9237,58 @@ func writeCopyNamedSliceDestinationSlice(out *strings.Builder, dstSlice *ast.Sli
 	writeCopyCountLine(out, innerIndent, "_dst_len")
 	writeCopyLoop(out, innerIndent, copySourceElementCopy(src, srcIsString), func() {
 		out.WriteString("(*_dst_holder")
+		WriteBorrowMethod(out, true)
+		out.WriteString(".as_mut().unwrap())[_dst_start + _i]")
+	})
+	finishCopyBlock(out, indent, innerIndent)
+	return true
+}
+
+// writeCopyDefinedArrayDestination writes copy(h[lo:hi], src) for h of a
+// defined array type, type Hash [32]byte, into the cell of the array the
+// newtype holds, and reports whether dst is one.
+func writeCopyDefinedArrayDestination(out *strings.Builder, dst *ast.SliceExpr, src ast.Expr, srcIsString bool) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	subject := dst.X
+	if star, ok := unwrapParens(subject).(*ast.StarExpr); ok {
+		subject = star.X
+	}
+	_, array, ok := definedArrayNewtype(typeInfo.GetType(subject))
+	if !ok {
+		return false
+	}
+	var cell strings.Builder
+	if !writeDefinedArrayCellHandle(&cell, dst.X) {
+		return false
+	}
+	indent, innerIndent := startCopyBlock(out)
+	out.WriteString(innerIndent)
+	out.WriteString("let _dst_start = ")
+	writeCopySliceLow(out, dst)
+	out.WriteString(";\n")
+	out.WriteString(innerIndent)
+	out.WriteString("let _dst_cell = ")
+	out.WriteString(cell.String())
+	out.WriteString(";\n")
+	out.WriteString(innerIndent)
+	out.WriteString("let _dst_len = ")
+	if dst.High != nil {
+		out.WriteString("(")
+		writeExpressionAsUsize(out, dst.High)
+		out.WriteString(") - _dst_start;\n")
+	} else {
+		out.WriteString("(" + strconv.FormatInt(array.Len(), 10) + "usize) - _dst_start;\n")
+	}
+	out.WriteString(innerIndent)
+	out.WriteString("let _src = ")
+	writeCopySourceValue(out, src, srcIsString)
+	out.WriteString(";\n")
+	writeCopyCountLine(out, innerIndent, "_dst_len")
+	writeCopyLoop(out, innerIndent, copySourceElementCopy(src, srcIsString), func() {
+		out.WriteString("(*_dst_cell")
 		WriteBorrowMethod(out, true)
 		out.WriteString(".as_mut().unwrap())[_dst_start + _i]")
 	})

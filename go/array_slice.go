@@ -48,9 +48,14 @@ func writeArrayCellSliceExpression(out *strings.Builder, e *ast.SliceExpr) bool 
 	if ptr, ok := arrayType.(*types.Pointer); ok {
 		arrayType = types.Unalias(ptr.Elem())
 	}
-	// A defined array type is a newtype; only a plain [N]T is the array
-	// the cell holds.
+	// A defined array type, type Hash [32]byte, is a newtype over a cell
+	// of its own that holds the array: h[:] slices that cell.
+	var arrayCell strings.Builder
+	definedArray := writeDefinedArrayCellHandle(&arrayCell, subject)
 	array, ok := arrayType.(*types.Array)
+	if definedArray {
+		array, ok = arrayType.Underlying().(*types.Array)
+	}
 	if !ok {
 		return false
 	}
@@ -61,13 +66,18 @@ func writeArrayCellSliceExpression(out *strings.Builder, e *ast.SliceExpr) bool 
 	}
 	WriteWrapperPrefix(out)
 	out.WriteString("{ let __array_cell = ")
-	TranspileExpressionContext(out, subject, LValue)
-	if ident, ok := subject.(*ast.Ident); ok && isPackageGlobalIdent(ident) && !NeedsConcurrentWrapper() {
-		// A package variable's GoGlobal gives its own cell by address;
-		// clone would be a copy of the array.
-		out.WriteString(".address(); ")
+	if definedArray {
+		out.WriteString(arrayCell.String())
+		out.WriteString("; ")
 	} else {
-		out.WriteString(".clone(); ")
+		TranspileExpressionContext(out, subject, LValue)
+		if ident, ok := subject.(*ast.Ident); ok && isPackageGlobalIdent(ident) && !NeedsConcurrentWrapper() {
+			// A package variable's GoGlobal gives its own cell by address;
+			// clone would be a copy of the array.
+			out.WriteString(".address(); ")
+		} else {
+			out.WriteString(".clone(); ")
+		}
 	}
 	out.WriteString(constructor)
 	out.WriteString("(&__array_cell, ")
@@ -78,5 +88,69 @@ func writeArrayCellSliceExpression(out *strings.Builder, e *ast.SliceExpr) bool 
 	writeSliceBoundValue(out, e.Max, length)
 	out.WriteString(") }")
 	WriteWrapperSuffix(out)
+	return true
+}
+
+// definedArrayNewtype reports whether typ, or what a pointer typ points at,
+// is a defined array type the program writes as a newtype over the array's
+// cell, type Hash [32]byte, and gives it.
+func definedArrayNewtype(typ types.Type) (*types.Named, *types.Array, bool) {
+	if typ == nil {
+		return nil, nil, false
+	}
+	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.TypeArgs().Len() > 0 {
+		return nil, nil, false
+	}
+	array, ok := named.Underlying().(*types.Array)
+	if !ok || strings.HasPrefix(goTypesTypeToRust(named), "[") {
+		return nil, nil, false
+	}
+	return named, array, true
+}
+
+// writeDefinedArrayCellHandle writes the cell of the array that expr, a
+// value of a defined array type or a pointer to one, holds: the newtype's
+// own cell, which a slice of the value shares, as a slice of an array
+// shares its elements in Go. It reports false for any other expression.
+func writeDefinedArrayCellHandle(out *strings.Builder, expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || expr == nil {
+		return false
+	}
+	subject := unwrapParens(expr)
+	if star, ok := subject.(*ast.StarExpr); ok {
+		if _, isPointer := types.Unalias(typeInfo.GetType(star.X)).(*types.Pointer); isPointer {
+			subject = unwrapParens(star.X)
+		}
+	}
+	if _, _, ok := definedArrayNewtype(typeInfo.GetType(subject)); !ok {
+		return false
+	}
+	if ident, ok := subject.(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
+		out.WriteString(currentReceiverRustName())
+		out.WriteString(".0.clone()")
+		return true
+	}
+	if isExpressionResultBare(subject) {
+		out.WriteString("(")
+		TranspileExpression(out, subject)
+		out.WriteString(").0.clone()")
+		return true
+	}
+	out.WriteString("{ let __defined_array = ")
+	TranspileExpressionContext(out, subject, LValue)
+	if ident, ok := subject.(*ast.Ident); ok && isPackageGlobalIdent(ident) && !NeedsConcurrentWrapper() {
+		// A package variable's GoGlobal gives its own cell by address.
+		out.WriteString(".address()")
+	} else {
+		out.WriteString(".clone()")
+	}
+	out.WriteString("; let __defined_array_cell = __defined_array")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().unwrap().0.clone(); __defined_array_cell }")
 	return true
 }

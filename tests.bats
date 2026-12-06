@@ -2240,6 +2240,14 @@ run_xfail_test() {
     run_test "tests/defined_arrays_passed_by_value_goroutines"
 }
 
+@test "defined_arrays_sliced_and_copied" {
+    run_test "tests/defined_arrays_sliced_and_copied"
+}
+
+@test "defined_arrays_sliced_and_copied_goroutines" {
+    run_test "tests/defined_arrays_sliced_and_copied_goroutines"
+}
+
 @test "defined_bool_constants" {
     run_test "tests/defined_bool_constants"
 }
