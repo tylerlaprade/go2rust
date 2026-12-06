@@ -3360,6 +3360,14 @@ run_xfail_test() {
     run_test "tests/generic_type_param_method_call"
 }
 
+@test "generic_type_switch_cases_of_type_arguments" {
+    run_test "tests/generic_type_switch_cases_of_type_arguments"
+}
+
+@test "generic_type_switch_cases_of_type_arguments_goroutines" {
+    run_test "tests/generic_type_switch_cases_of_type_arguments_goroutines"
+}
+
 @test "generics_basic" {
     run_test "tests/generics_basic"
 }

@@ -1,0 +1,11 @@
+[package]
+name = "generic_type_switch_cases_of_type_arguments_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_type_switch_cases_of_type_arguments_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

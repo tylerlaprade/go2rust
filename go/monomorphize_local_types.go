@@ -444,6 +444,9 @@ func (m *monomorphizer) hoistedDecls(c *monoCopier, fn *ast.FuncDecl) []ast.Decl
 
 // rewriteStmt drops the declarations of moved types from their function.
 func (c *monoCopier) rewriteStmt(s ast.Stmt) (ast.Stmt, bool) {
+	if rewritten, ok := c.dropDuplicateTypeSwitchCases(s); ok {
+		return rewritten, true
+	}
 	if len(c.m.hoisted) == 0 {
 		return nil, false
 	}
@@ -475,4 +478,77 @@ func (c *monoCopier) rewriteStmt(s ast.Stmt) (ast.Stmt, bool) {
 		return &ast.EmptyStmt{Semicolon: ds.Pos(), Implicit: true}, true
 	}
 	return &ast.DeclStmt{Decl: &ast.GenDecl{Doc: gen.Doc, TokPos: gen.TokPos, Tok: gen.Tok, Lparen: gen.Lparen, Specs: kept, Rparen: gen.Rparen}}, true
+}
+
+// dropDuplicateTypeSwitchCases copies a type switch of a generic body
+// without the cases its instantiation makes duplicates: f[int]'s
+// `case T:` and `case int:` are one type, which Go allows in the generic
+// code, where the first case that matches is taken, and does not allow in
+// the copy. A later duplicate is never taken, so it is left out, and a
+// clause left with no case goes too.
+func (c *monoCopier) dropDuplicateTypeSwitchCases(s ast.Stmt) (ast.Stmt, bool) {
+	ts, ok := s.(*ast.TypeSwitchStmt)
+	if !ok || len(c.subst) == 0 || ts.Body == nil {
+		return nil, false
+	}
+	var seen []types.Type
+	seenNil := false
+	changed := false
+	var clauses []ast.Stmt
+	for _, stmt := range ts.Body.List {
+		cc, ok := stmt.(*ast.CaseClause)
+		if !ok || cc.List == nil {
+			clauses = append(clauses, stmt)
+			continue
+		}
+		var kept []ast.Expr
+		for _, e := range cc.List {
+			tv, ok := c.m.info.Types[e]
+			if !ok || tv.Type == nil {
+				kept = append(kept, e)
+				continue
+			}
+			if tv.IsNil() {
+				if seenNil {
+					changed = true
+					continue
+				}
+				seenNil = true
+				kept = append(kept, e)
+				continue
+			}
+			t := c.m.substType(tv.Type, c.subst)
+			dup := false
+			for _, prev := range seen {
+				if types.Identical(prev, t) {
+					dup = true
+					break
+				}
+			}
+			if dup {
+				changed = true
+				continue
+			}
+			seen = append(seen, t)
+			kept = append(kept, e)
+		}
+		if len(kept) == 0 {
+			changed = true
+			continue
+		}
+		if len(kept) != len(cc.List) {
+			cc = &ast.CaseClause{Case: cc.Case, List: kept, Colon: cc.Colon, Body: cc.Body}
+		}
+		clauses = append(clauses, cc)
+	}
+	if !changed {
+		return nil, false
+	}
+	filtered := &ast.TypeSwitchStmt{
+		Switch: ts.Switch,
+		Init:   ts.Init,
+		Assign: ts.Assign,
+		Body:   &ast.BlockStmt{Lbrace: ts.Body.Lbrace, List: clauses, Rbrace: ts.Body.Rbrace},
+	}
+	return c.copyNode(filtered).(ast.Stmt), true
 }
