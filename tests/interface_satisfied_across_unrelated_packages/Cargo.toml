@@ -1,0 +1,25 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_unrelated_api",
+    "vendor/example_com_unrelated_store",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "interface_satisfied_across_unrelated_packages"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "interface_satisfied_across_unrelated_packages"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_unrelated_api = { path = "vendor/example_com_unrelated_api" }
+example_com_unrelated_store = { path = "vendor/example_com_unrelated_store" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

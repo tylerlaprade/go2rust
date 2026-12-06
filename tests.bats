@@ -3636,6 +3636,14 @@ run_xfail_test() {
     run_test "tests/interface_read_through_pointer"
 }
 
+@test "interface_satisfied_across_unrelated_packages" {
+    run_test "tests/interface_satisfied_across_unrelated_packages"
+}
+
+@test "interface_satisfied_across_unrelated_packages_goroutines" {
+    run_test "tests/interface_satisfied_across_unrelated_packages_goroutines"
+}
+
 @test "interface_slice_element_argument" {
     run_test "tests/interface_slice_element_argument"
 }

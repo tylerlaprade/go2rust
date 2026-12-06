@@ -2356,6 +2356,9 @@ func sourceMappedPointerWrapperImplementsImportedInterface(named *types.Named, i
 	if !types.Implements(ptr, iface) {
 		return false
 	}
+	if crossPackagePointerImplWrittenFor(named, iface) {
+		return true
+	}
 	pkgs := append([]*types.Package{concretePkg}, concretePkg.Imports()...)
 	for _, pkg := range pkgs {
 		if pkg == nil || pkg.Scope() == nil {
@@ -2426,7 +2429,7 @@ func sourceMappedPointerWrapperAvailableForInterface(named *types.Named, expecte
 		}
 	}
 	if !importsInterfacePackage {
-		return false
+		return crossPackageImplWritten(named, expectedNamed, true)
 	}
 	iface.Complete()
 	return types.Implements(types.NewPointer(named), iface)

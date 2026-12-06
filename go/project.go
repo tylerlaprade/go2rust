@@ -488,6 +488,11 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 		prevSourceStdlibReachable := sourceStdlibReachable
 		SetSourceStdlibReachable(packageLoader.GetSourceStdlibReachable())
 		defer SetSourceStdlibReachable(prevSourceStdlibReachable)
+		prevCrossPackageInterfaceImpls := SetCrossPackageInterfaceImpls(packageLoader.GetCrossPackageInterfaceImpls())
+		defer SetCrossPackageInterfaceImpls(prevCrossPackageInterfaceImpls)
+		if pg.typeInfo != nil && pg.typeInfo.pkg != nil {
+			packageAnalysis.recordCrossPackageInterfaceImpls(pg.typeInfo.pkg.Path())
+		}
 	}
 	if packageImports != nil {
 		SetPackageImports(packageImports)

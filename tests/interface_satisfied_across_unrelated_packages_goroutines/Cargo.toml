@@ -1,0 +1,25 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_unrelatedgo_api",
+    "vendor/example_com_unrelatedgo_store",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "interface_satisfied_across_unrelated_packages_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "interface_satisfied_across_unrelated_packages_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_unrelatedgo_api = { path = "vendor/example_com_unrelatedgo_api" }
+example_com_unrelatedgo_store = { path = "vendor/example_com_unrelatedgo_store" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

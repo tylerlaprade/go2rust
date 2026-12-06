@@ -272,6 +272,17 @@ func renamedInterfaceTraitGoName(trait, crate string) (string, bool) {
 			}
 		}
 	}
+	// An interface of a package this package does not import that one of
+	// its types implements for the program (crossPackageImplsByTypePackage).
+	for _, conversion := range crossPackageImplsByTypePackage[typeInfo.pkg.Path()] {
+		obj := conversion.iface.Obj()
+		if obj.Name() != goName || RustCrateNameForGoImportPath(obj.Pkg().Path()) != crate {
+			continue
+		}
+		if rustTakenTypeName(obj.Pkg().Path(), goName) == trait {
+			return goName, true
+		}
+	}
 	return "", false
 }
 

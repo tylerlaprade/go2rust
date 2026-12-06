@@ -16,16 +16,17 @@ import (
 
 // PackageLoader loads Go packages with full type information
 type PackageLoader struct {
-	workDir                  string
-	outputDir                string
-	mainPkg                  *packages.Package
-	allPackages              map[string]*packages.Package // import path -> package
-	packageMapping           map[string]string            // Go import -> Rust crate name
-	sourceStdlibPackages     map[string]bool              // stdlib packages selected for source transpilation
-	sourceStdlibDepsExpanded map[string]bool              // selected stdlib packages whose imports were traversed as source deps
-	sourceStdlibReachable    map[types.Object]bool        // reachable source-stdlib objects computed for pruning
-	packageTypeModules       map[string]map[string]string // import path -> Go type name -> Rust module name
-	helperBindingTypeRenames map[string]map[string]string // import path -> Go type name -> Rust type name (#335)
+	workDir                    string
+	outputDir                  string
+	mainPkg                    *packages.Package
+	allPackages                map[string]*packages.Package                 // import path -> package
+	packageMapping             map[string]string                            // Go import -> Rust crate name
+	sourceStdlibPackages       map[string]bool                              // stdlib packages selected for source transpilation
+	sourceStdlibDepsExpanded   map[string]bool                              // selected stdlib packages whose imports were traversed as source deps
+	sourceStdlibReachable      map[types.Object]bool                        // reachable source-stdlib objects computed for pruning
+	crossPackageInterfaceImpls map[string][]crossPackageInterfaceConversion // conversions to interfaces of packages the type's package does not import
+	packageTypeModules         map[string]map[string]string                 // import path -> Go type name -> Rust module name
+	helperBindingTypeRenames   map[string]map[string]string                 // import path -> Go type name -> Rust type name (#335)
 	// programFormatsWithPlusV says a package of the program formats with
 	// %+v, so every package's structs learn the field-name form (#330).
 	programFormatsWithPlusV     bool
@@ -1017,6 +1018,9 @@ func (pl *PackageLoader) TranspileAll() error {
 	prevSourceStdlibReachable := sourceStdlibReachable
 	SetSourceStdlibReachable(pl.sourceStdlibReachable)
 	defer SetSourceStdlibReachable(prevSourceStdlibReachable)
+	pl.crossPackageInterfaceImpls = pl.collectCrossPackageInterfaceImpls()
+	prevCrossPackageInterfaceImpls := SetCrossPackageInterfaceImpls(pl.crossPackageInterfaceImpls)
+	defer SetCrossPackageInterfaceImpls(prevCrossPackageInterfaceImpls)
 	pl.packageTypeModules = pl.collectPackageTypeModuleNames()
 	pl.collectHelperBindingTypeRenames()
 	SetSourceFunctionDeclsByFunc(pl.collectSourceFunctionDeclsByFunc())
@@ -1505,6 +1509,7 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 	SetTypeInfo(pkgTypeInfo)
 	defer SetTypeInfo(parentTypeInfo)
 	packageAnalysis := analyzeTranspileFiles(pkg.Syntax, pkgTypeInfo)
+	packageAnalysis.recordCrossPackageInterfaceImpls(pkg.PkgPath)
 	pkgState.MapKeyStructTypes = packageAnalysis.mapKeyStructTypes
 	pkgState.ComparableStructTypes = make(map[string]bool)
 	for name := range packageAnalysis.comparableStructTypes {
