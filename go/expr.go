@@ -1874,7 +1874,9 @@ func writeCurrentReceiverPointerMethodCallWithArgTemps(out *strings.Builder, sel
 			if i > variadicStart {
 				out.WriteString(", ")
 			}
-			writeVariadicPackedElementValue(out, call.Args[i], variadicElemType, nil, variadicElemIsAny)
+			writeScopedCallArgument(out, call.Args[i], scopeCallArgumentValue, func(b *strings.Builder) {
+				writeVariadicPackedElementValue(b, call.Args[i], variadicElemType, nil, variadicElemIsAny)
+			})
 		}
 		out.WriteString("]")
 		WriteWrapperSuffix(out)
@@ -2356,7 +2358,9 @@ func writeMethodCallArgumentsWithLayout(out *strings.Builder, sel *ast.SelectorE
 		} else if i > variadicStart {
 			out.WriteString(", ")
 		}
-		writeVariadicPackedElementValue(out, call.Args[i], variadicElemType, nil, variadicElemIsAny)
+		writeScopedCallArgument(out, call.Args[i], scopeCallArgumentValue, func(b *strings.Builder) {
+			writeVariadicPackedElementValue(b, call.Args[i], variadicElemType, nil, variadicElemIsAny)
+		})
 		if multiline {
 			out.WriteString(",\n")
 		}
@@ -4520,7 +4524,9 @@ func writeExternalStubCallArguments(out *strings.Builder, call *ast.CallExpr) bo
 			if i > fixedCount {
 				out.WriteString(", ")
 			}
-			writeVariadicPackedElementValue(out, call.Args[i], variadicElemType, nil, variadicElemIsAny)
+			writeScopedCallArgument(out, call.Args[i], scopeCallArgumentValue, func(b *strings.Builder) {
+				writeVariadicPackedElementValue(b, call.Args[i], variadicElemType, nil, variadicElemIsAny)
+			})
 		}
 		out.WriteString("]")
 		WriteWrapperSuffix(out)

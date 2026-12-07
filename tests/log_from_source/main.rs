@@ -1440,7 +1440,7 @@ impl server {
     pub fn handle(&self, path: Arc<GoCell<Option<String>>>) {
         { let __recv = self.logger.clone(); let __recv_ptr: *const log::r#mod::Logger = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const log::r#mod::Logger }; let __result = unsafe { &*__recv_ptr }.print(
             Arc::new(GoCell::new(Some(vec![
-                Box::new({ let __v = Arc::new(GoCell::new(Some(format!("handling {}", { let __v = (*path.lock().unwrap().as_ref().unwrap()).clone(); __v })))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>,
+                { let __arg_value = Box::new({ let __v = Arc::new(GoCell::new(Some(format!("handling {}", { let __v = (*path.lock().unwrap().as_ref().unwrap()).clone(); __v })))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __arg_value },
             ]))),
         ); __result };
     }
@@ -1486,13 +1486,13 @@ fn main() {
         let mut l = log::new(Arc::new(GoCell::new(Some(Box::new(bytes::buffer::BufferPtr(buf.clone().clone())) as Box<dyn io::r#mod::Writer + Send + Sync>))), Arc::new(GoCell::new(Some("buf: ".to_string()))), Arc::new(GoCell::new(Some(log::LMSGPREFIX))));
         { let __recv = l.clone(); let __recv_ptr: *const log::r#mod::Logger = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const log::r#mod::Logger }; let __result = unsafe { &*__recv_ptr }.print(
             Arc::new(GoCell::new(Some(vec![
-                Box::new({ let __v = Arc::new(GoCell::new(Some(format!("{}\n", format!("{}", "first".to_string()))))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>,
+                { let __arg_value = Box::new({ let __v = Arc::new(GoCell::new(Some(format!("{}\n", format!("{}", "first".to_string()))))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __arg_value },
             ]))),
         ); __result };
         { let __recv = l.clone(); let __recv_ptr: *const log::r#mod::Logger = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const log::r#mod::Logger }; let __result = unsafe { &*__recv_ptr }.set_prefix(Arc::new(GoCell::new(Some("BUF ".to_string())))); __result };
         { let __recv = l.clone(); let __recv_ptr: *const log::r#mod::Logger = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const log::r#mod::Logger }; let __result = unsafe { &*__recv_ptr }.print(
             Arc::new(GoCell::new(Some(vec![
-                Box::new({ let __v = Arc::new(GoCell::new(Some(format!("second {}", 2)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>,
+                { let __arg_value = Box::new({ let __v = Arc::new(GoCell::new(Some(format!("second {}", 2)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __arg_value },
             ]))),
         ); __result };
         print!("{}", format!("{}", (*{ let __recv = buf.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())));

@@ -1,0 +1,6 @@
+ANN-USD usd!
+ANN-USD+ANN-USD+usd!
+[ann has 5 usd] [ann has 5 usd copy ANN-USD+ANN-USD+USD!/5 usd!!]
+ANN-USD+ANN-USD+usd! 5 usd!; bob 2 eur
+ANN-USD+ANN-USD+USD!/5 usd!!
+BOB/2 eur!

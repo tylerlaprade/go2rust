@@ -1,0 +1,5 @@
+blue#2 true
+green#1 true
+red#0 true
+red#3 true
+map[t0:2 t1:4] 8

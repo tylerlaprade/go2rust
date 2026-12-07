@@ -8664,6 +8664,14 @@ run_xfail_test() {
     run_test "tests/variadic_method_any"
 }
 
+@test "variadic_method_arguments_read_from_fields" {
+    run_test "tests/variadic_method_arguments_read_from_fields"
+}
+
+@test "variadic_method_arguments_read_from_fields_goroutines" {
+    run_test "tests/variadic_method_arguments_read_from_fields_goroutines"
+}
+
 @test "variadic_mixed_expansion" {
     run_test "tests/variadic_mixed_expansion"
 }
