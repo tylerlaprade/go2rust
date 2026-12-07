@@ -1,0 +1,8 @@
+int: interface conversion: interface {} is string, not int true
+nil: interface conversion: interface {} is nil, not string true
+concrete: interface conversion: interface {} is main.label, not string true
+no panic
+plain: non-error panic not an error false
+index: runtime error: index out of range [3] with length 1 true
+no panic
+goroutine 1: interface conversion: interface {} is float64, not int true

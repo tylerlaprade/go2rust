@@ -7260,6 +7260,14 @@ run_xfail_test() {
     run_test "tests/recover_without_goroutines_goroutines"
 }
 
+@test "recovered_type_assertion_failures_are_errors" {
+    run_test "tests/recovered_type_assertion_failures_are_errors"
+}
+
+@test "recovered_type_assertion_failures_are_errors_goroutines" {
+    run_test "tests/recovered_type_assertion_failures_are_errors_goroutines"
+}
+
 @test "recursion_basic" {
     run_test "tests/recursion_basic"
 }

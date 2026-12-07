@@ -1045,8 +1045,9 @@ impl std::error::Error for GoRuntimeError {}
 
 fn go_runtime_error_payload(__text: String) -> Box<dyn Any + Send + Sync> {
     // The text of a runtime error: Go's starts with "runtime error: ", but
-    // for the few its runtime raises as plain errors.
-    if __text.starts_with("runtime error: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
+    // for a failed type assertion's *runtime.TypeAssertionError and the few
+    // its runtime raises as plain errors.
+    if __text.starts_with("runtime error: ") || __text.starts_with("interface conversion: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
         Box::new(GoRuntimeError(__text))
     } else {
         Box::new(__text)
@@ -2623,7 +2624,7 @@ pub fn literal_operands_after_values() {
             *__slot_v77.lock().unwrap() = Some(__tmp_1);
         };
         let mut __slot_s76 = { let __owned = pq.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(GoCell::new(Some(__owned))) };
-        let mut __slot_o78 = Arc::new(GoCell::new(Some(ints(s.clone()))));
+        let mut __slot_o78 = Arc::new(GoCell::new(Some(ints({ let __slice_header = GoSliceHeader::go_slice_header(&(s.clone())); Arc::new(GoCell::new(__slice_header)) }))));
         let mut __slot_o79: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
         { let __f_holder = (*__slot_s76.lock().unwrap().as_ref().unwrap()).set.clone(); let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(__slot_v75.clone()) };
         { let __idx = ({ let __v = (*__slot_o79.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = { let __v = (*__slot_v77.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*{ let __named_slice = __slot_o78.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };

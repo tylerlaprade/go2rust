@@ -1,0 +1,11 @@
+[package]
+name = "recovered_type_assertion_failures_are_errors"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "recovered_type_assertion_failures_are_errors"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

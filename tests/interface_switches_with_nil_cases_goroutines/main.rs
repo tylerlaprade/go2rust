@@ -212,8 +212,9 @@ impl std::error::Error for GoRuntimeError {}
 
 fn go_runtime_error_payload(__text: String) -> Box<dyn Any + Send + Sync> {
     // The text of a runtime error: Go's starts with "runtime error: ", but
-    // for the few its runtime raises as plain errors.
-    if __text.starts_with("runtime error: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
+    // for a failed type assertion's *runtime.TypeAssertionError and the few
+    // its runtime raises as plain errors.
+    if __text.starts_with("runtime error: ") || __text.starts_with("interface conversion: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
         Box::new(GoRuntimeError(__text))
     } else {
         Box::new(__text)
