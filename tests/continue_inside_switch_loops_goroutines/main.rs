@@ -1377,8 +1377,9 @@ pub fn classify(words: Arc<GoCell<Option<Vec<String>>>>) -> Arc<GoCell<Option<Ve
             { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = out.clone(); let __append_value = format!("{}{}", "short-tag:".to_string(), { let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *out.lock().unwrap() = __slice_header; };
             { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }; continue '__go_loop_1
         } else {
-            for (_, r) in { let __range_string = (*w.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if { let __tmp_x = r; let __tmp_y = '!'; __tmp_x == __tmp_y } {
+            for (_, __range_r) in { let __range_string = (*w.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        if { let __tmp_x = r; let __tmp_y = ('!' as i32); __tmp_x == __tmp_y } {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = out.clone(); let __append_value = format!("{}{}", "bang:".to_string(), { let __v = (*w.lock().unwrap().as_ref().unwrap()).clone(); __v }); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *out.lock().unwrap() = __slice_header; };
         break
     }

@@ -1311,8 +1311,9 @@ impl Job {
 
     pub fn vowels(&self) -> i64 {
         let mut n = Arc::new(GoCell::new(Some(0i64)));
-        for (_, r) in { let __range_string = (*self.data.clone().lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if { let __tmp_x = r; let __tmp_y = 'a'; __tmp_x == __tmp_y } {
+        for (_, __range_r) in { let __range_string = (*self.data.clone().lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        if { let __tmp_x = r; let __tmp_y = ('a' as i32); __tmp_x == __tmp_y } {
         { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     }
@@ -1339,38 +1340,46 @@ fn main() {
     for _ in { let __range_string: String = (*{ let __field = (*j.lock().unwrap().as_ref().unwrap()).data.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.chars() {
         { let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    for (_, r) in { let __range_string: String = (*{ let __field = (*pj.lock().unwrap().as_ref().unwrap()).data.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 2))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (_, __range_r) in { let __range_string: String = (*{ let __field = (*pj.lock().unwrap().as_ref().unwrap()).data.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        { let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 2 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     for (__range_index, _) in { let __range_string = (*name().lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         let i = __range_index as i64;
         { let __rhs = i; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (__range_index, r) in { let __range_string: String = { let __seq = { let __seq_holder = words.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }; __range_string }.char_indices() {
+    for (__range_index, __range_r) in { let __range_string: String = { let __seq = { let __seq_holder = words.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }; __range_string }.char_indices() {
         let i = __range_index as i64;
-        { let __rhs = { let __tmp_x = i; let __tmp_y = (*Arc::new(GoCell::new(Some(((((r as i32) % 3))) as i64))).lock().unwrap().as_ref().unwrap()); __tmp_x + __tmp_y }; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        let r = __range_r as i32;
+        { let __rhs = { let __tmp_x = i; let __tmp_y = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 3 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); __tmp_x + __tmp_y }; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in { let __range_string: String = { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }; __range_string }.char_indices() {
-        { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 5))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (_, __range_r) in { let __range_string: String = { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }; __range_string }.char_indices() {
+        let r = __range_r as i32;
+        { let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 5 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in { let __range_string = (*{ let __recv = j.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.text(); __result }.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 7))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (_, __range_r) in { let __range_string = (*{ let __recv = j.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.text(); __result }.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        { let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 7 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in "AB".to_string().char_indices() {
-        { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 11))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (_, __range_r) in "AB".to_string().char_indices() {
+        let r = __range_r as i32;
+        { let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 11 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in { let __range_string: String = format!("{}{}", "a".to_string(), (*{ let __field = (*j.lock().unwrap().as_ref().unwrap()).data.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()); __range_string }.char_indices() {
-        { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 13))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (_, __range_r) in { let __range_string: String = format!("{}{}", "a".to_string(), (*{ let __field = (*j.lock().unwrap().as_ref().unwrap()).data.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        { let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 13 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in { let __range_string = (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((bs.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 17))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (_, __range_r) in { let __range_string = (*Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((bs.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        { let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 17 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     let mut ps = { let __field_address = (*j.lock().unwrap().as_ref().unwrap()).data.clone(); __field_address };
     let mut v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new("any".to_string()) as Box<dyn Any + Send + Sync>)));
-    for (_, r) in { let __range_string: String = { let __v = (*ps.lock().unwrap().as_ref().unwrap()).clone(); __v }; __range_string }.char_indices() {
-        { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 19))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (_, __range_r) in { let __range_string: String = { let __v = (*ps.lock().unwrap().as_ref().unwrap()).clone(); __v }; __range_string }.char_indices() {
+        let r = __range_r as i32;
+        { let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 19 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in { let __range_string: String = ({
+    for (_, __range_r) in { let __range_string: String = ({
         let val = v.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
@@ -1379,10 +1388,12 @@ fn main() {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "string")
         }
     }); __range_string }.char_indices() {
-        { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 23))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        let r = __range_r as i32;
+        { let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 23 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
-    for (_, r) in { let __range_string = (*Arc::new(GoCell::new(Some({ let __s = &((*(*j.lock().unwrap().as_ref().unwrap()).data.lock().unwrap().as_ref().unwrap()).clone()); let __low = (1) as usize; __s[__low..].to_string() }))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        { let __rhs = (*Arc::new(GoCell::new(Some(((((r as i32) % 29))) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    for (_, __range_r) in { let __range_string = (*Arc::new(GoCell::new(Some({ let __s = &((*(*j.lock().unwrap().as_ref().unwrap()).data.lock().unwrap().as_ref().unwrap()).clone()); let __low = (1) as usize; __s[__low..].to_string() }))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        { let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = 29 as i32; __tmp_x % __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     println!("{} {}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", count(Arc::new(GoCell::new(Some({ let __selector_holder = (*j.lock().unwrap().as_ref().unwrap()).data.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))))));
     println!("{} {}", format!("{}", { let __recv = j.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.count(); __result }), format!("{}", { let __recv = pj.clone(); let __recv_ptr: *const Job = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Job }; let __result = unsafe { &*__recv_ptr }.vowels(); __result }));
@@ -1392,8 +1403,9 @@ fn main() {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let __closure = move |job: Arc<GoCell<Option<Job>>>| {
             let mut vowels = Arc::new(GoCell::new(Some(0i64)));;
-            for (_, r) in { let __range_string: String = (*{ let __field = (*job.lock().unwrap().as_ref().unwrap()).data.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if { let __tmp_x = r; let __tmp_y = 'a'; __tmp_x == __tmp_y } {
+            for (_, __range_r) in { let __range_string: String = (*{ let __field = (*job.lock().unwrap().as_ref().unwrap()).data.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        if { let __tmp_x = r; let __tmp_y = ('a' as i32); __tmp_x == __tmp_y } {
         { let mut guard = vowels.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     };

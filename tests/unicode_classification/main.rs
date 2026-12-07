@@ -979,13 +979,15 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    for (_, r) in "aZ9 \t!\u{e9}\u{6f22}\u{df}\u{663}\u{a0}".to_string().char_indices() {
-        print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(r as i32) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __v = classify(Arc::new(GoCell::new(Some(r as i32)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(unicode::to_upper(Arc::new(GoCell::new(Some(r as i32))))) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(unicode::to_lower(Arc::new(GoCell::new(Some(r as i32))))) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%q %s %q %q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
+    for (_, __range_r) in "aZ9 \t!\u{e9}\u{6f22}\u{df}\u{663}\u{a0}".to_string().char_indices() {
+        let r = __range_r as i32;
+        print!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(r) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __v = classify(Arc::new(GoCell::new(Some(r)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(unicode::to_upper(Arc::new(GoCell::new(Some(r))))) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(unicode::to_lower(Arc::new(GoCell::new(Some(r))))) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%q %s %q %q\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
     }
     let mut words = Arc::new(GoCell::new(Some(0i64)));
     let mut inWord = Arc::new(GoCell::new(Some(false)));
-    for (_, r) in "  hello,  w\u{f6}rld\nand   more  ".to_string().char_indices() {
-        if unicode::is_space(Arc::new(GoCell::new(Some(r as i32)))) || unicode::is_punct(Arc::new(GoCell::new(Some(r as i32)))) {
+    for (_, __range_r) in "  hello,  w\u{f6}rld\nand   more  ".to_string().char_indices() {
+        let r = __range_r as i32;
+        if unicode::is_space(Arc::new(GoCell::new(Some(r)))) || unicode::is_punct(Arc::new(GoCell::new(Some(r)))) {
         { let new_val = false; *inWord.lock().unwrap() = Some(new_val); };
     } else if !{ let __v = (*inWord.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         { let new_val = true; *inWord.lock().unwrap() = Some(new_val); };

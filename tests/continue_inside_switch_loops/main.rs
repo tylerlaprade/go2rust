@@ -876,8 +876,9 @@ pub fn classify(words: Rc<RefCell<Option<Vec<String>>>>) -> Rc<RefCell<Option<Ve
             { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = out.clone(); let __append_value = format!("{}{}", "short-tag:".to_string(), (*w.borrow().as_ref().unwrap())); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *out.borrow_mut() = __slice_header; };
             { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }; continue '__go_loop_1
         } else {
-            for (_, r) in { let __range_string = (*w.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if r == '!' {
+            for (_, __range_r) in { let __range_string = (*w.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        if r == ('!' as i32) {
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = out.clone(); let __append_value = format!("{}{}", "bang:".to_string(), (*w.borrow().as_ref().unwrap())); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *out.borrow_mut() = __slice_header; };
         break
     }

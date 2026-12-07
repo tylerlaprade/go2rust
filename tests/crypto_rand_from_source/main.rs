@@ -158,8 +158,9 @@ fn main() {
     let mut text = crypto_rand::text();
     let mut alphabet = Arc::new(GoCell::new(Some("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".to_string())));
     let mut ok = Arc::new(GoCell::new(Some({ let __tmp_x = (({ let __len = (*text.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); let __tmp_y = 26; __tmp_x == __tmp_y })));
-    for (_, r) in { let __range_string = (*text.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if !strings::contains_rune(Arc::new(GoCell::new(Some({ let __arg_holder = alphabet.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(r as i32)))) {
+    for (_, __range_r) in { let __range_string = (*text.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        if !strings::contains_rune(Arc::new(GoCell::new(Some({ let __arg_holder = alphabet.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(r)))) {
         { let new_val = false; *ok.lock().unwrap() = Some(new_val); };
     }
     }

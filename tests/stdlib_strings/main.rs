@@ -1087,9 +1087,10 @@ fn main() {
     print!("Unicode string: {}\n", { let __v = (*unicode.lock().unwrap().as_ref().unwrap()).clone(); __v });
     print!("Byte length: {}\n", ({ let __len = (*unicode.lock().unwrap().as_ref().unwrap()).len(); __len }));
     let mut runeCount = Arc::new(GoCell::new(Some(0i64)));
-    for (_, r) in { let __range_string = (*unicode.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (_, __range_r) in { let __range_string = (*unicode.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
         { let mut guard = runeCount.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        print!("Rune: {} (U+{})\n", format!("{}", r), format!("{}", format!("{:04X}", r as u32)));
+        print!("Rune: {} (U+{})\n", format!("{}", char::from_u32((r) as i64 as u32).unwrap_or('\u{FFFD}')), format!("{}", format!("{:04X}", r as u32)));
     }
     print!("Rune count: {}\n", { let __v = (*runeCount.lock().unwrap().as_ref().unwrap()).clone(); __v });
     println!("{}", format!("{}", "\n=== String trimming variations ===".to_string()));

@@ -1965,7 +1965,7 @@ func main() {
 	}
 }
 `)
-	if !strings.Contains(rust, `format!("{}", (r as i32))`) {
+	if !strings.Contains(rust, "let r = __range_r as i32;") || !strings.Contains(rust, `format!("{}", r)`) {
 		t.Fatalf("Println of a range rune should print its number:\n%s", rust)
 	}
 	if strings.Contains(rust, `print!("{}\n", format!("{}", (r as i32)))`) {

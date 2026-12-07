@@ -156,9 +156,10 @@ fn main() {
     } }
     println!("{}", format!("{}", "\n=== Range over string ===".to_string()));
     let mut text = Arc::new(GoCell::new(Some("Hello, \u{4e16}\u{754c}".to_string())));
-    for (__range_index, char) in { let __range_string = (*text.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (__range_index, __range_char) in { let __range_string = (*text.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         let i = __range_index as i64;
-        print!("Byte {}: {} (Unicode: U+{})\n", format!("{}", i), format!("{}", char), format!("{:04X}", char as u32));
+        let char = __range_char as i32;
+        print!("Byte {}: {} (Unicode: U+{})\n", format!("{}", i), format!("{}", char::from_u32((char) as i64 as u32).unwrap_or('\u{FFFD}')), format!("{:04X}", char as u32));
     }
     println!("{}", format!("{}", "\n=== Range over map ===".to_string()));
     let mut ages = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("Alice".to_string(), Arc::new(GoCell::new(Some(25i64)))), ("Bob".to_string(), Arc::new(GoCell::new(Some(30i64)))), ("Charlie".to_string(), Arc::new(GoCell::new(Some(35i64))))]))));

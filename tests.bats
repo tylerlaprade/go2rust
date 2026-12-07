@@ -7900,6 +7900,14 @@ run_xfail_test() {
     run_test "tests/string_of_pointed_defined_string_goroutines"
 }
 
+@test "string_range_values_are_runes" {
+    run_test "tests/string_range_values_are_runes"
+}
+
+@test "string_range_values_are_runes_goroutines" {
+    run_test "tests/string_range_values_are_runes_goroutines"
+}
+
 @test "string_range_var_repeated_index" {
     run_test "tests/string_range_var_repeated_index"
 }

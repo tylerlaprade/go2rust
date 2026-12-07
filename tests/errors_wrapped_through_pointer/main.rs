@@ -1875,9 +1875,10 @@ pub fn parse(s: Rc<RefCell<Option<String>>>) -> (i64, Rc<RefCell<Option<Rc<dyn S
         return ((*n.borrow().as_ref().unwrap()), err.clone());
     }
     }
-        for (_, c) in { let __range_string = (*s.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if c < '0' || c > '9' {
-        { let __rhs_holder = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("{}", { let __go_format_args = [Box::new(c as i32) as Box<dyn Any>]; let __go_format = "bad digit %q".to_string(); go_sprintf(&__go_format, &__go_format_args, true) })))))).clone(); let new_val = (*__rhs_holder.borrow()).clone(); *err.borrow_mut() = new_val; };
+        for (_, __range_c) in { let __range_string = (*s.borrow().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let c = __range_c as i32;
+        if c < ('0' as i32) || c > ('9' as i32) {
+        { let __rhs_holder = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("{}", { let __go_format_args = [Box::new(c) as Box<dyn Any>]; let __go_format = "bad digit %q".to_string(); go_sprintf(&__go_format, &__go_format_args, true) })))))).clone(); let new_val = (*__rhs_holder.borrow()).clone(); *err.borrow_mut() = new_val; };
         {
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
@@ -1886,7 +1887,7 @@ pub fn parse(s: Rc<RefCell<Option<String>>>) -> (i64, Rc<RefCell<Option<Rc<dyn S
         return ((*n.borrow().as_ref().unwrap()), err.clone());
     }
     }
-        { let new_val = (*n.borrow().as_ref().unwrap()) * 10 + (*Rc::new(RefCell::new(Some(((((c as i32) - ('0' as i32)))) as i64))).borrow().as_ref().unwrap()); *n.borrow_mut() = Some(new_val); };
+        { let new_val = (*n.borrow().as_ref().unwrap()) * 10 + (*Rc::new(RefCell::new(Some(((c - ('0' as i32))) as i64))).borrow().as_ref().unwrap()); *n.borrow_mut() = Some(new_val); };
     }
         {
         // Execute deferred functions

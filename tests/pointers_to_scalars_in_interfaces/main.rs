@@ -4999,8 +4999,9 @@ pub fn is_address(text: Arc<GoCell<Option<String>>>) -> bool {
     } {
         return false;
     }
-    for (_, r) in { let __range_string = (*Arc::new(GoCell::new(Some({ let __s = &((*text.lock().unwrap().as_ref().unwrap()).clone()); let __low = (2) as usize; __s[__low..].to_string() }))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if !strings::contains_rune(Arc::new(GoCell::new(Some("0123456789abcdef".to_string()))), Arc::new(GoCell::new(Some(r as i32)))) {
+    for (_, __range_r) in { let __range_string = (*Arc::new(GoCell::new(Some({ let __s = &((*text.lock().unwrap().as_ref().unwrap()).clone()); let __low = (2) as usize; __s[__low..].to_string() }))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        if !strings::contains_rune(Arc::new(GoCell::new(Some("0123456789abcdef".to_string()))), Arc::new(GoCell::new(Some(r)))) {
         return false;
     }
     }

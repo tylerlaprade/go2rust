@@ -1557,12 +1557,13 @@ use __go_runtime_format::go_sprintf;
 
 fn main() {
     go_install_panic_exit();
-    for (__range_index, r) in "a\u{e9}\u{20ac}".to_string().char_indices() {
+    for (__range_index, __range_r) in "a\u{e9}\u{20ac}".to_string().char_indices() {
         let i = __range_index as i64;
-        println!("{} {} {}", format!("{}", i), format!("{}", (r as i32)), format!("{}", (*Rc::new(RefCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())));
-        print!("{}{}{}{}", format!("{}", (r as i32)), format!("{}", " ".to_string()), format!("{}", (r as i32) + (1 as i32)), format!("{}", "\n".to_string()));
-        print!("{}", { let __go_format_args = [Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>, Box::new(r as i32) as Box<dyn Any>]; let __go_format = "%d %c %q %v %U %x\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
-        let mut s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", (r as i32))))));
-        println!("{} {}", format!("{}", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(format!("{}\n", format!("{}", (r as i32)))))).borrow().as_ref().unwrap()).clone() == format!("{}{}", (*Rc::new(RefCell::new(Some(format!("{}", format!("{}", (r as i32)))))).borrow().as_ref().unwrap()), "\n".to_string())));
+        let r = __range_r as i32;
+        println!("{} {} {}", format!("{}", i), format!("{}", r), format!("{}", (*Rc::new(RefCell::new(Some({ let __code = (r) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())));
+        print!("{}{}{}{}", format!("{}", r), format!("{}", " ".to_string()), format!("{}", r + 1 as i32), format!("{}", "\n".to_string()));
+        print!("{}", { let __go_format_args = [Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>, Box::new(r) as Box<dyn Any>]; let __go_format = "%d %c %q %v %U %x\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) });
+        let mut s = Rc::new(RefCell::new(Some(format!("{}", format!("{}", r)))));
+        println!("{} {}", format!("{}", { let __v = (*s.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(format!("{}\n", format!("{}", r))))).borrow().as_ref().unwrap()).clone() == format!("{}{}", (*Rc::new(RefCell::new(Some(format!("{}", format!("{}", r))))).borrow().as_ref().unwrap()), "\n".to_string())));
     }
 }

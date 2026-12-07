@@ -1575,10 +1575,11 @@ fn main() {
 
 pub fn forms() {
     let mut s = Arc::new(GoCell::new(Some("h\u{e9}llo".to_string())));
-    for (__range_index, r) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (__range_index, __range_r) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         let i = __range_index as i64;
+        let r = __range_r as i32;
         let mut j = Arc::new(GoCell::new(Some(i)));
-        print!("{}{}{}", format!("{}", { let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
+        print!("{}{}{}", format!("{}", { let __v = (*j.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (r) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
     }
     for (__range_index, _) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         let i = __range_index as i64;

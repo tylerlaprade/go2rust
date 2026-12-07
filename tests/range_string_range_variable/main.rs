@@ -139,17 +139,19 @@ fn main() {
     let mut n = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = lines.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, line) in __range_values.iter().enumerate() {
         let r = __range_index as i64;
-        for (__range_index, ch) in (line).clone().char_indices() {
+        for (__range_index, __range_ch) in (line).clone().char_indices() {
         let c = __range_index as i64;
-        if { let __tmp_x = ch; let __tmp_y = '#'; __tmp_x == __tmp_y } {
+        let ch = __range_ch as i32;
+        if { let __tmp_x = ch; let __tmp_y = ('#' as i32); __tmp_x == __tmp_y } {
         { let __rhs = { let __tmp_x = { let __tmp_x = r; let __tmp_y = 10; __tmp_x * __tmp_y }; let __tmp_y = c; __tmp_x + __tmp_y }; let mut guard = n.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     }
     } }
     let mut count = Arc::new(GoCell::new(Some(0i64)));
     { let __range_holder = lines.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for line in __range_values.iter() {
-        for (_, ch) in (line).clone().char_indices() {
-        if { let __tmp_x = ch; let __tmp_y = '#'; __tmp_x != __tmp_y } {
+        for (_, __range_ch) in (line).clone().char_indices() {
+        let ch = __range_ch as i32;
+        if { let __tmp_x = ch; let __tmp_y = ('#' as i32); __tmp_x != __tmp_y } {
         { let mut guard = count.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     }
@@ -162,8 +164,9 @@ fn main() {
     let mut words = { let __slice_header = GoSliceHeader::go_slice_header(&words); Arc::new(GoCell::new(__slice_header)) };
     let mut initials: Arc<GoCell<Option<Vec<i32>>>> = Arc::new(GoCell::new(None));
     { let __range_holder = words.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for w in __range_values.iter() {
-        for (_, ch) in (w).clone().char_indices() {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = initials.clone(); let __append_value = ch as i32; let mut __appended: Vec<i32> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *initials.lock().unwrap() = __slice_header; };
+        for (_, __range_ch) in (w).clone().char_indices() {
+        let ch = __range_ch as i32;
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = initials.clone(); let __append_value = ch; let mut __appended: Vec<i32> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *initials.lock().unwrap() = __slice_header; };
         break
     }
     } }
@@ -175,9 +178,10 @@ fn main() {
     }
     println!();
     for mut line in vec!["ab".to_string(), "cd".to_string()].iter().cloned() {
-        for (_, ch) in (line).clone().char_indices() {
+        for (_, __range_ch) in (line).clone().char_indices() {
+        let ch = __range_ch as i32;
         { let new_val = "".to_string(); line = new_val; };
-        print!("{}", format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((ch as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
+        print!("{}", format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (ch) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
     }
         print!("{}{}{}", format!("{}", "[".to_string()), format!("{}", line), format!("{}", "]".to_string()));
     }

@@ -755,12 +755,14 @@ fn main() {
     }
     println!();
 
-    for (_, r) in "go".to_string().char_indices() {
-        print!("{} ", r);
+    for (_, __range_r) in "go".to_string().char_indices() {
+        let r = __range_r as i32;
+        print!("{} ", char::from_u32((r) as i64 as u32).unwrap_or('\u{FFFD}'));
     }
     println!();
 
-    for (_, r) in "go".to_string().char_indices() {
-        println!("{}", format!("{}", r < 'n'));
+    for (_, __range_r) in "go".to_string().char_indices() {
+        let r = __range_r as i32;
+        println!("{}", format!("{}", r < ('n' as i32)));
     }
 }

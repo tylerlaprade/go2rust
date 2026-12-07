@@ -1649,12 +1649,13 @@ pub fn parse_value(mut raw: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Va
         { let new_val = Arc::new(GoCell::new(Some({ let __s = &((*digits.lock().unwrap().as_ref().unwrap()).clone()); let __low = (1) as usize; __s[__low..].to_string() }))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *digits.lock().unwrap() = __moved_val; };
     }
     let mut isNum = Arc::new(GoCell::new(Some({ let __tmp_x = (({ let __len = (*digits.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64); let __tmp_y = 0; __tmp_x > __tmp_y })));
-    for (_, r) in { let __range_string = (*digits.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if !unicode::is_digit(Arc::new(GoCell::new(Some(r as i32)))) {
+    for (_, __range_r) in { let __range_string = (*digits.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        if !unicode::is_digit(Arc::new(GoCell::new(Some(r)))) {
         { let new_val = false; *isNum.lock().unwrap() = Some(new_val); };
         break
     }
-        { let new_val = { let __tmp_x = { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x * __tmp_y }; let __tmp_y = (*Arc::new(GoCell::new(Some(((((r as i32) - ('0' as i32)))) as i64))).lock().unwrap().as_ref().unwrap()); __tmp_x + __tmp_y }; *n.lock().unwrap() = Some(new_val); };
+        { let new_val = { let __tmp_x = { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x * __tmp_y }; let __tmp_y = (*Arc::new(GoCell::new(Some((({ let __tmp_x = r; let __tmp_y = ('0' as i32); __tmp_x - __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); __tmp_x + __tmp_y }; *n.lock().unwrap() = Some(new_val); };
     }
     if { let __v = (*isNum.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         if { let __v = (*neg.lock().unwrap().as_ref().unwrap()).clone(); __v } {
@@ -1697,29 +1698,30 @@ pub fn parse(src: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<Config>>> {
         break '__go_switch_1
     }
             { let new_val = strings::trim_space(Arc::new(GoCell::new(Some({ let __arg_holder = key.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *key.lock().unwrap() = __moved_val; };
-            for (_, r) in { let __range_string = (*key.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+            for (_, __range_r) in { let __range_string = (*key.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
         if !({
             let __go_cond_0 = {
                 let __go_cond_1 = {
-                    let __go_cond_2 = unicode::is_letter(Arc::new(GoCell::new(Some(r as i32))));
+                    let __go_cond_2 = unicode::is_letter(Arc::new(GoCell::new(Some(r))));
                     if __go_cond_2 {
                         true
                     } else {
-                        let __go_cond_3 = unicode::is_digit(Arc::new(GoCell::new(Some(r as i32))));
+                        let __go_cond_3 = unicode::is_digit(Arc::new(GoCell::new(Some(r))));
                         __go_cond_3
                     }
                 };
                 if __go_cond_1 {
                     true
                 } else {
-                    let __go_cond_4 = { let __tmp_x = r; let __tmp_y = '_'; __tmp_x == __tmp_y };
+                    let __go_cond_4 = { let __tmp_x = r; let __tmp_y = ('_' as i32); __tmp_x == __tmp_y };
                     __go_cond_4
                 }
             };
             if __go_cond_0 {
                 true
             } else {
-                let __go_cond_5 = { let __tmp_x = r; let __tmp_y = '.'; __tmp_x == __tmp_y };
+                let __go_cond_5 = { let __tmp_x = r; let __tmp_y = ('.' as i32); __tmp_x == __tmp_y };
                 __go_cond_5
             }
         }) {

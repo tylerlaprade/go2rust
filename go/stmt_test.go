@@ -1758,11 +1758,8 @@ func lastRune(s string) rune {
 }
 `)
 
-	if strings.Contains(rust, "let new_val = c;") {
-		t.Fatalf("assignment to rune variable should not store Rust char directly:\n%s", rust)
-	}
-	if !strings.Contains(rust, "let new_val = c as i32;") {
-		t.Fatalf("assignment to rune variable should cast string range char to Go rune:\n%s", rust)
+	if !strings.Contains(rust, "let c = __range_c as i32;") || !strings.Contains(rust, "let new_val = c;") {
+		t.Fatalf("assignment to rune variable should store the rune the loop binds:\n%s", rust)
 	}
 }
 
@@ -1780,11 +1777,8 @@ func runes(s string) []rune {
 }
 `)
 
-	if strings.Contains(rust, "let __rhs = c") && !strings.Contains(rust, "let __rhs = c as i32;") {
-		t.Fatalf("assignment to []rune element should not store Rust char directly:\n%s", rust)
-	}
-	if !strings.Contains(rust, "let __rhs = c as i32;") {
-		t.Fatalf("assignment to []rune element should cast string range char to Go rune:\n%s", rust)
+	if !strings.Contains(rust, "let c = __range_c as i32;") || !strings.Contains(rust, "let __rhs = c;") {
+		t.Fatalf("assignment to []rune element should store the rune the loop binds:\n%s", rust)
 	}
 }
 
@@ -9016,7 +9010,7 @@ func (v Value) Seq2() func(func(Value, Value) bool) {
 		t.Fatalf("range value shadowing a captured receiver should not use the receiver capture rename:\n%s", rust)
 	}
 	// The rune goes into the interface as a rune (#482).
-	if !strings.Contains(rust, "Box::new(v as i32) as Box<dyn Any") {
+	if !strings.Contains(rust, "let v = __range_v as i32;") || !strings.Contains(rust, "Box::new(v) as Box<dyn Any") {
 		t.Fatalf("range value shadowing a captured receiver should box the range binding:\n%s", rust)
 	}
 }

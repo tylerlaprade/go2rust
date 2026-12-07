@@ -1037,8 +1037,9 @@ fn main() {
     let mut joined = Arc::new(GoCell::new(Some(format!("{}{}", { let __v = (*value.lock().unwrap().as_ref().unwrap()).clone(); __v }, "X".to_string()))));
     println!("{} {}", format!("{}", ({ let __len = (*joined.lock().unwrap().as_ref().unwrap()).len(); __len })), format!("{}", format_slice(&Arc::new(GoCell::new(Some(({ let __v = (*joined.lock().unwrap().as_ref().unwrap()).clone(); __v }).as_bytes().to_go_slice()))))));
 
-    for (__range_index, r) in { let __range_string = (*value.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (__range_index, __range_r) in { let __range_string = (*value.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         let i = __range_index as i64;
+        let r = __range_r as i32;
         print!("{}:U+{}|", format!("{}", i), format!("{:04X}", r as u32));
     }
     println!();

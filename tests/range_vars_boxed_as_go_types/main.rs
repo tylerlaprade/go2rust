@@ -1058,9 +1058,10 @@ fn main() {
         { let new_val = Box::new(i) as Box<dyn Any>; *x.borrow_mut() = Some(new_val); };
     }
     println!("{} {}", format!("{}", go_any_eq(&x, &Rc::new(RefCell::new(Some(Box::new(0i64) as Box<dyn Any>))))), format!("{}", (*kind(go_any_handle_copy(&x)).borrow().as_ref().unwrap())));
-    for (__range_index, r) in "\u{e9}".to_string().char_indices() {
+    for (__range_index, __range_r) in "\u{e9}".to_string().char_indices() {
         let i = __range_index as i64;
-        println!("{} {} {}", format!("{}", (*kind(Rc::new(RefCell::new(Some(Box::new(i) as Box<dyn Any>)))).borrow().as_ref().unwrap())), format!("{}", (*kind(Rc::new(RefCell::new(Some(Box::new(r as i32) as Box<dyn Any>)))).borrow().as_ref().unwrap())), format!("{}", go_any_eq(&Rc::new(RefCell::new(Some(Box::new(r as i32) as Box<dyn Any>))), &Rc::new(RefCell::new(Some(Box::new(233i32) as Box<dyn Any>))))));
+        let r = __range_r as i32;
+        println!("{} {} {}", format!("{}", (*kind(Rc::new(RefCell::new(Some(Box::new(i) as Box<dyn Any>)))).borrow().as_ref().unwrap())), format!("{}", (*kind(Rc::new(RefCell::new(Some(Box::new(r) as Box<dyn Any>)))).borrow().as_ref().unwrap())), format!("{}", go_any_eq(&Rc::new(RefCell::new(Some(Box::new(r) as Box<dyn Any>))), &Rc::new(RefCell::new(Some(Box::new(233i32) as Box<dyn Any>))))));
     }
     let mut vals = Rc::new(RefCell::new(Some(Vec::<Box<dyn Any>>::new())));
     for __range_index in 0..(vec![7i64, 8i64].len()) {

@@ -407,9 +407,10 @@ fn __go_init_globals() {
 pub fn slug(s: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
     let mut b: Arc<GoCell<Option<strings::builder::Builder>>> = Arc::new(GoCell::new(Some(Default::default())));
     let mut dash = Arc::new(GoCell::new(Some(false)));
-    for (_, r) in { let __range_string = (*strings::to_lower(Arc::new(GoCell::new(Some({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if unicode::is_letter(Arc::new(GoCell::new(Some(r as i32)))) || unicode::is_digit(Arc::new(GoCell::new(Some(r as i32)))) {
-            { let __recv = b.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_rune(Arc::new(GoCell::new(Some(r as i32)))); __result };
+    for (_, __range_r) in { let __range_string = (*strings::to_lower(Arc::new(GoCell::new(Some({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        if unicode::is_letter(Arc::new(GoCell::new(Some(r)))) || unicode::is_digit(Arc::new(GoCell::new(Some(r)))) {
+            { let __recv = b.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_rune(Arc::new(GoCell::new(Some(r)))); __result };
             { let new_val = false; *dash.lock().unwrap() = Some(new_val); };
         } else if !{ let __v = (*dash.lock().unwrap().as_ref().unwrap()).clone(); __v } && { let __tmp_x = { let __recv = b.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.len(); __result }; let __tmp_y = 0; __tmp_x > __tmp_y } {
             { let __recv = b.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_byte(Arc::new(GoCell::new(Some(('-' as u8) as u8)))); __result };

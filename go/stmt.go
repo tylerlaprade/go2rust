@@ -19906,10 +19906,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					}
 				} else if valueAssigned && strings.HasPrefix(valueType, "&") {
 					registeredValueType = strings.TrimPrefix(valueType, "&")
-				} else if !rangeAssignsExisting && isString && valueAssigned && valueName != "_" {
+				} else if !rangeAssignsExisting && isString && valueName != "_" {
+					// A string's range value is a rune, an int32, as Go's
+					// is: the loop binds the char it reads as one, so
+					// arithmetic, formatting and calls see the rune.
 					registeredValueType = "i32"
 					stringRangeValueTemp = "__range_" + ToSnakeCase(valueName)
-					rangePrelude = fmt.Sprintf("        let mut %s = %s as i32;\n", RustLocalIdent(valueName), stringRangeValueTemp)
+					letMut := "let "
+					if valueAssigned {
+						letMut = "let mut "
+					}
+					rangePrelude = fmt.Sprintf("        %s%s = %s as i32;\n", letMut, RustLocalIdent(valueName), stringRangeValueTemp)
 				} else {
 					registeredValueType = valueType
 				}

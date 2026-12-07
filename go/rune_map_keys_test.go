@@ -25,9 +25,10 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		"let __key = r as i32;",
-		"__map.get(&(r as i32))",
-		"let __map_key = r as i32;",
+		"let r = __range_r as i32;",
+		"let __key = r;",
+		"__map.get(&r)",
+		"let __map_key = r;",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in:\n%s", want, rust)

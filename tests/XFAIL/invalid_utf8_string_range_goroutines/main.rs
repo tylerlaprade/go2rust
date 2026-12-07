@@ -1016,8 +1016,9 @@ fn main() {
     }
     });
     let mut s = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((Arc::new(GoCell::new(Some(vec![('A' as u8), 0xfa as u8, 0xc2 as u8, 0xa2 as u8, 0xe2 as u8, ('(' as u8), 0xa1 as u8, 0xff as u8, 0xc2 as u8, 0xf0 as u8, 0x9f as u8, 0x98 as u8, 0x80 as u8, ('Z' as u8)]))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap())));
-    for (__range_index, r) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+    for (__range_index, __range_r) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
         let i = __range_index as i64;
+        let r = __range_r as i32;
         print!("{}:U+{}|", format!("{}", i), format!("{:04X}", r as u32));
     }
     println!();
@@ -1026,8 +1027,9 @@ fn main() {
         print!("{}|", i);
     }
     println!();
-    for (_, r) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        print!("{}|", (*Arc::new(GoCell::new(Some((r as i32) as i32))).lock().unwrap().as_ref().unwrap()));
+    for (_, __range_r) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let r = __range_r as i32;
+        print!("{}|", (*Arc::new(GoCell::new(Some(r as i32))).lock().unwrap().as_ref().unwrap()));
     }
     println!();
     let mut count = Arc::new(GoCell::new(Some(0i64)));
@@ -1035,8 +1037,9 @@ fn main() {
         { let mut guard = count.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{}", format!("{}", { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    for (__range_index, r) in ((*label_(Arc::new(GoCell::new(Some((*s.lock().unwrap().as_ref().unwrap()).clone())))).0.lock().unwrap().as_ref().unwrap()).clone()).char_indices() {
+    for (__range_index, __range_r) in ((*label_(Arc::new(GoCell::new(Some((*s.lock().unwrap().as_ref().unwrap()).clone())))).0.lock().unwrap().as_ref().unwrap()).clone()).char_indices() {
         let i = __range_index as i64;
+        let r = __range_r as i32;
         print!("{}:U+{}|", format!("{}", i), format!("{:04X}", r as u32));
     }
     println!();

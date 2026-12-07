@@ -18,8 +18,9 @@ func digits(s string) int {
 }
 `)
 	for _, want := range []string{
-		"((c as i32) - ('0' as i32))",
-		"('a' as i32) + ((c as i32) - ('a' as i32) + (1 as i32)) % (26 as i32)",
+		"let c = __range_c as i32;",
+		"(c - ('0' as i32))",
+		"('a' as i32) + (c - ('a' as i32) + 1 as i32) % 26 as i32",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("arithmetic on a range rune should compute in i32, missing %q:\n%s", want, rust)

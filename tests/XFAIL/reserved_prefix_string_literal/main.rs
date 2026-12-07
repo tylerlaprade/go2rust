@@ -850,8 +850,9 @@ fn main() {
     let mut joined = Rc::new(RefCell::new(Some("\u{fdd0}\u{fdd1}faX".to_string())));
     println!("{} {}", format!("{}", (*joined.borrow().as_ref().unwrap()).len()), format!("{}", format_slice(&Rc::new(RefCell::new(Some(((*joined.borrow().as_ref().unwrap())).as_bytes().to_go_slice()))))));
 
-    for (__range_index, r) in COLLISION.char_indices() {
+    for (__range_index, __range_r) in COLLISION.char_indices() {
         let i = __range_index as i64;
+        let r = __range_r as i32;
         print!("{}:U+{:04X}|", i, r as u32);
     }
     println!();

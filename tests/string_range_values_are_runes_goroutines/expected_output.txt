@@ -1,0 +1,6 @@
+Go     sum=182 first=G(71) upper=1
+Rust   sum=430 first=R(82) upper=1
+café   sum=531 first=c(99) upper=0
+naïve  sum=665 first=n(110) upper=0
+[Tb Ehfg pnsé anïir]
+664 68 e9 6c 6c 6f

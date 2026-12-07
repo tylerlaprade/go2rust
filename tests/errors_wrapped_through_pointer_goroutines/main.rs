@@ -2307,9 +2307,10 @@ pub fn parse(s: Arc<GoCell<Option<String>>>) -> (i64, Arc<GoCell<Option<Arc<dyn 
         return ((*n.lock().unwrap().as_ref().unwrap()), err.clone());
     }
     }
-        for (_, c) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
-        if { let __tmp_x = c; let __tmp_y = '0'; __tmp_x < __tmp_y } || { let __tmp_x = c; let __tmp_y = '9'; __tmp_x > __tmp_y } {
-        { let __rhs_holder = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(c as i32) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "bad digit %q".to_string(); go_sprintf(&__go_format, &__go_format_args, true) })))))).clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
+        for (_, __range_c) in { let __range_string = (*s.lock().unwrap().as_ref().unwrap()).clone(); __range_string }.char_indices() {
+        let c = __range_c as i32;
+        if { let __tmp_x = c; let __tmp_y = ('0' as i32); __tmp_x < __tmp_y } || { let __tmp_x = c; let __tmp_y = ('9' as i32); __tmp_x > __tmp_y } {
+        { let __rhs_holder = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(c) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "bad digit %q".to_string(); go_sprintf(&__go_format, &__go_format_args, true) })))))).clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
         {
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
@@ -2318,7 +2319,7 @@ pub fn parse(s: Arc<GoCell<Option<String>>>) -> (i64, Arc<GoCell<Option<Arc<dyn 
         return ((*n.lock().unwrap().as_ref().unwrap()), err.clone());
     }
     }
-        { let new_val = { let __tmp_x = { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x * __tmp_y }; let __tmp_y = (*Arc::new(GoCell::new(Some(((((c as i32) - ('0' as i32)))) as i64))).lock().unwrap().as_ref().unwrap()); __tmp_x + __tmp_y }; *n.lock().unwrap() = Some(new_val); };
+        { let new_val = { let __tmp_x = { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 10; __tmp_x * __tmp_y }; let __tmp_y = (*Arc::new(GoCell::new(Some((({ let __tmp_x = c; let __tmp_y = ('0' as i32); __tmp_x - __tmp_y })) as i64))).lock().unwrap().as_ref().unwrap()); __tmp_x + __tmp_y }; *n.lock().unwrap() = Some(new_val); };
     }
         {
         // Execute deferred functions

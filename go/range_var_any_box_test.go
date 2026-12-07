@@ -38,7 +38,7 @@ func main() {
 	fmt.Println(vals)
 }
 `)
-	if strings.Count(rust, "Box::new(r as i32)") < 2 || strings.Contains(rust, "r.borrow()") {
+	if !strings.Contains(rust, "let r = __range_r as i32;") || strings.Count(rust, "Box::new(r)") < 2 || strings.Contains(rust, "r.borrow()") {
 		t.Fatalf("the rune should go into each interface as a rune:\n%s", rust)
 	}
 }

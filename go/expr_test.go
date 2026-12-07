@@ -1838,11 +1838,8 @@ func runes(s string) []rune {
 }
 `)
 
-	if strings.Contains(rust, "let __append_value = c;") {
-		t.Fatalf("append string range rune to []rune should not push Rust char directly:\n%s", rust)
-	}
-	if !strings.Contains(rust, "let __append_value = c as i32;") {
-		t.Fatalf("append string range rune to []rune should cast char to Go rune:\n%s", rust)
+	if !strings.Contains(rust, "let c = __range_c as i32;") || !strings.Contains(rust, "let __append_value = c;") {
+		t.Fatalf("append string range rune to []rune should push the rune the loop binds:\n%s", rust)
 	}
 }
 
@@ -1928,15 +1925,12 @@ func hasQuote(s string) bool {
 }
 `)
 
-	if strings.Contains(rust, "let __tmp_x = c;") || strings.Contains(rust, "if c == (*quote") {
-		t.Fatalf("comparison with rune variable should not compare Rust char directly:\n%s", rust)
-	}
-	if !strings.Contains(rust, "c as i32") {
-		t.Fatalf("comparison with rune variable should cast string range char to Go rune:\n%s", rust)
+	if !strings.Contains(rust, "let c = __range_c as i32;") || !strings.Contains(rust, "if c == (*quote") {
+		t.Fatalf("comparison with rune variable should compare the rune the loop binds:\n%s", rust)
 	}
 }
 
-func TestStringRangeRuneComparisonWithRuneLiteralStaysChar(t *testing.T) {
+func TestStringRangeRuneComparisonWithRuneLiteralComparesRunes(t *testing.T) {
 	rust := transpileTypedRegression(t, `package main
 
 func validTag(word string) bool {
@@ -1949,11 +1943,8 @@ func validTag(word string) bool {
 }
 `)
 
-	if strings.Contains(rust, "c as i32") {
-		t.Fatalf("comparison with rune literal should keep the Rust char value:\n%s", rust)
-	}
-	if !strings.Contains(rust, "c != '_'") || !strings.Contains(rust, "c != '.'") {
-		t.Fatalf("comparison with rune literal should emit char literals:\n%s", rust)
+	if !strings.Contains(rust, "let c = __range_c as i32;") || !strings.Contains(rust, "if c != ('_' as i32) && c != ('.' as i32) {") {
+		t.Fatalf("comparison with rune literal should compare runes:\n%s", rust)
 	}
 }
 

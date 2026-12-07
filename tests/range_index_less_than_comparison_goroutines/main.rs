@@ -1369,10 +1369,11 @@ fn main() {
         println!("{} {} {}", format!("{}", "named".to_string()), format!("{}", i), format!("{}", { let __seq_holder = { let __named_slice = named.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __seq_index = (i) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
     }
     }
-    for (__range_index, r) in "h\u{e9}llo".to_string().char_indices() {
+    for (__range_index, __range_r) in "h\u{e9}llo".to_string().char_indices() {
         let i = __range_index as i64;
+        let r = __range_r as i32;
         if { let __tmp_x = i; let __tmp_y = 2; __tmp_x < __tmp_y } {
-        println!("{} {}", format!("{}", i), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
+        println!("{} {}", format!("{}", i), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (r) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())));
     }
     }
     let mut total = Arc::new(GoCell::new(Some(0i64)));

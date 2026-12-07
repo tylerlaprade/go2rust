@@ -1,0 +1,12 @@
+1:é:U+00E9:'é':2:233 233 233 comma , ',' 17:ü:U+00FC:'ü':2:252 252 252 239 239 
+Héoor, Wruog 42 üqïfrgh!
+UoooooSUooooSDDSoooooooo
+24 Héllo
+ =3 d=2 l=3 o=3 
+42
+HéLLO, WOrLd 42 ünïcOde!
+vowels 7
+bcd [98 99 100]
+122 z
+[{97 o} {49 D} {32 S}]
+120 e9

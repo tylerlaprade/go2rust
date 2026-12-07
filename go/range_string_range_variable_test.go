@@ -23,7 +23,7 @@ func main() {
 	_ = n
 }
 `)
-	if !strings.Contains(rust, "for (__range_index, ch) in (line).clone().char_indices() {\n        let c = __range_index as i64;") {
+	if !strings.Contains(rust, "for (__range_index, __range_ch) in (line).clone().char_indices() {\n        let c = __range_index as i64;\n        let ch = __range_ch as i32;") {
 		t.Errorf("the inner range should walk the line itself:\n%s", rust)
 	}
 	if strings.Contains(rust, "line.borrow()") {

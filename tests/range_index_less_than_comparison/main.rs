@@ -859,10 +859,11 @@ fn main() {
         println!("{} {} {}", format!("{}", "named".to_string()), format!("{}", i), format!("{}", { let __seq_holder = { let __named_slice = named.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = (i) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
     }
     }
-    for (__range_index, r) in "h\u{e9}llo".to_string().char_indices() {
+    for (__range_index, __range_r) in "h\u{e9}llo".to_string().char_indices() {
         let i = __range_index as i64;
+        let r = __range_r as i32;
         if i < 2 {
-        println!("{} {}", format!("{}", i), format!("{}", (*Rc::new(RefCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())));
+        println!("{} {}", format!("{}", i), format!("{}", (*Rc::new(RefCell::new(Some({ let __code = (r) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).borrow().as_ref().unwrap())));
     }
     }
     let mut total = Rc::new(RefCell::new(Some(0i64)));
