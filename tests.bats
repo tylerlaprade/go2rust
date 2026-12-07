@@ -8764,6 +8764,14 @@ run_xfail_test() {
     run_test "tests/variables_named_nil"
 }
 
+@test "variables_redeclared_after_for_loops" {
+    run_test "tests/variables_redeclared_after_for_loops"
+}
+
+@test "variables_redeclared_after_for_loops_goroutines" {
+    run_test "tests/variables_redeclared_after_for_loops_goroutines"
+}
+
 @test "variadic_address_selector_argument" {
     run_test "tests/variadic_address_selector_argument"
 }

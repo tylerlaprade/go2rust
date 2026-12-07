@@ -19441,6 +19441,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		var prevStmt ast.Stmt
 		var forBodyLastPos token.Pos = s.Body.Lbrace
 		var captureShadowRestores []func()
+		// The variables the body declares are gone when it ends, as a
+		// block's are: one of the same name after the loop is another.
+		popForBodyScope := func() {}
+		if vt := GetVarTable(); vt != nil {
+			vt.PushScope()
+			popForBodyScope = vt.PopScope
+		}
 		if gotoBody {
 			func() {
 				defer pushContinueTarget(bodyLoopLabel)()
@@ -19463,6 +19470,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 		}
 		restoreCaptureShadows(captureShadowRestores)
+		popForBodyScope()
 
 		// Add the post statement (increment) if present
 		if s.Post != nil {
