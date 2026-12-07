@@ -6860,6 +6860,14 @@ run_xfail_test() {
     run_test "tests/range_variable_in_interface_goroutines"
 }
 
+@test "range_variables_redeclared_in_their_bodies" {
+    run_test "tests/range_variables_redeclared_in_their_bodies"
+}
+
+@test "range_variables_redeclared_in_their_bodies_goroutines" {
+    run_test "tests/range_variables_redeclared_in_their_bodies_goroutines"
+}
+
 @test "range_variables_shadowed_by_closure_parameters" {
     run_test "tests/range_variables_shadowed_by_closure_parameters"
 }

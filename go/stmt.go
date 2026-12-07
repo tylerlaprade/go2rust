@@ -415,6 +415,37 @@ func registerParallelShortDeclChannels(lhs, rhs []ast.Expr, existing []bool) {
 	}
 }
 
+// shadowRangeVarsRedeclaredBy makes a variable of a range loop that the
+// short variable declaration s redeclares in the loop's body, i := i * 2 or
+// it := it, a local of the body for the rest of its block: the body's
+// variable shares the range variables' scope, where the declaration found
+// the name declared already. It runs once s is written, whose values read
+// the range variable.
+func shadowRangeVarsRedeclaredBy(s *ast.AssignStmt) {
+	typeInfo := GetTypeInfo()
+	vt := GetVarTable()
+	if typeInfo == nil || typeInfo.info == nil || vt == nil {
+		return
+	}
+	for _, lhs := range s.Lhs {
+		ident, ok := lhs.(*ast.Ident)
+		if !ok || ident.Name == "_" {
+			continue
+		}
+		obj := typeInfo.info.Defs[ident]
+		if obj == nil {
+			continue
+		}
+		if _, isRange := rangeLoopVars[ident.Name]; !isRange {
+			continue
+		}
+		if info := lookupVarInfo(ident.Name); info == nil || info.Source == SourceRangeKey || info.Source == SourceRangeVal {
+			vt.Register(ident.Name, &VarInfo{WrapLevel: WrapFull, RustType: goTypesTypeToRust(obj.Type()), Source: SourceLocal, GoType: obj.Type()})
+		}
+		vt.OnScopeExit(shadowRangeLoopVars([]string{ident.Name}))
+	}
+}
+
 func registerDefaultShortDeclBindings(lhs []ast.Expr) {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
@@ -5847,41 +5878,52 @@ func writeFunctionTypedIdentFieldAssignment(out *strings.Builder, lhs ast.Expr, 
 }
 
 // writeRangeVarSelfShadowCopy writes the value of it := it, where the it on
-// the right is the value variable of a range over structs or arrays and the
-// one on the left a variable of the body: the new variable's own copy of
-// the value, in a cell of its own, as &it then shares. The new variable is
-// registered as a local of the body, so the uses after the statement name
-// it and not the range variable.
+// the right is a variable of a range over structs, arrays or basic values
+// and the one on the left a variable of the body: the new variable's own
+// copy of the value, in a cell of its own, as &it and a closure then share.
+// The new variable is registered as a local of the body, so the uses after
+// the statement name it and not the range variable.
 func writeRangeVarSelfShadowCopy(out *strings.Builder, lhs ast.Expr, rhs *ast.Ident) bool {
+	register, ok := writeRangeVarSelfShadowValue(out, lhs, rhs)
+	if ok {
+		register()
+	}
+	return ok
+}
+
+// writeRangeVarSelfShadowValue is writeRangeVarSelfShadowCopy for one value
+// of i, w := i, w: it returns the registration of the new variable, which
+// waits until every value of the statement is written.
+func writeRangeVarSelfShadowValue(out *strings.Builder, lhs ast.Expr, rhs *ast.Ident) (func(), bool) {
 	lhsIdent, ok := lhs.(*ast.Ident)
 	if !ok || lhsIdent.Name != rhs.Name || lhsIdent.Name == "_" {
-		return false
+		return nil, false
 	}
 	varType, isRangeVar := rangeLoopVars[rhs.Name]
 	if !isRangeVar || varType == "channel_val" || varType == "select_val" {
-		return false
+		return nil, false
 	}
 	wrapped := isWrappedRangeVarType(varType)
 	// A range over a map rebinds the value variable as a local cell
 	// holding its own copy, which is what the name reads then.
 	if info := lookupVarInfo(rhs.Name); info != nil && info.Source != SourceRangeKey && info.Source != SourceRangeVal {
 		if info.WrapLevel != WrapFull {
-			return false
+			return nil, false
 		}
 		wrapped = true
 	}
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil || typeInfo.info.Defs[lhsIdent] == nil {
-		return false
+		return nil, false
 	}
 	typ := typeInfo.GetType(rhs)
 	if typ == nil {
-		return false
+		return nil, false
 	}
 	switch types.Unalias(typ).Underlying().(type) {
-	case *types.Struct, *types.Array:
+	case *types.Struct, *types.Array, *types.Basic:
 	default:
-		return false
+		return nil, false
 	}
 	name := RustIdentForUse(rhs)
 	if currentCaptureRenames != nil {
@@ -5905,10 +5947,11 @@ func writeRangeVarSelfShadowCopy(out *strings.Builder, lhs ast.Expr, rhs *ast.Id
 	}
 	out.WriteString(copyCall)
 	WriteWrapperSuffix(out)
-	if vt := GetVarTable(); vt != nil {
-		vt.Register(lhsIdent.Name, &VarInfo{WrapLevel: WrapFull, Source: SourceLocal, GoType: typ})
-	}
-	return true
+	return func() {
+		if vt := GetVarTable(); vt != nil {
+			vt.Register(lhsIdent.Name, &VarInfo{WrapLevel: WrapFull, Source: SourceLocal, GoType: typ})
+		}
+	}, true
 }
 
 func writeWrappedValueCopyFromIdent(out *strings.Builder, ident *ast.Ident) bool {
@@ -16990,6 +17033,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 	case *ast.AssignStmt:
 		if s.Tok == token.DEFINE {
+			defer shadowRangeVarsRedeclaredBy(s)
 			registerDefaultShortDeclBindings(s.Lhs)
 		}
 		if s.Tok == token.DEFINE && len(s.Lhs) == 1 && len(s.Rhs) == 1 {
@@ -17709,6 +17753,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						TranspileExpressionContext(out, lhs, LValue)
 					}
 					out.WriteString(") = (")
+					var selfShadowRegistrations []func()
 					for i, rhs := range s.Rhs {
 						if i > 0 {
 							out.WriteString(", ")
@@ -17729,12 +17774,24 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							withShortDeclOuterRhsBindings(s.Lhs, rhs, func() {
 								writeChannelAssignmentValue(&value, rhs)
 							})
+						} else if ident, isIdent := rhs.(*ast.Ident); isIdent && !existingShortDeclLHS[i] && func() bool {
+							register, ok := writeRangeVarSelfShadowValue(&value, s.Lhs[i], ident)
+							if ok {
+								selfShadowRegistrations = append(selfShadowRegistrations, register)
+							}
+							return ok
+						}() {
+							// i, w := i, w redeclares range variables, as
+							// it := it does.
 						} else {
 							writeMultiRhsShortDeclInitializer(&value, s.Lhs[i], rhs, !existingShortDeclLHS[i])
 						}
 						writeTupleElementDroppingGuards(out, value.String(), anyExpressionCallsFunction(s.Rhs[i+1:]))
 					}
 					out.WriteString(")")
+					for _, register := range selfShadowRegistrations {
+						register()
+					}
 					// The channels it defines are registered bare once their
 					// initializers are written, which read the names
 					// before the statement.
@@ -18843,7 +18900,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						}
 						if s.Tok == token.DEFINE {
 							// Check if RHS is an expression that already returns wrapped values
-							if call, isCall := rhs.(*ast.CallExpr); isCall {
+							if ident, isIdent := rhs.(*ast.Ident); isIdent && i < len(s.Lhs) && writeRangeVarSelfShadowCopy(out, s.Lhs[i], ident) {
+								// i, w := i, w redeclares range variables, as it := it does.
+							} else if call, isCall := rhs.(*ast.CallExpr); isCall {
 								if i < len(s.Lhs) && writeBareBuiltinShortDeclInitializer(out, call, s.Lhs[i]) {
 									continue
 								}
@@ -20872,6 +20931,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			out.WriteString(" }")
 		}
 
+		// The scope goes first: what its exit restores, such as a range
+		// variable the body redeclared, is then cleaned up below.
+		if popRangeVarScope != nil {
+			popRangeVarScope()
+		}
 		// Clean up range loop variables
 		if keyRangeRegistered && keyName != "" {
 			deleteRangeLoopVar(keyName)
@@ -20884,9 +20948,6 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		}
 		if valueTempRegistered && valueBindingTemp != "" {
 			deleteRangeLoopVar(valueBindingTemp)
-		}
-		if popRangeVarScope != nil {
-			popRangeVarScope()
 		}
 		popForPost()
 
