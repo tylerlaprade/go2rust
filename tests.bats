@@ -4408,6 +4408,14 @@ run_xfail_test() {
     run_test "tests/map_converted_numeric"
 }
 
+@test "map_deletes_by_integer_variables" {
+    run_test "tests/map_deletes_by_integer_variables"
+}
+
+@test "map_deletes_by_integer_variables_goroutines" {
+    run_test "tests/map_deletes_by_integer_variables_goroutines"
+}
+
 @test "map_field_local_alias" {
     run_test "tests/map_field_local_alias"
 }

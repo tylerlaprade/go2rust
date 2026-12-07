@@ -1,0 +1,11 @@
+[package]
+name = "map_deletes_by_integer_variables"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "map_deletes_by_integer_variables"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

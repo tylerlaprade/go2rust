@@ -8931,10 +8931,27 @@ func transpileDelete(out *strings.Builder, call *ast.CallExpr) {
 		// delete on a nil map does nothing, as in Go, though the key is
 		// still evaluated, before the map is borrowed.
 		out.WriteString("; let __delete_key = ")
-		writeMapLookupKeyWithType(out, call.Args[1], keyType)
+		seed := currentLineText(out)
+		var key strings.Builder
+		key.WriteString(seed)
+		writeMapLookupKeyWithType(&key, call.Args[1], keyType)
+		keyText := key.String()[len(seed):]
+		removeKey := "__delete_key"
+		if rustTextTakesGuard(keyText) && strings.HasPrefix(keyText, "&") && strings.HasSuffix(keyText, ".as_ref().unwrap())") {
+			// A key read in place out of a cell, &(*k.borrow()...) for k
+			// in "for k = range m", is a reference into the cell's guard,
+			// which ends with the let: the delete keeps a copy of the key
+			// instead.
+			out.WriteString("(")
+			out.WriteString(keyText)
+			out.WriteString(").to_owned()")
+			removeKey = "&__delete_key"
+		} else {
+			out.WriteString(keyText)
+		}
 		out.WriteString("; let mut __map_guard = __map_handle")
 		WriteBorrowMethod(out, true)
-		out.WriteString("; if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } }")
+		out.WriteString("; if let Some(__map) = __map_guard.as_mut() { __map.remove(" + removeKey + "); } }")
 	}
 }
 
