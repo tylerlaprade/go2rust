@@ -6836,6 +6836,14 @@ run_xfail_test() {
     run_test "tests/range_values_kept_while_the_slice_changes_goroutines"
 }
 
+@test "range_values_redeclared_and_addressed" {
+    run_test "tests/range_values_redeclared_and_addressed"
+}
+
+@test "range_values_redeclared_and_addressed_goroutines" {
+    run_test "tests/range_values_redeclared_and_addressed_goroutines"
+}
+
 @test "range_variable_in_interface" {
     run_test "tests/range_variable_in_interface"
 }

@@ -5750,6 +5750,71 @@ func writeFunctionTypedIdentFieldAssignment(out *strings.Builder, lhs ast.Expr, 
 	return true
 }
 
+// writeRangeVarSelfShadowCopy writes the value of it := it, where the it on
+// the right is the value variable of a range over structs or arrays and the
+// one on the left a variable of the body: the new variable's own copy of
+// the value, in a cell of its own, as &it then shares. The new variable is
+// registered as a local of the body, so the uses after the statement name
+// it and not the range variable.
+func writeRangeVarSelfShadowCopy(out *strings.Builder, lhs ast.Expr, rhs *ast.Ident) bool {
+	lhsIdent, ok := lhs.(*ast.Ident)
+	if !ok || lhsIdent.Name != rhs.Name || lhsIdent.Name == "_" {
+		return false
+	}
+	varType, isRangeVar := rangeLoopVars[rhs.Name]
+	if !isRangeVar || varType == "channel_val" || varType == "select_val" {
+		return false
+	}
+	wrapped := isWrappedRangeVarType(varType)
+	// A range over a map rebinds the value variable as a local cell
+	// holding its own copy, which is what the name reads then.
+	if info := lookupVarInfo(rhs.Name); info != nil && info.Source != SourceRangeKey && info.Source != SourceRangeVal {
+		if info.WrapLevel != WrapFull {
+			return false
+		}
+		wrapped = true
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.info.Defs[lhsIdent] == nil {
+		return false
+	}
+	typ := typeInfo.GetType(rhs)
+	if typ == nil {
+		return false
+	}
+	switch types.Unalias(typ).Underlying().(type) {
+	case *types.Struct, *types.Array:
+	default:
+		return false
+	}
+	name := RustIdentForUse(rhs)
+	if currentCaptureRenames != nil {
+		if renamed, exists := currentCaptureRenames[rhs.Name]; exists {
+			name = RustLocalIdent(renamed)
+		}
+	}
+	copyCall := goValueCopyCallForType(typ)
+	WriteWrapperPrefix(out)
+	switch {
+	case wrapped:
+		out.WriteString(name)
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()")
+	case varType == "ref_value" || strings.HasPrefix(varType, "&"):
+		out.WriteString("(*")
+		out.WriteString(name)
+		out.WriteString(")")
+	default:
+		out.WriteString(name)
+	}
+	out.WriteString(copyCall)
+	WriteWrapperSuffix(out)
+	if vt := GetVarTable(); vt != nil {
+		vt.Register(lhsIdent.Name, &VarInfo{WrapLevel: WrapFull, Source: SourceLocal, GoType: typ})
+	}
+	return true
+}
+
 func writeWrappedValueCopyFromIdent(out *strings.Builder, ident *ast.Ident) bool {
 	if ident.Name == "_" || ident.Name == "nil" || ident.Name == "true" || ident.Name == "false" {
 		return false
@@ -18604,7 +18669,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 											} else if writeWrappedGoValueCopyOfElement(out, rhs) {
 												// An element of a slice, array or map of structs is copied into the new variable.
 											} else if ident, ok := rhs.(*ast.Ident); ok {
-												if sig, isFuncValue := functionValueSignature(ident); isFuncValue {
+												if i < len(s.Lhs) && writeRangeVarSelfShadowCopy(out, s.Lhs[i], ident) {
+													// it := it inside a range over structs: a copy of
+													// the value in a cell of its own.
+												} else if sig, isFuncValue := functionValueSignature(ident); isFuncValue {
 													writeWrappedFunctionValueBox(out, ident, sig)
 												} else if writeWrappedStdlibInterfaceRangeValueCopy(out, ident) {
 													// Range values over stdlib-interface slices are references; clone into the new wrapper.
