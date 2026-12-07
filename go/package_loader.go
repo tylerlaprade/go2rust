@@ -1124,14 +1124,16 @@ func (pl *PackageLoader) TranspileAll() error {
 	for _, pkgPath := range pl.orderedAllPackagePaths() {
 		pkg := pl.allPackages[pkgPath]
 		if pkg != nil {
-			registerPackageMethodReceiverMutability(pkg.PkgPath, pkg.Syntax)
 			if pkg.TypesInfo != nil && pkg.Types != nil {
 				pkgTypeInfo := &TypeInfo{
 					info: pkg.TypesInfo,
 					pkg:  pkg.Types,
 				}
+				registerPackageMethodReceiverMutabilityWithTypeInfo(pkg.PkgPath, pkg.Syntax, pkgTypeInfo)
 				registerPackageMethodReceiverOriginalReceiver(pkg.PkgPath, pkg.Syntax, pkgTypeInfo)
 				collectReceiverHandleMethods(pkg.Syntax, pkgTypeInfo)
+			} else {
+				registerPackageMethodReceiverMutability(pkg.PkgPath, pkg.Syntax)
 			}
 			if pkg.Types != nil {
 				allPackageTypes = append(allPackageTypes, pkg.Types)

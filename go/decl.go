@@ -11502,17 +11502,37 @@ func resetPackageMethodReceiverMutability() {
 }
 
 func registerPackageMethodReceiverMutability(pkgPath string, files []*ast.File) {
+	registerPackageMethodReceiverMutabilityWithTypeInfo(pkgPath, files, nil)
+}
+
+// registerPackageMethodReceiverMutabilityWithTypeInfo is
+// registerPackageMethodReceiverMutability with the package's type info,
+// which finds the declarations of methods promoted from embedded fields: a
+// method that calls l.Put, Put declared on an embedded Bag, mutates its
+// receiver when Put does.
+func registerPackageMethodReceiverMutabilityWithTypeInfo(pkgPath string, files []*ast.File, typeInfo *TypeInfo) {
 	if pkgPath == "" {
 		pkgPath = "main"
 	}
 	methodsByReceiver := collectPackageMethods(files)
+	grouped := methodsByReceiver
+	if typeInfo != nil {
+		grouped = make(map[string][]*ast.FuncDecl)
+		for _, methods := range methodsByReceiver {
+			for _, fn := range methods {
+				if key := methodReceiverGroupKey(fn, typeInfo); key != "" {
+					grouped[key] = append(grouped[key], fn)
+				}
+			}
+		}
+	}
 	for receiverType, methods := range methodsByReceiver {
 		for _, fn := range methods {
 			if fn == nil || fn.Name == nil {
 				continue
 			}
 			key := packageMethodReceiverMutabilityKey(pkgPath, receiverType, fn.Name.Name)
-			packageMethodReceiverMutability[key] = methodRequiresMutableReceiverFromMap(fn, methodsByReceiver, nil)
+			packageMethodReceiverMutability[key] = methodRequiresMutableReceiverFromMap(fn, grouped, typeInfo)
 		}
 	}
 }

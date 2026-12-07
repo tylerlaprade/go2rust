@@ -6444,6 +6444,14 @@ run_xfail_test() {
     run_test "tests/promoted_method_waits_with_embedded_free"
 }
 
+@test "promoted_mutating_methods_called_by_outer_methods" {
+    run_test "tests/promoted_mutating_methods_called_by_outer_methods"
+}
+
+@test "promoted_mutating_methods_called_by_outer_methods_goroutines" {
+    run_test "tests/promoted_mutating_methods_called_by_outer_methods_goroutines"
+}
+
 @test "promoted_pointer_index_field_assign" {
     run_test "tests/promoted_pointer_index_field_assign"
 }
