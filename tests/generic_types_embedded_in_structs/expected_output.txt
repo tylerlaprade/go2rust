@@ -1,0 +1,6 @@
+2 [{ann} {bob}] bob ann
+{Store:{items:[{Name:ann} {Name:bob}]} admin:ann}
+1 [{cy}]
+2 [3 4] 2
+debug=true level=2 debug 2
+{Setting:debug=true Pair:level=2}

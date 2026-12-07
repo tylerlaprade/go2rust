@@ -3464,6 +3464,14 @@ run_xfail_test() {
     run_test "tests/generic_type_switch_cases_of_type_arguments_goroutines"
 }
 
+@test "generic_types_embedded_in_structs" {
+    run_test "tests/generic_types_embedded_in_structs"
+}
+
+@test "generic_types_embedded_in_structs_goroutines" {
+    run_test "tests/generic_types_embedded_in_structs_goroutines"
+}
+
 @test "generic_types_from_another_package" {
     run_test "tests/generic_types_from_another_package"
 }

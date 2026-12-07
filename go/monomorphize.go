@@ -691,7 +691,37 @@ type monoCopier struct {
 }
 
 func (c *monoCopier) copyNode(n ast.Node) ast.Node {
-	return astCopier{rewrite: c.rewriteExpr, stmt: c.rewriteStmt}.copyNode(n)
+	return astCopier{rewrite: c.rewriteExpr, ident: c.rewriteEmbeddedFieldIdent, stmt: c.rewriteStmt}.copyNode(n)
+}
+
+// rewriteEmbeddedFieldIdent renames a use of an embedded field whose type
+// is an instance of a generic type, u.Store or Users{Store: s} for an
+// embedded Store[User]: the instance's copy is a type of its own name,
+// which names the embedded field too.
+func (c *monoCopier) rewriteEmbeddedFieldIdent(ident *ast.Ident) (*ast.Ident, bool) {
+	v, ok := c.m.info.Uses[ident].(*types.Var)
+	if !ok || !v.IsField() || !v.Embedded() {
+		return nil, false
+	}
+	t := types.Unalias(v.Type())
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(ptr.Elem())
+	}
+	named, ok := t.(*types.Named)
+	if !ok || named.TypeArgs().Len() == 0 {
+		return nil, false
+	}
+	origin := named.Origin().Obj()
+	if !c.m.owns(origin) || v.Name() != origin.Name() {
+		// A field embedded through an alias, Eint for E[int], is named
+		// after the alias, which the copy keeps.
+		return nil, false
+	}
+	args := make([]types.Type, named.TypeArgs().Len())
+	for i := 0; i < named.TypeArgs().Len(); i++ {
+		args[i] = c.m.substType(named.TypeArgs().At(i), c.subst)
+	}
+	return &ast.Ident{NamePos: ident.NamePos, Name: c.m.instantiate(origin, args)}, true
 }
 
 // astCopier deep-copies syntax. rewrite, when set, may replace an

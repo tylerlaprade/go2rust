@@ -3442,7 +3442,13 @@ func goSelectedPromotedMethods(structDef *StructDef, packageMethods map[string][
 		if !ok || len(index) < 2 {
 			continue
 		}
-		decl := declsByPos[fn.Origin().Pos()]
+		// The copies of a generic type's methods, one per instance, keep
+		// the position of the original's name: the receiver's type tells
+		// them apart.
+		decl := promotedMethodDeclOfReceiver(fn, packageMethods)
+		if decl == nil {
+			decl = declsByPos[fn.Origin().Pos()]
+		}
 		embeddedType, ok := embeddedFieldNames[index[0]]
 		if decl == nil || !ok {
 			continue
@@ -3453,6 +3459,24 @@ func goSelectedPromotedMethods(structDef *StructDef, packageMethods map[string][
 		}{embeddedType: embeddedType, method: decl}
 	}
 	return selected, true
+}
+
+// promotedMethodDeclOfReceiver finds the declaration of fn among the
+// methods of its receiver's type.
+func promotedMethodDeclOfReceiver(fn *types.Func, packageMethods map[string][]*ast.FuncDecl) *ast.FuncDecl {
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil {
+		return nil
+	}
+	recv := types.Unalias(sig.Recv().Type())
+	if ptr, ok := recv.(*types.Pointer); ok {
+		recv = types.Unalias(ptr.Elem())
+	}
+	named, ok := recv.(*types.Named)
+	if !ok || named.Obj() == nil || named.TypeArgs().Len() > 0 {
+		return nil
+	}
+	return methodDeclByName(packageMethods[named.Obj().Name()], fn.Name())
 }
 
 func writePromotedMethodForwarders(out *strings.Builder, structDefName string, structDef *StructDef, packageMethods map[string][]*ast.FuncDecl, existingMethodNames map[string]bool, existingRustMethodNames map[string]bool, methodCount *int) {

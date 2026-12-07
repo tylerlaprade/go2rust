@@ -310,7 +310,7 @@ func generateStructDisplay(out *strings.Builder, structName string, structType *
 			fields = append(fields, fieldEntry{
 				printsHidden:              embeddedPrintsHidden,
 				name:                      ToSnakeCase(typeName),
-				goName:                    typeName,
+				goName:                    embeddedFieldGoName(field.Type, typeName),
 				isEmbedded:                true,
 				isSlice:                   isSlice,
 				isMap:                     isMap,
@@ -7299,6 +7299,32 @@ func writeFuncDeclParam(out *strings.Builder, fn *ast.FuncDecl, paramIndex int, 
 }
 
 // getEmbeddedFieldName extracts the type name from an embedded field
+// embeddedFieldGoName is the name Go gives the embedded field of type
+// expr, whose Rust name is name: an embedded instance of a generic type,
+// Store[User], written as its copy Store__User, is named Store.
+func embeddedFieldGoName(expr ast.Expr, name string) string {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return name
+	}
+	t := types.Unalias(typeInfo.GetType(expr))
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(ptr.Elem())
+	}
+	named, ok := t.(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Name() != name {
+		// An instance embedded through an alias, Setting for
+		// Pair[string, bool], is named after the alias.
+		return name
+	}
+	if goName, ok := monoTypeGoName(named.Obj()); ok {
+		if i := strings.IndexByte(goName, '['); i > 0 {
+			return goName[:i]
+		}
+	}
+	return name
+}
+
 func getEmbeddedFieldName(expr ast.Expr) string {
 	switch t := expr.(type) {
 	case *ast.Ident:
