@@ -14695,6 +14695,11 @@ func transpileChannelValue(out *strings.Builder, expr ast.Expr) {
 					isCopyType = true
 				}
 			}
+			// A defined number or bool, "type Seat int", is a newtype
+			// holding a cell: the value sent is a clone of it.
+			if _, isNewtype := namedBasicCellNewtype(exprType); isNewtype {
+				isCopyType = false
+			}
 		}
 	}
 

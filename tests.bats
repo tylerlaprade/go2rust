@@ -5056,6 +5056,14 @@ run_xfail_test() {
     run_test "tests/named_scalar_copies_are_values_goroutines"
 }
 
+@test "named_scalars_sent_on_channels" {
+    run_test "tests/named_scalars_sent_on_channels"
+}
+
+@test "named_scalars_sent_on_channels_goroutines" {
+    run_test "tests/named_scalars_sent_on_channels_goroutines"
+}
+
 @test "named_slice_field_method_argument" {
     run_test "tests/named_slice_field_method_argument"
 }
