@@ -6468,6 +6468,14 @@ run_xfail_test() {
     run_test "tests/print_self_referencing_value_goroutines"
 }
 
+@test "print_spacing_of_interface_operands" {
+    run_test "tests/print_spacing_of_interface_operands"
+}
+
+@test "print_spacing_of_interface_operands_goroutines" {
+    run_test "tests/print_spacing_of_interface_operands_goroutines"
+}
+
 @test "printf_args_lock_one_value_goroutines" {
     run_test "tests/printf_args_lock_one_value_goroutines"
 }

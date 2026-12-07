@@ -521,16 +521,23 @@ const (
 	// printSpacingStatic takes the operand's static type.
 	printSpacingStatic printSpacingMode = iota
 	// printSpacingReread formats the operand as usual and reads it again
-	// to ask what it holds: a variable or a chain of field reads. Any other
-	// interface operand, such as a field of a received value, could read
-	// differently the second time, and keeps the static spacing.
+	// to ask what it holds: a variable or a chain of field reads.
 	printSpacingReread
+	// printSpacingValue reads any other interface operand once, an element
+	// of a []any, a map entry or a call's result say, into a box of its
+	// own, which is both printed and asked what it holds: read twice, it
+	// could hold something else the second time.
+	printSpacingValue
 )
 
 func printOperandSpacing(arg ast.Expr) printSpacingMode {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || !isEmptyInterfaceValueExpr(arg) {
 		return printSpacingStatic
+	}
+	// An element of a []any or an [N]any is read into a box of its own.
+	if _, ok := anySequenceElementIndex(arg); ok {
+		return printSpacingValue
 	}
 	if isExpressionResultBare(arg) {
 		// A range variable or other bare value is no interface handle.
@@ -541,13 +548,16 @@ func printOperandSpacing(arg ast.Expr) printSpacingMode {
 		if _, isRangeVar := rangeLoopVars[e.Name]; isRangeVar {
 			return printSpacingStatic
 		}
+		if e.Name == "nil" {
+			return printSpacingStatic
+		}
 		return printSpacingReread
 	case *ast.SelectorExpr:
 		if isPlainSelectorChain(e) {
 			return printSpacingReread
 		}
 	}
-	return printSpacingStatic
+	return printSpacingValue
 }
 
 func isPlainSelectorChain(expr ast.Expr) bool {
@@ -567,16 +577,38 @@ func writePrintOperandsDynamicSpacing(out *strings.Builder, args []ast.Expr) {
 	out.WriteString("{ let mut __print_text = String::new(); ")
 	for i, arg := range args {
 		index := strconv.Itoa(i)
-		out.WriteString("let __print_part_")
-		out.WriteString(index)
-		out.WriteString(" = format!(\"{}\", ")
-		transpilePrintArgString(out, arg)
-		out.WriteString("); ")
-		out.WriteString("let __print_is_string_")
-		out.WriteString(index)
-		out.WriteString(" = ")
-		writePrintOperandIsString(out, arg)
-		out.WriteString("; ")
+		if printOperandSpacing(arg) == printSpacingValue {
+			// The operand is read once into a box, which is printed and
+			// asked whether it holds a string.
+			NeedFormatAny()
+			TrackImport("Any")
+			out.WriteString("let __print_value_")
+			out.WriteString(index)
+			out.WriteString(" = ")
+			writeBareAnyBox(out, arg)
+			out.WriteString("; let __print_part_")
+			out.WriteString(index)
+			out.WriteString(" = format_any(__print_value_")
+			out.WriteString(index)
+			out.WriteString(".as_ref()); let __print_is_string_")
+			out.WriteString(index)
+			out.WriteString(" = __print_value_")
+			out.WriteString(index)
+			out.WriteString(".is::<String>() || __print_value_")
+			out.WriteString(index)
+			out.WriteString(".is::<&'static str>(); ")
+		} else {
+			out.WriteString("let __print_part_")
+			out.WriteString(index)
+			out.WriteString(" = format!(\"{}\", ")
+			transpilePrintArgString(out, arg)
+			out.WriteString("); ")
+			out.WriteString("let __print_is_string_")
+			out.WriteString(index)
+			out.WriteString(" = ")
+			writePrintOperandIsString(out, arg)
+			out.WriteString("; ")
+		}
 		if i > 0 {
 			prev := strconv.Itoa(i - 1)
 			out.WriteString("if !__print_is_string_")

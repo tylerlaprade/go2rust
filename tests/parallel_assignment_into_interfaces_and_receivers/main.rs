@@ -89,12 +89,19 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<usize>() {
         v.to_string()
+    } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
+        "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Task>() {
         format!("{}", v)
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
 }
+
+/// A nil interface value in a slot that holds a Box<dyn Any>, such as a
+/// []any element: it copies, prints and compares as nil.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct GoNilAny;
 
 fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Send + Sync>> {
     if let Some(v) = value.downcast_ref::<i32>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
@@ -113,6 +120,7 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<bool>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<char>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Task>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     None
 }
@@ -288,6 +296,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Vec<f64>>() { return "[]float64" }
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
+    if val.is::<GoNilAny>() { return "<nil>" }
     if val.is::<Task>() { return "main.Task" }
     std::any::type_name_of_val(val)
 }
@@ -738,7 +747,7 @@ fn main() {
     container_heap::init(Arc::new(GoCell::new(Some(Box::new(IntHeapPtr(ih.clone())) as Box<dyn container_heap::r#mod::Interface + Send + Sync>))));
     container_heap::push(Arc::new(GoCell::new(Some(Box::new(IntHeapPtr(ih.clone())) as Box<dyn container_heap::r#mod::Interface + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(3i64) as Box<dyn Any + Send + Sync>))));
     while { let __tmp_x = { let __recv = ih.clone(); let __recv_ptr: *const IntHeap = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const IntHeap }; let __result = unsafe { &*__recv_ptr }.len(); __result }; let __tmp_y = 0; __tmp_x > __tmp_y } {
-        print!("{}{}", format!("{}", { let __text = match (container_heap::pop(Arc::new(GoCell::new(Some(Box::new(IntHeapPtr(ih.clone())) as Box<dyn container_heap::r#mod::Interface + Send + Sync>))))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", " ".to_string()));
+        print!("{}", { let mut __print_text = String::new(); let __print_value_0 = { let __any_holder = container_heap::pop(Arc::new(GoCell::new(Some(Box::new(IntHeapPtr(ih.clone())) as Box<dyn container_heap::r#mod::Interface + Send + Sync>)))).clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } }; let __print_part_0 = format_any(__print_value_0.as_ref()); let __print_is_string_0 = __print_value_0.is::<String>() || __print_value_0.is::<&'static str>(); __print_text.push_str(&__print_part_0); let __print_part_1 = format!("{}", format!("{}", " ".to_string())); let __print_is_string_1 = true; if !__print_is_string_0 && !__print_is_string_1 { __print_text.push(' '); } __print_text.push_str(&__print_part_1); __print_text });
     }
     println!();
     let mut a: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(None));let mut b: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(None));
