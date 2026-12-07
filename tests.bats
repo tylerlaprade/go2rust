@@ -4812,6 +4812,14 @@ run_xfail_test() {
     run_test "tests/method_values_copy_their_receiver_goroutines"
 }
 
+@test "method_values_packed_into_variadic_func_types" {
+    run_test "tests/method_values_packed_into_variadic_func_types"
+}
+
+@test "method_values_packed_into_variadic_func_types_goroutines" {
+    run_test "tests/method_values_packed_into_variadic_func_types_goroutines"
+}
+
 @test "methods" {
     run_test "tests/methods"
 }

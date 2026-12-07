@@ -2136,7 +2136,11 @@ func writeVariadicPackedElementValue(out *strings.Builder, arg ast.Expr, elemTyp
 		writeSliceCloneOrEmpty(out, arg)
 		return
 	}
-	if isFunctionSignatureTypeExpr(elemTypeExpr) && writeFunctionValueHandle(out, arg) {
+	// A func value packed into ...H, "type H func(int) int", is its
+	// handle, as one passed for an H parameter is: a method value s.add is
+	// the closure bound to s, not a field of s. A method call's packing
+	// knows only the element's type.
+	if (isFunctionSignatureTypeExpr(elemTypeExpr) || (elemTypeExpr == nil && elemType != nil && isFunctionSignatureType(elemType))) && writeFunctionValueHandle(out, arg) {
 		return
 	}
 	if elemType != nil {

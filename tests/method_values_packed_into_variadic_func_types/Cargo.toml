@@ -1,0 +1,11 @@
+[package]
+name = "method_values_packed_into_variadic_func_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "method_values_packed_into_variadic_func_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
