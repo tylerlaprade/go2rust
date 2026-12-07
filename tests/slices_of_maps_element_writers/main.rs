@@ -994,11 +994,11 @@ fn __go_init_globals() {
     *table_1.borrow_mut() = None;
     {
         let mut __go_map = BTreeMap::<String, Rc<RefCell<Option<Vec<Rc<RefCell<Option<Rc<dyn StdError>>>>>>>>>::new();
-        let __go_map_key_5977 = "row".to_string();
-        let mut __go_map_value_5977 = Vec::<Rc<RefCell<Option<Rc<dyn StdError>>>>>::new();
-        __go_map_value_5977.push(Rc::new(RefCell::new(None::<Rc<dyn StdError>>)));
-        __go_map_value_5977.push(Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("bad")))))));
-        __go_map.insert(__go_map_key_5977, Rc::new(RefCell::new(Some(__go_map_value_5977))));
+        let __go_map_key_5993 = "row".to_string();
+        let mut __go_map_value_5993 = Vec::<Rc<RefCell<Option<Rc<dyn StdError>>>>>::new();
+        __go_map_value_5993.push(Rc::new(RefCell::new(None::<Rc<dyn StdError>>)));
+        __go_map_value_5993.push(Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("bad")))))));
+        __go_map.insert(__go_map_key_5993, Rc::new(RefCell::new(Some(__go_map_value_5993))));
         *table_1.borrow_mut() = Some(__go_map);
     }
 }

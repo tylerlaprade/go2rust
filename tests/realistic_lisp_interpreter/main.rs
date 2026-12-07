@@ -1041,7 +1041,7 @@ fn main() {
     }) as Arc<dyn Fn(Arc<GoCell<Option<f64>>>, Arc<GoCell<Option<f64>>>) -> Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> + Send + Sync>)))).clone()) as Box<dyn Any + Send + Sync>)))), (Symbol(Arc::new(GoCell::new(Some("list".to_string())))), Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |args: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>| -> (Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let mut args = Arc::new(GoCell::new((*args.lock().unwrap()).clone()));
         return (
-            Arc::new(GoCell::new(Some(Box::new(List(args.clone())) as Box<dyn Any + Send + Sync>))),
+            Arc::new(GoCell::new(Some(Box::new(List({ let __slice_header = GoSliceHeader::go_slice_header(&(args.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn Any + Send + Sync>))),
             Arc::new(GoCell::new(None))
         );
     }) as Arc<dyn Fn(Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> (Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))))])))), outer: Default::default(), ..Default::default() })));

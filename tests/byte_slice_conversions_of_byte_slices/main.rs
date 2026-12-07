@@ -868,7 +868,7 @@ fn main() {
     { let __idx = (0) as usize; let __rhs = ('Z' as u8) as u8; (*c.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = c.clone(); let __append_value = ('!' as u8) as u8; let mut __appended: Vec<u8> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *c.borrow_mut() = __slice_header; };
     let mut r = Rc::new(RefCell::new(Some(Raw(Rc::new(RefCell::new(Some(("xy".to_string()).as_bytes().to_go_slice())))))));
-    let mut d = { let __named_slice = r.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice };
+    let mut d = { let __slice_header = GoSliceHeader::go_slice_header(&({ let __named_slice = r.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice })); Rc::new(RefCell::new(__slice_header)) };
     { let __idx = (1) as usize; let __rhs = ('Q' as u8) as u8; (*d.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     let mut nilb: Rc<RefCell<Option<Vec<u8>>>> = Rc::new(RefCell::new(None));
     let mut e = Rc::new(RefCell::new((*nilb.borrow()).clone()));

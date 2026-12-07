@@ -1986,8 +1986,8 @@ func use() nodeQueue {
 		strings.Contains(rust, "nodeQueue(Arc::new(GoCell::new(Some(dependency_graph())))") {
 		t.Fatalf("named slice conversion should not wrap an existing slice handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "nodeQueue(dependency_graph())") {
-		t.Fatalf("named slice conversion should pass the slice handle into the newtype constructor:\n%s", rust)
+	if !strings.Contains(rust, "nodeQueue({ let __slice_header = GoSliceHeader::go_slice_header(&(dependency_graph()));") {
+		t.Fatalf("named slice conversion should give the newtype a cell holding the slice's header:\n%s", rust)
 	}
 }
 
@@ -2010,8 +2010,8 @@ func setBits(abs []Word) nat {
 		strings.Contains(rust, "nat({ let __v = (*abs.lock().unwrap().as_ref().unwrap()).clone(); __v })") {
 		t.Fatalf("named slice conversion should not unwrap a slice parameter to a bare Vec:\n%s", rust)
 	}
-	if !strings.Contains(rust, "nat(abs.clone()).norm()") {
-		t.Fatalf("named slice conversion should clone the slice handle for a slice parameter:\n%s", rust)
+	if !strings.Contains(rust, "nat({ let __slice_header = GoSliceHeader::go_slice_header(&(abs.clone()));") {
+		t.Fatalf("named slice conversion should give the newtype a cell of its own holding the parameter's header:\n%s", rust)
 	}
 }
 
@@ -2036,8 +2036,8 @@ func (special SpecialCase) score() int {
 		strings.Contains(rust, "use((*self.0.borrow().as_ref().unwrap()))") {
 		t.Fatalf("unnamed slice conversion from named-slice receiver should not unwrap to a bare Vec:\n%s", rust)
 	}
-	if !strings.Contains(rust, "use(self.0.clone())") {
-		t.Fatalf("unnamed slice conversion from named-slice receiver should pass the inner slice handle:\n%s", rust)
+	if !strings.Contains(rust, "use({ let __slice_header = GoSliceHeader::go_slice_header(&(self.0.clone()));") {
+		t.Fatalf("unnamed slice conversion from named-slice receiver should pass a cell holding the inner slice's header:\n%s", rust)
 	}
 }
 

@@ -340,7 +340,7 @@ impl Set {
 
 impl Path {
     pub fn join(&self) -> Arc<GoCell<Option<String>>> {
-        strings::join(self.0.clone(), Arc::new(GoCell::new(Some("/".to_string()))))
+        strings::join({ let __slice_header = GoSliceHeader::go_slice_header(&(self.0.clone())); Arc::new(GoCell::new(__slice_header)) }, Arc::new(GoCell::new(Some("/".to_string()))))
     }
 }
 

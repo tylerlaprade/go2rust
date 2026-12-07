@@ -1037,11 +1037,11 @@ fn main() {
     sort::strings(values.clone());
     print_bytes(values.clone());
     let mut named = Arc::new(GoCell::new(Some(names(Arc::new(GoCell::new(Some(vec![({ let __v = (*badHigh.lock().unwrap().as_ref().unwrap()).clone(); __v }), "\u{10ffff}".to_string()])))))));
-    sort::strings({ let __named_slice = named.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice });
-    print_bytes({ let __named_slice = named.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice });
+    sort::strings({ let __slice_header = GoSliceHeader::go_slice_header(&({ let __named_slice = named.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })); Arc::new(GoCell::new(__slice_header)) });
+    print_bytes({ let __slice_header = GoSliceHeader::go_slice_header(&({ let __named_slice = named.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })); Arc::new(GoCell::new(__slice_header)) });
     let mut generic = Arc::new(GoCell::new(Some(names(Arc::new(GoCell::new(Some(vec![({ let __v = (*badHigh.lock().unwrap().as_ref().unwrap()).clone(); __v }), "\u{10ffff}".to_string(), ({ let __v = (*badLow.lock().unwrap().as_ref().unwrap()).clone(); __v })])))))));
     __slices__sort__names__string(Arc::new(GoCell::new(Some({ let __arg_holder = generic.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
-    print_bytes({ let __named_slice = generic.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice });
+    print_bytes({ let __slice_header = GoSliceHeader::go_slice_header(&({ let __named_slice = generic.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })); Arc::new(GoCell::new(__slice_header)) });
     let mut nilValues: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     sort::strings(nilValues.clone());
     println!("{} {}", format!("{}", { let __nil_result = (*nilValues.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }), format!("{}", ({ let __len = (*nilValues.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));

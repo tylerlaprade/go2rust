@@ -1464,7 +1464,7 @@ fn main() {
     { let __map_key = "b".to_string(); let __map_value = Arc::new(GoCell::new(Some(2))); (*got.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {}", format!("{}", { let __v = (*ok.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", ({ let __len = (*sent.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 
-    { let __send_chan = &ch; let __send_value = (Counts(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("x".to_string(), Arc::new(GoCell::new(Some(1i64))))])))))).0; __send_chan.send(__send_value); }
+    { let __send_chan = &ch; let __send_value = { let __map_handle = { let __named_map = Counts(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("x".to_string(), Arc::new(GoCell::new(Some(1i64))))]))))); __named_map.0.clone() }.clone(); __map_handle }; __send_chan.send(__send_value); }
     println!("{}", format!("{}", format_map(&ch.recv().unwrap_or_default())));
 
     { let __send_chan = &ch; let __send_value = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("r".to_string(), Arc::new(GoCell::new(Some(3i64))))])))); __send_chan.send(__send_value); }

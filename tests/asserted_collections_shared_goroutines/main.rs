@@ -1400,7 +1400,7 @@ fn main() {
 
         // A var of another slice type is a value of that type made from the
         // asserted slice.
-    let mut typed: Arc<GoCell<Option<Numbers>>> = Arc::new(GoCell::new(Some(Numbers(Arc::new(GoCell::new(Some(({
+    let mut typed: Arc<GoCell<Option<Numbers>>> = Arc::new(GoCell::new(Some(Numbers({ let __slice_header = GoSliceHeader::go_slice_header(&(({
         let val = list.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
@@ -1408,7 +1408,7 @@ fn main() {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "[]int")
         }
-    }))))))));
+    }))); Arc::new(GoCell::new(__slice_header)) }))));
     let mut plain: Arc<GoCell<Option<Vec<i64>>>> = ({ let val = list.clone(); let guard = val.lock().unwrap(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<Arc<GoCell<Option<Vec<i64>>>>>().expect("type assertion failed").clone() } else { panic!("type assertion on nil interface") } });
     { let __idx = (1) as usize; let __rhs = 20; (*plain.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = typed.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", { let __seq = { let __seq_holder = ({ let val = list.clone(); let guard = val.lock().unwrap(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<Arc<GoCell<Option<Vec<i64>>>>>().expect("type assertion failed").clone() } else { panic!("type assertion on nil interface") } }).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));

@@ -1477,11 +1477,11 @@ fn __go_init_globals() {
     *table_1.lock().unwrap() = None;
     {
         let mut __go_map = BTreeMap::<String, Arc<GoCell<Option<Vec<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>>>>>::new();
-        let __go_map_key_6103 = "row".to_string();
-        let mut __go_map_value_6103 = Vec::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>::new();
-        __go_map_value_6103.push(Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)));
-        __go_map_value_6103.push(Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("bad")))))));
-        __go_map.insert(__go_map_key_6103, Arc::new(GoCell::new(Some(__go_map_value_6103))));
+        let __go_map_key_6119 = "row".to_string();
+        let mut __go_map_value_6119 = Vec::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>::new();
+        __go_map_value_6119.push(Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)));
+        __go_map_value_6119.push(Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("bad")))))));
+        __go_map.insert(__go_map_key_6119, Arc::new(GoCell::new(Some(__go_map_value_6119))));
         *table_1.lock().unwrap() = Some(__go_map);
     }
 }

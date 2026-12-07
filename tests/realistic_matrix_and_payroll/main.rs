@@ -2015,7 +2015,7 @@ fn main() {
         Employee { name: Arc::new(GoCell::new(Some("dan".to_string()))), dept: Arc::new(GoCell::new(Some("ops".to_string()))), salary: Arc::new(GoCell::new(Some(95))), ..Default::default() },
         Employee { name: Arc::new(GoCell::new(Some("eve".to_string()))), dept: Arc::new(GoCell::new(Some("eng".to_string()))), salary: Arc::new(GoCell::new(Some(110))), ..Default::default() },
     ])));
-    sort::sort(Arc::new(GoCell::new(Some(Box::new(byDeptThenSalary(emps.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
+    sort::sort(Arc::new(GoCell::new(Some(Box::new(byDeptThenSalary({ let __slice_header = GoSliceHeader::go_slice_header(&(emps.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
     let mut totals = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([]))));
     let mut counts = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([]))));
     { let __range_holder = emps.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for e in __range_values.iter() {

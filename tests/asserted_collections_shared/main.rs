@@ -892,7 +892,7 @@ fn main() {
 
         // A var of another slice type is a value of that type made from the
         // asserted slice.
-    let mut typed: Rc<RefCell<Option<Numbers>>> = Rc::new(RefCell::new(Some(Numbers(Rc::new(RefCell::new(Some(({
+    let mut typed: Rc<RefCell<Option<Numbers>>> = Rc::new(RefCell::new(Some(Numbers({ let __slice_header = GoSliceHeader::go_slice_header(&(({
         let val = list.clone();
         let guard = val.borrow();
         if let Some(ref any_val) = *guard {
@@ -900,7 +900,7 @@ fn main() {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "[]int")
         }
-    }))))))));
+    }))); Rc::new(RefCell::new(__slice_header)) }))));
     let mut plain: Rc<RefCell<Option<Vec<i64>>>> = ({ let val = list.clone(); let guard = val.borrow(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>().expect("type assertion failed").clone() } else { panic!("type assertion on nil interface") } });
     { let __idx = (1) as usize; let __rhs = 20; (*plain.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = typed.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", (*({ let val = list.clone(); let guard = val.borrow(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<Rc<RefCell<Option<Vec<i64>>>>>().expect("type assertion failed").clone() } else { panic!("type assertion on nil interface") } }).borrow().as_ref().unwrap())[(1) as usize].clone()));

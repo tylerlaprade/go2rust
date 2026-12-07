@@ -61,6 +61,11 @@ local or a parameter take the name of one.
   variable then do not reach it.
 - A slice parameter that the callee assigns to, or takes the address of, is
   copied into a cell of its own on entry.
+- A conversion between a defined slice type and its underlying type,
+  `[]int(ids)` or `IDs(raw)`, gives a cell of its own holding the operand's
+  header. The places Go converts implicitly, `var raw []int = ids` or a
+  `[]int` argument for an `IDs` parameter, are written as these conversions
+  before translation (`go/implicit_collection_conversions.go`).
 - `[]interface{}` elements have no `Clone`. Their appends go through
   `GoSliceAppendBoxed`, which appends at the end of the shared backing when
   the slice is full instead of copying it.

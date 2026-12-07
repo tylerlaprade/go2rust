@@ -605,7 +605,7 @@ func order(list []*pkg) {
 		t.Fatalf("sort.Sort on a named slice conversion should use the bare conversion as the receiver:\n%s", rust)
 	}
 	for _, want := range []string{
-		"let mut __sort_data = byPath(list.clone())",
+		"let mut __sort_data = byPath({ let __slice_header = GoSliceHeader::go_slice_header(&(list.clone()));",
 		"let __sort_len = __sort_data.len()",
 		"__sort_data.less(",
 		"__sort_data.swap(",

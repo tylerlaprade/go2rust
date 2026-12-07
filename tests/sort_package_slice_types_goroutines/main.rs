@@ -337,14 +337,14 @@ fn main() {
     ::sort::__go_init_all();
 
     let mut nums = Arc::new(GoCell::new(Some(vec![5i64, 2i64, 8i64, 1i64])));
-    sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::IntSlice(nums.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
+    sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::IntSlice({ let __slice_header = GoSliceHeader::go_slice_header(&(nums.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
     println!("{}", format!("{}", format_slice(&nums)));
     let mut words = Arc::new(GoCell::new(Some(vec!["ccc".to_string(), "a".to_string(), "bb".to_string()])));
-    sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(byLen(words.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
+    sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(byLen({ let __slice_header = GoSliceHeader::go_slice_header(&(words.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
     println!("{}", format!("{}", format_slice(&words)));
     let mut strs = Arc::new(GoCell::new(Some(vec!["b".to_string(), "c".to_string(), "a".to_string()])));
-    sort::sort(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::StringSlice(strs.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
-    { let __go_print_arg_1 = sort::is_sorted(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::StringSlice(strs.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))); let __go_print_value = println!("{} {}", format!("{}", format_slice(&strs)), format!("{}", __go_print_arg_1)); __go_print_value };
+    sort::sort(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::StringSlice({ let __slice_header = GoSliceHeader::go_slice_header(&(strs.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
+    { let __go_print_arg_1 = sort::is_sorted(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::StringSlice({ let __slice_header = GoSliceHeader::go_slice_header(&(strs.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>)))); let __go_print_value = println!("{} {}", format!("{}", format_slice(&strs)), format!("{}", __go_print_arg_1)); __go_print_value };
     let mut fs = Arc::new(GoCell::new(Some(sort::r#mod::Float64Slice(Arc::new(GoCell::new(Some(vec![2.5, 1.5, 2.0])))))));
     { let __recv = fs.clone(); let __recv_ptr: *const sort::r#mod::Float64Slice = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const sort::r#mod::Float64Slice }; let __result = unsafe { &*__recv_ptr }.sort(); __result };
     { let __go_print_arg_2 = { let __recv = fs.clone(); let __recv_ptr: *const sort::r#mod::Float64Slice = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const sort::r#mod::Float64Slice }; let __result = unsafe { &*__recv_ptr }.len(); __result }; let __go_print_arg_3 = { let __recv = fs.clone(); let __recv_ptr: *const sort::r#mod::Float64Slice = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const sort::r#mod::Float64Slice }; let __result = unsafe { &*__recv_ptr }.search(Arc::new(GoCell::new(Some(2.0)))); __result }; let __go_print_arg_4 = sort::search_ints(Arc::new(GoCell::new(Some(vec![1i64, 3i64, 5i64]))), Arc::new(GoCell::new(Some(4)))); let __go_print_value = println!("{} {} {} {}", format!("{}", format_slice(&{ let __named_slice = fs.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", __go_print_arg_2), format!("{}", __go_print_arg_3), format!("{}", __go_print_arg_4)); __go_print_value };
@@ -352,13 +352,13 @@ fn main() {
     sort::stable(sort::reverse(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = is.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn sort::r#mod::Interface + Send + Sync>; __arg_value })))).clone());
     { let __go_print_arg_5 = sort::is_sorted(Arc::new(GoCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = is.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn sort::r#mod::Interface + Send + Sync>; __arg_value })))); let __go_print_value = println!("{} {}", format!("{}", format_slice(&{ let __named_slice = is.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })), format!("{}", __go_print_arg_5)); __go_print_value };
     let mut ws = Arc::new(GoCell::new(Some(vec!["bb".to_string(), "a".to_string(), "cc".to_string(), "d".to_string(), "ee".to_string(), "f".to_string()])));
-    sort::stable(Arc::new(GoCell::new(Some(Box::new(byLen(ws.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
+    sort::stable(Arc::new(GoCell::new(Some(Box::new(byLen({ let __slice_header = GoSliceHeader::go_slice_header(&(ws.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
     println!("{}", format!("{}", format_slice(&ws)));
     let mut done = GoChannel::<Vec<i64>>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let mut v = Arc::new(GoCell::new(Some(vec![4i64, 9i64, 1i64])));;
-        sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::IntSlice(v.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());;
+        sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(sort::r#mod::IntSlice({ let __slice_header = GoSliceHeader::go_slice_header(&(v.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());;
         { let __send_chan = &done_thread; let __send_value = v.lock().unwrap().as_ref().unwrap().clone(); __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };

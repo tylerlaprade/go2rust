@@ -2356,6 +2356,14 @@ run_xfail_test() {
     run_test "tests/defined_collection_types_local_and_elided_goroutines"
 }
 
+@test "defined_collections_assigned_to_underlying_types" {
+    run_test "tests/defined_collections_assigned_to_underlying_types"
+}
+
+@test "defined_collections_assigned_to_underlying_types_goroutines" {
+    run_test "tests/defined_collections_assigned_to_underlying_types_goroutines"
+}
+
 @test "defined_float_increments" {
     run_test "tests/defined_float_increments"
 }

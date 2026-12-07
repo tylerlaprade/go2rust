@@ -2186,6 +2186,16 @@ func writeVariadicPackedElementValue(out *strings.Builder, arg ast.Expr, elemTyp
 	if writeMapHandleElementValue(out, arg, elemType) {
 		return
 	}
+	// IDs(raw) packed into ...IDs is the newtype value itself, with no cell
+	// around it, as an element of []IDs{IDs(raw)} is.
+	if _, _, ok := namedSliceTypeFromType(elemType); ok {
+		if call, isCall := unwrapParens(arg).(*ast.CallExpr); isCall {
+			if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsTypeConversion(call) {
+				TranspileExpression(out, arg)
+				return
+			}
+		}
+	}
 	if elemType != nil {
 		if _, ok := types.Unalias(elemType).Underlying().(*types.Slice); ok {
 			writeSliceCloneOrEmpty(out, arg)
@@ -23089,11 +23099,13 @@ func writeNamedSliceTypeConversion(out *strings.Builder, call *ast.CallExpr) boo
 	}
 	out.WriteString(goTypesNamedTypeToRust(targetNamed))
 	out.WriteString("(")
+	var handle strings.Builder
 	if _, _, ok := namedSliceTypeFromType(sourceType); ok {
-		writeNamedSliceInnerHandleClone(out, call.Args[0])
+		writeNamedSliceInnerHandleClone(&handle, call.Args[0])
 	} else {
-		writePlainSliceHandleForNamedSliceConversion(out, call.Args[0])
+		writePlainSliceHandleForNamedSliceConversion(&handle, call.Args[0])
 	}
+	writeFreshSliceCell(out, handle.String())
 	out.WriteString(")")
 	return true
 }
@@ -23124,8 +23136,29 @@ func writeUnnamedSliceTypeConversionFromNamedSlice(out *strings.Builder, call *a
 	if _, _, ok := namedSliceTypeFromType(sourceType); !ok {
 		return false
 	}
-	writeNamedSliceInnerHandleClone(out, call.Args[0])
+	var handle strings.Builder
+	writeNamedSliceInnerHandleClone(&handle, call.Args[0])
+	writeFreshSliceCell(out, handle.String())
 	return true
+}
+
+// writeFreshSliceCell writes a new cell holding the header of the slice
+// that source, a slice's cell, holds. A slice variable keeps its cell and an
+// assignment writes the header into it, so the slice a conversion gives,
+// []int(ids) or IDs(raw), shares the array of its operand but not the
+// operand's cell: raw = other after back := IDs(raw) leaves back as it was.
+func writeFreshSliceCell(out *strings.Builder, source string) {
+	if !goSliceModeEnabled() {
+		out.WriteString(source)
+		return
+	}
+	out.WriteString("{ let __slice_header = GoSliceHeader::go_slice_header(&(")
+	out.WriteString(source)
+	out.WriteString(")); ")
+	WriteWrapperOptionPrefix(out)
+	out.WriteString("__slice_header")
+	WriteWrapperOptionSuffix(out)
+	out.WriteString(" }")
 }
 
 // writeUnnamedMapTypeConversionFromNamedMap writes map[K]V(o), for o of a

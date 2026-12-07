@@ -507,19 +507,19 @@ fn main() {
     ::sort::__go_init_all();
 
     let mut words = Arc::new(GoCell::new(Some(vec!["banana".to_string(), "kiwi".to_string(), "apple".to_string(), "fig".to_string()])));
-    sort::sort(Arc::new(GoCell::new(Some(Box::new(byLen(words.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
-    { let __go_print_arg_1 = sort::is_sorted(Arc::new(GoCell::new(Some(Box::new(byLen(words.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))); let __go_print_value = println!("{} {}", format!("{}", format_slice(&words)), format!("{}", __go_print_arg_1)); __go_print_value };
-    sort::stable(sort::reverse(Arc::new(GoCell::new(Some(Box::new(byLen(words.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
-    { let __go_print_arg_2 = sort::is_sorted(Arc::new(GoCell::new(Some(Box::new(byLen(words.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))); let __go_print_arg_3 = sort::is_sorted(sort::reverse(Arc::new(GoCell::new(Some(Box::new(byLen(words.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone()); let __go_print_value = println!("{} {} {}", format!("{}", format_slice(&words)), format!("{}", __go_print_arg_2), format!("{}", __go_print_arg_3)); __go_print_value };
+    sort::sort(Arc::new(GoCell::new(Some(Box::new(byLen({ let __slice_header = GoSliceHeader::go_slice_header(&(words.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
+    { let __go_print_arg_1 = sort::is_sorted(Arc::new(GoCell::new(Some(Box::new(byLen({ let __slice_header = GoSliceHeader::go_slice_header(&(words.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>)))); let __go_print_value = println!("{} {}", format!("{}", format_slice(&words)), format!("{}", __go_print_arg_1)); __go_print_value };
+    sort::stable(sort::reverse(Arc::new(GoCell::new(Some(Box::new(byLen({ let __slice_header = GoSliceHeader::go_slice_header(&(words.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
+    { let __go_print_arg_2 = sort::is_sorted(Arc::new(GoCell::new(Some(Box::new(byLen({ let __slice_header = GoSliceHeader::go_slice_header(&(words.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>)))); let __go_print_arg_3 = sort::is_sorted(sort::reverse(Arc::new(GoCell::new(Some(Box::new(byLen({ let __slice_header = GoSliceHeader::go_slice_header(&(words.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone()); let __go_print_value = println!("{} {} {}", format!("{}", format_slice(&words)), format!("{}", __go_print_arg_2), format!("{}", __go_print_arg_3)); __go_print_value };
     let mut points = Arc::new(GoCell::new(Some(vec![
         point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(1))), ..Default::default() },
         point { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(2))), ..Default::default() },
         point { x: Arc::new(GoCell::new(Some(2))), y: Arc::new(GoCell::new(Some(3))), ..Default::default() },
         point { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(0))), ..Default::default() },
     ])));
-    sort::stable(Arc::new(GoCell::new(Some(Box::new(byX(points.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
+    sort::stable(Arc::new(GoCell::new(Some(Box::new(byX({ let __slice_header = GoSliceHeader::go_slice_header(&(points.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>))));
     println!("{}", format!("{}", format_slice(&points)));
-    sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(byX(points.clone())) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
+    sort::sort(sort::reverse(Arc::new(GoCell::new(Some(Box::new(byX({ let __slice_header = GoSliceHeader::go_slice_header(&(points.clone())); Arc::new(GoCell::new(__slice_header)) })) as Box<dyn sort::r#mod::Interface + Send + Sync>)))).clone());
     println!("{} {}", format!("{}", { let __seq = { let __seq_holder = points.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", { let __seq = { let __seq_holder = points.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }));
     let mut ints = Arc::new(GoCell::new(Some(vec![1i64, 3i64, 5i64, 7i64])));
     println!("{} {} {} {}", format!("{}", sort::search_ints(ints.clone(), Arc::new(GoCell::new(Some(5))))), format!("{}", sort::search_ints(ints.clone(), Arc::new(GoCell::new(Some(4))))), format!("{}", sort::search_ints(ints.clone(), Arc::new(GoCell::new(Some(9))))), format!("{}", sort::search_ints(Arc::new(GoCell::new(None)), Arc::new(GoCell::new(Some(1))))));
