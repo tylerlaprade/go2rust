@@ -1027,7 +1027,10 @@ func GoTypeToRust(expr ast.Expr) string {
 
 	// Check if this is a type alias - type aliases are already fully typed
 	if ident, ok := expr.(*ast.Ident); ok {
-		if IsTypeAlias(ident.Name) {
+		// A struct type declared in a function is held in a cell as a
+		// field of an anonymous struct written at the top of the crate,
+		// as the field of another type is.
+		if _, local := topLevelFunctionLocalStructName(ident); IsTypeAlias(ident.Name) && !local {
 			// Type alias - already includes wrapper
 			return baseType
 		}
@@ -1164,6 +1167,26 @@ func fixedArrayLengthFromTypeInfo(arrayType *ast.ArrayType) (int64, bool) {
 	return 0, false
 }
 
+// topLevelFunctionLocalStructName is the anonymous struct a struct type
+// declared in a function is written as, when ident names one while
+// writeAnonymousStructDefinitions writes at the top of the crate: the
+// type's own name is an alias only inside its function.
+func topLevelFunctionLocalStructName(ident *ast.Ident) (string, bool) {
+	if !writingTopLevelAnonymousStructs || !isFunctionLocalStructTypeName(ident) {
+		return "", false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return "", false
+	}
+	named, ok := types.Unalias(typeInfo.GetType(ident)).(*types.Named)
+	if !ok {
+		return "", false
+	}
+	anonymous, local := functionLocalStructRustType(named)
+	return anonymous, local && anonymous != ""
+}
+
 func goTypeToRustBase(expr ast.Expr) string {
 	// type Empty interface{}, of this package or another, holds what any
 	// does, a boxed Any.
@@ -1232,6 +1255,9 @@ func goTypeToRustBase(expr ast.Expr) string {
 				if interfaceName, ok := localNamedInterfaceTypeNameFromTypes(typeInfo.GetType(t)); ok {
 					return rustLocalInterfaceTraitObject(RustTypeNameForUse(interfaceName))
 				}
+			}
+			if anonymous, ok := topLevelFunctionLocalStructName(t); ok {
+				return anonymous
 			}
 			return RustTypeNameForUse(t.Name)
 		}

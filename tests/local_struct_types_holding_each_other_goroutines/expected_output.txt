@@ -1,0 +1,1 @@
+{Point:{X:11 Y:2} Label:a} 11

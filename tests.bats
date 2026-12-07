@@ -4308,6 +4308,14 @@ run_xfail_test() {
     run_test "tests/local_struct_map_key_goroutines"
 }
 
+@test "local_struct_types_holding_each_other" {
+    run_test "tests/local_struct_types_holding_each_other"
+}
+
+@test "local_struct_types_holding_each_other_goroutines" {
+    run_test "tests/local_struct_types_holding_each_other_goroutines"
+}
+
 @test "local_struct_values_compare_in_interfaces" {
     run_test "tests/local_struct_values_compare_in_interfaces"
 }

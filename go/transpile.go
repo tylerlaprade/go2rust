@@ -5743,7 +5743,16 @@ func snapshotAnonymousStructAliasNames() map[string]bool {
 	return names
 }
 
+// writingTopLevelAnonymousStructs is set while writeAnonymousStructDefinitions
+// writes the anonymous structs at the top of the crate, where the alias a
+// function gives a struct type it declares, type Base = AnonymousStruct1,
+// is not in scope: a field of type Base is written as AnonymousStruct1.
+var writingTopLevelAnonymousStructs bool
+
 func writeAnonymousStructDefinitions(body *strings.Builder, first *bool, emitted map[string]bool, preexistingStructs map[string]bool, preexistingAliases map[string]bool) {
+	previousWriting := writingTopLevelAnonymousStructs
+	writingTopLevelAnonymousStructs = true
+	defer func() { writingTopLevelAnonymousStructs = previousWriting }()
 	var anonTypeNames []string
 	for typeName := range anonymousStructs {
 		if !emitted[typeName] && !preexistingStructs[typeName] {

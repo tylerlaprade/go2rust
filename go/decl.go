@@ -2235,7 +2235,11 @@ func writeStructDefaultValue(out *strings.Builder, fieldType ast.Expr) {
 	if fieldIdent, ok := fieldType.(*ast.Ident); ok {
 		if _, isStruct := structDefs[fieldIdent.Name]; isStruct {
 			WriteWrapperPrefix(out)
-			out.WriteString(RustTypeNameForUse(fieldIdent.Name))
+			if anonymous, local := topLevelFunctionLocalStructName(fieldIdent); local {
+				out.WriteString(anonymous)
+			} else {
+				out.WriteString(RustTypeNameForUse(fieldIdent.Name))
+			}
 			out.WriteString("::default()")
 			WriteWrapperSuffix(out)
 			return
