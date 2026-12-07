@@ -1,0 +1,11 @@
+HI
+HI
+hi!
+bo greets hi
+hi
+called
+self-returning true
+not a func: int
+hi
+true X false
+COPY

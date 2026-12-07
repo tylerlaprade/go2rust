@@ -3292,6 +3292,14 @@ run_xfail_test() {
     run_test "tests/function_value_taken_out_of_interface_goroutines"
 }
 
+@test "functions_and_method_values_in_interfaces" {
+    run_test "tests/functions_and_method_values_in_interfaces"
+}
+
+@test "functions_and_method_values_in_interfaces_goroutines" {
+    run_test "tests/functions_and_method_values_in_interfaces_goroutines"
+}
+
 @test "functions_multiple_return" {
     run_test "tests/functions_multiple_return"
 }

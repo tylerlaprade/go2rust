@@ -12241,6 +12241,12 @@ func writeAnyHandleBoxInnerValue(out *strings.Builder, expr ast.Expr) bool {
 	if isFunctionSignatureType(typ) && writeFuncValueFreshCellFromStorage(out, expr, typ) {
 		return true
 	}
+	// A named function or a method value is boxed as the func value it is,
+	// the cell of a closure that a case func(string) string looks for, not
+	// as the Rust function item.
+	if isFunctionSignatureType(typ) && !isDefinedFunctionType(typ) && funcValueExprNeedsHandle(expr) && writeFunctionValueHandle(out, expr) {
+		return true
+	}
 	// A package-level pointer's cell holds the pointer; the box holds the
 	// pointer, not the variable (#538). The read is a block of its own,
 	// which lets go of the cell before anything else reads it, as
@@ -32396,4 +32402,26 @@ func writeByteSliceStringComparison(out *strings.Builder, e *ast.BinaryExpr) boo
 	out.WriteString(e.Op.String())
 	out.WriteString(" __bytes_y }")
 	return true
+}
+
+// funcValueExprNeedsHandle reports whether expr, of a func type, names a
+// function or a method rather than a func value held in a variable: shout,
+// pkg.Shout or g.Greet.
+func funcValueExprNeedsHandle(expr ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	switch e := unwrapParens(expr).(type) {
+	case *ast.Ident:
+		_, ok := typeInfo.info.Uses[e].(*types.Func)
+		return ok
+	case *ast.SelectorExpr:
+		if selection, ok := typeInfo.info.Selections[e]; ok {
+			return selection.Kind() == types.MethodVal || selection.Kind() == types.MethodExpr
+		}
+		_, ok := typeInfo.info.Uses[e.Sel].(*types.Func)
+		return ok
+	}
+	return false
 }
