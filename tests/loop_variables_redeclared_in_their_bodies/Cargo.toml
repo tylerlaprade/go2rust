@@ -1,0 +1,11 @@
+[package]
+name = "loop_variables_redeclared_in_their_bodies"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "loop_variables_redeclared_in_their_bodies"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

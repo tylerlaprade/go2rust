@@ -4904,6 +4904,102 @@ func currentForPost() ast.Stmt {
 
 // nextSyntheticLoopLabel returns a label for a loop the source leaves
 // unlabeled, which no goto lowering names.
+// forPostBodyBlockLabels holds, by its post statement, the label of the
+// block a for loop's body is written in when the body shadows a variable of
+// the post statement; labeledLoopBodyBlockLabels the same by the loop's
+// label. A continue of the loop breaks out of the block.
+var forPostBodyBlockLabels = map[ast.Stmt]string{}
+var labeledLoopBodyBlockLabels = map[string]string{}
+
+// forBodyShadowsPostVars reports whether the body of s declares a variable
+// with the name of one its post statement uses, as i := i does in
+// for i := 0; i < n; i++ { i := i; ... }. The literals in the body have
+// scopes of their own in Rust too.
+func forBodyShadowsPostVars(s *ast.ForStmt) bool {
+	typeInfo := GetTypeInfo()
+	if s.Post == nil || s.Body == nil || typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	postNames := map[string]bool{}
+	ast.Inspect(s.Post, func(node ast.Node) bool {
+		if ident, ok := node.(*ast.Ident); ok {
+			postNames[ident.Name] = true
+		}
+		return true
+	})
+	declares := func(node ast.Node) bool {
+		found := false
+		ast.Inspect(node, func(n ast.Node) bool {
+			if found {
+				return false
+			}
+			switch x := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.Ident:
+				if postNames[x.Name] && typeInfo.info.Defs[x] != nil {
+					found = true
+				}
+			}
+			return true
+		})
+		return found
+	}
+	// A declaration in the body's own statements is in scope where the
+	// post statement is written. One in a nested block, the init of an
+	// inner loop say, is out of it by then, and matters only to a
+	// continue inside that block.
+	nested := false
+	for _, stmt := range s.Body.List {
+		switch stmt.(type) {
+		case *ast.AssignStmt, *ast.DeclStmt, *ast.LabeledStmt:
+			if declares(stmt) {
+				return true
+			}
+		default:
+			if declares(stmt) {
+				nested = true
+			}
+		}
+	}
+	return nested && forBodyContinues(s.Body)
+}
+
+// forBodyContinues reports whether body has a continue of its own loop: an
+// unlabeled one outside the loops inside it, or a labeled one.
+func forBodyContinues(body *ast.BlockStmt) bool {
+	found := false
+	var visit func(node ast.Node, inLoop bool)
+	visit = func(node ast.Node, inLoop bool) {
+		ast.Inspect(node, func(n ast.Node) bool {
+			if found {
+				return false
+			}
+			switch x := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.ForStmt:
+				if x.Body != nil && n != node {
+					visit(x.Body, true)
+					return false
+				}
+			case *ast.RangeStmt:
+				if x.Body != nil && n != node {
+					visit(x.Body, true)
+					return false
+				}
+			case *ast.BranchStmt:
+				if x.Tok == token.CONTINUE && (x.Label != nil || !inLoop) {
+					found = true
+				}
+			}
+			return true
+		})
+	}
+	visit(body, false)
+	return found
+}
+
 func nextSyntheticLoopLabel() string {
 	for {
 		gotoLoopLabelCount++
@@ -19552,6 +19648,21 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			vt.PushScope()
 			popForBodyScope = vt.PopScope
 		}
+		// A body that declares a variable of the post statement's name,
+		// i := i, is a block of its own, which the post statement follows
+		// outside it: in the body the name is the body's variable. A
+		// continue leaves the block for the post statement.
+		bodyBlockLabel := ""
+		if s.Post != nil && !gotoBody && forBodyShadowsPostVars(s) {
+			bodyBlockLabel = nextSyntheticLoopLabel()
+			forPostBodyBlockLabels[s.Post] = bodyBlockLabel
+			defer delete(forPostBodyBlockLabels, s.Post)
+			if currentLoopLabel != "" {
+				labeledLoopBodyBlockLabels[currentLoopLabel] = bodyBlockLabel
+				defer delete(labeledLoopBodyBlockLabels, currentLoopLabel)
+			}
+			out.WriteString("        '" + bodyBlockLabel + ": {\n")
+		}
 		if gotoBody {
 			func() {
 				defer pushContinueTarget(bodyLoopLabel)()
@@ -19575,6 +19686,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		}
 		restoreCaptureShadows(captureShadowRestores)
 		popForBodyScope()
+		if bodyBlockLabel != "" {
+			out.WriteString("        }\n")
+		}
 
 		// Add the post statement (increment) if present
 		if s.Post != nil {
@@ -21166,6 +21280,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			// In Rust, `continue 'label` does not, so emit it explicitly.
 			if s.Label != nil {
 				label := ToSnakeCase(s.Label.Name)
+				if bodyBlock, ok := labeledLoopBodyBlockLabels[label]; ok {
+					// The loop's post statement follows its body's block.
+					out.WriteString("break '" + bodyBlock)
+					break
+				}
 				if postStmt, ok := labeledLoopPost[label]; ok {
 					writeForPostStatement(out, postStmt, fnType, fileSet)
 					out.WriteString("; ")
@@ -21173,6 +21292,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				out.WriteString("continue '" + label)
 			} else {
 				if postStmt := currentForPost(); postStmt != nil {
+					if bodyBlock, ok := forPostBodyBlockLabels[postStmt]; ok {
+						out.WriteString("break '" + bodyBlock)
+						break
+					}
 					writeForPostStatement(out, postStmt, fnType, fileSet)
 					out.WriteString("; ")
 				}

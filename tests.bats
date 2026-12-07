@@ -4404,6 +4404,14 @@ run_xfail_test() {
     run_test "tests/loop_variables_addressed_per_iteration_goroutines"
 }
 
+@test "loop_variables_redeclared_in_their_bodies" {
+    run_test "tests/loop_variables_redeclared_in_their_bodies"
+}
+
+@test "loop_variables_redeclared_in_their_bodies_goroutines" {
+    run_test "tests/loop_variables_redeclared_in_their_bodies_goroutines"
+}
+
 @test "main_sibling_mutex_reservation" {
     run_test "tests/main_sibling_mutex_reservation"
 }
