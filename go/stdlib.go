@@ -1547,7 +1547,9 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 				return
 			}
 			if ident, ok := arg.(*ast.Ident); ok {
-				if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
+				if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar && !isWrappedRangeVarType(varType) {
+					// A range over a map of arrays gives each value's
+					// cell, which prints as a variable's does, below.
 					out.WriteString("format_slice_values(")
 					// A row copied out of an array of arrays is the array
 					// itself, not a reference to it.

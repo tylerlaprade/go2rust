@@ -5754,8 +5754,15 @@ func writeWrappedValueCopyFromIdent(out *strings.Builder, ident *ast.Ident) bool
 	if ident.Name == "_" || ident.Name == "nil" || ident.Name == "true" || ident.Name == "false" {
 		return false
 	}
-	if _, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
-		return false
+	// The value variable of a range over a map of structs or arrays holds
+	// the value's cell, as a variable does: r := room copies the value
+	// out of it.
+	wrappedRangeValue := false
+	if varType, isRangeVar := rangeLoopVars[ident.Name]; isRangeVar {
+		if !isWrappedRangeVarType(varType) || identShadowsRangeVar(ident) {
+			return false
+		}
+		wrappedRangeValue = true
 	}
 	if _, isLocalConst := localConstants[ident.Name]; isLocalConst {
 		return false
@@ -5763,7 +5770,7 @@ func writeWrappedValueCopyFromIdent(out *strings.Builder, ident *ast.Ident) bool
 	if isConstIdent(ident) {
 		return false
 	}
-	if isVarBare(ident.Name) || rhsIsPointerType(ident) {
+	if !wrappedRangeValue && (isVarBare(ident.Name) || rhsIsPointerType(ident)) {
 		return false
 	}
 

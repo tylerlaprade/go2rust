@@ -4672,6 +4672,14 @@ run_xfail_test() {
     run_test "tests/map_struct_pointer_key_identity"
 }
 
+@test "map_struct_values_copied_in_range_loops" {
+    run_test "tests/map_struct_values_copied_in_range_loops"
+}
+
+@test "map_struct_values_copied_in_range_loops_goroutines" {
+    run_test "tests/map_struct_values_copied_in_range_loops_goroutines"
+}
+
 @test "map_value_copy_semantics" {
     run_test "tests/map_value_copy_semantics"
 }
