@@ -986,162 +986,139 @@ impl std::fmt::Display for writer {
 impl writer {
     pub fn available(&self) -> i64 {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.available()
     }
 
     pub fn available_buffer(&self) -> Arc<GoCell<Option<Vec<u8>>>> {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.available_buffer()
     }
 
     pub fn bytes(&self) -> Arc<GoCell<Option<Vec<u8>>>> {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.bytes()
     }
 
     pub fn cap(&self) -> i64 {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.cap()
     }
 
     pub fn grow(&self, _arg0: Arc<GoCell<Option<i64>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.grow(_arg0)
     }
 
     pub fn len(&self) -> i64 {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.len()
     }
 
     pub fn next(&self, _arg0: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Vec<u8>>>> {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.next(_arg0)
     }
 
     pub fn read(&self, _arg0: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.read(_arg0)
     }
 
     pub fn read_byte(&self) -> (u8, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.read_byte()
     }
 
     pub fn read_bytes(&self, _arg0: Arc<GoCell<Option<u8>>>) -> (Arc<GoCell<Option<Vec<u8>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.read_bytes(_arg0)
     }
 
     pub fn read_from(&self, _arg0: Arc<GoCell<Option<Box<dyn io::r#mod::Reader + Send + Sync>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.read_from(_arg0)
     }
 
     pub fn read_rune(&self) -> (i32, i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.read_rune()
     }
 
     pub fn read_string(&self, _arg0: Arc<GoCell<Option<u8>>>) -> (Arc<GoCell<Option<String>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.read_string(_arg0)
     }
 
     pub fn reset(&self) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.reset()
     }
 
     pub fn string(&self) -> Arc<GoCell<Option<String>>> {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.string()
     }
 
     pub fn truncate(&self, _arg0: Arc<GoCell<Option<i64>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.truncate(_arg0)
     }
 
     pub fn unread_byte(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.unread_byte()
     }
 
     pub fn unread_rune(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.unread_rune()
     }
 
     pub fn write(&self, _arg0: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.write(_arg0)
     }
 
     pub fn write_byte(&self, _arg0: Arc<GoCell<Option<u8>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.write_byte(_arg0)
     }
 
     pub fn write_rune(&self, _arg0: Arc<GoCell<Option<i32>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.write_rune(_arg0)
     }
 
     pub fn write_string(&self, _arg0: Arc<GoCell<Option<String>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.write_string(_arg0)
     }
 
     pub fn write_to(&self, _arg0: Arc<GoCell<Option<Box<dyn io::r#mod::Writer + Send + Sync>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.buffer.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.write_to(_arg0)
     }
 }

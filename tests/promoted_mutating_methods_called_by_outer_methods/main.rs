@@ -365,7 +365,7 @@ impl Tags {
         return;
     }
         { let __map_key = ({ let __v = (*tag.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(GoCell::new(Some(true))); (*self.seen.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-        { let __promoted_recv = self.bag.clone(); let mut __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_mut().unwrap(); let __result = __promoted_ref.put(Arc::new(GoCell::new(Some({ let __arg_holder = tag.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
+        { let __promoted_recv_0 = self.bag.clone(); let __promoted_ref = unsafe { &mut *go_receiver_ptr_mut(&__promoted_recv_0) }; let __result = __promoted_ref.put(Arc::new(GoCell::new(Some({ let __arg_holder = tag.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
     }
 
     pub fn add_all(&mut self, tags: Arc<GoCell<Option<Vec<String>>>>) {
@@ -392,7 +392,7 @@ impl Tags {
 
 impl Doc {
     pub fn tag(&mut self, tag: Arc<GoCell<Option<String>>>) {
-        { let __promoted_recv = self.tags.clone(); let mut __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_mut().unwrap(); let __result = __promoted_ref.add(Arc::new(GoCell::new(Some({ let __arg_holder = tag.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
+        { let __promoted_recv_0 = self.tags.clone(); let __promoted_ref = unsafe { &mut *go_receiver_ptr_mut(&__promoted_recv_0) }; let __result = __promoted_ref.add(Arc::new(GoCell::new(Some({ let __arg_holder = tag.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
     }
 
     pub fn add(&mut self, tag: Arc<GoCell<Option<String>>>) {

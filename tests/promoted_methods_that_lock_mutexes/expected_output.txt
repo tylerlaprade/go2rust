@@ -1,0 +1,7 @@
+bus full (3)
+big b 20
+true false [a]
+created:a created:b updated:a deleted:b 2 1 1
+4 created 3 3
+[created created updated deleted]
+3 updated 2 deleted

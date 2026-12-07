@@ -3867,7 +3867,7 @@ func (v Value) Kind() int {
 	if strings.Contains(valueImpl, "self.kind()") {
 		t.Fatalf("current receiver promoted method call should not recurse through same Rust method name:\n%s", rust)
 	}
-	if !strings.Contains(valueImpl, "let __promoted_recv = self.flag.clone()") ||
+	if !strings.Contains(valueImpl, "let __promoted_recv_0 = self.flag.clone()") ||
 		!strings.Contains(valueImpl, "__promoted_ref.kind()") {
 		t.Fatalf("current receiver promoted method call should delegate through embedded field:\n%s", rust)
 	}
@@ -3907,8 +3907,8 @@ func (t *interfaceType) uncommon() int {
 		t.Fatalf("nested promoted method call should not recurse through same Rust method name:\n%s", rust)
 	}
 	if !strings.Contains(interfaceImpl, "let __promoted_recv_0 = self.interface_type.clone()") ||
-		!strings.Contains(interfaceImpl, "let __promoted_recv_1 = __promoted_ref_0.r#type.clone()") ||
-		!strings.Contains(interfaceImpl, "__promoted_ref_1.uncommon()") {
+		!strings.Contains(interfaceImpl, "let __promoted_recv_1 = { let __promoted_guard = __promoted_recv_0.borrow(); __promoted_guard.as_ref().unwrap().r#type.clone() }") ||
+		!strings.Contains(interfaceImpl, "__promoted_ref.uncommon()") {
 		t.Fatalf("nested promoted method call should delegate through embedded field path:\n%s", rust)
 	}
 }

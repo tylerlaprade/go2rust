@@ -6580,6 +6580,14 @@ run_xfail_test() {
     run_test "tests/promoted_method_waits_with_embedded_free"
 }
 
+@test "promoted_methods_that_lock_mutexes" {
+    run_test "tests/promoted_methods_that_lock_mutexes"
+}
+
+@test "promoted_methods_that_lock_mutexes_goroutines" {
+    run_test "tests/promoted_methods_that_lock_mutexes_goroutines"
+}
+
 @test "promoted_mutating_methods_called_by_outer_methods" {
     run_test "tests/promoted_mutating_methods_called_by_outer_methods"
 }

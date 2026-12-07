@@ -336,64 +336,55 @@ impl io::r#mod::Writer for plainPtr {
 impl counter {
     pub fn cap(&self) -> i64 {
         let embedded = self.builder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.cap()
     }
 
     pub fn grow(&self, _arg0: Arc<GoCell<Option<i64>>>) {
         let embedded = self.builder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.grow(_arg0)
     }
 
     pub fn len(&self) -> i64 {
         let embedded = self.builder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.len()
     }
 
     pub fn reset(&self) {
         let embedded = self.builder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.reset()
     }
 
     pub fn string(&self) -> Arc<GoCell<Option<String>>> {
         let embedded = self.builder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.string()
     }
 
     pub fn write(&self, _arg0: Arc<GoCell<Option<Vec<u8>>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.builder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.write(_arg0)
     }
 
     pub fn write_byte(&self, _arg0: Arc<GoCell<Option<u8>>>) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
         let embedded = self.builder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.write_byte(_arg0)
     }
 
     pub fn write_rune(&self, _arg0: Arc<GoCell<Option<i32>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.builder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.write_rune(_arg0)
     }
 
     pub fn write_string(&self, _arg0: Arc<GoCell<Option<String>>>) -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let embedded = self.builder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.write_string(_arg0)
     }
 }

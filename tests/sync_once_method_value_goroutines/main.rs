@@ -798,7 +798,7 @@ impl Names {
     /// Get reaches fill, a method of the instantiated Cache[string], through
     /// Names.
     pub fn get(&mut self, k: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
-        { let __once = (*self.cache__string.lock().unwrap().as_ref().unwrap()).once.clone(); __once.r#do(|| { { let __promoted_recv = self.cache__string.clone(); let mut __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_mut().unwrap(); let __result = __promoted_ref.fill(); __result }; }); };
+        { let __once = (*self.cache__string.lock().unwrap().as_ref().unwrap()).once.clone(); __once.r#do(|| { { let __promoted_recv_0 = self.cache__string.clone(); let __promoted_ref = unsafe { &mut *go_receiver_ptr_mut(&__promoted_recv_0) }; let __result = __promoted_ref.fill(); __result }; }); };
         {
         let (mut v, mut ok) = { let __map = { let __map_holder = (*self.cache__string.lock().unwrap().as_ref().unwrap()).items.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }))) { /* MAP_COMMA_OK */ Some(v) => (Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone()))), true), None => (Arc::new(GoCell::new(Some(String::new()))), false) } };;
         if ok {

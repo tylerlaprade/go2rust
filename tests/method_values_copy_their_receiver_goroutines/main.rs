@@ -2670,7 +2670,7 @@ impl Item {
 
 impl Book {
     pub fn summary(&self) -> Arc<GoCell<Option<String>>> {
-        Arc::new(GoCell::new(Some(format!("{} ({})", format!("{}", (*{ let __promoted_recv = self.item.clone(); let __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_ref().unwrap(); let __result = __promoted_ref.label(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*self.pages.lock().unwrap().as_ref().unwrap()))))))
+        Arc::new(GoCell::new(Some(format!("{} ({})", format!("{}", (*{ let __promoted_recv_0 = self.item.clone(); let __promoted_ref = unsafe { &*go_receiver_ptr(&__promoted_recv_0) }; let __result = __promoted_ref.label(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*self.pages.lock().unwrap().as_ref().unwrap()))))))
     }
 
     pub fn print(&self, tag: Arc<GoCell<Option<String>>>) {

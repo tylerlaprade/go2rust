@@ -765,8 +765,7 @@ impl upper {
 
     pub fn keys(&self) -> Arc<GoCell<Option<Vec<String>>>> {
         let embedded = self.logged.clone();
-        let guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.keys()
     }
 }

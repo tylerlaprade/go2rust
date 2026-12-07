@@ -27831,79 +27831,45 @@ func writeCurrentReceiverPromotedMethodCall(out *strings.Builder, sel *ast.Selec
 		return true
 	}
 
-	if len(fields) == 1 {
-		out.WriteString("{ let __promoted_recv = ")
+	writePromotedMethodCallThroughFields(out, func() {
 		out.WriteString(receiverName)
 		out.WriteString(".")
 		out.WriteString(fields[0])
-		out.WriteString(".clone(); ")
-		if needsMut {
-			out.WriteString("let mut __promoted_guard = __promoted_recv")
-			WriteBorrowMethod(out, true)
-			out.WriteString("; let __promoted_ref = __promoted_guard.as_mut().unwrap(); ")
-		} else {
-			out.WriteString("let __promoted_guard = __promoted_recv")
-			WriteBorrowMethod(out, false)
-			out.WriteString("; let __promoted_ref = __promoted_guard.as_ref().unwrap(); ")
-		}
-		out.WriteString("let __result = __promoted_ref.")
-		out.WriteString(rustMethodNameForTypesFunc(fn))
-		out.WriteString("(")
-		if !writeMethodCallArguments(out, sel, call, IsExternalStdlibSelectorMethod(sel), methodCallUsesBareArguments(sel)) {
-			for i, arg := range call.Args {
-				if i > 0 {
-					out.WriteString(", ")
-				}
-				writeRegularMethodCallArgument(out, sel, call, arg, i)
-			}
-		}
-		out.WriteString("); __result }")
-		return true
-	}
+		out.WriteString(".clone()")
+	}, fields, fn, sel, call, needsMut)
+	return true
+}
 
-	out.WriteString("{ ")
-	for i, field := range fields {
-		index := strconv.Itoa(i)
+// writePromotedMethodCallThroughFields writes a call of the method fn
+// promoted through the embedded fields fields, the first of which
+// writeFirst writes the handle of. Each embedded struct's handle is read
+// out of its cell, which is let go of before the next is read, and the
+// method runs on a pointer to the last one with no cell held, as a pointer
+// method's call and a promoted method's forwarder do: a method that waits
+// on a mutex another goroutine holds while that goroutine reads the same
+// struct would otherwise wait forever (#479, #315).
+func writePromotedMethodCallThroughFields(out *strings.Builder, writeFirst func(), fields []string, fn *types.Func, sel *ast.SelectorExpr, call *ast.CallExpr, needsMut bool) {
+	NeedReceiverHandles()
+	out.WriteString("{ let __promoted_recv_0 = ")
+	writeFirst()
+	out.WriteString("; ")
+	for i := 1; i < len(fields); i++ {
 		out.WriteString("let __promoted_recv_")
-		out.WriteString(index)
-		out.WriteString(" = ")
-		if i == 0 {
-			out.WriteString(receiverName)
-		} else {
-			out.WriteString("__promoted_ref_")
-			out.WriteString(strconv.Itoa(i - 1))
-		}
-		out.WriteString(".")
-		out.WriteString(field)
-		out.WriteString(".clone(); ")
-		finalField := i == len(fields)-1
-		if finalField && needsMut {
-			out.WriteString("let mut __promoted_guard_")
-			out.WriteString(index)
-			out.WriteString(" = __promoted_recv_")
-			out.WriteString(index)
-			WriteBorrowMethod(out, true)
-			out.WriteString("; let __promoted_ref_")
-			out.WriteString(index)
-			out.WriteString(" = __promoted_guard_")
-			out.WriteString(index)
-			out.WriteString(".as_mut().unwrap(); ")
-		} else {
-			out.WriteString("let __promoted_guard_")
-			out.WriteString(index)
-			out.WriteString(" = __promoted_recv_")
-			out.WriteString(index)
-			WriteBorrowMethod(out, false)
-			out.WriteString("; let __promoted_ref_")
-			out.WriteString(index)
-			out.WriteString(" = __promoted_guard_")
-			out.WriteString(index)
-			out.WriteString(".as_ref().unwrap(); ")
-		}
+		out.WriteString(strconv.Itoa(i))
+		out.WriteString(" = { let __promoted_guard = __promoted_recv_")
+		out.WriteString(strconv.Itoa(i - 1))
+		WriteBorrowMethod(out, false)
+		out.WriteString("; __promoted_guard.as_ref().unwrap().")
+		out.WriteString(fields[i])
+		out.WriteString(".clone() }; ")
 	}
-	out.WriteString("let __result = __promoted_ref_")
-	out.WriteString(strconv.Itoa(len(fields) - 1))
-	out.WriteString(".")
+	last := "__promoted_recv_" + strconv.Itoa(len(fields)-1)
+	if needsMut {
+		out.WriteString("let __promoted_ref = unsafe { &mut *go_receiver_ptr_mut(&" + last + ") }; ")
+	} else {
+		out.WriteString("let __promoted_ref = unsafe { &*go_receiver_ptr(&" + last + ") }; ")
+	}
+	out.WriteString("let __result = __promoted_ref.")
 	out.WriteString(rustMethodNameForTypesFunc(fn))
 	out.WriteString("(")
 	if !writeMethodCallArguments(out, sel, call, IsExternalStdlibSelectorMethod(sel), methodCallUsesBareArguments(sel)) {
@@ -27915,7 +27881,6 @@ func writeCurrentReceiverPromotedMethodCall(out *strings.Builder, sel *ast.Selec
 		}
 	}
 	out.WriteString("); __result }")
-	return true
 }
 
 func writeElemPtrCallResultFieldMethodCall(out *strings.Builder, fieldSel *ast.SelectorExpr, sel *ast.SelectorExpr, call *ast.CallExpr) bool {
@@ -28210,92 +28175,13 @@ func writeElemPtrPromotedMethodCall(out *strings.Builder, sel *ast.SelectorExpr,
 	}
 	needsMut := methodCallNeedsMutableReceiver(sel)
 
-	if len(fields) == 1 {
-		out.WriteString("{ let __promoted_recv = (*")
+	writePromotedMethodCallThroughFields(out, func() {
+		out.WriteString("(*")
 		writeElemPtrBorrow(false)
 		out.WriteString(".as_ref().unwrap()).")
 		out.WriteString(fields[0])
-		out.WriteString(".clone(); ")
-		if needsMut {
-			out.WriteString("let mut __promoted_guard = __promoted_recv")
-			WriteBorrowMethod(out, true)
-			out.WriteString("; let __promoted_ref = __promoted_guard.as_mut().unwrap(); ")
-		} else {
-			out.WriteString("let __promoted_guard = __promoted_recv")
-			WriteBorrowMethod(out, false)
-			out.WriteString("; let __promoted_ref = __promoted_guard.as_ref().unwrap(); ")
-		}
-		out.WriteString("let __result = __promoted_ref.")
-		out.WriteString(rustMethodNameForTypesFunc(fn))
-		out.WriteString("(")
-		if !writeMethodCallArguments(out, sel, call, IsExternalStdlibSelectorMethod(sel), methodCallUsesBareArguments(sel)) {
-			for i, arg := range call.Args {
-				if i > 0 {
-					out.WriteString(", ")
-				}
-				writeRegularMethodCallArgument(out, sel, call, arg, i)
-			}
-		}
-		out.WriteString("); __result }")
-		return true
-	}
-
-	out.WriteString("{ ")
-	for i, field := range fields {
-		index := strconv.Itoa(i)
-		out.WriteString("let __promoted_recv_")
-		out.WriteString(index)
-		out.WriteString(" = ")
-		if i == 0 {
-			out.WriteString("(*")
-			writeElemPtrBorrow(false)
-			out.WriteString(".as_ref().unwrap())")
-		} else {
-			out.WriteString("__promoted_ref_")
-			out.WriteString(strconv.Itoa(i - 1))
-		}
-		out.WriteString(".")
-		out.WriteString(field)
-		out.WriteString(".clone(); ")
-		finalField := i == len(fields)-1
-		if finalField && needsMut {
-			out.WriteString("let mut __promoted_guard_")
-			out.WriteString(index)
-			out.WriteString(" = __promoted_recv_")
-			out.WriteString(index)
-			WriteBorrowMethod(out, true)
-			out.WriteString("; let __promoted_ref_")
-			out.WriteString(index)
-			out.WriteString(" = __promoted_guard_")
-			out.WriteString(index)
-			out.WriteString(".as_mut().unwrap(); ")
-		} else {
-			out.WriteString("let __promoted_guard_")
-			out.WriteString(index)
-			out.WriteString(" = __promoted_recv_")
-			out.WriteString(index)
-			WriteBorrowMethod(out, false)
-			out.WriteString("; let __promoted_ref_")
-			out.WriteString(index)
-			out.WriteString(" = __promoted_guard_")
-			out.WriteString(index)
-			out.WriteString(".as_ref().unwrap(); ")
-		}
-	}
-	out.WriteString("let __result = __promoted_ref_")
-	out.WriteString(strconv.Itoa(len(fields) - 1))
-	out.WriteString(".")
-	out.WriteString(rustMethodNameForTypesFunc(fn))
-	out.WriteString("(")
-	if !writeMethodCallArguments(out, sel, call, IsExternalStdlibSelectorMethod(sel), methodCallUsesBareArguments(sel)) {
-		for i, arg := range call.Args {
-			if i > 0 {
-				out.WriteString(", ")
-			}
-			writeRegularMethodCallArgument(out, sel, call, arg, i)
-		}
-	}
-	out.WriteString("); __result }")
+		out.WriteString(".clone()")
+	}, fields, fn, sel, call, needsMut)
 	return true
 }
 

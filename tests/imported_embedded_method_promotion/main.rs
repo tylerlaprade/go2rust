@@ -879,7 +879,7 @@ impl std::fmt::Display for pkgReader {
 impl pkgReader {
     pub fn new_reader(&self, delta: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Reader>>> {
         {
-            let __owner = Arc::new(GoCell::new(Some(Reader { decoder: { let __promoted_recv = self.pkg_decoder.clone(); let __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_ref().unwrap(); let __result = __promoted_ref.new_decoder(Arc::new(GoCell::new(Some({ let __arg_holder = delta.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }, name: Arc::new(GoCell::new(Some("frompkg".to_string()))), ..Default::default() })));
+            let __owner = Arc::new(GoCell::new(Some(Reader { decoder: { let __promoted_recv_0 = self.pkg_decoder.clone(); let __promoted_ref = unsafe { &*go_receiver_ptr(&__promoted_recv_0) }; let __result = __promoted_ref.new_decoder(Arc::new(GoCell::new(Some({ let __arg_holder = delta.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result }, name: Arc::new(GoCell::new(Some("frompkg".to_string()))), ..Default::default() })));
             let __embedded = { let __owner_guard = __owner.lock().unwrap(); __owner_guard.as_ref().unwrap().decoder.clone() };
             let __embedded_key = { let __embedded_guard = __embedded.lock().unwrap(); __embedded_guard.as_ref().map(|__v| __v as *const _ as usize).unwrap_or(0) };
             go_register_embedded_owner(__embedded_key, __owner.clone());
@@ -888,20 +888,18 @@ impl pkgReader {
     }
 
     pub fn retire_reader(&self, r: Arc<GoCell<Option<Reader>>>) {
-        { let __promoted_recv = self.pkg_decoder.clone(); let __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_ref().unwrap(); let __result = __promoted_ref.retire_decoder({ let __field_address = (*r.lock().unwrap().as_ref().unwrap()).decoder.clone(); __field_address }); __result };
+        { let __promoted_recv_0 = self.pkg_decoder.clone(); let __promoted_ref = unsafe { &*go_receiver_ptr(&__promoted_recv_0) }; let __result = __promoted_ref.retire_decoder({ let __field_address = (*r.lock().unwrap().as_ref().unwrap()).decoder.clone(); __field_address }); __result };
     }
 
     pub fn new_decoder(&self, _arg0: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>> {
         let embedded = self.pkg_decoder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.new_decoder(_arg0)
     }
 
     pub fn retire_decoder(&self, _arg0: Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>>) {
         let embedded = self.pkg_decoder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.retire_decoder(_arg0)
     }
 }
@@ -909,29 +907,25 @@ impl pkgReader {
 impl Reader {
     pub fn add(&self, _arg0: Arc<GoCell<Option<i64>>>) {
         let embedded = self.decoder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.add(_arg0)
     }
 
     pub fn clone(&self) -> Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>> {
         let embedded = self.decoder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.clone()
     }
 
     pub fn label(&self, _arg0: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
         let embedded = self.decoder.clone();
-        let mut guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_mut().unwrap();
+        let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
         embedded_ref.label(_arg0)
     }
 
     pub fn snapshot(&self) -> i64 {
         let embedded = self.decoder.clone();
-        let guard = embedded.lock().unwrap();
-        let embedded_ref = guard.as_ref().unwrap();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.snapshot()
     }
 }

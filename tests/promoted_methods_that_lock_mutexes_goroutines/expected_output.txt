@@ -1,0 +1,5 @@
+<nil> bus full (3)
+true false [a c]
+created:a created:b created:c deleted:b updated:a 3 1 1
+5 3
+[created created created deleted updated]

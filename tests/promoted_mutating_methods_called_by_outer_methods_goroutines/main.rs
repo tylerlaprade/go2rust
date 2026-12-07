@@ -630,7 +630,7 @@ impl Log {
     pub fn record(&mut self, e: Arc<GoCell<Option<Event>>>) {
         let __mutex_guard_source_3 = self.mu.clone(); let __mutex_guard_3 = __mutex_guard_source_3.guard();
         // mu.Unlock() handled by RAII guard
-        { let __promoted_recv = self.bag.clone(); let mut __promoted_guard = __promoted_recv.lock().unwrap(); let __promoted_ref = __promoted_guard.as_mut().unwrap(); let __result = __promoted_ref.put(Arc::new(GoCell::new(Some({ let __arg_holder = e.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))); __result };
+        { let __promoted_recv_0 = self.bag.clone(); let __promoted_ref = unsafe { &mut *go_receiver_ptr_mut(&__promoted_recv_0) }; let __result = __promoted_ref.put(Arc::new(GoCell::new(Some({ let __arg_holder = e.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))); __result };
     }
 
     pub fn put(&mut self, v: Arc<GoCell<Option<Event>>>) {

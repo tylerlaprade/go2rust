@@ -2056,7 +2056,7 @@ impl Item {
 
 impl Book {
     pub fn summary(&self) -> Rc<RefCell<Option<String>>> {
-        Rc::new(RefCell::new(Some(format!("{} ({})", (*{ let __promoted_recv = self.item.clone(); let __promoted_guard = __promoted_recv.borrow(); let __promoted_ref = __promoted_guard.as_ref().unwrap(); let __result = __promoted_ref.label(); __result }.borrow().as_ref().unwrap()), (*self.pages.borrow().as_ref().unwrap())))))
+        Rc::new(RefCell::new(Some(format!("{} ({})", (*{ let __promoted_recv_0 = self.item.clone(); let __promoted_ref = unsafe { &*go_receiver_ptr(&__promoted_recv_0) }; let __result = __promoted_ref.label(); __result }.borrow().as_ref().unwrap()), (*self.pages.borrow().as_ref().unwrap())))))
     }
 
     pub fn print(&self, tag: Rc<RefCell<Option<String>>>) {
