@@ -1049,6 +1049,33 @@ func writeBareScalarCompoundAssign(out *strings.Builder, lhs ast.Expr, op token.
 	return true
 }
 
+// writeBareStringCompoundAssign writes s += x for a string variable held
+// bare, such as a range variable the body assigns, which is a String of its
+// own: x is evaluated first, then appended to it.
+func writeBareStringCompoundAssign(out *strings.Builder, lhs ast.Expr, op token.Token, rhs ast.Expr) bool {
+	if op != token.ADD_ASSIGN {
+		return false
+	}
+	ident, ok := lhs.(*ast.Ident)
+	if !ok || ident.Name == "_" || !isVarBare(ident.Name) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	basic, ok := types.Unalias(typeInfo.GetType(lhs)).(*types.Basic)
+	if !ok || basic.Kind() != types.String {
+		return false
+	}
+	out.WriteString("{ let __rhs = (")
+	writeStringAppendExpression(out, rhs)
+	out.WriteString(")" + stringAppendRHSOwnership(rhs) + "; ")
+	out.WriteString(RustIdentForUse(ident))
+	out.WriteString(".push_str(&__rhs); }")
+	return true
+}
+
 func bareExternalIntegerMutationTarget(expr ast.Expr) (*ast.Ident, *types.Named, bool) {
 	ident, ok := expr.(*ast.Ident)
 	if !ok || ident.Name == "_" || !isVarBare(ident.Name) {
@@ -17191,6 +17218,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				// Bare local named integer values use their generated operator impls directly.
 			} else if writeBareScalarCompoundAssign(out, s.Lhs[0], s.Tok, s.Rhs[0]) {
 				// Bare scalar locals mutate directly.
+			} else if writeBareStringCompoundAssign(out, s.Lhs[0], s.Tok, s.Rhs[0]) {
+				// Bare string locals append in place.
 			} else if writeGoPtrDerefCompoundAssign(out, s.Lhs[0], s.Tok, s.Rhs[0]) {
 				// Dereferenced GoPtr values mutate through the GoPtr handle.
 			} else {

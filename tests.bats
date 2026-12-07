@@ -6852,6 +6852,14 @@ run_xfail_test() {
     run_test "tests/range_string_values_goroutines"
 }
 
+@test "range_strings_appended_to_in_their_bodies" {
+    run_test "tests/range_strings_appended_to_in_their_bodies"
+}
+
+@test "range_strings_appended_to_in_their_bodies_goroutines" {
+    run_test "tests/range_strings_appended_to_in_their_bodies_goroutines"
+}
+
 @test "range_values_kept_while_the_slice_changes" {
     run_test "tests/range_values_kept_while_the_slice_changes"
 }
