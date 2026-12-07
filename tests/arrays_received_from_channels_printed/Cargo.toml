@@ -1,0 +1,11 @@
+[package]
+name = "arrays_received_from_channels_printed"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "arrays_received_from_channels_printed"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -1192,6 +1192,14 @@ run_xfail_test() {
     run_test "tests/arrays_of_any_in_structs"
 }
 
+@test "arrays_received_from_channels_printed" {
+    run_test "tests/arrays_received_from_channels_printed"
+}
+
+@test "arrays_received_from_channels_printed_goroutines" {
+    run_test "tests/arrays_received_from_channels_printed_goroutines"
+}
+
 @test "asserted_collections_shared" {
     run_test "tests/asserted_collections_shared"
 }

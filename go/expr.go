@@ -1298,15 +1298,19 @@ func isExpressionResultBare(expr ast.Expr) bool {
 	}
 }
 
-// channelElemIsBareCollection reports whether expr has an unnamed slice
-// type, which a channel holds as the bare collection. A map is sent as its
-// handle (#346).
+// channelElemIsBareCollection reports whether expr has an unnamed slice or
+// array type, which a channel holds as the bare collection. A map is sent as
+// its handle (#346).
 func channelElemIsBareCollection(expr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil {
 		return false
 	}
-	if t, ok := types.Unalias(typeInfo.GetType(expr)).(*types.Slice); ok {
+	switch t := types.Unalias(typeInfo.GetType(expr)).(type) {
+	case *types.Slice:
+		return !isEmptyInterfaceType(t.Elem())
+	case *types.Array:
+		// An array is sent as a copy of its elements, the Rust array.
 		return !isEmptyInterfaceType(t.Elem())
 	}
 	return false
