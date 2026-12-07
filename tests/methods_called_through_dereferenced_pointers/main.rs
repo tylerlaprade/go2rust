@@ -680,6 +680,47 @@ impl std::io::Write for GoSlice<u8> {
     }
 }
 
+fn format_slice<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+where
+    C: AsRef<[T]>,
+    T: Display,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| go_display_value(v)).collect();
+        format!("[{}]", formatted.join(" "))
+    } else {
+        "[]".to_string()
+    }
+}
+
+fn format_slice_values<T>(slice: &[T]) -> String
+where
+    T: Display,
+{
+    let formatted: Vec<String> = slice.iter().map(|v| go_display_value(v)).collect();
+    format!("[{}]", formatted.join(" "))
+}
+
+fn format_slice_wrapped<T, C>(slice: &Rc<RefCell<Option<C>>>) -> String
+where
+    C: AsRef<[Rc<RefCell<Option<T>>>]>,
+    T: Display,
+{
+    let guard = slice.borrow();
+    if let Some(ref s) = *guard {
+        let formatted: Vec<String> = s.as_ref().iter().map(|v| {
+            let inner = v.borrow();
+            match inner.as_ref() {
+                Some(value) => format!("&{}", value),
+                None => "<nil>".to_string(),
+            }
+        }).collect();
+        format!("[{}]", formatted.join(" "))
+    } else {
+        "[]".to_string()
+    }
+}
 
 fn go_install_panic_exit() {
     // Go lets a program call main again; the hook goes in once, so a
@@ -737,16 +778,71 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+fn go_float_string(__value: f64, __single: bool) -> String {
+    // The names are prefixed: this helper is at the crate root, where a Go
+    // package variable of the same name would be a static it cannot shadow.
+    if __value.is_nan() {
+        return "NaN".to_string();
+    }
+    if __value.is_infinite() {
+        return if __value < 0.0 { "-Inf".to_string() } else { "+Inf".to_string() };
+    }
+    let __sign = if __value.is_sign_negative() { "-" } else { "" };
+    let __shortest = if __single { format!("{:e}", __value.abs() as f32) } else { format!("{:e}", __value.abs()) };
+    let (__mantissa, __exponent_text) = __shortest.split_once('e').unwrap();
+    let __digits: String = __mantissa.chars().filter(|__c| __c.is_ascii_digit()).collect();
+    let __exponent: i32 = __exponent_text.parse().unwrap();
+    if __exponent < -4 || __exponent >= 6 {
+        let mut __text = String::from(__sign);
+        __text.push_str(&__digits[..1]);
+        if __digits.len() > 1 {
+            __text.push('.');
+            __text.push_str(&__digits[1..]);
+        }
+        __text.push('e');
+        __text.push(if __exponent < 0 { '-' } else { '+' });
+        __text.push_str(&format!("{:02}", __exponent.abs()));
+        return __text;
+    }
+    if __exponent < 0 {
+        return format!("{}0.{}{}", __sign, "0".repeat((-__exponent - 1) as usize), __digits);
+    }
+    let __whole = (__exponent + 1) as usize;
+    if __digits.len() <= __whole {
+        return format!("{}{}{}", __sign, __digits, "0".repeat(__whole - __digits.len()));
+    }
+    format!("{}{}.{}", __sign, &__digits[..__whole], &__digits[__whole..])
+}
+
+// A value inside a slice or a map prints as fmt prints it: a float through
+// go_float_string, anything else through its Display. The element type may
+// borrow, so it is recognized by name rather than by TypeId.
+fn go_display_value<T: Display>(__value: &T) -> String {
+    let __name = std::any::type_name::<T>();
+    if __name == "f64" {
+        // T is f64.
+        return go_float_string(unsafe { *(__value as *const T as *const f64) }, false);
+    }
+    if __name == "f32" {
+        // T is f32.
+        return go_float_string(unsafe { *(__value as *const T as *const f32) } as f64, true);
+    }
+    __value.to_string()
+}
+
 #[derive(Debug, Clone)]
 pub struct Counter {
     pub value: Rc<RefCell<Option<i64>>>,
+    pub hits: Rc<RefCell<Option<Vec<i64>>>>,
 }
 
 impl Counter {
     pub fn __go_value_clone(&self) -> Self {
         let __go_clone_0_0 = { let __guard = self.value.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.hits.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
         Self {
             value: __go_clone_0_0,
+            hits: __go_clone_1_0,
         }
     }
 }
@@ -755,8 +851,10 @@ impl Counter {
 impl Default for Counter {
     fn default() -> Self {
         let __go_default_0_0 = Rc::new(RefCell::new(Some(0)));
+        let __go_default_1_0 = Rc::new(RefCell::new(None));
         Self {
             value: __go_default_0_0,
+            hits: __go_default_1_0,
         }
     }
 }
@@ -764,7 +862,56 @@ impl Default for Counter {
 impl std::fmt::Display for Counter {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", (*self.value.borrow().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", format_slice(&self.hits));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
+#[derive(Debug, Clone, Default)]
+pub struct Box_ {
+    pub c: Rc<RefCell<Option<Counter>>>,
+}
+
+impl Box_ {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.c.clone();
+        Self {
+            c: __go_clone_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Box_ {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", { let __guard = self.c.borrow(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
         write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
+#[derive(Clone, Default)]
+pub struct __ptrSlot_Counter {
+    pub get: Rc<RefCell<Option<Rc<dyn Fn() -> Rc<RefCell<Option<Counter>>>>>>>,
+    pub set: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Counter>>>) -> ()>>>>,
+}
+
+impl __ptrSlot_Counter {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.get.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.set.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        Self {
+            get: __go_clone_0_0,
+            set: __go_clone_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for __ptrSlot_Counter {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", "<func>");
+        let __go_fmt_1 = format!("{}", "<func>");
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
 
@@ -772,12 +919,44 @@ impl std::fmt::Display for Counter {
 impl Counter {
     pub fn set(&mut self, value: Rc<RefCell<Option<i64>>>) {
         { let new_val = value.borrow().as_ref().unwrap().clone(); *self.value.borrow_mut() = Some(new_val); };
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = self.hits.clone(); let __append_value = (*value.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<i64> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *self.hits.borrow_mut() = __slice_header; };
+    }
+
+    pub fn reset(&mut self) {
+        { let new_val = Counter { value: Rc::new(RefCell::new(Some(-1))), ..Default::default() }; *self = new_val; };
+    }
+
+    pub fn double(&self) -> i64 {
+        return (*self.value.borrow().as_ref().unwrap()) * 2;
     }
 }
 
 fn main() {
     go_install_panic_exit();
     let mut c = Rc::new(RefCell::new(Some(Counter { value: Rc::new(RefCell::new(Some(2))), ..Default::default() })));
-    ({ let __v = (*c.borrow().as_ref().unwrap()).clone(); __v }).set(Rc::new(RefCell::new(Some((*(*c.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap()) + 1 as i64))));
-    println!("{}", format!("{}", (*(*c.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())));
+    { let __method_args = (Rc::new(RefCell::new(Some((*(*c.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap()) + 1 as i64))),); { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.set(__method_args.0); __result } };
+    { let __method_args = (Rc::new(RefCell::new(Some(({ let __v = (*c.borrow().as_ref().unwrap()).clone(); __v }).double()))),); { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.set(__method_args.0); __result } };
+    { let __go_print_arg_1 = ({ let __v = (*c.borrow().as_ref().unwrap()).clone(); __v }).double(); let __go_print_value = println!("{} {} {}", format!("{}", (*(*c.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())), format!("{}", { let __slice_field = (*c.borrow().as_ref().unwrap()).hits.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*c.borrow().as_ref().unwrap()).hits.borrow().as_ref().unwrap()).clone())) } }), format!("{}", __go_print_arg_1)); __go_print_value };
+
+    let mut alias = c.clone();
+    { let __recv = alias.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.reset(); __result };
+    println!("{} {} {}", format!("{}", (*(*c.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())), format!("{}", { let __nil_target = (*c.borrow().as_ref().unwrap()).hits.clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }), format!("{}", { let __left = alias.clone(); let __right = c.clone(); let __both_nil = (*__left.borrow()).is_none() && (*__right.borrow()).is_none(); let __eq = __both_nil || Rc::ptr_eq(&__left, &__right) || { let __left_id = __left.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.value) as *const () as usize); let __right_id = __right.borrow().as_ref().map(|__v| Rc::as_ptr(&__v.value) as *const () as usize); __left_id.is_some() && __left_id == __right_id }; __eq }));
+
+    let mut set = Rc::new(RefCell::new(Some({ let __recv = c.clone(); Rc::new(move |__arg0: Rc<RefCell<Option<i64>>>| { let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; unsafe { &mut *__recv_ptr }.set(__arg0) }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> })));
+    { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = set.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(10)))) };
+    { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> ()> = set.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*(*c.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap()) + 5 as i64; __arg_value })))) };
+    println!("{} {}", format!("{}", (*(*c.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())), format!("{}", { let __slice_field = (*c.borrow().as_ref().unwrap()).hits.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*c.borrow().as_ref().unwrap()).hits.borrow().as_ref().unwrap()).clone())) } }));
+
+    let mut b = Rc::new(RefCell::new(Some(Box_ { c: Rc::new(RefCell::new(Some(Counter { value: Rc::new(RefCell::new(Some(0))), hits: Default::default() }))).clone(), ..Default::default() })));
+    { let __recv = (*b.borrow().as_ref().unwrap()).c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.set(Rc::new(RefCell::new(Some(7)))); __result };
+    { let __method_args = (Rc::new(RefCell::new(Some((*(*{ let __base = (*b.borrow().as_ref().unwrap()).c.clone(); __base }.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap()) * 3))),); { let __recv = (*b.borrow().as_ref().unwrap()).c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.set(__method_args.0); __result } };
+    let mut pp = { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move |__slot_o1: Rc<RefCell<Option<Box_>>>| -> Rc<RefCell<Option<__ptrSlot_Counter>>> {
+        let __slot_o1_closure_clone = __slot_o1.clone(); return Rc::new(RefCell::new(Some(__ptrSlot_Counter { get: Rc::new(RefCell::new(Some({ let __slot_o1_closure_clone_closure_clone = __slot_o1_closure_clone.clone(); Rc::new(move || -> Rc<RefCell<Option<Counter>>> {
+        (*__slot_o1_closure_clone_closure_clone.borrow().as_ref().unwrap()).c.clone()
+    }) as Rc<dyn Fn() -> Rc<RefCell<Option<Counter>>>> }))), set: Rc::new(RefCell::new(Some({ let __slot_o1_closure_clone_closure_clone = __slot_o1_closure_clone.clone(); Rc::new(move |__slot_v2: Rc<RefCell<Option<Counter>>>| {
+        { let new_val = __slot_v2.clone(); (*__slot_o1_closure_clone_closure_clone.borrow_mut().as_mut().unwrap()).c = new_val; };
+    }) as Rc<dyn Fn(Rc<RefCell<Option<Counter>>>) -> ()> }))), ..Default::default() })));
+    }) as Rc<dyn Fn(Rc<RefCell<Option<Box_>>>) -> Rc<RefCell<Option<__ptrSlot_Counter>>>>))); let __f: Rc<dyn Fn(Rc<RefCell<Option<Box_>>>) -> Rc<RefCell<Option<__ptrSlot_Counter>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(b.clone()) };
+    { let __recv = { let __f_holder = (*pp.borrow().as_ref().unwrap()).get.clone(); let __f: Rc<dyn Fn() -> Rc<RefCell<Option<Counter>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() }; let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.set(Rc::new(RefCell::new(Some(1)))); __result };
+    println!("{} {}", format!("{}", (*(*{ let __base = (*b.borrow().as_ref().unwrap()).c.clone(); __base }.borrow().as_ref().unwrap()).value.borrow().as_ref().unwrap())), format!("{}", { let __slice_field = (*{ let __base = (*b.borrow().as_ref().unwrap()).c.clone(); __base }.borrow().as_ref().unwrap()).hits.clone(); if __slice_field.borrow().is_none() { "[]".to_string() } else { format!("{}", format_slice_values(&(*(*{ let __base = (*b.borrow().as_ref().unwrap()).c.clone(); __base }.borrow().as_ref().unwrap()).hits.borrow().as_ref().unwrap()).clone())) } }));
 }

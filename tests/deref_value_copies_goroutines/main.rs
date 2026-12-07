@@ -2338,7 +2338,7 @@ fn main() {
 
         // A selector on the dereference selects on the pointer: a pointer
         // method called on (*a) changes a.
-    ({ let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }).inc();
+    { let __recv = a.clone(); let __recv_ptr: *mut P = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut P }; let __result = unsafe { &mut *__recv_ptr }.inc(); __result };
     { let __target = ((*a.lock().unwrap().as_mut().unwrap())).n.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = ((*a.lock().unwrap().as_mut().unwrap())).tags.clone(); let __append_value = "t".to_string(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *((*a.lock().unwrap().as_mut().unwrap())).tags.lock().unwrap() = __slice_header; };
     { let __go_print_arg_1 = ({ let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }).get(); let __go_print_arg_2 = Arc::new(GoCell::new(Some({
@@ -2362,7 +2362,7 @@ fn main() {
     let mut elems = Arc::new(GoCell::new(Some(vec![P { n: Arc::new(GoCell::new(Some(1))), ..Default::default() }])));
     let mut pe: Option<GoSliceElemPtr<P>> = Some(GoSliceElemPtr::new(elems.clone(), (0) as usize));
     println!("{} {}", format!("{}", (*(*bump(Arc::new(GoCell::new(Some({ let __v = (*pe.as_ref().unwrap().borrow().as_ref().unwrap()).__go_value_clone(); __v })))).lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __seq = { let __seq_holder = elems.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.n.lock().unwrap().as_ref().unwrap())));
-    ({ let __v = (*pe.as_ref().unwrap().borrow().as_ref().unwrap()).clone(); __v }).inc();
+    (*pe.as_ref().unwrap().borrow_mut().as_mut().unwrap()).inc();
     println!("{}", format!("{}", (*{ let __seq = { let __seq_holder = elems.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.n.lock().unwrap().as_ref().unwrap())));
 
         // A method of an interface called through a pointer to it.

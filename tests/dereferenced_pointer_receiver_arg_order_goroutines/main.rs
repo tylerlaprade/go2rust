@@ -1286,6 +1286,6 @@ fn main() {
     });
     done.recv().unwrap_or_default();
     let mut c = Arc::new(GoCell::new(Some(Counter { value: Arc::new(GoCell::new(Some(2))), ..Default::default() })));
-    ({ let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }).set(Arc::new(GoCell::new(Some({ let __tmp_x = (*{ let __field = (*c.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x + __tmp_y }))));
+    { let __method_args = (Arc::new(GoCell::new(Some({ let __tmp_x = (*{ let __field = (*c.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x + __tmp_y }))),); { let __recv = c.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.set(__method_args.0); __result } };
     println!("{}", format!("{}", (*{ let __field = (*c.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 }

@@ -2568,6 +2568,10 @@ run_xfail_test() {
     run_test "tests/deref_value_copies_goroutines"
 }
 
+@test "dereferenced_pointer_receiver_arg_order" {
+    run_test "tests/dereferenced_pointer_receiver_arg_order"
+}
+
 @test "dereferenced_pointer_receiver_arg_order_goroutines" {
     run_test "tests/dereferenced_pointer_receiver_arg_order_goroutines"
 }
@@ -4986,6 +4990,14 @@ run_xfail_test() {
 
 @test "methods_basic" {
     run_test "tests/methods_basic"
+}
+
+@test "methods_called_through_dereferenced_pointers" {
+    run_test "tests/methods_called_through_dereferenced_pointers"
+}
+
+@test "methods_called_through_dereferenced_pointers_goroutines" {
+    run_test "tests/methods_called_through_dereferenced_pointers_goroutines"
 }
 
 @test "mixed_output" {
@@ -9158,10 +9170,6 @@ run_xfail_test() {
 
 @test "XFAIL: deep_recursion_on_main_and_goroutines" {
     run_xfail_test "tests/XFAIL/deep_recursion_on_main_and_goroutines"
-}
-
-@test "XFAIL: dereferenced_pointer_receiver_arg_order" {
-    run_xfail_test "tests/XFAIL/dereferenced_pointer_receiver_arg_order"
 }
 
 @test "XFAIL: error_array_pointer_equality" {
