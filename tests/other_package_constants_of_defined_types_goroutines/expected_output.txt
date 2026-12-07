@@ -1,0 +1,8 @@
+USD <EUR> <USD-default> 14
+EUR 1 250 true true
+[USD EUR GBP] 3 11 83 default eur
+0E 1U 2R 
+dollar
+USD|"EUR"|on|off|1|0.50
+Currency:EUR Flag:on Ratio:0.5 other 
+on 1.5 [EUR USD!] true

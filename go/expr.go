@@ -17302,18 +17302,22 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 							if writeSourceMappedPackageVarSelector(out, e, crateName, ctx) {
 								break
 							}
-							out.WriteString(crateName)
-							out.WriteString("::")
-							out.WriteString(rustPackageSelectorName(e))
+							qualified := crateName + "::" + rustPackageSelectorName(e)
+							if ctx == RValue && isPackageConstSelector(e) && writeNamedScalarConstValue(out, e, qualified) {
+								break
+							}
+							out.WriteString(qualified)
 							break
 						}
 					}
 					// If no mapping found but it's a known import, still use package syntax
 					if !isStdlibPackage(pkgPath) {
 						// External package without mapping - use sanitized name
-						out.WriteString(strings.ReplaceAll(strings.ReplaceAll(pkgPath, "/", "_"), ".", "_"))
-						out.WriteString("::")
-						out.WriteString(rustPackageSelectorName(e))
+						qualified := strings.ReplaceAll(strings.ReplaceAll(pkgPath, "/", "_"), ".", "_") + "::" + rustPackageSelectorName(e)
+						if ctx == RValue && isPackageConstSelector(e) && writeNamedScalarConstValue(out, e, qualified) {
+							break
+						}
+						out.WriteString(qualified)
 						break
 					}
 				}

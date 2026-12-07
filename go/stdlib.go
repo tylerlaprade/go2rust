@@ -8595,6 +8595,15 @@ func writeConstStringLen(out *strings.Builder, expr ast.Expr) bool {
 	if _, ok := constStringLiteral(expr); !ok {
 		return false
 	}
+	// A constant of a string type the program defines reads as a value of
+	// that type, which has no len; the length is a constant anyway.
+	if typeInfo := GetTypeInfo(); typeInfo != nil && anyFormatTypeIsLocalNamedBasic(typeInfo.GetType(expr)) && isNamedStringNewtype(typeInfo.GetType(expr)) {
+		if value, ok := constExpressionValue(expr); ok {
+			out.WriteString(strconv.Itoa(len(constant.StringVal(value))))
+			out.WriteString("usize")
+			return true
+		}
+	}
 	TranspileExpression(out, expr)
 	out.WriteString(".len()")
 	return true

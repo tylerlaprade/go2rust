@@ -198,12 +198,15 @@ func writeNamedFloatArithmeticValue(out *strings.Builder, expr ast.Expr) bool {
 // defines over a float, bool or string as a value of that type. The Rust
 // constant holds the basic value; `c := Red` with `const Red Color = "red"`
 // needs a Color. Named integer constants are converted where they are used.
-func writeNamedScalarConstValue(out *strings.Builder, ident *ast.Ident, rustName string) bool {
+// expr is the constant's identifier, or the selector naming one of another
+// package's constants, `cur := money.USD`, whose Rust constant rustName
+// holds the basic value just as a constant of this package's does.
+func writeNamedScalarConstValue(out *strings.Builder, expr ast.Expr, rustName string) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil {
 		return false
 	}
-	typ := typeInfo.GetType(ident)
+	typ := typeInfo.GetType(expr)
 	if !anyFormatTypeIsLocalNamedBasic(typ) || isNamedIntegerType(typ) {
 		return false
 	}
