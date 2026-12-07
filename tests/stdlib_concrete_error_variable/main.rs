@@ -162,6 +162,6 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut err = go_types::api::Error { msg: Arc::new(GoCell::new(Some("boom".to_string()))), ..Default::default() };
-    accept(Arc::new(GoCell::new(Some(Arc::new(err) as Arc<dyn StdError + Send + Sync>))));
+    let mut err = Arc::new(GoCell::new(Some(go_types::api::Error { msg: Arc::new(GoCell::new(Some("boom".to_string()))), ..Default::default() })));
+    accept(Arc::new(GoCell::new(Some({ let __arg_value = Arc::new(({ let __v = (*err.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })) as Arc<dyn StdError + Send + Sync>; __arg_value }))));
 }

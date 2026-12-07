@@ -259,10 +259,10 @@ fn main() {
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
     }))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
-    let mut c = image_color::r#mod::RGBA { r: Arc::new(GoCell::new(Some(255 as u8))), g: Arc::new(GoCell::new(Some(128 as u8))), b: Arc::new(GoCell::new(Some(0 as u8))), a: Arc::new(GoCell::new(Some(255 as u8))), ..Default::default() };
-    let (mut rr, mut g, mut b, mut a) = c.r_g_b_a();
+    let mut c = Arc::new(GoCell::new(Some(image_color::r#mod::RGBA { r: Arc::new(GoCell::new(Some(255 as u8))), g: Arc::new(GoCell::new(Some(128 as u8))), b: Arc::new(GoCell::new(Some(0 as u8))), a: Arc::new(GoCell::new(Some(255 as u8))), ..Default::default() })));
+    let (mut rr, mut g, mut b, mut a) = { let __recv = c.clone(); let __recv_ptr: *const image_color::r#mod::RGBA = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const image_color::r#mod::RGBA }; let __result = unsafe { &*__recv_ptr }.r_g_b_a(); __result };
     let mut gray = Arc::new(GoCell::new(Some(({
-        let val = (*image_color::GrayModel.lock().unwrap().as_ref().unwrap()).convert(Arc::new(GoCell::new(Some(Box::new(c) as Box<dyn image_color::r#mod::Color + Send + Sync>)))).clone();
+        let val = (*image_color::GrayModel.lock().unwrap().as_ref().unwrap()).convert(Arc::new(GoCell::new(Some(Box::new({ let __arg_holder = c.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn image_color::r#mod::Color + Send + Sync>)))).clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
             if let Some(typed_val) = <dyn image_color::r#mod::Color + Send + Sync>::__go_as_any(any_val.as_ref()).downcast_ref::<image_color::r#mod::Gray>() {

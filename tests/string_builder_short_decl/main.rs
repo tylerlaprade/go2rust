@@ -128,10 +128,10 @@ fn main() {
     ::unicode::__go_init_all();
     ::unicode_utf8::__go_init_all();
 
-    let mut builder = strings::builder::Builder { ..Default::default() };
-    builder.write_string(Arc::new(GoCell::new(Some("a".to_string()))));
-    builder.write_byte(Arc::new(GoCell::new(Some(('b' as u8) as u8))));
-    builder.write_rune(Arc::new(GoCell::new(Some(('c' as i32)))));
-    let mut result = builder.string();
-    println!("{} {}", format!("{}", { let __v = (*result.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", builder.len()));
+    let mut builder = Arc::new(GoCell::new(Some(strings::builder::Builder { ..Default::default() })));
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("a".to_string())))); __result };
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_byte(Arc::new(GoCell::new(Some(('b' as u8) as u8)))); __result };
+    { let __recv = builder.clone(); let __recv_ptr: *mut strings::builder::Builder = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut strings::builder::Builder }; let __result = unsafe { &mut *__recv_ptr }.write_rune(Arc::new(GoCell::new(Some(('c' as i32))))); __result };
+    let mut result = { let __recv = builder.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result };
+    println!("{} {}", format!("{}", { let __v = (*result.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __recv = builder.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.len(); __result }));
 }

@@ -5648,6 +5648,14 @@ run_xfail_test() {
     run_test "tests/os_stdout_pointer_variables_goroutines"
 }
 
+@test "other_package_struct_values_copied" {
+    run_test "tests/other_package_struct_values_copied"
+}
+
+@test "other_package_struct_values_copied_goroutines" {
+    run_test "tests/other_package_struct_values_copied_goroutines"
+}
+
 @test "other_package_variables_assigned_and_read" {
     run_test "tests/other_package_variables_assigned_and_read"
 }

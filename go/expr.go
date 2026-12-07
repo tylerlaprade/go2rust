@@ -6185,6 +6185,14 @@ func writeLocalInterfaceWrappedConstructionInnerValue(out *strings.Builder, arg 
 						out.WriteString(".clone()")
 						return
 					}
+					// A value put into an interface is a copy of the
+					// variable, which the variable keeps after it: a struct
+					// or a string held bare is copied, not moved.
+					if !bareValueIsRustCopy(typ) {
+						out.WriteString(varName)
+						out.WriteString(goValueCopyCallForType(typ))
+						return
+					}
 				}
 			}
 			out.WriteString(varName)
@@ -32629,4 +32637,12 @@ func funcValueExprNeedsHandle(expr ast.Expr) bool {
 		return ok
 	}
 	return false
+}
+
+// bareValueIsRustCopy reports whether a variable of Go type typ held bare is
+// a Rust Copy value, a number or a bool, which a use copies rather than
+// moves.
+func bareValueIsRustCopy(typ types.Type) bool {
+	basic, ok := types.Unalias(typ).(*types.Basic)
+	return ok && basic.Info()&(types.IsNumeric|types.IsBoolean) != 0
 }

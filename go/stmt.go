@@ -1246,7 +1246,12 @@ func compositeLiteralEmitsBareStructValue(lit *ast.CompositeLit) bool {
 	}
 	switch types.Unalias(typ).Underlying().(type) {
 	case *types.Struct:
-		return true
+		// A struct of a package translated from source is held in its
+		// variable's cell, as the program's own are: a copy of the
+		// variable, an element made of it and its address take the value
+		// in the cell.
+		named, isNamed := types.Unalias(typ).(*types.Named)
+		return !isNamed || !namedTypeIsSourceMapped(named)
 	case *types.Array:
 		// A defined array of a package translated from source is a newtype
 		// a variable holds in its cell, as the program's own are (#587).

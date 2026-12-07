@@ -1383,7 +1383,9 @@ func build() string {
 	if strings.Contains(rust, "let mut b = String::new()") {
 		t.Fatalf("source-mapped strings.Builder composite literal should not use native String:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let mut b = strings::Builder") {
+	// The variable holds the generated Builder in its cell, as it holds a
+	// struct of the program's own.
+	if !strings.Contains(rust, "let mut b = Rc::new(RefCell::new(Some(strings::Builder {") {
 		t.Fatalf("source-mapped strings.Builder composite literal should use the generated Builder type:\n%s", rust)
 	}
 	if !strings.Contains(rust, ".write_string(") || !strings.Contains(rust, ".string()") {
